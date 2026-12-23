@@ -55,6 +55,8 @@
     <Compile Include="src/PluginInfo.cs" />
     <Compile Include="src/Configuration/PluginConfig.cs" />
     <Compile Include="src/Patches/ShipStartLogPatch.cs" />
+    <Compile Include="src/Patches/SlimeEggVanillaPatch.cs" />
+    <Compile Include="src/Egg/*.cs" />
     <Compile Include="src/Logic/*.cs" />
     <Compile Include="src/Core/SlimeType.cs" />
   </ItemGroup>

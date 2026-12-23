@@ -42,7 +42,7 @@ This document outlines the compatibility testing strategy for the GoodForBusines
 ### 3. Custom Moons (LethalLevelLoader)
 | Concern | Risk | Mitigation |
 |---------|------|------------|
-| Egg spawn on modded moons | Low | `EggRarityModded` config handles LethalLib `LevelTypes.Modded` |
+| Egg spawn on modded moons | Low | `Rarity` applies to all moons; `RarityOverrides` takes modded moon names |
 | Slime navigation on custom NavMesh | Medium | SlimeAI uses NavMeshAgent; depends on level having valid NavMesh |
 | Save/load on custom moons | Low | Save data is position-based, moon-agnostic |
 
@@ -127,7 +127,7 @@ MoreCompany modifies `StartOfRound.allPlayerScripts` capacity.
 
 ### 3. LethalLevelLoader Level Types
 LLL adds new `LevelTypes` enum values or uses `LevelTypes.Modded`.
-- Our config has `EggRarityModded` for `LevelTypes.Modded`
+- Our config has `Rarity` (all moons) and `RarityOverrides` (per-moon, modded names allowed)
 - **Expected**: Works if LLL registers moons as `Modded` type
 
 ### 4. Terminal/Scanner Mods
@@ -170,7 +170,7 @@ Monitor BepInEx console for:
 |-------|--------------|------------|
 | Slimes not visible to clients | NetworkPrefab registration order | Ensure LethalLib loads before our mod (BepInDependency) |
 | Config not syncing | CSync version mismatch | Verify LethalLib version >= 0.15.0 |
-| Eggs not spawning on LLL moons | LevelTypes.Modded not used | Check LLL moon registration, adjust EggRarityModded |
+| Eggs not spawning on LLL moons | LevelTypes.Modded not used | Check LLL moon registration, set the moon in RarityOverrides |
 | Duplicate slimes on JIP | RestoreSlimesFromSave called twice | Verify RoundManagerLoadLevelPatch runs once |
 | Bee Lover Slime pathfinding fails | Custom NavMesh issues | Teleport fallback should handle (enabled by default) |
 | Equipment Crate not spawning | Item not registered | Verify LethalLib registration order |

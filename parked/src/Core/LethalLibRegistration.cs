@@ -28,7 +28,6 @@ namespace GoodForBusiness.Core
             _config = config;
             _assetBundle = assetBundle;
 
-            RegisterSlimeEgg();
             RegisterSlimedBeehive();
             RegisterEquipmentCrate();
             RegisterSlimeEnemy();
@@ -45,15 +44,6 @@ namespace GoodForBusiness.Core
         {
             if (_assetBundle == null)
                 return;
-
-            // Register Slime Egg prefab
-            var slimeEggPrefab = _assetBundle.LoadAsset<GameObject>("Assets/Prefabs/BP_SlimeEgg.prefab")
-                                ?? _assetBundle.LoadAsset<GameObject>("BP_SlimeEgg");
-            if (slimeEggPrefab != null && slimeEggPrefab.GetComponent<NetworkObject>() != null)
-            {
-                NetworkPrefabs.RegisterNetworkPrefab(slimeEggPrefab);
-                UnityEngine.Debug.Log("[GoodForBusiness] Registered Slime Egg as network prefab.");
-            }
 
             // Register Slimed Beehive prefab
             var beehivePrefab = _assetBundle.LoadAsset<GameObject>("Assets/Prefabs/BP_SlimedBeehive.prefab")
@@ -81,78 +71,6 @@ namespace GoodForBusiness.Core
                 NetworkPrefabs.RegisterNetworkPrefab(slimePrefab);
                 UnityEngine.Debug.Log("[GoodForBusiness] Registered Slime Base as network prefab.");
             }
-        }
-
-        /// <summary>
-        /// Registers the Slime Egg as custom scrap.
-        /// </summary>
-        private static void RegisterSlimeEgg()
-        {
-            if (_assetBundle == null || _config == null)
-                return;
-
-            // Load the Slime Egg Item asset from the bundle
-            var slimeEggItemAsset = _assetBundle.LoadAsset<Item>("Assets/Items/ITEM_SlimeEgg.asset");
-            if (slimeEggItemAsset == null)
-            {
-                // Try alternative paths
-                slimeEggItemAsset = _assetBundle.LoadAsset<Item>("ITEM_SlimeEgg");
-            }
-
-            if (slimeEggItemAsset == null)
-            {
-                UnityEngine.Debug.LogWarning("[GoodForBusiness] Slime Egg Item asset not found in bundle. Skipping registration.");
-                return;
-            }
-
-            // Load the Slime Egg prefab
-            var slimeEggPrefab = _assetBundle.LoadAsset<GameObject>("Assets/Prefabs/BP_SlimeEgg.prefab");
-            if (slimeEggPrefab == null)
-            {
-                slimeEggPrefab = _assetBundle.LoadAsset<GameObject>("BP_SlimeEgg");
-            }
-
-            if (slimeEggPrefab == null)
-            {
-                UnityEngine.Debug.LogWarning("[GoodForBusiness] Slime Egg prefab not found in bundle. Skipping registration.");
-                return;
-            }
-
-            // Ensure the prefab has the SlimeEggItem component
-            var eggComponent = slimeEggPrefab.GetComponent<SlimeEggItem>();
-            if (eggComponent == null)
-            {
-                eggComponent = slimeEggPrefab.AddComponent<SlimeEggItem>();
-            }
-
-            // Ensure the prefab has a NetworkObject for multiplayer
-            if (slimeEggPrefab.GetComponent<NetworkObject>() == null)
-            {
-                slimeEggPrefab.AddComponent<NetworkObject>();
-            }
-
-            // Set the spawn prefab on the item asset
-            slimeEggItemAsset.spawnPrefab = slimeEggPrefab;
-
-            // Register as scrap with LethalLib
-            var scrapRegistration = new ScrapItemRegistration
-            {
-                Item = slimeEggItemAsset,
-                Rarities = new System.Collections.Generic.Dictionary<LevelTypes, int>
-                {
-                    { LevelTypes.Experiment, _config.EggRarityExperiment.Value },
-                    { LevelTypes.Assurance, _config.EggRarityAssurance.Value },
-                    { LevelTypes.Vow, _config.EggRarityVow.Value },
-                    { LevelTypes.March, _config.EggRarityMarch.Value },
-                    { LevelTypes.Offense, _config.EggRarityOffense.Value },
-                    { LevelTypes.Rend, _config.EggRarityRend.Value },
-                    { LevelTypes.Dine, _config.EggRarityDine.Value },
-                    { LevelTypes.Modded, _config.EggRarityModded.Value },
-                }
-            };
-
-            LethalLib.Modules.Items.RegisterScrap(scrapRegistration);
-            UnityEngine.Debug.Log("[GoodForBusiness] Registered Slime Egg as custom scrap.");
         }
 
         /// <summary>

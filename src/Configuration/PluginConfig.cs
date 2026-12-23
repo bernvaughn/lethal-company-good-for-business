@@ -12,16 +12,10 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> EnableMod { get; }
         public ConfigEntry<bool> DebugLogging { get; }
 
-        // Egg spawning
-        public ConfigEntry<float> EggGlobalSpawnChance { get; }
-        public ConfigEntry<int> EggRarityExperiment { get; }
-        public ConfigEntry<int> EggRarityAssurance { get; }
-        public ConfigEntry<int> EggRarityVow { get; }
-        public ConfigEntry<int> EggRarityMarch { get; }
-        public ConfigEntry<int> EggRarityOffense { get; }
-        public ConfigEntry<int> EggRarityRend { get; }
-        public ConfigEntry<int> EggRarityDine { get; }
-        public ConfigEntry<int> EggRarityModded { get; }
+        // Slime egg
+        public ConfigEntry<int> EggRarity { get; }
+        public ConfigEntry<string> EggRarityOverrides { get; }
+        public ConfigEntry<int> EggValue { get; }
 
         // Equipment slime
         public ConfigEntry<bool> EnableEquipmentSlime { get; }
@@ -53,34 +47,15 @@ namespace GoodForBusiness.Configuration
             EnableMod = config.Bind("General", "EnableMod", true, "Enable the GoodForBusiness mod.");
             DebugLogging = config.Bind("General", "DebugLogging", false, "Enable debug logging.");
 
-            // Egg spawning
-            EggGlobalSpawnChance = config.Bind("Egg Spawning", "GlobalSpawnChance", 1.0f,
-                new ConfigDescription("Global multiplier for egg spawn chance (0.0-1.0).",
-                    new AcceptableValueRange<float>(ConfigRules.SpawnChanceMin, ConfigRules.SpawnChanceMax)));
-            EggRarityExperiment = config.Bind("Egg Spawning", "RarityExperiment", 15,
-                new ConfigDescription("Egg spawn rarity on Experiment. Must be non-negative.",
+            // Slime egg
+            EggRarity = config.Bind("Slime Egg", "Rarity", 15,
+                new ConfigDescription("How often the egg spawns as scrap, on every moon. Higher is more often. 0 turns it off.",
                     new AcceptableValueRange<int>(ConfigRules.RarityMin, int.MaxValue)));
-            EggRarityAssurance = config.Bind("Egg Spawning", "RarityAssurance", 10,
-                new ConfigDescription("Egg spawn rarity on Assurance. Must be non-negative.",
-                    new AcceptableValueRange<int>(ConfigRules.RarityMin, int.MaxValue)));
-            EggRarityVow = config.Bind("Egg Spawning", "RarityVow", 20,
-                new ConfigDescription("Egg spawn rarity on Vow. Must be non-negative.",
-                    new AcceptableValueRange<int>(ConfigRules.RarityMin, int.MaxValue)));
-            EggRarityMarch = config.Bind("Egg Spawning", "RarityMarch", 5,
-                new ConfigDescription("Egg spawn rarity on March. Must be non-negative.",
-                    new AcceptableValueRange<int>(ConfigRules.RarityMin, int.MaxValue)));
-            EggRarityOffense = config.Bind("Egg Spawning", "RarityOffense", 8,
-                new ConfigDescription("Egg spawn rarity on Offense. Must be non-negative.",
-                    new AcceptableValueRange<int>(ConfigRules.RarityMin, int.MaxValue)));
-            EggRarityRend = config.Bind("Egg Spawning", "RarityRend", 12,
-                new ConfigDescription("Egg spawn rarity on Rend. Must be non-negative.",
-                    new AcceptableValueRange<int>(ConfigRules.RarityMin, int.MaxValue)));
-            EggRarityDine = config.Bind("Egg Spawning", "RarityDine", 10,
-                new ConfigDescription("Egg spawn rarity on Dine. Must be non-negative.",
-                    new AcceptableValueRange<int>(ConfigRules.RarityMin, int.MaxValue)));
-            EggRarityModded = config.Bind("Egg Spawning", "RarityModded", 10,
-                new ConfigDescription("Egg spawn rarity on modded moons. Must be non-negative.",
-                    new AcceptableValueRange<int>(ConfigRules.RarityMin, int.MaxValue)));
+            EggRarityOverrides = config.Bind("Slime Egg", "RarityOverrides", "",
+                "Per-moon rarity that replaces Rarity. Comma-separated Moon:Rarity entries, for example Titan:40,Rend:0,Vertigo:25. Modded moon names work too.");
+            EggValue = config.Bind("Slime Egg", "Value", 5,
+                new ConfigDescription("Scrap value of the egg. Must be positive.",
+                    new AcceptableValueRange<int>(ConfigRules.EggValueMin, int.MaxValue)));
 
             // Equipment slime
             EnableEquipmentSlime = config.Bind("Equipment Slime", "Enable", true, "Enable the blue equipment slime variant.");

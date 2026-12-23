@@ -3,9 +3,8 @@ namespace GoodForBusiness.Logic
     /// <summary>Allowed ranges for config values, and clamping.</summary>
     public static class ConfigRules
     {
-        public const float SpawnChanceMin = 0f;
-        public const float SpawnChanceMax = 1f;
         public const int RarityMin = 0;
+        public const int EggValueMin = 1;
         public const int GrowthCostMin = 1;
         public const int BeehiveValueMin = 1;
         public const float RangeMin = 0.1f;

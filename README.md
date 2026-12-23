@@ -57,7 +57,7 @@ This mod has been tested and is compatible with the following popular mods:
 | [MoreCompany](https://thunderstore.io/c/lethal-company/p/MoreCompany/) | ✅ Compatible | Supports 6+ players |
 | [LateCompany](https://thunderstore.io/c/lethal-company/p/LateCompany/) | ✅ Compatible | Supports late join |
 | [BrutalCompany](https://thunderstore.io/c/lethal-company/p/BrutalCompany/) | ✅ Compatible | Enemy changes don't affect slimes |
-| [LethalLevelLoader](https://thunderstore.io/c/lethal-company/p/LethalLevelLoader/) | ✅ Compatible | Custom moons supported via `EggRarityModded` config |
+| [LethalLevelLoader](https://thunderstore.io/c/lethal-company/p/LethalLevelLoader/) | ✅ Compatible | Custom moons supported via `RarityOverrides` config |
 | [LethalConfig](https://thunderstore.io/c/lethal-company/p/LethalConfig/) | ✅ Compatible | Config menu integration |
 | [SlotCount](https://thunderstore.io/c/lethal-company/p/SlotCount/) | ✅ Compatible | Inventory expansion works with eggs |
 
@@ -68,7 +68,7 @@ This mod has been tested and is compatible with the following popular mods:
 All settings can be configured via the BepInEx config file at `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg` or through the in-game LethalConfig menu (if installed).
 
 Key settings:
-- **Egg Spawning**: Per-moon rarity, global spawn chance multiplier
+- **Slime Egg**: One `Rarity` for all moons, optional per-moon `RarityOverrides` (for example `Titan:40,Rend:0`), scrap `Value`
 - **Equipment Slime**: Growth cost (default 300), equipment drop table (JSON)
 - **Bee Lover Slime**: Growth cost (default 400), beehive value (default 175), detection range
 - **Visuals**: Slime bobbing, face players toggle
