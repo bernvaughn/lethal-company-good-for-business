@@ -10,13 +10,18 @@ namespace GoodForBusiness.Egg
 {
     /// <summary>
     /// Builds the slime egg by cloning a vanilla scrap item and its network prefab, then registers it as scrap.
-    /// A clone keeps the vanilla mesh and material variants, sounds, offsets and scan node, which the game needs.
+    /// A clone keeps the vanilla sounds, offsets and scan node, which the game needs.
     /// </summary>
     public static class SlimeEggRegistration
     {
         private const string PrefabName = "GoodForBusiness_SlimeEgg";
         private static readonly string[] DonorNames = { "Easter egg", "Egg", "Toy cube", "Rubber Ducky", "Pill bottle" };
-        private static readonly Color Tint = new Color(0.7f, 0.95f, 0.6f);
+        private static readonly Color Tint = new Color(0.35f, 0.85f, 0.3f);
+
+        /// <summary>The one mesh every slime egg uses.</summary>
+        internal static Mesh? FixedMesh;
+        /// <summary>The one material every slime egg uses.</summary>
+        internal static Material? FixedMaterial;
 
         private static bool _registered;
 
@@ -156,21 +161,34 @@ namespace GoodForBusiness.Egg
                 scan.subText = "";
                 scan.creatureScanID = -1;
             }
-            foreach (var r in prefab.GetComponentsInChildren<Renderer>(true))
-            {
-                var mats = r.sharedMaterials;
-                for (int i = 0; i < mats.Length; i++)
-                {
-                    if (mats[i] == null) continue;
-                    var m = new Material(mats[i]);
-                    if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Tint);
-                    else if (m.HasProperty("_Color")) m.SetColor("_Color", Tint);
-                    mats[i] = m;
-                }
-                r.sharedMaterials = mats;
-            }
-            // Material variants of the donor would undo the tint when the game picks one.
+            // The game picks a random mesh and material variant for scrap. Clear both so no random look applies.
             item.materialVariants = new Material[0];
+            item.meshVariants = new Mesh[0];
+
+            var filter = prefab.GetComponent<MeshFilter>();
+            var rootRenderer = prefab.GetComponent<MeshRenderer>();
+            var mesh = filter != null ? filter.sharedMesh : null;
+            var baseMat = rootRenderer != null ? rootRenderer.sharedMaterial : null;
+            if (mesh == null && egg.mainObjectRenderer != null)
+            {
+                var mf = egg.mainObjectRenderer.GetComponent<MeshFilter>();
+                if (mf != null) mesh = mf.sharedMesh;
+            }
+            if (baseMat == null && egg.mainObjectRenderer != null) baseMat = egg.mainObjectRenderer.sharedMaterial;
+            if (mesh != null) FixedMesh = mesh;
+            if (baseMat != null)
+            {
+                var m = new Material(baseMat) { name = "SlimeEggMaterial" };
+                foreach (var tex in new[] { "_BaseColorMap", "_MainTex" })
+                    if (m.HasProperty(tex)) m.SetTexture(tex, null);
+                if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Tint);
+                if (m.HasProperty("_Color")) m.SetColor("_Color", Tint);
+                UnityEngine.Object.DontDestroyOnLoad(m);
+                FixedMaterial = m;
+            }
+            if (filter != null && FixedMesh != null) filter.sharedMesh = FixedMesh;
+            if (rootRenderer != null && FixedMaterial != null) rootRenderer.sharedMaterial = FixedMaterial;
+            if (egg.mainObjectRenderer != null && FixedMaterial != null) egg.mainObjectRenderer.sharedMaterial = FixedMaterial;
         }
     }
 }
