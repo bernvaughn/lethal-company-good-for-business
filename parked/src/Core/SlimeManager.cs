@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using GoodForBusiness.Logic;
 using GoodForBusiness.Slimes;
 using GoodForBusiness.Stubs.Game;
 using LethalLib.Modules;
@@ -220,198 +221,33 @@ namespace GoodForBusiness.Core
             }
         }
 
-        /// <summary>
-        /// Serializes a SlimeSaveData array to JSON string.
-        /// </summary>
         private static string SlimeSaveDataArrayToJson(SlimeSaveData[] data)
         {
-            var writer = new System.Text.StringBuilder();
-            writer.Append('[');
-            for (int i = 0; i < data.Length; i++)
+            var records = new List<SlimeSaveRecord>();
+            foreach (var d in data)
             {
-                if (i > 0) writer.Append(',');
-                writer.Append(SlimeSaveDataToJson(data[i]));
-            }
-            writer.Append(']');
-            return writer.ToString();
-        }
-
-        /// <summary>
-        /// Serializes a single SlimeSaveData to JSON string.
-        /// </summary>
-        private static string SlimeSaveDataToJson(SlimeSaveData data)
-        {
-            var writer = new System.Text.StringBuilder();
-            writer.Append('{');
-            writer.Append($"\"type\":{(int)data.Type}");
-            writer.Append($",\"position\":{{\"x\":{data.Position.x},\"y\":{data.Position.y},\"z\":{data.Position.z}}}");
-            writer.Append($",\"growthProgress\":{data.GrowthProgress}");
-            writer.Append($",\"isGrown\":{data.IsGrown.ToString().ToLower()}");
-            writer.Append($",\"ownerPlayerId\":{data.OwnerPlayerId}");
-            writer.Append('}');
-            return writer.ToString();
-        }
-
-        /// <summary>
-        /// Deserializes a JSON string to a SlimeSaveData array.
-        /// </summary>
-        private static SlimeSaveData[]? SlimeSaveDataArrayFromJson(string json)
-        {
-            if (string.IsNullOrWhiteSpace(json))
-                return null;
-
-            json = json.Trim();
-            if (!json.StartsWith("[") || !json.EndsWith("]"))
-                return null;
-
-            var results = new List<SlimeSaveData>();
-            var inner = json.Substring(1, json.Length - 2).Trim();
-            if (string.IsNullOrEmpty(inner))
-                return results.ToArray();
-
-            // Split by top-level objects
-            var objects = SplitJsonObjects(inner);
-            foreach (var obj in objects)
-            {
-                var data = SlimeSaveDataFromJson(obj);
-                if (data != null)
-                    results.Add(data);
-            }
-
-            return results.ToArray();
-        }
-
-        /// <summary>
-        /// Deserializes a JSON object string to a SlimeSaveData.
-        /// </summary>
-        private static SlimeSaveData? SlimeSaveDataFromJson(string json)
-        {
-            try
-            {
-                if (!json.StartsWith("{") || !json.EndsWith("}"))
-                    return null;
-
-                var data = new SlimeSaveData();
-                var inner = json.Substring(1, json.Length - 2);
-
-                // Parse key-value pairs
-                var pairs = SplitKeyValuePairs(inner);
-                foreach (var pair in pairs)
+                records.Add(new SlimeSaveRecord
                 {
-                    var colonIdx = pair.IndexOf(':');
-                    if (colonIdx < 0) continue;
-
-                    var key = pair.Substring(0, colonIdx).Trim('"', ' ');
-                    var value = pair.Substring(colonIdx + 1).Trim();
-
-                    switch (key)
-                    {
-                        case "type":
-                            data.Type = (SlimeType)int.Parse(value);
-                            break;
-                        case "growthProgress":
-                            data.GrowthProgress = float.Parse(value);
-                            break;
-                        case "isGrown":
-                            data.IsGrown = bool.Parse(value);
-                            break;
-                        case "ownerPlayerId":
-                            data.OwnerPlayerId = int.Parse(value);
-                            break;
-                        case "position":
-                            data.Position = ParseVector3(value);
-                            break;
-                    }
-                }
-
-                return data;
+                    Type = d.Type,
+                    X = d.Position.x,
+                    Y = d.Position.y,
+                    Z = d.Position.z,
+                    GrowthProgress = d.GrowthProgress,
+                    IsGrown = d.IsGrown,
+                    OwnerPlayerId = d.OwnerPlayerId,
+                });
             }
-            catch
-            {
-                return null;
-            }
+            return SlimeSaveSerializer.ToJson(records);
         }
 
-        /// <summary>
-        /// Splits a JSON array inner content into individual object strings.
-        /// </summary>
-        private static List<string> SplitJsonObjects(string inner)
+        private static SlimeSaveData[] SlimeSaveDataArrayFromJson(string json)
         {
-            var results = new List<string>();
-            int depth = 0;
-            int start = 0;
-            for (int i = 0; i < inner.Length; i++)
+            var records = SlimeSaveSerializer.FromJson(json);
+            var result = new SlimeSaveData[records.Length];
+            for (int i = 0; i < records.Length; i++)
             {
-                char c = inner[i];
-                if (c == '{') depth++;
-                else if (c == '}') depth--;
-                else if (c == ',' && depth == 0)
-                {
-                    results.Add(inner.Substring(start, i - start).Trim());
-                    start = i + 1;
-                }
-            }
-            if (start < inner.Length)
-                results.Add(inner.Substring(start).Trim());
-            return results;
-        }
-
-        /// <summary>
-        /// Splits a JSON object inner content into key:value pairs.
-        /// </summary>
-        private static List<string> SplitKeyValuePairs(string inner)
-        {
-            var results = new List<string>();
-            int depth = 0;
-            bool inString = false;
-            int start = 0;
-            for (int i = 0; i < inner.Length; i++)
-            {
-                char c = inner[i];
-                if (c == '"' && (i == 0 || inner[i - 1] != '\\'))
-                    inString = !inString;
-                else if (!inString)
-                {
-                    if (c == '{' || c == '[') depth++;
-                    else if (c == '}' || c == ']') depth--;
-                    else if (c == ',' && depth == 0)
-                    {
-                        results.Add(inner.Substring(start, i - start).Trim());
-                        start = i + 1;
-                    }
-                }
-            }
-            if (start < inner.Length)
-                results.Add(inner.Substring(start).Trim());
-            return results;
-        }
-
-        /// <summary>
-        /// Parses a JSON position object like {"x":1,"y":2,"z":3} into a Vector3.
-        /// </summary>
-        private static UnityEngine.Vector3 ParseVector3(string json)
-        {
-            var result = UnityEngine.Vector3.zero;
-            var inner = json.Trim();
-            if (!inner.StartsWith("{") || !inner.EndsWith("}"))
-                return result;
-
-            inner = inner.Substring(1, inner.Length - 2);
-            var pairs = SplitKeyValuePairs(inner);
-            foreach (var pair in pairs)
-            {
-                var colonIdx = pair.IndexOf(':');
-                if (colonIdx < 0) continue;
-
-                var key = pair.Substring(0, colonIdx).Trim('"', ' ');
-                var value = pair.Substring(colonIdx + 1).Trim();
-
-                switch (key)
-                {
-                    case "x": result.x = float.Parse(value); break;
-                    case "y": result.y = float.Parse(value); break;
-                    case "z": result.z = float.Parse(value); break;
-                }
+                var r = records[i];
+                result[i] = new SlimeSaveData(r.Type, new Vector3(r.X, r.Y, r.Z), r.GrowthProgress, r.IsGrown, r.OwnerPlayerId);
             }
             return result;
         }
