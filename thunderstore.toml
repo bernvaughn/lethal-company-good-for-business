@@ -1,10 +1,34 @@
-[package]
-name = "GoodForBusiness"
-version = "1.0.0"
-description = "Adds slime eggs that hatch into helpful slimes with unique abilities"
-authors = ["bernvaughn"]
-homepage = "https://github.com/bernvaughn/lethal-company-good-for-business"
+[config]
+schemaVersion = "0.0.1"
 
-[dependencies]
+[package]
+namespace = "bernvaughn"
+name = "GoodForBusiness"
+versionNumber = "0.1.0"
+description = "Adds slime eggs that hatch into helpful slimes with unique abilities"
+websiteUrl = "https://github.com/bernvaughn/lethal-company-good-for-business"
+containsNsfwContent = false
+
+[package.dependencies]
 BepInEx-BepInExPack = "5.4.2100"
-Evaisa-LethalLib = "0.15.0"
+Evaisa-LethalLib = "1.2.0"
+
+[build]
+icon = "./icon.png"
+readme = "./README.md"
+outdir = "./build"
+
+[[build.copy]]
+source = "./bin/Release/netstandard2.1/GoodForBusiness.dll"
+target = "BepInEx/plugins/GoodForBusiness/GoodForBusiness.dll"
+
+[[build.copy]]
+source = "./CHANGELOG.md"
+target = "CHANGELOG.md"
+
+[publish]
+repository = "https://thunderstore.io"
+communities = ["lethal-company"]
+
+[publish.categories]
+lethal-company = ["mods"]

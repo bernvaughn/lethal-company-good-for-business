@@ -51,3 +51,26 @@ jobs:
       - name: Build the test project
         timeout-minutes: 10
         run: dotnet build Tests/GoodForBusiness.Tests.csproj --configuration Debug -nodeReuse:false -p:UseSharedCompilation=false
+
+      - name: Check the versions agree
+        run: python3 -I scripts/check_versions.py
+
+      - name: Install tcli
+        run: dotnet tool install --global tcli --version 0.2.4
+
+      - name: Build the Thunderstore package
+        run: tcli build
+
+      - name: Check the package
+        run: python3 -I scripts/check_package.py build/bernvaughn-GoodForBusiness-0.1.0.zip
+
+      # Upload the unzipped files so the zip that GitHub serves imports into r2modman with no re-zip.
+      - name: Unzip the package
+        run: unzip -q build/bernvaughn-GoodForBusiness-0.1.0.zip -d package
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: bernvaughn-GoodForBusiness-0.1.0-${{ github.sha }}
+          path: package/
+          if-no-files-found: error

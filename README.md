@@ -34,8 +34,19 @@ Tests/        - Unit tests
 .github/      - CI/CD workflows
 
 Thunderstore package files live at the repository root: `manifest.json`,
-`icon.png` (256x256), `README.md` and `thunderstore.toml`.
+`icon.png` (256x256), `README.md`, `CHANGELOG.md` and `thunderstore.toml`.
 ```
+
+### Packages and releases
+
+Every CI run builds the Thunderstore package with `tcli` and uploads it as an
+artifact. Download it and import it in r2modman with "Import local mod".
+
+A tag that starts with `v` makes a GitHub release with the zip attached. To release:
+
+1. Bump the version in `src/PluginInfo.cs`, `GoodForBusiness.csproj`, `manifest.json` and `thunderstore.toml`.
+2. Add an entry to `CHANGELOG.md`.
+3. Push a tag, for example `git tag v0.1.0 && git push origin v0.1.0`.
 
 ## Compatibility
 

@@ -70,4 +70,4 @@ UnityProject/Packages/*
 UnityProject/.DS_Store
 UnityProject/Thumbs.db
 UnityProject/Build/
-UnityProject/Assets/StreamingAssets/
+UnityProject/Assets/StreamingAssets/build/

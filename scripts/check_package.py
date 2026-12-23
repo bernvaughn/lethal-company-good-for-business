@@ -1,0 +1,63 @@
+"""Check a Thunderstore package zip: file list, manifest rules, icon, patched DLL.
+
+Usage: check_package.py <zip>
+"""
+import json
+import re
+import struct
+import sys
+import zipfile
+from pathlib import Path
+
+root = Path(__file__).resolve().parent.parent
+EXPECTED = {
+    "manifest.json",
+    "icon.png",
+    "README.md",
+    "CHANGELOG.md",
+    "BepInEx/plugins/GoodForBusiness/GoodForBusiness.dll",
+}
+
+
+def main() -> int:
+    z = zipfile.ZipFile(sys.argv[1])
+    names = {n for n in z.namelist() if not n.endswith("/")}
+    errors = []
+    if names != EXPECTED:
+        errors.append(f"entries differ: extra={sorted(names - EXPECTED)} missing={sorted(EXPECTED - names)}")
+
+    if "manifest.json" in names:
+        m = json.loads(z.read("manifest.json").decode("utf-8-sig"))
+        if not re.fullmatch(r"[A-Za-z0-9_]+", m.get("name", "")):
+            errors.append("bad manifest name")
+        if not re.fullmatch(r"\d+\.\d+\.\d+", m.get("version_number", "")):
+            errors.append("bad version_number")
+        if len(m.get("description", "")) > 250:
+            errors.append("description over 250 characters")
+        if not m.get("website_url", "") and "website_url" not in m:
+            errors.append("website_url missing")
+        for d in m.get("dependencies", []):
+            if not re.fullmatch(r"[A-Za-z0-9_]+-[A-Za-z0-9_]+-\d+\.\d+\.\d+", d):
+                errors.append(f"bad dependency string {d}")
+
+    if "icon.png" in names:
+        h = z.read("icon.png")[:24]
+        if h[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", h[16:24]) != (256, 256):
+            errors.append("icon.png is not a 256x256 PNG")
+
+    dll = "BepInEx/plugins/GoodForBusiness/GoodForBusiness.dll"
+    built = root / "bin/Release/netstandard2.1/GoodForBusiness.dll"
+    if dll in names:
+        if not built.exists():
+            errors.append(f"{built} not found to compare")
+        elif z.read(dll) != built.read_bytes():
+            errors.append("packaged DLL differs from the patched Release build")
+
+    for e in errors:
+        print("FAIL:", e)
+    if not errors:
+        print("OK: package checks passed")
+    return 1 if errors else 0
+
+
+sys.exit(main())
