@@ -7,7 +7,7 @@ This document outlines the multiplayer testing strategy for the GoodForBusiness 
 
 ### Host-Authoritative Systems
 All game logic runs on the host only:
-- **Egg Spawning**: `SlimeEggSpawner.SpawnEggsInLevel()` - Host only
+- **Egg Spawning**: Registered LethalLib scrap (`src/Egg/`); the game's own scrap spawning places it, host only
 - **Egg Hatching**: `StartOfRoundPatch.OnNewDayPatch()` - Host only
 - **Daily Abilities**: `SlimeManager.OnNewDay()` - Host only
 - **Save/Load**: `SlimeManager.SaveToDisk()` - Host only
