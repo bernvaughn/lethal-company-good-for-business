@@ -20,9 +20,6 @@ namespace GoodForBusiness
             Log = Logger;
             ModConfig = new PluginConfig(Config);
 
-            if (ModConfig.EnableMod.Value)
-                Egg.SlimeEggRegistration.Register();
-
             new Harmony(PluginInfo.GUID).PatchAll();
 
             var lethalLibVersion = typeof(LethalLib.Plugin).Assembly.GetName().Version;

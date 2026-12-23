@@ -21,6 +21,8 @@ namespace GoodForBusiness.Egg
         public override void OnNetworkSpawn()
         {
             base.OnNetworkSpawn();
+            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime egg spawned at {transform.position} (server: {IsServer}).");
             if (IsServer && EggType == SlimeType.None)
                 PickKind();
         }
