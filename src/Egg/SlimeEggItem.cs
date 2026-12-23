@@ -18,6 +18,49 @@ namespace GoodForBusiness.Egg
 
         public bool IsHatching { get; private set; }
 
+        private MeshFilter? _filter;
+        private MeshRenderer? _renderer;
+        private bool _loggedReset;
+
+        public override void Start()
+        {
+            base.Start();
+            _filter = GetComponent<MeshFilter>();
+            _renderer = GetComponent<MeshRenderer>();
+            ApplyFixedLook();
+        }
+
+        public override void Update()
+        {
+            base.Update();
+            var mesh = SlimeEggRegistration.FixedMesh;
+            var mat = SlimeEggRegistration.FixedMaterial;
+            bool changed = (_filter != null && mesh != null && _filter.sharedMesh != mesh)
+                || (_renderer != null && mat != null && _renderer.sharedMaterial != mat);
+            if (!changed) return;
+            if (!_loggedReset && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+            {
+                _loggedReset = true;
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Something changed the slime egg look. Resetting it.");
+            }
+            ApplyFixedLook();
+        }
+
+        /// <summary>Every egg uses one mesh and one material. The look never depends on the kind.</summary>
+        private void ApplyFixedLook()
+        {
+            var mesh = SlimeEggRegistration.FixedMesh;
+            var mat = SlimeEggRegistration.FixedMaterial;
+            if (_filter == null) _filter = GetComponent<MeshFilter>();
+            if (_renderer == null) _renderer = GetComponent<MeshRenderer>();
+            if (mesh != null && _filter != null) _filter.sharedMesh = mesh;
+            if (mat != null)
+            {
+                if (_renderer != null) _renderer.sharedMaterial = mat;
+                if (mainObjectRenderer != null) mainObjectRenderer.sharedMaterial = mat;
+            }
+        }
+
         public override void OnNetworkSpawn()
         {
             base.OnNetworkSpawn();
@@ -35,6 +78,7 @@ namespace GoodForBusiness.Egg
         public override void LoadItemSaveData(int saveData)
         {
             base.LoadItemSaveData(saveData);
+            ApplyFixedLook();
             if (!IsServer) return;
 
             var kind = EggKinds.FromSave(saveData);
@@ -45,6 +89,8 @@ namespace GoodForBusiness.Egg
                 return;
             }
             _kind.Value = (int)kind;
+            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime egg kind loaded from save: {kind} (save data {saveData}).");
         }
 
         private void PickKind()
