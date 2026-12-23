@@ -46,11 +46,10 @@ jobs:
       - name: Check the built DLL
         run: python3 -I scripts/check_dll.py bin/Release/netstandard2.1/GoodForBusiness.dll
 
-      # The tests are plain methods with no test framework yet, so `dotnet test` would find nothing.
-      # Building the project at least proves that the test code compiles.
-      - name: Build the test project
+      # Runs the xUnit tests. A failing test makes `dotnet test` exit non-zero and fails the job.
+      - name: Test
         timeout-minutes: 10
-        run: dotnet build Tests/GoodForBusiness.Tests.csproj --configuration Debug -nodeReuse:false -p:UseSharedCompilation=false
+        run: dotnet test Tests/GoodForBusiness.Tests.csproj --configuration Release -nodeReuse:false -p:UseSharedCompilation=false
 
       - name: Check the versions agree
         run: python3 -I scripts/check_versions.py

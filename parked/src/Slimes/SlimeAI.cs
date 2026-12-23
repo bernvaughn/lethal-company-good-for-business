@@ -1,3 +1,4 @@
+using GoodForBusiness.Logic;
 using GoodForBusiness.Core;
 using GoodForBusiness.Configuration;
 using GoodForBusiness.Networking;
@@ -436,12 +437,10 @@ namespace GoodForBusiness.Slimes
             // Server-side logic
             _variant?.OnFedScrap(scrapValue);
 
-            float previousProgress = GrowthProgress;
-            GrowthProgress += scrapValue * 0.001f;
+            GrowthProgress = Growth.AddScrap(GrowthProgress, scrapValue, GetGrowthCost());
 
-            if (GrowthProgress >= 1f && previousProgress < 1f)
+            if (Growth.IsGrown(GrowthProgress))
             {
-                GrowthProgress = 1f;
                 IsGrown = true;
                 SetStateServerRpc(SlimeState.Growing);
                 PlayGrowEffects();

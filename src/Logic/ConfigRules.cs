@@ -1,0 +1,30 @@
+namespace GoodForBusiness.Logic
+{
+    /// <summary>Allowed ranges for config values, and clamping.</summary>
+    public static class ConfigRules
+    {
+        public const float SpawnChanceMin = 0f;
+        public const float SpawnChanceMax = 1f;
+        public const int RarityMin = 0;
+        public const int GrowthCostMin = 1;
+        public const int BeehiveValueMin = 1;
+        public const float RangeMin = 0.1f;
+        public const float TimeoutMin = 0.1f;
+        public const float BobMin = 0f;
+
+        public static int Clamp(int value, int min, int max)
+        {
+            if (value < min) return min;
+            if (value > max) return max;
+            return value;
+        }
+
+        public static float Clamp(float value, float min, float max)
+        {
+            if (float.IsNaN(value)) return min;
+            if (value < min) return min;
+            if (value > max) return max;
+            return value;
+        }
+    }
+}

@@ -4,12 +4,24 @@
     <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
     <AssemblyName>GoodForBusiness.Tests</AssemblyName>
     <RootNamespace>GoodForBusiness.Tests</RootNamespace>
   </PropertyGroup>
 
+  <!-- No reference to the mod project. The logic sources are compiled in directly,
+       so this project fails to build if they ever need a game type. -->
   <ItemGroup>
-    <ProjectReference Include="../GoodForBusiness.csproj" />
+    <Compile Include="../src/Logic/**/*.cs" Link="Logic/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../src/Core/SlimeType.cs" Link="Core/SlimeType.cs" />
+    <Compile Include="../src/PluginInfo.cs" Link="PluginInfo.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
   </ItemGroup>
 
 </Project>
