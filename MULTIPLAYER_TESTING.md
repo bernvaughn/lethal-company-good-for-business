@@ -8,9 +8,16 @@ This document outlines the multiplayer testing strategy for the GoodForBusiness 
 ### Host-Authoritative Systems
 All game logic runs on the host only:
 - **Egg Spawning**: Registered LethalLib scrap (`src/Egg/`); the game's own scrap spawning places it, host only
-- **Egg Hatching**: `StartOfRoundPatch.OnNewDayPatch()` - Host only
+- **Egg Hatching**: `QuotaHatchPatch` (postfix on `TimeOfDay.SetNewProfitQuota`) calls `EggHatcher` - Host only
 - **Daily Abilities**: `SlimeManager.OnNewDay()` - Host only
 - **Save/Load**: `SlimeManager.SaveToDisk()` - Host only
+
+### Owner play test: egg hatching
+1. Host a game with one client. Bring one egg to the ship floor and keep a second in a pocket.
+2. Meet the quota.
+3. On host and client, both eggs are gone and a tinted baby slime sits at each spot.
+4. A third player who joins later sees the slimes too.
+5. An egg left outside or on a moon does not hatch.
 
 ### Network Synchronization
 | Component | Sync Method |
@@ -155,7 +162,7 @@ tcli build
 | Issue | Cause | Fix |
 |-------|-------|-----|
 | Slimes not visible to clients | NetworkPrefab not registered | Verify `RegisterNetworkPrefabs()` called |
-| Duplicate slimes | Hatching runs on clients | Ensure `IsHost` check in `StartOfRoundPatch` |
+| Duplicate slimes | Hatching runs on clients | Ensure the `IsServer` check in `QuotaHatchPatch` |
 | Growth not syncing | NetworkVariable not updating | Check `SyncGrowthProgressClientRpc` called |
 | Items not spawning | NetworkObject missing | Verify prefab has `NetworkObject` component |
 | JIP slimes missing | `RestoreSlimesFromSave` not called | Verify `RoundManagerLoadLevelPatch` runs |
