@@ -27,6 +27,24 @@ namespace GoodForBusiness.Egg
                 PickKind();
         }
 
+        /// <summary>Runs on every peer just before the host despawns the egg. Clears a holder's slot.</summary>
+        [ClientRpc]
+        public void HatchClientRpc()
+        {
+            if (IsHatching) return;
+            IsHatching = true;
+            var holder = playerHeldBy;
+            if (holder == null || holder.ItemSlots == null) return;
+            for (int i = 0; i < holder.ItemSlots.Length; i++)
+            {
+                if (holder.ItemSlots[i] == this)
+                {
+                    holder.DestroyItemInSlot(i);
+                    break;
+                }
+            }
+        }
+
         public override int GetItemDataToSave()
         {
             return (int)EggType;

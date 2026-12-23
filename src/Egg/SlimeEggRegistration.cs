@@ -20,6 +20,8 @@ namespace GoodForBusiness.Egg
 
         private static bool _registered;
 
+        public static GameObject? EggPrefab { get; private set; }
+
         /// <summary>Runs after the game network manager started, when the vanilla prefabs are loaded.</summary>
         public static void Register()
         {
@@ -57,6 +59,7 @@ namespace GoodForBusiness.Egg
             var prefab = LethalLib.Modules.NetworkPrefabs.CloneNetworkPrefab(donorPrefab, PrefabName);
             ConvertToEgg(prefab, item);
             item.spawnPrefab = prefab;
+            EggPrefab = prefab;
             if (!manager.NetworkConfig.Prefabs.Contains(prefab))
                 manager.AddNetworkPrefab(prefab);
 

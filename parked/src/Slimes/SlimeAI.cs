@@ -198,10 +198,6 @@ namespace GoodForBusiness.Slimes
                 }
             }
 
-            if (IsServer && _hatchClip != null)
-            {
-                PlaySoundServerRpc(_creatureVoice, _hatchClip);
-            }
         }
 
         private System.Collections.IEnumerator StateMachineRoutine()
@@ -494,28 +490,16 @@ namespace GoodForBusiness.Slimes
 
         public void PlayEatEffects()
         {
-            if (_eatClip != null)
-            {
-                PlaySoundServerRpc(_creatureSFX, _eatClip);
-            }
             TriggerAnimationClientRpc("Eat");
         }
 
         public void PlayGrowEffects()
         {
-            if (_growClip != null)
-            {
-                PlaySoundServerRpc(_creatureVoice, _growClip);
-            }
             TriggerAnimationClientRpc("Grow");
         }
 
         public void PlayAbilityEffects()
         {
-            if (_abilityClip != null)
-            {
-                PlaySoundServerRpc(_creatureSFX, _abilityClip);
-            }
             TriggerAnimationClientRpc("Ability");
         }
 
@@ -535,21 +519,6 @@ namespace GoodForBusiness.Slimes
         public void SyncGrowthServerRpc(float progress)
         {
             GrowthProgress = progress;
-        }
-
-        [ServerRpc(RequireOwnership = false)]
-        public void PlaySoundServerRpc(AudioSource source, AudioClip clip)
-        {
-            PlaySoundClientRpc(source, clip);
-        }
-
-        [ClientRpc]
-        public void PlaySoundClientRpc(AudioSource source, AudioClip clip)
-        {
-            if (source != null && clip != null)
-            {
-                source.PlayOneShot(clip);
-            }
         }
 
         [ClientRpc]
