@@ -116,7 +116,7 @@ For each test combination above:
 
 ### 1. BrutalCompany Enemy Spawning
 BrutalCompany modifies `RoundManager.SpawnEnemies` and enemy selection logic.
-- Our mod patches `RoundManager.SpawnScrapInLevel` (not enemies)
+- Our mod patches `GameNetworkManager.Start` only (no enemy patches)
 - Slime spawning is manual via `SlimeManager.RestoreSlimesFromSave`
 - **Expected**: No conflict, but verify slimes don't count toward enemy limits
 

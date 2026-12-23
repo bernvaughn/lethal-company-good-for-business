@@ -1,0 +1,17 @@
+using GoodForBusiness.Egg;
+using HarmonyLib;
+
+namespace GoodForBusiness.Patches
+{
+    /// <summary>Vanilla prefabs are loaded once the game network manager has started. Build the egg then.</summary>
+    [HarmonyPatch(typeof(GameNetworkManager), "Start")]
+    internal static class SlimeEggRegisterPatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix()
+        {
+            if (!GoodForBusinessPlugin.ModConfig.EnableMod.Value) return;
+            SlimeEggRegistration.Register();
+        }
+    }
+}
