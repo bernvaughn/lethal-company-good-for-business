@@ -1,9 +1,9 @@
 @echo off
 REM Asset Bundle Build Script for GoodForBusiness (Windows)
 REM Runs Unity in batch mode to build asset bundles
-REM Requires Unity 2022.3.9f1 installed
+REM Requires Unity 2022.3.62f2 installed
 
-set UNITY_VERSION=2022.3.9f1
+set UNITY_VERSION=2022.3.62f2
 set PROJECT_PATH=%~dp0
 set BUILD_METHOD=GoodForBusiness.Editor.AssetBundleBuilder.BuildAssetBundlesRelease
 

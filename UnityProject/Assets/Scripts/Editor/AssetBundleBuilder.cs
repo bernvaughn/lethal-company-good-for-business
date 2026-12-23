@@ -11,7 +11,7 @@ namespace GoodForBusiness.Editor
 {
     /// <summary>
     /// Asset Bundle build pipeline for GoodForBusiness mod.
-    /// Builds asset bundles compatible with Lethal Company (Unity 2022.3.9f1).
+    /// Builds asset bundles compatible with Lethal Company (Unity 2022.3.62f2).
     /// </summary>
     public static class AssetBundleBuilder
     {

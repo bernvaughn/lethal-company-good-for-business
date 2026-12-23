@@ -1,6 +1,6 @@
 # GoodForBusiness Unity Project
 
-Unity 2022.3.9f1 project for building the GoodForBusiness asset bundle.
+Unity 2022.3.62f2 project for building the GoodForBusiness asset bundle.
 
 ## Project Structure
 
@@ -25,7 +25,7 @@ UnityProject/
 
 ## Required Unity Version
 
-**Unity 2022.3.9f1** (LTS) - Must match Lethal Company's Unity version exactly.
+**Unity 2022.3.62f2** (LTS) - Must match Lethal Company's Unity version exactly.
 
 ## Required Packages
 
@@ -43,7 +43,7 @@ UnityProject/
 
 ### Via Unity Editor (Menu)
 
-1. Open project in Unity 2022.3.9f1
+1. Open project in Unity 2022.3.62f2
 2. Use menu: **GoodForBusiness > Build Asset Bundles (Development)** or **GoodForBusiness > Build Asset Bundles (Release)**
 3. Output: `UnityProject/Build/AssetBundles/StandaloneWindows64/gfbassets`
 4. Automatically copied to: `../GoodForBusiness/Assets/StreamingAssets/gfbassets`
@@ -52,10 +52,10 @@ UnityProject/
 
 ```bash
 # Windows
-"C:\Program Files\Unity\Hub\Editor\2022.3.9f1\Editor\Unity.exe" -batchmode -projectPath "UnityProject" -executeMethod GoodForBusiness.Editor.AssetBundleBuilder.BuildAssetBundlesRelease -quit
+"C:\Program Files\Unity\Hub\Editor\2022.3.62f2\Editor\Unity.exe" -batchmode -projectPath "UnityProject" -executeMethod GoodForBusiness.Editor.AssetBundleBuilder.BuildAssetBundlesRelease -quit
 
 # Linux
-/opt/unity/2022.3.9f1/Editor/Unity -batchmode -projectPath "UnityProject" -executeMethod GoodForBusiness.Editor.AssetBundleBuilder.BuildAssetBundlesRelease -quit
+/opt/unity/2022.3.62f2/Editor/Unity -batchmode -projectPath "UnityProject" -executeMethod GoodForBusiness.Editor.AssetBundleBuilder.BuildAssetBundlesRelease -quit
 ```
 
 ## Asset Naming Conventions
@@ -144,7 +144,7 @@ Enemies.RegisterEnemy(enemyTypeAsset, enemyPrefab, spawnConfig);
 
 ### Bundle not loading
 - Verify bundle exists at `BepInEx/plugins/GoodForBusiness/Assets/StreamingAssets/gfbassets`
-- Check Unity version matches exactly (2022.3.9f1)
+- Check Unity version matches exactly (2022.3.62f2)
 - Verify bundle was built for `StandaloneWindows64`
 
 ### Missing assets in bundle

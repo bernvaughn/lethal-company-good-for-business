@@ -1,6 +1,7 @@
 using BepInEx.Configuration;
 using System;
-using System.Text.Json;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 
 namespace GoodForBusiness.Configuration
@@ -57,52 +58,41 @@ namespace GoodForBusiness.Configuration
             // Egg spawning
             EggGlobalSpawnChance = config.Bind("Egg Spawning", "GlobalSpawnChance", 1.0f,
                 new ConfigDescription("Global multiplier for egg spawn chance (0.0-1.0).",
-                    new AcceptableValueRange<float>(0f, 1f),
-                    OnEggGlobalSpawnChanceChanged));
+                    new AcceptableValueRange<float>(0f, 1f)));
             EggRarityExperiment = config.Bind("Egg Spawning", "RarityExperiment", 15,
                 new ConfigDescription("Egg spawn rarity on Experiment. Must be non-negative.",
-                    new AcceptableValueRange<int>(0, int.MaxValue),
-                    OnEggRarityChanged));
+                    new AcceptableValueRange<int>(0, int.MaxValue)));
             EggRarityAssurance = config.Bind("Egg Spawning", "RarityAssurance", 10,
                 new ConfigDescription("Egg spawn rarity on Assurance. Must be non-negative.",
-                    new AcceptableValueRange<int>(0, int.MaxValue),
-                    OnEggRarityChanged));
+                    new AcceptableValueRange<int>(0, int.MaxValue)));
             EggRarityVow = config.Bind("Egg Spawning", "RarityVow", 20,
                 new ConfigDescription("Egg spawn rarity on Vow. Must be non-negative.",
-                    new AcceptableValueRange<int>(0, int.MaxValue),
-                    OnEggRarityChanged));
+                    new AcceptableValueRange<int>(0, int.MaxValue)));
             EggRarityMarch = config.Bind("Egg Spawning", "RarityMarch", 5,
                 new ConfigDescription("Egg spawn rarity on March. Must be non-negative.",
-                    new AcceptableValueRange<int>(0, int.MaxValue),
-                    OnEggRarityChanged));
+                    new AcceptableValueRange<int>(0, int.MaxValue)));
             EggRarityOffense = config.Bind("Egg Spawning", "RarityOffense", 8,
                 new ConfigDescription("Egg spawn rarity on Offense. Must be non-negative.",
-                    new AcceptableValueRange<int>(0, int.MaxValue),
-                    OnEggRarityChanged));
+                    new AcceptableValueRange<int>(0, int.MaxValue)));
             EggRarityRend = config.Bind("Egg Spawning", "RarityRend", 12,
                 new ConfigDescription("Egg spawn rarity on Rend. Must be non-negative.",
-                    new AcceptableValueRange<int>(0, int.MaxValue),
-                    OnEggRarityChanged));
+                    new AcceptableValueRange<int>(0, int.MaxValue)));
             EggRarityDine = config.Bind("Egg Spawning", "RarityDine", 10,
                 new ConfigDescription("Egg spawn rarity on Dine. Must be non-negative.",
-                    new AcceptableValueRange<int>(0, int.MaxValue),
-                    OnEggRarityChanged));
+                    new AcceptableValueRange<int>(0, int.MaxValue)));
             EggRarityModded = config.Bind("Egg Spawning", "RarityModded", 10,
                 new ConfigDescription("Egg spawn rarity on modded moons. Must be non-negative.",
-                    new AcceptableValueRange<int>(0, int.MaxValue),
-                    OnEggRarityChanged));
+                    new AcceptableValueRange<int>(0, int.MaxValue)));
 
             // Equipment slime
             EnableEquipmentSlime = config.Bind("Equipment Slime", "Enable", true, "Enable the blue equipment slime variant.");
             EquipmentSlimeGrowthCost = config.Bind("Equipment Slime", "GrowthCost", 300,
                 new ConfigDescription("Scrap value required to grow the equipment slime. Must be positive.",
-                    new AcceptableValueRange<int>(1, int.MaxValue),
-                    OnPositiveIntChanged));
+                    new AcceptableValueRange<int>(1, int.MaxValue)));
             EquipmentDropTable = config.Bind("Equipment Slime", "DropTable",
                 "[{\"item\":\"Flashlight\",\"weight\":10},{\"item\":\"Shovel\",\"weight\":10},{\"item\":\"StunGrenade\",\"weight\":5},{\"item\":\"ProbeScanner\",\"weight\":5}]",
                 new ConfigDescription("JSON array of equipment items and weights for daily drops. Each entry: {\"item\":string,\"weight\":int>0}.",
-                    null,
-                    OnEquipmentDropTableChanged));
+                    null));
 
             // Equipment crate
             EquipmentCrateAutoPickup = config.Bind("Equipment Crate", "AutoPickup", false, "When true, equipment crates automatically transfer their contents to the nearest player on spawn. When false, crates stay on the ground for manual pickup.");
@@ -112,69 +102,26 @@ namespace GoodForBusiness.Configuration
             EnableBeeLoverSlime = config.Bind("Bee Lover Slime", "Enable", true, "Enable the yellow/black bee lover slime variant.");
             BeeLoverSlimeGrowthCost = config.Bind("Bee Lover Slime", "GrowthCost", 400,
                 new ConfigDescription("Scrap value required to grow the bee lover slime. Must be positive.",
-                    new AcceptableValueRange<int>(1, int.MaxValue),
-                    OnPositiveIntChanged));
+                    new AcceptableValueRange<int>(1, int.MaxValue)));
             SlimedBeehiveValue = config.Bind("Bee Lover Slime", "SlimedBeehiveValue", 175,
                 new ConfigDescription("Credit value of a Slimed Beehive scrap item. Must be positive.",
-                    new AcceptableValueRange<int>(1, int.MaxValue),
-                    OnPositiveIntChanged));
+                    new AcceptableValueRange<int>(1, int.MaxValue)));
             BeeDetectionRange = config.Bind("Bee Lover Slime", "BeeDetectionRange", 30f,
                 new ConfigDescription("Maximum distance to detect beehives. Must be positive.",
-                    new AcceptableValueRange<float>(0.1f, float.MaxValue),
-                    OnPositiveFloatChanged));
+                    new AcceptableValueRange<float>(0.1f, float.MaxValue)));
             BeeLoverSlimeAttackRange = config.Bind("Bee Lover Slime", "AttackRange", 2f,
                 new ConfigDescription("Distance to get to a beehive before attacking it. Must be positive.",
-                    new AcceptableValueRange<float>(0.1f, float.MaxValue),
-                    OnPositiveFloatChanged));
+                    new AcceptableValueRange<float>(0.1f, float.MaxValue)));
             BeeLoverSlimePathfindingTimeout = config.Bind("Bee Lover Slime", "PathfindingTimeout", 10f,
                 new ConfigDescription("Seconds to attempt pathfinding before falling back to teleport. Must be positive.",
-                    new AcceptableValueRange<float>(0.1f, float.MaxValue),
-                    OnPositiveFloatChanged));
+                    new AcceptableValueRange<float>(0.1f, float.MaxValue)));
             BeeLoverSlimeTeleportFallbackEnabled = config.Bind("Bee Lover Slime", "TeleportFallbackEnabled", true, "When true, teleport to the beehive if pathfinding fails.");
 
             // Visuals
             SlimesFacePlayers = config.Bind("Visuals", "SlimesFacePlayers", true, "Slimes will face the nearest player.");
             SlimeBobAmount = config.Bind("Visuals", "SlimeBobAmount", 0.5f,
                 new ConfigDescription("Amount slimes bob up and down while idle. Must be non-negative.",
-                    new AcceptableValueRange<float>(0f, float.MaxValue),
-                    OnNonNegativeFloatChanged));
-        }
-
-        private static void OnEggGlobalSpawnChanceChanged()
-        {
-            // Handled by AcceptableValueRange automatically
-        }
-
-        private static void OnEggRarityChanged()
-        {
-            // Handled by AcceptableValueRange automatically
-        }
-
-        private static void OnPositiveIntChanged(ConfigEntry<int> entry)
-        {
-            if (entry.Value < 1)
-            {
-                LogValidationError(entry, entry.DefaultValue, "Value must be >= 1");
-                entry.Value = (int)entry.DefaultValue;
-            }
-        }
-
-        private static void OnPositiveFloatChanged(ConfigEntry<float> entry)
-        {
-            if (entry.Value < 0.1f)
-            {
-                LogValidationError(entry, entry.DefaultValue, "Value must be > 0");
-                entry.Value = (float)entry.DefaultValue;
-            }
-        }
-
-        private static void OnNonNegativeFloatChanged(ConfigEntry<float> entry)
-        {
-            if (entry.Value < 0f)
-            {
-                LogValidationError(entry, entry.DefaultValue, "Value must be >= 0");
-                entry.Value = (float)entry.DefaultValue;
-            }
+                    new AcceptableValueRange<float>(0f, float.MaxValue)));
         }
 
         private static void OnEquipmentDropTableChanged(ConfigEntry<string> entry)
@@ -193,22 +140,23 @@ namespace GoodForBusiness.Configuration
 
             try
             {
-                using var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.ValueKind != JsonValueKind.Array)
+                var root = JToken.Parse(json);
+                if (root.Type != JTokenType.Array)
                     return false;
 
-                foreach (var element in doc.RootElement.EnumerateArray())
+                foreach (var element in (JArray)root)
                 {
-                    if (element.ValueKind != JsonValueKind.Object)
+                    if (element is not JObject obj)
                         return false;
 
-                    if (!element.TryGetProperty("item", out var itemProp) || itemProp.ValueKind != JsonValueKind.String)
+                    if (obj["item"]?.Type != JTokenType.String)
                         return false;
 
-                    if (!element.TryGetProperty("weight", out var weightProp) || weightProp.ValueKind != JsonValueKind.Number)
+                    var weight = obj["weight"];
+                    if (weight == null || weight.Type != JTokenType.Integer)
                         return false;
 
-                    if (weightProp.GetInt32() <= 0)
+                    if (weight.Value<long>() <= 0)
                         return false;
                 }
 
@@ -222,7 +170,7 @@ namespace GoodForBusiness.Configuration
 
         private static void LogValidationError<T>(ConfigEntry<T> entry, object defaultValue, string reason)
         {
-            Debug.LogError($"[GoodForBusiness] Config validation failed for {entry.Section}.{entry.Key}: {reason}. Resetting to default: {defaultValue}");
+            Debug.LogError($"[GoodForBusiness] Config validation failed for {entry.Definition.Section}.{entry.Definition.Key}: {reason}. Resetting to default: {defaultValue}");
         }
     }
 }
