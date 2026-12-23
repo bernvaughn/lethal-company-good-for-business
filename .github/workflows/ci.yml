@@ -33,9 +33,18 @@ jobs:
         run: dotnet restore GoodForBusiness.csproj
 
       # The two flags stop MSBuild and the compiler from leaving background servers running.
-      - name: Build the mod (Debug)
+      - name: Build the mod (Release)
         timeout-minutes: 10
-        run: dotnet build GoodForBusiness.csproj --configuration Debug --no-restore -nodeReuse:false -p:UseSharedCompilation=false
+        run: dotnet build GoodForBusiness.csproj --configuration Release --no-restore -nodeReuse:false -p:UseSharedCompilation=false
+
+      - name: Check no stubs in the repo
+        run: |
+          if [ -e src/Stubs ]; then echo "src/Stubs must not exist"; exit 1; fi
+          if grep -rn "GoodForBusiness.Stubs" --include=*.cs --include=*.csproj src Tests GoodForBusiness.csproj; then exit 1; fi
+
+      # Fails if the DLL defines game/BepInEx/Harmony/LethalLib types, or lacks the real references.
+      - name: Check the built DLL
+        run: python3 -I scripts/check_dll.py bin/Release/netstandard2.1/GoodForBusiness.dll
 
       # The tests are plain methods with no test framework yet, so `dotnet test` would find nothing.
       # Building the project at least proves that the test code compiles.

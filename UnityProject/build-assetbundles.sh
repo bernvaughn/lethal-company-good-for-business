@@ -1,11 +1,11 @@
 #!/bin/bash
 # Asset Bundle Build Script for GoodForBusiness
 # Runs Unity in batch mode to build asset bundles
-# Requires Unity 2022.3.9f1 installed
+# Requires Unity 2022.3.62f2 installed
 
 set -e
 
-UNITY_VERSION="2022.3.9f1"
+UNITY_VERSION="2022.3.62f2"
 PROJECT_PATH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BUILD_METHOD="GoodForBusiness.Editor.AssetBundleBuilder.BuildAssetBundlesRelease"
 

@@ -64,7 +64,7 @@ This document outlines the compatibility testing strategy for the GoodForBusines
 ## Networking Compatibility
 
 ### Netcode Patcher Version
-- Our mod: Netcode 1.5.2, Unity 2022.3.9f1
+- Our mod: Netcode 1.12.0, Unity 2022.3.62f2
 - Must match host's patched assembly version
 - **Action**: Verify all test clients use same netcode-patched DLL
 
@@ -226,6 +226,6 @@ Notes:
 
 | GoodForBusiness | BepInEx | LethalLib | Netcode | LC Version | Tested With |
 |----------------|---------|-----------|---------|------------|-------------|
-| 1.0.0 | 5.4.2100 | 0.15.0 | 1.5.2 | v50+ | MoreCompany, LateCompany, BrutalCompany, LLL |
+| 1.0.0 | 5.4.2100 | 0.15.0 | 1.12.0 | v50+ | MoreCompany, LateCompany, BrutalCompany, LLL |
 
 *Update this matrix after each compatibility test session.*
