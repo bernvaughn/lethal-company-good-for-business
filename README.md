@@ -170,6 +170,7 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 | `EnableTestHotkeys` | false | Host-only test keys. Leave off for a normal game. |
 | `HatchEggsKey` | F9 | Hatches every egg in the ship. |
 | `GrowSlimesKey` | F10 | Grows every slime one stage. |
+| `SpawnBabyKey` | F8 | Spawns one baby slime of a random kind in front of you. |
 
 ## Known limits
 

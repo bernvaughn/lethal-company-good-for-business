@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 
 namespace GoodForBusiness.Slimes
 {
-    /// <summary>Polls the two testing keys. Does nothing, and reads no key, unless [Testing] EnableTestHotkeys is on.</summary>
+    /// <summary>Polls the three testing keys. Does nothing, and reads no key, unless [Testing] EnableTestHotkeys is on.</summary>
     public class TestHotkeysBehaviour : MonoBehaviour
     {
         private void Update()
@@ -18,7 +18,8 @@ namespace GoodForBusiness.Slimes
             if (keyboard == null) return;
             bool hatch = keyboard[cfg.HatchEggsKey.Value].wasPressedThisFrame;
             bool grow = keyboard[cfg.GrowSlimesKey.Value].wasPressedThisFrame;
-            if (!hatch && !grow) return;
+            bool spawn = keyboard[cfg.SpawnBabyKey.Value].wasPressedThisFrame;
+            if (!hatch && !grow && !spawn) return;
 
             var manager = NetworkManager.Singleton;
             var player = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
@@ -36,6 +37,12 @@ namespace GoodForBusiness.Slimes
             if (hatch)
             {
                 msg = TestHotkeys.HatchMessage(EggHatcher.HatchAllOnShip());
+            }
+            else if (!grow)
+            {
+                msg = EggHatcher.SpawnTestBaby(player, out var kind, out var factor)
+                    ? TestHotkeys.SpawnMessage(kind, factor)
+                    : "Test hotkey: could not spawn a baby slime.";
             }
             else
             {

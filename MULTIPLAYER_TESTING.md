@@ -6,7 +6,7 @@ One evening. Two players. Tick each box. Write the result at the end.
 
 - Two PCs, or two Steam accounts. Same mod version and same config file on both.
 - Copy the host's `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg` to the client.
-- Set `DebugLogging` and `[Testing] EnableTestHotkeys` to true. F9 hatches eggs. F10 grows slimes. Only the host can use them. F10 logs how many slimes it found and why it skipped any.
+- Set `DebugLogging` and `[Testing] EnableTestHotkeys` to true. F9 hatches eggs. F10 grows slimes. F8 spawns a random baby slime in front of you. Only the host can use them. F10 logs how many slimes it found and why it skipped any.
 
 ## 1. Host plus one client
 

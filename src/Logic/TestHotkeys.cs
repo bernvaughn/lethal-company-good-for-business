@@ -50,6 +50,14 @@ namespace GoodForBusiness.Logic
         public static string HatchMessage(int n)
             => $"Test hotkey: hatched {n} {(n == 1 ? "egg" : "eggs")}.";
 
+        public static string SpawnMessage(SlimeType kind, float factor)
+        {
+            var name = Growth.KindName(kind);
+            if (name.EndsWith(" Slime")) name = name.Substring(0, name.Length - " Slime".Length);
+            var article = "AEIOU".IndexOf(name[0]) >= 0 ? "an" : "a";
+            return $"Test hotkey: spawned {article} {name} baby slime (size factor {factor.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}).";
+        }
+
         public static string GrowMessage(int n)
             => $"Test hotkey: grew {n} {(n == 1 ? "slime" : "slimes")}.";
     }
