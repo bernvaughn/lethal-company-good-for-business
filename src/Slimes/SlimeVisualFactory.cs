@@ -104,10 +104,10 @@ namespace GoodForBusiness.Slimes
             for (int y = 0; y < TexH; y++)
             {
                 float v = (y + 0.5f) / TexH;
-                var c = SlimeShape.BodyColor(kind, v);
                 for (int x = 0; x < TexW; x++)
                 {
                     float u = (x + 0.5f) / TexW;
+                    var c = SlimeShape.BodyColor(kind, v, u);
                     float du = u - _faceU;
                     if (du > 0.5f) du -= 1f;
                     if (du < -0.5f) du += 1f;

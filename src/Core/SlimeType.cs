@@ -4,6 +4,7 @@ namespace GoodForBusiness.Core
     {
         None,
         Equipment,
-        BeeLover
+        BeeLover,
+        Medic
     }
 }

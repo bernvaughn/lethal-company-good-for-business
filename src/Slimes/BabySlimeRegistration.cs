@@ -128,25 +128,7 @@ namespace GoodForBusiness.Slimes
 
             // Feed trigger: the player looks at the slime, holds scrap and presses the interact key.
             // It encloses the grab collider. BabySlime turns it on only while the local player holds scrap.
-            var feedGo = new GameObject("FeedTrigger");
-            feedGo.transform.SetParent(prefab.transform, false);
-            feedGo.transform.localPosition = GrabCenter;
-            int interactLayer = LayerMask.NameToLayer("InteractableObject");
-            if (interactLayer >= 0) feedGo.layer = interactLayer;
-            try { feedGo.tag = "InteractTrigger"; } catch (UnityException) { }
-            var feedCol = feedGo.AddComponent<BoxCollider>();
-            feedCol.isTrigger = true;
-            feedCol.size = GrabSize + new Vector3(0.08f, 0.08f, 0.08f);
-            var trigger = feedGo.AddComponent<InteractTrigger>();
-            trigger.hoverTip = "Feed: [E]";
-            trigger.disabledHoverTip = "Hold scrap to feed";
-            trigger.interactable = false;
-            trigger.oneHandedItemAllowed = true;
-            trigger.twoHandedItemAllowed = true;
-            trigger.holdInteraction = false;
-            trigger.interactCooldown = true;
-            trigger.cooldownTime = 0.5f;
-            trigger.onInteract = new InteractEvent();
+            AddFeedTrigger(prefab, GrabCenter, GrabSize);
 
             prefab.AddComponent<SlimeNetworkSync>();
             prefab.AddComponent<SlimeHopper>();
@@ -158,6 +140,34 @@ namespace GoodForBusiness.Slimes
             audio.spatialBlend = 1f;
             audio.minDistance = 2f;
             audio.maxDistance = 20f;
+        }
+
+        /// <summary>
+        /// Adds the interact trigger on layer InteractableObject. Players use it to feed a slime, or to bite a Medic.
+        /// BabySlime turns it on and off. It encloses the box of the given centre and size.
+        /// </summary>
+        internal static InteractTrigger AddFeedTrigger(GameObject prefab, Vector3 center, Vector3 size)
+        {
+            var feedGo = new GameObject("FeedTrigger");
+            feedGo.transform.SetParent(prefab.transform, false);
+            feedGo.transform.localPosition = center;
+            int interactLayer = LayerMask.NameToLayer("InteractableObject");
+            if (interactLayer >= 0) feedGo.layer = interactLayer;
+            try { feedGo.tag = "InteractTrigger"; } catch (UnityException) { }
+            var feedCol = feedGo.AddComponent<BoxCollider>();
+            feedCol.isTrigger = true;
+            feedCol.size = size + new Vector3(0.08f, 0.08f, 0.08f);
+            var trigger = feedGo.AddComponent<InteractTrigger>();
+            trigger.hoverTip = "Feed: [E]";
+            trigger.disabledHoverTip = "Hold scrap to feed";
+            trigger.interactable = false;
+            trigger.oneHandedItemAllowed = true;
+            trigger.twoHandedItemAllowed = true;
+            trigger.holdInteraction = false;
+            trigger.interactCooldown = true;
+            trigger.cooldownTime = 0.5f;
+            trigger.onInteract = new InteractEvent();
+            return trigger;
         }
     }
 }

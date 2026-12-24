@@ -21,11 +21,15 @@ namespace GoodForBusiness.Logic
             return fed >= cost;
         }
 
-        public static int CostFor(SlimeType kind, int equipmentCost, int beeLoverCost)
-            => kind == SlimeType.BeeLover ? beeLoverCost : equipmentCost;
+        public static int CostFor(SlimeType kind, int equipmentCost, int beeLoverCost, int medicCost)
+            => kind == SlimeType.BeeLover ? beeLoverCost : kind == SlimeType.Medic ? medicCost : equipmentCost;
 
         public static string ScanText(int fed, int cost, bool grown)
             => grown ? "grown" : $"fed {fed} / {cost}";
+
+        /// <summary>Scan text for a creature. A Medic below its cost shows how much it has, so players see the bite room.</summary>
+        public static string ScanText(SlimeType kind, int fed, int cost, bool grown)
+            => grown && kind == SlimeType.Medic && !IsGrown(fed, cost) ? $"fed {fed} / {cost}" : ScanText(fed, cost, grown);
 
         public static string DeathMessage(SlimeType kind) => $"Your {KindName(kind)} died.";
 
@@ -35,6 +39,7 @@ namespace GoodForBusiness.Logic
             {
                 case SlimeType.Equipment: return "Equipment Slime";
                 case SlimeType.BeeLover: return "Bee Lover Slime";
+                case SlimeType.Medic: return "Medic Slime";
                 default: return "Slime";
             }
         }

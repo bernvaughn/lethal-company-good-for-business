@@ -47,11 +47,12 @@ namespace GoodForBusiness.Slimes
             _audio = GetComponent<AudioSource>();
             if (_trigger != null) _trigger.onInteract.AddListener(OnInteract);
             _sync.FedEvent += OnFed;
+            _sync.BittenEvent += OnBitten;
         }
 
         private void OnDestroy()
         {
-            if (_sync != null) _sync.FedEvent -= OnFed;
+            if (_sync != null) { _sync.FedEvent -= OnFed; _sync.BittenEvent -= OnBitten; }
             if (_trigger != null) _trigger.onInteract.RemoveListener(OnInteract);
         }
 
@@ -62,11 +63,31 @@ namespace GoodForBusiness.Slimes
             var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
             if (player != local || local == null) return;
             var held = local.currentlyHeldObjectServer;
-            if (HeldItems.CheckFeed(held, _sync.Grown.Value) != FeedVerdict.Ok) return;
-            _sync.FeedServerRpc(held.NetworkObject);
+            if (HoldingScrap(held))
+            {
+                if (HeldItems.CheckFeed(held, _sync.IsFull) == FeedVerdict.Ok) _sync.FeedServerRpc(held.NetworkObject);
+                return;
+            }
+            if (BiteVerdictFor(local) == BiteVerdict.Ok) _sync.BiteServerRpc();
         }
 
-        private void OnFed(bool grewNow)
+        private static bool HoldingScrap(GrabbableObject? held)
+            => held != null && !(held is BabySlimeItem) && held.itemProperties != null && held.itemProperties.isScrap;
+
+        private BiteVerdict BiteVerdictFor(PlayerControllerB? local)
+        {
+            if (_sync == null || local == null) return BiteVerdict.Dead;
+            return MedicBites.Check(_sync.SlimeKind, _sync.Grown.Value, _sync.Fed.Value, local.health, MedicBites.MaxPlayerHealth, local.isPlayerDead);
+        }
+
+        private void OnBitten()
+        {
+            PlayEat(false);
+        }
+
+        private void OnFed(bool grewNow) => PlayEat(grewNow);
+
+        private void PlayEat(bool grewNow)
         {
             if (_audio == null) return;
             var round = StartOfRound.Instance;
@@ -101,17 +122,30 @@ namespace GoodForBusiness.Slimes
             bool grown = _sync.Grown.Value;
             var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
             var heldNow = local != null ? local.currentlyHeldObjectServer : null;
-            var verdict = HeldItems.CheckFeed(heldNow, grown);
+            var verdict = HeldItems.CheckFeed(heldNow, _sync.IsFull);
             bool isHeld = _item != null && (_item.isHeld || _item.isHeldByEnemy);
             // Feed and grab share the interact key. The feed trigger is on only while the local player holds scrap,
             // so otherwise the ray hits the grab collider and shows "Grab".
-            bool holdingScrap = heldNow != null && !(heldNow is BabySlimeItem) && heldNow.itemProperties != null && heldNow.itemProperties.isScrap;
-            if (_feedCol != null) _feedCol.enabled = holdingScrap && !isHeld;
+            bool holdingScrap = HoldingScrap(heldNow);
+            // A grown Medic is a creature with no grab collider, so its trigger stays on and offers a bite to empty hands.
+            bool medicCreature = _item == null && _sync.SlimeKind == SlimeType.Medic && grown;
+            bool biting = medicCreature && !holdingScrap;
+            var bite = biting ? BiteVerdictFor(local) : BiteVerdict.NotMedic;
+            if (_feedCol != null) _feedCol.enabled = !isHeld && (medicCreature || (holdingScrap && _item != null));
             if (_trigger != null)
             {
-                _trigger.interactable = verdict == FeedVerdict.Ok;
-                _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok, FoodCheck.IsFood(heldNow), GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value);
-                _trigger.disabledHoverTip = FeedRules.TipFor(verdict);
+                if (biting)
+                {
+                    _trigger.interactable = bite == BiteVerdict.Ok;
+                    _trigger.hoverTip = MedicBites.TipFor(BiteVerdict.Ok);
+                    _trigger.disabledHoverTip = MedicBites.TipFor(bite);
+                }
+                else
+                {
+                    _trigger.interactable = verdict == FeedVerdict.Ok;
+                    _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok, FoodCheck.IsFood(heldNow), GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value);
+                    _trigger.disabledHoverTip = FeedRules.TipFor(verdict);
+                }
                 if (!_iconTried && _trigger.hoverIcon == null)
                 {
                     _iconTried = true;
@@ -129,12 +163,12 @@ namespace GoodForBusiness.Slimes
             if (_scan != null)
             {
                 _scan.headerText = (grown ? "" : "Baby ") + Growth.KindName(_sync.SlimeKind);
-                _scan.subText = Growth.ScanText(_sync.Fed.Value, _sync.Cost.Value, grown);
+                _scan.subText = Growth.ScanText(_sync.SlimeKind, _sync.Fed.Value, _sync.Cost.Value, grown);
             }
             // Door clamp hook: when stages above grown exist, pass the shown width through
             // SlimeSize.ClampForDoor(width, fitsByStage, doorWidth). No stage is too big yet and the door is not measured.
             float factor = _sync.PersonalSize;
-            float want = (grown ? GrownScale : 1f) * factor;
+            float want = (1f + (GrownScale - 1f) * _sync.SizeFill) * factor;
             _scale = Mathf.MoveTowards(_scale, want, (GrownScale - 1f) * factor * Time.deltaTime);
             ApplyScale();
         }
@@ -227,7 +261,7 @@ namespace GoodForBusiness.Slimes
             _bodyBase = _body.localPosition;
             _bodyScaleBase = _body.localScale;
             if (_item != null) _item.mainObjectRenderer = body.GetComponent<MeshRenderer>();
-            _scale = (_sync.Grown.Value ? GrownScale : 1f) * _sync.PersonalSize;
+            _scale = (1f + (GrownScale - 1f) * _sync.SizeFill) * _sync.PersonalSize;
             _built = true;
         }
 
