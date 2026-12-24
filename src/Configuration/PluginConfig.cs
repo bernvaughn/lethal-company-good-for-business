@@ -35,6 +35,9 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> BeeLoverSlimePathfindingTimeout { get; }
         public ConfigEntry<bool> BeeLoverSlimeTeleportFallbackEnabled { get; }
 
+        // Feeding
+        public ConfigEntry<bool> AllowSlimedBeehive { get; }
+
         // Visuals
         public ConfigEntry<bool> SlimesFacePlayers { get; }
         public ConfigEntry<float> SlimeBobAmount { get; }
@@ -60,7 +63,7 @@ namespace GoodForBusiness.Configuration
             // Equipment slime
             EnableEquipmentSlime = config.Bind("Equipment Slime", "Enable", true, "Enable the blue equipment slime variant.");
             EquipmentSlimeGrowthCost = config.Bind("Equipment Slime", "GrowthCost", 300,
-                new ConfigDescription("Scrap value required to grow the equipment slime. Must be positive.",
+                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
                     new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
             EquipmentDropTable = config.Bind("Equipment Slime", "DropTable",
                 DropTable.DefaultJson,
@@ -74,7 +77,7 @@ namespace GoodForBusiness.Configuration
             // Bee lover slime
             EnableBeeLoverSlime = config.Bind("Bee Lover Slime", "Enable", true, "Enable the yellow/black bee lover slime variant.");
             BeeLoverSlimeGrowthCost = config.Bind("Bee Lover Slime", "GrowthCost", 400,
-                new ConfigDescription("Scrap value required to grow the bee lover slime. Must be positive.",
+                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
                     new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
             SlimedBeehiveValue = config.Bind("Bee Lover Slime", "SlimedBeehiveValue", 175,
                 new ConfigDescription("Credit value of a Slimed Beehive scrap item. Must be positive.",
@@ -89,6 +92,10 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Seconds to attempt pathfinding before falling back to teleport. Must be positive.",
                     new AcceptableValueRange<float>(ConfigRules.TimeoutMin, float.MaxValue)));
             BeeLoverSlimeTeleportFallbackEnabled = config.Bind("Bee Lover Slime", "TeleportFallbackEnabled", true, "When true, teleport to the beehive if pathfinding fails.");
+
+            // Feeding
+            AllowSlimedBeehive = config.Bind("Feeding", "AllowSlimedBeehive", false,
+                "When true, slimes may eat the Slimed Beehive. Slimes never eat eggs, bodies, or scrap from other mods that uses its own item class. Modded scrap that uses the vanilla item class can be fed.");
 
             // Visuals
             SlimesFacePlayers = config.Bind("Visuals", "SlimesFacePlayers", true, "Slimes will face the nearest player.");

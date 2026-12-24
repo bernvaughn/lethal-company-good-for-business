@@ -1,4 +1,6 @@
+using GameNetcodeStuff;
 using GoodForBusiness.Core;
+using GoodForBusiness.Logic;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -15,11 +17,104 @@ namespace GoodForBusiness.Slimes
         private Vector3 _bodyBase;
         private bool _built;
         private float _phase;
+        private InteractTrigger? _trigger;
+        private ScanNodeProperties? _scan;
+        private AudioSource? _audio;
+        private bool _iconTried;
+        private float _scale = 1f;
+        private static AudioClip? _eatClip;
+        private const float GrownScale = 4f;
 
         private void Start()
         {
             _sync = GetComponent<SlimeNetworkSync>();
             _phase = Random.value * 6.28f;
+            _trigger = GetComponentInChildren<InteractTrigger>(true);
+            _scan = GetComponentInChildren<ScanNodeProperties>(true);
+            _audio = GetComponent<AudioSource>();
+            if (_trigger != null) _trigger.onInteract.AddListener(OnInteract);
+            _sync.FedEvent += OnFed;
+        }
+
+        private void OnDestroy()
+        {
+            if (_sync != null) _sync.FedEvent -= OnFed;
+            if (_trigger != null) _trigger.onInteract.RemoveListener(OnInteract);
+        }
+
+        /// <summary>The local player pressed the interact key on the slime. Ask the host to feed.</summary>
+        private void OnInteract(PlayerControllerB player)
+        {
+            if (_sync == null || !_sync.IsSpawned) return;
+            var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+            if (player != local || local == null) return;
+            var held = local.currentlyHeldObjectServer;
+            if (HeldItems.CheckFeed(held, _sync.Grown.Value) != FeedVerdict.Ok) return;
+            _sync.FeedServerRpc(held.NetworkObject);
+        }
+
+        private void OnFed(bool grewNow)
+        {
+            if (_audio == null) return;
+            var round = StartOfRound.Instance;
+            if (round != null && round.ship3DAudio != null)
+                _audio.outputAudioMixerGroup = round.ship3DAudio.outputAudioMixerGroup;
+            var clip = grewNow ? HUDManager.Instance?.levelIncreaseSFX : FindEatClip();
+            if (clip != null) _audio.PlayOneShot(clip);
+        }
+
+        private static AudioClip? FindEatClip()
+        {
+            if (_eatClip != null) return _eatClip;
+            var round = StartOfRound.Instance;
+            if (round?.levels != null)
+            {
+                foreach (var level in round.levels)
+                {
+                    if (level?.Enemies == null) continue;
+                    foreach (var e in level.Enemies)
+                    {
+                        var blob = e?.enemyType?.enemyPrefab != null ? e.enemyType.enemyPrefab.GetComponent<BlobAI>() : null;
+                        if (blob != null && blob.hitSlimeSFX != null) return _eatClip = blob.hitSlimeSFX;
+                    }
+                }
+            }
+            return HUDManager.Instance?.addToScrapTotalSFX;
+        }
+
+        private void UpdateFeedState()
+        {
+            if (_sync == null) return;
+            bool grown = _sync.Grown.Value;
+            var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+            var verdict = HeldItems.CheckFeed(local != null ? local.currentlyHeldObjectServer : null, grown);
+            if (_trigger != null)
+            {
+                _trigger.interactable = verdict == FeedVerdict.Ok;
+                _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok);
+                _trigger.disabledHoverTip = FeedRules.TipFor(verdict);
+                if (!_iconTried && _trigger.hoverIcon == null)
+                {
+                    _iconTried = true;
+                    foreach (var t in FindObjectsOfType<InteractTrigger>())
+                    {
+                        if (t != _trigger && t.hoverIcon != null)
+                        {
+                            _trigger.hoverIcon = t.hoverIcon;
+                            _trigger.disabledHoverIcon = t.disabledHoverIcon;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (_scan != null)
+            {
+                _scan.headerText = (grown ? "" : "Baby ") + Growth.KindName(_sync.SlimeKind);
+                _scan.subText = Growth.ScanText(_sync.Fed.Value, _sync.Cost.Value, grown);
+            }
+            float want = grown ? GrownScale : 1f;
+            _scale = Mathf.MoveTowards(_scale, want, (GrownScale - 1f) * Time.deltaTime);
+            transform.localScale = Vector3.one * _scale;
         }
 
         private void Update()
@@ -33,6 +128,8 @@ namespace GoodForBusiness.Slimes
                 if (_sync.SlimeKind == SlimeType.None) return;
                 Build(round);
             }
+
+            UpdateFeedState();
 
             // Placement is local to the ship, so it follows the ship in flight.
             transform.localPosition = _sync.ShipLocalPosition.Value;

@@ -40,6 +40,33 @@ namespace GoodForBusiness.Slimes
             scan.minRange = 1;
             scan.maxRange = 10;
 
+            // Feed trigger: the player looks at the slime and presses the interact key.
+            var feedGo = new GameObject("FeedTrigger");
+            feedGo.transform.SetParent(prefab.transform, false);
+            feedGo.transform.localPosition = new Vector3(0f, 0.12f, 0f);
+            int interactLayer = LayerMask.NameToLayer("InteractableObject");
+            if (interactLayer >= 0) feedGo.layer = interactLayer;
+            try { feedGo.tag = "InteractTrigger"; } catch (UnityException) { }
+            var feedCol = feedGo.AddComponent<BoxCollider>();
+            feedCol.isTrigger = true;
+            feedCol.size = new Vector3(0.3f, 0.26f, 0.3f);
+            var trigger = feedGo.AddComponent<InteractTrigger>();
+            trigger.hoverTip = "Feed: [E]";
+            trigger.disabledHoverTip = "Hold scrap to feed";
+            trigger.interactable = false;
+            trigger.oneHandedItemAllowed = true;
+            trigger.twoHandedItemAllowed = true;
+            trigger.holdInteraction = false;
+            trigger.interactCooldown = true;
+            trigger.cooldownTime = 0.5f;
+            trigger.onInteract = new InteractEvent();
+
+            var audio = prefab.AddComponent<AudioSource>();
+            audio.playOnAwake = false;
+            audio.spatialBlend = 1f;
+            audio.minDistance = 2f;
+            audio.maxDistance = 20f;
+
             if (!manager.NetworkConfig.Prefabs.Contains(prefab))
                 manager.AddNetworkPrefab(prefab);
 
