@@ -78,7 +78,8 @@ namespace GoodForBusiness.Egg
 
             var go = Object.Instantiate(prefab, spot, Quaternion.identity);
             var sync = go.GetComponent<SlimeNetworkSync>();
-            sync.Init(kind, local, yaw);
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            sync.Init(kind, local, yaw, Growth.CostFor(kind, cfg.EquipmentSlimeGrowthCost.Value, cfg.BeeLoverSlimeGrowthCost.Value));
             go.GetComponent<NetworkObject>().Spawn();
 
             GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Egg hatched into a {kind} baby slime at ship position {local}.");

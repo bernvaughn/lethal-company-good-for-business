@@ -7,6 +7,7 @@
 - Every slime egg has one fixed green look. It no longer takes a random Easter egg pattern, and it keeps its look after reload.
 - Eggs held by one player hatch into slimes at separate spots on the ship floor.
 - A saved egg keeps its slime kind after reload.
+- Feeding. Look at a baby slime holding scrap and press E. The host takes the scrap value, the item leaves the hand, and the slime grows to four times the size at the growth cost. Eggs, bodies, other mods' items and the Slimed Beehive (config toggle) are refused. New config: `Feeding.AllowSlimedBeehive`.
 - Config: `Rarity`, `RarityOverrides` and `Value` in section Slime Egg. The eight per-moon entries and `GlobalSpawnChance` are gone.
 
 ## 0.1.0

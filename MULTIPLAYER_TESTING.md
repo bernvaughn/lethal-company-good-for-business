@@ -19,6 +19,13 @@ All game logic runs on the host only:
 4. A third player who joins later sees the slimes too.
 5. An egg left outside or on a moon does not hatch.
 
+### Owner play test: feeding
+1. Host a game with one client. Hatch a slime. Both players pick up one scrap item each.
+2. Look at the slime. The tip reads "Feed: [E]". With an empty hand or an egg it reads "Hold scrap to feed".
+3. Host and client each feed one item. The item leaves the hand and the carried weight drops on both screens.
+4. Both players see the same "fed X / Y" on the scan node.
+5. At the cost the slime grows to about four times the size on both screens, and the scan node reads "grown".
+
 ### Network Synchronization
 | Component | Sync Method |
 |-----------|-------------|
