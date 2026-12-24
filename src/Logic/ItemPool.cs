@@ -91,6 +91,13 @@ namespace GoodForBusiness.Logic
             return new PoolResult(items.ToList(), unmatched);
         }
 
+        /// <summary>Unmatched names worth a warning. The mod's own default block names are dropped.</summary>
+        public static IReadOnlyList<string> WarnableUnmatched(IReadOnlyList<string> unmatched)
+        {
+            var defaults = ParseNames(DefaultBlockedItems);
+            return unmatched.Where(n => !defaults.Contains(Normalize(n))).ToList();
+        }
+
         public static double Weight(int price, SelectionMode mode, float factor)
         {
             if (mode == SelectionMode.Random) return 1.0;
