@@ -83,6 +83,7 @@ namespace GoodForBusiness.Slimes
             BabySlimeRegistration.AddFeedTrigger(prefab, BabySlimeRegistration.GrabCenter, BabySlimeRegistration.GrabSize);
 
             prefab.AddComponent<SlimeNetworkSync>();
+            prefab.AddComponent<SlimeHopper>();
             prefab.AddComponent<BabySlime>();
             prefab.AddComponent<GoodForBusiness.Bees.BeeLoverAbility>();
             var ai = prefab.AddComponent<BusinessGooAI>();

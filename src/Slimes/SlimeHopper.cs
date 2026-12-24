@@ -43,6 +43,12 @@ namespace GoodForBusiness.Slimes
         /// <summary>Raised with the elevator-local point each frame of a hop. The default hook moves the item.</summary>
         public Action<Vector3>? ApplyLocal;
 
+        /// <summary>Extra gate for a host that has no item, such as a grown slime. Must return true for a hop to start.</summary>
+        public Func<bool>? ExtraCanHop;
+
+        /// <summary>Raised on every peer when a hop ends.</summary>
+        public Action? Landed;
+
         public bool IsHopping => _arcRunning;
         public float SecondsSinceLanding => Time.time - _landedAt;
 
@@ -85,9 +91,10 @@ namespace GoodForBusiness.Slimes
 
         private bool CanHop(StartOfRound round)
         {
-            if (_item == null || !IsSpawned || !GoodForBusinessPlugin.ModConfig.SlimesHop.Value) return false;
+            if (!IsSpawned || !GoodForBusinessPlugin.ModConfig.SlimesHop.Value) return false;
             if (!ShipIsStill(round) || IsHeld) return false;
-            if (!_item.hasHitGround || _item.fallTime < 1f || !_item.isInShipRoom) return false;
+            if (ExtraCanHop != null && !ExtraCanHop()) return false;
+            if (_item != null && (!_item.hasHitGround || _item.fallTime < 1f || !_item.isInShipRoom)) return false;
             return round.elevatorTransform != null && transform.parent == round.elevatorTransform;
         }
 
@@ -160,6 +167,7 @@ namespace GoodForBusiness.Slimes
                 _item.startFallingPosition = _to;
             }
             if (IsServer) _schedule.Landed();
+            Landed?.Invoke();
         }
 
         // ---- Host only: target choice ----
