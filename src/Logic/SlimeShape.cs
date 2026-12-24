@@ -51,11 +51,7 @@ namespace GoodForBusiness.Logic
             switch (emotion)
             {
                 case SlimeEmotion.Excited:
-                    {
-                        // Open "D" mouth: between a small curve below and a flat line above.
-                        float d = u - 0.5f;
-                        return Math.Abs(d) <= 0.07f && v <= 0.61f && v >= 0.51f + 8f * d * d;
-                    }
+                    return InDMouth(u, v, 0.08f, 0.62f, 0.11f);
                 case SlimeEmotion.Sad:
                     return InStroke(u, v, 0.45f, 0.55f, FrownCentreV, 0.03f);
                 case SlimeEmotion.Scared:
@@ -66,17 +62,37 @@ namespace GoodForBusiness.Logic
                 case SlimeEmotion.Hurt:
                     return InStroke(u, v, 0.44f, 0.56f, HurtMouthV, 0.03f);
                 default:
-                    return InStroke(u, v, SmileU0, SmileU1, SmileCentreV, SmileHalf);
+                    return InDMouth(u, v, 0.055f, 0.61f, 0.07f);
             }
         }
 
-        private const float SmileU0 = 0.45f, SmileU1 = 0.55f, SmileHalf = 0.03f;
-
-        /// <summary>Height of the smile centre line at u. A smooth parabola, lowest at u 0.5.</summary>
-        public static float SmileCentreV(float u)
+        /// <summary>
+        /// A small filled "D" lying on its side, centred on u 0.5: flat edge on top at topV,
+        /// round half-ellipse below it that is depth deep and halfWidth wide on each side.
+        /// </summary>
+        private static bool InDMouth(float u, float v, float halfWidth, float topV, float depth)
         {
-            float d = u - 0.5f;
-            return 0.57f + 8f * d * d;
+            if (v > topV) return false;
+            float x = (u - 0.5f) / halfWidth, y = (topV - v) / depth;
+            return x * x + y * y <= 1f;
+        }
+
+        /// <summary>
+        /// Fraction (0..1) of the pixel centred at (u, v) that is face, for anti-aliasing. The pixel spans
+        /// +-halfU and +-halfV. Pixels fully inside or outside are decided from five samples. Edge pixels use a grid.
+        /// </summary>
+        public static float FaceCoverage(float u, float v, float halfU, float halfV, SlimeEmotion emotion)
+        {
+            bool c = IsFaceFeature(u, v, emotion);
+            if (IsFaceFeature(u - halfU, v - halfV, emotion) == c && IsFaceFeature(u + halfU, v - halfV, emotion) == c
+                && IsFaceFeature(u - halfU, v + halfV, emotion) == c && IsFaceFeature(u + halfU, v + halfV, emotion) == c)
+                return c ? 1f : 0f;
+            const int n = 4;
+            int hit = 0;
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i < n; i++)
+                    if (IsFaceFeature(u + (2f * (i + 0.5f) / n - 1f) * halfU, v + (2f * (j + 0.5f) / n - 1f) * halfV, emotion)) hit++;
+            return hit / (float)(n * n);
         }
 
         /// <summary>Height of the sad mouth centre line at u. The smile flipped, highest at u 0.5.</summary>

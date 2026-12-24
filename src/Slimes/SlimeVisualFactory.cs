@@ -10,7 +10,7 @@ namespace GoodForBusiness.Slimes
     {
         public const float Diameter = 0.22f; // soccer ball
         private const float FloorY = -0.35f; // in unit-sphere space, where the bottom is cut flat
-        private const int TexW = 256, TexH = 128;
+        private const int TexW = 1024, TexH = 512;
 
         private static Mesh? _mesh;
         private static float _faceU = 0.5f;
@@ -74,12 +74,21 @@ namespace GoodForBusiness.Slimes
             GetMesh(); // sets the face U
             var shader = Shader.Find("HDRP/Lit");
             Material mat = shader != null ? new Material(shader) : (donor != null ? new Material(donor) : new Material(Shader.Find("Standard")));
-            var tex = MakeTexture(kind, emotion);
+            var coverage = MakeCoverage(emotion);
+            var tex = MakeTexture(kind, emotion, coverage);
             foreach (var n in new[] { "_BaseColorMap", "_MainTex" })
                 if (mat.HasProperty(n)) mat.SetTexture(n, tex);
             foreach (var n in new[] { "_BaseColor", "_Color" })
                 if (mat.HasProperty(n)) mat.SetColor(n, Color.white);
             // Soft, slightly glossy jelly. No mirror-like band under the ship lights.
+            // The mask map keeps the face matte: smoothness 0 on eyes and mouth, so they read as holes.
+            if (mat.HasProperty("_MaskMap"))
+            {
+                mat.SetTexture("_MaskMap", MakeMaskTexture(kind, emotion, coverage));
+                mat.EnableKeyword("_MASKMAP");
+                if (mat.HasProperty("_SmoothnessRemapMin")) mat.SetFloat("_SmoothnessRemapMin", 0f);
+                if (mat.HasProperty("_SmoothnessRemapMax")) mat.SetFloat("_SmoothnessRemapMax", 0.35f);
+            }
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.35f);
             if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.35f);
             if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
@@ -88,19 +97,40 @@ namespace GoodForBusiness.Slimes
             return mat;
         }
 
-        private static Texture2D MakeTexture(SlimeType kind, SlimeEmotion emotion)
+        // The face covers 0.3 of the texture width, centred on the forward vertex.
+        private const float FaceWidth = 0.3f, FaceV0 = 0.25f, FaceV1 = 0.85f;
+
+        /// <summary>Face coverage 0..1 for a texel, anti-aliased.</summary>
+        private static float Coverage(int x, int y, SlimeEmotion emotion)
         {
-            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, false)
+            float u = (x + 0.5f) / TexW, v = (y + 0.5f) / TexH;
+            float du = u - _faceU;
+            if (du > 0.5f) du -= 1f;
+            if (du < -0.5f) du += 1f;
+            float fu = du / FaceWidth + 0.5f;
+            float fv = (v - FaceV0) / (FaceV1 - FaceV0);
+            return SlimeShape.FaceCoverage(fu, fv, 0.5f / TexW / FaceWidth, 0.5f / TexH / (FaceV1 - FaceV0), emotion);
+        }
+
+        private static float[] MakeCoverage(SlimeEmotion emotion)
+        {
+            var cov = new float[TexW * TexH];
+            for (int y = 0; y < TexH; y++)
+                for (int x = 0; x < TexW; x++)
+                    cov[y * TexW + x] = Coverage(x, y, emotion);
+            return cov;
+        }
+
+        private static Texture2D MakeTexture(SlimeType kind, SlimeEmotion emotion, float[] coverage)
+        {
+            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
             {
                 wrapModeU = TextureWrapMode.Repeat,
                 wrapModeV = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear,
+                filterMode = FilterMode.Trilinear,
                 name = "GoodForBusiness_SlimeTex_" + kind + "_" + emotion
             };
             var px = new Color32[TexW * TexH];
-            // The face covers 0.3 of the texture width, centred on the forward vertex.
-            const float faceWidth = 0.3f;
-            const float faceV0 = 0.25f, faceV1 = 0.85f;
             for (int y = 0; y < TexH; y++)
             {
                 float v = (y + 0.5f) / TexH;
@@ -108,19 +138,34 @@ namespace GoodForBusiness.Slimes
                 {
                     float u = (x + 0.5f) / TexW;
                     var c = SlimeShape.BodyColor(kind, v, u);
-                    float du = u - _faceU;
-                    if (du > 0.5f) du -= 1f;
-                    if (du < -0.5f) du += 1f;
-                    float fu = du / faceWidth + 0.5f;
-                    float fv = (v - faceV0) / (faceV1 - faceV0);
-                    bool face = SlimeShape.IsFaceFeature(fu, fv, emotion);
-                    px[y * TexW + x] = face
-                        ? new Color32(15, 10, 10, 255)
-                        : new Color32((byte)(c.R * 255), (byte)(c.G * 255), (byte)(c.B * 255), 255);
+                    float a = coverage[y * TexW + x];
+                    px[y * TexW + x] = new Color32(
+                        (byte)(c.R * 255 + (15 - c.R * 255) * a),
+                        (byte)(c.G * 255 + (10 - c.G * 255) * a),
+                        (byte)(c.B * 255 + (10 - c.B * 255) * a), 255);
                 }
             }
             tex.SetPixels32(px);
-            tex.Apply();
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>HDRP mask map (linear): R metallic 0, G occlusion 1, B detail 0, A smoothness. Face texels get smoothness 0.</summary>
+        private static Texture2D MakeMaskTexture(SlimeType kind, SlimeEmotion emotion, float[] coverage)
+        {
+            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true, true)
+            {
+                wrapModeU = TextureWrapMode.Repeat,
+                wrapModeV = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Trilinear,
+                name = "GoodForBusiness_SlimeMask_" + kind + "_" + emotion
+            };
+            var px = new Color32[TexW * TexH];
+            for (int y = 0; y < TexH; y++)
+                for (int x = 0; x < TexW; x++)
+                    px[y * TexW + x] = new Color32(0, 255, 0, (byte)(255 * (1f - coverage[y * TexW + x])));
+            tex.SetPixels32(px);
+            tex.Apply(true);
             return tex;
         }
     }
