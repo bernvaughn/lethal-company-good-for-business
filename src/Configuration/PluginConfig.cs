@@ -37,6 +37,7 @@ namespace GoodForBusiness.Configuration
 
         // Feeding
         public ConfigEntry<bool> AllowSlimedBeehive { get; }
+        public ConfigEntry<string> NeverEatNames { get; }
 
         // Food
         public ConfigEntry<int> FoodMultiplier { get; }
@@ -104,6 +105,8 @@ namespace GoodForBusiness.Configuration
             // Feeding
             AllowSlimedBeehive = config.Bind("Feeding", "AllowSlimedBeehive", false,
                 "When true, slimes may eat the Slimed Beehive. Slimes never eat eggs or bodies. Scrap from other mods can be fed, whatever its item class.");
+            NeverEatNames = config.Bind("Feeding", "NeverEatNames", FoodRules.DefaultNeverEatNames,
+                "Comma-separated words. A slime refuses any item whose name or prefab name contains an entry. Case, spaces and punctuation are ignored. This wins over every other feeding and food setting. The defaults are key objectives or items that hold other items.");
 
             // Food
             FoodMultiplier = config.Bind("Food", "Multiplier", 2,

@@ -16,6 +16,7 @@ namespace GoodForBusiness.Tests
         [Fact] public void Body() => Assert.Equal(FeedVerdict.Body, Check(body: true));
         [Fact] public void BeehiveOff() => Assert.Equal(FeedVerdict.SlimedBeehive, Check(name: FeedRules.SlimedBeehiveName));
         [Fact] public void BeehiveOn() => Assert.Equal(FeedVerdict.Ok, Check(name: FeedRules.SlimedBeehiveName, allowHive: true));
+        [Fact] public void NeverEat_Refused() => Assert.Equal(FeedVerdict.NeverEat, FeedRules.Check(false, true, 50, false, false, false, "Apparatus", true, true));
         [Fact] public void ModdedScrap_Ok() => Assert.Equal(FeedVerdict.Ok, Check(name: "Meat Pie"));
         [Fact] public void Grown_CannotFeed() => Assert.Equal(FeedVerdict.AlreadyGrown, Check(grown: true));
         [Fact] public void FoodTip()

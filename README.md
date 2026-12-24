@@ -72,7 +72,7 @@ Key settings:
 - **Equipment Slime**: Growth cost (default 300), equipment drop table (JSON)
 - **Bee Lover Slime**: Growth cost (default 400), beehive value (default 175), detection range
 - **Visuals**: Slime bobbing, face players toggle, size variation
-- **Feeding**: Look at a slime with scrap in hand and press E. The slime eats it and grows at the growth cost. It never eats eggs or bodies. Scrap from other mods can be fed. Food gives double growth (see `[Food]` config). `AllowSlimedBeehive` (default off) lets it eat the Slimed Beehive.
+- **Feeding**: Look at a slime with scrap in hand and press E. The slime eats it and grows at the growth cost. It never eats eggs, bodies or anything in the `Feeding.NeverEatNames` list (default: Apparatus, Shopping Cart, Belt bag, Utility Belt, Key). Scrap from other mods can be fed. Food gives double growth (see `[Food]` config). `AllowSlimedBeehive` (default off) lets it eat the Slimed Beehive.
 
 ## License
 

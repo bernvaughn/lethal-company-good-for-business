@@ -34,6 +34,7 @@ namespace GoodForBusiness.Logic
             + "smoothie, popsicle, wine, cider, beer, vodka, mead, mossy squirt, muddy pleader, twilight scribbler, big bibbler, lockjaw, mauler";
         public const string DefaultDawnTags = "food";
         public const string DefaultLllTags = "food";
+        public const string DefaultNeverEatNames = "Apparatus, Shopping Cart, Belt bag, Utility Belt, Key";
         public const string DefaultNotFoodNames =
             "seed, fishing pole, hive frame, queen, beeswax, fertilizer, bait, candle, keg, pacifier";
 

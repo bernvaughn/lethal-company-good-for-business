@@ -1,6 +1,6 @@
 namespace GoodForBusiness.Logic
 {
-    public enum FeedVerdict { Ok, NotScrap, Egg, Body, SlimedBeehive, AlreadyGrown }
+    public enum FeedVerdict { Ok, NotScrap, Egg, Body, SlimedBeehive, NeverEat, AlreadyGrown }
 
     /// <summary>Which held items a slime may eat. Pure logic. The game code fills in the flags.</summary>
     public static class FeedRules
@@ -15,12 +15,14 @@ namespace GoodForBusiness.Logic
             bool isEgg,
             bool isBody,
             string? itemName,
-            bool allowSlimedBeehive)
+            bool allowSlimedBeehive,
+            bool neverEat = false)
         {
             if (slimeGrown) return FeedVerdict.AlreadyGrown;
             if (!isScrap || scrapValue <= 0 || deactivated) return FeedVerdict.NotScrap;
             if (isEgg) return FeedVerdict.Egg;
             if (isBody) return FeedVerdict.Body;
+            if (neverEat) return FeedVerdict.NeverEat;
             if (itemName == SlimedBeehiveName)
                 return allowSlimedBeehive ? FeedVerdict.Ok : FeedVerdict.SlimedBeehive;
             return FeedVerdict.Ok;

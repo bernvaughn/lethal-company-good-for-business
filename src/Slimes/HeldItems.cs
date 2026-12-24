@@ -36,7 +36,25 @@ namespace GoodForBusiness.Slimes
                 item is SlimeEggItem,
                 item is RagdollGrabbableObject,
                 props != null ? props.itemName : null,
-                GoodForBusinessPlugin.ModConfig.AllowSlimedBeehive.Value);
+                GoodForBusinessPlugin.ModConfig.AllowSlimedBeehive.Value,
+                IsNeverEat(item));
+        }
+
+        private static string? _neverRaw;
+        private static string[] _neverList = new string[0];
+
+        /// <summary>True when the item name or prefab name contains an entry of the Never eat box.</summary>
+        public static bool IsNeverEat(GrabbableObject item)
+        {
+            var props = item.itemProperties;
+            if (props == null) return false;
+            var raw = GoodForBusinessPlugin.ModConfig.NeverEatNames.Value;
+            if (raw != _neverRaw)
+            {
+                _neverRaw = raw;
+                _neverList = FoodRules.ParseNames(raw);
+            }
+            return FoodRules.NameMatches(_neverList, props.itemName, props.spawnPrefab != null ? props.spawnPrefab.name : null);
         }
 
         /// <summary>True when the held item makes a slime excited: scrap with value, not an egg or a body.</summary>

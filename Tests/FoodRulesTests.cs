@@ -31,6 +31,16 @@ namespace GoodForBusiness.Tests
         [Fact] public void AllFoodNames_AreFood() { foreach (var n in AreFood) Assert.True(Food(n), n); }
         [Fact] public void AllNotFoodNames_AreNotFood() { foreach (var n in AreNotFood) Assert.False(Food(n), n); }
 
+        [Fact]
+        public void NeverEatDefaults_MatchOwnerItems()
+        {
+            var list = FoodRules.ParseNames(FoodRules.DefaultNeverEatNames);
+            foreach (var n in new[] { "Apparatus", "Bozo-Apparatus", "Doomsday Apparatus", "Shopping Cart", "Belt bag", "Utility Belt", "Key" })
+                Assert.True(FoodRules.NameMatches(list, n), n);
+            foreach (var n in new[] { "Meat Pie", "Gold bar", "Fishing pole" })
+                Assert.False(FoodRules.NameMatches(list, n), n);
+        }
+
         [Fact] public void Normalise_DropsCaseAndPunctuation() => Assert.Equal("emibeepacifier", FoodRules.Normalise("E.M.I. Bee Pacifier"));
 
         [Fact]
