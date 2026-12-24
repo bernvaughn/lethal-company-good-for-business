@@ -54,7 +54,7 @@ namespace GoodForBusiness.Slimes
             try
             {
                 var pool = ItemPool.Build(BuildCandidates(), cfg.AllowedItems.Value, cfg.BlockedItems.Value);
-                foreach (var name in pool.Unmatched)
+                foreach (var name in ItemPool.WarnableUnmatched(pool.Unmatched))
                     if (WarnedNames.Add(name))
                         GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Config item name '{name}' matches no store item.");
                 if (pool.Items.Count == 0)
@@ -70,24 +70,27 @@ namespace GoodForBusiness.Slimes
                 var picked = pool.Items[pos];
                 var item = _items![picked.Index];
 
-                var spot = FindSpot(goo, round);
-                var obj = UnityEngine.Object.Instantiate(item.spawnPrefab, spot, Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f), round.elevatorTransform);
+                var origin = goo.transform.position;
+                bool aboard = round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(origin);
+                var body = origin + Vector3.up * 0.4f;
+                var landing = FindSpot(origin, body, aboard, round, out int index);
+                Transform? parent = aboard ? round.elevatorTransform : RoundManager.Instance != null ? RoundManager.Instance.spawnedScrapContainer : null;
+                var obj = UnityEngine.Object.Instantiate(item.spawnPrefab, body, Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f), parent);
                 var grab = obj.GetComponent<GrabbableObject>();
-                grab.isInElevator = true;
-                grab.isInShipRoom = true;
-                grab.hasHitGround = true;
-                grab.reachedFloorTarget = true;
-                grab.fallTime = 1f;
-                grab.startFallingPosition = obj.transform.localPosition;
-                grab.targetFloorPosition = obj.transform.localPosition;
+                grab.isInElevator = aboard;
+                grab.isInShipRoom = aboard;
                 var no = obj.GetComponent<NetworkObject>();
                 no.Spawn();
                 grab.SetScrapValue(0);
+                var startLocal = parent != null ? parent.InverseTransformPoint(body) : body;
+                var landingLocal = parent != null ? parent.InverseTransformPoint(landing) : landing;
                 if (goo.Sync != null)
                 {
-                    goo.Sync.SpitItemClientRpc(no);
+                    goo.Sync.SpitItemClientRpc(no, startLocal, landingLocal, aboard);
                     goo.Sync.SetEmotion(SlimeEmotion.Happy, 3f);
                 }
+                if (cfg.DebugLogging.Value)
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime at {origin}, aboard {aboard}, item lands at {landing} ({(index >= 0 ? "candidate " + index : "fallback")}).");
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime spat out {item.itemName} (pool {pool.Items.Count}, {mode}).");
                 return true;
             }
@@ -98,18 +101,27 @@ namespace GoodForBusiness.Slimes
             }
         }
 
-        private static Vector3 FindSpot(BusinessGooAI goo, StartOfRound round)
+        /// <summary>Picks the nearest visible floor spot beside the slime. Falls back to the floor under the slime.</summary>
+        private static Vector3 FindSpot(Vector3 origin, Vector3 body, bool aboard, StartOfRound round, out int index)
         {
-            var origin = goo.transform.position;
-            var dir = Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f) * Vector3.forward;
-            var cand = origin + dir * 1.2f;
-            if (Physics.Raycast(cand + Vector3.up * 0.5f, Vector3.down, out var hit, 3f,
-                    round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
+            int mask = round.collidersAndRoomMaskAndDefault;
+            var cands = DropSpots.Candidates(UnityEngine.Random.Range(0f, 360f));
+            for (int i = 0; i < cands.Count; i++)
             {
-                var p = hit.point + Vector3.up * 0.1f;
-                if (round.shipInnerRoomBounds == null || round.shipInnerRoomBounds.bounds.Contains(p)) return p;
+                var from = new Vector3(origin.x + cands[i].x, origin.y + 1.2f, origin.z + cands[i].z);
+                if (!Physics.Raycast(from, Vector3.down, out var hit, 2.5f, mask, QueryTriggerInteraction.Ignore)) continue;
+                if (hit.normal.y <= 0.7f || !DropSpots.IsSameLevel(hit.point.y, origin.y)) continue;
+                var spot = hit.point + Vector3.up * 0.05f;
+                if (aboard && round.shipInnerRoomBounds != null && !round.shipInnerRoomBounds.bounds.Contains(spot)) continue;
+                if (Physics.Linecast(body, spot + Vector3.up * 0.3f, round.collidersAndRoomMask, QueryTriggerInteraction.Ignore)) continue;
+                if (Physics.CheckSphere(spot + Vector3.up * 0.25f, 0.15f, round.collidersAndRoomMask, QueryTriggerInteraction.Ignore)) continue;
+                index = i;
+                return spot;
             }
-            return origin + Vector3.up * 0.1f;
+            index = -1;
+            if (Physics.Raycast(body, Vector3.down, out var under, 2f, mask, QueryTriggerInteraction.Ignore))
+                return under.point + Vector3.up * 0.05f;
+            return origin + Vector3.up * 0.05f;
         }
     }
 }

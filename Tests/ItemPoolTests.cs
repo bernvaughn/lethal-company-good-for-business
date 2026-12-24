@@ -123,5 +123,11 @@ namespace GoodForBusiness.Tests
             Assert.False(ItemPool.IsCompanyScene("Level1Experimentation"));
             Assert.False(ItemPool.IsCompanyScene(null));
         }
+    
+        [Fact] public void DefaultBlockNames_NotWarnable()
+        {
+            var w = ItemPool.WarnableUnmatched(new[] { "Clipboard", "ToyCube", "Jetpak" });
+            Assert.Equal(new[] { "Jetpak" }, w);
+        }
     }
 }

@@ -159,7 +159,7 @@ namespace GoodForBusiness.Slimes
             feedCol.size = size + new Vector3(0.08f, 0.08f, 0.08f);
             var trigger = feedGo.AddComponent<InteractTrigger>();
             trigger.hoverTip = "Feed: [E]";
-            trigger.disabledHoverTip = "Hold scrap to feed";
+            trigger.disabledHoverTip = "Hold an item to feed";
             trigger.interactable = false;
             trigger.oneHandedItemAllowed = true;
             trigger.twoHandedItemAllowed = true;
