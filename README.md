@@ -1,53 +1,35 @@
 # GoodForBusiness
 
-A Lethal Company mod that adds slime eggs hidden in generated dungeons. These hatch into colorful slimes with unique abilities that players can feed scrap to grow and unlock powerful daily abilities.
+A Lethal Company mod. Find slime eggs, hatch them, feed them scrap and get a helpful slime.
 
-## Installation
+> **Status: first test release.** The owner has not finished the play tests. Nothing here is proven in a real lobby yet. Report problems on [GitHub issues](https://github.com/bernvaughn/lethal-company-good-for-business/issues). Checklists: `MULTIPLAYER_TESTING.md` and `COMPATIBILITY_TESTING.md`.
 
-1. Install [BepInEx](https://valkyrie.atlassian.net/wiki/spaces/BEXA/pages/513314819/Installing+BepInEx+pack) for Lethal Company.
-2. Install [LethalLib](https://thunderstore.io/c/lethal-company/p/Evaisa/LethalLib/).
-3. Download the latest release from Thunderstore or GitHub.
-4. Place the `GoodForBusiness.dll` in your `BepInEx/plugins/` folder.
-5. Launch the game. A config file will be generated at `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`.
+## Install
 
-## Features
+1. Open r2modman or the Thunderstore Mod Manager.
+2. Search for `GoodForBusiness` and install it. BepInEx and LethalLib come as dependencies.
+3. Manual install: put `GoodForBusiness.dll` in `BepInEx/plugins/GoodForBusiness/`.
+4. Start the game once. The config file appears at `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`.
 
-- **Slime Eggs**: Rare spawns in dungeons that hatch into slimes at quota reset.
-- **Equipment Slime** (Blue): Produces 1 random equipment item every day.
-- **Bee Lover Slime** (Yellow/Black): Hunts beehives and produces Slimed Beehives.
-- **Medic Slime** (Cake): Looks like a cake. A hurt player presses E on a grown one to eat a bite. A bite heals 20 health and makes the slime one step smaller, down to baby size. Feed it to make it grow again.
-- **Configurable**: Spawn rates, growth costs, equipment drops, and more via BepInEx config.
-- **Multiplayer**: The host decides all slime logic. Every player needs the mod and the same config. Not fully play-tested yet.
+Every player in the lobby needs the mod.
 
-## Development
+## How to play
 
-### Build
+1. **Find an egg.** It is rare scrap in facilities. You can carry, scan and sell it.
+2. **Bring it to the ship.** When the next quota starts, every egg in the ship hatches into a baby slime.
+3. **Carry the baby.** It is a one-hand item. It does not fit in a pocket and the Company desk does not take it.
+4. **Feed it.** Hold scrap, look at the slime and press E. It eats the scrap value. Food counts double. It never eats eggs, bodies, or items in `Feeding.NeverEatNames` (Apparatus, Shopping Cart, Belt bag, Utility Belt, Key).
+5. **It grows** when it has eaten its growth cost. A grown slime walks, can wander near the ship, and can be killed.
 
-```bash
-dotnet build GoodForBusiness.csproj --configuration Release
-```
+## Slime kinds
 
-### Project Structure
+| Kind | Look | Growth cost | What it gives |
+|---|---|---|---|
+| Equipment | Blue | 300 | One random store item on each day the ship lands on a moon. It has value 0. |
+| Bee Lover | Yellow and black | 400 | Once a day it leaves the ship for 60 seconds. If a free hive is still on the moon, the hive goes and the slime spits out a Slimed Beehive (value 175). |
+| Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and the slime shrinks one step. |
 
-```
-src/          - Mod source code
-Tests/        - Unit tests
-.github/      - CI/CD workflows
-
-Thunderstore package files live at the repository root: `manifest.json`,
-`icon.png` (256x256), `README.md`, `CHANGELOG.md` and `thunderstore.toml`.
-```
-
-### Packages and releases
-
-Every CI run builds the Thunderstore package with `tcli` and uploads it as an
-artifact. Download it and import it in r2modman with "Import local mod".
-
-A tag that starts with `v` makes a GitHub release with the zip attached. To release:
-
-1. Bump the version in `src/PluginInfo.cs`, `GoodForBusiness.csproj`, `manifest.json` and `thunderstore.toml`.
-2. Add an entry to `CHANGELOG.md`.
-3. Push a tag, for example `git tag v0.1.0 && git push origin v0.1.0`.
+An egg picks its kind by `Weight` (the same for all three by default).
 
 ## Multiplayer
 
@@ -56,15 +38,141 @@ A tag that starts with `v` makes a GitHub release with the zip attached. To rele
 - `EnableMod` must match on all players. With it off, the mod does nothing and adds no network prefabs.
 - `NeverEatNames` and `AllowSlimedBeehive` are also read on the client. A different value gives wrong tips or a refused feed.
 
-## Compatibility
+## Configuration
 
-Not play-tested yet. See `COMPATIBILITY_TESTING.md` for the checklist and results. `MULTIPLAYER_TESTING.md` has the multiplayer checklist.
+The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults below come from the code. The LethalConfig menu has not been tested.
+
+### General
+
+| Key | Default | Meaning |
+|---|---|---|
+| `EnableMod` | true | Turns the mod on. Needs a restart. Must match on all players. |
+| `DebugLogging` | false | Writes debug lines to the log. |
+
+### Slime Egg
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Rarity` | 15 | How often the egg spawns as scrap on every moon. 0 turns it off. |
+| `RarityOverrides` | empty | Per-moon rarity, for example `Titan:40,Rend:0`. |
+| `Value` | 5 | Scrap value of the egg. |
+
+### Equipment Slime
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Enable` | true | Turns this kind on. |
+| `Weight` | 10 | Chance weight when an egg picks its kind. 0 means never. |
+| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `AllowedItems` | empty | If set, only these store items drop. |
+| `BlockedItems` | `Clipboard, ToyCube` | Items that never drop. Ignored when AllowedItems is set. |
+| `SelectionMode` | PriceWeighted | `Random` or `PriceWeighted` (cheap items more likely). |
+| `PriceWeightFactor` | 1 | PriceWeighted only. 0 acts like Random. |
+
+### Bee Lover Slime
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Enable` | true | Turns this kind on. |
+| `Weight` | 10 | Chance weight when an egg picks its kind. |
+| `GrowthCost` | 400 | Scrap value to feed before it grows. |
+| `SlimedBeehiveValue` | 175 | Sell value of a Slimed Beehive. |
+| `TripSeconds` | 60 | Seconds the slime is away. |
+
+### Medic Slime
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Enable` | true | Turns this kind on. |
+| `Weight` | 10 | Chance weight when an egg picks its kind. |
+| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `BiteHeal` | 20 | Health one bite heals. |
+| `BiteSteps` | 3 | Bites that take a full-grown Medic to baby size. |
+
+### Grown Slime
+
+| Key | Default | Meaning |
+|---|---|---|
+| `HealthPerSizeStage` | `4,6,9,12` | Health per size stage. One shovel hit does 1 damage. |
+
+### Feeding
+
+| Key | Default | Meaning |
+|---|---|---|
+| `AllowSlimedBeehive` | false | Lets slimes eat the Slimed Beehive. |
+| `NeverEatNames` | `Apparatus, Shopping Cart, Belt bag, Utility Belt, Key` | Items whose name contains an entry are refused. |
+
+### Food
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Multiplier` | 2 | Food gives this many times its value as growth. 1 turns it off. |
+| `FoodNames` | a long list of foods | Words that make an item food. See the config file. |
+| `FoodTagsDawnLib` | `food` | DawnLib tags that make an item food. |
+| `FoodTagsLethalLevelLoader` | `food` | LethalLevelLoader tags that make an item food. |
+| `NotFoodNames` | `seed, fishing pole, hive frame, queen, beeswax, fertilizer, bait, candle, keg, pacifier` | Never food. Still can be fed, without the bonus. |
+
+### Visuals
+
+| Key | Default | Meaning |
+|---|---|---|
+| `SlimesFacePlayers` | true | Slimes face the nearest player. |
+| `SlimeBobAmount` | 0.5 | How much slimes bob while idle. |
+| `SizeVariation` | 20 | Percent each slime may differ from its stage size. 0 turns it off. |
+
+### Behaviour
+
+| Key | Default | Meaning |
+|---|---|---|
+| `SlimesHop` | true | Slimes hop to new spots in the ship. |
+| `IdleMinSeconds` | 6 | Shortest idle spell. |
+| `IdleMaxSeconds` | 15 | Longest idle spell. |
+| `HopsMin` | 2 | Fewest hops in a spell. |
+| `HopsMax` | 5 | Most hops in a spell. |
+
+### Danger
+
+| Key | Default | Meaning |
+|---|---|---|
+| `MonstersThatAttackSlimes` | `MouthDog,ForestGiant,Earth Leviathan` | Monsters that attack a slime they meet. |
+| `MonsterHitDamage` | 3 | Damage of one monster hit on a slime. |
+| `FightBackMinStage` | 2 | Smallest size stage that hits back. |
+| `FightBackDamage` | 1 | Damage of a slime hit. 0 means never. |
+| `FightBackKinds` | `Equipment,BeeLover` | Kinds that may hit back. |
+
+### Wander
+
+| Key | Default | Meaning |
+|---|---|---|
+| `SlimesWander` | true | Grown slimes wander near the ship on a moon. |
+| `WanderRangePerSizeStage` | `3,12,24,40` | Metres from the ramp, per size stage. |
+| `TurnBackDistancePerSizeStage` | `25,18,12,8` | Metres a monster may come before the slime turns back. |
+
+### Testing
+
+| Key | Default | Meaning |
+|---|---|---|
+| `EnableTestHotkeys` | false | Host-only test keys. Leave off for a normal game. |
+| `HatchEggsKey` | F9 | Hatches every egg in the ship. |
+| `GrowSlimesKey` | F10 | Grows every slime one stage. |
+
+## Known limits
+
+- Not play-tested. Expect bugs.
+- The look is a placeholder built from simple shapes. There are no models and no sounds.
+- The Bee Lover slime does not walk to the hive. It leaves and comes back.
+- No Equipment item on the Company moon. Slimes do not wander there.
+- Every player needs the mod and the host's config.
+- Compatibility with LethalLevelLoader, MoreCompany and LethalConfig is not tested.
+- Test hotkeys work for the host only.
+
+## For other mod authors
 
 ### Business Goo
 
 A grown slime is an enemy type named `Business Goo`, with prefab name `GoodForBusiness_Goo`. Other mods match on these names. Keep both in the Orbit Enemy Purge keep list. The type is in no moon spawn list. It never hurts a player.
 
-#### Slimes and monsters
+### Slimes and monsters
 
 A slime never starts a fight and never draws a monster. It does take damage:
 
@@ -84,19 +192,6 @@ Turn on `DebugLogging` to log each monster name once, so you can check the names
 After the ship lands and the door opens, a grown slime may walk out and wander near the ship. The bigger the size stage, the farther it goes and the closer a monster may come before it turns back. The smallest grown stage stays at the ramp. Baby slimes and the Company moon never see wandering. When the ship starts to leave, every slime outside walks back. After 4 seconds the host teleports any slime that is still outside to the ship doorway, so no slime is left behind. Aboard, grown slimes hop with the same hop system as baby slimes.
 
 Config section `Wander`: `SlimesWander` (default on), `WanderRangePerSizeStage` (metres from the ramp, default `3,12,24,40`) and `TurnBackDistancePerSizeStage` (metres, default `25,18,12,8`).
-
-## Configuration
-
-All settings can be configured via the BepInEx config file at `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg` or through the in-game LethalConfig menu (if installed).
-
-Key settings:
-- **Slime Egg**: One `Rarity` for all moons, optional per-moon `RarityOverrides` (for example `Titan:40,Rend:0`), scrap `Value`
-- **Equipment Slime**: Growth cost (default 300). Once per landed day, each grown slime spits out one store item with value 0. `AllowedItems` and `BlockedItems` (comma-separated, default block `Clipboard, ToyCube`), `SelectionMode` (`Random` or `PriceWeighted`, default `PriceWeighted`), `PriceWeightFactor` (default 1.0). Modded store items are included. No item on the Company moon
-- **Bee Lover Slime**: Growth cost (default 400), `SlimedBeehiveValue` (default 175, set by the host), `TripSeconds` (default 60). Once a day, after the ship lands, a grown Bee Lover slime hops out of the ship and is gone for `TripSeconds`. If a free hive is still on the moon, the hive and its bees are removed for everyone and the slime spits out a Slimed Beehive on the ship floor. If players took the hive first, nothing happens and the day is not spent.
-- **Medic Slime**: `Enable`, `Weight`, growth cost (default 300), `BiteHeal` (default 20), `BiteSteps` (default 3). Every slime kind has a `Weight` for the egg pick (default 10).
-- **Visuals**: Slime bobbing, face players toggle, size variation
-- **Feeding**: Look at a slime with scrap in hand and press E. The slime eats it and grows at the growth cost. It never eats eggs, bodies or anything in the `Feeding.NeverEatNames` list (default: Apparatus, Shopping Cart, Belt bag, Utility Belt, Key). Scrap from other mods can be fed. Food gives double growth (see `[Food]` config). `AllowSlimedBeehive` (default off) lets it eat the Slimed Beehive.
-- **Testing** (off by default): `EnableTestHotkeys`, `HatchEggsKey` (F9) and `GrowSlimesKey` (F10). With the switch on, the host hatches every egg on the ship or grows every slime one stage with one key. Only the host can use them.
 
 ## License
 

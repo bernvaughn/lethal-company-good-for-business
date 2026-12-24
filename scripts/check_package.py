@@ -2,6 +2,7 @@
 
 Usage: check_package.py <zip>
 """
+
 import json
 import re
 import struct
@@ -24,7 +25,9 @@ def main() -> int:
     names = {n for n in z.namelist() if not n.endswith("/")}
     errors = []
     if names != EXPECTED:
-        errors.append(f"entries differ: extra={sorted(names - EXPECTED)} missing={sorted(EXPECTED - names)}")
+        errors.append(
+            f"entries differ: extra={sorted(names - EXPECTED)} missing={sorted(EXPECTED - names)}"
+        )
 
     if "manifest.json" in names:
         m = json.loads(z.read("manifest.json").decode("utf-8-sig"))
@@ -42,7 +45,10 @@ def main() -> int:
 
     if "icon.png" in names:
         h = z.read("icon.png")[:24]
-        if h[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", h[16:24]) != (256, 256):
+        if h[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", h[16:24]) != (
+            256,
+            256,
+        ):
             errors.append("icon.png is not a 256x256 PNG")
 
     dll = "BepInEx/plugins/GoodForBusiness/GoodForBusiness.dll"
