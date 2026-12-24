@@ -100,6 +100,7 @@ Key settings:
 - **Medic Slime**: `Enable`, `Weight`, growth cost (default 300), `BiteHeal` (default 20), `BiteSteps` (default 3). Every slime kind has a `Weight` for the egg pick (default 10).
 - **Visuals**: Slime bobbing, face players toggle, size variation
 - **Feeding**: Look at a slime with scrap in hand and press E. The slime eats it and grows at the growth cost. It never eats eggs, bodies or anything in the `Feeding.NeverEatNames` list (default: Apparatus, Shopping Cart, Belt bag, Utility Belt, Key). Scrap from other mods can be fed. Food gives double growth (see `[Food]` config). `AllowSlimedBeehive` (default off) lets it eat the Slimed Beehive.
+- **Testing** (off by default): `EnableTestHotkeys`, `HatchEggsKey` (F9) and `GrowSlimesKey` (F10). With the switch on, the host hatches every egg on the ship or grows every slime one stage with one key. Only the host can use them.
 
 ## License
 

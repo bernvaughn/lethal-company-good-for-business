@@ -21,6 +21,7 @@
 - The slime body is one smooth blob. The seam line, the hard ring at the flat bottom and the hard highlight band are gone.
 - Each slime has its own size, up to 20 percent off its stage size. The host rolls it at hatch, every player sees it, it stays through growth and it saves with the slime. New config: `Visuals.SizeVariation` (0 to 50, default 20, 0 is off). Helpers for the wander and ship door stories: `SlimeSize.Bravery`, `SlimeSize.ClampForDoor`.
 - A grown slime is a real creature: enemy type `Business Goo` (prefab `GoodForBusiness_Goo`), built on the game's `EnemyAI`. It walks on the ship, never hurts a player, never joins a moon spawn list and can be killed with a shovel. Every player sees one death message and it is removed from the save. Health per size stage is config `Grown Slime.HealthPerSizeStage`. It survives the end-of-round enemy despawn.
+- Test hotkeys. With `Testing.EnableTestHotkeys` on (default off), the host presses F9 to hatch every egg in the ship and F10 to grow every slime one stage. Keys can be rebound. A client sees a tip. A start-up warning shows when the switch is on.
 - Config: `Rarity`, `RarityOverrides` and `Value` in section Slime Egg. The eight per-moon entries and `GlobalSpawnChance` are gone.
 
 ## 0.1.0

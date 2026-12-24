@@ -11,16 +11,18 @@ namespace GoodForBusiness.Egg
     /// <summary>Host only. Turns every egg in the ship into a baby slime.</summary>
     public static class EggHatcher
     {
-        public static void HatchAllOnShip()
+        /// <summary>Returns how many eggs hatched.</summary>
+        public static int HatchAllOnShip()
         {
             var manager = NetworkManager.Singleton;
-            if (manager == null || !manager.IsServer) return;
+            if (manager == null || !manager.IsServer) return 0;
             var round = StartOfRound.Instance;
             var prefab = BabySlimeRegistration.Prefab;
-            if (round == null || round.elevatorTransform == null || prefab == null) return;
+            if (round == null || round.elevatorTransform == null || prefab == null) return 0;
 
             var counters = new Dictionary<PlayerControllerB, int>();
             var usedSpots = new Dictionary<PlayerControllerB, List<(float X, float Z)>>();
+            int hatched = 0;
             var eggs = Object.FindObjectsOfType<SlimeEggItem>();
             foreach (var egg in eggs)
             {
@@ -40,7 +42,9 @@ namespace GoodForBusiness.Egg
                 }
                 else spot = egg.transform.position;
                 Hatch(round, prefab, egg, spot);
+                hatched++;
             }
+            return hatched;
         }
 
         private static Vector3 FindHeldSpot(StartOfRound round, Vector3 holderPos, ref int index, List<(float X, float Z)> used)
