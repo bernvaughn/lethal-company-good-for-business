@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Bee Lover slimes take a bee hive. Once a day, a grown Bee Lover slime hops out of the ship, is gone for `Bee Lover Slime.TripSeconds` (default 60), then the host removes one free hive and its bees and the slime spits out a Slimed Beehive (value `SlimedBeehiveValue`, default 175, synced with the game's scrap values). Removed unused config keys `BeeDetectionRange`, `AttackRange`, `PathfindingTimeout`, `TeleportFallbackEnabled`; they return with the walking story.
+- New config `Feeding.NeverEatNames`: items whose name contains an entry are refused. Default: Apparatus, Shopping Cart, Belt bag, Utility Belt, Key. It wins over every other rule.
+- Food counts double when fed to a slime. Four `[Food]` config boxes (food names, DawnLib tags, LethalLevelLoader tags, not-food names) and a `Multiplier` (default 2, 1 turns it off) decide it. The Farming and Cooking mod's food counts on default config. The feed tip and the debug log show the bonus.
+- Slimes now eat scrap from other mods whatever its item class. Eggs, bodies and the Slimed Beehive toggle still refuse as before.
 - Eggs hatch. When a quota is met and a new one starts, the host removes every egg in the ship (on the floor or in a pocket) and a baby slime appears at that spot. It is blue (Equipment) or yellow and black (Bee Lover), has a pumpkin face, faces the nearest player and bobs. It never blocks the door. A baby slime is an item: grab it with one hand, carry it and drop it. It cannot go in a pocket, it is not scrap, and the Company desk does not take it. It saves with the ship, with its kind, how much it ate and whether it grew.
 - The slime egg is real scrap, cloned from a vanilla item so the game accepts it. It spawns in facilities, can be carried and scanned, and saves with the ship.
 - Every slime egg has one fixed green look. It no longer takes a random Easter egg pattern, and it keeps its look after reload.

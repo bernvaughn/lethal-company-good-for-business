@@ -60,9 +60,12 @@
     <Compile Include="src/Patches/DeskRefuseBabySlimePatch.cs" />
     <Compile Include="src/Patches/GrownSlimeSavePatch.cs" />
     <Compile Include="src/Patches/GooRoundEndPatch.cs" />
+    <Compile Include="src/Patches/DailyAbilityResetPatch.cs" />
+    <Compile Include="src/Bees/*.cs" />
     <Compile Include="src/Slimes/*.cs" />
     <Compile Include="src/Egg/*.cs" />
     <Compile Include="src/Logic/*.cs" />
+    <Compile Include="src/Compat/*.cs" />
     <Compile Include="src/Core/SlimeType.cs" />
   </ItemGroup>
 

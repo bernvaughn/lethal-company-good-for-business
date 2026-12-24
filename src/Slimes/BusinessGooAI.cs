@@ -27,9 +27,16 @@ namespace GoodForBusiness.Slimes
         private float _nextFightBack;
         private EnemyAI? _pendingAttacker;
 
+        /// <summary>Host only. The slime used its daily ability. Saved with the slime, cleared when a day starts.</summary>
+        public bool AbilityUsedToday;
+        /// <summary>The slime is out on a trip and does not wander.</summary>
+        public bool IsAway;
+        private bool _pendingUsed;
+
         /// <summary>Host only. Call before Spawn().</summary>
-        public void Prepare(int sizeStage, int health)
+        public void Prepare(int sizeStage, int health, bool abilityUsed = false)
         {
+            _pendingUsed = abilityUsed;
             _pendingStage = Math.Max(0, sizeStage);
             _pendingHealth = health;
         }
@@ -43,6 +50,7 @@ namespace GoodForBusiness.Slimes
                 transform.SetParent(round.elevatorTransform, true);
             if (!IsServer) return;
             SizeStage.Value = _pendingStage;
+            AbilityUsedToday = _pendingUsed;
             var table = SlimeHealth.Parse(GoodForBusinessPlugin.ModConfig.GrownSlimeHealthPerSizeStage.Value);
             enemyHP = _pendingHealth > 0 ? _pendingHealth : SlimeHealth.ForStage(table, _pendingStage);
             GooSpawner.Live.Add(this);
@@ -118,7 +126,7 @@ namespace GoodForBusiness.Slimes
                 _sync?.ClearEmotion(SlimeEmotion.Scared);
                 if (agent != null) agent.speed = 1.5f;
             }
-            if (agent == null || !agent.isOnNavMesh) return;
+            if (IsAway || agent == null || !agent.isOnNavMesh) return;
             if (Time.time < _nextWander) return;
             _nextWander = Time.time + UnityEngine.Random.Range(8f, 15f);
             var around = transform.position + UnityEngine.Random.insideUnitSphere * 3f;
@@ -257,6 +265,7 @@ namespace GoodForBusiness.Slimes
                 Health = enemyHP,
                 SizeStage = SizeStage.Value,
                 SizeFactor = _sync != null ? _sync.PersonalSize : 1f,
+                AbilityUsedToday = AbilityUsedToday,
             };
         }
     }

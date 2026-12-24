@@ -81,6 +81,7 @@ namespace GoodForBusiness.Slimes
 
             prefab.AddComponent<SlimeNetworkSync>();
             prefab.AddComponent<BabySlime>();
+            prefab.AddComponent<GoodForBusiness.Bees.BeeLoverAbility>();
             var ai = prefab.AddComponent<BusinessGooAI>();
             ai.agent = agent;
             ai.eye = eye.transform;

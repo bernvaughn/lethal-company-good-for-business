@@ -76,7 +76,7 @@ namespace GoodForBusiness.Slimes
             if (clip != null) _audio.PlayOneShot(clip);
         }
 
-        private static AudioClip? FindEatClip()
+        internal static AudioClip? FindEatClip()
         {
             if (_eatClip != null) return _eatClip;
             var round = StartOfRound.Instance;
@@ -110,7 +110,7 @@ namespace GoodForBusiness.Slimes
             if (_trigger != null)
             {
                 _trigger.interactable = verdict == FeedVerdict.Ok;
-                _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok);
+                _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok, FoodCheck.IsFood(heldNow), GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value);
                 _trigger.disabledHoverTip = FeedRules.TipFor(verdict);
                 if (!_iconTried && _trigger.hoverIcon == null)
                 {
