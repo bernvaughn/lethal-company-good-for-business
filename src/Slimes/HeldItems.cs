@@ -22,22 +22,27 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
-        /// <summary>Applies the feed rules to a game item. A null item is not scrap. "Full" means the slime takes no food.</summary>
+        /// <summary>Applies the feed rules to a game item. A null item means nothing held. "Full" means the slime takes no food.</summary>
         public static FeedVerdict CheckFeed(GrabbableObject? item, bool slimeFull)
         {
             if (item == null)
-                return slimeFull ? FeedVerdict.AlreadyGrown : FeedVerdict.NotScrap;
+                return slimeFull ? FeedVerdict.AlreadyGrown : FeedVerdict.NothingHeld;
             var props = item.itemProperties;
             return FeedRules.Check(
                 slimeFull,
-                props != null && props.isScrap,
-                item.scrapValue,
-                item.deactivated,
                 item is SlimeEggItem,
                 item is RagdollGrabbableObject,
                 props != null ? props.itemName : null,
                 GoodForBusinessPlugin.ModConfig.AllowSlimedBeehive.Value,
                 IsNeverEat(item));
+        }
+
+        /// <summary>Growth value of a held item before the food bonus. 0 when it has no scrap value.</summary>
+        public static int FeedValue(GrabbableObject? item)
+        {
+            if (item == null) return 0;
+            var props = item.itemProperties;
+            return FeedRules.FeedValue(props != null && props.isScrap, item.scrapValue, item.deactivated);
         }
 
         private static string? _neverRaw;
