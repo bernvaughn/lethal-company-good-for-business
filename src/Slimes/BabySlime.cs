@@ -128,8 +128,11 @@ namespace GoodForBusiness.Slimes
                 _scan.headerText = (grown ? "" : "Baby ") + Growth.KindName(_sync.SlimeKind);
                 _scan.subText = Growth.ScanText(_sync.Fed.Value, _sync.Cost.Value, grown);
             }
-            float want = grown ? GrownScale : 1f;
-            _scale = Mathf.MoveTowards(_scale, want, (GrownScale - 1f) * Time.deltaTime);
+            // Door clamp hook: when stages above grown exist, pass the shown width through
+            // SlimeSize.ClampForDoor(width, fitsByStage, doorWidth). No stage is too big yet and the door is not measured.
+            float factor = _sync.PersonalSize;
+            float want = (grown ? GrownScale : 1f) * factor;
+            _scale = Mathf.MoveTowards(_scale, want, (GrownScale - 1f) * factor * Time.deltaTime);
             ApplyScale();
         }
 
@@ -213,6 +216,7 @@ namespace GoodForBusiness.Slimes
             _bodyRenderer = body.GetComponent<Renderer>();
             _bodyBase = _body.localPosition;
             if (_item != null) _item.mainObjectRenderer = body.GetComponent<MeshRenderer>();
+            _scale = (_sync.Grown.Value ? GrownScale : 1f) * _sync.PersonalSize;
             _built = true;
         }
 
