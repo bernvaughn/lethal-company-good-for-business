@@ -4,30 +4,38 @@ namespace GoodForBusiness.Logic
 {
     /// <summary>
     /// Packs the state of a baby slime into the one int the game saves with an item.
-    /// Bits 0-3 hold the kind. Bit 4 holds grown. Bits 5 and up hold the total fed.
+    /// Bits 0-3 hold the kind. Bit 4 holds grown. Bits 5-23 hold the total fed. Bits 24-30 hold the size code (0 = none, reads as factor 1).
     /// </summary>
     public static class BabySlimeSave
     {
         private const int KindMask = 0xF;
         private const int GrownBit = 1 << 4;
         private const int FedShift = 5;
-        public const int MaxFed = int.MaxValue >> FedShift;
+        private const int FedBits = 19;
+        private const int SizeShift = 24;
+        public const int MaxFed = (1 << FedBits) - 1;
 
-        public static int Pack(SlimeType kind, int fed, bool grown)
+        public static int Pack(SlimeType kind, int fed, bool grown) => Pack(kind, fed, grown, 1f);
+
+        public static int Pack(SlimeType kind, int fed, bool grown, float sizeFactor)
         {
             if (fed < 0) fed = 0;
             if (fed > MaxFed) fed = MaxFed;
-            return ((int)kind & KindMask) | (grown ? GrownBit : 0) | (fed << FedShift);
+            return ((int)kind & KindMask) | (grown ? GrownBit : 0) | (fed << FedShift) | (SlimeSize.Encode(sizeFactor) << SizeShift);
         }
 
         /// <summary>
         /// Reads a saved value. A bad value gives false and the Equipment kind, so the slime still builds.
         /// </summary>
         public static bool TryUnpack(int data, out SlimeType kind, out int fed, out bool grown)
+            => TryUnpack(data, out kind, out fed, out grown, out _);
+
+        public static bool TryUnpack(int data, out SlimeType kind, out int fed, out bool grown, out float sizeFactor)
         {
+            sizeFactor = data < 0 ? 1f : SlimeSize.Decode((data >> SizeShift) & 0x7F);
             kind = EggKinds.FromSave(data & KindMask);
             grown = (data & GrownBit) != 0;
-            fed = data < 0 ? 0 : data >> FedShift;
+            fed = data < 0 ? 0 : (data >> FedShift) & MaxFed;
             if (data >= 0 && kind != SlimeType.None) return true;
             if (kind == SlimeType.None) kind = SlimeType.Equipment;
             if (data < 0) { grown = false; fed = 0; }

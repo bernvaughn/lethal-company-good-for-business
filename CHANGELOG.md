@@ -10,6 +10,7 @@
 - Feeding. Look at a baby slime holding scrap and press E. The host takes the scrap value, the item leaves the hand, and the slime grows to four times the size at the growth cost. Eggs, bodies, other mods' items and the Slimed Beehive (config toggle) are refused. New config: `Feeding.AllowSlimedBeehive`.
 - Slime faces show emotions: happy, excited, sad, scared and hurt. The host picks one and every player sees it. A slime is excited while a player within 3 m holds scrap. Hurt, scared and sad are ready for later stories.
 - Grown slimes have a save layer. It writes one string under ES3 key `GoodForBusiness_GrownSlimes` in the current save slot, on the host, and clears it when the crew is fired. A save with slimes still loads without the mod, and newer or broken slime data loads as no slimes.
+- Each slime has its own size, up to 20 percent off its stage size. The host rolls it at hatch, every player sees it, it stays through growth and it saves with the slime. New config: `Visuals.SizeVariation` (0 to 50, default 20, 0 is off). Helpers for the wander and ship door stories: `SlimeSize.Bravery`, `SlimeSize.ClampForDoor`.
 - Config: `Rarity`, `RarityOverrides` and `Value` in section Slime Egg. The eight per-moon entries and `GlobalSpawnChance` are gone.
 
 ## 0.1.0

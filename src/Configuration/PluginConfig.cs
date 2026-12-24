@@ -41,6 +41,7 @@ namespace GoodForBusiness.Configuration
         // Visuals
         public ConfigEntry<bool> SlimesFacePlayers { get; }
         public ConfigEntry<float> SlimeBobAmount { get; }
+        public ConfigEntry<int> SizeVariation { get; }
 
         // Behaviour
         public ConfigEntry<bool> SlimesHop { get; }
@@ -124,6 +125,10 @@ namespace GoodForBusiness.Configuration
             HopsMax = config.Bind("Behaviour", "HopsMax", 5,
                 new ConfigDescription("Most hops in one hopping spell.",
                     new AcceptableValueRange<int>(ConfigRules.HopsCountMin, ConfigRules.HopsCountMax)));
+
+            SizeVariation = config.Bind("Visuals", "SizeVariation", SlimeSize.VariationDefault,
+                new ConfigDescription("How far each new slime's size may differ from its stage size, in percent. 0 turns it off. A change does not resize slimes that already exist.",
+                    new AcceptableValueRange<int>(SlimeSize.VariationMin, SlimeSize.VariationMax)));
 
             // Validate the drop table once now and again on every change.
             OnEquipmentDropTableChanged(EquipmentDropTable);
