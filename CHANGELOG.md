@@ -5,6 +5,8 @@
 - Eggs hatch. When a quota is met and a new one starts, the host removes every egg in the ship (on the floor or in a pocket) and a baby slime appears at that spot. It is blue (Equipment) or yellow and black (Bee Lover), has a pumpkin face, faces the nearest player and bobs. It stays where it hatched and never blocks the door. Slimes are not saved yet: reloading the save loses them.
 - The slime egg is real scrap, cloned from a vanilla item so the game accepts it. It spawns in facilities, can be carried and scanned, and saves with the ship.
 - Every slime egg has one fixed green look. It no longer takes a random Easter egg pattern, and it keeps its look after reload.
+- Eggs held by one player hatch into slimes at separate spots on the ship floor.
+- A saved egg keeps its slime kind after reload.
 - Config: `Rarity`, `RarityOverrides` and `Value` in section Slime Egg. The eight per-moon entries and `GlobalSpawnChance` are gone.
 
 ## 0.1.0

@@ -21,6 +21,7 @@ namespace GoodForBusiness.Egg
         private MeshFilter? _filter;
         private MeshRenderer? _renderer;
         private bool _loggedReset;
+        private SlimeType _savedKind = SlimeType.None;
 
         public override void Start()
         {
@@ -66,7 +67,10 @@ namespace GoodForBusiness.Egg
             base.OnNetworkSpawn();
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime egg spawned at {transform.position} (server: {IsServer}).");
-            if (IsServer && EggType == SlimeType.None)
+            if (!IsServer) return;
+            if (_savedKind != SlimeType.None)
+                ApplySavedKind();
+            else if (EggType == SlimeType.None)
                 PickKind();
         }
 
@@ -97,18 +101,27 @@ namespace GoodForBusiness.Egg
         {
             base.LoadItemSaveData(saveData);
             ApplyFixedLook();
-            if (!IsServer) return;
+            var manager = NetworkManager.Singleton;
+            if (manager == null || !manager.IsServer) return;
 
+            // Vanilla calls this before Spawn(), so IsServer on this object is still false. Keep the kind
+            // in a plain field. OnNetworkSpawn applies it.
             var kind = EggKinds.FromSave(saveData);
             if (kind == SlimeType.None)
             {
                 GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Egg save data {saveData} is not a slime kind. Picking a new one.");
-                PickKind();
                 return;
             }
-            _kind.Value = (int)kind;
+            _savedKind = kind;
+            if (IsSpawned && IsServer)
+                ApplySavedKind();
+        }
+
+        private void ApplySavedKind()
+        {
+            _kind.Value = (int)_savedKind;
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime egg kind loaded from save: {kind} (save data {saveData}).");
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime egg kind loaded from save: {_savedKind} (save data {(int)_savedKind}).");
         }
 
         private void PickKind()
