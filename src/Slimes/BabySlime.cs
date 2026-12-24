@@ -14,6 +14,8 @@ namespace GoodForBusiness.Slimes
     public class BabySlime : MonoBehaviour
     {
         private SlimeNetworkSync? _sync;
+        private SlimeHopper? _hopper;
+        private Vector3 _bodyScaleBase = Vector3.one;
         private BabySlimeItem? _item;
         private Transform? _pivot;
         private Transform? _body;
@@ -30,12 +32,13 @@ namespace GoodForBusiness.Slimes
         private bool _iconTried;
         private float _scale = 1f;
         private static AudioClip? _eatClip;
-        private const float GrownScale = 4f;
+        internal const float GrownScale = 4f;
 
         private void Start()
         {
             _sync = GetComponent<SlimeNetworkSync>();
             _item = GetComponent<BabySlimeItem>();
+            _hopper = GetComponent<SlimeHopper>();
             _grab = GetComponent<BoxCollider>();
             _phase = Random.value * 6.28f;
             _trigger = GetComponentInChildren<InteractTrigger>(true);
@@ -176,10 +179,12 @@ namespace GoodForBusiness.Slimes
             }
             _pivot.localPosition = Vector3.zero;
 
+            bool hopping = _hopper != null && _hopper.IsHopping;
             var target = NearestPlayerPosition(round);
-            if (target.HasValue)
+            if (hopping || target.HasValue)
             {
-                var flat = target.Value - transform.position;
+                // While hopping the slime faces where it goes.
+                var flat = hopping ? _hopper!.HopDirection : target!.Value - transform.position;
                 flat.y = 0f;
                 if (flat.sqrMagnitude > 0.01f)
                 {
@@ -188,7 +193,12 @@ namespace GoodForBusiness.Slimes
                 }
             }
 
-            bool resting = _item == null || _item.hasHitGround;
+            bool resting = (_item == null || _item.hasHitGround) && !hopping;
+            if (_body != null && _hopper != null)
+            {
+                var (xz, y) = HopArc.Squash(_hopper.SecondsSinceLanding);
+                _body.localScale = new Vector3(_bodyScaleBase.x * xz, _bodyScaleBase.y * y, _bodyScaleBase.z * xz);
+            }
             if (_body != null)
                 _body.localPosition = resting
                     ? _bodyBase + new Vector3(0f, 0.02f * Mathf.Abs(Mathf.Sin(Time.time * 1.5f * Mathf.PI + _phase)), 0f)
@@ -215,6 +225,7 @@ namespace GoodForBusiness.Slimes
             _body = body.transform;
             _bodyRenderer = body.GetComponent<Renderer>();
             _bodyBase = _body.localPosition;
+            _bodyScaleBase = _body.localScale;
             if (_item != null) _item.mainObjectRenderer = body.GetComponent<MeshRenderer>();
             _scale = (_sync.Grown.Value ? GrownScale : 1f) * _sync.PersonalSize;
             _built = true;

@@ -149,6 +149,7 @@ namespace GoodForBusiness.Slimes
             trigger.onInteract = new InteractEvent();
 
             prefab.AddComponent<SlimeNetworkSync>();
+            prefab.AddComponent<SlimeHopper>();
             prefab.AddComponent<BabySlime>();
 
             var audio = prefab.GetComponent<AudioSource>();

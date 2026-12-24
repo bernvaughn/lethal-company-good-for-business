@@ -46,6 +46,13 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> SlimeBobAmount { get; }
         public ConfigEntry<int> SizeVariation { get; }
 
+        // Behaviour
+        public ConfigEntry<bool> SlimesHop { get; }
+        public ConfigEntry<float> IdleMinSeconds { get; }
+        public ConfigEntry<float> IdleMaxSeconds { get; }
+        public ConfigEntry<int> HopsMin { get; }
+        public ConfigEntry<int> HopsMax { get; }
+
         public PluginConfig(ConfigFile config)
         {
             _config = config;
@@ -111,6 +118,21 @@ namespace GoodForBusiness.Configuration
             SlimeBobAmount = config.Bind("Visuals", "SlimeBobAmount", 0.5f,
                 new ConfigDescription("Amount slimes bob up and down while idle. Must be non-negative.",
                     new AcceptableValueRange<float>(ConfigRules.BobMin, float.MaxValue)));
+
+            // Behaviour
+            SlimesHop = config.Bind("Behaviour", "SlimesHop", true, "Slimes hop to new spots in the ship between idle spells.");
+            IdleMinSeconds = config.Bind("Behaviour", "IdleMinSeconds", 6f,
+                new ConfigDescription("Shortest idle spell in seconds.",
+                    new AcceptableValueRange<float>(ConfigRules.IdleSecondsMin, ConfigRules.IdleSecondsMax)));
+            IdleMaxSeconds = config.Bind("Behaviour", "IdleMaxSeconds", 15f,
+                new ConfigDescription("Longest idle spell in seconds.",
+                    new AcceptableValueRange<float>(ConfigRules.IdleSecondsMin, ConfigRules.IdleSecondsMax)));
+            HopsMin = config.Bind("Behaviour", "HopsMin", 2,
+                new ConfigDescription("Fewest hops in one hopping spell.",
+                    new AcceptableValueRange<int>(ConfigRules.HopsCountMin, ConfigRules.HopsCountMax)));
+            HopsMax = config.Bind("Behaviour", "HopsMax", 5,
+                new ConfigDescription("Most hops in one hopping spell.",
+                    new AcceptableValueRange<int>(ConfigRules.HopsCountMin, ConfigRules.HopsCountMax)));
 
             SizeVariation = config.Bind("Visuals", "SizeVariation", SlimeSize.VariationDefault,
                 new ConfigDescription("How far each new slime's size may differ from its stage size, in percent. 0 turns it off. A change does not resize slimes that already exist.",
