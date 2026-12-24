@@ -1,0 +1,69 @@
+using GoodForBusiness.Core;
+using GoodForBusiness.Logic;
+
+namespace GoodForBusiness
+{
+    /// <summary>
+    /// The public API for other mods. This half holds the version and the public enums.
+    /// The numbers in the enums are a promise. New values are only added at the end.
+    /// </summary>
+    public static partial class GoodForBusinessAPI
+    {
+        /// <summary>Goes up by one when a later version adds to the API. A property, so a calling mod reads the installed value.</summary>
+        public static int ApiVersion => 1;
+
+        /// <summary>The kind of a slime. None (0) means the object is not a slime.</summary>
+        public enum SlimeKind
+        {
+            None = 0,
+            Equipment = 1,
+            BeeLover = 2,
+            Medic = 3
+        }
+
+        /// <summary>The face a slime shows.</summary>
+        public enum SlimeEmotion
+        {
+            Happy = 0,
+            Excited = 1,
+            Sad = 2,
+            Scared = 3,
+            Hurt = 4
+        }
+
+        internal static SlimeKind ToApi(SlimeType kind)
+        {
+            switch (kind)
+            {
+                case SlimeType.Equipment: return SlimeKind.Equipment;
+                case SlimeType.BeeLover: return SlimeKind.BeeLover;
+                case SlimeType.Medic: return SlimeKind.Medic;
+                default: return SlimeKind.None;
+            }
+        }
+
+        internal static SlimeEmotion ToApi(Logic.SlimeEmotion emotion)
+        {
+            switch (emotion)
+            {
+                case Logic.SlimeEmotion.Excited: return SlimeEmotion.Excited;
+                case Logic.SlimeEmotion.Sad: return SlimeEmotion.Sad;
+                case Logic.SlimeEmotion.Scared: return SlimeEmotion.Scared;
+                case Logic.SlimeEmotion.Hurt: return SlimeEmotion.Hurt;
+                default: return SlimeEmotion.Happy;
+            }
+        }
+
+        internal static Logic.SlimeEmotion FromApi(SlimeEmotion emotion)
+        {
+            switch (emotion)
+            {
+                case SlimeEmotion.Excited: return Logic.SlimeEmotion.Excited;
+                case SlimeEmotion.Sad: return Logic.SlimeEmotion.Sad;
+                case SlimeEmotion.Scared: return Logic.SlimeEmotion.Scared;
+                case SlimeEmotion.Hurt: return Logic.SlimeEmotion.Hurt;
+                default: return Logic.SlimeEmotion.Happy;
+            }
+        }
+    }
+}

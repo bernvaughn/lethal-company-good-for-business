@@ -18,6 +18,9 @@ namespace GoodForBusiness.Patches
         {
             _snapshot = null;
             if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer) return;
+            // A slime must never stay captured past the round. Release it before the snapshot.
+            foreach (var sync in SlimeNetworkSync.All.ToArray())
+                if (sync != null && sync.IsCaptured) sync.ForceRelease();
             var list = new List<KeyValuePair<BusinessGooAI, GrownSlimeRecord>>();
             foreach (var goo in GooSpawner.Live)
                 if (goo != null && goo.IsSpawned) list.Add(new KeyValuePair<BusinessGooAI, GrownSlimeRecord>(goo, goo.ToRecord()));

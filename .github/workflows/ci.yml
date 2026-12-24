@@ -37,6 +37,11 @@ jobs:
         timeout-minutes: 10
         run: dotnet build GoodForBusiness.csproj --configuration Release --no-restore -nodeReuse:false -p:UseSharedCompilation=false
 
+      # Proves the soft-dependency example in API.md compiles against the API.
+      - name: Build the API example
+        timeout-minutes: 10
+        run: dotnet build examples/SoftDependencyExample/SoftDependencyExample.csproj --configuration Release -nodeReuse:false -p:UseSharedCompilation=false
+
       - name: Check no stubs in the repo
         run: |
           if [ -e src/Stubs ]; then echo "src/Stubs must not exist"; exit 1; fi

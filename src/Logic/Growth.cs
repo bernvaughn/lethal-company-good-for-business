@@ -33,6 +33,8 @@ namespace GoodForBusiness.Logic
 
         public static string DeathMessage(SlimeType kind) => $"Your {KindName(kind)} died.";
 
+        public static string LeftBehindMessage(SlimeType kind) => $"Your {KindName(kind)} was left behind.";
+
         public static string KindName(SlimeType kind)
         {
             switch (kind)

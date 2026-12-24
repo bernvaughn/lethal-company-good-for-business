@@ -32,6 +32,9 @@ namespace GoodForBusiness.Patches
         public static void Finish()
         {
             if (IsHost)
+                foreach (var sync in SlimeNetworkSync.All.ToArray())
+                    if (sync != null) sync.ResolveCaptureAtTakeoff();
+            if (IsHost)
                 foreach (var goo in GooSpawner.Live.ToArray())
                     if (goo != null && goo.IsSpawned) goo.TeleportToShipIfOutside();
             End();

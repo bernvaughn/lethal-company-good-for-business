@@ -1,0 +1,67 @@
+using System;
+using GoodForBusiness.Core;
+using Xunit;
+using Api = GoodForBusiness.GoodForBusinessAPI;
+using LogicEmotion = GoodForBusiness.Logic.SlimeEmotion;
+
+namespace GoodForBusiness.Tests
+{
+    public class ApiTypesTests
+    {
+        [Fact] public void Api_version_is_one() => Assert.Equal(1, Api.ApiVersion);
+
+        [Fact]
+        public void Api_version_is_a_property_not_a_const()
+        {
+            var prop = typeof(Api).GetProperty("ApiVersion");
+            Assert.NotNull(prop);
+            Assert.Null(typeof(Api).GetField("ApiVersion"));
+        }
+
+        [Fact]
+        public void Kind_numbers_are_pinned()
+        {
+            Assert.Equal(0, (int)Api.SlimeKind.None);
+            Assert.Equal(1, (int)Api.SlimeKind.Equipment);
+            Assert.Equal(2, (int)Api.SlimeKind.BeeLover);
+            Assert.Equal(3, (int)Api.SlimeKind.Medic);
+        }
+
+        [Fact]
+        public void Emotion_numbers_are_pinned()
+        {
+            Assert.Equal(0, (int)Api.SlimeEmotion.Happy);
+            Assert.Equal(1, (int)Api.SlimeEmotion.Excited);
+            Assert.Equal(2, (int)Api.SlimeEmotion.Sad);
+            Assert.Equal(3, (int)Api.SlimeEmotion.Scared);
+            Assert.Equal(4, (int)Api.SlimeEmotion.Hurt);
+        }
+
+        [Fact]
+        public void Every_slime_type_maps_by_name()
+        {
+            foreach (SlimeType t in Enum.GetValues(typeof(SlimeType)))
+                Assert.Equal(t.ToString(), Api.ToApi(t).ToString());
+        }
+
+        [Fact]
+        public void Unknown_slime_type_maps_to_none() => Assert.Equal(Api.SlimeKind.None, Api.ToApi((SlimeType)99));
+
+        [Fact]
+        public void Every_emotion_round_trips()
+        {
+            foreach (LogicEmotion e in Enum.GetValues(typeof(LogicEmotion)))
+            {
+                Assert.Equal(e.ToString(), Api.ToApi(e).ToString());
+                Assert.Equal(e, Api.FromApi(Api.ToApi(e)));
+            }
+        }
+
+        [Fact]
+        public void Unknown_emotions_map_to_happy()
+        {
+            Assert.Equal(Api.SlimeEmotion.Happy, Api.ToApi((LogicEmotion)99));
+            Assert.Equal(LogicEmotion.Happy, Api.FromApi((Api.SlimeEmotion)99));
+        }
+    }
+}

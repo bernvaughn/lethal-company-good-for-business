@@ -183,6 +183,8 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 
 ## For other mod authors
 
+Mods can ask about slimes, react to events and capture a slime through a small public API. See [API.md](API.md).
+
 ### Business Goo
 
 A grown slime is an enemy type named `Business Goo`, with prefab name `GoodForBusiness_Goo`. Other mods match on these names. Keep both in the Orbit Enemy Purge keep list. The type is in no moon spawn list. It never hurts a player.

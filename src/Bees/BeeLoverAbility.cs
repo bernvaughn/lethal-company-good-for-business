@@ -92,7 +92,7 @@ namespace GoodForBusiness.Bees
         private void HostTick()
         {
             if (_sync!.SlimeKind != SlimeType.BeeLover || !_sync.Grown.Value) return;
-            if (_goo!.AbilityUsedToday || _goo.IsAway || _goo.isEnemyDead || !Landed()) return;
+            if (_sync.IsCaptured || _goo!.AbilityUsedToday || _goo.IsAway || _goo.isEnemyDead || !Landed()) return;
             if (!GoodForBusinessPlugin.ModConfig.EnableBeeLoverSlime.Value) return;
             var hives = Hives(out _);
             var claimed = Claims.TryClaim((int)NetworkObjectId, _goo.AbilityUsedToday, hives);

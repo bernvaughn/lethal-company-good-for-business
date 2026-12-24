@@ -46,6 +46,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>True when the item name or prefab name contains an entry of the Never eat box.</summary>
         public static bool IsNeverEat(GrabbableObject item)
         {
+            if (GoodForBusinessAPI.IsNeverEatByApi(item)) return true;
             var props = item.itemProperties;
             if (props == null) return false;
             var raw = GoodForBusinessPlugin.ModConfig.NeverEatNames.Value;

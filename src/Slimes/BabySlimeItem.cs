@@ -53,6 +53,29 @@ namespace GoodForBusiness.Slimes
             reachedFloorTarget = true;
             startFallingPosition = transform.localPosition;
             targetFloorPosition = transform.localPosition;
+            GoodForBusinessAPI.RaiseHatched(gameObject);
+        }
+
+        /// <summary>
+        /// Runs on every peer after the API released a captured baby. The position is elevator-local when in the ship,
+        /// otherwise a world point. Sets the item down as a dropped item lands.
+        /// </summary>
+        [ClientRpc]
+        public void PlaceAtClientRpc(Vector3 position, bool inShip)
+        {
+            var round = StartOfRound.Instance;
+            if (round == null) return;
+            var parent = inShip ? round.elevatorTransform : round.propsContainer;
+            if (parent != null) transform.SetParent(parent, true);
+            if (inShip && round.elevatorTransform != null) transform.localPosition = position;
+            else transform.position = position;
+            isInElevator = inShip;
+            isInShipRoom = inShip;
+            fallTime = 1f;
+            hasHitGround = true;
+            reachedFloorTarget = true;
+            startFallingPosition = transform.localPosition;
+            targetFloorPosition = transform.localPosition;
         }
     }
 }
