@@ -37,6 +37,14 @@ namespace GoodForBusiness.Configuration
 
         // Feeding
         public ConfigEntry<bool> AllowSlimedBeehive { get; }
+        public ConfigEntry<string> NeverEatNames { get; }
+
+        // Food
+        public ConfigEntry<int> FoodMultiplier { get; }
+        public ConfigEntry<string> FoodNames { get; }
+        public ConfigEntry<string> FoodTagsDawnLib { get; }
+        public ConfigEntry<string> FoodTagsLethalLevelLoader { get; }
+        public ConfigEntry<string> NotFoodNames { get; }
 
         // Visuals
         public ConfigEntry<bool> SlimesFacePlayers { get; }
@@ -101,7 +109,22 @@ namespace GoodForBusiness.Configuration
 
             // Feeding
             AllowSlimedBeehive = config.Bind("Feeding", "AllowSlimedBeehive", false,
-                "When true, slimes may eat the Slimed Beehive. Slimes never eat eggs, bodies, or scrap from other mods that uses its own item class. Modded scrap that uses the vanilla item class can be fed.");
+                "When true, slimes may eat the Slimed Beehive. Slimes never eat eggs or bodies. Scrap from other mods can be fed, whatever its item class.");
+            NeverEatNames = config.Bind("Feeding", "NeverEatNames", FoodRules.DefaultNeverEatNames,
+                "Comma-separated words. A slime refuses any item whose name or prefab name contains an entry. Case, spaces and punctuation are ignored. This wins over every other feeding and food setting. The defaults are key objectives or items that hold other items.");
+
+            // Food
+            FoodMultiplier = config.Bind("Food", "Multiplier", 2,
+                new ConfigDescription("Food gives this many times its scrap value as growth. 1 turns the food bonus off.",
+                    new AcceptableValueRange<int>(ConfigRules.FoodMultiplierMin, ConfigRules.FoodMultiplierMax)));
+            FoodNames = config.Bind("Food", "FoodNames", FoodRules.DefaultFoodNames,
+                "Comma-separated words. An item is food when its name or prefab name contains an entry. Case, spaces and punctuation are ignored. Example: pickles matches Jar of pickles.");
+            FoodTagsDawnLib = config.Bind("Food", "FoodTagsDawnLib", FoodRules.DefaultDawnTags,
+                "Comma-separated DawnLib tags. An item with any of them is food. Use a full key such as lethal_company:natural, or a bare name such as food to match it in any namespace. Ignored when DawnLib is not installed.");
+            FoodTagsLethalLevelLoader = config.Bind("Food", "FoodTagsLethalLevelLoader", FoodRules.DefaultLllTags,
+                "Comma-separated LethalLevelLoader content tags. An item with any of them is food. Case is ignored. Ignored when LethalLevelLoader is not installed.");
+            NotFoodNames = config.Bind("Food", "NotFoodNames", FoodRules.DefaultNotFoodNames,
+                "Comma-separated words, matched like FoodNames. A match is never food, whatever the other boxes say. The item can still be fed, without the bonus.");
 
             // Visuals
             SlimesFacePlayers = config.Bind("Visuals", "SlimesFacePlayers", true, "Slimes will face the nearest player.");

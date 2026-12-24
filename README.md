@@ -75,8 +75,8 @@ Key settings:
 - **Slime Egg**: One `Rarity` for all moons, optional per-moon `RarityOverrides` (for example `Titan:40,Rend:0`), scrap `Value`
 - **Equipment Slime**: Growth cost (default 300), equipment drop table (JSON)
 - **Bee Lover Slime**: Growth cost (default 400), `SlimedBeehiveValue` (default 175, set by the host), `TripSeconds` (default 60). Once a day, after the ship lands, a grown Bee Lover slime hops out of the ship and is gone for `TripSeconds`. If a free hive is still on the moon, the hive and its bees are removed for everyone and the slime spits out a Slimed Beehive on the ship floor. If players took the hive first, nothing happens and the day is not spent.
-- **Feeding**: Look at a slime with scrap in hand and press E. The slime eats it and grows at the growth cost. It never eats eggs, bodies, or scrap with a custom item class from another mod. `AllowSlimedBeehive` (default off) lets it eat the Slimed Beehive.
 - **Visuals**: Slime bobbing, face players toggle, size variation
+- **Feeding**: Look at a slime with scrap in hand and press E. The slime eats it and grows at the growth cost. It never eats eggs, bodies or anything in the `Feeding.NeverEatNames` list (default: Apparatus, Shopping Cart, Belt bag, Utility Belt, Key). Scrap from other mods can be fed. Food gives double growth (see `[Food]` config). `AllowSlimedBeehive` (default off) lets it eat the Slimed Beehive.
 
 ## License
 

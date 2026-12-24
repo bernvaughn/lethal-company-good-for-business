@@ -9,6 +9,8 @@ namespace GoodForBusiness.Logic
         public const int BeehiveValueMin = 1;
         public const float TripSecondsMin = 1f;
         public const float TripSecondsMax = 3600f;
+        public const int FoodMultiplierMin = 1;
+        public const int FoodMultiplierMax = 100;
         public const float BobMin = 0f;
         public const float IdleSecondsMin = 1f;
         public const float IdleSecondsMax = 600f;

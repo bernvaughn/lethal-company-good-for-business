@@ -24,7 +24,8 @@ All game logic runs on the host only:
 2. Look at the slime. The tip reads "Feed: [E]". With an empty hand or an egg it reads "Hold scrap to feed".
 3. Host and client each feed one item. The item leaves the hand and the carried weight drops on both screens.
 4. Both players see the same "fed X / Y" on the scan node.
-5. At the cost the slime grows to about four times the size on both screens, and the scan node reads "grown".
+5. Feed one food item (for example Meat Pie) and one non-food item of similar value. With DebugLogging on, the host log reads "Slime fed 34 (food x2), now ..." for the food and no suffix for the other. The tip reads "Feed (food x2): [E]" while holding food.
+6. At the cost the slime grows to about four times the size on both screens, and the scan node reads "grown".
 
 ### Network Synchronization
 | Component | Sync Method |
