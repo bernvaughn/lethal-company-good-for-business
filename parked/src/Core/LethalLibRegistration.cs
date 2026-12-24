@@ -29,7 +29,6 @@ namespace GoodForBusiness.Core
             _assetBundle = assetBundle;
 
             RegisterSlimedBeehive();
-            RegisterEquipmentCrate();
             RegisterSlimeEnemy();
 
             // Register network prefabs for multiplayer spawning
@@ -52,15 +51,6 @@ namespace GoodForBusiness.Core
             {
                 NetworkPrefabs.RegisterNetworkPrefab(beehivePrefab);
                 UnityEngine.Debug.Log("[GoodForBusiness] Registered Slimed Beehive as network prefab.");
-            }
-
-            // Register Equipment Crate prefab
-            var cratePrefab = _assetBundle.LoadAsset<GameObject>("Assets/Prefabs/BP_EquipmentCrate.prefab")
-                             ?? _assetBundle.LoadAsset<GameObject>("BP_EquipmentCrate");
-            if (cratePrefab != null && cratePrefab.GetComponent<NetworkObject>() != null)
-            {
-                NetworkPrefabs.RegisterNetworkPrefab(cratePrefab);
-                UnityEngine.Debug.Log("[GoodForBusiness] Registered Equipment Crate as network prefab.");
             }
 
             // Register Slime Base prefab (enemy)
@@ -133,66 +123,6 @@ namespace GoodForBusiness.Core
 
             LethalLib.Modules.Items.RegisterScrap(scrapRegistration);
             UnityEngine.Debug.Log("[GoodForBusiness] Registered Slimed Beehive as custom scrap.");
-        }
-
-        /// <summary>
-        /// Registers the Equipment Crate as custom scrap.
-        /// </summary>
-        private static void RegisterEquipmentCrate()
-        {
-            if (_assetBundle == null)
-                return;
-
-            var crateItemAsset = _assetBundle.LoadAsset<Item>("Assets/Items/ITEM_EquipmentCrate.asset");
-            if (crateItemAsset == null)
-                crateItemAsset = _assetBundle.LoadAsset<Item>("ITEM_EquipmentCrate");
-
-            if (crateItemAsset == null)
-            {
-                UnityEngine.Debug.LogWarning("[GoodForBusiness] Equipment Crate Item asset not found in bundle. Skipping registration.");
-                return;
-            }
-
-            var cratePrefab = _assetBundle.LoadAsset<GameObject>("Assets/Prefabs/BP_EquipmentCrate.prefab");
-            if (cratePrefab == null)
-                cratePrefab = _assetBundle.LoadAsset<GameObject>("BP_EquipmentCrate");
-
-            if (cratePrefab == null)
-            {
-                UnityEngine.Debug.LogWarning("[GoodForBusiness] Equipment Crate prefab not found in bundle. Skipping registration.");
-                return;
-            }
-
-            var crateComponent = cratePrefab.GetComponent<EquipmentCrateItem>();
-            if (crateComponent == null)
-                crateComponent = cratePrefab.AddComponent<EquipmentCrateItem>();
-
-            // Ensure the prefab has a NetworkObject for multiplayer
-            if (cratePrefab.GetComponent<NetworkObject>() == null)
-            {
-                cratePrefab.AddComponent<NetworkObject>();
-            }
-
-            crateItemAsset.spawnPrefab = cratePrefab;
-
-            var scrapRegistration = new ScrapItemRegistration
-            {
-                Item = crateItemAsset,
-                Rarities = new System.Collections.Generic.Dictionary<LevelTypes, int>
-                {
-                    { LevelTypes.Experiment, 0 },
-                    { LevelTypes.Assurance, 0 },
-                    { LevelTypes.Vow, 0 },
-                    { LevelTypes.March, 0 },
-                    { LevelTypes.Offense, 0 },
-                    { LevelTypes.Rend, 0 },
-                    { LevelTypes.Dine, 0 },
-                    { LevelTypes.Modded, 0 },
-                }
-            };
-
-            LethalLib.Modules.Items.RegisterScrap(scrapRegistration);
-            UnityEngine.Debug.Log("[GoodForBusiness] Registered Equipment Crate as custom scrap.");
         }
 
         /// <summary>

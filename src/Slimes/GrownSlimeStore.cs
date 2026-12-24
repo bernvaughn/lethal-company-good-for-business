@@ -8,6 +8,8 @@ namespace GoodForBusiness.Slimes
     public interface ISavedGrownSlime
     {
         GrownSlimeRecord ToRecord();
+        /// <summary>Host only. True once the slime used its daily ability.</summary>
+        bool AbilityUsedToday { get; set; }
     }
 
     /// <summary>
@@ -52,6 +54,15 @@ namespace GoodForBusiness.Slimes
             {
                 GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Could not save grown slimes: {e.Message}");
             }
+        }
+
+        /// <summary>Host only. A new day starts: every slime may use its ability again. Saves at once.</summary>
+        public static void StartNewDay()
+        {
+            if (!IsHost()) return;
+            foreach (var s in Registered) s.AbilityUsedToday = false;
+            foreach (var r in _unspawned) r.AbilityUsedToday = false;
+            Save();
         }
 
         public static void Load()

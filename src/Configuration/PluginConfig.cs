@@ -21,11 +21,10 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> EnableEquipmentSlime { get; }
         public ConfigEntry<int> EquipmentSlimeWeight { get; }
         public ConfigEntry<int> EquipmentSlimeGrowthCost { get; }
-        public ConfigEntry<string> EquipmentDropTable { get; }
-
-        // Equipment crate
-        public ConfigEntry<bool> EquipmentCrateAutoPickup { get; }
-        public ConfigEntry<bool> EquipmentCrateVisualFeedback { get; }
+        public ConfigEntry<string> AllowedItems { get; }
+        public ConfigEntry<string> BlockedItems { get; }
+        public ConfigEntry<SelectionMode> SelectionMode { get; }
+        public ConfigEntry<float> PriceWeightFactor { get; }
 
         // Bee lover slime
         public ConfigEntry<bool> EnableBeeLoverSlime { get; }
@@ -109,19 +108,21 @@ namespace GoodForBusiness.Configuration
             EquipmentSlimeGrowthCost = config.Bind("Equipment Slime", "GrowthCost", 300,
                 new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
                     new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
-            EquipmentDropTable = config.Bind("Equipment Slime", "DropTable",
-                DropTable.DefaultJson,
-                new ConfigDescription("JSON array of equipment items and weights for daily drops. Each entry: {\"item\":string,\"weight\":int>0}.",
-                    null));
+            const string NameRules = "Comma-separated. Names match the store name or the prefab name, without case, spaces or punctuation. Only full names match.";
+            AllowedItems = config.Bind("Equipment Slime", "AllowedItems", "",
+                new ConfigDescription("Only these items can drop. " + NameRules + " Empty means every store item, minus BlockedItems.", null));
+            BlockedItems = config.Bind("Equipment Slime", "BlockedItems", ItemPool.DefaultBlockedItems,
+                new ConfigDescription("These items never drop. Ignored when AllowedItems is not empty. " + NameRules, null));
+            SelectionMode = config.Bind("Equipment Slime", "SelectionMode", Logic.SelectionMode.PriceWeighted,
+                "Random gives every item the same chance. PriceWeighted makes cheap items more likely.");
+            PriceWeightFactor = config.Bind("Equipment Slime", "PriceWeightFactor", ItemPool.DefaultPriceWeightFactor,
+                new ConfigDescription("PriceWeighted only. Chance of an item is 1 / price ^ this number. 0 acts like Random. Higher favours cheap items more.",
+                    new AcceptableValueRange<float>(0f, 10f)));
 
             // Grown slime
             GrownSlimeHealthPerSizeStage = config.Bind("Grown Slime", "HealthPerSizeStage",
                 SlimeHealth.DefaultHealthPerSizeStage,
                 new ConfigDescription("Comma-separated health per size stage. The first entry is the smallest grown size. One shovel hit does 1 damage. Each entry must be a whole number above 0.", null));
-
-            // Equipment crate
-            EquipmentCrateAutoPickup = config.Bind("Equipment Crate", "AutoPickup", false, "When true, equipment crates automatically transfer their contents to the nearest player on spawn. When false, crates stay on the ground for manual pickup.");
-            EquipmentCrateVisualFeedback = config.Bind("Equipment Crate", "VisualFeedback", true, "When true, equipment crates play a particle effect on spawn for visual feedback.");
 
             // Bee lover slime
             EnableBeeLoverSlime = config.Bind("Bee Lover Slime", "Enable", true, "Enable the yellow/black bee lover slime variant.");
@@ -220,24 +221,13 @@ namespace GoodForBusiness.Configuration
             FightBackKinds = config.Bind("Danger", "FightBackKinds", SlimeCombat.DefaultKinds,
                 "Slime kinds, comma-separated, that may hit back. Other kinds always flee.");
 
-            // Validate the drop table once now and again on every change.
-            OnEquipmentDropTableChanged(EquipmentDropTable);
             OnHealthChanged(GrownSlimeHealthPerSizeStage);
             GrownSlimeHealthPerSizeStage.SettingChanged += (_, __) => OnHealthChanged(GrownSlimeHealthPerSizeStage);
             OnWanderChanged(WanderRangePerSizeStage);
             OnWanderChanged(TurnBackDistancePerSizeStage);
             WanderRangePerSizeStage.SettingChanged += (_, __) => OnWanderChanged(WanderRangePerSizeStage);
             TurnBackDistancePerSizeStage.SettingChanged += (_, __) => OnWanderChanged(TurnBackDistancePerSizeStage);
-            EquipmentDropTable.SettingChanged += (_, __) => OnEquipmentDropTableChanged(EquipmentDropTable);
         }
-
-        private static void OnEquipmentDropTableChanged(ConfigEntry<string> entry)
-        {
-            if (!DropTable.TryParse(entry.Value, out _))
-            {
-                LogValidationError(entry, entry.DefaultValue, "Invalid JSON format. Expected array of objects with 'item' (string) and 'weight' (int > 0).");
-                entry.Value = (string)entry.DefaultValue;
-            }
         }
 
         private static void OnHealthChanged(ConfigEntry<string> entry)

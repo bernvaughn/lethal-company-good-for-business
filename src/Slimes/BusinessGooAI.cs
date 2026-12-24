@@ -19,6 +19,8 @@ namespace GoodForBusiness.Slimes
             0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
         private SlimeNetworkSync? _sync;
+        public SlimeType Kind => _sync != null ? _sync.SlimeKind : SlimeType.Equipment;
+        public SlimeNetworkSync? Sync => _sync;
         private int _pendingStage;
         private int _pendingHealth;
         private bool _wasMoving;
@@ -38,7 +40,7 @@ namespace GoodForBusiness.Slimes
         private float _nextTarget;
 
         /// <summary>Host only. The slime used its daily ability. Saved with the slime, cleared when a day starts.</summary>
-        public bool AbilityUsedToday;
+        public bool AbilityUsedToday { get; set; }
         /// <summary>The slime is out on a trip and does not wander.</summary>
         public bool IsAway;
         private bool _pendingUsed;
