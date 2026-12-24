@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using GameNetcodeStuff;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using GoodForBusiness.Slimes;
@@ -17,6 +19,8 @@ namespace GoodForBusiness.Egg
             var prefab = BabySlimeRegistration.Prefab;
             if (round == null || round.elevatorTransform == null || prefab == null) return;
 
+            var counters = new Dictionary<PlayerControllerB, int>();
+            var usedSpots = new Dictionary<PlayerControllerB, List<(float X, float Z)>>();
             var eggs = Object.FindObjectsOfType<SlimeEggItem>();
             foreach (var egg in eggs)
             {
@@ -25,8 +29,41 @@ namespace GoodForBusiness.Egg
                 bool held = egg.isHeld && holder != null;
                 if (!SlimeShape.ShouldHatch(held, held && holder!.isInHangarShipRoom, egg.isInShipRoom, egg.EggType))
                     continue;
-                Hatch(round, prefab, egg, held ? holder!.transform.position : egg.transform.position);
+                Vector3 spot;
+                if (held)
+                {
+                    counters.TryGetValue(holder!, out int index);
+                    if (!usedSpots.TryGetValue(holder!, out var used))
+                        usedSpots[holder!] = used = new List<(float X, float Z)>();
+                    spot = FindHeldSpot(round, holder!.transform.position, ref index, used);
+                    counters[holder!] = index;
+                }
+                else spot = egg.transform.position;
+                Hatch(round, prefab, egg, spot);
             }
+        }
+
+        private static Vector3 FindHeldSpot(StartOfRound round, Vector3 holderPos, ref int index, List<(float X, float Z)> used)
+        {
+            var ship = round.elevatorTransform;
+            var holderLocal = ship.InverseTransformPoint(holderPos);
+            for (int tries = 0; tries < 19; tries++, index++)
+            {
+                var off = HatchSpots.Offset(index, HatchSpots.Step);
+                var cand = (X: holderLocal.x + off.X, Z: holderLocal.z + off.Z);
+                if (!HatchSpots.IsFarEnough(cand, used, HatchSpots.MinDistance)) continue;
+                var world = ship.TransformPoint(new Vector3(cand.X, holderLocal.y, cand.Z));
+                if (Physics.Linecast(holderPos + Vector3.up * 0.5f, world + Vector3.up * 0.5f,
+                        round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) continue;
+                if (!Physics.Raycast(world + Vector3.up * 0.5f, Vector3.down, out var hit, 3f,
+                        round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) continue;
+                if (round.shipInnerRoomBounds != null && !round.shipInnerRoomBounds.bounds.Contains(hit.point)) continue;
+                used.Add(cand);
+                index++;
+                return hit.point;
+            }
+            GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] No free floor spot for a held egg. Hatching at the holder.");
+            return holderPos;
         }
 
         private static void Hatch(StartOfRound round, GameObject prefab, SlimeEggItem egg, Vector3 spot)
