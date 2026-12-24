@@ -116,5 +116,20 @@ namespace GoodForBusiness.Tests
             Assert.False(SlimeKinds.TryParse("1", out _));
             Assert.False(SlimeKinds.TryParse(null, out _));
         }
+
+        [Fact]
+        public void SizeFactorRoundTrips()
+        {
+            var rec = new GrownSlimeRecord { Kind = "Equipment", SizeFactor = 1.17f };
+            var load = GrownSlimeSave.Read(GrownSlimeSave.Write(new[] { rec }));
+            Assert.Equal(1.17f, load.Records[0].SizeFactor, 3);
+        }
+
+        [Fact]
+        public void MissingSizeFactorLoadsAsOne()
+        {
+            var load = GrownSlimeSave.Read("{\"v\":1,\"slimes\":[{\"kind\":\"Equipment\",\"fed\":2}]}");
+            Assert.Equal(1f, load.Records[0].SizeFactor);
+        }
     }
 }

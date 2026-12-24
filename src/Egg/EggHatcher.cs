@@ -85,11 +85,12 @@ namespace GoodForBusiness.Egg
             item.isInShipRoom = true;
             var sync = go.GetComponent<SlimeNetworkSync>();
             var cfg = GoodForBusinessPlugin.ModConfig;
-            sync.Init(kind, Growth.CostFor(kind, cfg.EquipmentSlimeGrowthCost.Value, cfg.BeeLoverSlimeGrowthCost.Value));
+            float factor = SlimeSize.Roll(cfg.SizeVariation.Value, Random.value);
+            sync.Init(kind, Growth.CostFor(kind, cfg.EquipmentSlimeGrowthCost.Value, cfg.BeeLoverSlimeGrowthCost.Value), factor);
             go.GetComponent<NetworkObject>().Spawn();
             item.PlaceInShipClientRpc();
 
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Egg hatched into a {kind} baby slime at ship position {local}.");
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Egg hatched into a {kind} baby slime (size factor {factor:0.00}) at ship position {local}.");
             egg.HatchClientRpc();
             if (egg.NetworkObject.IsSpawned)
                 egg.NetworkObject.Despawn();
