@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Bee Lover slimes take a bee hive. Once a day, a grown Bee Lover slime hops out of the ship, is gone for `Bee Lover Slime.TripSeconds` (default 60), then the host removes one free hive and its bees and the slime spits out a Slimed Beehive (value `SlimedBeehiveValue`, default 175, synced with the game's scrap values). Removed unused config keys `BeeDetectionRange`, `AttackRange`, `PathfindingTimeout`, `TeleportFallbackEnabled`; they return with the walking story.
 - New config `Feeding.NeverEatNames`: items whose name contains an entry are refused. Default: Apparatus, Shopping Cart, Belt bag, Utility Belt, Key. It wins over every other rule.
 - Food counts double when fed to a slime. Four `[Food]` config boxes (food names, DawnLib tags, LethalLevelLoader tags, not-food names) and a `Multiplier` (default 2, 1 turns it off) decide it. The Farming and Cooking mod's food counts on default config. The feed tip and the debug log show the bonus.
 - Slimes now eat scrap from other mods whatever its item class. Eggs, bodies and the Slimed Beehive toggle still refuse as before.
