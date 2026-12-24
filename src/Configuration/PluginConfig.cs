@@ -1,4 +1,6 @@
+using System.Collections.Generic;
 using BepInEx.Configuration;
+using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using UnityEngine;
 
@@ -90,6 +92,15 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> EnableTestHotkeys { get; }
         public ConfigEntry<UnityEngine.InputSystem.Key> HatchEggsKey { get; }
         public ConfigEntry<UnityEngine.InputSystem.Key> GrowSlimesKey { get; }
+        public ConfigEntry<UnityEngine.InputSystem.Key> SpawnBabyKey { get; }
+
+        /// <summary>The kinds an egg can hatch into. The one place to add a new kind.</summary>
+        public IReadOnlyList<(SlimeType Kind, bool Enabled, int Weight)> EggKindTable() => new[]
+        {
+            (SlimeType.Equipment, EnableEquipmentSlime.Value, EquipmentSlimeWeight.Value),
+            (SlimeType.BeeLover, EnableBeeLoverSlime.Value, BeeLoverSlimeWeight.Value),
+            (SlimeType.Medic, EnableMedicSlime.Value, MedicSlimeWeight.Value),
+        };
 
         public PluginConfig(ConfigFile config)
         {
@@ -241,11 +252,13 @@ namespace GoodForBusiness.Configuration
 
             // Testing
             EnableTestHotkeys = config.Bind("Testing", "EnableTestHotkeys", false,
-                "For testing only. When true, the host can hatch every egg on the ship and grow every slime with a key. Leave it off for a normal game.");
+                "For testing only. When true, the host can hatch every egg on the ship, grow every slime and spawn a baby slime with a key. Leave it off for a normal game.");
             HatchEggsKey = config.Bind("Testing", "HatchEggsKey", UnityEngine.InputSystem.Key.F9,
                 "For testing only. Key that hatches every egg in the ship room, as a met quota does. Host only.");
             GrowSlimesKey = config.Bind("Testing", "GrowSlimesKey", UnityEngine.InputSystem.Key.F10,
                 "For testing only. Key that grows every slime one stage, as feeding it to the cost does. Host only.");
+            SpawnBabyKey = config.Bind("Testing", "SpawnBabyKey", UnityEngine.InputSystem.Key.F8,
+                "For testing only. Key that spawns one baby slime of a random kind in front of you. Host only.");
 
             OnHealthChanged(GrownSlimeHealthPerSizeStage);
             GrownSlimeHealthPerSizeStage.SettingChanged += (_, __) => OnHealthChanged(GrownSlimeHealthPerSizeStage);

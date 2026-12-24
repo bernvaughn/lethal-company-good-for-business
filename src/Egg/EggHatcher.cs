@@ -73,31 +73,79 @@ namespace GoodForBusiness.Egg
         private static void Hatch(StartOfRound round, GameObject prefab, SlimeEggItem egg, Vector3 spot)
         {
             var kind = egg.EggType;
+            float factor = SpawnBaby(round, prefab, kind, spot, true);
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Egg hatched into a {kind} baby slime (size factor {factor:0.00}) at {spot}.");
+            egg.HatchClientRpc();
+            if (egg.NetworkObject.IsSpawned)
+                egg.NetworkObject.Despawn();
+        }
+
+        /// <summary>Spawns one baby slime. Shared by egg hatching and the test hotkey. Returns its size factor.</summary>
+        internal static float SpawnBaby(StartOfRound round, GameObject prefab, SlimeType kind, Vector3 spot, bool inShip)
+        {
             // Rest the flat bottom on the floor.
             var origin = spot + Vector3.up * 0.5f;
             if (Physics.Raycast(origin, Vector3.down, out var hit, 3f, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
                 spot = hit.point;
-            var local = round.elevatorTransform.InverseTransformPoint(spot);
             float yaw = Random.Range(0f, 360f);
+            var parent = inShip ? round.elevatorTransform : round.propsContainer;
 
             // Same set-up as vanilla gives a ship item it loads from a save: parented to the ship, already landed.
-            var go = Object.Instantiate(prefab, spot, Quaternion.Euler(0f, yaw, 0f), round.elevatorTransform);
+            var go = Object.Instantiate(prefab, spot, Quaternion.Euler(0f, yaw, 0f), parent);
             var item = go.GetComponent<BabySlimeItem>();
             item.fallTime = 1f;
             item.hasHitGround = true;
-            item.isInElevator = true;
-            item.isInShipRoom = true;
+            item.isInElevator = inShip;
+            item.isInShipRoom = inShip;
             var sync = go.GetComponent<SlimeNetworkSync>();
             var cfg = GoodForBusinessPlugin.ModConfig;
             float factor = SlimeSize.Roll(cfg.SizeVariation.Value, Random.value);
             sync.Init(kind, cfg.GrowthCostFor(kind), factor);
             go.GetComponent<NetworkObject>().Spawn();
-            item.PlaceInShipClientRpc();
+            if (inShip) item.PlaceInShipClientRpc();
+            else item.PlaceSpawnedClientRpc(spot, false);
+            return factor;
+        }
 
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Egg hatched into a {kind} baby slime (size factor {factor:0.00}) at ship position {local}.");
-            egg.HatchClientRpc();
-            if (egg.NetworkObject.IsSpawned)
-                egg.NetworkObject.Despawn();
+        /// <summary>Host only. Spawns a random-kind baby in front of the player.</summary>
+        internal static bool SpawnTestBaby(PlayerControllerB player, out SlimeType kind, out float factor)
+        {
+            kind = SlimeType.None;
+            factor = 0f;
+            var round = StartOfRound.Instance;
+            var prefab = BabySlimeRegistration.Prefab;
+            if (round == null || prefab == null || player == null) return false;
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            kind = EggKinds.PickEqual(cfg.EggKindTable(), Random.Range(0, 1000000));
+            var spot = FindSpawnSpot(round, player);
+            bool inShip = round.elevatorTransform != null && round.shipInnerRoomBounds != null
+                && round.shipInnerRoomBounds.bounds.Contains(spot);
+            factor = SpawnBaby(round, prefab, kind, spot, inShip);
+            return true;
+        }
+
+        private static Vector3 FindSpawnSpot(StartOfRound round, PlayerControllerB player)
+        {
+            var feet = player.transform.position;
+            var forward = player.transform.forward;
+            forward.y = 0f;
+            forward = forward.sqrMagnitude < 1e-4f ? Vector3.forward : forward.normalized;
+            int mask = round.collidersAndRoomMaskAndDefault;
+            bool inShipRoom = player.isInHangarShipRoom && round.shipInnerRoomBounds != null;
+            foreach (var d in new[] { 1.5f, 1.0f })
+            {
+                var cand = feet + forward * d;
+                if (Physics.Linecast(feet + Vector3.up, cand + Vector3.up * 0.5f, mask, QueryTriggerInteraction.Ignore)) continue;
+                if (!Physics.Raycast(cand + Vector3.up, Vector3.down, out var hit, 2.5f, mask, QueryTriggerInteraction.Ignore)) continue;
+                if (hit.normal.y <= 0.7f || !DropSpots.IsSameLevel(hit.point.y, feet.y)) continue;
+                if (Physics.CheckSphere(hit.point + Vector3.up * 0.25f, 0.15f, mask, QueryTriggerInteraction.Ignore)) continue;
+                if (inShipRoom && !round.shipInnerRoomBounds.bounds.Contains(hit.point)) continue;
+                return hit.point;
+            }
+            GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] No free floor spot in front of the player. Spawning at the player.");
+            if (Physics.Raycast(feet + Vector3.up * 0.5f, Vector3.down, out var under, 3f, mask, QueryTriggerInteraction.Ignore))
+                return under.point;
+            return feet;
         }
     }
 }

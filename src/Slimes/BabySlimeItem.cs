@@ -61,7 +61,17 @@ namespace GoodForBusiness.Slimes
         /// otherwise a world point. Sets the item down as a dropped item lands.
         /// </summary>
         [ClientRpc]
-        public void PlaceAtClientRpc(Vector3 position, bool inShip)
+        public void PlaceAtClientRpc(Vector3 position, bool inShip) => PlaceAt(position, inShip);
+
+        /// <summary>Runs on every peer after a test spawn. Places the baby like a capture release, then raises the hatched event.</summary>
+        [ClientRpc]
+        public void PlaceSpawnedClientRpc(Vector3 position, bool inShip)
+        {
+            PlaceAt(position, inShip);
+            GoodForBusinessAPI.RaiseHatched(gameObject);
+        }
+
+        private void PlaceAt(Vector3 position, bool inShip)
         {
             var round = StartOfRound.Instance;
             if (round == null) return;
