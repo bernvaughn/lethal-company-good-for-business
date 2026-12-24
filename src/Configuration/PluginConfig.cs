@@ -35,6 +35,9 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> BeeLoverSlimePathfindingTimeout { get; }
         public ConfigEntry<bool> BeeLoverSlimeTeleportFallbackEnabled { get; }
 
+        // Grown slime
+        public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
+
         // Feeding
         public ConfigEntry<bool> AllowSlimedBeehive { get; }
 
@@ -69,6 +72,11 @@ namespace GoodForBusiness.Configuration
                 DropTable.DefaultJson,
                 new ConfigDescription("JSON array of equipment items and weights for daily drops. Each entry: {\"item\":string,\"weight\":int>0}.",
                     null));
+
+            // Grown slime
+            GrownSlimeHealthPerSizeStage = config.Bind("Grown Slime", "HealthPerSizeStage",
+                SlimeHealth.DefaultHealthPerSizeStage,
+                new ConfigDescription("Comma-separated health per size stage. The first entry is the smallest grown size. One shovel hit does 1 damage. Each entry must be a whole number above 0.", null));
 
             // Equipment crate
             EquipmentCrateAutoPickup = config.Bind("Equipment Crate", "AutoPickup", false, "When true, equipment crates automatically transfer their contents to the nearest player on spawn. When false, crates stay on the ground for manual pickup.");
@@ -105,6 +113,8 @@ namespace GoodForBusiness.Configuration
 
             // Validate the drop table once now and again on every change.
             OnEquipmentDropTableChanged(EquipmentDropTable);
+            OnHealthChanged(GrownSlimeHealthPerSizeStage);
+            GrownSlimeHealthPerSizeStage.SettingChanged += (_, __) => OnHealthChanged(GrownSlimeHealthPerSizeStage);
             EquipmentDropTable.SettingChanged += (_, __) => OnEquipmentDropTableChanged(EquipmentDropTable);
         }
 
@@ -113,6 +123,15 @@ namespace GoodForBusiness.Configuration
             if (!DropTable.TryParse(entry.Value, out _))
             {
                 LogValidationError(entry, entry.DefaultValue, "Invalid JSON format. Expected array of objects with 'item' (string) and 'weight' (int > 0).");
+                entry.Value = (string)entry.DefaultValue;
+            }
+        }
+
+        private static void OnHealthChanged(ConfigEntry<string> entry)
+        {
+            if (!SlimeHealth.IsValid(entry.Value))
+            {
+                LogValidationError(entry, entry.DefaultValue, "Expected comma-separated whole numbers above 0");
                 entry.Value = (string)entry.DefaultValue;
             }
         }

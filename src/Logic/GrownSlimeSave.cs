@@ -10,6 +10,7 @@ namespace GoodForBusiness.Logic
     public sealed class GrownSlimeRecord
     {
         [JsonProperty("kind")] public string? Kind { get; set; }
+        /// <summary>Position in ship-local space (relative to the ship transform), not world space.</summary>
         [JsonProperty("x")] public float X { get; set; }
         [JsonProperty("y")] public float Y { get; set; }
         [JsonProperty("z")] public float Z { get; set; }

@@ -63,6 +63,10 @@ This mod has been tested and is compatible with the following popular mods:
 
 **Note**: Compatibility is tested with the versions listed in the manifest. New versions of these mods may require re-testing.
 
+### Business Goo
+
+A grown slime is an enemy type named `Business Goo`, with prefab name `GoodForBusiness_Goo`. Other mods match on these names. Keep both in the Orbit Enemy Purge keep list. The type is in no moon spawn list. It never hurts a player.
+
 ## Configuration
 
 All settings can be configured via the BepInEx config file at `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg` or through the in-game LethalConfig menu (if installed).

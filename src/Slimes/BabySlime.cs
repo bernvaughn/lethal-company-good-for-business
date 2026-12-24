@@ -185,7 +185,7 @@ namespace GoodForBusiness.Slimes
                 }
             }
 
-            bool resting = _item != null && _item.hasHitGround;
+            bool resting = _item == null || _item.hasHitGround;
             if (_body != null)
                 _body.localPosition = resting
                     ? _bodyBase + new Vector3(0f, 0.02f * Mathf.Abs(Mathf.Sin(Time.time * 1.5f * Mathf.PI + _phase)), 0f)
@@ -213,6 +213,7 @@ namespace GoodForBusiness.Slimes
             _bodyRenderer = body.GetComponent<Renderer>();
             _bodyBase = _body.localPosition;
             if (_item != null) _item.mainObjectRenderer = body.GetComponent<MeshRenderer>();
+            if (_sync.Grown.Value) _scale = GrownScale;
             _built = true;
         }
 
