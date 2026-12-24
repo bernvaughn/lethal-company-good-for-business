@@ -32,6 +32,16 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<int> Emotion = new NetworkVariable<int>(
             0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        /// <summary>Personal size factor, rolled once by the host at hatch. Read it through PersonalSize.</summary>
+        public readonly NetworkVariable<float> SizeFactor = new NetworkVariable<float>(
+            1f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        /// <summary>
+        /// Personal size factor, always 0.5 to 1.5. The wander story reads it through SlimeSize.Bravery.
+        /// The too-big story reads it through SlimeSize.ClampForDoor.
+        /// </summary>
+        public float PersonalSize => SlimeSize.Sanitize(SizeFactor.Value);
+
         private const float FeedRange = 4f;
         private const float EmotionTick = 0.25f;
         private readonly SlimeEmotionState _emotions = new SlimeEmotionState();
@@ -48,10 +58,14 @@ namespace GoodForBusiness.Slimes
         private SlimeType _pendingKind;
         private int _pendingFed;
         private bool _pendingGrown;
+        private float _pendingSize = 1f;
 
         /// <summary>Host only. Call before Spawn().</summary>
-        public void Init(SlimeType kind, int cost)
+        public void Init(SlimeType kind, int cost) => Init(kind, cost, 1f);
+
+        public void Init(SlimeType kind, int cost, float sizeFactor)
         {
+            SizeFactor.Value = SlimeSize.Sanitize(sizeFactor);
             Kind.Value = (int)kind;
             Cost.Value = cost;
         }
@@ -60,8 +74,11 @@ namespace GoodForBusiness.Slimes
         /// Host only. Stores the state read from a ship save. Vanilla loads item data around Spawn(),
         /// so apply it now when spawned, otherwise in OnNetworkSpawn.
         /// </summary>
-        public void SetPendingSave(SlimeType kind, int fed, bool grown)
+        public void SetPendingSave(SlimeType kind, int fed, bool grown) => SetPendingSave(kind, fed, grown, 1f);
+
+        public void SetPendingSave(SlimeType kind, int fed, bool grown, float sizeFactor)
         {
+            _pendingSize = sizeFactor;
             _hasPending = true;
             _pendingKind = kind;
             _pendingFed = fed;
@@ -80,6 +97,7 @@ namespace GoodForBusiness.Slimes
             _hasPending = false;
             Kind.Value = (int)_pendingKind;
             Cost.Value = ConfiguredCost();
+            SizeFactor.Value = SlimeSize.Sanitize(_pendingSize);
             Fed.Value = _pendingFed;
             Grown.Value = _pendingGrown || Growth.IsGrown(_pendingFed, Cost.Value);
         }

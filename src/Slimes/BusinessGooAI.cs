@@ -153,6 +153,7 @@ namespace GoodForBusiness.Slimes
                 Fed = _sync != null ? _sync.Fed.Value : 0,
                 Health = enemyHP,
                 SizeStage = SizeStage.Value,
+                SizeFactor = _sync != null ? _sync.PersonalSize : 1f,
             };
         }
     }

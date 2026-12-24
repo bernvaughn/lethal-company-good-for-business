@@ -44,6 +44,7 @@ namespace GoodForBusiness.Configuration
         // Visuals
         public ConfigEntry<bool> SlimesFacePlayers { get; }
         public ConfigEntry<float> SlimeBobAmount { get; }
+        public ConfigEntry<int> SizeVariation { get; }
 
         public PluginConfig(ConfigFile config)
         {
@@ -110,6 +111,10 @@ namespace GoodForBusiness.Configuration
             SlimeBobAmount = config.Bind("Visuals", "SlimeBobAmount", 0.5f,
                 new ConfigDescription("Amount slimes bob up and down while idle. Must be non-negative.",
                     new AcceptableValueRange<float>(ConfigRules.BobMin, float.MaxValue)));
+
+            SizeVariation = config.Bind("Visuals", "SizeVariation", SlimeSize.VariationDefault,
+                new ConfigDescription("How far each new slime's size may differ from its stage size, in percent. 0 turns it off. A change does not resize slimes that already exist.",
+                    new AcceptableValueRange<int>(SlimeSize.VariationMin, SlimeSize.VariationMax)));
 
             // Validate the drop table once now and again on every change.
             OnEquipmentDropTableChanged(EquipmentDropTable);

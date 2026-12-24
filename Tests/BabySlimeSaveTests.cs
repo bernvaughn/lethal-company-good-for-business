@@ -49,5 +49,26 @@ namespace GoodForBusiness.Tests
             Assert.Equal(SlimeType.Equipment, kind);
             Assert.True(fed >= 0);
         }
+
+        [Fact]
+        public void SizeFactorRoundTrips()
+        {
+            int data = BabySlimeSave.Pack(SlimeType.BeeLover, 120, true, 0.83f);
+            Assert.True(data >= 0);
+            Assert.True(BabySlimeSave.TryUnpack(data, out var k, out var fed, out var g, out var size));
+            Assert.Equal(SlimeType.BeeLover, k);
+            Assert.Equal(120, fed);
+            Assert.True(g);
+            Assert.Equal(0.83f, size, 3);
+        }
+
+        [Fact]
+        public void OldSaveReadsFactorOne()
+        {
+            int old = (int)SlimeType.Equipment | (120 << 5);
+            Assert.True(BabySlimeSave.TryUnpack(old, out _, out var fed, out _, out var size));
+            Assert.Equal(120, fed);
+            Assert.Equal(1f, size);
+        }
     }
 }

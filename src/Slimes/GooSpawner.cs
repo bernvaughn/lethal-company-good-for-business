@@ -50,7 +50,7 @@ namespace GoodForBusiness.Slimes
             var sync = go.GetComponent<SlimeNetworkSync>();
             var ai = go.GetComponent<BusinessGooAI>();
             var cfg = GoodForBusinessPlugin.ModConfig;
-            sync.Init(kind, Growth.CostFor(kind, cfg.EquipmentSlimeGrowthCost.Value, cfg.BeeLoverSlimeGrowthCost.Value));
+            sync.Init(kind, Growth.CostFor(kind, cfg.EquipmentSlimeGrowthCost.Value, cfg.BeeLoverSlimeGrowthCost.Value), record.SizeFactor);
             sync.Fed.Value = record.Fed;
             sync.Grown.Value = true;
             ai.Prepare(record.SizeStage, record.Health);
@@ -70,6 +70,7 @@ namespace GoodForBusiness.Slimes
                 X = local.x, Y = local.y, Z = local.z,
                 Fed = baby.Fed.Value,
                 SizeStage = 0,
+                SizeFactor = baby.PersonalSize,
             };
             if (!Spawn(record)) return;
             var no = baby.NetworkObject;

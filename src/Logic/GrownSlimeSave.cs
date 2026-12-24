@@ -18,6 +18,8 @@ namespace GoodForBusiness.Logic
         /// <summary>0 or less means full health for the size stage.</summary>
         [JsonProperty("health")] public int Health { get; set; }
         [JsonProperty("sizeStage")] public int SizeStage { get; set; }
+        /// <summary>Personal size factor. 0 or missing means 1.</summary>
+        [JsonProperty("sizeFactor")] public float SizeFactor { get; set; }
         [JsonProperty("abilityUsedToday")] public bool AbilityUsedToday { get; set; }
     }
 
@@ -94,6 +96,7 @@ namespace GoodForBusiness.Logic
                     catch (Exception) { }
                     if (rec == null || !SlimeKinds.TryParse(rec.Kind, out _)) { dropped++; continue; }
                     if (rec.SizeStage < 0) rec.SizeStage = 0;
+                    rec.SizeFactor = SlimeSize.Sanitize(rec.SizeFactor);
                     records.Add(rec);
                 }
                 var warning = dropped > 0

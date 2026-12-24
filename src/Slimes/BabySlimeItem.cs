@@ -27,7 +27,7 @@ namespace GoodForBusiness.Slimes
             var sync = Sync;
             if (sync == null) return BabySlimeSave.Pack(SlimeType.Equipment, 0, false);
             var kind = sync.SlimeKind == SlimeType.None ? SlimeType.Equipment : sync.SlimeKind;
-            return BabySlimeSave.Pack(kind, sync.Fed.Value, sync.Grown.Value);
+            return BabySlimeSave.Pack(kind, sync.Fed.Value, sync.Grown.Value, sync.PersonalSize);
         }
 
         public override void LoadItemSaveData(int saveData)
@@ -37,9 +37,9 @@ namespace GoodForBusiness.Slimes
             if (manager == null || !manager.IsServer) return;
             var sync = Sync;
             if (sync == null) return;
-            if (!BabySlimeSave.TryUnpack(saveData, out var kind, out var fed, out var grown))
+            if (!BabySlimeSave.TryUnpack(saveData, out var kind, out var fed, out var grown, out var size))
                 GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Baby slime save data {saveData} is not valid. Using an Equipment slime.");
-            sync.SetPendingSave(kind, fed, grown);
+            sync.SetPendingSave(kind, fed, grown, size);
         }
 
         /// <summary>Runs on every peer after a hatch. Marks the slime as landed in the ship, as a loaded ship item is.</summary>
