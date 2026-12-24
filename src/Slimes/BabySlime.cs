@@ -11,6 +11,7 @@ namespace GoodForBusiness.Slimes
     /// turns the pivot to the nearest player and bobs it while the slime rests. It never moves the item root,
     /// because vanilla owns the item position. A held slime sits still in the hand.
     /// </summary>
+    [DefaultExecutionOrder(100)]
     public class BabySlime : MonoBehaviour
     {
         private SlimeNetworkSync? _sync;
@@ -33,6 +34,15 @@ namespace GoodForBusiness.Slimes
         private float _scale = 1f;
         private static AudioClip? _eatClip;
         internal const float GrownScale = 4f;
+        /// <summary>A baby slime item is drawn and grabbed this much bigger than the base body, so a player can see it.</summary>
+        internal const float ItemSizeBoost = 1.8f;
+
+        private float TargetScale()
+        {
+            float factor = _sync!.PersonalSize;
+            float want = (1f + (GrownScale - 1f) * _sync.SizeFill) * factor;
+            return _item != null ? want * ItemSizeBoost : want;
+        }
 
         private void Start()
         {
@@ -63,7 +73,7 @@ namespace GoodForBusiness.Slimes
             var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
             if (player != local || local == null) return;
             var held = local.currentlyHeldObjectServer;
-            if (HoldingScrap(held))
+            if (HoldingItem(held))
             {
                 if (HeldItems.CheckFeed(held, _sync.IsFull) == FeedVerdict.Ok) _sync.FeedServerRpc(held.NetworkObject);
                 return;
@@ -71,8 +81,8 @@ namespace GoodForBusiness.Slimes
             if (BiteVerdictFor(local) == BiteVerdict.Ok) _sync.BiteServerRpc();
         }
 
-        private static bool HoldingScrap(GrabbableObject? held)
-            => held != null && !(held is BabySlimeItem) && held.itemProperties != null && held.itemProperties.isScrap;
+        private static bool HoldingItem(GrabbableObject? held)
+            => held != null && !(held is BabySlimeItem);
 
         private BiteVerdict BiteVerdictFor(PlayerControllerB? local)
         {
@@ -126,16 +136,18 @@ namespace GoodForBusiness.Slimes
             bool isHeld = _item != null && (_item.isHeld || _item.isHeldByEnemy);
             // Feed and grab share the interact key. The feed trigger is on only while the local player holds scrap,
             // so otherwise the ray hits the grab collider and shows "Grab".
-            bool holdingScrap = HoldingScrap(heldNow);
+            bool holdingItem = HoldingItem(heldNow);
             // A grown Medic is a creature with no grab collider, so its trigger stays on and offers a bite to empty hands.
             bool medicCreature = _item == null && _sync.SlimeKind == SlimeType.Medic && grown;
-            bool biting = medicCreature && !holdingScrap;
+            bool biting = medicCreature && !holdingItem;
             var bite = biting ? BiteVerdictFor(local) : BiteVerdict.NotMedic;
-            if (_feedCol != null) _feedCol.enabled = !isHeld && !_sync.IsCaptured && (medicCreature || (holdingScrap && _item != null));
+            bool creature = _item == null;
+            if (_feedCol != null) _feedCol.enabled = FeedRules.TriggerOn(creature, holdingItem, isHeld, _sync.IsCaptured);
             if (_trigger != null)
             {
                 if (biting)
                 {
+                    _trigger.holdInteraction = false;
                     _trigger.interactable = bite == BiteVerdict.Ok;
                     _trigger.hoverTip = MedicBites.TipFor(BiteVerdict.Ok);
                     _trigger.disabledHoverTip = MedicBites.TipFor(bite);
@@ -143,8 +155,15 @@ namespace GoodForBusiness.Slimes
                 else
                 {
                     _trigger.interactable = verdict == FeedVerdict.Ok;
-                    _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok, FoodCheck.IsFood(heldNow), GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value);
-                    _trigger.disabledHoverTip = FeedRules.TipFor(verdict);
+                    int feedValue = HeldItems.FeedValue(heldNow);
+                    int mult = GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value;
+                    bool food = FoodCheck.IsFood(heldNow);
+                    _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok, feedValue, food, mult);
+                    _trigger.disabledHoverTip = FeedRules.TipFor(verdict, feedValue, food, mult);
+                    // A tap meant for Grab must not eat a worthless item, so it needs a short hold.
+                    bool worthless = holdingItem && verdict == FeedVerdict.Ok && feedValue <= 0;
+                    _trigger.holdInteraction = worthless;
+                    if (worthless) _trigger.timeToHold = 0.8f;
                 }
                 if (!_iconTried && _trigger.hoverIcon == null)
                 {
@@ -168,8 +187,7 @@ namespace GoodForBusiness.Slimes
             // Door clamp hook: when stages above grown exist, pass the shown width through
             // SlimeSize.ClampForDoor(width, fitsByStage, doorWidth). No stage is too big yet and the door is not measured.
             float factor = _sync.PersonalSize;
-            float want = (1f + (GrownScale - 1f) * _sync.SizeFill) * factor;
-            _scale = Mathf.MoveTowards(_scale, want, (GrownScale - 1f) * factor * Time.deltaTime);
+            _scale = Mathf.MoveTowards(_scale, TargetScale(), (GrownScale - 1f) * factor * Time.deltaTime);
             ApplyScale();
         }
 
@@ -205,9 +223,7 @@ namespace GoodForBusiness.Slimes
             bool held = _item != null && (_item.isHeld || _item.isHeldByEnemy);
             if (held)
             {
-                // Sit still in the hand: no turn, no bob, with the body centre on the hold point.
-                _pivot.localRotation = Quaternion.identity;
-                _pivot.localPosition = new Vector3(0f, -_bodyBase.y * _scale, 0f);
+                // Sit still in the hand: no bob. LateUpdate poses the pivot after vanilla moves the item.
                 if (_body != null)
                 {
                     _body.localPosition = _bodyBase;
@@ -216,6 +232,7 @@ namespace GoodForBusiness.Slimes
                 return;
             }
             _pivot.localPosition = Vector3.zero;
+            EnableScanCollider();
 
             bool hopping = _hopper != null && _hopper.IsHopping;
             var target = NearestPlayerPosition(round);
@@ -233,6 +250,25 @@ namespace GoodForBusiness.Slimes
 
             bool resting = (_item == null || _item.hasHitGround) && !hopping;
             if (_body != null) ApplySquash(hopping, resting);
+        }
+
+        /// <summary>Vanilla turns the colliders off while held. Make sure the scan node works from the first frame on the floor.</summary>
+        private void EnableScanCollider()
+        {
+            if (_scan == null) return;
+            foreach (var c in _scan.GetComponents<Collider>())
+                if (!c.enabled) c.enabled = true;
+        }
+
+        private void LateUpdate()
+        {
+            if (_pivot == null || _item == null || !(_item.isHeld || _item.isHeldByEnemy)) return;
+            // Keep the slime upright with its flat bottom down, whatever the hand angle is, and face the holder.
+            var holder = _item.playerHeldBy;
+            float yaw = holder != null ? holder.transform.eulerAngles.y + 180f : _pivot.eulerAngles.y;
+            _pivot.rotation = Quaternion.Euler(0f, yaw, 0f);
+            // Put the body centre on the hold point.
+            _pivot.position = transform.position - Vector3.up * (_bodyBase.y * _scale);
         }
 
         private void ApplySquash(bool hopping, bool resting)
@@ -277,7 +313,7 @@ namespace GoodForBusiness.Slimes
             _bodyBase = _body.localPosition;
             _bodyScaleBase = _body.localScale;
             if (_item != null) _item.mainObjectRenderer = body.GetComponent<MeshRenderer>();
-            _scale = (1f + (GrownScale - 1f) * _sync.SizeFill) * _sync.PersonalSize;
+            _scale = TargetScale();
             _built = true;
         }
 

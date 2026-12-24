@@ -400,8 +400,8 @@ namespace GoodForBusiness.Slimes
 
             bool food = FoodCheck.IsFood(item);
             int mult = GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value;
-            int value = FoodRules.FedAmount(item.scrapValue, food, mult);
-            bool grewNow = ApplyFed(value, FoodRules.BonusApplies(food, mult) ? $" (food x{mult})" : "");
+            int value = FoodRules.FedAmount(HeldItems.FeedValue(item), food, mult);
+            bool grewNow = ApplyFed(value, FeedRules.FedNote(value, FoodRules.BonusApplies(food, mult), mult));
 
             string itemName = item.itemProperties != null ? item.itemProperties.itemName : "item";
             FedClientRpc((int)sender.playerClientId, itemRef, grewNow, value, itemName);
@@ -469,11 +469,16 @@ namespace GoodForBusiness.Slimes
             return grewNow;
         }
 
+        /// <summary>Why the test hotkey would skip this slime. None means it can grow.</summary>
+        public TestHotkeys.GrowSkip GrowSkipReason()
+            => !IsServer || !IsSpawned
+                ? TestHotkeys.GrowSkip.NotSpawned
+                : TestHotkeys.SkipReason(true, SlimeKind, Grown.Value);
+
         /// <summary>Host only. Test hotkey. Feeds exactly the cost left. Returns false when the slime does not grow.</summary>
         public bool GrowOneStage()
         {
-            if (!IsServer || !IsSpawned) return false;
-            if (!TestHotkeys.ShouldGrow(IsSpawned, SlimeKind, Grown.Value)) return false;
+            if (GrowSkipReason() != TestHotkeys.GrowSkip.None) return false;
             bool grewNow = ApplyFed(TestHotkeys.FeedToGrow(Fed.Value, Cost.Value));
             FedClientRpc(-1, default, grewNow, 0, "test");
             return true;
@@ -494,22 +499,35 @@ namespace GoodForBusiness.Slimes
             if (grewNow) GoodForBusinessAPI.RaiseGrew(gameObject, 1);
         }
 
-        /// <summary>Runs on every peer. Puts a spat-out item on the ship floor with value 0.</summary>
+        /// <summary>Runs on every peer. Tosses a spat-out item from the slime to its landing spot, with value 0.</summary>
         [ClientRpc]
-        public void SpitItemClientRpc(NetworkObjectReference itemRef)
+        public void SpitItemClientRpc(NetworkObjectReference itemRef, Vector3 startLocal, Vector3 landingLocal, bool aboard)
         {
             if (!itemRef.TryGet(out var obj)) return;
             var item = obj.GetComponent<GrabbableObject>();
-            var round = StartOfRound.Instance;
             if (item == null) return;
-            if (round != null && round.elevatorTransform != null) item.transform.SetParent(round.elevatorTransform, true);
-            item.isInElevator = true;
-            item.isInShipRoom = true;
-            item.hasHitGround = true;
-            item.reachedFloorTarget = true;
-            item.fallTime = 1f;
-            item.startFallingPosition = item.transform.localPosition;
-            item.targetFloorPosition = item.transform.localPosition;
+            StartCoroutine(TossItem(item, startLocal, landingLocal, aboard));
+        }
+
+        private static System.Collections.IEnumerator TossItem(GrabbableObject item, Vector3 startLocal, Vector3 landingLocal, bool aboard)
+        {
+            // Wait a frame so GrabbableObject.Start has run on this peer and cannot override the toss.
+            yield return null;
+            if (item == null) yield break;
+            var round = StartOfRound.Instance;
+            Transform? parent = aboard
+                ? (round != null ? round.elevatorTransform : null)
+                : (RoundManager.Instance != null ? RoundManager.Instance.spawnedScrapContainer : null);
+            if (parent != null) item.transform.SetParent(parent, false);
+            item.transform.localPosition = startLocal;
+            item.isInElevator = aboard;
+            item.isInShipRoom = aboard;
+            item.startFallingPosition = startLocal;
+            float offset = item.itemProperties != null ? item.itemProperties.verticalOffset : 0f;
+            item.targetFloorPosition = landingLocal + Vector3.up * offset;
+            item.fallTime = 0f;
+            item.hasHitGround = false;
+            item.reachedFloorTarget = false;
             item.SetScrapValue(0);
         }
     }

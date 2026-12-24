@@ -6,7 +6,7 @@ One evening. Two players. Tick each box. Write the result at the end.
 
 - Two PCs, or two Steam accounts. Same mod version and same config file on both.
 - Copy the host's `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg` to the client.
-- Set `DebugLogging` and `[Testing] EnableTestHotkeys` to true. F9 hatches eggs. F10 grows slimes. Only the host can use them.
+- Set `DebugLogging` and `[Testing] EnableTestHotkeys` to true. F9 hatches eggs. F10 grows slimes. Only the host can use them. F10 logs how many slimes it found and why it skipped any.
 
 ## 1. Host plus one client
 
@@ -14,6 +14,7 @@ One evening. Two players. Tick each box. Write the result at the end.
 - [ ] Meet the quota, or press F9. Eggs on the ship floor and in pockets become baby slimes on both screens.
 - [ ] Each player feeds one scrap item. The item leaves the hand. Both see the same "fed X / Y".
 - [ ] Press F10. The slime grows on both screens. The scan node reads "grown".
+- [ ] Scan a grown slime from several sides: it pings with its kind and "grown". Look at it with an item in hand ("Feed: [E]" or "Fully grown") and with empty hands ("Hold an item to feed"). Check on host and client, and again after a save reload and a landing.
 - [ ] Medic Slime: a hurt client presses E and eats a bite. Health goes up. The slime gets smaller for both.
 - [ ] Equipment Slime: after landing, it drops one store item. Both see it once.
 - [ ] Bee Lover Slime: after landing, it leaves for `TripSeconds`. If a free hive exists, a Slimed Beehive appears on the ship floor.
@@ -55,6 +56,12 @@ Build `examples/SoftDependencyExample` and put its DLL in `BepInEx/plugins` on t
 - [ ] The kind, stage and emotion in the `Emotion` lines match on both.
 - [ ] A baby that grows shows one `became` line on both.
 - [ ] A hit on a grown slime shows one `Hurt` line on each game.
+
+## Extra checks: worthless feed and Equipment Slime item
+
+- On a client, hold a 0-value item (for example a Strange Device) and look at a baby slime. The tip says "Eat worthless item: [E]". Hold E to feed. The item leaves the hand and the log says "Slime fed 0 (no value)".
+- Land with a grown Equipment Slime aboard. On the host and a client, find the item. It must pop out of the slime and land on the floor beside it, in the same place for both. Reload the save and check again.
+- Turn on DebugLogging and check the log shows the slime position and the item landing spot.
 
 ## Results
 

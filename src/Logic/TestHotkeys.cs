@@ -12,7 +12,32 @@ namespace GoodForBusiness.Logic
 
         /// <summary>Only a spawned, known-kind baby grows. Grown is the last stage today.</summary>
         public static bool ShouldGrow(bool spawned, SlimeType kind, bool grown)
-            => spawned && kind != SlimeType.None && !grown;
+            => SkipReason(spawned, kind, grown) == GrowSkip.None;
+
+        public enum GrowSkip { None, NotSpawned, KindNone, AlreadyGrown }
+
+        /// <summary>Why F10 leaves a slime alone. Checked in this order: not spawned, kind none, already grown.</summary>
+        public static GrowSkip SkipReason(bool spawned, SlimeType kind, bool grown)
+        {
+            if (!spawned) return GrowSkip.NotSpawned;
+            if (kind == SlimeType.None) return GrowSkip.KindNone;
+            if (grown) return GrowSkip.AlreadyGrown;
+            return GrowSkip.None;
+        }
+
+        public static string SkipText(GrowSkip reason)
+        {
+            switch (reason)
+            {
+                case GrowSkip.NotSpawned: return "not spawned";
+                case GrowSkip.KindNone: return "kind none";
+                case GrowSkip.AlreadyGrown: return "already grown";
+                default: return "none";
+            }
+        }
+
+        public static string FoundLog(int found, int grew)
+            => $"Test hotkey: found {found} {(found == 1 ? "slime" : "slimes")}, grew {grew}.";
 
         /// <summary>The scrap value that brings fed up to cost. Never below 0. A cost below 1 counts as 1.</summary>
         public static int FeedToGrow(int fed, int cost)
