@@ -27,6 +27,7 @@ Every player in the lobby needs the mod.
 |---|---|---|---|
 | Equipment | Blue | 300 | One random store item on each day the ship lands on a moon. It has value 0. |
 | Bee Lover | Yellow and black | 400 | Once a day it leaves the ship for 60 seconds. If a free hive is still on the moon, the hive goes and the slime spits out a Slimed Beehive (value 175). |
+| Lantern | Amber, glows | 300 | A grown one goes into the facility and lights it. |
 | Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and the slime shrinks one step. |
 
 An egg picks its kind by `Weight` (the same for all three by default).
@@ -102,6 +103,17 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 | `GrowthCost` | 300 | Scrap value to feed before it grows. |
 | `BiteHeal` | 20 | Health one bite heals. |
 | `BiteSteps` | 3 | Bites that take a full-grown Medic to baby size. |
+
+### Lantern Slime
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Enable` | true | Turns this kind on. |
+| `Weight` | 10 | Chance weight when an egg picks its kind. |
+| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `GoesInside` | true | A grown one goes into the facility. Never on the Company moon. |
+| `BabyLightIntensity` / `GrownLightIntensity` | 30 / 400 | Light strength (lumen) at baby and grown size. |
+| `BabyLightRange` / `GrownLightRange` | 2 / 12 | Light range in metres at baby and grown size. |
 
 ### Grown Slime
 
