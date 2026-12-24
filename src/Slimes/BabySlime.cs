@@ -201,14 +201,38 @@ namespace GoodForBusiness.Slimes
         /// <summary>Grow the look and the colliders. The item root keeps its scale, because vanilla restores it.</summary>
         private void ApplyScale()
         {
-            if (_pivot != null) _pivot.localScale = Vector3.one * _scale;
+            // The cloned donor prefab may have a small root scale. Undo it so _scale is the size in the world.
+            float k = _scale * RootScaleFix();
+            if (_pivot != null) _pivot.localScale = Vector3.one * k;
             if (_grab != null)
             {
-                _grab.size = BabySlimeRegistration.GrabSize * _scale;
-                _grab.center = BabySlimeRegistration.GrabCenter * _scale;
+                _grab.size = BabySlimeRegistration.GrabSize * k;
+                _grab.center = BabySlimeRegistration.GrabCenter * k;
             }
-            if (_trigger != null) _trigger.transform.localScale = Vector3.one * _scale;
-            if (_scan != null) _scan.transform.localScale = Vector3.one * _scale;
+            if (_trigger != null) _trigger.transform.localScale = Vector3.one * k;
+            if (_scan != null) _scan.transform.localScale = Vector3.one * k;
+        }
+
+        /// <summary>1 divided by the world scale of the item root. Only items need it.</summary>
+        private float RootScaleFix()
+        {
+            if (_item == null) return 1f;
+            float w = transform.lossyScale.x;
+            return w > 0.001f ? 1f / w : 1f;
+        }
+
+        private float _nextDebugLog;
+
+        private void DebugLog(StartOfRound round)
+        {
+            if (_item == null || !GoodForBusinessPlugin.ModConfig.DebugLogging.Value || Time.time < _nextDebugLog) return;
+            _nextDebugLog = Time.time + 10f;
+            var bounds = round.shipInnerRoomBounds;
+            string inside = bounds != null ? bounds.bounds.Contains(transform.position).ToString() : "n/a";
+            GoodForBusinessPlugin.Log.LogInfo(
+                $"[GoodForBusiness] Baby {_sync!.SlimeKind} world {transform.position} local {transform.localPosition} parent '{(transform.parent != null ? transform.parent.name : "none")}' " +
+                $"rootScale {transform.lossyScale} pivotScale {(_pivot != null ? _pivot.lossyScale.ToString() : "n/a")} bodyScale {(_body != null ? _body.lossyScale.ToString() : "n/a")} " +
+                $"inShipRoom {_item.isInShipRoom} insideShipBounds {inside} held {_item.isHeld} server {_sync.IsServer}");
         }
 
         private void Update()
@@ -225,6 +249,7 @@ namespace GoodForBusiness.Slimes
 
             UpdateFeedState();
             UpdateEmotion();
+            DebugLog(round);
 
             if (_pivot == null) return;
             bool held = _item != null && (_item.isHeld || _item.isHeldByEnemy);
@@ -275,7 +300,8 @@ namespace GoodForBusiness.Slimes
             float yaw = holder != null ? holder.transform.eulerAngles.y + 180f : _pivot.eulerAngles.y;
             _pivot.rotation = Quaternion.Euler(0f, yaw, 0f);
             // Put the body centre on the hold point.
-            _pivot.position = transform.position - Vector3.up * (_bodyBase.y * _scale);
+            // A little higher than the hold point so the face shows on screen.
+            _pivot.position = transform.position + Vector3.up * (0.1f - _bodyBase.y * _scale);
         }
 
         private void ApplySquash(bool hopping, bool resting)

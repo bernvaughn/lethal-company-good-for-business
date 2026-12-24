@@ -100,9 +100,9 @@ namespace GoodForBusiness.Slimes
 
         public void Init(SlimeType kind, int cost, float sizeFactor)
         {
-            SizeFactor.Value = SlimeSize.Sanitize(sizeFactor);
-            Kind.Value = (int)kind;
-            Cost.Value = cost;
+            // Do not write a NetworkVariable before Spawn(): it warns, because it has no owner yet.
+            // OnNetworkSpawn applies the values on the host. The cost comes from the config there.
+            SetPendingSave(kind, 0, false, sizeFactor);
         }
 
         /// <summary>

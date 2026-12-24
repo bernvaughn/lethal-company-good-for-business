@@ -102,7 +102,7 @@ namespace GoodForBusiness.Egg
             float factor = SlimeSize.Roll(cfg.SizeVariation.Value, Random.value);
             sync.Init(kind, cfg.GrowthCostFor(kind), factor);
             go.GetComponent<NetworkObject>().Spawn();
-            if (inShip) item.PlaceInShipClientRpc();
+            if (inShip) item.PlaceInShipClientRpc(round.elevatorTransform.InverseTransformPoint(spot));
             else item.PlaceSpawnedClientRpc(spot, false);
             return factor;
         }

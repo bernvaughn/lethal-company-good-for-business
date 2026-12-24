@@ -18,6 +18,7 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>The grab collider size and centre at normal scale. The slime grows by scaling these.</summary>
         internal static readonly Vector3 GrabSize = new Vector3(0.24f, 0.2f, 0.24f);
+        internal const float ScanRadius = 0.3f;
         internal static readonly Vector3 GrabCenter = new Vector3(0f, 0.1f, 0f);
 
         public static void Register()
@@ -46,7 +47,9 @@ namespace GoodForBusiness.Slimes
             item.twoHandedAnimation = false;
             item.weight = 1.05f;            // about 5 lb
             item.saveItemVariable = true;
-            item.itemSpawnsOnGround = true;
+            // False: vanilla then does not drop the item from its spawn point with a ray to the floor below.
+            // That ray found the hull or the lower deck when the slime started at floor level.
+            item.itemSpawnsOnGround = false;
             item.canBeGrabbedBeforeGameStart = true;
             item.allowDroppingAheadOfPlayer = true;
             item.verticalOffset = 0f;
@@ -125,6 +128,13 @@ namespace GoodForBusiness.Slimes
             scan.minRange = 1;
             scan.maxRange = 10;
             scan.scrapValue = 0;
+            // The donor scan collider is made for a small egg and is hard to hit. Use one generous sphere.
+            foreach (var c in scan.GetComponents<Collider>()) Object.DestroyImmediate(c);
+            scan.transform.localPosition = GrabCenter;
+            var scanCol = scan.gameObject.AddComponent<SphereCollider>();
+            scanCol.isTrigger = true;
+            scanCol.radius = ScanRadius;
+            scanCol.center = Vector3.zero;
 
             // Feed trigger: the player looks at the slime, holds scrap and presses the interact key.
             // It encloses the grab collider. BabySlime turns it on only while the local player holds scrap.

@@ -40,19 +40,15 @@ namespace GoodForBusiness.Slimes
             if (!BabySlimeSave.TryUnpack(saveData, out var kind, out var fed, out var grown, out var size))
                 GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Baby slime save data {saveData} is not valid. Using an Equipment slime.");
             sync.SetPendingSave(kind, fed, grown, size);
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Baby slime loaded from save: {kind}, fed {fed}, grown {grown}, size factor {size:0.00}.");
         }
 
         /// <summary>Runs on every peer after a hatch. Marks the slime as landed in the ship, as a loaded ship item is.</summary>
         [ClientRpc]
-        public void PlaceInShipClientRpc()
+        public void PlaceInShipClientRpc(Vector3 shipLocalPosition)
         {
-            isInElevator = true;
-            isInShipRoom = true;
-            fallTime = 1f;
-            hasHitGround = true;
-            reachedFloorTarget = true;
-            startFallingPosition = transform.localPosition;
-            targetFloorPosition = transform.localPosition;
+            // A NetworkObject made with Instantiate(parent) is not parented on clients, so parent it here.
+            PlaceAt(shipLocalPosition, true);
             GoodForBusinessAPI.RaiseHatched(gameObject);
         }
 
