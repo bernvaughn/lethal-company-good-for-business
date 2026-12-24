@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Public API for other mods: `GoodForBusiness.GoodForBusinessAPI` (version 1). Queries, host-only requests (feed, hurt, kill, emotion, capture and release), never-eat and wander-block hooks and events. See API.md.
+- F10 grows baby slimes again. It now finds slimes through the slime registry, and logs how many it found and why it skipped any.
 
 ## 0.1.0
 

@@ -18,6 +18,29 @@ namespace GoodForBusiness.Tests
         [Fact] public void ShouldGrow_NotSpawned() => Assert.False(TestHotkeys.ShouldGrow(false, SlimeType.Equipment, false));
 
         [Theory]
+        [InlineData(true, SlimeType.Equipment, false, TestHotkeys.GrowSkip.None)]
+        [InlineData(true, SlimeType.Equipment, true, TestHotkeys.GrowSkip.AlreadyGrown)]
+        [InlineData(true, SlimeType.None, false, TestHotkeys.GrowSkip.KindNone)]
+        [InlineData(true, SlimeType.None, true, TestHotkeys.GrowSkip.KindNone)]
+        [InlineData(false, SlimeType.Equipment, false, TestHotkeys.GrowSkip.NotSpawned)]
+        [InlineData(false, SlimeType.None, true, TestHotkeys.GrowSkip.NotSpawned)]
+        public void SkipReason_Order(bool spawned, SlimeType kind, bool grown, TestHotkeys.GrowSkip expected)
+            => Assert.Equal(expected, TestHotkeys.SkipReason(spawned, kind, grown));
+
+        [Fact] public void SkipText_Values()
+        {
+            Assert.Equal("not spawned", TestHotkeys.SkipText(TestHotkeys.GrowSkip.NotSpawned));
+            Assert.Equal("kind none", TestHotkeys.SkipText(TestHotkeys.GrowSkip.KindNone));
+            Assert.Equal("already grown", TestHotkeys.SkipText(TestHotkeys.GrowSkip.AlreadyGrown));
+        }
+
+        [Fact] public void FoundLog_Values()
+        {
+            Assert.Equal("Test hotkey: found 3 slimes, grew 0.", TestHotkeys.FoundLog(3, 0));
+            Assert.Equal("Test hotkey: found 1 slime, grew 1.", TestHotkeys.FoundLog(1, 1));
+        }
+
+        [Theory]
         [InlineData(0, 300, 300)]
         [InlineData(100, 300, 200)]
         [InlineData(300, 300, 0)]

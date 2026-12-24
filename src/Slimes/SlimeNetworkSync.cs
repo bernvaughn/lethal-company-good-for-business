@@ -469,11 +469,16 @@ namespace GoodForBusiness.Slimes
             return grewNow;
         }
 
+        /// <summary>Why the test hotkey would skip this slime. None means it can grow.</summary>
+        public TestHotkeys.GrowSkip GrowSkipReason()
+            => !IsServer || !IsSpawned
+                ? TestHotkeys.GrowSkip.NotSpawned
+                : TestHotkeys.SkipReason(true, SlimeKind, Grown.Value);
+
         /// <summary>Host only. Test hotkey. Feeds exactly the cost left. Returns false when the slime does not grow.</summary>
         public bool GrowOneStage()
         {
-            if (!IsServer || !IsSpawned) return false;
-            if (!TestHotkeys.ShouldGrow(IsSpawned, SlimeKind, Grown.Value)) return false;
+            if (GrowSkipReason() != TestHotkeys.GrowSkip.None) return false;
             bool grewNow = ApplyFed(TestHotkeys.FeedToGrow(Fed.Value, Cost.Value));
             FedClientRpc(-1, default, grewNow, 0, "test");
             return true;
