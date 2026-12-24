@@ -19,21 +19,30 @@ namespace GoodForBusiness.Configuration
 
         // Equipment slime
         public ConfigEntry<bool> EnableEquipmentSlime { get; }
+        public ConfigEntry<int> EquipmentSlimeWeight { get; }
         public ConfigEntry<int> EquipmentSlimeGrowthCost { get; }
-        public ConfigEntry<string> EquipmentDropTable { get; }
-
-        // Equipment crate
-        public ConfigEntry<bool> EquipmentCrateAutoPickup { get; }
-        public ConfigEntry<bool> EquipmentCrateVisualFeedback { get; }
+        public ConfigEntry<string> AllowedItems { get; }
+        public ConfigEntry<string> BlockedItems { get; }
+        public ConfigEntry<SelectionMode> SelectionMode { get; }
+        public ConfigEntry<float> PriceWeightFactor { get; }
 
         // Bee lover slime
         public ConfigEntry<bool> EnableBeeLoverSlime { get; }
+        public ConfigEntry<int> BeeLoverSlimeWeight { get; }
         public ConfigEntry<int> BeeLoverSlimeGrowthCost { get; }
         public ConfigEntry<int> SlimedBeehiveValue { get; }
-        public ConfigEntry<float> BeeDetectionRange { get; }
-        public ConfigEntry<float> BeeLoverSlimeAttackRange { get; }
-        public ConfigEntry<float> BeeLoverSlimePathfindingTimeout { get; }
-        public ConfigEntry<bool> BeeLoverSlimeTeleportFallbackEnabled { get; }
+        public ConfigEntry<float> BeeLoverTripSeconds { get; }
+
+        // Medic slime
+        public ConfigEntry<bool> EnableMedicSlime { get; }
+        public ConfigEntry<int> MedicSlimeWeight { get; }
+        public ConfigEntry<int> MedicSlimeGrowthCost { get; }
+        public ConfigEntry<int> MedicBiteHeal { get; }
+        public ConfigEntry<int> MedicBiteSteps { get; }
+
+        /// <summary>Growth cost for a slime kind, from config.</summary>
+        public int GrowthCostFor(Core.SlimeType kind)
+            => Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value);
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
@@ -62,12 +71,29 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> HopsMin { get; }
         public ConfigEntry<int> HopsMax { get; }
 
+        // Danger
+        public ConfigEntry<string> MonstersThatAttackSlimes { get; }
+        public ConfigEntry<int> MonsterHitDamage { get; }
+        public ConfigEntry<int> FightBackMinStage { get; }
+        public ConfigEntry<int> FightBackDamage { get; }
+        public ConfigEntry<string> FightBackKinds { get; }
+
+        // Wander
+        public ConfigEntry<bool> SlimesWander { get; }
+        public ConfigEntry<string> WanderRangePerSizeStage { get; }
+        public ConfigEntry<string> TurnBackDistancePerSizeStage { get; }
+
+        // Testing
+        public ConfigEntry<bool> EnableTestHotkeys { get; }
+        public ConfigEntry<UnityEngine.InputSystem.Key> HatchEggsKey { get; }
+        public ConfigEntry<UnityEngine.InputSystem.Key> GrowSlimesKey { get; }
+
         public PluginConfig(ConfigFile config)
         {
             _config = config;
 
             // General
-            EnableMod = config.Bind("General", "EnableMod", true, "Enable the GoodForBusiness mod.");
+            EnableMod = config.Bind("General", "EnableMod", true, "Enable the GoodForBusiness mod. Needs a game restart. Every player must use the same value: with it off, the mod adds no network prefabs, so that player cannot join a host that has it on.");
             DebugLogging = config.Bind("General", "DebugLogging", false, "Enable debug logging.");
 
             // Slime egg
@@ -82,41 +108,57 @@ namespace GoodForBusiness.Configuration
 
             // Equipment slime
             EnableEquipmentSlime = config.Bind("Equipment Slime", "Enable", true, "Enable the blue equipment slime variant.");
+            EquipmentSlimeWeight = config.Bind("Equipment Slime", "Weight", 10,
+                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
+                    new AcceptableValueRange<int>(0, 1000000)));
             EquipmentSlimeGrowthCost = config.Bind("Equipment Slime", "GrowthCost", 300,
                 new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
                     new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
-            EquipmentDropTable = config.Bind("Equipment Slime", "DropTable",
-                DropTable.DefaultJson,
-                new ConfigDescription("JSON array of equipment items and weights for daily drops. Each entry: {\"item\":string,\"weight\":int>0}.",
-                    null));
+            const string NameRules = "Comma-separated. Names match the store name or the prefab name, without case, spaces or punctuation. Only full names match.";
+            AllowedItems = config.Bind("Equipment Slime", "AllowedItems", "",
+                new ConfigDescription("Only these items can drop. " + NameRules + " Empty means every store item, minus BlockedItems.", null));
+            BlockedItems = config.Bind("Equipment Slime", "BlockedItems", ItemPool.DefaultBlockedItems,
+                new ConfigDescription("These items never drop. Ignored when AllowedItems is not empty. " + NameRules, null));
+            SelectionMode = config.Bind("Equipment Slime", "SelectionMode", Logic.SelectionMode.PriceWeighted,
+                "Random gives every item the same chance. PriceWeighted makes cheap items more likely.");
+            PriceWeightFactor = config.Bind("Equipment Slime", "PriceWeightFactor", ItemPool.DefaultPriceWeightFactor,
+                new ConfigDescription("PriceWeighted only. Chance of an item is 1 / price ^ this number. 0 acts like Random. Higher favours cheap items more.",
+                    new AcceptableValueRange<float>(0f, 10f)));
 
             // Grown slime
             GrownSlimeHealthPerSizeStage = config.Bind("Grown Slime", "HealthPerSizeStage",
                 SlimeHealth.DefaultHealthPerSizeStage,
                 new ConfigDescription("Comma-separated health per size stage. The first entry is the smallest grown size. One shovel hit does 1 damage. Each entry must be a whole number above 0.", null));
 
-            // Equipment crate
-            EquipmentCrateAutoPickup = config.Bind("Equipment Crate", "AutoPickup", false, "When true, equipment crates automatically transfer their contents to the nearest player on spawn. When false, crates stay on the ground for manual pickup.");
-            EquipmentCrateVisualFeedback = config.Bind("Equipment Crate", "VisualFeedback", true, "When true, equipment crates play a particle effect on spawn for visual feedback.");
-
             // Bee lover slime
             EnableBeeLoverSlime = config.Bind("Bee Lover Slime", "Enable", true, "Enable the yellow/black bee lover slime variant.");
+            BeeLoverSlimeWeight = config.Bind("Bee Lover Slime", "Weight", 10,
+                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
+                    new AcceptableValueRange<int>(0, 1000000)));
             BeeLoverSlimeGrowthCost = config.Bind("Bee Lover Slime", "GrowthCost", 400,
                 new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
                     new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
             SlimedBeehiveValue = config.Bind("Bee Lover Slime", "SlimedBeehiveValue", 175,
-                new ConfigDescription("Credit value of a Slimed Beehive scrap item. Must be positive.",
+                new ConfigDescription("Sell value of a Slimed Beehive. The host value is used for every player. Must be positive.",
                     new AcceptableValueRange<int>(ConfigRules.BeehiveValueMin, int.MaxValue)));
-            BeeDetectionRange = config.Bind("Bee Lover Slime", "BeeDetectionRange", 30f,
-                new ConfigDescription("Maximum distance to detect beehives. Must be positive.",
-                    new AcceptableValueRange<float>(ConfigRules.RangeMin, float.MaxValue)));
-            BeeLoverSlimeAttackRange = config.Bind("Bee Lover Slime", "AttackRange", 2f,
-                new ConfigDescription("Distance to get to a beehive before attacking it. Must be positive.",
-                    new AcceptableValueRange<float>(ConfigRules.RangeMin, float.MaxValue)));
-            BeeLoverSlimePathfindingTimeout = config.Bind("Bee Lover Slime", "PathfindingTimeout", 10f,
-                new ConfigDescription("Seconds to attempt pathfinding before falling back to teleport. Must be positive.",
-                    new AcceptableValueRange<float>(ConfigRules.TimeoutMin, float.MaxValue)));
-            BeeLoverSlimeTeleportFallbackEnabled = config.Bind("Bee Lover Slime", "TeleportFallbackEnabled", true, "When true, teleport to the beehive if pathfinding fails.");
+            BeeLoverTripSeconds = config.Bind("Bee Lover Slime", "TripSeconds", 60f,
+                new ConfigDescription("Seconds a grown Bee Lover slime is away when it takes a bee hive. Must be at least 1.",
+                    new AcceptableValueRange<float>(ConfigRules.TripSecondsMin, ConfigRules.TripSecondsMax)));
+
+            // Medic slime
+            EnableMedicSlime = config.Bind("Medic Slime", "Enable", true, "Enable the cake-like medic slime variant. A hurt player can eat a bite of a grown one to heal.");
+            MedicSlimeWeight = config.Bind("Medic Slime", "Weight", 10,
+                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
+                    new AcceptableValueRange<int>(0, 1000000)));
+            MedicSlimeGrowthCost = config.Bind("Medic Slime", "GrowthCost", 300,
+                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
+                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            MedicBiteHeal = config.Bind("Medic Slime", "BiteHeal", 20,
+                new ConfigDescription("Health that one bite heals.",
+                    new AcceptableValueRange<int>(1, 100)));
+            MedicBiteSteps = config.Bind("Medic Slime", "BiteSteps", 3,
+                new ConfigDescription("How many bites take a fully grown Medic Slime down to baby size.",
+                    new AcceptableValueRange<int>(1, 10)));
 
             // Feeding
             AllowSlimedBeehive = config.Bind("Feeding", "AllowSlimedBeehive", false,
@@ -159,24 +201,47 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Most hops in one hopping spell.",
                     new AcceptableValueRange<int>(ConfigRules.HopsCountMin, ConfigRules.HopsCountMax)));
 
+            // Wander
+            SlimesWander = config.Bind("Wander", "SlimesWander", true,
+                "Grown slimes leave the ship and wander near it on a moon. They never wander on the Company moon.");
+            WanderRangePerSizeStage = config.Bind("Wander", "WanderRangePerSizeStage", WanderTable.DefaultRange,
+                "How far from the ship ramp a grown slime may wander, in metres, one entry per size stage. The first entry is the smallest grown size. It stays at the ramp, so keep it small. Baby slimes never wander outside.");
+            TurnBackDistancePerSizeStage = config.Bind("Wander", "TurnBackDistancePerSizeStage", WanderTable.DefaultTurnBack,
+                "How close a monster may come before a wandering slime turns back to the ship, in metres, one entry per size stage. A bigger slime is braver, so it lets a monster come closer.");
+
             SizeVariation = config.Bind("Visuals", "SizeVariation", SlimeSize.VariationDefault,
                 new ConfigDescription("How far each new slime's size may differ from its stage size, in percent. 0 turns it off. A change does not resize slimes that already exist.",
                     new AcceptableValueRange<int>(SlimeSize.VariationMin, SlimeSize.VariationMax)));
 
-            // Validate the drop table once now and again on every change.
-            OnEquipmentDropTableChanged(EquipmentDropTable);
+            // Danger
+            MonstersThatAttackSlimes = config.Bind("Danger", "MonstersThatAttackSlimes", SlimeCombat.DefaultMonsters,
+                "Enemy names, comma-separated, that attack a slime they meet. Modded names work. A slime never attacks first.");
+            MonsterHitDamage = config.Bind("Danger", "MonsterHitDamage", 3,
+                new ConfigDescription("Damage of one monster hit on a slime. Slime health per stage is 4,6,9,12 by default.",
+                    new AcceptableValueRange<int>(ConfigRules.MonsterHitDamageMin, ConfigRules.MonsterHitDamageMax)));
+            FightBackMinStage = config.Bind("Danger", "FightBackMinStage", 2,
+                new ConfigDescription("Smallest size stage that hits back at a monster. Smaller slimes flee to the ship. Stage 0 is the first grown size.",
+                    new AcceptableValueRange<int>(ConfigRules.FightBackStageMin, ConfigRules.FightBackStageMax)));
+            FightBackDamage = config.Bind("Danger", "FightBackDamage", 1,
+                new ConfigDescription("Damage of one slime hit on a monster. 0 means slimes never hit back.",
+                    new AcceptableValueRange<int>(ConfigRules.FightBackDamageMin, ConfigRules.FightBackDamageMax)));
+            FightBackKinds = config.Bind("Danger", "FightBackKinds", SlimeCombat.DefaultKinds,
+                "Slime kinds, comma-separated, that may hit back. Other kinds always flee.");
+
+            // Testing
+            EnableTestHotkeys = config.Bind("Testing", "EnableTestHotkeys", false,
+                "For testing only. When true, the host can hatch every egg on the ship and grow every slime with a key. Leave it off for a normal game.");
+            HatchEggsKey = config.Bind("Testing", "HatchEggsKey", UnityEngine.InputSystem.Key.F9,
+                "For testing only. Key that hatches every egg in the ship room, as a met quota does. Host only.");
+            GrowSlimesKey = config.Bind("Testing", "GrowSlimesKey", UnityEngine.InputSystem.Key.F10,
+                "For testing only. Key that grows every slime one stage, as feeding it to the cost does. Host only.");
+
             OnHealthChanged(GrownSlimeHealthPerSizeStage);
             GrownSlimeHealthPerSizeStage.SettingChanged += (_, __) => OnHealthChanged(GrownSlimeHealthPerSizeStage);
-            EquipmentDropTable.SettingChanged += (_, __) => OnEquipmentDropTableChanged(EquipmentDropTable);
-        }
-
-        private static void OnEquipmentDropTableChanged(ConfigEntry<string> entry)
-        {
-            if (!DropTable.TryParse(entry.Value, out _))
-            {
-                LogValidationError(entry, entry.DefaultValue, "Invalid JSON format. Expected array of objects with 'item' (string) and 'weight' (int > 0).");
-                entry.Value = (string)entry.DefaultValue;
-            }
+            OnWanderChanged(WanderRangePerSizeStage);
+            OnWanderChanged(TurnBackDistancePerSizeStage);
+            WanderRangePerSizeStage.SettingChanged += (_, __) => OnWanderChanged(WanderRangePerSizeStage);
+            TurnBackDistancePerSizeStage.SettingChanged += (_, __) => OnWanderChanged(TurnBackDistancePerSizeStage);
         }
 
         private static void OnHealthChanged(ConfigEntry<string> entry)
@@ -184,6 +249,15 @@ namespace GoodForBusiness.Configuration
             if (!SlimeHealth.IsValid(entry.Value))
             {
                 LogValidationError(entry, entry.DefaultValue, "Expected comma-separated whole numbers above 0");
+                entry.Value = (string)entry.DefaultValue;
+            }
+        }
+
+        private static void OnWanderChanged(ConfigEntry<string> entry)
+        {
+            if (!WanderTable.IsValid(entry.Value))
+            {
+                LogValidationError(entry, entry.DefaultValue, "Expected comma-separated numbers of 0 or more");
                 entry.Value = (string)entry.DefaultValue;
             }
         }

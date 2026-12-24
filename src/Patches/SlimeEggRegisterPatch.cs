@@ -14,6 +14,7 @@ namespace GoodForBusiness.Patches
             SlimeEggRegistration.Register();
             GoodForBusiness.Slimes.BabySlimeRegistration.Register();
             GoodForBusiness.Slimes.GooRegistration.Register();
+            GoodForBusiness.Bees.SlimedBeehiveRegistration.Register();
         }
     }
 }

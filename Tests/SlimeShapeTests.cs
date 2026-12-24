@@ -118,6 +118,19 @@ namespace GoodForBusiness.Tests
             Assert.True(b.R < 0.1f);
         }
 
+        [Fact]
+        public void MedicHasLighterFrostingOnTop()
+        {
+            for (float u = 0f; u < 1f; u += 0.05f)
+            {
+                var top = SlimeShape.BodyColor(SlimeType.Medic, 0.98f, u);
+                var low = SlimeShape.BodyColor(SlimeType.Medic, 0.3f, u);
+                Assert.True(top.R + top.G + top.B > low.R + low.G + low.B);
+                // The frosting edge stays above the face band.
+                Assert.InRange(SlimeShape.FrostingEdge(u), 0.86f, 0.94f);
+            }
+        }
+
         [Theory]
         [InlineData(false, false, true, SlimeType.Equipment, true)]
         [InlineData(false, false, false, SlimeType.Equipment, false)]

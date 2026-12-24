@@ -7,15 +7,22 @@ namespace GoodForBusiness.Logic
         public const int EggValueMin = 1;
         public const int GrowthCostMin = 1;
         public const int BeehiveValueMin = 1;
+        public const float TripSecondsMin = 1f;
+        public const float TripSecondsMax = 3600f;
         public const int FoodMultiplierMin = 1;
         public const int FoodMultiplierMax = 100;
-        public const float RangeMin = 0.1f;
-        public const float TimeoutMin = 0.1f;
         public const float BobMin = 0f;
         public const float IdleSecondsMin = 1f;
         public const float IdleSecondsMax = 600f;
         public const int HopsCountMin = 1;
         public const int HopsCountMax = 20;
+
+        public const int MonsterHitDamageMin = 1;
+        public const int MonsterHitDamageMax = 100;
+        public const int FightBackStageMin = 0;
+        public const int FightBackStageMax = 10;
+        public const int FightBackDamageMin = 0;
+        public const int FightBackDamageMax = 10;
 
         public static int Clamp(int value, int min, int max)
         {

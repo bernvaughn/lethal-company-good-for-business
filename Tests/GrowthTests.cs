@@ -28,8 +28,13 @@ namespace GoodForBusiness.Tests
         [Fact] public void ZeroCost_CountsAsOne() { Assert.True(Growth.IsGrown(1, 0)); Assert.False(Growth.IsGrown(0, 0)); }
         [Fact] public void CostFor_PicksPerKind()
         {
-            Assert.Equal(300, Growth.CostFor(SlimeType.Equipment, 300, 400));
-            Assert.Equal(400, Growth.CostFor(SlimeType.BeeLover, 300, 400));
+            Assert.Equal(300, Growth.CostFor(SlimeType.Equipment, 300, 400, 500));
+            Assert.Equal(400, Growth.CostFor(SlimeType.BeeLover, 300, 400, 500));
+            Assert.Equal(500, Growth.CostFor(SlimeType.Medic, 300, 400, 500));
+            Assert.Equal("Medic Slime", Growth.KindName(SlimeType.Medic));
+            Assert.Equal("fed 100 / 300", Growth.ScanText(SlimeType.Medic, 100, 300, true));
+            Assert.Equal("grown", Growth.ScanText(SlimeType.Medic, 300, 300, true));
+            Assert.Equal("grown", Growth.ScanText(SlimeType.Equipment, 0, 300, true));
         }
         [Fact] public void KindNames()
         {

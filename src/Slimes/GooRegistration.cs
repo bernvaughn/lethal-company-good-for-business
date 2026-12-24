@@ -34,6 +34,11 @@ namespace GoodForBusiness.Slimes
             agent.acceleration = 8f;
             agent.enabled = false; // the AI turns it on when it stands on a nav mesh
 
+            // A kinematic Rigidbody lets trigger contacts (a dog bump, a FairAI mine) reach the hit box.
+            var body = prefab.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            body.useGravity = false;
+
             prefab.AddComponent<Animator>();
             var sfx = prefab.AddComponent<AudioSource>();
             sfx.playOnAwake = false;
@@ -74,8 +79,13 @@ namespace GoodForBusiness.Slimes
             scan.minRange = 1;
             scan.maxRange = 12;
 
+            // Bite trigger for a Medic. BabySlime turns it on only for a grown Medic and scales it with the body.
+            BabySlimeRegistration.AddFeedTrigger(prefab, BabySlimeRegistration.GrabCenter, BabySlimeRegistration.GrabSize);
+
             prefab.AddComponent<SlimeNetworkSync>();
+            prefab.AddComponent<SlimeHopper>();
             prefab.AddComponent<BabySlime>();
+            prefab.AddComponent<GoodForBusiness.Bees.BeeLoverAbility>();
             var ai = prefab.AddComponent<BusinessGooAI>();
             ai.agent = agent;
             ai.eye = eye.transform;

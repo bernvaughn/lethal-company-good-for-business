@@ -118,16 +118,25 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>Body colour as r, g, b for a kind at texture height v (0..1). Bee Lover has black stripes.</summary>
-        public static (float R, float G, float B) BodyColor(SlimeType kind, float v)
+        public static (float R, float G, float B) BodyColor(SlimeType kind, float v, float u = 0f)
         {
             switch (kind)
             {
+                case SlimeType.Medic:
+                    // Cake: sponge below a wavy frosting edge, light frosting on top. Texture v is up.
+                    return v >= FrostingEdge(u) ? (1f, 0.93f, 0.95f) : (0.85f, 0.6f, 0.35f);
                 case SlimeType.BeeLover:
                     int band = (int)Math.Floor(v * 8f);
                     return band % 2 == 0 ? (1f, 0.85f, 0.1f) : (0.05f, 0.05f, 0.05f);
                 default:
                     return (0.25f, 0.5f, 1f);
             }
+        }
+
+        /// <summary>Height (texture v) where the frosting starts at texture column u. A small wave, above the face.</summary>
+        public static float FrostingEdge(float u)
+        {
+            return 0.9f + 0.03f * (float)Math.Sin(u * 6f * 2f * Math.PI);
         }
 
         /// <summary>An egg hatches when it is in the ship room. A held egg counts when its holder is in the ship room.</summary>

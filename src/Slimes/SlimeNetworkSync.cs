@@ -48,6 +48,16 @@ namespace GoodForBusiness.Slimes
         private float _nextEmotionTick;
         private readonly HashSet<ulong> _eating = new HashSet<ulong>();
         private float _nextCheck;
+        private float _nextBite;
+
+        /// <summary>True when this slime takes no more food: a grown slime, except a Medic below its cost.</summary>
+        public bool IsFull => !MedicBites.AcceptsFood(SlimeKind, Grown.Value, Fed.Value, Cost.Value);
+
+        /// <summary>How big the slime looks, 0 (baby size) to 1 (grown size).</summary>
+        public float SizeFill => MedicBites.Fill(SlimeKind, Grown.Value, Fed.Value, Cost.Value);
+
+        /// <summary>Raised on every peer after a bite.</summary>
+        public event System.Action? BittenEvent;
 
         /// <summary>Raised on every peer after a feed. The argument is true when the slime grew on this feed.</summary>
         public event System.Action<bool>? FedEvent;
@@ -105,7 +115,7 @@ namespace GoodForBusiness.Slimes
         private int ConfiguredCost()
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
-            return Growth.CostFor(SlimeKind, cfg.EquipmentSlimeGrowthCost.Value, cfg.BeeLoverSlimeGrowthCost.Value);
+            return cfg.GrowthCostFor(SlimeKind);
         }
 
         /// <summary>
@@ -199,7 +209,7 @@ namespace GoodForBusiness.Slimes
             if ((sender.transform.position - transform.position).sqrMagnitude > FeedRange * FeedRange) return;
             if (!_eating.Add(itemObj.NetworkObjectId)) return;
 
-            if (HeldItems.CheckFeed(item, Grown.Value) != FeedVerdict.Ok)
+            if (HeldItems.CheckFeed(item, IsFull) != FeedVerdict.Ok)
             {
                 _eating.Remove(itemObj.NetworkObjectId);
                 return;
@@ -208,14 +218,81 @@ namespace GoodForBusiness.Slimes
             bool food = FoodCheck.IsFood(item);
             int mult = GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value;
             int value = FoodRules.FedAmount(item.scrapValue, food, mult);
-            Fed.Value = Growth.AddFed(Fed.Value, value);
-            bool grewNow = !Grown.Value && Growth.IsGrown(Fed.Value, Cost.Value);
-            if (grewNow) Grown.Value = true;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime fed {value}{(FoodRules.BonusApplies(food, mult) ? $" (food x{mult})" : "")}, now {Fed.Value} / {Cost.Value}{(grewNow ? " (grown)" : "")}.");
+            bool grewNow = ApplyFed(value, FoodRules.BonusApplies(food, mult) ? $" (food x{mult})" : "");
 
             FedClientRpc((int)sender.playerClientId, itemRef, grewNow);
             if (itemObj.IsSpawned) itemObj.Despawn();
             _eating.Remove(itemObj.NetworkObjectId);
+        }
+
+        /// <summary>A player asks to eat a bite. The host checks it, shrinks the slime and tells every peer to heal.</summary>
+        [ServerRpc(RequireOwnership = false)]
+        public void BiteServerRpc(ServerRpcParams rpcParams = default)
+        {
+            var round = StartOfRound.Instance;
+            if (round == null || Time.time < _nextBite) return;
+            PlayerControllerB? sender = null;
+            foreach (var p in round.allPlayerScripts)
+            {
+                if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
+            }
+            if (sender == null || !sender.isPlayerControlled) return;
+            if ((sender.transform.position - transform.position).sqrMagnitude > FeedRange * FeedRange) return;
+            var verdict = MedicBites.Check(SlimeKind, Grown.Value, Fed.Value, sender.health, MedicBites.MaxPlayerHealth, sender.isPlayerDead);
+            if (verdict != BiteVerdict.Ok) return;
+
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            _nextBite = Time.time + 0.5f;
+            Fed.Value = MedicBites.FedAfterBite(Fed.Value, Cost.Value, cfg.MedicBiteSteps.Value);
+            int heal = cfg.MedicBiteHeal.Value;
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Medic bite heals {heal}, slime now {Fed.Value} / {Cost.Value}.");
+            BitClientRpc((int)sender.playerClientId, heal);
+        }
+
+        /// <summary>Runs on every peer. Heals the player and plays the bite sound.</summary>
+        [ClientRpc]
+        public void BitClientRpc(int playerIndex, int heal)
+        {
+            var round = StartOfRound.Instance;
+            if (round != null && playerIndex >= 0 && playerIndex < round.allPlayerScripts.Length)
+            {
+                var player = round.allPlayerScripts[playerIndex];
+                if (player != null)
+                {
+                    player.health = MedicBites.HealedHealth(player.health, heal);
+                    var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+                    if (player == local)
+                    {
+                        if (player.health >= 20 && player.criticallyInjured)
+                        {
+                            player.MakeCriticallyInjured(false);
+                            player.bleedingHeavily = false;
+                        }
+                        if (HUDManager.Instance != null) HUDManager.Instance.UpdateHealthUI(player.health, false);
+                    }
+                }
+            }
+            BittenEvent?.Invoke();
+        }
+
+        /// <summary>Host only. Adds scrap value to the total fed. Returns true when the slime grew on this feed.</summary>
+        private bool ApplyFed(int value, string note = "")
+        {
+            Fed.Value = Growth.AddFed(Fed.Value, value);
+            bool grewNow = !Grown.Value && Growth.IsGrown(Fed.Value, Cost.Value);
+            if (grewNow) Grown.Value = true;
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime fed {value}{note}, now {Fed.Value} / {Cost.Value}{(grewNow ? " (grown)" : "")}.");
+            return grewNow;
+        }
+
+        /// <summary>Host only. Test hotkey. Feeds exactly the cost left. Returns false when the slime does not grow.</summary>
+        public bool GrowOneStage()
+        {
+            if (!IsServer || !IsSpawned) return false;
+            if (!TestHotkeys.ShouldGrow(IsSpawned, SlimeKind, Grown.Value)) return false;
+            bool grewNow = ApplyFed(TestHotkeys.FeedToGrow(Fed.Value, Cost.Value));
+            FedClientRpc(-1, default, grewNow);
+            return true;
         }
 
         /// <summary>Runs on every peer. Removes the item from the holder's slot and plays the sounds.</summary>
@@ -229,6 +306,25 @@ namespace GoodForBusiness.Slimes
                 if (item != null) HeldItems.RemoveFromHolder(round.allPlayerScripts[playerIndex], item);
             }
             FedEvent?.Invoke(grewNow);
+        }
+
+        /// <summary>Runs on every peer. Puts a spat-out item on the ship floor with value 0.</summary>
+        [ClientRpc]
+        public void SpitItemClientRpc(NetworkObjectReference itemRef)
+        {
+            if (!itemRef.TryGet(out var obj)) return;
+            var item = obj.GetComponent<GrabbableObject>();
+            var round = StartOfRound.Instance;
+            if (item == null) return;
+            if (round != null && round.elevatorTransform != null) item.transform.SetParent(round.elevatorTransform, true);
+            item.isInElevator = true;
+            item.isInShipRoom = true;
+            item.hasHitGround = true;
+            item.reachedFloorTarget = true;
+            item.fallTime = 1f;
+            item.startFallingPosition = item.transform.localPosition;
+            item.targetFloorPosition = item.transform.localPosition;
+            item.SetScrapValue(0);
         }
     }
 }

@@ -26,11 +26,55 @@ namespace GoodForBusiness.Tests
             Assert.Equal(SlimeType.Equipment, EggKinds.Pick(false, false, 1));
         }
 
+        private static (SlimeType, bool, int)[] Kinds(bool eq, int eqW, bool bee, int beeW, bool med, int medW) => new[]
+        {
+            (SlimeType.Equipment, eq, eqW), (SlimeType.BeeLover, bee, beeW), (SlimeType.Medic, med, medW),
+        };
+
         [Theory]
+        [InlineData(0, SlimeType.Equipment)]
+        [InlineData(9, SlimeType.Equipment)]
+        [InlineData(10, SlimeType.BeeLover)]
+        [InlineData(19, SlimeType.BeeLover)]
+        [InlineData(20, SlimeType.Medic)]
+        [InlineData(29, SlimeType.Medic)]
+        [InlineData(30, SlimeType.Equipment)]
+        public void WeightedPickUsesWeights(int roll, SlimeType expected)
+        {
+            Assert.Equal(expected, EggKinds.Pick(Kinds(true, 10, true, 10, true, 10), roll));
+        }
+
+        [Fact]
+        public void WeightedPickSkipsDisabledAndZeroWeight()
+        {
+            for (int roll = 0; roll < 50; roll++)
+            {
+                Assert.Equal(SlimeType.Medic, EggKinds.Pick(Kinds(false, 10, true, 0, true, 5), roll));
+            }
+        }
+
+        [Fact]
+        public void WeightedPickWithNothingFallsBackToEquipment()
+        {
+            Assert.Equal(SlimeType.Equipment, EggKinds.Pick(Kinds(false, 10, false, 10, false, 10), 7));
+            Assert.Equal(SlimeType.Equipment, EggKinds.Pick(Kinds(true, 0, true, 0, true, 0), 7));
+        }
+
+        [Fact]
+        public void WeightedPickWeightsTheOdds()
+        {
+            int medic = 0;
+            for (int roll = 0; roll < 100; roll++)
+                if (EggKinds.Pick(Kinds(true, 10, true, 10, true, 30), roll) == SlimeType.Medic) medic++;
+            Assert.Equal(60, medic);
+        }
+
+        [Theory]
+        [InlineData(3, SlimeType.Medic)]
         [InlineData(1, SlimeType.Equipment)]
         [InlineData(2, SlimeType.BeeLover)]
         [InlineData(0, SlimeType.None)]
-        [InlineData(3, SlimeType.None)]
+        [InlineData(4, SlimeType.None)]
         [InlineData(-5, SlimeType.None)]
         public void FromSave(int data, SlimeType expected)
         {

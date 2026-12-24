@@ -40,7 +40,6 @@ namespace GoodForBusiness.Editor
             // Models
             new ExpectedAsset("SlimeEgg", AssetType.Model, "SM_SlimeEgg"),
             new ExpectedAsset("SlimeBase", AssetType.Model, "SM_SlimeBase"),
-            new ExpectedAsset("EquipmentCrate", AssetType.Model, "SM_EquipmentCrate"),
             new ExpectedAsset("SlimedBeehive", AssetType.Model, "SM_SlimedBeehive"),
 
             // Prefabs
@@ -48,7 +47,6 @@ namespace GoodForBusiness.Editor
             new ExpectedAsset("SlimeBase", AssetType.Prefab, "BP_SlimeBase"),
             new ExpectedAsset("SlimeEquipment", AssetType.Prefab, "BP_SlimeEquipment"),
             new ExpectedAsset("SlimeBeeLover", AssetType.Prefab, "BP_SlimeBeeLover"),
-            new ExpectedAsset("EquipmentCrate", AssetType.Prefab, "BP_EquipmentCrate"),
             new ExpectedAsset("SlimedBeehive", AssetType.Prefab, "BP_SlimedBeehive"),
 
             // Materials
@@ -56,7 +54,6 @@ namespace GoodForBusiness.Editor
             new ExpectedAsset("SlimeBlue", AssetType.Material, "M_SlimeBlue"),
             new ExpectedAsset("SlimeYellowBlack", AssetType.Material, "M_SlimeYellowBlack"),
             new ExpectedAsset("SlimedBeehive", AssetType.Material, "M_SlimedBeehive"),
-            new ExpectedAsset("EquipmentCrate", AssetType.Material, "M_EquipmentCrate"),
 
             // Animations
             new ExpectedAsset("Hatch", AssetType.Animation, "ANIM_Slime_Hatch"),
@@ -75,7 +72,6 @@ namespace GoodForBusiness.Editor
             new ExpectedAsset("SlimeEgg", AssetType.Item, "ITEM_SlimeEgg"),
             new ExpectedAsset("SlimeBase", AssetType.Enemy, "ENEMY_SlimeBase"),
             new ExpectedAsset("SlimedBeehive", AssetType.Item, "ITEM_SlimedBeehive"),
-            new ExpectedAsset("EquipmentCrate", AssetType.Item, "ITEM_EquipmentCrate"),
         };
 
         public enum AssetType

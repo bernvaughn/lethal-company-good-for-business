@@ -2,23 +2,19 @@
 
 ## Unreleased
 
-- New config `Feeding.NeverEatNames`: items whose name contains an entry are refused. Default: Apparatus, Shopping Cart, Belt bag, Utility Belt, Key. It wins over every other rule.
-- Food counts double when fed to a slime. Four `[Food]` config boxes (food names, DawnLib tags, LethalLevelLoader tags, not-food names) and a `Multiplier` (default 2, 1 turns it off) decide it. The Farming and Cooking mod's food counts on default config. The feed tip and the debug log show the bonus.
-- Slimes now eat scrap from other mods whatever its item class. Eggs, bodies and the Slimed Beehive toggle still refuse as before.
-- Eggs hatch. When a quota is met and a new one starts, the host removes every egg in the ship (on the floor or in a pocket) and a baby slime appears at that spot. It is blue (Equipment) or yellow and black (Bee Lover), has a pumpkin face, faces the nearest player and bobs. It never blocks the door. A baby slime is an item: grab it with one hand, carry it and drop it. It cannot go in a pocket, it is not scrap, and the Company desk does not take it. It saves with the ship, with its kind, how much it ate and whether it grew.
-- The slime egg is real scrap, cloned from a vanilla item so the game accepts it. It spawns in facilities, can be carried and scanned, and saves with the ship.
-- Every slime egg has one fixed green look. It no longer takes a random Easter egg pattern, and it keeps its look after reload.
-- Eggs held by one player hatch into slimes at separate spots on the ship floor.
-- A saved egg keeps its slime kind after reload.
-- Feeding. Look at a baby slime holding scrap and press E. The host takes the scrap value, the item leaves the hand, and the slime grows to four times the size at the growth cost. Eggs, bodies, other mods' items and the Slimed Beehive (config toggle) are refused. New config: `Feeding.AllowSlimedBeehive`.
-- Slime faces show emotions: happy, excited, sad, scared and hurt. The host picks one and every player sees it. A slime is excited while a player within 3 m holds scrap. Hurt, scared and sad are ready for later stories.
-- Grown slimes have a save layer. It writes one string under ES3 key `GoodForBusiness_GrownSlimes` in the current save slot, on the host, and clears it when the crew is fired. A save with slimes still loads without the mod, and newer or broken slime data loads as no slimes.
-- The slime body is one smooth blob. The seam line, the hard ring at the flat bottom and the hard highlight band are gone.
-- Each slime has its own size, up to 20 percent off its stage size. The host rolls it at hatch, every player sees it, it stays through growth and it saves with the slime. New config: `Visuals.SizeVariation` (0 to 50, default 20, 0 is off). Helpers for the wander and ship door stories: `SlimeSize.Bravery`, `SlimeSize.ClampForDoor`.
-- Slimes squash and stretch when they bob and hop: a crouch before take-off, a stretch in the air, a squash and one small wobble on landing. The bottom stays on the floor, colliders do not change, and no network traffic is added. New config: `Visuals.SlimeSquish` (default on).
-- A grown slime is a real creature: enemy type `Business Goo` (prefab `GoodForBusiness_Goo`), built on the game's `EnemyAI`. It walks on the ship, never hurts a player, never joins a moon spawn list and can be killed with a shovel. Every player sees one death message and it is removed from the save. Health per size stage is config `Grown Slime.HealthPerSizeStage`. It survives the end-of-round enemy despawn.
-- Config: `Rarity`, `RarityOverrides` and `Value` in section Slime Egg. The eight per-moon entries and `GlobalSpawnChance` are gone.
-
 ## 0.1.0
 
-First test build for friends. The plugin only loads and logs a message. It adds no gameplay yet.
+First test release for friends. Eggs, three slime kinds, feeding, wandering and danger are in. Not play-tested yet.
+
+- Slime eggs spawn as rare scrap in facilities, hatch when the next quota starts and save with the ship.
+- Three slime kinds: Equipment (blue), Bee Lover (yellow and black) and Medic (a cake).
+- Feed scrap to a baby slime to grow it. Food counts double. Keys, the Apparatus and bags are never eaten.
+- Equipment Slime gives one store item on each landed day.
+- Bee Lover slime leaves for a while and spits out a Slimed Beehive if a free hive was left.
+- Medic Slime heals a hurt player 20 health per bite and shrinks one step.
+- Grown slimes are real creatures (`Business Goo`). They walk, wander near the ship and can be killed.
+- Monsters and slimes can hurt each other. Small slimes flee, large ones hit back.
+- Slimes show faces, bob, hop, squash and stretch, vary in size and save with the ship.
+- Host-only test hotkeys (F9 hatch, F10 grow), off by default.
+- Every player needs the mod and the host's config. With `EnableMod` false the mod does nothing.
+- Full settings list in the README.
