@@ -4,6 +4,7 @@
 
 - Public API for other mods: `GoodForBusiness.GoodForBusinessAPI` (version 1). Queries, host-only requests (feed, hurt, kill, emotion, capture and release), never-eat and wander-block hooks and events. See API.md.
 - Grown slimes can be scanned again and show a feed prompt.
+- F10 grows baby slimes again. It now finds slimes through the slime registry, and logs how many it found and why it skipped any.
 - Slimes eat any held item the hard rules allow. An item with no scrap value gives 0 growth ("Eat worthless item: [E]", held for a moment), so slimes work as trash disposal.
 - The Equipment Slime's item pops out of the slime and lands on a checked floor spot beside it, in the same place on every client.
 - The default block list (Clipboard, ToyCube) no longer logs a "matches no store item" warning.
