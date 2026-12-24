@@ -71,3 +71,8 @@ UnityProject/.DS_Store
 UnityProject/Thumbs.db
 UnityProject/Build/
 UnityProject/Assets/StreamingAssets/build/
+
+# codeherder agent leftovers: its own state files and a stray "~" folder.
+# Untracked, they stop a finished task's working folder from being cleaned up.
+.codeherder/
+/~/
