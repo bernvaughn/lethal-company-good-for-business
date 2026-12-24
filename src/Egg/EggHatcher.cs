@@ -76,11 +76,18 @@ namespace GoodForBusiness.Egg
             var local = round.elevatorTransform.InverseTransformPoint(spot);
             float yaw = Random.Range(0f, 360f);
 
-            var go = Object.Instantiate(prefab, spot, Quaternion.identity);
+            // Same set-up as vanilla gives a ship item it loads from a save: parented to the ship, already landed.
+            var go = Object.Instantiate(prefab, spot, Quaternion.Euler(0f, yaw, 0f), round.elevatorTransform);
+            var item = go.GetComponent<BabySlimeItem>();
+            item.fallTime = 1f;
+            item.hasHitGround = true;
+            item.isInElevator = true;
+            item.isInShipRoom = true;
             var sync = go.GetComponent<SlimeNetworkSync>();
             var cfg = GoodForBusinessPlugin.ModConfig;
-            sync.Init(kind, local, yaw, Growth.CostFor(kind, cfg.EquipmentSlimeGrowthCost.Value, cfg.BeeLoverSlimeGrowthCost.Value));
+            sync.Init(kind, Growth.CostFor(kind, cfg.EquipmentSlimeGrowthCost.Value, cfg.BeeLoverSlimeGrowthCost.Value));
             go.GetComponent<NetworkObject>().Spawn();
+            item.PlaceInShipClientRpc();
 
             GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Egg hatched into a {kind} baby slime at ship position {local}.");
             egg.HatchClientRpc();

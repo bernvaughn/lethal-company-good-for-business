@@ -1,0 +1,58 @@
+using GoodForBusiness.Core;
+using GoodForBusiness.Logic;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace GoodForBusiness.Slimes
+{
+    /// <summary>
+    /// The baby slime as a game item. Vanilla does the grab, carry, drop, network sync and ship save.
+    /// The slime state lives on <see cref="SlimeNetworkSync"/>. The look lives on <see cref="BabySlime"/>.
+    /// </summary>
+    public class BabySlimeItem : PhysicsProp
+    {
+        private SlimeNetworkSync? _sync;
+
+        private SlimeNetworkSync? Sync
+        {
+            get
+            {
+                if (_sync == null) _sync = GetComponent<SlimeNetworkSync>();
+                return _sync;
+            }
+        }
+
+        public override int GetItemDataToSave()
+        {
+            var sync = Sync;
+            if (sync == null) return BabySlimeSave.Pack(SlimeType.Equipment, 0, false);
+            var kind = sync.SlimeKind == SlimeType.None ? SlimeType.Equipment : sync.SlimeKind;
+            return BabySlimeSave.Pack(kind, sync.Fed.Value, sync.Grown.Value);
+        }
+
+        public override void LoadItemSaveData(int saveData)
+        {
+            base.LoadItemSaveData(saveData);
+            var manager = NetworkManager.Singleton;
+            if (manager == null || !manager.IsServer) return;
+            var sync = Sync;
+            if (sync == null) return;
+            if (!BabySlimeSave.TryUnpack(saveData, out var kind, out var fed, out var grown))
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Baby slime save data {saveData} is not valid. Using an Equipment slime.");
+            sync.SetPendingSave(kind, fed, grown);
+        }
+
+        /// <summary>Runs on every peer after a hatch. Marks the slime as landed in the ship, as a loaded ship item is.</summary>
+        [ClientRpc]
+        public void PlaceInShipClientRpc()
+        {
+            isInElevator = true;
+            isInShipRoom = true;
+            fallTime = 1f;
+            hasHitGround = true;
+            reachedFloorTarget = true;
+            startFallingPosition = transform.localPosition;
+            targetFloorPosition = transform.localPosition;
+        }
+    }
+}

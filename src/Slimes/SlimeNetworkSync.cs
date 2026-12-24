@@ -16,13 +16,6 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<int> Kind = new NetworkVariable<int>(
             0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
-        /// <summary>Position in the ship's local space. The ship moves, so the slime follows it.</summary>
-        public readonly NetworkVariable<Vector3> ShipLocalPosition = new NetworkVariable<Vector3>(
-            Vector3.zero, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
-
-        public readonly NetworkVariable<float> ShipLocalYaw = new NetworkVariable<float>(
-            0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
-
         /// <summary>Total scrap value fed. Only the host writes it.</summary>
         public readonly NetworkVariable<int> Fed = new NetworkVariable<int>(
             0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
@@ -44,13 +37,44 @@ namespace GoodForBusiness.Slimes
 
         public SlimeType SlimeKind => (SlimeType)Kind.Value;
 
+        private bool _hasPending;
+        private SlimeType _pendingKind;
+        private int _pendingFed;
+        private bool _pendingGrown;
+
         /// <summary>Host only. Call before Spawn().</summary>
-        public void Init(SlimeType kind, Vector3 shipLocalPosition, float shipLocalYaw, int cost)
+        public void Init(SlimeType kind, int cost)
         {
             Kind.Value = (int)kind;
             Cost.Value = cost;
-            ShipLocalPosition.Value = shipLocalPosition;
-            ShipLocalYaw.Value = shipLocalYaw;
+        }
+
+        /// <summary>
+        /// Host only. Stores the state read from a ship save. Vanilla loads item data around Spawn(),
+        /// so apply it now when spawned, otherwise in OnNetworkSpawn.
+        /// </summary>
+        public void SetPendingSave(SlimeType kind, int fed, bool grown)
+        {
+            _hasPending = true;
+            _pendingKind = kind;
+            _pendingFed = fed;
+            _pendingGrown = grown;
+            if (IsSpawned && IsServer) ApplyPending();
+        }
+
+        public override void OnNetworkSpawn()
+        {
+            base.OnNetworkSpawn();
+            if (IsServer && _hasPending) ApplyPending();
+        }
+
+        private void ApplyPending()
+        {
+            _hasPending = false;
+            Kind.Value = (int)_pendingKind;
+            Cost.Value = ConfiguredCost();
+            Fed.Value = _pendingFed;
+            Grown.Value = _pendingGrown || Growth.IsGrown(_pendingFed, Cost.Value);
         }
 
         private int ConfiguredCost()
