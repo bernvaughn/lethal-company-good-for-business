@@ -8,6 +8,7 @@ With "none" the files keep their version. An undated "## X.Y.Z" heading that
 already exists (the first release) takes the Unreleased entries and the date.
 The last line of stdout is the new version.
 """
+
 import argparse
 import datetime
 import json
@@ -21,7 +22,11 @@ PLACES = [
     ("src/PluginInfo.cs", r'(const string Version\s*=\s*")([^"]+)(")', "{v}"),
     ("GoodForBusiness.csproj", r"(<Version>)([^<]+)(</Version>)", "{v}"),
     ("GoodForBusiness.csproj", r"(<FileVersion>)([^<]+)(</FileVersion>)", "{v}"),
-    ("GoodForBusiness.csproj", r"(<AssemblyVersion>)([^<]+)(</AssemblyVersion>)", "{v}.0"),
+    (
+        "GoodForBusiness.csproj",
+        r"(<AssemblyVersion>)([^<]+)(</AssemblyVersion>)",
+        "{v}.0",
+    ),
     ("manifest.json", r'("version_number"\s*:\s*")([^"]+)(")', "{v}"),
     ("thunderstore.toml", r'(versionNumber\s*=\s*")([^"]+)(")', "{v}"),
 ]
@@ -38,8 +43,12 @@ def read_versions(root: Path) -> dict:
     out["PluginInfo.cs"] = m.group(2) if m else None
     m = re.search(PLACES[1][1], (root / "GoodForBusiness.csproj").read_text())
     out["csproj"] = m.group(2) if m else None
-    out["manifest.json"] = json.loads((root / "manifest.json").read_text()).get("version_number")
-    out["thunderstore.toml"] = tomllib.loads((root / "thunderstore.toml").read_text())["package"].get("versionNumber")
+    out["manifest.json"] = json.loads((root / "manifest.json").read_text()).get(
+        "version_number"
+    )
+    out["thunderstore.toml"] = tomllib.loads((root / "thunderstore.toml").read_text())[
+        "package"
+    ].get("versionNumber")
     return out
 
 
@@ -69,9 +78,13 @@ def update_changelog(text: str, version: str, date: str, kind: str) -> str:
         raise BumpError(f"CHANGELOG.md already has a dated heading for {version}")
     u_body = lines[unreleased + 1 : section(unreleased)]
     if not "".join(u_body).strip():
-        existing_undated = next((i for i in heads if lines[i].strip() == f"## {version}"), None)
+        existing_undated = next(
+            (i for i in heads if lines[i].strip() == f"## {version}"), None
+        )
         if kind != "none" or existing_undated is None:
-            raise BumpError("'## Unreleased' has no text; write the release notes first")
+            raise BumpError(
+                "'## Unreleased' has no text; write the release notes first"
+            )
     existing = next((i for i in heads if lines[i].strip() == f"## {version}"), None)
     if kind == "none":
         if existing is None:
@@ -90,7 +103,15 @@ def update_changelog(text: str, version: str, date: str, kind: str) -> str:
         head = lines[:unreleased]
         rest = [l for k, l in enumerate(lines) if k >= e_end]
         between = lines[section(unreleased) : existing]
-        out = head + ["## Unreleased", ""] + between + [f"## {version} - {date}"] + new_body + [""] + rest
+        out = (
+            head
+            + ["## Unreleased", ""]
+            + between
+            + [f"## {version} - {date}"]
+            + new_body
+            + [""]
+            + rest
+        )
         return "\n".join(out)
     if existing is not None:
         raise BumpError(f"CHANGELOG.md already has an undated '## {version}' heading")
@@ -123,9 +144,15 @@ def main(argv=None) -> int:
                 text = writes.get(path, path.read_text())
                 found = re.findall(pattern, text)
                 if len(found) != 1:
-                    raise BumpError(f"{name}: pattern {pattern} matched {len(found)} times")
+                    raise BumpError(
+                        f"{name}: pattern {pattern} matched {len(found)} times"
+                    )
                 value = tmpl.format(v=new)
-                writes[path] = re.sub(pattern, lambda m: m.group(1) + value + m.group(3), text)
+                writes[path] = re.sub(
+                    pattern,
+                    lambda m, value=value: m.group(1) + value + m.group(3),
+                    text,
+                )
         writes[changelog] = new_log
         for path, text in writes.items():
             path.write_text(text)
