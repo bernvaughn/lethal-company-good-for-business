@@ -133,6 +133,7 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 | `SlimesFacePlayers` | true | Slimes face the nearest player. |
 | `SlimeBobAmount` | 0.5 | How much slimes bob while idle. |
 | `SizeVariation` | 20 | Percent each slime may differ from its stage size. 0 turns it off. |
+| `SlimeSquish` | true | Slimes squash and stretch when they bob and hop. Visual only. |
 
 ### Behaviour
 

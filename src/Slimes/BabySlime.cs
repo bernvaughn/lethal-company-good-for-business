@@ -208,7 +208,11 @@ namespace GoodForBusiness.Slimes
                 // Sit still in the hand: no turn, no bob, with the body centre on the hold point.
                 _pivot.localRotation = Quaternion.identity;
                 _pivot.localPosition = new Vector3(0f, -_bodyBase.y * _scale, 0f);
-                if (_body != null) _body.localPosition = _bodyBase;
+                if (_body != null)
+                {
+                    _body.localPosition = _bodyBase;
+                    _body.localScale = _bodyScaleBase;
+                }
                 return;
             }
             _pivot.localPosition = Vector3.zero;
@@ -228,15 +232,27 @@ namespace GoodForBusiness.Slimes
             }
 
             bool resting = (_item == null || _item.hasHitGround) && !hopping;
-            if (_body != null && _hopper != null)
+            if (_body != null) ApplySquash(hopping, resting);
+        }
+
+        private void ApplySquash(bool hopping, bool resting)
+        {
+            if (!GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
             {
-                var (xz, y) = HopArc.Squash(_hopper.SecondsSinceLanding);
-                _body.localScale = new Vector3(_bodyScaleBase.x * xz, _bodyScaleBase.y * y, _bodyScaleBase.z * xz);
-            }
-            if (_body != null)
+                _body!.localScale = _bodyScaleBase;
                 _body.localPosition = resting
                     ? _bodyBase + new Vector3(0f, 0.02f * Mathf.Abs(Mathf.Sin(Time.time * 1.5f * Mathf.PI + _phase)), 0f)
                     : _bodyBase;
+                return;
+            }
+            float s = 1f;
+            if (_hopper != null && (hopping || _hopper.SecondsSinceLanding < SlimeSquash.SettleSeconds))
+                s = SlimeSquash.Hop(_hopper.Phase, _hopper.PhaseProgress, _hopper.SecondsSinceLanding);
+            else if (resting)
+                s = SlimeSquash.Bob(Time.time, _phase);
+            var (xz, y) = SlimeSquash.Scale(s);
+            _body!.localScale = new Vector3(_bodyScaleBase.x * xz, _bodyScaleBase.y * y, _bodyScaleBase.z * xz);
+            _body.localPosition = new Vector3(_bodyBase.x, SlimeSquash.BodyLift(_bodyBase.y, s), _bodyBase.z);
         }
 
         private void UpdateEmotion()

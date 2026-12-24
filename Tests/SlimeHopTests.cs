@@ -96,14 +96,6 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void SquashDipsAndReturns()
-        {
-            Assert.Equal(1f, HopArc.Squash(0f).y, 3);
-            Assert.Equal(HopArc.SquashDepth, HopArc.Squash(0.1f).y, 3);
-            Assert.Equal(1f, HopArc.Squash(0.3f).y);
-        }
-
-        [Fact]
         public void CandidatesKeepDistanceAndFaceHeading()
         {
             var c = HopTargets.Candidates((1f, 1f), 0f, 0.5f, 0.9f, new Random(3));

@@ -14,7 +14,7 @@ First test release for friends. Eggs, three slime kinds, feeding, wandering and 
 - Medic Slime heals a hurt player 20 health per bite and shrinks one step.
 - Grown slimes are real creatures (`Business Goo`). They walk, wander near the ship and can be killed.
 - Monsters and slimes can hurt each other. Small slimes flee, large ones hit back.
-- Slimes show faces, bob, hop, vary in size and save with the ship.
+- Slimes show faces, bob, hop, squash and stretch, vary in size and save with the ship.
 - Host-only test hotkeys (F9 hatch, F10 grow), off by default.
 - Every player needs the mod and the host's config. With `EnableMod` false the mod does nothing.
 - Full settings list in the README.
