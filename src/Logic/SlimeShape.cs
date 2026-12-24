@@ -21,50 +21,69 @@ namespace GoodForBusiness.Logic
         /// <summary>True when the pixel at (u, v) is part of the carved face for an emotion. Face space is 0..1, v up.</summary>
         public static bool IsFaceFeature(float u, float v, SlimeEmotion emotion)
         {
+            return IsEye(u, v, emotion) || IsMouth(u, v, emotion);
+        }
+
+        /// <summary>True when the pixel at (u, v) is part of an eye for an emotion.</summary>
+        public static bool IsEye(float u, float v, SlimeEmotion emotion)
+        {
             if (u < 0f || u > 1f || v < 0f || v > 1f) return false;
             switch (emotion)
             {
                 case SlimeEmotion.Excited:
-                    if (InEllipse(u, v, 0.28f, 0.64f, 0.11f, 0.13f) || InEllipse(u, v, 0.72f, 0.64f, 0.11f, 0.13f)) return true;
-                    // Open "D" mouth: between a wide curve below and a flat line above.
+                    return InEllipse(u, v, 0.25f, 0.65f, 0.14f, 0.18f) || InEllipse(u, v, 0.75f, 0.65f, 0.14f, 0.18f);
+                case SlimeEmotion.Sad:
+                    return InEllipse(u, v, 0.26f, 0.60f, 0.11f, 0.14f) || InEllipse(u, v, 0.74f, 0.60f, 0.11f, 0.14f);
+                case SlimeEmotion.Scared:
+                    return InEllipse(u, v, 0.25f, 0.64f, 0.12f, 0.12f) || InEllipse(u, v, 0.75f, 0.64f, 0.12f, 0.12f);
+                case SlimeEmotion.Hurt:
+                    return InStroke(u, v, 0.17f, 0.35f, x => HurtEyeV(x, 0.26f), 0.04f)
+                        || InStroke(u, v, 0.65f, 0.83f, x => HurtEyeV(x, 0.74f), 0.04f);
+                default:
+                    return InEllipse(u, v, 0.26f, 0.64f, 0.13f, 0.17f) || InEllipse(u, v, 0.74f, 0.64f, 0.13f, 0.17f);
+            }
+        }
+
+        /// <summary>True when the pixel at (u, v) is part of the mouth for an emotion.</summary>
+        public static bool IsMouth(float u, float v, SlimeEmotion emotion)
+        {
+            if (u < 0f || u > 1f || v < 0f || v > 1f) return false;
+            switch (emotion)
+            {
+                case SlimeEmotion.Excited:
                     {
+                        // Open "D" mouth: between a small curve below and a flat line above.
                         float d = u - 0.5f;
-                        if (Math.Abs(d) <= 0.25f && v <= 0.30f && v >= 0.10f + 1.6f * d * d) return true;
-                        return false;
+                        return Math.Abs(d) <= 0.07f && v <= 0.61f && v >= 0.51f + 8f * d * d;
                     }
                 case SlimeEmotion.Sad:
-                    if (InEllipse(u, v, 0.30f, 0.56f, 0.07f, 0.09f) || InEllipse(u, v, 0.70f, 0.56f, 0.07f, 0.09f)) return true;
-                    return InStroke(u, v, 0.25f, 0.75f, FrownCentreV, 0.04f);
+                    return InStroke(u, v, 0.45f, 0.55f, FrownCentreV, 0.03f);
                 case SlimeEmotion.Scared:
-                    if (InEllipse(u, v, 0.26f, 0.62f, 0.07f, 0.07f) || InEllipse(u, v, 0.74f, 0.62f, 0.07f, 0.07f)) return true;
                     {
-                        float dsq = DistSq(u, v, 0.5f, 0.20f);
-                        return dsq <= 0.09f * 0.09f && dsq >= 0.05f * 0.05f;
+                        float dsq = DistSq(u, v, 0.5f, 0.58f);
+                        return dsq <= 0.055f * 0.055f && dsq >= 0.03f * 0.03f;
                     }
                 case SlimeEmotion.Hurt:
-                    if (InStroke(u, v, 0.21f, 0.39f, x => HurtEyeV(x, 0.30f), 0.035f)) return true;
-                    if (InStroke(u, v, 0.61f, 0.79f, x => HurtEyeV(x, 0.70f), 0.035f)) return true;
-                    return InStroke(u, v, 0.38f, 0.62f, HurtMouthV, 0.03f);
+                    return InStroke(u, v, 0.44f, 0.56f, HurtMouthV, 0.03f);
                 default:
-                    if (InEllipse(u, v, 0.30f, 0.64f, 0.09f, 0.12f) || InEllipse(u, v, 0.70f, 0.64f, 0.09f, 0.12f)) return true;
                     return InStroke(u, v, SmileU0, SmileU1, SmileCentreV, SmileHalf);
             }
         }
 
-        private const float SmileU0 = 0.20f, SmileU1 = 0.80f, SmileHalf = 0.045f;
+        private const float SmileU0 = 0.45f, SmileU1 = 0.55f, SmileHalf = 0.03f;
 
         /// <summary>Height of the smile centre line at u. A smooth parabola, lowest at u 0.5.</summary>
         public static float SmileCentreV(float u)
         {
             float d = u - 0.5f;
-            return 0.16f + d * d;
+            return 0.57f + 8f * d * d;
         }
 
         /// <summary>Height of the sad mouth centre line at u. The smile flipped, highest at u 0.5.</summary>
         public static float FrownCentreV(float u)
         {
             float d = u - 0.5f;
-            return 0.28f - d * d;
+            return 0.58f - 8f * d * d;
         }
 
         private static float HurtEyeV(float u, float cx)
@@ -75,7 +94,7 @@ namespace GoodForBusiness.Logic
 
         private static float HurtMouthV(float u)
         {
-            return 0.18f + 0.015f * (float)Math.Sin(u * 50f);
+            return 0.58f + 0.012f * (float)Math.Sin((u - 0.44f) / 0.12f * 3f * Math.PI);
         }
 
         /// <summary>A thick curved stroke along centreV between u0 and u1, with round ends.</summary>
