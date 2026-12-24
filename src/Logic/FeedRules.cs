@@ -30,6 +30,10 @@ namespace GoodForBusiness.Logic
         public static int FeedValue(bool isScrap, int scrapValue, bool deactivated)
             => !isScrap || deactivated || scrapValue <= 0 ? 0 : scrapValue;
 
+        /// <summary>Whether the feed collider is on. A creature always offers it. A baby only while an item is held.</summary>
+        public static bool TriggerOn(bool isCreature, bool holdingItem, bool isHeld, bool captured)
+            => !isHeld && !captured && (isCreature || holdingItem);
+
         public static string TipFor(FeedVerdict verdict, int feedValue, bool isFood, int multiplier)
         {
             switch (verdict)

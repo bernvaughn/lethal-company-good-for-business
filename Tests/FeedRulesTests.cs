@@ -45,5 +45,13 @@ namespace GoodForBusiness.Tests
             Assert.Equal(" (food x2)", FeedRules.FedNote(40, true, 2));
             Assert.Equal("", FeedRules.FedNote(20, false, 2));
         }
+        [Fact] public void TriggerOnRule()
+        {
+            Assert.True(FeedRules.TriggerOn(true, false, false, false));
+            Assert.False(FeedRules.TriggerOn(false, false, false, false));
+            Assert.True(FeedRules.TriggerOn(false, true, false, false));
+            Assert.False(FeedRules.TriggerOn(true, true, true, false));
+            Assert.False(FeedRules.TriggerOn(true, true, false, true));
+        }
     }
 }

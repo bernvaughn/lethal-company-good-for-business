@@ -34,12 +34,7 @@ namespace GoodForBusiness.Slimes
             agent.acceleration = 8f;
             agent.enabled = false; // the AI turns it on when it stands on a nav mesh
 
-            // A kinematic Rigidbody lets trigger contacts (a dog bump, a FairAI mine) reach the hit box.
-            var body = prefab.AddComponent<Rigidbody>();
-            body.isKinematic = true;
-            body.useGravity = false;
-
-            prefab.AddComponent<Animator>();
+                        prefab.AddComponent<Animator>();
             var sfx = prefab.AddComponent<AudioSource>();
             sfx.playOnAwake = false;
             sfx.spatialBlend = 1f;
@@ -57,6 +52,11 @@ namespace GoodForBusiness.Slimes
             colGo.transform.SetParent(prefab.transform, false);
             int enemies = LayerMask.NameToLayer("Enemies");
             if (enemies >= 0) colGo.layer = enemies;
+            // A kinematic Rigidbody on the hit box lets trigger contacts (a dog bump, a FairAI mine) reach it.
+            // It must not sit on the root: raycast hits then report the root, and scan and interact miss the children.
+            var body = colGo.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            body.useGravity = false;
             var box = colGo.AddComponent<BoxCollider>();
             box.isTrigger = true;
             box.size = BabySlimeRegistration.GrabSize * BodyScale;

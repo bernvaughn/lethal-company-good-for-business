@@ -131,7 +131,8 @@ namespace GoodForBusiness.Slimes
             bool medicCreature = _item == null && _sync.SlimeKind == SlimeType.Medic && grown;
             bool biting = medicCreature && !holdingItem;
             var bite = biting ? BiteVerdictFor(local) : BiteVerdict.NotMedic;
-            if (_feedCol != null) _feedCol.enabled = !isHeld && !_sync.IsCaptured && (medicCreature || (holdingItem && _item != null));
+            bool creature = _item == null;
+            if (_feedCol != null) _feedCol.enabled = FeedRules.TriggerOn(creature, holdingItem, isHeld, _sync.IsCaptured);
             if (_trigger != null)
             {
                 if (biting)
