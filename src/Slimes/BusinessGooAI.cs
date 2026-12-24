@@ -32,7 +32,10 @@ namespace GoodForBusiness.Slimes
         private HangarShipDoor? _door;
         private readonly System.Random _rng = new System.Random();
 
-        private enum Mode { Idle, Out, Returning }
+        private enum Mode { Idle, Out, Returning, ToDoor, Inside }
+        /// <summary>True while a Lantern Slime is in the facility. Every peer keeps it, set by the teleport RPC.</summary>
+        public bool InFacility { get; private set; }
+        private float _toDoorSince = -1f;
         private Mode _mode = Mode.Idle;
         private float _nextRoll;
         private float _cooldownUntil;
@@ -125,7 +128,7 @@ namespace GoodForBusiness.Slimes
         {
             var round = StartOfRound.Instance;
             if (round == null || round.elevatorTransform == null) return;
-            TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(world));
+            TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(world), false);
         }
 
         /// <summary>Host only. A captured slime left outside at take-off. It is gone, like a death with no message.</summary>
@@ -182,7 +185,7 @@ namespace GoodForBusiness.Slimes
                 ? round.elevatorTransform.InverseTransformPoint(transform.position) : transform.position;
             GoodForBusinessPlugin.Log.LogInfo(
                 $"[GoodForBusiness] Slime {moment}: world {transform.position}, ship-local {local}, aboard {(round != null && IsAboard(round))}, " +
-                $"parent {(transform.parent != null ? transform.parent.name : "none")}, mode {_mode}.");
+                $"parent {(transform.parent != null ? transform.parent.name : "none")}, mode {_mode}, inFacility {InFacility}.");
         }
 
         private void OnHopLanded()
@@ -226,6 +229,19 @@ namespace GoodForBusiness.Slimes
                 else _plan.Rest(RestSeconds());
                 return;
             }
+            if (_mode == Mode.ToDoor)
+            {
+                var outDoor = MainDoor(true);
+                if (outDoor.HasValue) _plan.SetGoal((outDoor.Value.x, outDoor.Value.z), false);
+                else { _mode = Mode.Idle; _plan.Rest(RestSeconds()); }
+                return;
+            }
+            if (_mode == Mode.Inside)
+            {
+                if (TryPickInsideNode(out var node)) _plan.SetGoal((node.x, node.z), false);
+                else _plan.Rest(RestSeconds());
+                return;
+            }
             if (_mode == Mode.Returning)
             {
                 var d = InsideDoorPoint(round);
@@ -250,7 +266,7 @@ namespace GoodForBusiness.Slimes
                 _plan.HopLanded((pos.x, pos.z), RestSeconds());
                 return;
             }
-            bool outside = !IsAboard(round);
+            bool outside = InFacility || !IsAboard(round);
             if (_hopper != null && _hopper.TryHopToward(new Vector3(next.x, pos.y, next.z), outside)) _plan.HopStarted();
             else _plan.HopFailed(RestSeconds());
         }
@@ -288,6 +304,96 @@ namespace GoodForBusiness.Slimes
                 if (GoodForBusinessAPI.IsWanderBlocked(hit.position)) continue;
                 spot = hit.position;
                 return true;
+            }
+            return false;
+        }
+
+        // ---- Lantern trip (host) ----
+
+        /// <summary>The point of the main entrance, outside (true) or inside (false). Null when the level has none.</summary>
+        private static Vector3? MainDoor(bool outside)
+        {
+            var round = RoundManager.Instance;
+            if (round == null) return null;
+            var e = RoundManager.FindMainEntranceScript(outside);
+            return e != null && e.entrancePoint != null ? e.entrancePoint.position : (Vector3?)null;
+        }
+
+        /// <summary>A random inside AI node, within 30 m of the slime when one is. Null when there are none.</summary>
+        private bool TryPickInsideNode(out Vector3 node)
+        {
+            node = default;
+            var nodes = RoundManager.Instance != null ? RoundManager.Instance.insideAINodes : null;
+            if (nodes == null || nodes.Length == 0) return false;
+            for (int i = 0; i < 6; i++)
+            {
+                var n = nodes[_rng.Next(nodes.Length)];
+                if (n == null) continue;
+                if (i < 5 && (n.transform.position - transform.position).sqrMagnitude > 30f * 30f) continue;
+                node = n.transform.position;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Host only. Returns true when the Lantern rules took over this tick.</summary>
+        private bool RunLantern(StartOfRound round, float monster, float turnBack, bool inShip)
+        {
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            var outDoor = MainDoor(true);
+            var inDoor = MainDoor(false);
+            float toDoor = 0f;
+            if (outDoor.HasValue)
+            {
+                var d = transform.position - outDoor.Value;
+                d.y = 0f;
+                toDoor = d.magnitude;
+            }
+            var action = LanternTrip.Decide(new LanternInput
+            {
+                IsLantern = true,
+                GoesInside = cfg.LanternGoesInside.Value,
+                SlimesWander = cfg.SlimesWander.Value,
+                OnCompanyMoon = round.currentLevel.sceneName == SlimeWander.CompanySceneName,
+                ShipLanded = round.shipHasLanded,
+                DoorOpen = !round.hangarDoorsClosed,
+                RecallActive = ShipRecall.Active,
+                InFacility = InFacility,
+                DoorsFound = outDoor.HasValue && inDoor.HasValue,
+                CooldownActive = Time.time < _cooldownUntil,
+                DistanceToDoor = toDoor,
+                SecondsGoingToDoor = _toDoorSince >= 0f ? Time.time - _toDoorSince : 0f,
+                NearestMonsterDistance = monster,
+                TurnBackDistance = turnBack,
+            });
+            switch (action)
+            {
+                case LanternAction.None:
+                    if (_mode == Mode.ToDoor) { _mode = Mode.Idle; _toDoorSince = -1f; _plan.Rest(1f); }
+                    return false;
+                case LanternAction.GoToDoor:
+                    if (_mode != Mode.ToDoor)
+                    {
+                        LogWhere("going to the main entrance");
+                        _mode = Mode.ToDoor;
+                        _toDoorSince = Time.time;
+                        if (outDoor.HasValue) _plan.SetGoal((outDoor.Value.x, outDoor.Value.z), false);
+                    }
+                    return true;
+                case LanternAction.Enter:
+                    LogWhere("entering the facility");
+                    _toDoorSince = -1f;
+                    TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
+                    return true;
+                case LanternAction.Wander:
+                    if (_mode != Mode.Inside) { _mode = Mode.Inside; _plan.Rest(1f); }
+                    return true;
+                case LanternAction.FleeInside:
+                    Flee(NearestMonster(turnBack + 1f) is EnemyAI m ? m.transform.position : transform.position);
+                    return true;
+                case LanternAction.TeleportHome:
+                    TeleportToShipIfOutside();
+                    return true;
             }
             return false;
         }
@@ -363,7 +469,9 @@ namespace GoodForBusiness.Slimes
         {
             if (!ShipRecall.Active || isEnemyDead) return;
             var round = StartOfRound.Instance;
-            if (round == null || ShipRecall.Walking || IsAboard(round)) return;
+            if (round == null) return;
+            if (InFacility) { TeleportToShipIfOutside(); return; } // no walk window from inside
+            if (ShipRecall.Walking || IsAboard(round)) return;
             TeleportToShipIfOutside();
         }
 
@@ -375,18 +483,20 @@ namespace GoodForBusiness.Slimes
             if (IsAboard(round)) return;
             LogWhere("leaving the ship (teleport)");
             var local = round.elevatorTransform.InverseTransformPoint(InsideDoorPoint(round));
-            TeleportClientRpc(local);
+            TeleportClientRpc(local, false);
         }
 
         [ClientRpc]
-        private void TeleportClientRpc(Vector3 elevatorLocal)
+        private void TeleportClientRpc(Vector3 elevatorLocal, bool inside)
         {
             var round = StartOfRound.Instance;
             if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
                 transform.SetParent(round.elevatorTransform, true);
             transform.localPosition = elevatorLocal;
             serverPosition = transform.position;
-            _mode = Mode.Idle;
+            InFacility = inside;
+            SetEnemyOutside(!inside);
+            _mode = inside ? Mode.Inside : Mode.Idle;
             if (IsServer) _plan.Rest(1f);
             LogWhere("teleported");
         }
@@ -431,6 +541,7 @@ namespace GoodForBusiness.Slimes
             }
             bool monsterNear = monster < turnBack;
             if (monsterNear && !ShipRecall.Active) _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
+            if (Kind == SlimeType.Lantern && RunLantern(round, monster, turnBack, inShip)) return;
 
             var action = SlimeWander.Decide(new WanderInput
             {
@@ -559,10 +670,27 @@ namespace GoodForBusiness.Slimes
         private void Flee(Vector3 from)
         {
             _fleeUntil = Time.time + SlimeCombat.FleeSeconds;
-            _mode = Mode.Idle;
+            _mode = InFacility ? Mode.Inside : Mode.Idle;
             _nextRoll = Mathf.Max(_nextRoll, _fleeUntil);
             _sync?.SetEmotion(SlimeEmotion.Scared);
             var round = StartOfRound.Instance;
+            if (InFacility)
+            {
+                // Run to the inside node that is farthest from the danger.
+                var nodes = RoundManager.Instance != null ? RoundManager.Instance.insideAINodes : null;
+                if (nodes == null || nodes.Length == 0) return;
+                Vector3? far = null;
+                float farDist = -1f;
+                for (int i = 0; i < 8; i++)
+                {
+                    var n = nodes[_rng.Next(nodes.Length)];
+                    if (n == null || (n.transform.position - transform.position).sqrMagnitude > 20f * 20f) continue;
+                    float dd = (n.transform.position - from).sqrMagnitude;
+                    if (dd > farDist) { farDist = dd; far = n.transform.position; }
+                }
+                if (far.HasValue) _plan.SetGoal((far.Value.x, far.Value.z), false, fast: true);
+                return;
+            }
             if (round == null || round.shipInnerRoomBounds == null || !IsAboard(round)) return;
             var bounds = round.shipInnerRoomBounds.bounds;
             Vector3 best = bounds.center;

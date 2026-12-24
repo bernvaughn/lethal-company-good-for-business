@@ -141,6 +141,8 @@ namespace GoodForBusiness.Logic
                 case SlimeType.Medic:
                     // Cake: sponge below a wavy frosting edge, light frosting on top. Texture v is up.
                     return v >= FrostingEdge(u) ? (1f, 0.93f, 0.95f) : (0.85f, 0.6f, 0.35f);
+                case SlimeType.Lantern:
+                    return (1f, 0.75f, 0.3f);
                 case SlimeType.BeeLover:
                     int band = (int)Math.Floor(v * 8f);
                     return band % 2 == 0 ? (1f, 0.85f, 0.1f) : (0.05f, 0.05f, 0.05f);
