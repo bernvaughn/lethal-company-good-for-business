@@ -19,6 +19,8 @@ namespace GoodForBusiness.Slimes
         private Transform? _body;
         private BoxCollider? _grab;
         private Collider? _feedCol;
+        private Renderer? _bodyRenderer;
+        private int _shownEmotion;
         private Vector3 _bodyBase;
         private bool _built;
         private float _phase;
@@ -157,6 +159,7 @@ namespace GoodForBusiness.Slimes
             }
 
             UpdateFeedState();
+            UpdateEmotion();
 
             if (_pivot == null) return;
             bool held = _item != null && (_item.isHeld || _item.isHeldByEnemy);
@@ -189,14 +192,25 @@ namespace GoodForBusiness.Slimes
                     : _bodyBase;
         }
 
+        private void UpdateEmotion()
+        {
+            if (_sync == null || _bodyRenderer == null) return;
+            int e = _sync.Emotion.Value;
+            if (e == _shownEmotion) return;
+            _shownEmotion = e;
+            SlimeVisualFactory.SetEmotion(_bodyRenderer, _sync.SlimeKind, (SlimeEmotion)e, BabySlimeRegistration.DonorMaterial);
+        }
+
         private void Build(StartOfRound round)
         {
             var pivotGo = new GameObject("Visual");
             _pivot = pivotGo.transform;
             _pivot.SetParent(transform, false);
             _pivot.localRotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
-            var body = SlimeVisualFactory.Build(_pivot, _sync!.SlimeKind, BabySlimeRegistration.DonorMaterial);
+            _shownEmotion = _sync!.Emotion.Value;
+            var body = SlimeVisualFactory.Build(_pivot, _sync.SlimeKind, BabySlimeRegistration.DonorMaterial, (SlimeEmotion)_shownEmotion);
             _body = body.transform;
+            _bodyRenderer = body.GetComponent<Renderer>();
             _bodyBase = _body.localPosition;
             if (_item != null) _item.mainObjectRenderer = body.GetComponent<MeshRenderer>();
             _built = true;

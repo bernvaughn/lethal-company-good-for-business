@@ -39,5 +39,17 @@ namespace GoodForBusiness.Slimes
                 GoodForBusinessPlugin.ModConfig.AllowSlimedBeehive.Value,
                 item.GetType().Assembly == typeof(GrabbableObject).Assembly);
         }
+
+        /// <summary>True when the held item makes a slime excited: scrap with value, not an egg or a body.</summary>
+        public static bool ExcitesSlime(GrabbableObject? item)
+        {
+            if (item == null) return false;
+            var props = item.itemProperties;
+            return SlimeEmotions.ExcitedBy(
+                props != null && props.isScrap,
+                item.scrapValue,
+                item is SlimeEggItem,
+                item is RagdollGrabbableObject);
+        }
     }
 }

@@ -8,6 +8,7 @@
 - Eggs held by one player hatch into slimes at separate spots on the ship floor.
 - A saved egg keeps its slime kind after reload.
 - Feeding. Look at a baby slime holding scrap and press E. The host takes the scrap value, the item leaves the hand, and the slime grows to four times the size at the growth cost. Eggs, bodies, other mods' items and the Slimed Beehive (config toggle) are refused. New config: `Feeding.AllowSlimedBeehive`.
+- Slime faces show emotions: happy, excited, sad, scared and hurt. The host picks one and every player sees it. A slime is excited while a player within 3 m holds scrap. Hurt, scared and sad are ready for later stories.
 - Config: `Rarity`, `RarityOverrides` and `Value` in section Slime Egg. The eight per-moon entries and `GlobalSpawnChance` are gone.
 
 ## 0.1.0
