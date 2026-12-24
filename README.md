@@ -38,16 +38,24 @@ Thunderstore package files live at the repository root: `manifest.json`,
 `icon.png` (256x256), `README.md`, `CHANGELOG.md` and `thunderstore.toml`.
 ```
 
-### Packages and releases
+### Packages
 
 Every CI run builds the Thunderstore package with `tcli` and uploads it as an
 artifact. Download it and import it in r2modman with "Import local mod".
 
-A tag that starts with `v` makes a GitHub release with the zip attached. To release:
+## Releasing
 
-1. Bump the version in `src/PluginInfo.cs`, `GoodForBusiness.csproj`, `manifest.json` and `thunderstore.toml`.
-2. Add an entry to `CHANGELOG.md`.
-3. Push a tag, for example `git tag v0.1.0 && git push origin v0.1.0`.
+A release is one click and one approval. No version is written by hand.
+
+1. In each pull request, write the change under `## Unreleased` in `CHANGELOG.md`. Those lines become the release notes.
+2. On GitHub, open Actions, pick Release, click Run workflow, keep the branch `main`, and pick the bump: `patch`, `minor` or `major`. Pick `none` only for the first release (0.1.0): it releases the version already in the files.
+3. Wait for the run to reach the `thunderstore` environment, then approve the deployment.
+
+The run does this, in order: bump the version everywhere, build, test and check the package, then commit the bump to `main`, push the tag `vX.Y.Z`, make the GitHub release with the zip, and (after approval) publish that same zip to Thunderstore. The package is checked before the push, so a bad package never leaves a commit or a tag. The workflow refuses any branch but `main`, and two releases cannot run at once.
+
+A Thunderstore version cannot be replaced or deleted. Check the GitHub release before you approve. If the publish fails, the commit, tag and release stay: use "Re-run failed jobs" on the run. A version that is already on Thunderstore is skipped, so a re-run never publishes twice. Do not push a tag by hand: a tag does not start a release.
+
+`scripts/bump_version.py` raises the version in `src/PluginInfo.cs`, `GoodForBusiness.csproj`, `manifest.json` and `thunderstore.toml`, and turns `## Unreleased` into `## X.Y.Z - date`.
 
 ## Multiplayer
 

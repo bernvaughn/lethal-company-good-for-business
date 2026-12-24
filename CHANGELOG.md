@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Monsters and slimes hurt each other. A slime never starts a fight. Explosions and stray attacks hurt it. The dog, the giant and the worm attack slimes they meet (config `Danger.MonstersThatAttackSlimes`). A small slime flees with the scared face. A large slime hits back (`FightBackMinStage`, `FightBackDamage`). The README names the FairAI settings for `Business Goo`.
 - With `EnableMod` false, the plugin now stops in `Awake` before any Harmony patch. README and test checklists say every player needs the mod and the host's config. The unproven compatibility table is gone.
 
 - Medic Slime, a new slime kind that looks like a cake: a sponge body with a lighter frosting layer on top. Eggs can hatch into it. A hurt player presses E on a grown Medic with empty hands to eat a bite. A bite heals 20 health and makes the slime one step smaller. It never disappears and cannot be bitten below baby size. A player at full health cannot take a bite. Feeding makes it grow again. The host checks the bite and every player sees the new size. New config section `Medic Slime`: `Enable`, `Weight`, `GrowthCost`, `BiteHeal`, `BiteSteps`. Equipment Slime and Bee Lover Slime also get a `Weight` for the egg pick.
@@ -29,4 +30,3 @@
 ## 0.1.0
 
 First test build for friends. The plugin only loads and logs a message. It adds no gameplay yet.
-- Monsters and slimes hurt each other. A slime never starts a fight. Explosions and stray attacks hurt it. The dog, the giant and the worm attack slimes they meet (config `Danger.MonstersThatAttackSlimes`). A small slime flees with the scared face. A large slime hits back (`FightBackMinStage`, `FightBackDamage`). The README names the FairAI settings for `Business Goo`.

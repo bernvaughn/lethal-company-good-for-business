@@ -1,6 +1,8 @@
 """Check that the four version places and the dependency lists agree.
 
-Usage: check_versions.py [--tag vX.Y.Z]
+Usage: check_versions.py [--tag vX.Y.Z] [--print-version]
+
+--print-version prints only the version on success, for use in workflows.
 """
 import json
 import re
@@ -37,8 +39,10 @@ def main() -> int:
             errors.append(f"tag {tag} does not match version {versions['thunderstore.toml']}")
 
     for e in errors:
-        print("FAIL:", e)
-    if not errors:
+        print("FAIL:", e, file=sys.stderr if "--print-version" in sys.argv else sys.stdout)
+    if not errors and "--print-version" in sys.argv:
+        print(versions["thunderstore.toml"])
+    elif not errors:
         print(f"OK: version {versions['thunderstore.toml']}")
     return 1 if errors else 0
 
