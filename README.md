@@ -18,7 +18,7 @@ Every player in the lobby needs the mod.
 1. **Find an egg.** It is rare scrap in facilities. You can carry, scan and sell it.
 2. **Bring it to the ship.** When the next quota starts, every egg in the ship hatches into a baby slime.
 3. **Carry the baby.** It is a one-hand item. It does not fit in a pocket and the Company desk does not take it.
-4. **Feed it.** Hold scrap, look at the slime and press E. It eats the scrap value. Food counts double. It never eats eggs, bodies, or items in `Feeding.NeverEatNames` (Apparatus, Shopping Cart, Belt bag, Utility Belt, Key).
+4. **Feed it.** Hold an item, look at the slime and press E. It eats the scrap value. An item with no value gives 0, so a slime also works as trash disposal (hold E for a moment). Food counts double. It never eats eggs, bodies, or items in `Feeding.NeverEatNames` (Apparatus, Shopping Cart, Belt bag, Utility Belt, Key).
 5. **It grows** when it has eaten its growth cost. A grown slime walks, can wander near the ship, and can be killed.
 
 ## Slime kinds

@@ -5,37 +5,45 @@ namespace GoodForBusiness.Tests
 {
     public class FeedRulesTests
     {
-        private static FeedVerdict Check(bool grown = false, bool scrap = true, int value = 50, bool deactivated = false,
-            bool egg = false, bool body = false, string name = "Gold bar", bool allowHive = false)
-            => FeedRules.Check(grown, scrap, value, deactivated, egg, body, name, allowHive);
+        private static FeedVerdict Check(bool grown = false, bool egg = false, bool body = false,
+            string name = "Gold bar", bool allowHive = false, bool never = false)
+            => FeedRules.Check(grown, egg, body, name, allowHive, never);
 
-        [Fact] public void PlainScrap_Ok() => Assert.Equal(FeedVerdict.Ok, Check());
-        [Fact] public void NotScrap() => Assert.Equal(FeedVerdict.NotScrap, Check(scrap: false));
-        [Fact] public void ZeroValue_NotScrap() => Assert.Equal(FeedVerdict.NotScrap, Check(value: 0));
+        [Fact] public void AnyItem_Ok() => Assert.Equal(FeedVerdict.Ok, Check());
         [Fact] public void Egg() => Assert.Equal(FeedVerdict.Egg, Check(egg: true));
         [Fact] public void Body() => Assert.Equal(FeedVerdict.Body, Check(body: true));
         [Fact] public void BeehiveOff() => Assert.Equal(FeedVerdict.SlimedBeehive, Check(name: FeedRules.SlimedBeehiveName));
         [Fact] public void BeehiveOn() => Assert.Equal(FeedVerdict.Ok, Check(name: FeedRules.SlimedBeehiveName, allowHive: true));
-        [Fact] public void NeverEat_Refused() => Assert.Equal(FeedVerdict.NeverEat, FeedRules.Check(false, true, 50, false, false, false, "Apparatus", true, true));
-        [Fact] public void ModdedScrap_Ok() => Assert.Equal(FeedVerdict.Ok, Check(name: "Meat Pie"));
+        [Fact] public void NeverEat_Refused() => Assert.Equal(FeedVerdict.NeverEat, Check(name: "Apparatus", never: true));
         [Fact] public void Grown_CannotFeed() => Assert.Equal(FeedVerdict.AlreadyGrown, Check(grown: true));
-        [Fact] public void FoodTip()
+
+        [Fact] public void FeedValue()
         {
-            Assert.Equal("Feed (food x2): [E]", FeedRules.TipFor(FeedVerdict.Ok, true, 2));
-            Assert.Equal("Feed: [E]", FeedRules.TipFor(FeedVerdict.Ok, true, 1));
-            Assert.Equal("Feed: [E]", FeedRules.TipFor(FeedVerdict.Ok, false, 2));
-            Assert.Equal("Hold scrap to feed", FeedRules.TipFor(FeedVerdict.Egg, true, 2));
+            Assert.Equal(50, FeedRules.FeedValue(true, 50, false));
+            Assert.Equal(0, FeedRules.FeedValue(false, 50, false));
+            Assert.Equal(0, FeedRules.FeedValue(true, 50, true));
+            Assert.Equal(0, FeedRules.FeedValue(true, 0, false));
+            Assert.Equal(0, FeedRules.FeedValue(true, -5, false));
         }
+        [Fact] public void WorthlessFood_StaysZero() => Assert.Equal(0, FoodRules.FedAmount(FeedRules.FeedValue(false, 0, false), true, 2));
+
         [Fact] public void Tips()
         {
-            Assert.Equal("Feed: [E]", FeedRules.TipFor(FeedVerdict.Ok));
-            Assert.Equal("Hold scrap to feed", FeedRules.TipFor(FeedVerdict.Egg));
-            Assert.Equal("Fully grown", FeedRules.TipFor(FeedVerdict.AlreadyGrown));
+            Assert.Equal("Feed: [E]", FeedRules.TipFor(FeedVerdict.Ok, 50, false, 2));
+            Assert.Equal("Feed: [E]", FeedRules.TipFor(FeedVerdict.Ok, 50, true, 1));
+            Assert.Equal("Feed (food x2): [E]", FeedRules.TipFor(FeedVerdict.Ok, 50, true, 2));
+            Assert.Equal("Eat worthless item: [E]", FeedRules.TipFor(FeedVerdict.Ok, 0, false, 2));
+            Assert.Equal("Eat worthless item: [E]", FeedRules.TipFor(FeedVerdict.Ok, 0, true, 2));
+            Assert.Equal("Hold an item to feed", FeedRules.TipFor(FeedVerdict.NothingHeld, 0, false, 1));
+            Assert.Equal("Slime won't eat this", FeedRules.TipFor(FeedVerdict.Egg, 10, false, 1));
+            Assert.Equal("Slime won't eat this", FeedRules.TipFor(FeedVerdict.NeverEat, 10, false, 1));
+            Assert.Equal("Fully grown", FeedRules.TipFor(FeedVerdict.AlreadyGrown, 10, false, 1));
         }
-        [Fact] public void EmptyHandsTips()
+        [Fact] public void FedNote()
         {
-            Assert.Equal("Fully grown", FeedRules.EmptyHandsTip(true));
-            Assert.Equal("Hold an item to feed", FeedRules.EmptyHandsTip(false));
+            Assert.Equal(" (no value)", FeedRules.FedNote(0, false, 2));
+            Assert.Equal(" (food x2)", FeedRules.FedNote(40, true, 2));
+            Assert.Equal("", FeedRules.FedNote(20, false, 2));
         }
         [Fact] public void TriggerOnRule()
         {

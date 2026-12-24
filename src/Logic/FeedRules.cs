@@ -1,17 +1,16 @@
 namespace GoodForBusiness.Logic
 {
-    public enum FeedVerdict { Ok, NotScrap, Egg, Body, SlimedBeehive, NeverEat, AlreadyGrown }
+    public enum FeedVerdict { Ok, NothingHeld, Egg, Body, SlimedBeehive, NeverEat, AlreadyGrown }
 
     /// <summary>Which held items a slime may eat. Pure logic. The game code fills in the flags.</summary>
     public static class FeedRules
     {
         public const string SlimedBeehiveName = "Slimed Beehive";
+        public const string EmptyHandsText = "Hold an item to feed";
 
+        /// <summary>Any held item is food unless a hard rule refuses it. A worthless item feeds 0.</summary>
         public static FeedVerdict Check(
             bool slimeGrown,
-            bool isScrap,
-            int scrapValue,
-            bool deactivated,
             bool isEgg,
             bool isBody,
             string? itemName,
@@ -19,7 +18,6 @@ namespace GoodForBusiness.Logic
             bool neverEat = false)
         {
             if (slimeGrown) return FeedVerdict.AlreadyGrown;
-            if (!isScrap || scrapValue <= 0 || deactivated) return FeedVerdict.NotScrap;
             if (isEgg) return FeedVerdict.Egg;
             if (isBody) return FeedVerdict.Body;
             if (neverEat) return FeedVerdict.NeverEat;
@@ -28,23 +26,29 @@ namespace GoodForBusiness.Logic
             return FeedVerdict.Ok;
         }
 
-        public static string TipFor(FeedVerdict verdict, bool isFood, int multiplier)
-            => verdict == FeedVerdict.Ok && FoodRules.BonusApplies(isFood, multiplier)
-                ? $"Feed (food x{multiplier}): [E]"
-                : TipFor(verdict);
+        /// <summary>Growth value of a held item before the food bonus. 0 for non-scrap, deactivated or worthless items.</summary>
+        public static int FeedValue(bool isScrap, int scrapValue, bool deactivated)
+            => !isScrap || deactivated || scrapValue <= 0 ? 0 : scrapValue;
 
-        public const string EmptyHandsText = "Hold an item to feed";
+        /// <summary>Whether the feed collider is on. A creature always offers it. A baby only while an item is held.</summary>
+        public static bool TriggerOn(bool isCreature, bool holdingItem, bool isHeld, bool captured)
+            => !isHeld && !captured && (isCreature || holdingItem);
 
-        public static string EmptyHandsTip(bool full)
-            => full ? TipFor(FeedVerdict.AlreadyGrown) : EmptyHandsText;
+        public static string TipFor(FeedVerdict verdict, int feedValue, bool isFood, int multiplier)
+        {
+            switch (verdict)
+            {
+                case FeedVerdict.Ok:
+                    if (feedValue <= 0) return "Eat worthless item: [E]";
+                    return FoodRules.BonusApplies(isFood, multiplier) ? $"Feed (food x{multiplier}): [E]" : "Feed: [E]";
+                case FeedVerdict.AlreadyGrown: return "Fully grown";
+                case FeedVerdict.NothingHeld: return EmptyHandsText;
+                default: return "Slime won't eat this";
+            }
+        }
 
-        /// <summary>Whether the feed collider is on. A creature always offers it. A baby only while scrap is held.</summary>
-        public static bool TriggerOn(bool isCreature, bool holdingScrap, bool isHeld, bool captured)
-            => !isHeld && !captured && (isCreature || holdingScrap);
-
-        public static string TipFor(FeedVerdict verdict)
-            => verdict == FeedVerdict.Ok ? "Feed: [E]"
-             : verdict == FeedVerdict.AlreadyGrown ? "Fully grown"
-             : "Hold scrap to feed";
+        /// <summary>Log note for a feed.</summary>
+        public static string FedNote(int value, bool foodBonus, int multiplier)
+            => value <= 0 ? " (no value)" : foodBonus ? $" (food x{multiplier})" : "";
     }
 }

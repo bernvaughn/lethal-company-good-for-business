@@ -63,7 +63,7 @@ namespace GoodForBusiness.Slimes
             var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
             if (player != local || local == null) return;
             var held = local.currentlyHeldObjectServer;
-            if (HoldingScrap(held))
+            if (HoldingItem(held))
             {
                 if (HeldItems.CheckFeed(held, _sync.IsFull) == FeedVerdict.Ok) _sync.FeedServerRpc(held.NetworkObject);
                 return;
@@ -71,8 +71,8 @@ namespace GoodForBusiness.Slimes
             if (BiteVerdictFor(local) == BiteVerdict.Ok) _sync.BiteServerRpc();
         }
 
-        private static bool HoldingScrap(GrabbableObject? held)
-            => held != null && !(held is BabySlimeItem) && held.itemProperties != null && held.itemProperties.isScrap;
+        private static bool HoldingItem(GrabbableObject? held)
+            => held != null && !(held is BabySlimeItem);
 
         private BiteVerdict BiteVerdictFor(PlayerControllerB? local)
         {
@@ -126,17 +126,18 @@ namespace GoodForBusiness.Slimes
             bool isHeld = _item != null && (_item.isHeld || _item.isHeldByEnemy);
             // Feed and grab share the interact key. The feed trigger is on only while the local player holds scrap,
             // so otherwise the ray hits the grab collider and shows "Grab".
-            bool holdingScrap = HoldingScrap(heldNow);
+            bool holdingItem = HoldingItem(heldNow);
             // A grown Medic is a creature with no grab collider, so its trigger stays on and offers a bite to empty hands.
             bool medicCreature = _item == null && _sync.SlimeKind == SlimeType.Medic && grown;
-            bool biting = medicCreature && !holdingScrap;
+            bool biting = medicCreature && !holdingItem;
             var bite = biting ? BiteVerdictFor(local) : BiteVerdict.NotMedic;
             bool creature = _item == null;
-            if (_feedCol != null) _feedCol.enabled = FeedRules.TriggerOn(creature, holdingScrap, isHeld, _sync.IsCaptured);
+            if (_feedCol != null) _feedCol.enabled = FeedRules.TriggerOn(creature, holdingItem, isHeld, _sync.IsCaptured);
             if (_trigger != null)
             {
                 if (biting)
                 {
+                    _trigger.holdInteraction = false;
                     _trigger.interactable = bite == BiteVerdict.Ok;
                     _trigger.hoverTip = MedicBites.TipFor(BiteVerdict.Ok);
                     _trigger.disabledHoverTip = MedicBites.TipFor(bite);
@@ -144,10 +145,15 @@ namespace GoodForBusiness.Slimes
                 else
                 {
                     _trigger.interactable = verdict == FeedVerdict.Ok;
-                    _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok, FoodCheck.IsFood(heldNow), GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value);
-                    _trigger.disabledHoverTip = creature && heldNow == null
-                        ? FeedRules.EmptyHandsTip(_sync.IsFull)
-                        : FeedRules.TipFor(verdict);
+                    int feedValue = HeldItems.FeedValue(heldNow);
+                    int mult = GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value;
+                    bool food = FoodCheck.IsFood(heldNow);
+                    _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok, feedValue, food, mult);
+                    _trigger.disabledHoverTip = FeedRules.TipFor(verdict, feedValue, food, mult);
+                    // A tap meant for Grab must not eat a worthless item, so it needs a short hold.
+                    bool worthless = holdingItem && verdict == FeedVerdict.Ok && feedValue <= 0;
+                    _trigger.holdInteraction = worthless;
+                    if (worthless) _trigger.timeToHold = 0.8f;
                 }
                 if (!_iconTried && _trigger.hoverIcon == null)
                 {
