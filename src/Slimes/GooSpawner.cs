@@ -53,7 +53,7 @@ namespace GoodForBusiness.Slimes
             sync.Init(kind, cfg.GrowthCostFor(kind), record.SizeFactor);
             sync.Fed.Value = record.Fed;
             sync.Grown.Value = true;
-            ai.Prepare(record.SizeStage, record.Health);
+            ai.Prepare(record.SizeStage, record.Health, record.AbilityUsedToday);
             go.GetComponent<NetworkObject>().Spawn(true);
             return true;
         }
