@@ -166,6 +166,18 @@ namespace GoodForBusiness.Slimes
             if (Cost.Value != cost) Cost.Value = cost;
             if (!Grown.Value && Growth.IsGrown(Fed.Value, Cost.Value))
                 Grown.Value = true;
+            TryBecomeCreature();
+        }
+
+        /// <summary>Host only. A grown baby item in the ship, not held, turns into a creature.</summary>
+        private void TryBecomeCreature()
+        {
+            var item = GetComponent<BabySlimeItem>();
+            if (item == null || !Grown.Value || item.isHeld || item.isHeldByEnemy) return;
+            var round = StartOfRound.Instance;
+            if (round == null || round.shipInnerRoomBounds == null) return;
+            if (!round.shipInnerRoomBounds.bounds.Contains(transform.position)) return;
+            GooSpawner.FromBaby(this);
         }
 
         /// <summary>A player asks to feed the item in their hand.</summary>

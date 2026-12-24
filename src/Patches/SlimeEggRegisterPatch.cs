@@ -13,6 +13,7 @@ namespace GoodForBusiness.Patches
             if (!GoodForBusinessPlugin.ModConfig.EnableMod.Value) return;
             SlimeEggRegistration.Register();
             GoodForBusiness.Slimes.BabySlimeRegistration.Register();
+            GoodForBusiness.Slimes.GooRegistration.Register();
         }
     }
 }
