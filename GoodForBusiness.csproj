@@ -55,6 +55,7 @@
     <Compile Include="src/PluginInfo.cs" />
     <Compile Include="src/Configuration/PluginConfig.cs" />
     <Compile Include="src/Patches/ShipStartLogPatch.cs" />
+    <Compile Include="src/Patches/ShipRecallPatch.cs" />
     <Compile Include="src/Patches/SlimeEggRegisterPatch.cs" />
     <Compile Include="src/Patches/QuotaHatchPatch.cs" />
     <Compile Include="src/Patches/DeskRefuseBabySlimePatch.cs" />

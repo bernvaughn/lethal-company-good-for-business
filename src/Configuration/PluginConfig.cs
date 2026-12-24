@@ -78,6 +78,11 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> FightBackDamage { get; }
         public ConfigEntry<string> FightBackKinds { get; }
 
+        // Wander
+        public ConfigEntry<bool> SlimesWander { get; }
+        public ConfigEntry<string> WanderRangePerSizeStage { get; }
+        public ConfigEntry<string> TurnBackDistancePerSizeStage { get; }
+
         public PluginConfig(ConfigFile config)
         {
             _config = config;
@@ -188,6 +193,14 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Most hops in one hopping spell.",
                     new AcceptableValueRange<int>(ConfigRules.HopsCountMin, ConfigRules.HopsCountMax)));
 
+            // Wander
+            SlimesWander = config.Bind("Wander", "SlimesWander", true,
+                "Grown slimes leave the ship and wander near it on a moon. They never wander on the Company moon.");
+            WanderRangePerSizeStage = config.Bind("Wander", "WanderRangePerSizeStage", WanderTable.DefaultRange,
+                "How far from the ship ramp a grown slime may wander, in metres, one entry per size stage. The first entry is the smallest grown size. It stays at the ramp, so keep it small. Baby slimes never wander outside.");
+            TurnBackDistancePerSizeStage = config.Bind("Wander", "TurnBackDistancePerSizeStage", WanderTable.DefaultTurnBack,
+                "How close a monster may come before a wandering slime turns back to the ship, in metres, one entry per size stage. A bigger slime is braver, so it lets a monster come closer.");
+
             SizeVariation = config.Bind("Visuals", "SizeVariation", SlimeSize.VariationDefault,
                 new ConfigDescription("How far each new slime's size may differ from its stage size, in percent. 0 turns it off. A change does not resize slimes that already exist.",
                     new AcceptableValueRange<int>(SlimeSize.VariationMin, SlimeSize.VariationMax)));
@@ -211,6 +224,10 @@ namespace GoodForBusiness.Configuration
             OnEquipmentDropTableChanged(EquipmentDropTable);
             OnHealthChanged(GrownSlimeHealthPerSizeStage);
             GrownSlimeHealthPerSizeStage.SettingChanged += (_, __) => OnHealthChanged(GrownSlimeHealthPerSizeStage);
+            OnWanderChanged(WanderRangePerSizeStage);
+            OnWanderChanged(TurnBackDistancePerSizeStage);
+            WanderRangePerSizeStage.SettingChanged += (_, __) => OnWanderChanged(WanderRangePerSizeStage);
+            TurnBackDistancePerSizeStage.SettingChanged += (_, __) => OnWanderChanged(TurnBackDistancePerSizeStage);
             EquipmentDropTable.SettingChanged += (_, __) => OnEquipmentDropTableChanged(EquipmentDropTable);
         }
 
@@ -228,6 +245,15 @@ namespace GoodForBusiness.Configuration
             if (!SlimeHealth.IsValid(entry.Value))
             {
                 LogValidationError(entry, entry.DefaultValue, "Expected comma-separated whole numbers above 0");
+                entry.Value = (string)entry.DefaultValue;
+            }
+        }
+
+        private static void OnWanderChanged(ConfigEntry<string> entry)
+        {
+            if (!WanderTable.IsValid(entry.Value))
+            {
+                LogValidationError(entry, entry.DefaultValue, "Expected comma-separated numbers of 0 or more");
                 entry.Value = (string)entry.DefaultValue;
             }
         }

@@ -1,0 +1,58 @@
+using GoodForBusiness.Logic;
+using GoodForBusiness.Slimes;
+using HarmonyLib;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace GoodForBusiness.Patches
+{
+    /// <summary>Host only. While active, every grown slime outside walks back to the ship.</summary>
+    internal static class ShipRecall
+    {
+        public static bool Active { get; private set; }
+        public static float StartedAt { get; private set; }
+
+        public static float SecondsLeft => Active ? SlimeWander.RecallGraceSeconds - (Time.time - StartedAt) : SlimeWander.RecallGraceSeconds;
+        /// <summary>True while a slime may still walk. After the grace time the ship may move, so the host teleports instead.</summary>
+        public static bool Walking => Active && SecondsLeft > 0f;
+
+        public static void Begin()
+        {
+            if (Active) return;
+            Active = true;
+            StartedAt = Time.time;
+        }
+
+        public static void End() => Active = false;
+
+        private static bool IsHost => NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
+
+        public static void BeginIfHost() { if (IsHost) Begin(); }
+
+        public static void Finish()
+        {
+            if (IsHost)
+                foreach (var goo in GooSpawner.Live.ToArray())
+                    if (goo != null && goo.IsSpawned) goo.TeleportToShipIfOutside();
+            End();
+        }
+    }
+
+    [HarmonyPatch(typeof(StartOfRound), "ShipLeave")]
+    internal static class ShipLeavePatch
+    {
+        [HarmonyPostfix] private static void Postfix() => ShipRecall.BeginIfHost();
+    }
+
+    [HarmonyPatch(typeof(StartOfRound), "ShipLeaveAutomatically")]
+    internal static class ShipLeaveAutomaticallyPatch
+    {
+        [HarmonyPrefix] private static void Prefix() => ShipRecall.BeginIfHost();
+    }
+
+    [HarmonyPatch(typeof(StartOfRound), "ShipHasLeft")]
+    internal static class ShipHasLeftPatch
+    {
+        [HarmonyPrefix] private static void Prefix() => ShipRecall.Finish();
+    }
+}
