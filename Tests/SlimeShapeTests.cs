@@ -16,9 +16,9 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void EyesAreRoundOvals()
         {
-            foreach (float cx in new[] { 0.30f, 0.70f })
+            foreach (float cx in new[] { 0.26f, 0.74f })
             {
-                const float cy = 0.64f, ru = 0.09f, rv = 0.12f;
+                const float cy = 0.64f, ru = 0.13f, rv = 0.17f;
                 Assert.True(SlimeShape.IsFaceFeature(cx, cy));
                 Assert.True(SlimeShape.IsFaceFeature(cx, cy + 0.8f * rv));
                 Assert.True(SlimeShape.IsFaceFeature(cx, cy - 0.8f * rv));
@@ -32,27 +32,69 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void FaceHasNoNoseAndBlankForehead()
         {
-            Assert.False(SlimeShape.IsFaceFeature(0.5f, 0.42f));
+            Assert.False(SlimeShape.IsFaceFeature(0.5f, 0.80f));
             Assert.False(SlimeShape.IsFaceFeature(0.5f, 0.95f));
             Assert.False(SlimeShape.IsFaceFeature(0.30f, 0.95f));
+            foreach (SlimeEmotion e in System.Enum.GetValues(typeof(SlimeEmotion)))
+                for (int y = 0; y < 64; y++)
+                    for (int x = 0; x < 64; x++)
+                        if ((y + 0.5f) / 64f < 0.40f) Assert.False(SlimeShape.IsFaceFeature((x + 0.5f) / 64f, (y + 0.5f) / 64f, e));
         }
 
         [Fact]
-        public void MouthIsOneSmoothSmile()
+        public void MouthIsOneSmallSmileBetweenTheEyes()
         {
-            Assert.True(SlimeShape.IsFaceFeature(0.5f, 0.16f));
-            Assert.True(SlimeShape.IsFaceFeature(0.25f, SlimeShape.SmileCentreV(0.25f)));
-            Assert.True(SlimeShape.IsFaceFeature(0.75f, SlimeShape.SmileCentreV(0.75f)));
-            Assert.False(SlimeShape.IsFaceFeature(0.5f, 0.25f));
-            Assert.False(SlimeShape.IsFaceFeature(0.5f, 0.08f));
-            for (int i = 0; i < 12; i++)
+            Assert.True(SlimeShape.IsMouth(0.5f, 0.57f, SlimeEmotion.Happy));
+            Assert.False(SlimeShape.IsMouth(0.5f, 0.66f, SlimeEmotion.Happy));
+            Assert.False(SlimeShape.IsMouth(0.5f, 0.50f, SlimeEmotion.Happy));
+            // Every mouth pixel lies between the inner eye edges (0.39 and 0.61) at eye height.
+            for (int y = 0; y < 64; y++)
+                for (int x = 0; x < 64; x++)
+                {
+                    float u = (x + 0.5f) / 64f, v = (y + 0.5f) / 64f;
+                    if (SlimeShape.IsMouth(u, v, SlimeEmotion.Happy))
+                    {
+                        Assert.InRange(u, 0.39f, 0.61f);
+                        Assert.InRange(v, 0.47f, 0.81f);
+                    }
+                }
+            for (int i = 0; i < 5; i++)
             {
-                float u = 0.20f + 0.05f * i;
+                float u = 0.45f + 0.01f * i;
                 Assert.Equal(SlimeShape.SmileCentreV(u), SlimeShape.SmileCentreV(1f - u), 4);
-                if (u < 0.5f - 1e-4f)
-                    Assert.True(SlimeShape.SmileCentreV(u + 0.05f) < SlimeShape.SmileCentreV(u));
-                else if (u >= 0.5f - 1e-4f)
-                    Assert.True(SlimeShape.SmileCentreV(u + 0.05f) > SlimeShape.SmileCentreV(u));
+                Assert.True(SlimeShape.SmileCentreV(u) > SlimeShape.SmileCentreV(0.5f) - 1e-6f);
+            }
+        }
+
+        [Fact]
+        public void EyesAndMouthNeverTouch()
+        {
+            foreach (SlimeEmotion e in System.Enum.GetValues(typeof(SlimeEmotion)))
+            {
+                var eye = new bool[64 * 64];
+                var mouth = new bool[64 * 64];
+                for (int y = 0; y < 64; y++)
+                    for (int x = 0; x < 64; x++)
+                    {
+                        float u = (x + 0.5f) / 64f, v = (y + 0.5f) / 64f;
+                        eye[y * 64 + x] = SlimeShape.IsEye(u, v, e);
+                        mouth[y * 64 + x] = SlimeShape.IsMouth(u, v, e);
+                        Assert.Equal(SlimeShape.IsEye(u, v, e) || SlimeShape.IsMouth(u, v, e), SlimeShape.IsFaceFeature(u, v, e));
+                    }
+                Assert.Contains(true, eye);
+                Assert.Contains(true, mouth);
+                for (int y = 0; y < 64; y++)
+                    for (int x = 0; x < 64; x++)
+                    {
+                        if (!mouth[y * 64 + x]) continue;
+                        for (int dy = -1; dy <= 1; dy++)
+                            for (int dx = -1; dx <= 1; dx++)
+                            {
+                                int nx = x + dx, ny = y + dy;
+                                if (nx < 0 || ny < 0 || nx >= 64 || ny >= 64) continue;
+                                Assert.False(eye[ny * 64 + nx], $"{e}: mouth touches eye at {x},{y}");
+                            }
+                    }
             }
         }
 
@@ -149,10 +191,9 @@ namespace GoodForBusiness.Tests
             int Count(SlimeEmotion e)
             {
                 int n = 0;
-                var g = Grid(e);
                 for (int y = 0; y < 64; y++)
                     for (int x = 0; x < 64; x++)
-                        if (y / 64f < 0.4f && g[y * 64 + x]) n++;
+                        if (SlimeShape.IsMouth((x + 0.5f) / 64f, (y + 0.5f) / 64f, e)) n++;
                 return n;
             }
             Assert.True(Count(SlimeEmotion.Excited) > Count(SlimeEmotion.Happy));
