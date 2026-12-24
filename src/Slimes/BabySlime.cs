@@ -76,7 +76,7 @@ namespace GoodForBusiness.Slimes
             if (clip != null) _audio.PlayOneShot(clip);
         }
 
-        private static AudioClip? FindEatClip()
+        internal static AudioClip? FindEatClip()
         {
             if (_eatClip != null) return _eatClip;
             var round = StartOfRound.Instance;
