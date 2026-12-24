@@ -132,6 +132,7 @@ namespace GoodForBusiness.Slimes
 
             prefab.AddComponent<SlimeNetworkSync>();
             prefab.AddComponent<SlimeHopper>();
+            prefab.AddComponent<SlimeFloat>();
             prefab.AddComponent<BabySlime>();
 
             var audio = prefab.GetComponent<AudioSource>();

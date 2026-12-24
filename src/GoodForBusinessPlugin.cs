@@ -7,6 +7,7 @@ namespace GoodForBusiness
     [BepInPlugin(PluginInfo.GUID, PluginInfo.Name, PluginInfo.Version)]
     [BepInDependency(LethalLib.Plugin.ModGUID)]
     [BepInDependency("com.github.teamxiaolan.dawnlib", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency("GoldenKitten.FairAI", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("imabatby.lethallevelloader", BepInDependency.DependencyFlags.SoftDependency)]
     public class GoodForBusinessPlugin : BaseUnityPlugin
     {
@@ -33,7 +34,9 @@ namespace GoodForBusiness
             // Always added: LethalConfig can switch the flag at run time. The component reads the flag first.
             gameObject.AddComponent<Slimes.TestHotkeysBehaviour>();
 
-            new Harmony(PluginInfo.GUID).PatchAll();
+            var harmony = new Harmony(PluginInfo.GUID);
+            harmony.PatchAll();
+            Compat.FairAiQuicksand.TryPatch(harmony);
 
             var lethalLibVersion = typeof(LethalLib.Plugin).Assembly.GetName().Version;
             Log.LogInfo($"[GoodForBusiness] {PluginInfo.Name} v{PluginInfo.Version} loaded (LethalLib {lethalLibVersion}).");
