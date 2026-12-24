@@ -22,6 +22,11 @@ namespace GoodForBusiness
             Log = Logger;
             ModConfig = new PluginConfig(Config);
 
+            if (ModConfig.EnableTestHotkeys.Value)
+                Log.LogWarning($"[GoodForBusiness] Test hotkeys are ON ({ModConfig.HatchEggsKey.Value} hatch, {ModConfig.GrowSlimesKey.Value} grow). Turn off [Testing] EnableTestHotkeys for a normal game.");
+            // Always added: LethalConfig can switch the flag at run time. The component reads the flag first.
+            gameObject.AddComponent<Slimes.TestHotkeysBehaviour>();
+
             new Harmony(PluginInfo.GUID).PatchAll();
 
             var lethalLibVersion = typeof(LethalLib.Plugin).Assembly.GetName().Version;

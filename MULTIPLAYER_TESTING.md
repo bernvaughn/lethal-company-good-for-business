@@ -214,3 +214,11 @@ Overall: PASS/FAIL
 2. Hold scrap near it (within about 3 m): it looks excited.
 3. Put the scrap away: it looks happy again.
 4. A client sees the same faces as the host.
+
+## Owner play test: test hotkeys
+
+1. Set `[Testing] EnableTestHotkeys = true` on the host. The log shows one warning at start-up.
+2. Drop an egg in the ship and hold another. Press F9. Both hatch and a tip says "hatched 2 eggs".
+3. Press F10. Every slime, on the ship or the moon, grows and a tip says how many.
+4. A client presses F9. It sees "Only the host can use test hotkeys." and nothing hatches.
+5. The keys do nothing while typing in the terminal or chat, or in a menu.

@@ -82,6 +82,11 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> WanderRangePerSizeStage { get; }
         public ConfigEntry<string> TurnBackDistancePerSizeStage { get; }
 
+        // Testing
+        public ConfigEntry<bool> EnableTestHotkeys { get; }
+        public ConfigEntry<UnityEngine.InputSystem.Key> HatchEggsKey { get; }
+        public ConfigEntry<UnityEngine.InputSystem.Key> GrowSlimesKey { get; }
+
         public PluginConfig(ConfigFile config)
         {
             _config = config;
@@ -220,6 +225,14 @@ namespace GoodForBusiness.Configuration
                     new AcceptableValueRange<int>(ConfigRules.FightBackDamageMin, ConfigRules.FightBackDamageMax)));
             FightBackKinds = config.Bind("Danger", "FightBackKinds", SlimeCombat.DefaultKinds,
                 "Slime kinds, comma-separated, that may hit back. Other kinds always flee.");
+
+            // Testing
+            EnableTestHotkeys = config.Bind("Testing", "EnableTestHotkeys", false,
+                "For testing only. When true, the host can hatch every egg on the ship and grow every slime with a key. Leave it off for a normal game.");
+            HatchEggsKey = config.Bind("Testing", "HatchEggsKey", UnityEngine.InputSystem.Key.F9,
+                "For testing only. Key that hatches every egg in the ship room, as a met quota does. Host only.");
+            GrowSlimesKey = config.Bind("Testing", "GrowSlimesKey", UnityEngine.InputSystem.Key.F10,
+                "For testing only. Key that grows every slime one stage, as feeding it to the cost does. Host only.");
 
             OnHealthChanged(GrownSlimeHealthPerSizeStage);
             GrownSlimeHealthPerSizeStage.SettingChanged += (_, __) => OnHealthChanged(GrownSlimeHealthPerSizeStage);

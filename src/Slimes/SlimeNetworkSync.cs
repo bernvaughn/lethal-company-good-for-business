@@ -218,10 +218,7 @@ namespace GoodForBusiness.Slimes
             bool food = FoodCheck.IsFood(item);
             int mult = GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value;
             int value = FoodRules.FedAmount(item.scrapValue, food, mult);
-            Fed.Value = Growth.AddFed(Fed.Value, value);
-            bool grewNow = !Grown.Value && Growth.IsGrown(Fed.Value, Cost.Value);
-            if (grewNow) Grown.Value = true;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime fed {value}{(FoodRules.BonusApplies(food, mult) ? $" (food x{mult})" : "")}, now {Fed.Value} / {Cost.Value}{(grewNow ? " (grown)" : "")}.");
+            bool grewNow = ApplyFed(value, FoodRules.BonusApplies(food, mult) ? $" (food x{mult})" : "");
 
             FedClientRpc((int)sender.playerClientId, itemRef, grewNow);
             if (itemObj.IsSpawned) itemObj.Despawn();
@@ -276,6 +273,26 @@ namespace GoodForBusiness.Slimes
                 }
             }
             BittenEvent?.Invoke();
+        }
+
+        /// <summary>Host only. Adds scrap value to the total fed. Returns true when the slime grew on this feed.</summary>
+        private bool ApplyFed(int value, string note = "")
+        {
+            Fed.Value = Growth.AddFed(Fed.Value, value);
+            bool grewNow = !Grown.Value && Growth.IsGrown(Fed.Value, Cost.Value);
+            if (grewNow) Grown.Value = true;
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime fed {value}{note}, now {Fed.Value} / {Cost.Value}{(grewNow ? " (grown)" : "")}.");
+            return grewNow;
+        }
+
+        /// <summary>Host only. Test hotkey. Feeds exactly the cost left. Returns false when the slime does not grow.</summary>
+        public bool GrowOneStage()
+        {
+            if (!IsServer || !IsSpawned) return false;
+            if (!TestHotkeys.ShouldGrow(IsSpawned, SlimeKind, Grown.Value)) return false;
+            bool grewNow = ApplyFed(TestHotkeys.FeedToGrow(Fed.Value, Cost.Value));
+            FedClientRpc(-1, default, grewNow);
+            return true;
         }
 
         /// <summary>Runs on every peer. Removes the item from the holder's slot and plays the sounds.</summary>
