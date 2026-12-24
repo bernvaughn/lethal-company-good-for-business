@@ -193,7 +193,7 @@ namespace GoodForBusiness.Slimes
                 }
             }
 
-            bool resting = _item != null && _item.hasHitGround && !hopping;
+            bool resting = (_item == null || _item.hasHitGround) && !hopping;
             if (_body != null && _hopper != null)
             {
                 var (xz, y) = HopArc.Squash(_hopper.SecondsSinceLanding);

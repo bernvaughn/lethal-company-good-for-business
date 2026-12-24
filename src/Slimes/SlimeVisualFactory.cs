@@ -41,16 +41,17 @@ namespace GoodForBusiness.Slimes
         private static Mesh GetMesh()
         {
             if (_mesh != null) return _mesh;
-            var tmp = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            var src = tmp.GetComponent<MeshFilter>().sharedMesh;
-            var verts = src.vertices; // unit sphere has radius 0.5
-            var uvs = src.uv;
-            float floor = FloorY * 0.5f;
+            var data = SlimeMesh.Build(floorY: FloorY);
+            int n = data.VertexCount;
+            var verts = new Vector3[n];
+            var normals = new Vector3[n];
+            var uvs = new Vector2[n];
             float best = float.MinValue;
-            for (int i = 0; i < verts.Length; i++)
+            for (int i = 0; i < n; i++)
             {
-                verts[i].y = SlimeShape.FlattenY(verts[i].y, floor);
-                verts[i] *= 2f; // radius 1
+                verts[i] = new Vector3(data.Positions[i * 3], data.Positions[i * 3 + 1], data.Positions[i * 3 + 2]);
+                normals[i] = new Vector3(data.Normals[i * 3], data.Normals[i * 3 + 1], data.Normals[i * 3 + 2]);
+                uvs[i] = new Vector2(data.Uvs[i * 2], data.Uvs[i * 2 + 1]);
                 if (verts[i].z > best && Mathf.Abs(verts[i].y) < 0.5f)
                 {
                     best = verts[i].z;
@@ -60,10 +61,9 @@ namespace GoodForBusiness.Slimes
             var mesh = new Mesh { name = "GoodForBusiness_SlimeMesh" };
             mesh.vertices = verts;
             mesh.uv = uvs;
-            mesh.triangles = src.triangles;
-            mesh.RecalculateNormals();
+            mesh.triangles = data.Triangles;
+            mesh.normals = normals; // welded by position, so no seam line
             mesh.RecalculateBounds();
-            Object.Destroy(tmp);
             _mesh = mesh;
             return mesh;
         }
@@ -79,6 +79,10 @@ namespace GoodForBusiness.Slimes
                 if (mat.HasProperty(n)) mat.SetTexture(n, tex);
             foreach (var n in new[] { "_BaseColor", "_Color" })
                 if (mat.HasProperty(n)) mat.SetColor(n, Color.white);
+            // Soft, slightly glossy jelly. No mirror-like band under the ship lights.
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.35f);
+            if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.35f);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
             mat.name = "GoodForBusiness_Slime_" + kind + "_" + emotion;
             Materials[(kind, emotion)] = mat;
             return mat;
@@ -88,7 +92,8 @@ namespace GoodForBusiness.Slimes
         {
             var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, false)
             {
-                wrapMode = TextureWrapMode.Repeat,
+                wrapModeU = TextureWrapMode.Repeat,
+                wrapModeV = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Bilinear,
                 name = "GoodForBusiness_SlimeTex_" + kind + "_" + emotion
             };

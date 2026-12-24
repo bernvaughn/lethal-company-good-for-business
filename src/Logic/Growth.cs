@@ -27,6 +27,8 @@ namespace GoodForBusiness.Logic
         public static string ScanText(int fed, int cost, bool grown)
             => grown ? "grown" : $"fed {fed} / {cost}";
 
+        public static string DeathMessage(SlimeType kind) => $"Your {KindName(kind)} died.";
+
         public static string KindName(SlimeType kind)
         {
             switch (kind)
