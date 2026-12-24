@@ -112,8 +112,8 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 | `Weight` | 10 | Chance weight when an egg picks its kind. |
 | `GrowthCost` | 300 | Scrap value to feed before it grows. |
 | `GoesInside` | true | A grown one goes into the facility. Never on the Company moon. |
-| `BabyLightIntensity` / `GrownLightIntensity` | 30 / 400 | Light strength (lumen) at baby and grown size. |
-| `BabyLightRange` / `GrownLightRange` | 2 / 12 | Light range in metres at baby and grown size. |
+| `BabyLightLumen` / `GrownLightLumen` | 300 / 12000 | Light strength (lumen) at baby and grown size. |
+| `BabyLightMeters` / `GrownLightMeters` | 6 / 30 | Light range in metres at baby and grown size. |
 
 ### Grown Slime
 

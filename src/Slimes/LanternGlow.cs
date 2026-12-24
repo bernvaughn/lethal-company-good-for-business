@@ -14,14 +14,13 @@ namespace GoodForBusiness.Slimes
         private Light? _light;
         private HDAdditionalLightData? _hd;
         private SlimeNetworkSync? _sync;
-        private float _lastIntensity = -1f;
 
         private void Awake()
         {
             _sync = GetComponentInParent<SlimeNetworkSync>();
             var go = new GameObject("LanternLight");
             go.transform.SetParent(transform, false);
-            go.transform.localPosition = new Vector3(0f, 0.15f, 0f);
+            go.transform.localPosition = new Vector3(0f, 0.4f, 0f);
             _light = go.AddComponent<Light>();
             _light.type = LightType.Point;
             _light.color = new Color(1f, 0.8f, 0.45f);
