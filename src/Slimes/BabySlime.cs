@@ -320,6 +320,7 @@ namespace GoodForBusiness.Slimes
             _bodyBase = _body.localPosition;
             _bodyScaleBase = _body.localScale;
             if (_item != null) _item.mainObjectRenderer = body.GetComponent<MeshRenderer>();
+            if (_sync.SlimeKind == SlimeType.Lantern && GetComponent<LanternGlow>() == null) gameObject.AddComponent<LanternGlow>();
             _scale = TargetScale();
             _built = true;
         }

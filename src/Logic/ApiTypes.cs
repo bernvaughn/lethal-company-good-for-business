@@ -18,7 +18,8 @@ namespace GoodForBusiness
             None = 0,
             Equipment = 1,
             BeeLover = 2,
-            Medic = 3
+            Medic = 3,
+            Lantern = 4
         }
 
         /// <summary>The face a slime shows.</summary>
@@ -38,6 +39,7 @@ namespace GoodForBusiness
                 case SlimeType.Equipment: return SlimeKind.Equipment;
                 case SlimeType.BeeLover: return SlimeKind.BeeLover;
                 case SlimeType.Medic: return SlimeKind.Medic;
+                case SlimeType.Lantern: return SlimeKind.Lantern;
                 default: return SlimeKind.None;
             }
         }

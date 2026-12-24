@@ -5,6 +5,7 @@ namespace GoodForBusiness.Core
         None,
         Equipment,
         BeeLover,
-        Medic
+        Medic,
+        Lantern
     }
 }

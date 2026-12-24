@@ -18,7 +18,7 @@ namespace GoodForBusiness.Logic
     public static class SlimeCombat
     {
         public const string DefaultMonsters = "MouthDog,ForestGiant,Earth Leviathan";
-        public const string DefaultKinds = "Equipment,BeeLover";
+        public const string DefaultKinds = "Equipment,BeeLover,Lantern";
         public const float MeetRange = 8f;
         public const float ReachDefault = 2f;
         public const float ReachGiant = 4f;

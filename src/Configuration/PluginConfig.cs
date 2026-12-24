@@ -42,9 +42,19 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> MedicBiteHeal { get; }
         public ConfigEntry<int> MedicBiteSteps { get; }
 
+        // Lantern slime
+        public ConfigEntry<bool> EnableLanternSlime { get; }
+        public ConfigEntry<int> LanternSlimeWeight { get; }
+        public ConfigEntry<int> LanternSlimeGrowthCost { get; }
+        public ConfigEntry<bool> LanternGoesInside { get; }
+        public ConfigEntry<float> LanternBabyLightIntensity { get; }
+        public ConfigEntry<float> LanternGrownLightIntensity { get; }
+        public ConfigEntry<float> LanternBabyLightRange { get; }
+        public ConfigEntry<float> LanternGrownLightRange { get; }
+
         /// <summary>Growth cost for a slime kind, from config.</summary>
         public int GrowthCostFor(Core.SlimeType kind)
-            => Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value);
+            => Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value);
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
@@ -100,6 +110,7 @@ namespace GoodForBusiness.Configuration
             (SlimeType.Equipment, EnableEquipmentSlime.Value, EquipmentSlimeWeight.Value),
             (SlimeType.BeeLover, EnableBeeLoverSlime.Value, BeeLoverSlimeWeight.Value),
             (SlimeType.Medic, EnableMedicSlime.Value, MedicSlimeWeight.Value),
+            (SlimeType.Lantern, EnableLanternSlime.Value, LanternSlimeWeight.Value),
         };
 
         public PluginConfig(ConfigFile config)
@@ -181,6 +192,25 @@ namespace GoodForBusiness.Configuration
             MedicBiteSteps = config.Bind("Medic Slime", "BiteSteps", 3,
                 new ConfigDescription("How many bites take a fully grown Medic Slime down to baby size.",
                     new AcceptableValueRange<int>(1, 10)));
+
+            // Lantern slime
+            EnableLanternSlime = config.Bind("Lantern Slime", "Enable", true, "Enable the glowing lantern slime variant. A grown one walks into the facility and lights it.");
+            LanternSlimeWeight = config.Bind("Lantern Slime", "Weight", 10,
+                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
+                    new AcceptableValueRange<int>(0, 1000000)));
+            LanternSlimeGrowthCost = config.Bind("Lantern Slime", "GrowthCost", 300,
+                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
+                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            LanternGoesInside = config.Bind("Lantern Slime", "GoesInside", true,
+                "When true, a grown Lantern Slime walks to the main entrance after the ship lands, goes into the facility and wanders there. It never goes in on the Company moon.");
+            LanternBabyLightIntensity = config.Bind("Lantern Slime", "BabyLightIntensity", 30f,
+                new ConfigDescription("Light strength (lumen) of a baby Lantern Slime.", new AcceptableValueRange<float>(0f, 100000f)));
+            LanternGrownLightIntensity = config.Bind("Lantern Slime", "GrownLightIntensity", 400f,
+                new ConfigDescription("Light strength (lumen) of a grown Lantern Slime.", new AcceptableValueRange<float>(0f, 100000f)));
+            LanternBabyLightRange = config.Bind("Lantern Slime", "BabyLightRange", 2f,
+                new ConfigDescription("Light range in metres of a baby Lantern Slime.", new AcceptableValueRange<float>(0f, 200f)));
+            LanternGrownLightRange = config.Bind("Lantern Slime", "GrownLightRange", 12f,
+                new ConfigDescription("Light range in metres of a grown Lantern Slime.", new AcceptableValueRange<float>(0f, 200f)));
 
             // Feeding
             AllowSlimedBeehive = config.Bind("Feeding", "AllowSlimedBeehive", false,
