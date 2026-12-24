@@ -90,5 +90,44 @@ namespace GoodForBusiness.Tests
         {
             Assert.Equal(expected, EggKinds.RawScrapValue(wanted));
         }
+
+        private static readonly (SlimeType Kind, bool Enabled, int Weight)[] Table =
+        {
+            (SlimeType.Equipment, true, 10), (SlimeType.BeeLover, true, 1), (SlimeType.Medic, true, 50),
+        };
+
+        [Fact]
+        public void PickEqual_EqualShares()
+        {
+            var counts = new System.Collections.Generic.Dictionary<SlimeType, int>();
+            for (int r = 0; r < 300; r++)
+            {
+                var k = EggKinds.PickEqual(Table, r);
+                counts[k] = counts.TryGetValue(k, out var c) ? c + 1 : 1;
+            }
+            Assert.Equal(3, counts.Count);
+            foreach (var c in counts.Values) Assert.Equal(100, c);
+        }
+
+        [Fact]
+        public void PickEqual_SkipsDisabledAndZeroWeight()
+        {
+            var t = new[] { (SlimeType.Equipment, false, 10), (SlimeType.BeeLover, true, 0), (SlimeType.Medic, true, 5) };
+            for (int r = 0; r < 20; r++) Assert.Equal(SlimeType.Medic, EggKinds.PickEqual(t, r));
+        }
+
+        [Fact]
+        public void PickEqual_NoneEnabledIsEquipment()
+        {
+            var t = new[] { (SlimeType.BeeLover, false, 1), (SlimeType.Medic, false, 1) };
+            Assert.Equal(SlimeType.Equipment, EggKinds.PickEqual(t, 7));
+        }
+
+        [Fact]
+        public void PickEqual_NegativeRoll() => Assert.Contains(EggKinds.PickEqual(Table, -5), EggKinds.Hatchable(Table));
+
+        [Fact]
+        public void Hatchable_KeepsTableOrder()
+            => Assert.Equal(new[] { SlimeType.Equipment, SlimeType.BeeLover, SlimeType.Medic }, EggKinds.Hatchable(Table));
     }
 }

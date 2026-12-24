@@ -6,6 +6,13 @@ namespace GoodForBusiness.Tests
 {
     public class TestHotkeysTests
     {
+        [Theory]
+        [InlineData(SlimeType.Medic, 0.934f, "Test hotkey: spawned a Medic baby slime (size factor 0.93).")]
+        [InlineData(SlimeType.Equipment, 1f, "Test hotkey: spawned an Equipment baby slime (size factor 1.00).")]
+        [InlineData(SlimeType.BeeLover, 1.1f, "Test hotkey: spawned a Bee Lover baby slime (size factor 1.10).")]
+        public void SpawnMessage_Text(SlimeType kind, float factor, string expected)
+            => Assert.Equal(expected, TestHotkeys.SpawnMessage(kind, factor));
+
         [Fact] public void CanAct_AllClear() => Assert.True(TestHotkeys.CanAct(true, false, false, false));
         [Fact] public void CanAct_FlagOff() => Assert.False(TestHotkeys.CanAct(false, false, false, false));
         [Fact] public void CanAct_Typing() => Assert.False(TestHotkeys.CanAct(true, true, false, false));

@@ -38,6 +38,24 @@ namespace GoodForBusiness.Logic
             return SlimeType.Equipment;
         }
 
+        /// <summary>Kinds an egg can hatch into: enabled with a weight above 0, in table order.</summary>
+        public static List<SlimeType> Hatchable(IReadOnlyList<(SlimeType Kind, bool Enabled, int Weight)> kinds)
+        {
+            var list = new List<SlimeType>();
+            foreach (var k in kinds)
+                if (k.Enabled && k.Weight > 0) list.Add(k.Kind);
+            return list;
+        }
+
+        /// <summary>Pick a hatchable kind with equal chance, ignoring weights. Nothing hatchable gives Equipment.</summary>
+        public static SlimeType PickEqual(IReadOnlyList<(SlimeType Kind, bool Enabled, int Weight)> kinds, int roll)
+        {
+            var list = Hatchable(kinds);
+            if (list.Count == 0) return SlimeType.Equipment;
+            long r = roll < 0 ? -(long)roll : roll;
+            return list[(int)(r % list.Count)];
+        }
+
         /// <summary>Read a saved value. Returns None for an unknown value.</summary>
         public static SlimeType FromSave(int data)
         {
