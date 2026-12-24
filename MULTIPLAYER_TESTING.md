@@ -47,6 +47,15 @@ One evening. Two players. Tick each box. Write the result at the end.
 - [ ] A player with no mod tries to join. The join is refused.
 - [ ] A player with `EnableMod = false` tries to join a host with it on. The join is refused.
 
+## API check
+
+Build `examples/SoftDependencyExample` and put its DLL in `BepInEx/plugins` on the host and the client. It logs every slime event.
+
+- [ ] Hatch an egg and feed the baby. Host and client logs show the same `Hatched`, `Fed` and `Grew` lines.
+- [ ] The kind, stage and emotion in the `Emotion` lines match on both.
+- [ ] A baby that grows shows one `became` line on both.
+- [ ] A hit on a grown slime shows one `Hurt` line on each game.
+
 ## Results
 
 - Date:

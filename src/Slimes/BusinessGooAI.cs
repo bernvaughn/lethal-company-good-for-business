@@ -100,8 +100,53 @@ namespace GoodForBusiness.Slimes
             return (!round.shipHasLanded && !round.inShipPhase) || round.shipIsLeaving;
         }
 
+        private bool Captured => _sync != null && _sync.IsCaptured;
+
+        /// <summary>Host only. The API took hold of this slime. Stop walking and forget any plan.</summary>
+        internal void HoldForCapture()
+        {
+            _mode = Mode.Idle;
+            _fleeUntil = 0f;
+            if (agent != null && agent.enabled)
+            {
+                if (agent.isOnNavMesh) agent.ResetPath();
+                agent.enabled = false;
+            }
+        }
+
+        /// <summary>Host only. After a release, puts the slime at a world point and lets it resume.</summary>
+        internal void PlaceAfterRelease(Vector3 world)
+        {
+            var round = StartOfRound.Instance;
+            if (round == null || round.elevatorTransform == null) return;
+            TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(world));
+        }
+
+        /// <summary>Host only. A captured slime left outside at take-off. It is gone, like a death with no message.</summary>
+        internal void RemoveLeftBehind()
+        {
+            GrownSlimeStore.Unregister(this);
+            GooSpawner.Live.Remove(this);
+            GrownSlimeStore.Save();
+            if (NetworkObject.IsSpawned) NetworkObject.Despawn();
+        }
+
+        /// <summary>Host only. The API hurts this slime through the normal hit path.</summary>
+        internal void ApiHit(int damage)
+        {
+            if (!IsServer || isEnemyDead) return;
+            HitEnemyOnLocalClient(damage);
+        }
+
         public override void Update()
         {
+            if (Captured)
+            {
+                // The captor moves this slime. Nothing here may fight it.
+                if (agent != null && agent.enabled) agent.enabled = false;
+                _wasMoving = true;
+                return;
+            }
             if (IsServer) RecallTick();
             if (_hopper != null && _hopper.IsHopping)
             {
@@ -148,7 +193,7 @@ namespace GoodForBusiness.Slimes
         private bool CanHopNow()
         {
             var round = StartOfRound.Instance;
-            return _mode == Mode.Idle && round != null && InShip(round, transform.position);
+            return !Captured && _mode == Mode.Idle && round != null && InShip(round, transform.position);
         }
 
         private void ApplyHopLocal(Vector3 local)
@@ -198,7 +243,7 @@ namespace GoodForBusiness.Slimes
         public void TeleportToShipIfOutside()
         {
             var round = StartOfRound.Instance;
-            if (!IsServer || isEnemyDead || round == null || round.elevatorTransform == null) return;
+            if (!IsServer || isEnemyDead || Captured || round == null || round.elevatorTransform == null) return;
             if (InShip(round, transform.position)) return;
             var local = round.elevatorTransform.InverseTransformPoint(InsideDoorPoint(round));
             TeleportClientRpc(local);
@@ -222,7 +267,7 @@ namespace GoodForBusiness.Slimes
 
         public override void DoAIInterval()
         {
-            if (!IsServer || isEnemyDead) return;
+            if (!IsServer || isEnemyDead || Captured) return;
             if (Time.time >= _nextScan)
             {
                 _nextScan = Time.time + SlimeCombat.ScanSeconds;
@@ -319,10 +364,16 @@ namespace GoodForBusiness.Slimes
             if (door == null || door.outsideDoorPoint == null) return;
             float range = SlimeWander.RangeFor(rangeTable, stage, factor);
             var ramp = door.outsideDoorPoint.position;
-            var (x, z) = SlimeWander.PickTarget((ramp.x, ramp.z), range, _rng);
             _nextTarget = Time.time + UnityEngine.Random.Range(2f, 6f);
-            if (!NavMesh.SamplePosition(new Vector3(x, ramp.y, z), out var hit, 3f, NavMesh.AllAreas)) return;
-            SetDestinationToPosition(hit.position);
+            // Other mods may block some spots. Try a few picks, then wait for the next interval.
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                var (x, z) = SlimeWander.PickTarget((ramp.x, ramp.z), range, _rng);
+                if (!NavMesh.SamplePosition(new Vector3(x, ramp.y, z), out var hit, 3f, NavMesh.AllAreas)) return;
+                if (GoodForBusinessAPI.IsWanderBlocked(hit.position)) continue;
+                SetDestinationToPosition(hit.position);
+                return;
+            }
         }
 
         /// <summary>It never hurts a player.</summary>
@@ -344,6 +395,7 @@ namespace GoodForBusiness.Slimes
         {
             if (isEnemyDead) return;
             enemyHP -= force;
+            GoodForBusinessAPI.RaiseHurt(gameObject, force);
             if (IsServer && _sync != null) _sync.SetEmotion(SlimeEmotion.Hurt, SlimeEmotions.HurtSeconds);
             if (enemyHP <= 0)
             {
@@ -439,6 +491,7 @@ namespace GoodForBusiness.Slimes
         {
             if (HUDManager.Instance != null)
                 HUDManager.Instance.DisplayTip("Slime died", Growth.DeathMessage((SlimeType)kind), true);
+            GoodForBusinessAPI.RaiseDied(gameObject, GoodForBusinessAPI.ToApi((SlimeType)kind));
         }
 
         public GrownSlimeRecord ToRecord()

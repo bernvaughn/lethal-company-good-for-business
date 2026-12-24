@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Public API for other mods: `GoodForBusiness.GoodForBusinessAPI` (version 1). Queries, host-only requests (feed, hurt, kill, emotion, capture and release), never-eat and wander-block hooks and events. See API.md.
+
 ## 0.1.0
 
 First test release for friends. Eggs, three slime kinds, feeding, wandering and danger are in. Not play-tested yet.

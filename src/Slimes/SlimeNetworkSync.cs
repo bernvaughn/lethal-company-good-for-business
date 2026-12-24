@@ -1,9 +1,11 @@
 using System.Collections.Generic;
 using GameNetcodeStuff;
+using Unity.Collections;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace GoodForBusiness.Slimes
 {
@@ -35,6 +37,16 @@ namespace GoodForBusiness.Slimes
         /// <summary>Personal size factor, rolled once by the host at hatch. Read it through PersonalSize.</summary>
         public readonly NetworkVariable<float> SizeFactor = new NetworkVariable<float>(
             1f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        /// <summary>The plugin GUID of the mod that holds this slime. Empty when free. Only the host writes it. Never saved.</summary>
+        public readonly NetworkVariable<FixedString128Bytes> Captor = new NetworkVariable<FixedString128Bytes>(
+            default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        /// <summary>Every spawned slime on this peer. Used by the public API.</summary>
+        internal static readonly List<SlimeNetworkSync> All = new List<SlimeNetworkSync>();
+
+        public bool IsCaptured => Captor.Value.Length > 0;
+        public string CaptorId => Captor.Value.ToString();
 
         /// <summary>
         /// Personal size factor, always 0.5 to 1.5. The wander story reads it through SlimeSize.Bravery.
@@ -99,7 +111,176 @@ namespace GoodForBusiness.Slimes
         public override void OnNetworkSpawn()
         {
             base.OnNetworkSpawn();
+            if (!All.Contains(this)) All.Add(this);
+            Captor.OnValueChanged += OnCaptorChanged;
+            Emotion.OnValueChanged += OnEmotionValueChanged;
+            if (IsCaptured) SetGrabbable(false);
             if (IsServer && _hasPending) ApplyPending();
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            All.Remove(this);
+            Captor.OnValueChanged -= OnCaptorChanged;
+            Emotion.OnValueChanged -= OnEmotionValueChanged;
+            base.OnNetworkDespawn();
+        }
+
+        // ---- Public API support ----
+
+        private Transform? _captorParent;
+        private bool _captorParentSeen;
+
+        private void OnCaptorChanged(FixedString128Bytes previous, FixedString128Bytes current)
+        {
+            SetGrabbable(current.Length == 0);
+            if (current.Length > 0) GoodForBusinessAPI.RaiseCaptured(gameObject, current.ToString());
+            else if (previous.Length > 0) GoodForBusinessAPI.RaiseReleased(gameObject, previous.ToString());
+        }
+
+        private void OnEmotionValueChanged(int previous, int current) =>
+            GoodForBusinessAPI.RaiseEmotionChanged(gameObject, GoodForBusinessAPI.ToApi((SlimeEmotion)current));
+
+        /// <summary>A captured baby cannot be picked up. The captor holds it.</summary>
+        private void SetGrabbable(bool grabbable)
+        {
+            var item = GetComponent<BabySlimeItem>();
+            if (item != null) item.grabbable = grabbable;
+        }
+
+        private bool InShipBounds(Vector3 p)
+        {
+            var round = StartOfRound.Instance;
+            return round != null && round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(p);
+        }
+
+        /// <summary>Host only. The API asks to capture this slime. Returns false when refused.</summary>
+        internal bool TryCapture(string captorId)
+        {
+            var goo = GetComponent<BusinessGooAI>();
+            var item = GetComponent<BabySlimeItem>();
+            bool dead = goo != null && goo.isEnemyDead;
+            bool busy = (item != null && (item.isHeld || item.isHeldByEnemy)) || (goo != null && goo.IsAway);
+            bool tooBig = false; // There is no too-big stage yet.
+            var verdict = CaptureRules.CheckCapture(IsServer, IsSpawned && SlimeKind != SlimeType.None, dead, busy, tooBig, CaptorId, captorId);
+            if (verdict != CaptureVerdict.Ok) return false;
+            Captor.Value = new FixedString128Bytes(captorId);
+            _captorParent = null;
+            _captorParentSeen = false;
+            SetEmotion(SlimeEmotion.Scared);
+            if (goo != null) goo.HoldForCapture();
+            GetComponent<SlimeHopper>()?.CancelForCapture();
+            return true;
+        }
+
+        /// <summary>Host only. Only the captor's id releases the slime.</summary>
+        internal bool TryRelease(string captorId)
+        {
+            if (CaptureRules.CheckRelease(IsServer, CaptorId, captorId) != CaptureVerdict.Ok) return false;
+            ForceRelease();
+            return true;
+        }
+
+        /// <summary>Host only. Gives the slime back: un-parents it, snaps it to the floor and clears the capture.</summary>
+        internal void ForceRelease()
+        {
+            if (!IsServer || !IsSpawned || !IsCaptured) return;
+            var round = StartOfRound.Instance;
+            try
+            {
+                var no = NetworkObject;
+                var parent = transform.parent;
+                if (parent != null && (round == null || parent != round.elevatorTransform) && parent.GetComponentInParent<NetworkObject>() != null)
+                    no.TryRemoveParent(true);
+                else if (parent != null && (round == null || parent != round.elevatorTransform))
+                    transform.SetParent(null, true);
+                var goo = GetComponent<BusinessGooAI>();
+                var point = SnapPoint(goo != null);
+                bool inShip = InShipBounds(point);
+                Captor.Value = default;
+                ClearEmotion(SlimeEmotion.Scared);
+                if (goo != null) goo.PlaceAfterRelease(point);
+                else GetComponent<BabySlimeItem>()?.PlaceAtClientRpc(
+                    inShip && round != null && round.elevatorTransform != null ? round.elevatorTransform.InverseTransformPoint(point) : point, inShip);
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Release problem: {e.Message}");
+                if (IsCaptured) Captor.Value = default;
+            }
+        }
+
+        private Vector3 SnapPoint(bool creature)
+        {
+            var pos = transform.position;
+            if (creature)
+            {
+                if (NavMesh.SamplePosition(pos, out var hit, 5f, NavMesh.AllAreas)) return hit.position;
+                return pos;
+            }
+            var round = StartOfRound.Instance;
+            int mask = round != null ? round.collidersAndRoomMaskAndDefault : ~0;
+            if (Physics.Raycast(pos + Vector3.up * 0.5f, Vector3.down, out var floor, 30f, mask, QueryTriggerInteraction.Ignore))
+                return floor.point + Vector3.up * 0.05f;
+            return pos;
+        }
+
+        /// <summary>Host only. Called at take-off. A captured slime aboard is released. One left outside is left behind.</summary>
+        internal void ResolveCaptureAtTakeoff()
+        {
+            if (!IsServer || !IsSpawned || !IsCaptured) return;
+            if (InShipBounds(transform.position)) { ForceRelease(); return; }
+            var kind = SlimeKind;
+            Captor.Value = default;
+            LeftBehindClientRpc((int)kind);
+            var goo = GetComponent<BusinessGooAI>();
+            if (goo != null) goo.RemoveLeftBehind();
+            else if (NetworkObject.IsSpawned) NetworkObject.Despawn();
+        }
+
+        [ClientRpc]
+        private void LeftBehindClientRpc(int kind)
+        {
+            if (HUDManager.Instance != null)
+                HUDManager.Instance.DisplayTip("Slime left behind", Growth.LeftBehindMessage((SlimeType)kind), true);
+        }
+
+        /// <summary>Runs on every peer after a baby grew into a creature. The new creature object raises the event.</summary>
+        [ClientRpc]
+        public void ReplacedClientRpc(NetworkObjectReference babyRef)
+        {
+            if (babyRef.TryGet(out var baby)) GoodForBusinessAPI.RaiseBecameCreature(baby.gameObject, gameObject);
+        }
+
+        /// <summary>Host only. Adds growth as if scrap of that value was fed. Returns false when refused.</summary>
+        internal bool FeedFromApi(int amount)
+        {
+            if (!IsServer || !IsSpawned || amount <= 0 || IsFull || IsCaptured || SlimeKind == SlimeType.None) return false;
+            var goo = GetComponent<BusinessGooAI>();
+            if (goo != null && goo.isEnemyDead) return false;
+            bool grewNow = ApplyFed(amount, " (API)");
+            FedClientRpc(-1, default, grewNow, amount, "API");
+            return true;
+        }
+
+        /// <summary>Host only. Watches the captor's parent. When it is gone the slime is released so it is never lost.</summary>
+        private void WatchCaptor()
+        {
+            var parent = transform.parent;
+            var round = StartOfRound.Instance;
+            if (parent != null && (round == null || parent != round.elevatorTransform))
+            {
+                _captorParent = parent;
+                _captorParentSeen = true;
+            }
+            if (!_captorParentSeen) return;
+            bool gone = _captorParent == null;
+            if (!gone)
+            {
+                var no = _captorParent!.GetComponentInParent<NetworkObject>();
+                gone = no != null && !no.IsSpawned;
+            }
+            if (gone) ForceRelease();
         }
 
         private void ApplyPending()
@@ -169,6 +350,7 @@ namespace GoodForBusiness.Slimes
         private void Update()
         {
             if (!IsServer || !IsSpawned) return;
+            if (IsCaptured) WatchCaptor();
             TickEmotion();
             if (Time.time < _nextCheck) return;
             _nextCheck = Time.time + 1f;
@@ -183,7 +365,7 @@ namespace GoodForBusiness.Slimes
         private void TryBecomeCreature()
         {
             var item = GetComponent<BabySlimeItem>();
-            if (item == null || !Grown.Value || item.isHeld || item.isHeldByEnemy) return;
+            if (item == null || !Grown.Value || item.isHeld || item.isHeldByEnemy || IsCaptured) return;
             var round = StartOfRound.Instance;
             if (round == null || round.shipInnerRoomBounds == null) return;
             if (!round.shipInnerRoomBounds.bounds.Contains(transform.position)) return;
@@ -205,6 +387,7 @@ namespace GoodForBusiness.Slimes
                 if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
             }
             if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) return;
+            if (IsCaptured) return;
             if (sender.currentlyHeldObjectServer != item) return;
             if ((sender.transform.position - transform.position).sqrMagnitude > FeedRange * FeedRange) return;
             if (!_eating.Add(itemObj.NetworkObjectId)) return;
@@ -220,7 +403,8 @@ namespace GoodForBusiness.Slimes
             int value = FoodRules.FedAmount(item.scrapValue, food, mult);
             bool grewNow = ApplyFed(value, FoodRules.BonusApplies(food, mult) ? $" (food x{mult})" : "");
 
-            FedClientRpc((int)sender.playerClientId, itemRef, grewNow);
+            string itemName = item.itemProperties != null ? item.itemProperties.itemName : "item";
+            FedClientRpc((int)sender.playerClientId, itemRef, grewNow, value, itemName);
             if (itemObj.IsSpawned) itemObj.Despawn();
             _eating.Remove(itemObj.NetworkObjectId);
         }
@@ -230,7 +414,7 @@ namespace GoodForBusiness.Slimes
         public void BiteServerRpc(ServerRpcParams rpcParams = default)
         {
             var round = StartOfRound.Instance;
-            if (round == null || Time.time < _nextBite) return;
+            if (round == null || Time.time < _nextBite || IsCaptured) return;
             PlayerControllerB? sender = null;
             foreach (var p in round.allPlayerScripts)
             {
@@ -291,13 +475,13 @@ namespace GoodForBusiness.Slimes
             if (!IsServer || !IsSpawned) return false;
             if (!TestHotkeys.ShouldGrow(IsSpawned, SlimeKind, Grown.Value)) return false;
             bool grewNow = ApplyFed(TestHotkeys.FeedToGrow(Fed.Value, Cost.Value));
-            FedClientRpc(-1, default, grewNow);
+            FedClientRpc(-1, default, grewNow, 0, "test");
             return true;
         }
 
         /// <summary>Runs on every peer. Removes the item from the holder's slot and plays the sounds.</summary>
         [ClientRpc]
-        public void FedClientRpc(int playerIndex, NetworkObjectReference itemRef, bool grewNow)
+        public void FedClientRpc(int playerIndex, NetworkObjectReference itemRef, bool grewNow, int amount, string itemName)
         {
             var round = StartOfRound.Instance;
             if (round != null && itemRef.TryGet(out var itemObj) && playerIndex >= 0 && playerIndex < round.allPlayerScripts.Length)
@@ -306,6 +490,8 @@ namespace GoodForBusiness.Slimes
                 if (item != null) HeldItems.RemoveFromHolder(round.allPlayerScripts[playerIndex], item);
             }
             FedEvent?.Invoke(grewNow);
+            GoodForBusinessAPI.RaiseFed(gameObject, itemName, amount);
+            if (grewNow) GoodForBusinessAPI.RaiseGrew(gameObject, 1);
         }
 
         /// <summary>Runs on every peer. Puts a spat-out item on the ship floor with value 0.</summary>

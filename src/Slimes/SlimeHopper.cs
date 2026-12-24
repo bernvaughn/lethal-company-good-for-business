@@ -96,7 +96,7 @@ namespace GoodForBusiness.Slimes
         private bool CanHop(StartOfRound round)
         {
             if (!IsSpawned || !GoodForBusinessPlugin.ModConfig.SlimesHop.Value) return false;
-            if (!ShipIsStill(round) || IsHeld) return false;
+            if (!ShipIsStill(round) || IsHeld || IsCaptured) return false;
             if (ExtraCanHop != null && !ExtraCanHop()) return false;
             if (_item != null && (!_item.hasHitGround || _item.fallTime < 1f || !_item.isInShipRoom)) return false;
             return round.elevatorTransform != null && transform.parent == round.elevatorTransform;
@@ -143,6 +143,20 @@ namespace GoodForBusiness.Slimes
             _hasReserved = true;
         }
 
+        private SlimeNetworkSync? _captureSync;
+
+        private bool IsCaptured
+        {
+            get
+            {
+                if (_captureSync == null) _captureSync = GetComponent<SlimeNetworkSync>();
+                return _captureSync != null && _captureSync.IsCaptured;
+            }
+        }
+
+        /// <summary>Host only. Stops a hop in flight when the API captures the slime.</summary>
+        internal void CancelForCapture() => Cancel();
+
         private void Cancel()
         {
             _arcRunning = false;
@@ -154,7 +168,7 @@ namespace GoodForBusiness.Slimes
         private void LateUpdate()
         {
             if (!_arcRunning) return;
-            if (IsHeld || transform.parent == null)
+            if (IsHeld || IsCaptured || transform.parent == null)
             {
                 Cancel();
                 return;
