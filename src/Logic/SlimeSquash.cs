@@ -8,6 +8,8 @@ namespace GoodForBusiness.Logic
         None,
         TakeOff,
         Air,
+        /// <summary>A deep crouch while squeezing through the ship door.</summary>
+        Squeeze,
     }
 
     /// <summary>
@@ -20,6 +22,8 @@ namespace GoodForBusiness.Logic
         public const float HopAmount = 0.25f;
         public const float TakeOffDepth = 0.2f;
         public const float TakeOffSeconds = 0.12f;
+        public const float SqueezeDepth = 0.45f;
+        public const float SqueezeSeconds = 0.4f;
         public const float SettleSeconds = 0.4f;
         public const float WobbleAmount = 0.06f;
         private const float LandSeconds = 0.16f;
@@ -49,6 +53,8 @@ namespace GoodForBusiness.Logic
             {
                 case HopPhase.TakeOff:
                     return 1f - TakeOffDepth * Smooth(t);
+                case HopPhase.Squeeze:
+                    return 1f - SqueezeDepth * Smooth(t);
                 case HopPhase.Air:
                     if (t < 0.2f) return Lerp(1f - TakeOffDepth, 1f + HopAmount, Smooth(t / 0.2f));
                     if (t < 0.5f) return Lerp(1f + HopAmount, 1.05f, Smooth((t - 0.2f) / 0.3f));

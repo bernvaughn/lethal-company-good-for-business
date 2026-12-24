@@ -20,7 +20,6 @@ namespace GoodForBusiness.Slimes
         private const float MaxHop = 0.9f;
         private const float Peak = 0.25f;
         private const float Duration = 0.45f;
-        private const float GrownScale = BabySlime.GrownScale;
         private const float PlayerRadius = 0.4f;
         private const float DoorKeepOut = 1.5f;
         private const float FloorTolerance = 0.1f;
@@ -39,6 +38,8 @@ namespace GoodForBusiness.Slimes
         private Vector3 _from;
         private Vector3 _to;
         private bool _hasReserved;
+        private bool _squeezing;
+        private float _takeOffSeconds = SlimeSquash.TakeOffSeconds;
         private float _landedAt = -10f;
 
         /// <summary>Raised with the elevator-local point each frame of a hop. The default hook moves the item.</summary>
@@ -54,7 +55,7 @@ namespace GoodForBusiness.Slimes
         public bool Driven;
 
         public bool IsHopping => _arcRunning;
-        public HopPhase Phase => !_arcRunning ? HopPhase.None : _takeOffT < 1f ? HopPhase.TakeOff : HopPhase.Air;
+        public HopPhase Phase => !_arcRunning ? HopPhase.None : _takeOffT < 1f ? (_squeezing ? HopPhase.Squeeze : HopPhase.TakeOff) : HopPhase.Air;
         /// <summary>0..1 within the current phase (take-off or arc).</summary>
         public float PhaseProgress => _takeOffT < 1f ? _takeOffT : Mathf.Clamp01(_arcT);
         public float SecondsSinceLanding => Time.time - _landedAt;
@@ -72,7 +73,7 @@ namespace GoodForBusiness.Slimes
             }
         }
 
-        private float Scale => _sync != null && _sync.Grown.Value ? GrownScale : 1f;
+        private float Scale => _sync != null && _sync.Grown.Value ? SizeConfig.StageScale(_sync.Goo != null ? _sync.Goo.SizeStage.Value : 0) : 1f;
         private float Radius => BaseRadius * Scale;
 
         private void Awake()
@@ -143,6 +144,26 @@ namespace GoodForBusiness.Slimes
             _arcPeak = peak;
             _arcT = 0f;
             _takeOffT = 0f;
+            _takeOffSeconds = SlimeSquash.TakeOffSeconds;
+            _squeezing = false;
+            _arcRunning = true;
+            _hasReserved = true;
+        }
+
+        /// <summary>
+        /// Runs on every peer from a grown slime's own ClientRpc. Plays one fixed arc between two ship-local points.
+        /// With squeeze it first crouches deep, as when it passes through the ship door.
+        /// </summary>
+        internal void PlayScripted(Vector3 fromLocal, Vector3 toLocal, bool squeeze)
+        {
+            _from = fromLocal;
+            _to = toLocal;
+            _arcDuration = squeeze ? 0.9f : 0.7f;
+            _arcPeak = 0.9f;
+            _arcT = 0f;
+            _takeOffT = 0f;
+            _takeOffSeconds = squeeze ? SlimeSquash.SqueezeSeconds : SlimeSquash.TakeOffSeconds;
+            _squeezing = squeeze;
             _arcRunning = true;
             _hasReserved = true;
         }
@@ -180,6 +201,7 @@ namespace GoodForBusiness.Slimes
         {
             _arcRunning = false;
             _hasReserved = false;
+            _squeezing = false;
             _takeOffT = 1f;
             if (IsServer) _schedule.Reset();
         }
@@ -195,7 +217,7 @@ namespace GoodForBusiness.Slimes
             if (_takeOffT < 1f)
             {
                 // Local crouch before the arc. Every peer runs it, so it needs no network traffic.
-                _takeOffT += Time.deltaTime / SlimeSquash.TakeOffSeconds;
+                _takeOffT += Time.deltaTime / _takeOffSeconds;
                 return;
             }
             _arcT += Time.deltaTime / _arcDuration;
@@ -204,6 +226,7 @@ namespace GoodForBusiness.Slimes
             ApplyLocal?.Invoke(p);
             if (t < 1f) return;
             _arcRunning = false;
+            _squeezing = false;
             _hasReserved = false;
             _landedAt = Time.time;
             if (_item != null)

@@ -48,6 +48,33 @@ namespace GoodForBusiness.Slimes
         public bool IsAway;
         private bool _pendingUsed;
 
+        /// <summary>This slime is at its size stage for being too big for the ship door.</summary>
+        public bool IsTooBig => SizeConfig.IsTooBig(SizeStage.Value);
+
+        private bool _sadShown;
+        private bool _comingInside;
+        private float _squeezeUntil;
+
+        /// <summary>
+        /// Host only. Sets the size stage from the fed total. The stage only goes up, unless a bite allows a drop.
+        /// A rise lifts health to the new stage's value. Returns how many stages the slime gained.
+        /// </summary>
+        internal int SetStageFromFed(bool allowDrop)
+        {
+            if (!IsServer || _sync == null || !_sync.Grown.Value) return 0;
+            int want = SizeStages.StageFor(_sync.Fed.Value, _sync.Cost.Value, SizeConfig.Costs);
+            int now = SizeStage.Value;
+            if (!allowDrop && want <= now) return 0;
+            if (want == now) return 0;
+            SizeStage.Value = want;
+            if (want > now)
+            {
+                var table = SlimeHealth.Parse(GoodForBusinessPlugin.ModConfig.GrownSlimeHealthPerSizeStage.Value);
+                enemyHP = Math.Max(enemyHP, SlimeHealth.ForStage(table, want));
+            }
+            return want - now;
+        }
+
         /// <summary>Host only. Call before Spawn().</summary>
         public void Prepare(int sizeStage, int health, bool abilityUsed = false)
         {
@@ -228,8 +255,13 @@ namespace GoodForBusiness.Slimes
             }
             if (_mode == Mode.Returning)
             {
-                var d = InsideDoorPoint(round);
+                var d = HomePoint(round);
                 _plan.SetGoal((d.x, d.z), true);
+                return;
+            }
+            if (IsTooBig)
+            {
+                _plan.Rest(RestSeconds()); // it rests on the deck. Facing and bob still run.
                 return;
             }
             var b = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds : new Bounds(pos, Vector3.one * 6f);
@@ -244,7 +276,7 @@ namespace GoodForBusiness.Slimes
         {
             var pos = transform.position;
             var corners = PathCorners(pos, new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z));
-            float maxHop = 0.9f * BabySlime.GrownScale;
+            float maxHop = 0.9f * SizeConfig.StageScale(SizeStage.Value);
             if (!SlimeTravel.NextHopPoint((pos.x, pos.z), corners, maxHop, out var next))
             {
                 _plan.HopLanded((pos.x, pos.z), RestSeconds());
@@ -302,6 +334,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Aboard when in the room bounds, or when the floor under it is part of the ship (wider or two-storey ships).</summary>
         private bool IsAboard(StartOfRound round)
         {
+            if (IsTooBig) return AtDeck(round); // a too-big slime is never inside the room
             bool inBounds = InShip(round, transform.position);
             bool floorIsShip = false;
             if (!inBounds && round.elevatorTransform != null)
@@ -374,7 +407,7 @@ namespace GoodForBusiness.Slimes
             if (!IsServer || isEnemyDead || Captured || round == null || round.elevatorTransform == null) return;
             if (IsAboard(round)) return;
             LogWhere("leaving the ship (teleport)");
-            var local = round.elevatorTransform.InverseTransformPoint(InsideDoorPoint(round));
+            var local = round.elevatorTransform.InverseTransformPoint(HomePoint(round));
             TeleportClientRpc(local);
         }
 
@@ -391,9 +424,77 @@ namespace GoodForBusiness.Slimes
             LogWhere("teleported");
         }
 
+        // ---- The deck (host decides, every peer plays) ----
+
+        private Vector3 DeckWorld(StartOfRound round) => ShipDeck.World(round, Door, InsideDoorPoint(round).y);
+
+        private bool AtDeck(StartOfRound round)
+        {
+            var d = transform.position - DeckWorld(round);
+            var flat = new Vector3(d.x, 0f, d.z);
+            return flat.magnitude <= ShipDeck.Radius && Mathf.Abs(d.y) < 3f;
+        }
+
+        /// <summary>Where this slime goes when it returns to the ship: the deck when too big, else just inside the door.</summary>
+        private Vector3 HomePoint(StartOfRound round) => IsTooBig ? DeckWorld(round) : InsideDoorPoint(round);
+
+        /// <summary>Host only. Squeezes a too-big slime out through the door, or hops a shrunk slime back in. Returns true when it started one.</summary>
+        private bool TryDeckMove(StartOfRound round)
+        {
+            if (_hopper == null || _hopper.IsHopping || Time.time < _squeezeUntil || _mode == Mode.Out || IsAway) return false;
+            var bounds = round.shipInnerRoomBounds;
+            if (IsTooBig)
+            {
+                if (bounds == null || !bounds.bounds.Contains(transform.position)) return false;
+                var ship = round.elevatorTransform;
+                var inside = ship.InverseTransformPoint(InsideDoorPoint(round));
+                var deck = ship.InverseTransformPoint(DeckWorld(round));
+                LogWhere("squeezed out through the door");
+                _squeezeUntil = Time.time + 2f;
+                SqueezeClientRpc(inside, deck, true, true);
+                return true;
+            }
+            if (AtDeck(round) && (bounds == null || !bounds.bounds.Contains(transform.position)))
+            {
+                var ship = round.elevatorTransform;
+                LogWhere("no longer too big, going back inside");
+                _squeezeUntil = Time.time + 2f;
+                SqueezeClientRpc(ship.InverseTransformPoint(transform.position), ship.InverseTransformPoint(InsideDoorPoint(round)), false, false);
+                return true;
+            }
+            return false;
+        }
+
+        [ClientRpc]
+        private void SqueezeClientRpc(Vector3 fromLocal, Vector3 toLocal, bool squeeze, bool teleportFirst)
+        {
+            var round = StartOfRound.Instance;
+            if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
+                transform.SetParent(round.elevatorTransform, true);
+            if (teleportFirst) { transform.localPosition = fromLocal; serverPosition = transform.position; }
+            _mode = Mode.Idle;
+            if (IsServer) _plan.Rest(1f);
+            if (_hopper != null) _hopper.PlayScripted(fromLocal, toLocal, squeeze);
+        }
+
+        private void UpdateSad()
+        {
+            if (_sync == null) return;
+            bool want = IsTooBig;
+            if (want == _sadShown) return;
+            _sadShown = want;
+            if (want) _sync.SetEmotion(SlimeEmotion.Sad);
+            else _sync.ClearEmotion(SlimeEmotion.Sad);
+        }
+
         public override void DoAIInterval()
         {
             if (!IsServer || isEnemyDead || Captured) return;
+            UpdateSad();
+            {
+                var r = StartOfRound.Instance;
+                if (r != null && r.elevatorTransform != null && TryDeckMove(r)) return;
+            }
             if (Time.time >= _nextScan)
             {
                 _nextScan = Time.time + SlimeCombat.ScanSeconds;
@@ -474,7 +575,7 @@ namespace GoodForBusiness.Slimes
                     {
                         if (_mode != Mode.Returning) LogWhere("returning");
                         _mode = Mode.Returning;
-                        var d = InsideDoorPoint(round);
+                        var d = HomePoint(round);
                         _plan.SetGoal((d.x, d.z), true);
                     }
                     break;
@@ -563,7 +664,7 @@ namespace GoodForBusiness.Slimes
             _nextRoll = Mathf.Max(_nextRoll, _fleeUntil);
             _sync?.SetEmotion(SlimeEmotion.Scared);
             var round = StartOfRound.Instance;
-            if (round == null || round.shipInnerRoomBounds == null || !IsAboard(round)) return;
+            if (IsTooBig || round == null || round.shipInnerRoomBounds == null || !IsAboard(round)) return;
             var bounds = round.shipInnerRoomBounds.bounds;
             Vector3 best = bounds.center;
             float bestDist = -1f;

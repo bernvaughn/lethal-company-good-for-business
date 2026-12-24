@@ -46,6 +46,9 @@ namespace GoodForBusiness.Configuration
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
+        public ConfigEntry<string> StageGrowthCosts { get; }
+        public ConfigEntry<string> SizePerSizeStage { get; }
+        public ConfigEntry<int> DoorLimitStage { get; }
 
         // Feeding
         public ConfigEntry<bool> AllowSlimedBeehive { get; }
@@ -129,6 +132,14 @@ namespace GoodForBusiness.Configuration
             GrownSlimeHealthPerSizeStage = config.Bind("Grown Slime", "HealthPerSizeStage",
                 SlimeHealth.DefaultHealthPerSizeStage,
                 new ConfigDescription("Comma-separated health per size stage. The first entry is the smallest grown size. One shovel hit does 1 damage. Each entry must be a whole number above 0.", null));
+
+            StageGrowthCosts = config.Bind("Grown Slime", "StageGrowthCosts", SizeStages.DefaultCosts,
+                new ConfigDescription("Comma-separated extra scrap value per size stage above the first grown size. A grown slime keeps growing when fed. Stage 0 is the first grown size and costs the slime's own GrowthCost. Each entry must be a whole number above 0.", null));
+            SizePerSizeStage = config.Bind("Grown Slime", "SizePerSizeStage", SizeStages.DefaultScales,
+                new ConfigDescription("Comma-separated size per size stage, in baby slime sizes. The first entry is the first grown size. Each entry must be 1 or more. A stage that fits the door is drawn narrower than the door. A too-big stage is drawn at least 1.2 times as wide as the door.", null));
+            DoorLimitStage = config.Bind("Grown Slime", "DoorLimitStage", SizeStages.DefaultDoorLimit,
+                new ConfigDescription("From this size stage upward a slime is too big for the ship door. It is squeezed out onto the ship deck, looks sad and stays there. Stage 0 is the first grown size. -1 means no slime is too big.",
+                    new AcceptableValueRange<int>(-1, 10)));
 
             // Bee lover slime
             EnableBeeLoverSlime = config.Bind("Bee Lover Slime", "Enable", true, "Enable the yellow/black bee lover slime variant.");
@@ -238,6 +249,10 @@ namespace GoodForBusiness.Configuration
 
             OnHealthChanged(GrownSlimeHealthPerSizeStage);
             GrownSlimeHealthPerSizeStage.SettingChanged += (_, __) => OnHealthChanged(GrownSlimeHealthPerSizeStage);
+            OnStageCostsChanged(StageGrowthCosts);
+            StageGrowthCosts.SettingChanged += (_, __) => OnStageCostsChanged(StageGrowthCosts);
+            OnStageScalesChanged(SizePerSizeStage);
+            SizePerSizeStage.SettingChanged += (_, __) => OnStageScalesChanged(SizePerSizeStage);
             OnWanderChanged(WanderRangePerSizeStage);
             OnWanderChanged(TurnBackDistancePerSizeStage);
             WanderRangePerSizeStage.SettingChanged += (_, __) => OnWanderChanged(WanderRangePerSizeStage);
@@ -249,6 +264,24 @@ namespace GoodForBusiness.Configuration
             if (!SlimeHealth.IsValid(entry.Value))
             {
                 LogValidationError(entry, entry.DefaultValue, "Expected comma-separated whole numbers above 0");
+                entry.Value = (string)entry.DefaultValue;
+            }
+        }
+
+        private static void OnStageCostsChanged(ConfigEntry<string> entry)
+        {
+            if (!SizeStages.IsValid(entry.Value))
+            {
+                LogValidationError(entry, entry.DefaultValue, "Expected comma-separated whole numbers above 0");
+                entry.Value = (string)entry.DefaultValue;
+            }
+        }
+
+        private static void OnStageScalesChanged(ConfigEntry<string> entry)
+        {
+            if (!SizeStages.IsValidScales(entry.Value))
+            {
+                LogValidationError(entry, entry.DefaultValue, "Expected comma-separated numbers of 1 or more");
                 entry.Value = (string)entry.DefaultValue;
             }
         }

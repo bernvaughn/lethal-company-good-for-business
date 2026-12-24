@@ -35,7 +35,7 @@ int v = GoodForBusinessAPI.ApiVersion; // 1
 | `IsSlimeEgg(obj)` | True for a spawned slime egg that is not hatching. |
 | `GetAllSlimes()` | A new `List<GameObject>` of every living slime. Never null. |
 | `GetKind(slime)` | `SlimeKind`: `None` (0), `Equipment` (1), `BeeLover` (2), `Medic` (3). New values go at the end. |
-| `GetSizeStage(slime)` | 0 for a baby. 1 for a grown baby item. A grown creature is 1 plus its size stage. |
+| `GetSizeStage(slime)` | 0 for a baby. 1 for a grown baby item. A grown creature is 1 plus its size stage. The stage can go above 3 when `StageGrowthCosts` has more entries. Capture refuses a slime that is too big for the ship door. |
 | `GetSizeFactor(slime)` | The slime's own size, 0.5 to 1.5. 0 for a non-slime. |
 | `IsTooBigForShip(slime)` | Always `false` in version 1. There is no too-big stage yet. |
 | `GetGrowthProgress(slime, out fed, out cost)` | True for a slime. `fed` and `cost` are the host's numbers. |

@@ -65,5 +65,13 @@ namespace GoodForBusiness.Tests
             Assert.True(Math.Abs(SlimeSquash.Hop(HopPhase.Air, 1f, 0f) - SlimeSquash.Hop(HopPhase.None, 0f, 0f)) < 0.02f);
             Assert.True(Math.Abs(SlimeSquash.Hop(HopPhase.TakeOff, 0f, 0f) - 1f) < 0.02f);
         }
-    }
+    
+        [Fact]
+        public void SqueezeIsDeeperThanTakeOff()
+        {
+            Assert.Equal(1f, SlimeSquash.Hop(HopPhase.Squeeze, 0f, 0f), 3);
+            Assert.True(SlimeSquash.Hop(HopPhase.Squeeze, 1f, 0f) < SlimeSquash.Hop(HopPhase.TakeOff, 1f, 0f));
+            Assert.True(SlimeSquash.Hop(HopPhase.Squeeze, 1f, 0f) >= 0.5f);
+        }
+}
 }
