@@ -42,28 +42,43 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void MouthIsOneSmallSmileBetweenTheEyes()
+        public void HappyMouthIsASmallFilledDBetweenTheEyes()
         {
-            Assert.True(SlimeShape.IsMouth(0.5f, 0.57f, SlimeEmotion.Happy));
-            Assert.False(SlimeShape.IsMouth(0.5f, 0.66f, SlimeEmotion.Happy));
+            // Flat edge on top, round edge below, filled.
+            Assert.True(SlimeShape.IsMouth(0.5f, 0.60f, SlimeEmotion.Happy));
+            Assert.True(SlimeShape.IsMouth(0.5f, 0.55f, SlimeEmotion.Happy));
+            Assert.True(SlimeShape.IsMouth(0.47f, 0.60f, SlimeEmotion.Happy));
+            Assert.False(SlimeShape.IsMouth(0.5f, 0.62f, SlimeEmotion.Happy)); // flat top
             Assert.False(SlimeShape.IsMouth(0.5f, 0.50f, SlimeEmotion.Happy));
-            // Every mouth pixel lies between the inner eye edges (0.39 and 0.61) at eye height.
+            Assert.False(SlimeShape.IsMouth(0.55f, 0.55f, SlimeEmotion.Happy)); // round bottom corner is cut away
+            int count = 0;
             for (int y = 0; y < 64; y++)
                 for (int x = 0; x < 64; x++)
                 {
                     float u = (x + 0.5f) / 64f, v = (y + 0.5f) / 64f;
-                    if (SlimeShape.IsMouth(u, v, SlimeEmotion.Happy))
-                    {
-                        Assert.InRange(u, 0.39f, 0.61f);
-                        Assert.InRange(v, 0.47f, 0.81f);
-                    }
+                    if (!SlimeShape.IsMouth(u, v, SlimeEmotion.Happy)) continue;
+                    count++;
+                    Assert.InRange(u, 0.39f, 0.61f); // between the inner eye edges
+                    Assert.InRange(v, 0.47f, 0.81f); // at eye height
+                    Assert.True(SlimeShape.IsMouth(1f - u, v, SlimeEmotion.Happy)); // symmetric
                 }
-            for (int i = 0; i < 5; i++)
+            Assert.True(count > 20, "mouth is a filled shape, not a thin stroke");
+        }
+
+        [Fact]
+        public void FaceCoverageSoftensEdgesAndKeepsInsideSolid()
+        {
+            const float h = 0.5f / 256f;
+            Assert.Equal(1f, SlimeShape.FaceCoverage(0.26f, 0.64f, h, h, SlimeEmotion.Happy));
+            Assert.Equal(0f, SlimeShape.FaceCoverage(0.5f, 0.85f, h, h, SlimeEmotion.Happy));
+            // Walk across the left eye's edge: some pixel is partly covered.
+            bool partial = false;
+            for (int i = 0; i < 100; i++)
             {
-                float u = 0.45f + 0.01f * i;
-                Assert.Equal(SlimeShape.SmileCentreV(u), SlimeShape.SmileCentreV(1f - u), 4);
-                Assert.True(SlimeShape.SmileCentreV(u) > SlimeShape.SmileCentreV(0.5f) - 1e-6f);
+                float c = SlimeShape.FaceCoverage(0.13f + i * 0.0003f, 0.64f, h, h, SlimeEmotion.Happy);
+                if (c > 0f && c < 1f) partial = true;
             }
+            Assert.True(partial);
         }
 
         [Fact]
