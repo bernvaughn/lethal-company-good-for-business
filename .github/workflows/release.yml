@@ -20,6 +20,15 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
+      - name: Read the package version
+        id: ver
+        run: |
+          python3 -I - >> "$GITHUB_OUTPUT" <<'PY'
+          import tomllib
+          with open("thunderstore.toml", "rb") as f:
+              print("version=" + tomllib.load(f)["package"]["versionNumber"])
+          PY
+
       - name: Restore
         run: dotnet restore GoodForBusiness.csproj
 
@@ -36,7 +45,7 @@ jobs:
         run: tcli build
 
       - name: Check the package
-        run: python3 -I scripts/check_package.py build/bernvaughn-GoodForBusiness-0.1.0.zip
+        run: python3 -I scripts/check_package.py build/bernvaughn-GoodForBusiness-${{ steps.ver.outputs.version }}.zip
 
       - name: Upload package artifact
         uses: actions/upload-artifact@v4
@@ -61,3 +70,43 @@ jobs:
         with:
           files: "*.zip"
           generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          body: "Install from r2modman or Thunderstore, or unzip into your BepInEx folder. See CHANGELOG.md for what changed."
+
+  publish:
+    needs: release
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: goodforbusiness-package
+          path: build
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Install tcli
+        run: dotnet tool install --global tcli --version 0.2.4
+
+      - name: Publish to Thunderstore
+        env:
+          TCLI_AUTH_TOKEN: ${{ secrets.TCLI_AUTH_TOKEN }}
+        run: |
+          if [ -z "$TCLI_AUTH_TOKEN" ]; then
+            echo "::notice::TCLI_AUTH_TOKEN is not set. Skipping Thunderstore publish. See docs/RELEASING.md."
+            exit 0
+          fi
+          case "$GITHUB_REF_NAME" in
+            *-*)
+              echo "::notice::$GITHUB_REF_NAME is a pre-release tag. Skipping Thunderstore publish."
+              exit 0
+              ;;
+          esac
+          zip=$(ls build/*.zip | head -n 1)
+          tcli publish --file "$zip" --token "$TCLI_AUTH_TOKEN"

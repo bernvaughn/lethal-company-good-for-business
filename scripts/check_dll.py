@@ -1,10 +1,12 @@
-#!/usr/bin/env python3
 """Check the built mod DLL: it must not define game/framework types, and must reference the real assemblies.
 
 Usage: check_dll.py path/to/GoodForBusiness.dll
 Reads the ECMA-335 metadata tables directly (TypeDef and AssemblyRef), so it needs only Python.
 """
-import struct, sys
+
+import struct
+import sys
+from pathlib import Path
 
 FORBIDDEN = ("UnityEngine", "Unity.Netcode", "BepInEx", "HarmonyLib", "LethalLib")
 REQUIRED = ("BepInEx", "Assembly-CSharp", "LethalLib")
@@ -15,7 +17,33 @@ CODED = {
     "TypeDefOrRef": (2, [0x02, 0x01, 0x1B]),
     "ResolutionScope": (2, [0x00, 0x1A, 0x23, 0x01]),
     "HasConstant": (2, [0x04, 0x08, 0x17]),
-    "HasCustomAttribute": (5, [0x06, 0x04, 0x01, 0x02, 0x08, 0x09, 0x0A, 0x00, 0x0E, 0x17, 0x14, 0x11, 0x1A, 0x1B, 0x20, 0x23, 0x26, 0x27, 0x28, 0x2A, 0x2C, 0x2B]),
+    "HasCustomAttribute": (
+        5,
+        [
+            0x06,
+            0x04,
+            0x01,
+            0x02,
+            0x08,
+            0x09,
+            0x0A,
+            0x00,
+            0x0E,
+            0x17,
+            0x14,
+            0x11,
+            0x1A,
+            0x1B,
+            0x20,
+            0x23,
+            0x26,
+            0x27,
+            0x28,
+            0x2A,
+            0x2C,
+            0x2B,
+        ],
+    ),
     "HasFieldMarshal": (1, [0x04, 0x08]),
     "HasDeclSecurity": (2, [0x02, 0x06, 0x20]),
     "MemberRefParent": (3, [0x02, 0x01, 0x1A, 0x06, 0x1B]),
@@ -81,7 +109,7 @@ def fail(msg):
 
 
 def parse(path):
-    d = open(path, "rb").read()
+    d = Path(path).read_bytes()
     pe = struct.unpack_from("<I", d, 0x3C)[0]
     nsec = struct.unpack_from("<H", d, pe + 6)[0]
     optsz = struct.unpack_from("<H", d, pe + 20)[0]
@@ -92,7 +120,11 @@ def parse(path):
     secs = []
     s = opt + optsz
     for i in range(nsec):
-        vsz, va, rsz, rp = struct.unpack_from("<IIII", d, s + 8 + 40 * i - 0 + 0)[0:4] if False else (0, 0, 0, 0)
+        vsz, va, rsz, rp = (
+            struct.unpack_from("<IIII", d, s + 8 + 40 * i - 0 + 0)[0:4]
+            if False
+            else (0, 0, 0, 0)
+        )
         vsz, va, rsz, rp = struct.unpack_from("<IIII", d, s + 40 * i + 8)
         secs.append((va, max(vsz, rsz), rp))
 
@@ -164,10 +196,10 @@ def parse(path):
 
     def string(i):
         a = sbase + i
-        return d[a:d.index(b"\0", a)].decode()
+        return d[a : d.index(b"\0", a)].decode()
 
     def rd(a, n):
-        return int.from_bytes(d[a:a + n], "little")
+        return int.from_bytes(d[a : a + n], "little")
 
     def column(tid, row, col):
         start, cols, rsize, _ = tabs[tid]
@@ -185,13 +217,23 @@ def main():
     if len(sys.argv) != 2:
         fail("usage: check_dll.py <dll>")
     types, refs = parse(sys.argv[1])
-    bad = [f"{ns}.{n}" for ns, n in types if any(ns == f or ns.startswith(f + ".") for f in FORBIDDEN)]
+    bad = [
+        f"{ns}.{n}"
+        for ns, n in types
+        if any(ns == f or ns.startswith(f + ".") for f in FORBIDDEN)
+    ]
     if bad:
         fail("DLL defines forbidden types (stub leak?): " + ", ".join(bad))
     missing = [r for r in REQUIRED if r not in refs]
     if missing:
-        fail("DLL is missing assembly references: " + ", ".join(missing) + f" (has: {', '.join(refs)})")
-    print(f"OK: {len(types)} types defined, none in forbidden namespaces; references include {', '.join(REQUIRED)}")
+        fail(
+            "DLL is missing assembly references: "
+            + ", ".join(missing)
+            + f" (has: {', '.join(refs)})"
+        )
+    print(
+        f"OK: {len(types)} types defined, none in forbidden namespaces; references include {', '.join(REQUIRED)}"
+    )
 
 
 main()
