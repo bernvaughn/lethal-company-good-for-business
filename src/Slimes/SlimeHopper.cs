@@ -50,6 +50,9 @@ namespace GoodForBusiness.Slimes
         /// <summary>Raised on every peer when a hop ends.</summary>
         public Action? Landed;
 
+        /// <summary>Set by a grown slime. Its AI decides when and where to hop, so the idle schedule stays off.</summary>
+        public bool Driven;
+
         public bool IsHopping => _arcRunning;
         public HopPhase Phase => !_arcRunning ? HopPhase.None : _takeOffT < 1f ? HopPhase.TakeOff : HopPhase.Air;
         /// <summary>0..1 within the current phase (take-off or arc).</summary>
@@ -96,7 +99,8 @@ namespace GoodForBusiness.Slimes
         private bool CanHop(StartOfRound round)
         {
             if (!IsSpawned || !GoodForBusinessPlugin.ModConfig.SlimesHop.Value) return false;
-            if (!ShipIsStill(round) || IsHeld || IsCaptured) return false;
+            bool still = ShipIsStill(round) || (Driven && round.shipIsLeaving && GoodForBusiness.Patches.ShipRecall.Walking);
+            if (!still || IsHeld || IsCaptured) return false;
             if (ExtraCanHop != null && !ExtraCanHop()) return false;
             if (_item != null && (!_item.hasHitGround || _item.fallTime < 1f || !_item.isInShipRoom)) return false;
             return round.elevatorTransform != null && transform.parent == round.elevatorTransform;
@@ -117,14 +121,14 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
-            if (!IsServer || !IsSpawned) return;
+            if (!IsServer || !IsSpawned || Driven) return;
             var round = StartOfRound.Instance;
             if (round == null) return;
             bool can = CanHop(round);
             if (_arcRunning) return; // arc in flight; LateUpdate lands or cancels it on every peer
             var ev = _schedule.Tick(Time.deltaTime, can, Settings(), _rng);
             if (ev != HopEvent.StartHop) return;
-            if (TryFindTarget(round, out var from, out var to))
+            if (TryFindTarget(round, (float)(_rng.NextDouble() * Math.PI * 2.0), null, false, out var from, out var to))
                 HopClientRpc(from, to, Duration * Mathf.Sqrt(Scale), Peak * Scale);
             else
                 _schedule.NoTarget();
@@ -141,6 +145,21 @@ namespace GoodForBusiness.Slimes
             _takeOffT = 0f;
             _arcRunning = true;
             _hasReserved = true;
+        }
+
+        /// <summary>
+        /// Host only. A driven slime starts one hop toward a world point. "outside" allows terrain steps and
+        /// skips the ship box. Returns false when no clear spot was found.
+        /// </summary>
+        internal bool TryHopToward(Vector3 worldGoal, bool outside)
+        {
+            var round = StartOfRound.Instance;
+            if (!IsServer || !IsSpawned || _arcRunning || round == null || !CanHop(round)) return false;
+            var d = worldGoal - transform.position;
+            float heading = Mathf.Atan2(d.x, d.z);
+            if (!TryFindTarget(round, heading, worldGoal, outside, out var from, out var to)) return false;
+            HopClientRpc(from, to, Duration * Mathf.Sqrt(Scale), Peak * Scale);
+            return true;
         }
 
         private SlimeNetworkSync? _captureSync;
@@ -198,7 +217,7 @@ namespace GoodForBusiness.Slimes
 
         // ---- Host only: target choice ----
 
-        private bool TryFindTarget(StartOfRound round, out Vector3 fromLocal, out Vector3 toLocal)
+        private bool TryFindTarget(StartOfRound round, float heading, Vector3? goal, bool outside, out Vector3 fromLocal, out Vector3 toLocal)
         {
             toLocal = default;
             var elevator = round.elevatorTransform;
@@ -233,16 +252,22 @@ namespace GoodForBusiness.Slimes
                     discs.Add((pl.transform.position.x, pl.transform.position.z, PlayerRadius));
                 }
 
-            float heading = (float)(_rng.NextDouble() * Math.PI * 2.0);
+            float tolerance = outside ? 0.6f * scale : FloorTolerance;
+            float goalDist = goal.HasValue ? Mathf.Sqrt((goal.Value.x - worldFrom.x) * (goal.Value.x - worldFrom.x) + (goal.Value.z - worldFrom.z) * (goal.Value.z - worldFrom.z)) : 0f;
             var cands = HopTargets.Candidates((worldFrom.x, worldFrom.z), heading, MinHop * scale, MaxHop * scale, _rng);
             int mask = StartOfRound.Instance.collidersAndRoomMaskAndDefault;
             foreach (var c in cands)
             {
-                if (!HopTargets.InBox(c, (bounds.min.x, bounds.min.z), (bounds.max.x, bounds.max.z), radius)) continue;
-                if (hasDoor && !HopTargets.OutsideKeepOut(c, (doorPos.x, doorPos.z), DoorKeepOut * Mathf.Max(1f, scale * 0.5f))) continue;
+                if (goal.HasValue)
+                {
+                    float gx = goal.Value.x - c.x, gz = goal.Value.z - c.z;
+                    if (Mathf.Sqrt(gx * gx + gz * gz) >= goalDist - 0.1f) continue; // every hop must get closer
+                }
+                if (!outside && !HopTargets.InBox(c, (bounds.min.x, bounds.min.z), (bounds.max.x, bounds.max.z), radius)) continue;
+                if (!outside && hasDoor && !HopTargets.OutsideKeepOut(c, (doorPos.x, doorPos.z), DoorKeepOut * Mathf.Max(1f, scale * 0.5f))) continue;
                 if (!HopTargets.IsClear(c, radius, discs)) continue;
                 var probe = new Vector3(c.x, worldFrom.y + 1f, c.z);
-                if (!FloorY(probe, out float cFloor) || Mathf.Abs(cFloor - floorY) > FloorTolerance) continue;
+                if (!FloorY(probe, out float cFloor) || Mathf.Abs(cFloor - floorY) > tolerance) continue;
                 var lo = worldFrom + Vector3.up * 0.3f * scale;
                 var hi = new Vector3(c.x, cFloor + 0.3f * scale, c.z);
                 if (BlockedLine(lo, hi, mask)) continue;
