@@ -7,6 +7,8 @@ namespace GoodForBusiness.Logic
         public const int EggValueMin = 1;
         public const int GrowthCostMin = 1;
         public const int BeehiveValueMin = 1;
+        public const int FoodMultiplierMin = 1;
+        public const int FoodMultiplierMax = 100;
         public const float RangeMin = 0.1f;
         public const float TimeoutMin = 0.1f;
         public const float BobMin = 0f;

@@ -6,6 +6,8 @@ namespace GoodForBusiness
 {
     [BepInPlugin(PluginInfo.GUID, PluginInfo.Name, PluginInfo.Version)]
     [BepInDependency(LethalLib.Plugin.ModGUID)]
+    [BepInDependency("com.github.teamxiaolan.dawnlib", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency("imabatby.lethallevelloader", BepInDependency.DependencyFlags.SoftDependency)]
     public class GoodForBusinessPlugin : BaseUnityPlugin
     {
         public static GoodForBusinessPlugin Instance { get; private set; } = null!;
