@@ -4,28 +4,23 @@ These steps are for the owner. You do them once, then tag each release.
 
 ## One-time setup
 
-1. Make a Thunderstore account at https://thunderstore.io. Sign in with GitHub or Discord.
-2. Make a team. The team name is the package namespace. It must be `bernvaughn`, the `namespace` in `thunderstore.toml`. If that name is taken, change `namespace` in `thunderstore.toml` and the zip name in the checks.
-3. Open the team settings, then Service Accounts. Create one and copy the token. Thunderstore shows it only once.
-4. Open the GitHub repository: Settings, Secrets and variables, Actions, New repository secret. Name it `TCLI_AUTH_TOKEN`. Paste the token.
+1. Make a Thunderstore account and the team `bernvaughn` (the `namespace` in `thunderstore.toml`).
+2. In the team settings, create a Service Account and copy its token.
+3. In the GitHub repository add the secret `THUNDERSTORE_TOKEN` with that token.
+4. Make the GitHub environment `thunderstore` with you as required reviewer.
 
 ## Each release
 
-1. Bump the version in `src/PluginInfo.cs`, `GoodForBusiness.csproj`, `manifest.json` and `thunderstore.toml`.
-2. In `CHANGELOG.md`, move the `Unreleased` notes under the new version.
-3. Merge to `main`.
-4. Run `git tag v0.1.0 && git push origin v0.1.0`. Use your own version number.
-5. Check the Actions run, the GitHub release and the Thunderstore page.
+1. Write notes under `## Unreleased` in `CHANGELOG.md` in each pull request.
+2. Open Actions, pick Release, click Run workflow on `main`, and pick the bump (`patch`, `minor`, `major`). Use `none` only for the first release: it releases the version in the files.
+3. Approve the `thunderstore` deployment when the run asks.
+4. Check the GitHub release and the Thunderstore page.
 
-The workflow builds the package, makes a GitHub release with the zip, then runs `tcli publish`. If `TCLI_AUTH_TOKEN` is not set, the publish step logs a notice and is skipped. The release still succeeds.
-
-## Dry run
-
-Push a tag such as `v0.1.0-rc.1`. The base must match the package version. It makes a GitHub pre-release and skips the Thunderstore publish. Delete the tag and the release afterwards.
+The run bumps and checks everything first. Then it pushes the commit and tag together, makes the GitHub release, and publishes the same zip. A missing `THUNDERSTORE_TOKEN` fails the publish job with a clear message.
 
 ## If publish fails
 
-Thunderstore accepts a version number only once. Bump the version and tag again.
+Thunderstore accepts a version number only once and cannot replace it. The commit, tag and GitHub release stay. Fix the cause, then use "Re-run failed jobs". A version already on Thunderstore is skipped.
 
 ## For developers
 

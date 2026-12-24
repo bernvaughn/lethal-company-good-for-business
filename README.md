@@ -31,6 +31,20 @@ Every player in the lobby needs the mod.
 
 An egg picks its kind by `Weight` (the same for all three by default).
 
+## Releasing
+
+A release is one click and one approval. No version is written by hand. The owner guide is `docs/RELEASING.md`.
+
+1. In each pull request, write the change under `## Unreleased` in `CHANGELOG.md`. Those lines become the release notes.
+2. On GitHub, open Actions, pick Release, click Run workflow, keep the branch `main`, and pick the bump: `patch`, `minor` or `major`. Pick `none` only for the first release (0.1.0): it releases the version already in the files.
+3. Wait for the run to reach the `thunderstore` environment, then approve the deployment.
+
+The run does this, in order: bump the version everywhere, build, test and check the package, then commit the bump to `main`, push the tag `vX.Y.Z`, make the GitHub release with the zip, and (after approval) publish that same zip to Thunderstore. The package is checked before the push, so a bad package never leaves a commit or a tag. The workflow refuses any branch but `main`, and two releases cannot run at once.
+
+A Thunderstore version cannot be replaced or deleted. Check the GitHub release before you approve. If the publish fails, the commit, tag and release stay: use "Re-run failed jobs" on the run. A version that is already on Thunderstore is skipped, so a re-run never publishes twice. Do not push a tag by hand: a tag does not start a release.
+
+`scripts/bump_version.py` raises the version in `src/PluginInfo.cs`, `GoodForBusiness.csproj`, `manifest.json` and `thunderstore.toml`, and turns `## Unreleased` into `## X.Y.Z - date`.
+
 ## Multiplayer
 
 - Every player needs the mod. It adds network prefabs, so a player without it cannot join.
