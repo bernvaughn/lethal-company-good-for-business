@@ -10,7 +10,7 @@ namespace GoodForBusiness.Slimes
     {
         public const float Diameter = 0.22f; // soccer ball
         private const float FloorY = -0.35f; // in unit-sphere space, where the bottom is cut flat
-        private const int TexW = 128, TexH = 64;
+        private const int TexW = 256, TexH = 128;
 
         private static Mesh? _mesh;
         private static float _faceU = 0.5f;

@@ -16,28 +16,35 @@ namespace GoodForBusiness.Logic
         public static bool IsFaceFeature(float u, float v)
         {
             if (u < 0f || u > 1f || v < 0f || v > 1f) return false;
-            // Eyes: triangles pointing up, centred at u 0.28 and 0.72, v 0.55..0.80.
-            if (InUpTriangle(u, v, 0.28f, 0.55f, 0.80f, 0.12f)) return true;
-            if (InUpTriangle(u, v, 0.72f, 0.55f, 0.80f, 0.12f)) return true;
-            // Nose: small triangle.
-            if (InUpTriangle(u, v, 0.5f, 0.40f, 0.52f, 0.06f)) return true;
-            // Mouth: zig-zag band between v 0.12 and 0.30.
-            if (u >= 0.15f && u <= 0.85f)
-            {
-                float t = (u - 0.15f) / 0.70f * 4f;
-                float frac = t - (float)Math.Floor(t);
-                float tri = frac < 0.5f ? frac * 2f : (1f - frac) * 2f;
-                float centre = 0.16f + 0.10f * tri;
-                if (Math.Abs(v - centre) <= 0.045f) return true;
-            }
+            // Eyes: two slightly tall ovals.
+            if (InEllipse(u, v, 0.30f, 0.64f, 0.09f, 0.12f)) return true;
+            if (InEllipse(u, v, 0.70f, 0.64f, 0.09f, 0.12f)) return true;
+            // Mouth: one smooth smile with round ends.
+            if (u >= SmileU0 && u <= SmileU1 && Math.Abs(v - SmileCentreV(u)) <= SmileHalf) return true;
+            if (DistSq(u, v, SmileU0, SmileCentreV(SmileU0)) <= SmileHalf * SmileHalf) return true;
+            if (DistSq(u, v, SmileU1, SmileCentreV(SmileU1)) <= SmileHalf * SmileHalf) return true;
             return false;
         }
 
-        private static bool InUpTriangle(float u, float v, float cx, float baseV, float topV, float halfBase)
+        private const float SmileU0 = 0.20f, SmileU1 = 0.80f, SmileHalf = 0.045f;
+
+        /// <summary>Height of the smile centre line at u. A smooth parabola, lowest at u 0.5.</summary>
+        public static float SmileCentreV(float u)
         {
-            if (v < baseV || v > topV) return false;
-            float k = 1f - (v - baseV) / (topV - baseV);
-            return Math.Abs(u - cx) <= halfBase * k;
+            float d = u - 0.5f;
+            return 0.16f + d * d;
+        }
+
+        private static bool InEllipse(float u, float v, float cx, float cy, float ru, float rv)
+        {
+            float du = (u - cx) / ru, dv = (v - cy) / rv;
+            return du * du + dv * dv <= 1f;
+        }
+
+        private static float DistSq(float u, float v, float cx, float cy)
+        {
+            float du = u - cx, dv = v - cy;
+            return du * du + dv * dv;
         }
 
         /// <summary>Body colour as r, g, b for a kind at texture height v (0..1). Bee Lover has black stripes.</summary>

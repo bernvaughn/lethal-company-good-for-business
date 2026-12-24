@@ -14,14 +14,46 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void FaceHasEyesNoseMouthAndBlankForehead()
+        public void EyesAreRoundOvals()
         {
-            Assert.True(SlimeShape.IsFaceFeature(0.28f, 0.58f)); // left eye
-            Assert.True(SlimeShape.IsFaceFeature(0.72f, 0.58f)); // right eye
-            Assert.True(SlimeShape.IsFaceFeature(0.5f, 0.42f)); // nose
-            Assert.True(SlimeShape.IsFaceFeature(0.15f, 0.16f)); // mouth
+            foreach (float cx in new[] { 0.30f, 0.70f })
+            {
+                const float cy = 0.64f, ru = 0.09f, rv = 0.12f;
+                Assert.True(SlimeShape.IsFaceFeature(cx, cy));
+                Assert.True(SlimeShape.IsFaceFeature(cx, cy + 0.8f * rv));
+                Assert.True(SlimeShape.IsFaceFeature(cx, cy - 0.8f * rv));
+                Assert.True(SlimeShape.IsFaceFeature(cx - 0.8f * ru, cy));
+                Assert.True(SlimeShape.IsFaceFeature(cx + 0.8f * ru, cy));
+                Assert.False(SlimeShape.IsFaceFeature(cx + 0.9f * ru, cy + 0.9f * rv));
+                Assert.False(SlimeShape.IsFaceFeature(cx - 0.9f * ru, cy - 0.9f * rv));
+            }
+        }
+
+        [Fact]
+        public void FaceHasNoNoseAndBlankForehead()
+        {
+            Assert.False(SlimeShape.IsFaceFeature(0.5f, 0.42f));
             Assert.False(SlimeShape.IsFaceFeature(0.5f, 0.95f));
-            Assert.False(SlimeShape.IsFaceFeature(0.28f, 0.95f));
+            Assert.False(SlimeShape.IsFaceFeature(0.30f, 0.95f));
+        }
+
+        [Fact]
+        public void MouthIsOneSmoothSmile()
+        {
+            Assert.True(SlimeShape.IsFaceFeature(0.5f, 0.16f));
+            Assert.True(SlimeShape.IsFaceFeature(0.25f, SlimeShape.SmileCentreV(0.25f)));
+            Assert.True(SlimeShape.IsFaceFeature(0.75f, SlimeShape.SmileCentreV(0.75f)));
+            Assert.False(SlimeShape.IsFaceFeature(0.5f, 0.25f));
+            Assert.False(SlimeShape.IsFaceFeature(0.5f, 0.08f));
+            for (int i = 0; i < 12; i++)
+            {
+                float u = 0.20f + 0.05f * i;
+                Assert.Equal(SlimeShape.SmileCentreV(u), SlimeShape.SmileCentreV(1f - u), 4);
+                if (u < 0.5f - 1e-4f)
+                    Assert.True(SlimeShape.SmileCentreV(u + 0.05f) < SlimeShape.SmileCentreV(u));
+                else if (u >= 0.5f - 1e-4f)
+                    Assert.True(SlimeShape.SmileCentreV(u + 0.05f) > SlimeShape.SmileCentreV(u));
+            }
         }
 
         [Fact]
