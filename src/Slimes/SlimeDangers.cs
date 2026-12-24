@@ -1,0 +1,70 @@
+using System;
+using System.Collections.Generic;
+using GoodForBusiness.Logic;
+using UnityEngine;
+
+namespace GoodForBusiness.Slimes
+{
+    /// <summary>
+    /// Host only. Lets listed monsters attack a slime they meet. The slime never draws a monster:
+    /// we only steer a monster that is already close, and only when it has no player target.
+    /// </summary>
+    public static class SlimeDangers
+    {
+        private static readonly HashSet<string> Seen = new HashSet<string>();
+        private static readonly Dictionary<EnemyAI, float> NextHit = new Dictionary<EnemyAI, float>();
+
+        public static void Scan(BusinessGooAI goo)
+        {
+            var round = RoundManager.Instance;
+            if (round == null || round.SpawnedEnemies == null) return;
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            var list = SlimeCombat.ParseNames(cfg.MonstersThatAttackSlimes.Value);
+            var pos = goo.transform.position;
+
+            foreach (var monster in round.SpawnedEnemies.ToArray())
+            {
+                if (monster == null || monster == goo || monster.isEnemyDead || monster is BusinessGooAI) continue;
+                var name = monster.enemyType != null ? monster.enemyType.enemyName : null;
+                if (cfg.DebugLogging.Value && name != null && Seen.Add(name))
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Monster seen: '{name}'");
+                if (!SlimeCombat.CanAttack(name, list)) continue;
+
+                var flat = monster.transform.position - pos;
+                flat.y = 0f;
+                float dist = flat.magnitude;
+                if (dist > SlimeCombat.MeetRange) continue;
+                if (!CanSee(monster, pos)) continue;
+
+                try { Steer(monster, pos); }
+                catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Monster steer problem: {e.Message}"); }
+
+                if (dist > SlimeCombat.Reach(name)) continue;
+                if (NextHit.TryGetValue(monster, out var next) && Time.time < next) continue;
+                NextHit[monster] = Time.time + SlimeCombat.HitCooldownSeconds;
+                goo.TakeHit(cfg.MonsterHitDamage.Value, monster);
+                if (goo.isEnemyDead) return;
+            }
+        }
+
+        private static bool CanSee(EnemyAI monster, Vector3 slimePos)
+        {
+            var from = monster.eye != null ? monster.eye.position : monster.transform.position + Vector3.up;
+            return !Physics.Linecast(from, slimePos + Vector3.up * 0.4f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+        }
+
+        /// <summary>Best effort. Only a host-owned monster with no player target is steered.</summary>
+        private static void Steer(EnemyAI monster, Vector3 target)
+        {
+            if (!monster.IsOwner) return;
+            if (monster.targetPlayer != null) return;
+            if (monster is MouthDogAI dog)
+            {
+                dog.EnrageDogOnLocalClient(target, 0f, false, false);
+                return;
+            }
+            if (monster is ForestGiantAI giant && giant.chasingPlayer != null) return;
+            monster.SetDestinationToPosition(target);
+        }
+    }
+}

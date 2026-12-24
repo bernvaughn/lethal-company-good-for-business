@@ -1,0 +1,77 @@
+using System;
+using System.Collections.Generic;
+using GoodForBusiness.Core;
+
+namespace GoodForBusiness.Logic
+{
+    public enum HitReaction { None, Flee, FightBack }
+
+    /// <summary>Settings for the flee or fight-back decision.</summary>
+    public class CombatSettings
+    {
+        public int FightBackMinStage = 2;
+        public int FightBackDamage = 1;
+        public ISet<SlimeType> FightBackKinds = new HashSet<SlimeType>();
+    }
+
+    /// <summary>Pure rules for how a slime reacts to a hit and which monsters attack slimes. No game types.</summary>
+    public static class SlimeCombat
+    {
+        public const string DefaultMonsters = "MouthDog,ForestGiant,Earth Leviathan";
+        public const string DefaultKinds = "Equipment,BeeLover";
+        public const float MeetRange = 8f;
+        public const float ReachDefault = 2f;
+        public const float ReachGiant = 4f;
+        public const float ScanSeconds = 0.5f;
+        public const float HitCooldownSeconds = 1.5f;
+        public const float FightBackCooldownSeconds = 1f;
+        public const float FleeSeconds = 6f;
+
+        /// <summary>
+        /// Small slimes, and kinds that may not fight, flee. A large slime hits back only at a monster.
+        /// A large slime hit by a player or an explosion does nothing. It never hurts a player.
+        /// </summary>
+        public static HitReaction React(int sizeStage, SlimeType kind, bool attackerIsMonster, CombatSettings s)
+        {
+            bool canFight = sizeStage >= s.FightBackMinStage && s.FightBackDamage > 0 && s.FightBackKinds.Contains(kind);
+            if (!canFight) return HitReaction.Flee;
+            return attackerIsMonster ? HitReaction.FightBack : HitReaction.None;
+        }
+
+        /// <summary>Case-insensitive set of names. Trims and drops empty entries.</summary>
+        public static ISet<string> ParseNames(string? text)
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (text == null) return set;
+            foreach (var part in text.Split(','))
+            {
+                var t = part.Trim();
+                if (t.Length > 0) set.Add(t);
+            }
+            return set;
+        }
+
+        /// <summary>Slime kinds by name. Unknown names are skipped.</summary>
+        public static ISet<SlimeType> ParseKinds(string? text)
+        {
+            var set = new HashSet<SlimeType>();
+            if (text == null) return set;
+            foreach (var part in text.Split(','))
+                if (SlimeKinds.TryParse(part.Trim(), out var k)) set.Add(k);
+            return set;
+        }
+
+        /// <summary>True when the monster is on the list. A slime never attacks a slime.</summary>
+        public static bool CanAttack(string? enemyName, ISet<string> list)
+        {
+            if (string.IsNullOrEmpty(enemyName) || enemyName == GooNames.EnemyName) return false;
+            return list.Contains(enemyName!);
+        }
+
+        /// <summary>How far a monster reaches to hit a slime.</summary>
+        public static float Reach(string? enemyName)
+        {
+            return string.Equals(enemyName, "ForestGiant", StringComparison.OrdinalIgnoreCase) ? ReachGiant : ReachDefault;
+        }
+    }
+}

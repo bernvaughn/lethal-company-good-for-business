@@ -23,3 +23,4 @@
 ## 0.1.0
 
 First test build for friends. The plugin only loads and logs a message. It adds no gameplay yet.
+- Monsters and slimes hurt each other. A slime never starts a fight. Explosions and stray attacks hurt it. The dog, the giant and the worm attack slimes they meet (config `Danger.MonstersThatAttackSlimes`). A small slime flees with the scared face. A large slime hits back (`FightBackMinStage`, `FightBackDamage`). The README names the FairAI settings for `Business Goo`.

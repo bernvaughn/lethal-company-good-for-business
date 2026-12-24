@@ -22,6 +22,10 @@ namespace GoodForBusiness.Slimes
         private int _pendingHealth;
         private float _nextWander;
         private bool _wasMoving;
+        private float _nextScan;
+        private float _fleeUntil;
+        private float _nextFightBack;
+        private EnemyAI? _pendingAttacker;
 
         /// <summary>Host only. The slime used its daily ability. Saved with the slime, cleared when a day starts.</summary>
         public bool AbilityUsedToday;
@@ -107,7 +111,22 @@ namespace GoodForBusiness.Slimes
 
         public override void DoAIInterval()
         {
-            if (!IsServer || IsAway || isEnemyDead || agent == null || !agent.isOnNavMesh) return;
+            if (!IsServer || isEnemyDead) return;
+            if (Time.time >= _nextScan)
+            {
+                _nextScan = Time.time + SlimeCombat.ScanSeconds;
+                try { SlimeDangers.Scan(this); }
+                catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Goo danger scan problem: {e.Message}"); }
+                if (isEnemyDead) return;
+            }
+            if (_fleeUntil > 0f)
+            {
+                if (Time.time < _fleeUntil) return;
+                _fleeUntil = 0f;
+                _sync?.ClearEmotion(SlimeEmotion.Scared);
+                if (agent != null) agent.speed = 1.5f;
+            }
+            if (IsAway || agent == null || !agent.isOnNavMesh) return;
             if (Time.time < _nextWander) return;
             _nextWander = Time.time + UnityEngine.Random.Range(8f, 15f);
             var around = transform.position + UnityEngine.Random.insideUnitSphere * 3f;
@@ -120,12 +139,96 @@ namespace GoodForBusiness.Slimes
         /// <summary>It never hurts a player.</summary>
         public override void OnCollideWithPlayer(Collider other) { }
 
+        /// <summary>A slime never starts a fight with another enemy.</summary>
+        public override void OnCollideWithEnemy(Collider other, EnemyAI? collidedEnemy = null) { }
+
+        /// <summary>Host only. A monster hits this slime. Damage goes through the vanilla hit path so every peer sees the same HP.</summary>
+        public void TakeHit(int force, EnemyAI attacker)
+        {
+            if (!IsServer || isEnemyDead) return;
+            _pendingAttacker = attacker;
+            try { HitEnemyOnLocalClient(force); }
+            finally { _pendingAttacker = null; }
+        }
+
         public override void HitEnemy(int force = 1, PlayerControllerB? playerWhoHit = null, bool playHitSFX = false, int hitID = -1)
         {
             if (isEnemyDead) return;
             enemyHP -= force;
             if (IsServer && _sync != null) _sync.SetEmotion(SlimeEmotion.Hurt, SlimeEmotions.HurtSeconds);
-            if (enemyHP <= 0 && IsOwner) KillEnemyOnOwnerClient();
+            if (enemyHP <= 0)
+            {
+                if (IsOwner) KillEnemyOnOwnerClient();
+                return;
+            }
+            if (IsServer) React(playerWhoHit);
+        }
+
+        private void React(PlayerControllerB? playerWhoHit)
+        {
+            EnemyAI? attacker = null;
+            if (playerWhoHit == null) attacker = _pendingAttacker ?? NearestMonster(3f);
+            var kind = _sync != null ? _sync.SlimeKind : SlimeType.Equipment;
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            var settings = new CombatSettings
+            {
+                FightBackMinStage = cfg.FightBackMinStage.Value,
+                FightBackDamage = cfg.FightBackDamage.Value,
+                FightBackKinds = SlimeCombat.ParseKinds(cfg.FightBackKinds.Value),
+            };
+            switch (SlimeCombat.React(SizeStage.Value, kind, attacker != null, settings))
+            {
+                case HitReaction.FightBack:
+                    if (attacker != null && Time.time >= _nextFightBack && attacker.enemyType != null && attacker.enemyType.canDie)
+                    {
+                        _nextFightBack = Time.time + SlimeCombat.FightBackCooldownSeconds;
+                        attacker.HitEnemyOnLocalClient(settings.FightBackDamage);
+                    }
+                    break;
+                case HitReaction.Flee:
+                    Flee(attacker != null ? attacker.transform.position : transform.position);
+                    break;
+            }
+        }
+
+        private EnemyAI? NearestMonster(float range)
+        {
+            var round = RoundManager.Instance;
+            if (round == null || round.SpawnedEnemies == null) return null;
+            EnemyAI? best = null;
+            float bestSqr = range * range;
+            foreach (var e in round.SpawnedEnemies)
+            {
+                if (e == null || e == this || e.isEnemyDead || e is BusinessGooAI) continue;
+                float d = (e.transform.position - transform.position).sqrMagnitude;
+                if (d < bestSqr) { bestSqr = d; best = e; }
+            }
+            return best;
+        }
+
+        /// <summary>Host only. Run away from a point, toward the ship. Shows the scared face until it stops.</summary>
+        private void Flee(Vector3 from)
+        {
+            _fleeUntil = Time.time + SlimeCombat.FleeSeconds;
+            _nextWander = _fleeUntil;
+            _sync?.SetEmotion(SlimeEmotion.Scared);
+            if (agent == null || !agent.isOnNavMesh) return;
+            var round = StartOfRound.Instance;
+            Vector3 best = transform.position;
+            float bestDist = -1f;
+            for (int i = 0; i < 8; i++)
+            {
+                var around = transform.position + UnityEngine.Random.insideUnitSphere * 6f;
+                if (!NavMesh.SamplePosition(around, out var hit, 2f, NavMesh.AllAreas)) continue;
+                if (round != null && round.shipInnerRoomBounds != null && !round.shipInnerRoomBounds.bounds.Contains(hit.position)) continue;
+                float d = (hit.position - from).sqrMagnitude;
+                if (d > bestDist) { bestDist = d; best = hit.position; }
+            }
+            if (bestDist < 0f && round != null && round.shipInnerRoomBounds != null
+                && NavMesh.SamplePosition(round.shipInnerRoomBounds.bounds.center, out var home, 4f, NavMesh.AllAreas))
+                best = home.position;
+            SetDestinationToPosition(best);
+            agent.speed = 3.5f;
         }
 
         public override void KillEnemy(bool destroy = false)
