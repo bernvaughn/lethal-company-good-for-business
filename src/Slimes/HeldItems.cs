@@ -1,0 +1,43 @@
+using GameNetcodeStuff;
+using GoodForBusiness.Egg;
+using GoodForBusiness.Logic;
+
+namespace GoodForBusiness.Slimes
+{
+    /// <summary>Helpers for items in a player's hands.</summary>
+    public static class HeldItems
+    {
+        /// <summary>Clears the item from the holder's slot on this peer. This updates the HUD and the carry weight.</summary>
+        public static bool RemoveFromHolder(PlayerControllerB? holder, GrabbableObject item)
+        {
+            if (holder == null || holder.ItemSlots == null) return false;
+            for (int i = 0; i < holder.ItemSlots.Length; i++)
+            {
+                if (holder.ItemSlots[i] == item)
+                {
+                    holder.DestroyItemInSlot(i);
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Applies the feed rules to a game item. A null item is not scrap.</summary>
+        public static FeedVerdict CheckFeed(GrabbableObject? item, bool slimeGrown)
+        {
+            if (item == null)
+                return slimeGrown ? FeedVerdict.AlreadyGrown : FeedVerdict.NotScrap;
+            var props = item.itemProperties;
+            return FeedRules.Check(
+                slimeGrown,
+                props != null && props.isScrap,
+                item.scrapValue,
+                item.deactivated,
+                item is SlimeEggItem,
+                item is RagdollGrabbableObject,
+                props != null ? props.itemName : null,
+                GoodForBusinessPlugin.ModConfig.AllowSlimedBeehive.Value,
+                item.GetType().Assembly == typeof(GrabbableObject).Assembly);
+        }
+    }
+}

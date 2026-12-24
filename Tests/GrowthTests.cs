@@ -1,3 +1,4 @@
+using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using Xunit;
 
@@ -5,14 +6,36 @@ namespace GoodForBusiness.Tests
 {
     public class GrowthTests
     {
-        [Fact] public void HalfOfCost_GivesHalf() => Assert.Equal(0.5f, Growth.AddScrap(0f, 150, 300));
-        [Fact] public void Overfeed_ClampsToOne() => Assert.Equal(1f, Growth.AddScrap(0.9f, 1000, 300));
+        [Fact] public void ExactCost_IsGrown() { Assert.True(Growth.IsGrown(Growth.AddFed(0, 300), 300)); Assert.False(Growth.IsGrown(299, 300)); }
+        [Fact] public void Overfeed_IsGrownAndKeepsTotal()
+        {
+            Assert.Equal(350, Growth.AddFed(250, 100));
+            Assert.True(Growth.IsGrown(350, 300));
+            Assert.Equal("grown", Growth.ScanText(350, 300, true));
+        }
+        [Fact] public void CostChangedAfterFeeding()
+        {
+            Assert.False(Growth.IsGrown(200, 300));
+            Assert.True(Growth.IsGrown(200, 150));
+            Assert.Equal("fed 200 / 400", Growth.ScanText(200, 400, false));
+        }
+        [Fact] public void Add_ClampsAtMax() => Assert.Equal(int.MaxValue, Growth.AddFed(int.MaxValue - 1, 10));
         [Theory]
         [InlineData(0)]
         [InlineData(-50)]
-        public void NonPositiveScrap_ChangesNothing(int scrap) => Assert.Equal(0.25f, Growth.AddScrap(0.25f, scrap, 300));
-        [Fact] public void ZeroCost_DoesNotDivideByZero() => Assert.Equal(1f, Growth.AddScrap(0f, 5, 0));
-        [Fact] public void NaNProgress_TreatedAsZero() => Assert.Equal(0.5f, Growth.AddScrap(float.NaN, 150, 300));
-        [Fact] public void IsGrown_AtOne() { Assert.True(Growth.IsGrown(1f)); Assert.False(Growth.IsGrown(0.99f)); }
+        public void NonPositiveScrap_ChangesNothing(int scrap) => Assert.Equal(25, Growth.AddFed(25, scrap));
+        [Fact] public void NegativeFed_BecomesZero() => Assert.Equal(5, Growth.AddFed(-3, 5));
+        [Fact] public void ZeroCost_CountsAsOne() { Assert.True(Growth.IsGrown(1, 0)); Assert.False(Growth.IsGrown(0, 0)); }
+        [Fact] public void CostFor_PicksPerKind()
+        {
+            Assert.Equal(300, Growth.CostFor(SlimeType.Equipment, 300, 400));
+            Assert.Equal(400, Growth.CostFor(SlimeType.BeeLover, 300, 400));
+        }
+        [Fact] public void KindNames()
+        {
+            Assert.Equal("Equipment Slime", Growth.KindName(SlimeType.Equipment));
+            Assert.Equal("Bee Lover Slime", Growth.KindName(SlimeType.BeeLover));
+        }
+        [Fact] public void ScanText_Progress() => Assert.Equal("fed 120 / 300", Growth.ScanText(120, 300, false));
     }
 }
