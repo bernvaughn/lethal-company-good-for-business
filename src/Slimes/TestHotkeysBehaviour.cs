@@ -39,9 +39,20 @@ namespace GoodForBusiness.Slimes
             }
             else
             {
-                int n = 0;
-                foreach (var sync in FindObjectsOfType<SlimeNetworkSync>())
-                    if (sync.GrowOneStage()) n++;
+                int n = 0, found = 0;
+                var log = GoodForBusinessPlugin.Log;
+                // Snapshot: a grow can replace a baby with a creature and change the registry.
+                foreach (var sync in SlimeNetworkSync.All.ToArray())
+                {
+                    if (sync == null) continue;
+                    found++;
+                    var reason = sync.GrowSkipReason();
+                    if (reason == TestHotkeys.GrowSkip.None && sync.GrowOneStage()) n++;
+                    else log.LogInfo($"[GoodForBusiness] Test hotkey: skipped {sync.SlimeKind} at {sync.transform.position}: {TestHotkeys.SkipText(reason)}.");
+                }
+                log.LogInfo("[GoodForBusiness] " + TestHotkeys.FoundLog(found, n));
+                if (n == 0)
+                    log.LogInfo($"[GoodForBusiness] Test hotkey: registry has {SlimeNetworkSync.All.Count}, FindObjectsOfType has {FindObjectsOfType<SlimeNetworkSync>().Length}.");
                 msg = TestHotkeys.GrowMessage(n);
             }
             GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + msg);
