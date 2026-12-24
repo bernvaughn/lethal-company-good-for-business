@@ -1,55 +1,142 @@
+using GoodForBusiness.Egg;
 using LethalLib.Modules;
 using Unity.Netcode;
 using UnityEngine;
 
 namespace GoodForBusiness.Slimes
 {
-    /// <summary>Registers the baby slime network prefab. Every peer must do this the same way.</summary>
+    /// <summary>
+    /// Registers the baby slime as a grabbable item. Like the egg, it clones a vanilla item and its network prefab,
+    /// so the game keeps the sounds, the grab collider and the network parenting. Every peer must do this the same way.
+    /// </summary>
     public static class BabySlimeRegistration
     {
         public const string PrefabName = "GoodForBusiness_BabySlime";
+        private static readonly string[] DonorNames = { "Easter egg", "Egg", "Toy cube", "Rubber Ducky", "Pill bottle" };
         public static GameObject? Prefab { get; private set; }
         public static Material? DonorMaterial { get; private set; }
+
+        /// <summary>The grab collider size and centre at normal scale. The slime grows by scaling these.</summary>
+        internal static readonly Vector3 GrabSize = new Vector3(0.24f, 0.2f, 0.24f);
+        internal static readonly Vector3 GrabCenter = new Vector3(0f, 0.1f, 0f);
 
         public static void Register()
         {
             if (Prefab != null) return;
             var manager = NetworkManager.Singleton;
             if (manager == null) return;
+            var log = GoodForBusinessPlugin.Log;
 
-            var prefab = LethalLib.Modules.NetworkPrefabs.CreateNetworkPrefab(PrefabName);
-            var netObj = prefab.GetComponent<NetworkObject>();
-            netObj.AutoObjectParentSync = false; // each peer parents to the ship itself
-            prefab.AddComponent<SlimeNetworkSync>();
-            prefab.AddComponent<BabySlime>();
+            var donorPrefab = DonorClone.FindDonor(manager, DonorNames, out var donorItem);
+            if (donorPrefab == null || donorItem == null)
+            {
+                log.LogError("[GoodForBusiness] No vanilla item found to clone. The baby slime is not registered.");
+                return;
+            }
 
-            // Scan node: a trigger on the ScanNode layer. Triggers never block the door or players.
-            var scanGo = new GameObject("ScanNode");
-            scanGo.transform.SetParent(prefab.transform, false);
-            scanGo.transform.localPosition = new Vector3(0f, 0.12f, 0f);
-            int layer = LayerMask.NameToLayer("ScanNode");
-            if (layer >= 0) scanGo.layer = layer;
-            var col = scanGo.AddComponent<SphereCollider>();
-            col.isTrigger = true;
-            col.radius = 0.2f;
-            var scan = scanGo.AddComponent<ScanNodeProperties>();
+            var item = Object.Instantiate(donorItem);
+            item.name = "Baby Slime";
+            item.itemName = "Baby Slime";
+            item.isScrap = false;           // it has no value and the Company desk does not take it
+            item.minValue = 0;
+            item.maxValue = 0;
+            item.creditsWorth = 0;
+            // twoHanded blocks pocketing in vanilla. twoHandedAnimation false keeps the one-hand pose.
+            item.twoHanded = true;
+            item.twoHandedAnimation = false;
+            item.weight = 1.05f;            // about 5 lb
+            item.saveItemVariable = true;
+            item.itemSpawnsOnGround = true;
+            item.canBeGrabbedBeforeGameStart = true;
+            item.allowDroppingAheadOfPlayer = true;
+            item.verticalOffset = 0f;
+            item.restingRotation = Vector3.zero;
+            item.meshVariants = new Mesh[0];
+            item.materialVariants = new Material[0];
+            Object.DontDestroyOnLoad(item);
+
+            var prefab = LethalLib.Modules.NetworkPrefabs.CloneNetworkPrefab(donorPrefab, PrefabName);
+            Convert(prefab, item);
+            item.spawnPrefab = prefab;
+            if (!manager.NetworkConfig.Prefabs.Contains(prefab))
+                manager.AddNetworkPrefab(prefab);
+            // Registered as an item, not scrap, so the game saves it with the ship items but never spawns it as loot.
+            Items.RegisterItem(item);
+
+            var egg = SlimeEggRegistration.EggPrefab;
+            if (egg != null)
+            {
+                var r = egg.GetComponentInChildren<Renderer>(true);
+                if (r != null) DonorMaterial = r.sharedMaterial;
+            }
+            Prefab = prefab;
+            log.LogInfo($"[GoodForBusiness] Registered the baby slime item, cloned from '{donorItem.itemName}'.");
+        }
+
+        private static void Convert(GameObject prefab, Item item)
+        {
+            var old = prefab.GetComponent<GrabbableObject>();
+            var baby = prefab.AddComponent<BabySlimeItem>();
+            DonorClone.CopyGrabbableFields(old, baby);
+            Object.DestroyImmediate(old);
+            baby.grabbable = true;
+            baby.grabbableToEnemies = false; // so a hoarding bug cannot take a slime off the ship
+            baby.itemProperties = item;
+            baby.mainObjectRenderer = null; // BabySlime sets it when it builds the body
+
+            // Vanilla re-enables every mesh renderer on grab and drop, so remove the donor look.
+            foreach (var r in prefab.GetComponentsInChildren<Renderer>(true)) Object.DestroyImmediate(r);
+            foreach (var f in prefab.GetComponentsInChildren<MeshFilter>(true)) Object.DestroyImmediate(f);
+
+            // The grab collider: keep the donor collider (layer, tag, trigger mode) and fit it to the slime.
+            var col = prefab.GetComponent<Collider>();
+            BoxCollider box;
+            if (col is BoxCollider b) box = b;
+            else
+            {
+                bool wasTrigger = col != null && col.isTrigger;
+                if (col != null) Object.DestroyImmediate(col);
+                box = prefab.AddComponent<BoxCollider>();
+                box.isTrigger = wasTrigger;
+            }
+            box.size = GrabSize;
+            box.center = GrabCenter;
+
+            // Reuse the donor scan node when there is one.
+            var scans = prefab.GetComponentsInChildren<ScanNodeProperties>(true);
+            ScanNodeProperties scan;
+            if (scans.Length > 0) scan = scans[0];
+            else
+            {
+                var scanGo = new GameObject("ScanNode");
+                scanGo.transform.SetParent(prefab.transform, false);
+                scanGo.transform.localPosition = new Vector3(0f, 0.12f, 0f);
+                var sc = scanGo.AddComponent<SphereCollider>();
+                sc.isTrigger = true;
+                sc.radius = 0.2f;
+                scan = scanGo.AddComponent<ScanNodeProperties>();
+            }
+            int scanLayer = LayerMask.NameToLayer("ScanNode");
+            if (scanLayer >= 0) scan.gameObject.layer = scanLayer;
             scan.headerText = "Baby Slime";
             scan.subText = "";
             scan.nodeType = 0;
             scan.creatureScanID = -1;
             scan.minRange = 1;
             scan.maxRange = 10;
+            scan.scrapValue = 0;
 
-            // Feed trigger: the player looks at the slime and presses the interact key.
+            // Feed trigger: the player looks at the slime, holds scrap and presses the interact key.
+            // It encloses the grab collider. BabySlime turns it on only while the local player holds scrap.
             var feedGo = new GameObject("FeedTrigger");
             feedGo.transform.SetParent(prefab.transform, false);
-            feedGo.transform.localPosition = new Vector3(0f, 0.12f, 0f);
+            feedGo.transform.localPosition = GrabCenter;
             int interactLayer = LayerMask.NameToLayer("InteractableObject");
             if (interactLayer >= 0) feedGo.layer = interactLayer;
             try { feedGo.tag = "InteractTrigger"; } catch (UnityException) { }
             var feedCol = feedGo.AddComponent<BoxCollider>();
             feedCol.isTrigger = true;
-            feedCol.size = new Vector3(0.3f, 0.26f, 0.3f);
+            feedCol.size = GrabSize + new Vector3(0.08f, 0.08f, 0.08f);
             var trigger = feedGo.AddComponent<InteractTrigger>();
             trigger.hoverTip = "Feed: [E]";
             trigger.disabledHoverTip = "Hold scrap to feed";
@@ -61,24 +148,15 @@ namespace GoodForBusiness.Slimes
             trigger.cooldownTime = 0.5f;
             trigger.onInteract = new InteractEvent();
 
-            var audio = prefab.AddComponent<AudioSource>();
+            prefab.AddComponent<SlimeNetworkSync>();
+            prefab.AddComponent<BabySlime>();
+
+            var audio = prefab.GetComponent<AudioSource>();
+            if (audio == null) audio = prefab.AddComponent<AudioSource>();
             audio.playOnAwake = false;
             audio.spatialBlend = 1f;
             audio.minDistance = 2f;
             audio.maxDistance = 20f;
-
-            if (!manager.NetworkConfig.Prefabs.Contains(prefab))
-                manager.AddNetworkPrefab(prefab);
-
-            // Fallback material source if HDRP/Lit is not found at runtime.
-            var egg = Egg.SlimeEggRegistration.EggPrefab;
-            if (egg != null)
-            {
-                var r = egg.GetComponentInChildren<Renderer>(true);
-                if (r != null) DonorMaterial = r.sharedMaterial;
-            }
-            Prefab = prefab;
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Registered the baby slime prefab.");
         }
     }
 }

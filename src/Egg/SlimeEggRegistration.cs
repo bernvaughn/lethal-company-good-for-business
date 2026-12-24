@@ -36,7 +36,7 @@ namespace GoodForBusiness.Egg
             var manager = NetworkManager.Singleton;
             if (manager == null) return;
 
-            var donorPrefab = FindDonor(manager, out var donorItem);
+            var donorPrefab = DonorClone.FindDonor(manager, DonorNames, out var donorItem);
             if (donorPrefab == null || donorItem == null)
             {
                 log.LogError("[GoodForBusiness] No vanilla scrap prefab found to clone. The slime egg is not registered.");
@@ -86,40 +86,6 @@ namespace GoodForBusiness.Egg
             log.LogInfo($"[GoodForBusiness] Registered Slime Egg as scrap, cloned from '{donorItem.itemName}' (rarity {cfg.EggRarity.Value}, {customRarities.Count + levelRarities.Count - 1} overrides).");
         }
 
-        private static GameObject? FindDonor(NetworkManager manager, out Item? item)
-        {
-            var candidates = new List<(GameObject Prefab, Item Item)>();
-            foreach (var entry in manager.NetworkConfig.Prefabs.Prefabs)
-            {
-                var go = entry.Prefab;
-                if (go == null) continue;
-                var grab = go.GetComponent<GrabbableObject>();
-                if (grab == null || grab.itemProperties == null) continue;
-                candidates.Add((go, grab.itemProperties));
-            }
-            foreach (var name in DonorNames)
-            {
-                foreach (var c in candidates)
-                {
-                    if (c.Item.itemName == name && c.Item.isScrap && c.Item.meshVariants != null)
-                    {
-                        item = c.Item;
-                        return c.Prefab;
-                    }
-                }
-            }
-            foreach (var c in candidates)
-            {
-                if (c.Item.isScrap && !c.Item.twoHanded && c.Item.meshVariants != null && c.Prefab.GetComponent<PhysicsProp>() != null)
-                {
-                    item = c.Item;
-                    return c.Prefab;
-                }
-            }
-            item = null;
-            return null;
-        }
-
         private static bool IsSingleVanillaMoon(Levels.LevelTypes type)
         {
             switch (type)
@@ -140,17 +106,7 @@ namespace GoodForBusiness.Egg
         {
             var old = prefab.GetComponent<GrabbableObject>();
             var egg = prefab.AddComponent<SlimeEggItem>();
-            // Copy the serialized fields (renderer, offsets, and so on) from the donor component.
-            for (var t = old.GetType(); t != null && t != typeof(NetworkBehaviour); t = t.BaseType)
-            {
-                foreach (var f in t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
-                {
-                    if (f.IsLiteral || f.IsInitOnly) continue;
-                    if (!f.IsPublic && f.GetCustomAttribute<SerializeField>() == null) continue;
-                    if (!f.DeclaringType!.IsAssignableFrom(typeof(SlimeEggItem))) continue;
-                    try { f.SetValue(egg, f.GetValue(old)); } catch (Exception) { }
-                }
-            }
+            DonorClone.CopyGrabbableFields(old, egg);
             UnityEngine.Object.DestroyImmediate(old);
             egg.grabbable = true;
             egg.itemProperties = item;

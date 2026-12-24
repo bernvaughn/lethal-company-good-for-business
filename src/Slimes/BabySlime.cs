@@ -7,13 +7,18 @@ using UnityEngine;
 namespace GoodForBusiness.Slimes
 {
     /// <summary>
-    /// Cosmetic part of the baby slime. Runs on every peer. It parents to the ship, builds the look,
-    /// turns to the nearest player and bobs. It is not an enemy and it has no colliders that block.
+    /// Cosmetic part of the baby slime. Runs on every peer. It builds the look under a child pivot,
+    /// turns the pivot to the nearest player and bobs it while the slime rests. It never moves the item root,
+    /// because vanilla owns the item position. A held slime sits still in the hand.
     /// </summary>
     public class BabySlime : MonoBehaviour
     {
         private SlimeNetworkSync? _sync;
+        private BabySlimeItem? _item;
+        private Transform? _pivot;
         private Transform? _body;
+        private BoxCollider? _grab;
+        private Collider? _feedCol;
         private Renderer? _bodyRenderer;
         private int _shownEmotion;
         private Vector3 _bodyBase;
@@ -30,8 +35,11 @@ namespace GoodForBusiness.Slimes
         private void Start()
         {
             _sync = GetComponent<SlimeNetworkSync>();
+            _item = GetComponent<BabySlimeItem>();
+            _grab = GetComponent<BoxCollider>();
             _phase = Random.value * 6.28f;
             _trigger = GetComponentInChildren<InteractTrigger>(true);
+            _feedCol = _trigger != null ? _trigger.GetComponent<Collider>() : null;
             _scan = GetComponentInChildren<ScanNodeProperties>(true);
             _audio = GetComponent<AudioSource>();
             if (_trigger != null) _trigger.onInteract.AddListener(OnInteract);
@@ -89,7 +97,13 @@ namespace GoodForBusiness.Slimes
             if (_sync == null) return;
             bool grown = _sync.Grown.Value;
             var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
-            var verdict = HeldItems.CheckFeed(local != null ? local.currentlyHeldObjectServer : null, grown);
+            var heldNow = local != null ? local.currentlyHeldObjectServer : null;
+            var verdict = HeldItems.CheckFeed(heldNow, grown);
+            bool isHeld = _item != null && (_item.isHeld || _item.isHeldByEnemy);
+            // Feed and grab share the interact key. The feed trigger is on only while the local player holds scrap,
+            // so otherwise the ray hits the grab collider and shows "Grab".
+            bool holdingScrap = heldNow != null && !(heldNow is BabySlimeItem) && heldNow.itemProperties != null && heldNow.itemProperties.isScrap;
+            if (_feedCol != null) _feedCol.enabled = holdingScrap && !isHeld;
             if (_trigger != null)
             {
                 _trigger.interactable = verdict == FeedVerdict.Ok;
@@ -116,7 +130,20 @@ namespace GoodForBusiness.Slimes
             }
             float want = grown ? GrownScale : 1f;
             _scale = Mathf.MoveTowards(_scale, want, (GrownScale - 1f) * Time.deltaTime);
-            transform.localScale = Vector3.one * _scale;
+            ApplyScale();
+        }
+
+        /// <summary>Grow the look and the colliders. The item root keeps its scale, because vanilla restores it.</summary>
+        private void ApplyScale()
+        {
+            if (_pivot != null) _pivot.localScale = Vector3.one * _scale;
+            if (_grab != null)
+            {
+                _grab.size = BabySlimeRegistration.GrabSize * _scale;
+                _grab.center = BabySlimeRegistration.GrabCenter * _scale;
+            }
+            if (_trigger != null) _trigger.transform.localScale = Vector3.one * _scale;
+            if (_scan != null) _scan.transform.localScale = Vector3.one * _scale;
         }
 
         private void Update()
@@ -134,8 +161,17 @@ namespace GoodForBusiness.Slimes
             UpdateFeedState();
             UpdateEmotion();
 
-            // Placement is local to the ship, so it follows the ship in flight.
-            transform.localPosition = _sync.ShipLocalPosition.Value;
+            if (_pivot == null) return;
+            bool held = _item != null && (_item.isHeld || _item.isHeldByEnemy);
+            if (held)
+            {
+                // Sit still in the hand: no turn, no bob, with the body centre on the hold point.
+                _pivot.localRotation = Quaternion.identity;
+                _pivot.localPosition = new Vector3(0f, -_bodyBase.y * _scale, 0f);
+                if (_body != null) _body.localPosition = _bodyBase;
+                return;
+            }
+            _pivot.localPosition = Vector3.zero;
 
             var target = NearestPlayerPosition(round);
             if (target.HasValue)
@@ -145,12 +181,15 @@ namespace GoodForBusiness.Slimes
                 if (flat.sqrMagnitude > 0.01f)
                 {
                     var want = Quaternion.LookRotation(flat, Vector3.up);
-                    transform.rotation = Quaternion.Slerp(transform.rotation, want, 4f * Time.deltaTime);
+                    _pivot.rotation = Quaternion.Slerp(_pivot.rotation, want, 4f * Time.deltaTime);
                 }
             }
 
+            bool resting = _item != null && _item.hasHitGround;
             if (_body != null)
-                _body.localPosition = _bodyBase + new Vector3(0f, 0.02f * Mathf.Abs(Mathf.Sin(Time.time * 1.5f * Mathf.PI + _phase)), 0f);
+                _body.localPosition = resting
+                    ? _bodyBase + new Vector3(0f, 0.02f * Mathf.Abs(Mathf.Sin(Time.time * 1.5f * Mathf.PI + _phase)), 0f)
+                    : _bodyBase;
         }
 
         private void UpdateEmotion()
@@ -164,14 +203,16 @@ namespace GoodForBusiness.Slimes
 
         private void Build(StartOfRound round)
         {
-            if (round.elevatorTransform != null)
-                transform.SetParent(round.elevatorTransform, false);
-            transform.localPosition = _sync!.ShipLocalPosition.Value;
-            transform.localRotation = Quaternion.Euler(0f, _sync.ShipLocalYaw.Value, 0f);
-            _shownEmotion = _sync.Emotion.Value;
-            _body = SlimeVisualFactory.Build(transform, _sync.SlimeKind, BabySlimeRegistration.DonorMaterial, (SlimeEmotion)_shownEmotion).transform;
-            _bodyRenderer = _body.GetComponent<Renderer>();
+            var pivotGo = new GameObject("Visual");
+            _pivot = pivotGo.transform;
+            _pivot.SetParent(transform, false);
+            _pivot.localRotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+            _shownEmotion = _sync!.Emotion.Value;
+            var body = SlimeVisualFactory.Build(_pivot, _sync.SlimeKind, BabySlimeRegistration.DonorMaterial, (SlimeEmotion)_shownEmotion);
+            _body = body.transform;
+            _bodyRenderer = body.GetComponent<Renderer>();
             _bodyBase = _body.localPosition;
+            if (_item != null) _item.mainObjectRenderer = body.GetComponent<MeshRenderer>();
             _built = true;
         }
 

@@ -57,6 +57,7 @@
     <Compile Include="src/Patches/ShipStartLogPatch.cs" />
     <Compile Include="src/Patches/SlimeEggRegisterPatch.cs" />
     <Compile Include="src/Patches/QuotaHatchPatch.cs" />
+    <Compile Include="src/Patches/DeskRefuseBabySlimePatch.cs" />
     <Compile Include="src/Slimes/*.cs" />
     <Compile Include="src/Egg/*.cs" />
     <Compile Include="src/Logic/*.cs" />
