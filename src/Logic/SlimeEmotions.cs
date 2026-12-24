@@ -1,0 +1,81 @@
+using System.Collections.Generic;
+
+namespace GoodForBusiness.Logic
+{
+    /// <summary>The moods a baby slime face can show. Happy is 0, so it is the default network value.</summary>
+    public enum SlimeEmotion
+    {
+        Happy = 0,
+        Excited = 1,
+        Sad = 2,
+        Scared = 3,
+        Hurt = 4
+    }
+
+    /// <summary>Pure rules for slime emotions. No game types.</summary>
+    public static class SlimeEmotions
+    {
+        public const float HurtSeconds = 3f;
+        public const float ExciteRange = 3f;
+        public const float ExciteRefreshSeconds = 0.5f;
+
+        /// <summary>Higher wins. Order: hurt, scared, sad, excited, happy.</summary>
+        public static int Priority(SlimeEmotion e)
+        {
+            switch (e)
+            {
+                case SlimeEmotion.Hurt: return 4;
+                case SlimeEmotion.Scared: return 3;
+                case SlimeEmotion.Sad: return 2;
+                case SlimeEmotion.Excited: return 1;
+                default: return 0;
+            }
+        }
+
+        /// <summary>True when a held item makes a slime excited: scrap with value, not an egg or a body.</summary>
+        public static bool ExcitedBy(bool isScrap, int scrapValue, bool isEgg, bool isBody)
+        {
+            return isScrap && scrapValue > 0 && !isEgg && !isBody;
+        }
+    }
+
+    /// <summary>Host-side set of active emotions for one slime. Time is any increasing clock in seconds.</summary>
+    public class SlimeEmotionState
+    {
+        // Expiry per emotion. PositiveInfinity means no time limit.
+        private readonly Dictionary<SlimeEmotion, float> _active = new Dictionary<SlimeEmotion, float>();
+
+        /// <summary>Show an emotion. With no seconds it stays until cleared. A repeat keeps the later expiry.</summary>
+        public void Set(SlimeEmotion emotion, float now, float? seconds = null)
+        {
+            if (emotion == SlimeEmotion.Happy) return;
+            float expiry = seconds.HasValue ? now + seconds.Value : float.PositiveInfinity;
+            if (_active.TryGetValue(emotion, out var old) && old > now && old >= expiry) return;
+            _active[emotion] = expiry;
+        }
+
+        public void Clear(SlimeEmotion emotion)
+        {
+            if (emotion == SlimeEmotion.Happy) return;
+            _active.Remove(emotion);
+        }
+
+        /// <summary>The winning emotion now. Expired entries are dropped. Happy when nothing is active.</summary>
+        public SlimeEmotion Current(float now)
+        {
+            var best = SlimeEmotion.Happy;
+            List<SlimeEmotion>? expired = null;
+            foreach (var kv in _active)
+            {
+                if (kv.Value <= now)
+                {
+                    (expired ??= new List<SlimeEmotion>()).Add(kv.Key);
+                    continue;
+                }
+                if (SlimeEmotions.Priority(kv.Key) > SlimeEmotions.Priority(best)) best = kv.Key;
+            }
+            if (expired != null) foreach (var e in expired) _active.Remove(e);
+            return best;
+        }
+    }
+}

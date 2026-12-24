@@ -12,18 +12,43 @@ namespace GoodForBusiness.Logic
             return y < floorY ? floorY : y;
         }
 
-        /// <summary>True when the pixel at (u, v) is part of the carved face. Face space is 0..1, v up.</summary>
+        /// <summary>True when the pixel at (u, v) is part of the happy carved face. Face space is 0..1, v up.</summary>
         public static bool IsFaceFeature(float u, float v)
         {
+            return IsFaceFeature(u, v, SlimeEmotion.Happy);
+        }
+
+        /// <summary>True when the pixel at (u, v) is part of the carved face for an emotion. Face space is 0..1, v up.</summary>
+        public static bool IsFaceFeature(float u, float v, SlimeEmotion emotion)
+        {
             if (u < 0f || u > 1f || v < 0f || v > 1f) return false;
-            // Eyes: two slightly tall ovals.
-            if (InEllipse(u, v, 0.30f, 0.64f, 0.09f, 0.12f)) return true;
-            if (InEllipse(u, v, 0.70f, 0.64f, 0.09f, 0.12f)) return true;
-            // Mouth: one smooth smile with round ends.
-            if (u >= SmileU0 && u <= SmileU1 && Math.Abs(v - SmileCentreV(u)) <= SmileHalf) return true;
-            if (DistSq(u, v, SmileU0, SmileCentreV(SmileU0)) <= SmileHalf * SmileHalf) return true;
-            if (DistSq(u, v, SmileU1, SmileCentreV(SmileU1)) <= SmileHalf * SmileHalf) return true;
-            return false;
+            switch (emotion)
+            {
+                case SlimeEmotion.Excited:
+                    if (InEllipse(u, v, 0.28f, 0.64f, 0.11f, 0.13f) || InEllipse(u, v, 0.72f, 0.64f, 0.11f, 0.13f)) return true;
+                    // Open "D" mouth: between a wide curve below and a flat line above.
+                    {
+                        float d = u - 0.5f;
+                        if (Math.Abs(d) <= 0.25f && v <= 0.30f && v >= 0.10f + 1.6f * d * d) return true;
+                        return false;
+                    }
+                case SlimeEmotion.Sad:
+                    if (InEllipse(u, v, 0.30f, 0.56f, 0.07f, 0.09f) || InEllipse(u, v, 0.70f, 0.56f, 0.07f, 0.09f)) return true;
+                    return InStroke(u, v, 0.25f, 0.75f, FrownCentreV, 0.04f);
+                case SlimeEmotion.Scared:
+                    if (InEllipse(u, v, 0.26f, 0.62f, 0.07f, 0.07f) || InEllipse(u, v, 0.74f, 0.62f, 0.07f, 0.07f)) return true;
+                    {
+                        float dsq = DistSq(u, v, 0.5f, 0.20f);
+                        return dsq <= 0.09f * 0.09f && dsq >= 0.05f * 0.05f;
+                    }
+                case SlimeEmotion.Hurt:
+                    if (InStroke(u, v, 0.21f, 0.39f, x => HurtEyeV(x, 0.30f), 0.035f)) return true;
+                    if (InStroke(u, v, 0.61f, 0.79f, x => HurtEyeV(x, 0.70f), 0.035f)) return true;
+                    return InStroke(u, v, 0.38f, 0.62f, HurtMouthV, 0.03f);
+                default:
+                    if (InEllipse(u, v, 0.30f, 0.64f, 0.09f, 0.12f) || InEllipse(u, v, 0.70f, 0.64f, 0.09f, 0.12f)) return true;
+                    return InStroke(u, v, SmileU0, SmileU1, SmileCentreV, SmileHalf);
+            }
         }
 
         private const float SmileU0 = 0.20f, SmileU1 = 0.80f, SmileHalf = 0.045f;
@@ -33,6 +58,32 @@ namespace GoodForBusiness.Logic
         {
             float d = u - 0.5f;
             return 0.16f + d * d;
+        }
+
+        /// <summary>Height of the sad mouth centre line at u. The smile flipped, highest at u 0.5.</summary>
+        public static float FrownCentreV(float u)
+        {
+            float d = u - 0.5f;
+            return 0.28f - d * d;
+        }
+
+        private static float HurtEyeV(float u, float cx)
+        {
+            float d = u - cx;
+            return 0.66f - 6f * d * d; // upside-down U
+        }
+
+        private static float HurtMouthV(float u)
+        {
+            return 0.18f + 0.015f * (float)Math.Sin(u * 50f);
+        }
+
+        /// <summary>A thick curved stroke along centreV between u0 and u1, with round ends.</summary>
+        private static bool InStroke(float u, float v, float u0, float u1, Func<float, float> centreV, float half)
+        {
+            if (u >= u0 && u <= u1 && Math.Abs(v - centreV(u)) <= half) return true;
+            if (DistSq(u, v, u0, centreV(u0)) <= half * half) return true;
+            return DistSq(u, v, u1, centreV(u1)) <= half * half;
         }
 
         private static bool InEllipse(float u, float v, float cx, float cy, float ru, float rv)

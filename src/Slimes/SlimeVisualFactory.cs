@@ -14,22 +14,28 @@ namespace GoodForBusiness.Slimes
 
         private static Mesh? _mesh;
         private static float _faceU = 0.5f;
-        private static readonly Dictionary<SlimeType, Material> Materials = new Dictionary<SlimeType, Material>();
+        private static readonly Dictionary<(SlimeType, SlimeEmotion), Material> Materials = new Dictionary<(SlimeType, SlimeEmotion), Material>();
 
         /// <summary>Height of the flat bottom below the body centre, in metres.</summary>
         public static float BottomOffset => FloorY * Diameter;
 
-        public static GameObject Build(Transform parent, SlimeType kind, Material? donor)
+        public static GameObject Build(Transform parent, SlimeType kind, Material? donor, SlimeEmotion emotion = SlimeEmotion.Happy)
         {
             var go = new GameObject("SlimeBody");
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = GetMesh();
             var rend = go.AddComponent<MeshRenderer>();
-            rend.sharedMaterial = GetMaterial(kind, donor);
+            rend.sharedMaterial = GetMaterial(kind, emotion, donor);
             go.transform.localScale = Vector3.one * Diameter;
             // The mesh is built about its centre. Lift it so the flat bottom sits on the parent's origin.
             go.transform.localPosition = new Vector3(0f, -FloorY * Diameter, 0f);
             return go;
+        }
+
+        /// <summary>Swap the face. Only the material changes, so bobbing, facing and scale are untouched.</summary>
+        public static void SetEmotion(Renderer r, SlimeType kind, SlimeEmotion emotion, Material? donor)
+        {
+            r.sharedMaterial = GetMaterial(kind, emotion, donor);
         }
 
         private static Mesh GetMesh()
@@ -62,29 +68,29 @@ namespace GoodForBusiness.Slimes
             return mesh;
         }
 
-        private static Material GetMaterial(SlimeType kind, Material? donor)
+        private static Material GetMaterial(SlimeType kind, SlimeEmotion emotion, Material? donor)
         {
-            if (Materials.TryGetValue(kind, out var cached) && cached != null) return cached;
+            if (Materials.TryGetValue((kind, emotion), out var cached) && cached != null) return cached;
             GetMesh(); // sets the face U
             var shader = Shader.Find("HDRP/Lit");
             Material mat = shader != null ? new Material(shader) : (donor != null ? new Material(donor) : new Material(Shader.Find("Standard")));
-            var tex = MakeTexture(kind);
+            var tex = MakeTexture(kind, emotion);
             foreach (var n in new[] { "_BaseColorMap", "_MainTex" })
                 if (mat.HasProperty(n)) mat.SetTexture(n, tex);
             foreach (var n in new[] { "_BaseColor", "_Color" })
                 if (mat.HasProperty(n)) mat.SetColor(n, Color.white);
-            mat.name = "GoodForBusiness_Slime_" + kind;
-            Materials[kind] = mat;
+            mat.name = "GoodForBusiness_Slime_" + kind + "_" + emotion;
+            Materials[(kind, emotion)] = mat;
             return mat;
         }
 
-        private static Texture2D MakeTexture(SlimeType kind)
+        private static Texture2D MakeTexture(SlimeType kind, SlimeEmotion emotion)
         {
             var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, false)
             {
                 wrapMode = TextureWrapMode.Repeat,
                 filterMode = FilterMode.Bilinear,
-                name = "GoodForBusiness_SlimeTex_" + kind
+                name = "GoodForBusiness_SlimeTex_" + kind + "_" + emotion
             };
             var px = new Color32[TexW * TexH];
             // The face covers 0.3 of the texture width, centred on the forward vertex.
@@ -102,7 +108,7 @@ namespace GoodForBusiness.Slimes
                     if (du < -0.5f) du += 1f;
                     float fu = du / faceWidth + 0.5f;
                     float fv = (v - faceV0) / (faceV1 - faceV0);
-                    bool face = SlimeShape.IsFaceFeature(fu, fv);
+                    bool face = SlimeShape.IsFaceFeature(fu, fv, emotion);
                     px[y * TexW + x] = face
                         ? new Color32(15, 10, 10, 255)
                         : new Color32((byte)(c.R * 255), (byte)(c.G * 255), (byte)(c.B * 255), 255);

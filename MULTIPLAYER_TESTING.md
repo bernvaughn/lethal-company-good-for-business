@@ -208,3 +208,9 @@ Results:
 
 Overall: PASS/FAIL
 ```
+## Owner play test: emotions
+
+1. Stand near a slime with empty hands: it looks happy.
+2. Hold scrap near it (within about 3 m): it looks excited.
+3. Put the scrap away: it looks happy again.
+4. A client sees the same faces as the host.

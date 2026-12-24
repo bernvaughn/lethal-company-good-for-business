@@ -14,6 +14,8 @@ namespace GoodForBusiness.Slimes
     {
         private SlimeNetworkSync? _sync;
         private Transform? _body;
+        private Renderer? _bodyRenderer;
+        private int _shownEmotion;
         private Vector3 _bodyBase;
         private bool _built;
         private float _phase;
@@ -130,6 +132,7 @@ namespace GoodForBusiness.Slimes
             }
 
             UpdateFeedState();
+            UpdateEmotion();
 
             // Placement is local to the ship, so it follows the ship in flight.
             transform.localPosition = _sync.ShipLocalPosition.Value;
@@ -150,13 +153,24 @@ namespace GoodForBusiness.Slimes
                 _body.localPosition = _bodyBase + new Vector3(0f, 0.02f * Mathf.Abs(Mathf.Sin(Time.time * 1.5f * Mathf.PI + _phase)), 0f);
         }
 
+        private void UpdateEmotion()
+        {
+            if (_sync == null || _bodyRenderer == null) return;
+            int e = _sync.Emotion.Value;
+            if (e == _shownEmotion) return;
+            _shownEmotion = e;
+            SlimeVisualFactory.SetEmotion(_bodyRenderer, _sync.SlimeKind, (SlimeEmotion)e, BabySlimeRegistration.DonorMaterial);
+        }
+
         private void Build(StartOfRound round)
         {
             if (round.elevatorTransform != null)
                 transform.SetParent(round.elevatorTransform, false);
             transform.localPosition = _sync!.ShipLocalPosition.Value;
             transform.localRotation = Quaternion.Euler(0f, _sync.ShipLocalYaw.Value, 0f);
-            _body = SlimeVisualFactory.Build(transform, _sync.SlimeKind, BabySlimeRegistration.DonorMaterial).transform;
+            _shownEmotion = _sync.Emotion.Value;
+            _body = SlimeVisualFactory.Build(transform, _sync.SlimeKind, BabySlimeRegistration.DonorMaterial, (SlimeEmotion)_shownEmotion).transform;
+            _bodyRenderer = _body.GetComponent<Renderer>();
             _bodyBase = _body.localPosition;
             _built = true;
         }

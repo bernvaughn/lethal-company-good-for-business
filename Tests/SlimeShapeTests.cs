@@ -86,5 +86,76 @@ namespace GoodForBusiness.Tests
         {
             Assert.Equal(expected, SlimeShape.ShouldHatch(held, holderInShip, inShip, kind));
         }
+
+        private static bool[] Grid(SlimeEmotion e)
+        {
+            var g = new bool[64 * 64];
+            for (int y = 0; y < 64; y++)
+                for (int x = 0; x < 64; x++)
+                    g[y * 64 + x] = SlimeShape.IsFaceFeature((x + 0.5f) / 64f, (y + 0.5f) / 64f, e);
+            return g;
+        }
+
+        [Fact]
+        public void TwoArgumentFaceIsHappy()
+        {
+            Assert.Equal(Grid(SlimeEmotion.Happy), Grid2());
+        }
+
+        private static bool[] Grid2()
+        {
+            var g = new bool[64 * 64];
+            for (int y = 0; y < 64; y++)
+                for (int x = 0; x < 64; x++)
+                    g[y * 64 + x] = SlimeShape.IsFaceFeature((x + 0.5f) / 64f, (y + 0.5f) / 64f);
+            return g;
+        }
+
+        [Fact]
+        public void EveryEmotionHasADistinctFace()
+        {
+            var all = (SlimeEmotion[])System.Enum.GetValues(typeof(SlimeEmotion));
+            for (int i = 0; i < all.Length; i++)
+                for (int j = i + 1; j < all.Length; j++)
+                    Assert.NotEqual(Grid(all[i]), Grid(all[j]));
+        }
+
+        [Fact]
+        public void EveryFaceKeepsForeheadAndEdgesBlank()
+        {
+            foreach (SlimeEmotion e in System.Enum.GetValues(typeof(SlimeEmotion)))
+            {
+                var g = Grid(e);
+                Assert.Contains(true, g);
+                for (int y = 0; y < 64; y++)
+                    for (int x = 0; x < 64; x++)
+                    {
+                        float u = (x + 0.5f) / 64f, v = (y + 0.5f) / 64f;
+                        if (v > 0.9f || u < 0.05f || u > 0.95f) Assert.False(g[y * 64 + x]);
+                    }
+            }
+        }
+
+        [Fact]
+        public void SadMouthCentreIsAboveItsEnds()
+        {
+            Assert.True(SlimeShape.FrownCentreV(0.5f) > SlimeShape.FrownCentreV(0.25f));
+            Assert.True(SlimeShape.IsFaceFeature(0.5f, SlimeShape.FrownCentreV(0.5f), SlimeEmotion.Sad));
+        }
+
+        [Fact]
+        public void ExcitedMouthIsBiggerThanHappy()
+        {
+            int Count(SlimeEmotion e)
+            {
+                int n = 0;
+                var g = Grid(e);
+                for (int y = 0; y < 64; y++)
+                    for (int x = 0; x < 64; x++)
+                        if (y / 64f < 0.4f && g[y * 64 + x]) n++;
+                return n;
+            }
+            Assert.True(Count(SlimeEmotion.Excited) > Count(SlimeEmotion.Happy));
+        }
     }
 }
