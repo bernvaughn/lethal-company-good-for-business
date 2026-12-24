@@ -37,7 +37,10 @@ namespace GoodForBusiness.Slimes
         private float _nextRoll;
         private float _cooldownUntil;
         private float _outsideUntil;
-        private float _nextTarget;
+        private readonly TravelPlan _plan = new TravelPlan();
+        private readonly ShipPhaseWatch _watch = new ShipPhaseWatch();
+        private float _aiTimer;
+        private bool _recreated;
 
         /// <summary>Host only. The slime used its daily ability. Saved with the slime, cleared when a day starts.</summary>
         public bool AbilityUsedToday { get; set; }
@@ -62,11 +65,16 @@ namespace GoodForBusiness.Slimes
             {
                 _hopper.ApplyLocal = ApplyHopLocal;
                 _hopper.ExtraCanHop = CanHopNow;
+                _hopper.Driven = true;
+                _hopper.Landed = OnHopLanded;
             }
+            _recreated = GooSpawner.Recreating;
             var round = StartOfRound.Instance;
             if (round != null && round.elevatorTransform != null)
                 transform.SetParent(round.elevatorTransform, true);
+            LogWhere(_recreated ? "spawned (recreated)" : "spawned");
             if (!IsServer) return;
+            _plan.Rest(UnityEngine.Random.Range(2f, 6f));
             _nextRoll = Time.time + UnityEngine.Random.Range(10f, 30f);
             SizeStage.Value = _pendingStage;
             AbilityUsedToday = _pendingUsed;
@@ -90,6 +98,8 @@ namespace GoodForBusiness.Slimes
             {
                 GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Goo start problem: {e.Message}");
             }
+            // The hopper is the only mover. The agent stays off, so nothing snaps the slime to a nav mesh.
+            if (agent != null) agent.enabled = false;
         }
 
         private bool ShipMoving()
@@ -107,11 +117,7 @@ namespace GoodForBusiness.Slimes
         {
             _mode = Mode.Idle;
             _fleeUntil = 0f;
-            if (agent != null && agent.enabled)
-            {
-                if (agent.isOnNavMesh) agent.ResetPath();
-                agent.enabled = false;
-            }
+            _plan.Rest(1f);
         }
 
         /// <summary>Host only. After a release, puts the slime at a world point and lets it resume.</summary>
@@ -140,47 +146,150 @@ namespace GoodForBusiness.Slimes
 
         public override void Update()
         {
-            if (Captured)
+            if (Captured) return; // the captor moves this slime
+            if (!IsServer) return; // clients only play the hop arcs the host sends
+            var round = StartOfRound.Instance;
+            if (round == null) return;
+            WatchShip(round);
+            RecallTick();
+            if (isEnemyDead || ShipMoving()) return;
+            _aiTimer += Time.deltaTime;
+            if (_aiTimer >= Mathf.Max(0.1f, AIIntervalTime))
             {
-                // The captor moves this slime. Nothing here may fight it.
-                if (agent != null && agent.enabled) agent.enabled = false;
-                _wasMoving = true;
-                return;
+                _aiTimer = 0f;
+                try { DoAIInterval(); }
+                catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Goo update problem: {e.Message}"); }
             }
-            if (IsServer) RecallTick();
-            if (_hopper != null && _hopper.IsHopping)
-            {
-                // The hop arc moves the body. Keep the agent off so it does not fight the arc.
-                if (agent != null && agent.enabled) agent.enabled = false;
-                _wasMoving = true;
-                return;
-            }
-            bool moving = ShipMoving();
-            // Only the owner needs a nav mesh. A client must still run base.Update to follow serverPosition.
-            bool needsMesh = IsOwner;
-            bool onMesh = agent != null && agent.isActiveAndEnabled && agent.isOnNavMesh;
-            if (moving || (needsMesh && !onMesh && !TryEnableAgent()))
-            {
-                // Keep the local pose while the ship moves or no nav mesh is there.
-                if (agent != null && agent.enabled && !onMesh) agent.enabled = false;
-                _wasMoving = true;
-                return;
-            }
-            if (_wasMoving)
-            {
-                _wasMoving = false;
-                serverPosition = transform.position;
-            }
-            try { base.Update(); }
-            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Goo update problem: {e.Message}"); }
+            DriveTick(Time.deltaTime);
         }
 
-        private bool TryEnableAgent()
+        private void WatchShip(StartOfRound round)
         {
-            if (agent == null || !IsServer) return false;
-            if (!NavMesh.SamplePosition(transform.position, out var hit, 1.5f, NavMesh.AllAreas)) return false;
-            if (!agent.enabled) agent.enabled = true;
-            return agent.isOnNavMesh || agent.Warp(hit.position);
+            var edge = _watch.Update(round.inShipPhase, round.shipHasLanded, round.hangarDoorsClosed, round.shipIsLeaving);
+            if (edge == ShipEdge.None) return;
+            if ((edge & ShipEdge.LandingStart) != 0) LogWhere("landing start");
+            if ((edge & ShipEdge.LandingEnd) != 0) LogWhere("landing end");
+            if ((edge & ShipEdge.DoorOpen) != 0) LogWhere("door open");
+            if ((edge & ShipEdge.TakeOff) != 0) LogWhere("take-off");
+        }
+
+        /// <summary>With DebugLogging on, one line with where this slime is and whether it is aboard.</summary>
+        private void LogWhere(string moment)
+        {
+            if (!GoodForBusinessPlugin.ModConfig.DebugLogging.Value) return;
+            var round = StartOfRound.Instance;
+            var local = round != null && round.elevatorTransform != null
+                ? round.elevatorTransform.InverseTransformPoint(transform.position) : transform.position;
+            GoodForBusinessPlugin.Log.LogInfo(
+                $"[GoodForBusiness] Slime {moment}: world {transform.position}, ship-local {local}, aboard {(round != null && IsAboard(round))}, " +
+                $"parent {(transform.parent != null ? transform.parent.name : "none")}, mode {_mode}.");
+        }
+
+        private void OnHopLanded()
+        {
+            if (!IsServer) return;
+            var p = transform.position;
+            _plan.HopLanded((p.x, p.z), RestSeconds());
+        }
+
+        private float RestSeconds()
+        {
+            var c = GoodForBusinessPlugin.ModConfig;
+            float lo = Mathf.Min(c.IdleMinSeconds.Value, c.IdleMaxSeconds.Value), hi = Mathf.Max(c.IdleMinSeconds.Value, c.IdleMaxSeconds.Value);
+            return _fleeUntil > 0f ? 0f : UnityEngine.Random.Range(lo, hi);
+        }
+
+        /// <summary>Host only. Rests, picks a spot, then sends one hop at a time toward it.</summary>
+        private void DriveTick(float dt)
+        {
+            if (IsAway || _hopper == null || _hopper.IsHopping || !GoodForBusinessPlugin.ModConfig.SlimesHop.Value) return;
+            var round = StartOfRound.Instance;
+            if (round == null || !CanHopNow()) return;
+            // A baby-sized loop does not apply here: a grown slime always travels.
+            switch (_plan.Tick(dt))
+            {
+                case TravelEvent.NeedDestination:
+                    PickDestination(round);
+                    break;
+                case TravelEvent.NeedHop:
+                    TryNextHop(round);
+                    break;
+            }
+        }
+
+        private void PickDestination(StartOfRound round)
+        {
+            var pos = transform.position;
+            if (_mode == Mode.Out)
+            {
+                if (TryPickMoonSpot(out var spot)) _plan.SetGoal((spot.x, spot.z), false);
+                else _plan.Rest(RestSeconds());
+                return;
+            }
+            if (_mode == Mode.Returning)
+            {
+                var d = InsideDoorPoint(round);
+                _plan.SetGoal((d.x, d.z), true);
+                return;
+            }
+            var b = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds : new Bounds(pos, Vector3.one * 6f);
+            var door = Door;
+            (float, float)? doorPos = door != null ? (door.transform.position.x, door.transform.position.z) : ((float, float)?)null;
+            if (SlimeTravel.PickShipSpot((pos.x, pos.z), (b.min.x, b.min.z), (b.max.x, b.max.z), 0.6f, 1.5f, doorPos, 2f, _rng, out var s))
+                _plan.SetGoal(s, false);
+            else _plan.Rest(RestSeconds());
+        }
+
+        private void TryNextHop(StartOfRound round)
+        {
+            var pos = transform.position;
+            var corners = PathCorners(pos, new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z));
+            float maxHop = 0.9f * BabySlime.GrownScale;
+            if (!SlimeTravel.NextHopPoint((pos.x, pos.z), corners, maxHop, out var next))
+            {
+                _plan.HopLanded((pos.x, pos.z), RestSeconds());
+                return;
+            }
+            bool outside = !IsAboard(round);
+            if (_hopper != null && _hopper.TryHopToward(new Vector3(next.x, pos.y, next.z), outside)) _plan.HopStarted();
+            else _plan.HopFailed(RestSeconds());
+        }
+
+        /// <summary>The nav mesh is only a path query. With no path the goal is a straight line, which the hopper checks per hop.</summary>
+        private static System.Collections.Generic.List<(float x, float z)> PathCorners(Vector3 from, Vector3 to)
+        {
+            var list = new System.Collections.Generic.List<(float x, float z)>();
+            var path = new NavMeshPath();
+            if (NavMesh.SamplePosition(from, out var a, 2f, NavMesh.AllAreas)
+                && NavMesh.SamplePosition(to, out var b, 2f, NavMesh.AllAreas)
+                && NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, path)
+                && path.status == NavMeshPathStatus.PathComplete)
+            {
+                foreach (var c in path.corners) list.Add((c.x, c.z));
+                list.Add((to.x, to.z));
+            }
+            else list.Add((to.x, to.z));
+            return list;
+        }
+
+        private bool TryPickMoonSpot(out Vector3 spot)
+        {
+            spot = default;
+            var door = Door;
+            var round = StartOfRound.Instance;
+            if (door == null || door.outsideDoorPoint == null || round == null) return false;
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            float range = SlimeWander.RangeFor(WanderTable.ParseRange(cfg.WanderRangePerSizeStage.Value), SizeStage.Value, _sync != null ? _sync.PersonalSize : 1f);
+            var ramp = door.outsideDoorPoint.position;
+            for (int i = 0; i < 3; i++)
+            {
+                var (x, z) = SlimeWander.PickTarget((ramp.x, ramp.z), range, _rng);
+                if (!NavMesh.SamplePosition(new Vector3(x, ramp.y, z), out var hit, 3f, NavMesh.AllAreas)) return false;
+                if (GoodForBusinessAPI.IsWanderBlocked(hit.position)) continue;
+                spot = hit.position;
+                return true;
+            }
+            return false;
         }
 
         // ---- Wander (host) ----
@@ -190,10 +299,29 @@ namespace GoodForBusiness.Slimes
         private static bool InShip(StartOfRound round, Vector3 p) =>
             round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(p);
 
+        /// <summary>Aboard when in the room bounds, or when the floor under it is part of the ship (wider or two-storey ships).</summary>
+        private bool IsAboard(StartOfRound round)
+        {
+            bool inBounds = InShip(round, transform.position);
+            bool floorIsShip = false;
+            if (!inBounds && round.elevatorTransform != null)
+            {
+                var hits = Physics.RaycastAll(transform.position + Vector3.up * 0.5f, Vector3.down, 2f, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+                float best = float.MaxValue;
+                foreach (var h in hits)
+                {
+                    if (h.collider.transform.IsChildOf(transform) || h.distance >= best) continue;
+                    best = h.distance;
+                    floorIsShip = h.collider.transform.IsChildOf(round.elevatorTransform);
+                }
+            }
+            return ShipPresence.IsAboard(inBounds, floorIsShip);
+        }
+
         private bool CanHopNow()
         {
             var round = StartOfRound.Instance;
-            return !Captured && _mode == Mode.Idle && round != null && InShip(round, transform.position);
+            return !Captured && round != null && transform.parent == round.elevatorTransform;
         }
 
         private void ApplyHopLocal(Vector3 local)
@@ -235,7 +363,7 @@ namespace GoodForBusiness.Slimes
         {
             if (!ShipRecall.Active || isEnemyDead) return;
             var round = StartOfRound.Instance;
-            if (round == null || ShipRecall.Walking || InShip(round, transform.position)) return;
+            if (round == null || ShipRecall.Walking || IsAboard(round)) return;
             TeleportToShipIfOutside();
         }
 
@@ -244,7 +372,8 @@ namespace GoodForBusiness.Slimes
         {
             var round = StartOfRound.Instance;
             if (!IsServer || isEnemyDead || Captured || round == null || round.elevatorTransform == null) return;
-            if (InShip(round, transform.position)) return;
+            if (IsAboard(round)) return;
+            LogWhere("leaving the ship (teleport)");
             var local = round.elevatorTransform.InverseTransformPoint(InsideDoorPoint(round));
             TeleportClientRpc(local);
         }
@@ -258,11 +387,8 @@ namespace GoodForBusiness.Slimes
             transform.localPosition = elevatorLocal;
             serverPosition = transform.position;
             _mode = Mode.Idle;
-            if (IsServer && agent != null)
-            {
-                if (agent.enabled && agent.isOnNavMesh) { agent.ResetPath(); agent.Warp(transform.position); }
-                else if (agent.enabled) agent.enabled = false; // Update turns it back on at the new spot
-            }
+            if (IsServer) _plan.Rest(1f);
+            LogWhere("teleported");
         }
 
         public override void DoAIInterval()
@@ -280,9 +406,8 @@ namespace GoodForBusiness.Slimes
                 if (Time.time < _fleeUntil) return;
                 _fleeUntil = 0f;
                 _sync?.ClearEmotion(SlimeEmotion.Scared);
-                if (agent != null) agent.speed = 1.5f;
             }
-            if (IsAway || agent == null || !agent.isOnNavMesh) return;
+            if (IsAway) return;
             var round = StartOfRound.Instance;
             if (round == null || round.currentLevel == null) return;
             if (_hopper != null && _hopper.IsHopping) return;
@@ -295,7 +420,7 @@ namespace GoodForBusiness.Slimes
             float turnBack = SlimeWander.TurnBackDistanceFor(turnTable, stage, factor);
             float monster = NearestMonster();
 
-            bool inShip = InShip(round, transform.position);
+            bool inShip = IsAboard(round);
             var door = Door;
             float fromRamp = 0f;
             if (!inShip && door != null && door.outsideDoorPoint != null)
@@ -331,48 +456,31 @@ namespace GoodForBusiness.Slimes
                     if (_mode != Mode.Idle)
                     {
                         _mode = Mode.Idle;
-                        agent.ResetPath();
+                        _plan.Rest(1f);
                     }
                     break;
                 case WanderAction.GoOut:
                     _mode = Mode.Out;
                     _outsideUntil = Time.time + UnityEngine.Random.Range(40f, 90f);
                     _nextRoll = Time.time + UnityEngine.Random.Range(30f, 90f);
-                    _nextTarget = 0f;
-                    WalkToNewSpot(round, rangeTable, stage, factor);
+                    LogWhere("leaving the ship");
+                    if (TryPickMoonSpot(out var spot)) _plan.SetGoal((spot.x, spot.z), false);
+                    else { _mode = Mode.Idle; _plan.Rest(RestSeconds()); }
                     break;
                 case WanderAction.KeepWandering:
-                    if (Time.time >= _nextTarget && !agent.pathPending && agent.remainingDistance <= agent.stoppingDistance + 0.5f)
-                        WalkToNewSpot(round, rangeTable, stage, factor);
-                    break;
+                    break; // the travel plan picks the next spot when its rest ends
                 case WanderAction.Return:
-                    if (_mode != Mode.Returning || !agent.hasPath)
+                    if (_mode != Mode.Returning || _plan.Mode == TravelMode.Resting)
                     {
+                        if (_mode != Mode.Returning) LogWhere("returning");
                         _mode = Mode.Returning;
-                        SetDestinationToPosition(InsideDoorPoint(round));
+                        var d = InsideDoorPoint(round);
+                        _plan.SetGoal((d.x, d.z), true);
                     }
                     break;
                 case WanderAction.Teleport:
                     TeleportToShipIfOutside();
                     break;
-            }
-        }
-
-        private void WalkToNewSpot(StartOfRound round, float[] rangeTable, int stage, float factor)
-        {
-            var door = Door;
-            if (door == null || door.outsideDoorPoint == null) return;
-            float range = SlimeWander.RangeFor(rangeTable, stage, factor);
-            var ramp = door.outsideDoorPoint.position;
-            _nextTarget = Time.time + UnityEngine.Random.Range(2f, 6f);
-            // Other mods may block some spots. Try a few picks, then wait for the next interval.
-            for (int attempt = 0; attempt < 3; attempt++)
-            {
-                var (x, z) = SlimeWander.PickTarget((ramp.x, ramp.z), range, _rng);
-                if (!NavMesh.SamplePosition(new Vector3(x, ramp.y, z), out var hit, 3f, NavMesh.AllAreas)) return;
-                if (GoodForBusinessAPI.IsWanderBlocked(hit.position)) continue;
-                SetDestinationToPosition(hit.position);
-                return;
             }
         }
 
@@ -454,23 +562,19 @@ namespace GoodForBusiness.Slimes
             _mode = Mode.Idle;
             _nextRoll = Mathf.Max(_nextRoll, _fleeUntil);
             _sync?.SetEmotion(SlimeEmotion.Scared);
-            if (agent == null || !agent.isOnNavMesh) return;
             var round = StartOfRound.Instance;
-            Vector3 best = transform.position;
+            if (round == null || round.shipInnerRoomBounds == null || !IsAboard(round)) return;
+            var bounds = round.shipInnerRoomBounds.bounds;
+            Vector3 best = bounds.center;
             float bestDist = -1f;
             for (int i = 0; i < 8; i++)
             {
                 var around = transform.position + UnityEngine.Random.insideUnitSphere * 6f;
-                if (!NavMesh.SamplePosition(around, out var hit, 2f, NavMesh.AllAreas)) continue;
-                if (round != null && round.shipInnerRoomBounds != null && !round.shipInnerRoomBounds.bounds.Contains(hit.position)) continue;
-                float d = (hit.position - from).sqrMagnitude;
-                if (d > bestDist) { bestDist = d; best = hit.position; }
+                if (!bounds.Contains(around)) continue;
+                float d = (around - from).sqrMagnitude;
+                if (d > bestDist) { bestDist = d; best = around; }
             }
-            if (bestDist < 0f && round != null && round.shipInnerRoomBounds != null
-                && NavMesh.SamplePosition(round.shipInnerRoomBounds.bounds.center, out var home, 4f, NavMesh.AllAreas))
-                best = home.position;
-            SetDestinationToPosition(best);
-            agent.speed = 3.5f;
+            _plan.SetGoal((best.x, best.z), false, fast: true);
         }
 
         public override void KillEnemy(bool destroy = false)

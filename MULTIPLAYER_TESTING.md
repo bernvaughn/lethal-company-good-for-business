@@ -74,3 +74,7 @@ Build `examples/SoftDependencyExample` and put its DLL in `BepInEx/plugins` on t
 - Section 5 (fired): not tested
 - Section 6 (no mod): not tested
 - Notes:
+
+## Grown slime hop chains
+
+A grown slime travels in several hops. Watch it from the host and from a client. The chain must look the same on both, and each hop must end where it lands, with no snap back. Land and take off three times while the slime is aboard. It must stay at the same spot in the ship.

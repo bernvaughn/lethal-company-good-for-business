@@ -10,6 +10,8 @@ namespace GoodForBusiness.Slimes
     {
         internal static readonly List<BusinessGooAI> Live = new List<BusinessGooAI>();
         private static bool _hooked;
+        /// <summary>True while a round-end respawn runs, so the slime can log that it was recreated.</summary>
+        internal static bool Recreating;
 
         public static void Hook()
         {
@@ -29,6 +31,13 @@ namespace GoodForBusiness.Slimes
 
         private static bool IsHost() => NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
 
+        private static bool StandsOnShip(Vector3 pos, Transform ship)
+        {
+            foreach (var h in Physics.RaycastAll(pos + Vector3.up * 0.5f, Vector3.down, 2f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
+                if (h.collider.transform.IsChildOf(ship)) return true;
+            return false;
+        }
+
         public static bool Spawn(GrownSlimeRecord record) => SpawnObject(record) != null;
 
         internal static GameObject? SpawnObject(GrownSlimeRecord record)
@@ -41,7 +50,7 @@ namespace GoodForBusiness.Slimes
             var ship = round.elevatorTransform;
             var pos = ship.TransformPoint(new Vector3(record.X, record.Y, record.Z));
             var bounds = round.shipInnerRoomBounds;
-            if (bounds != null && !bounds.bounds.Contains(pos))
+            if (bounds != null && !ShipPresence.IsAboard(bounds.bounds.Contains(pos), StandsOnShip(pos, ship)))
             {
                 var c = bounds.bounds.center;
                 pos = c;
@@ -51,10 +60,8 @@ namespace GoodForBusiness.Slimes
             var go = Object.Instantiate(prefab, pos, Quaternion.identity);
             var sync = go.GetComponent<SlimeNetworkSync>();
             var ai = go.GetComponent<BusinessGooAI>();
-            var cfg = GoodForBusinessPlugin.ModConfig;
-            sync.Init(kind, cfg.GrowthCostFor(kind), record.SizeFactor);
-            sync.Fed.Value = record.Fed;
-            sync.Grown.Value = true;
+            // Network variables may not be written before Spawn(). SetPendingSave applies them right after it.
+            sync.SetPendingSave(kind, record.Fed, true, record.SizeFactor);
             ai.Prepare(record.SizeStage, record.Health, record.AbilityUsedToday);
             go.GetComponent<NetworkObject>().Spawn(true);
             return go;

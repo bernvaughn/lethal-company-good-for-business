@@ -36,9 +36,47 @@ namespace GoodForBusiness.Patches
             foreach (var pair in snap)
             {
                 var goo = pair.Key;
-                if (goo != null && goo.IsSpawned) continue;
-                GooSpawner.Spawn(pair.Value);
+                if (goo != null && goo.IsSpawned)
+                {
+                    var spawned = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
+                    if (spawned != null && !spawned.Contains(goo)) spawned.Add(goo);
+                    continue;
+                }
+                GooSpawner.Recreating = true;
+                try { GooSpawner.Spawn(pair.Value); }
+                finally { GooSpawner.Recreating = false; }
             }
+        }
+
+        /// <summary>Stands in for NetworkObject.Despawn(bool) inside the vanilla round-end methods. A living slime stays.</summary>
+        public static void DespawnUnlessKept(NetworkObject no, bool destroy)
+        {
+            if (no != null && no.IsSpawned && NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer)
+            {
+                var goo = no.GetComponent<BusinessGooAI>();
+                if (goo != null && !goo.isEnemyDead && (goo.Sync == null || !goo.Sync.IsCaptured))
+                {
+                    goo.TeleportToShipIfOutside();
+                    var spawned = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
+                    if (spawned != null && !spawned.Contains(goo)) spawned.Add(goo);
+                    return;
+                }
+            }
+            if (no != null) no.Despawn(destroy);
+        }
+
+        internal static IEnumerable<CodeInstruction> ReplaceDespawn(IEnumerable<CodeInstruction> code, string where)
+        {
+            var target = AccessTools.Method(typeof(NetworkObject), nameof(NetworkObject.Despawn), new[] { typeof(bool) });
+            var helper = AccessTools.Method(typeof(GooRoundEnd), nameof(DespawnUnlessKept));
+            int count = 0;
+            foreach (var ins in code)
+            {
+                if (ins.Calls(target)) { count++; yield return new CodeInstruction(System.Reflection.Emit.OpCodes.Call, helper); }
+                else yield return ins;
+            }
+            if (count == 0)
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] No Despawn call found in {where}. Slimes use the respawn fallback.");
         }
     }
 
@@ -47,6 +85,8 @@ namespace GoodForBusiness.Patches
     {
         [HarmonyPrefix] private static void Prefix() => GooRoundEnd.Before();
         [HarmonyPostfix] private static void Postfix() => GooRoundEnd.After();
+        [HarmonyTranspiler] private static IEnumerable<CodeInstruction> Transpile(IEnumerable<CodeInstruction> code) =>
+            GooRoundEnd.ReplaceDespawn(code, "DespawnPropsAtEndOfRound");
     }
 
     [HarmonyPatch(typeof(RoundManager), "UnloadSceneObjectsEarly")]
@@ -54,5 +94,7 @@ namespace GoodForBusiness.Patches
     {
         [HarmonyPrefix] private static void Prefix() => GooRoundEnd.Before();
         [HarmonyPostfix] private static void Postfix() => GooRoundEnd.After();
+        [HarmonyTranspiler] private static IEnumerable<CodeInstruction> Transpile(IEnumerable<CodeInstruction> code) =>
+            GooRoundEnd.ReplaceDespawn(code, "UnloadSceneObjectsEarly");
     }
 }
