@@ -193,11 +193,13 @@ namespace GoodForBusiness.Slimes
                 return;
             }
 
-            int value = item.scrapValue;
+            bool food = FoodCheck.IsFood(item);
+            int mult = GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value;
+            int value = FoodRules.FedAmount(item.scrapValue, food, mult);
             Fed.Value = Growth.AddFed(Fed.Value, value);
             bool grewNow = !Grown.Value && Growth.IsGrown(Fed.Value, Cost.Value);
             if (grewNow) Grown.Value = true;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime fed {value}, now {Fed.Value} / {Cost.Value}{(grewNow ? " (grown)" : "")}.");
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime fed {value}{(FoodRules.BonusApplies(food, mult) ? $" (food x{mult})" : "")}, now {Fed.Value} / {Cost.Value}{(grewNow ? " (grown)" : "")}.");
 
             FedClientRpc((int)sender.playerClientId, itemRef, grewNow);
             if (itemObj.IsSpawned) itemObj.Despawn();

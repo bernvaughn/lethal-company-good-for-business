@@ -107,7 +107,7 @@ namespace GoodForBusiness.Slimes
             if (_trigger != null)
             {
                 _trigger.interactable = verdict == FeedVerdict.Ok;
-                _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok);
+                _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok, FoodCheck.IsFood(heldNow), GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value);
                 _trigger.disabledHoverTip = FeedRules.TipFor(verdict);
                 if (!_iconTried && _trigger.hoverIcon == null)
                 {
