@@ -228,7 +228,6 @@ namespace GoodForBusiness.Configuration
             WanderRangePerSizeStage.SettingChanged += (_, __) => OnWanderChanged(WanderRangePerSizeStage);
             TurnBackDistancePerSizeStage.SettingChanged += (_, __) => OnWanderChanged(TurnBackDistancePerSizeStage);
         }
-        }
 
         private static void OnHealthChanged(ConfigEntry<string> entry)
         {
