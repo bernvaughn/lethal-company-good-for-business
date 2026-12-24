@@ -92,7 +92,7 @@ namespace GoodForBusiness.Configuration
             _config = config;
 
             // General
-            EnableMod = config.Bind("General", "EnableMod", true, "Enable the GoodForBusiness mod.");
+            EnableMod = config.Bind("General", "EnableMod", true, "Enable the GoodForBusiness mod. Needs a game restart. Every player must use the same value: with it off, the mod adds no network prefabs, so that player cannot join a host that has it on.");
             DebugLogging = config.Bind("General", "DebugLogging", false, "Enable debug logging.");
 
             // Slime egg
