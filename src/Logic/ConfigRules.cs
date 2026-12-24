@@ -15,6 +15,13 @@ namespace GoodForBusiness.Logic
         public const int HopsCountMin = 1;
         public const int HopsCountMax = 20;
 
+        public const int MonsterHitDamageMin = 1;
+        public const int MonsterHitDamageMax = 100;
+        public const int FightBackStageMin = 0;
+        public const int FightBackStageMax = 10;
+        public const int FightBackDamageMin = 0;
+        public const int FightBackDamageMax = 10;
+
         public static int Clamp(int value, int min, int max)
         {
             if (value < min) return min;

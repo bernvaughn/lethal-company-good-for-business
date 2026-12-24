@@ -67,6 +67,21 @@ This mod has been tested and is compatible with the following popular mods:
 
 A grown slime is an enemy type named `Business Goo`, with prefab name `GoodForBusiness_Goo`. Other mods match on these names. Keep both in the Orbit Enemy Purge keep list. The type is in no moon spawn list. It never hurts a player.
 
+#### Slimes and monsters
+
+A slime never starts a fight and never draws a monster. It does take damage:
+
+- Explosions, shotgun pellets and stray attacks hurt a slime that is in the way.
+- Monsters in `MonstersThatAttackSlimes` (default `MouthDog,ForestGiant,Earth Leviathan`) attack a slime they meet. Steering is best effort: the dog and the giant turn toward a nearby slime. The worm only hurts a slime that is close. Old Birds, baboon hawks, foxes and kiwis are not steered, because that would draw them to every slime. Add their names to the list for contact damage only.
+- A hit slime shows the hurt face. A small slime runs away with the scared face. A large slime hits back at a monster. It never hurts a player.
+- The host decides all damage.
+
+Config section `Danger`: `MonstersThatAttackSlimes`, `MonsterHitDamage` (default 3), `FightBackMinStage` (default 2), `FightBackDamage` (default 1, 0 means never), `FightBackKinds` (default `Equipment,BeeLover`).
+
+Turn on `DebugLogging` to log each monster name once, so you can check the names for the list.
+
+**Mines and turrets** need no code from this mod. [FairAI](https://thunderstore.io/c/lethal-company/p/GoldenKitten/FairAI/) decides which enemies set off mines and get shot. FairAI writes `BepInEx/config/GoldenKitten.FairAI.cfg` after you host a lobby once. In section `[Mobs]` it adds these keys for `Business Goo` (FairAI strips spaces): `BusinessGoo.Mine`, `BusinessGoo.Turret Target`, `BusinessGoo.Turret Damage`, `BusinessGoo.Quicksand Kill`, and also `.Boomba`, `.Seamine` and `.Bertha`. All default to true. The master switches `ExplodeAllMobs`, `TurretTargetAllMobs` and `TurretDamageAllMobs` must stay true. `[ExplosionConfig] Damage` sets explosion damage to enemies.
+
 ## Configuration
 
 All settings can be configured via the BepInEx config file at `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg` or through the in-game LethalConfig menu (if installed).

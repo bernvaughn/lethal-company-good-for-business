@@ -34,6 +34,11 @@ namespace GoodForBusiness.Slimes
             agent.acceleration = 8f;
             agent.enabled = false; // the AI turns it on when it stands on a nav mesh
 
+            // A kinematic Rigidbody lets trigger contacts (a dog bump, a FairAI mine) reach the hit box.
+            var body = prefab.AddComponent<Rigidbody>();
+            body.isKinematic = true;
+            body.useGravity = false;
+
             prefab.AddComponent<Animator>();
             var sfx = prefab.AddComponent<AudioSource>();
             sfx.playOnAwake = false;

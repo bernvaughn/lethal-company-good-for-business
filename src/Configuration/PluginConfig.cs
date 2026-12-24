@@ -53,6 +53,13 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> HopsMin { get; }
         public ConfigEntry<int> HopsMax { get; }
 
+        // Danger
+        public ConfigEntry<string> MonstersThatAttackSlimes { get; }
+        public ConfigEntry<int> MonsterHitDamage { get; }
+        public ConfigEntry<int> FightBackMinStage { get; }
+        public ConfigEntry<int> FightBackDamage { get; }
+        public ConfigEntry<string> FightBackKinds { get; }
+
         public PluginConfig(ConfigFile config)
         {
             _config = config;
@@ -137,6 +144,21 @@ namespace GoodForBusiness.Configuration
             SizeVariation = config.Bind("Visuals", "SizeVariation", SlimeSize.VariationDefault,
                 new ConfigDescription("How far each new slime's size may differ from its stage size, in percent. 0 turns it off. A change does not resize slimes that already exist.",
                     new AcceptableValueRange<int>(SlimeSize.VariationMin, SlimeSize.VariationMax)));
+
+            // Danger
+            MonstersThatAttackSlimes = config.Bind("Danger", "MonstersThatAttackSlimes", SlimeCombat.DefaultMonsters,
+                "Enemy names, comma-separated, that attack a slime they meet. Modded names work. A slime never attacks first.");
+            MonsterHitDamage = config.Bind("Danger", "MonsterHitDamage", 3,
+                new ConfigDescription("Damage of one monster hit on a slime. Slime health per stage is 4,6,9,12 by default.",
+                    new AcceptableValueRange<int>(ConfigRules.MonsterHitDamageMin, ConfigRules.MonsterHitDamageMax)));
+            FightBackMinStage = config.Bind("Danger", "FightBackMinStage", 2,
+                new ConfigDescription("Smallest size stage that hits back at a monster. Smaller slimes flee to the ship. Stage 0 is the first grown size.",
+                    new AcceptableValueRange<int>(ConfigRules.FightBackStageMin, ConfigRules.FightBackStageMax)));
+            FightBackDamage = config.Bind("Danger", "FightBackDamage", 1,
+                new ConfigDescription("Damage of one slime hit on a monster. 0 means slimes never hit back.",
+                    new AcceptableValueRange<int>(ConfigRules.FightBackDamageMin, ConfigRules.FightBackDamageMax)));
+            FightBackKinds = config.Bind("Danger", "FightBackKinds", SlimeCombat.DefaultKinds,
+                "Slime kinds, comma-separated, that may hit back. Other kinds always flee.");
 
             // Validate the drop table once now and again on every change.
             OnEquipmentDropTableChanged(EquipmentDropTable);
