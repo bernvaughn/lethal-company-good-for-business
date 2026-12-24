@@ -33,6 +33,15 @@ namespace GoodForBusiness.Logic
                 ? $"Feed (food x{multiplier}): [E]"
                 : TipFor(verdict);
 
+        public const string EmptyHandsText = "Hold an item to feed";
+
+        public static string EmptyHandsTip(bool full)
+            => full ? TipFor(FeedVerdict.AlreadyGrown) : EmptyHandsText;
+
+        /// <summary>Whether the feed collider is on. A creature always offers it. A baby only while scrap is held.</summary>
+        public static bool TriggerOn(bool isCreature, bool holdingScrap, bool isHeld, bool captured)
+            => !isHeld && !captured && (isCreature || holdingScrap);
+
         public static string TipFor(FeedVerdict verdict)
             => verdict == FeedVerdict.Ok ? "Feed: [E]"
              : verdict == FeedVerdict.AlreadyGrown ? "Fully grown"

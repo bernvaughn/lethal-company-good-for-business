@@ -32,5 +32,18 @@ namespace GoodForBusiness.Tests
             Assert.Equal("Hold scrap to feed", FeedRules.TipFor(FeedVerdict.Egg));
             Assert.Equal("Fully grown", FeedRules.TipFor(FeedVerdict.AlreadyGrown));
         }
+        [Fact] public void EmptyHandsTips()
+        {
+            Assert.Equal("Fully grown", FeedRules.EmptyHandsTip(true));
+            Assert.Equal("Hold an item to feed", FeedRules.EmptyHandsTip(false));
+        }
+        [Fact] public void TriggerOnRule()
+        {
+            Assert.True(FeedRules.TriggerOn(true, false, false, false));
+            Assert.False(FeedRules.TriggerOn(false, false, false, false));
+            Assert.True(FeedRules.TriggerOn(false, true, false, false));
+            Assert.False(FeedRules.TriggerOn(true, true, true, false));
+            Assert.False(FeedRules.TriggerOn(true, true, false, true));
+        }
     }
 }

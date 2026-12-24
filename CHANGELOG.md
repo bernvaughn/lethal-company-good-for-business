@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Public API for other mods: `GoodForBusiness.GoodForBusinessAPI` (version 1). Queries, host-only requests (feed, hurt, kill, emotion, capture and release), never-eat and wander-block hooks and events. See API.md.
+- Grown slimes can be scanned again and show a feed prompt.
 
 ## 0.1.0
 

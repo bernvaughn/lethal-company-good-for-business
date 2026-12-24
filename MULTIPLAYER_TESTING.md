@@ -14,6 +14,7 @@ One evening. Two players. Tick each box. Write the result at the end.
 - [ ] Meet the quota, or press F9. Eggs on the ship floor and in pockets become baby slimes on both screens.
 - [ ] Each player feeds one scrap item. The item leaves the hand. Both see the same "fed X / Y".
 - [ ] Press F10. The slime grows on both screens. The scan node reads "grown".
+- [ ] Scan a grown slime from several sides: it pings with its kind and "grown". Look at it with an item in hand ("Feed: [E]" or "Fully grown") and with empty hands ("Hold an item to feed"). Check on host and client, and again after a save reload and a landing.
 - [ ] Medic Slime: a hurt client presses E and eats a bite. Health goes up. The slime gets smaller for both.
 - [ ] Equipment Slime: after landing, it drops one store item. Both see it once.
 - [ ] Bee Lover Slime: after landing, it leaves for `TripSeconds`. If a free hive exists, a Slimed Beehive appears on the ship floor.

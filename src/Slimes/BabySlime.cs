@@ -131,7 +131,8 @@ namespace GoodForBusiness.Slimes
             bool medicCreature = _item == null && _sync.SlimeKind == SlimeType.Medic && grown;
             bool biting = medicCreature && !holdingScrap;
             var bite = biting ? BiteVerdictFor(local) : BiteVerdict.NotMedic;
-            if (_feedCol != null) _feedCol.enabled = !isHeld && !_sync.IsCaptured && (medicCreature || (holdingScrap && _item != null));
+            bool creature = _item == null;
+            if (_feedCol != null) _feedCol.enabled = FeedRules.TriggerOn(creature, holdingScrap, isHeld, _sync.IsCaptured);
             if (_trigger != null)
             {
                 if (biting)
@@ -144,7 +145,9 @@ namespace GoodForBusiness.Slimes
                 {
                     _trigger.interactable = verdict == FeedVerdict.Ok;
                     _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok, FoodCheck.IsFood(heldNow), GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value);
-                    _trigger.disabledHoverTip = FeedRules.TipFor(verdict);
+                    _trigger.disabledHoverTip = creature && heldNow == null
+                        ? FeedRules.EmptyHandsTip(_sync.IsFull)
+                        : FeedRules.TipFor(verdict);
                 }
                 if (!_iconTried && _trigger.hoverIcon == null)
                 {
