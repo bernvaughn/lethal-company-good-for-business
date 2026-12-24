@@ -99,7 +99,7 @@ All game logic runs on the host only:
 - [ ] IsGrown flag always identical
 - [ ] Feeding from client correctly updates host then syncs back
 - [ ] No duplicate slimes spawned
-- [ ] No duplicate items spawned (equipment crates, beehives)
+- [ ] No duplicate items spawned (one store item per Equipment Slime per landed day, beehives)
 - [ ] Egg hatching only happens once per egg
 - [ ] Daily abilities only trigger once per day per slime
 
