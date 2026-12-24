@@ -35,7 +35,14 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<bool> Grown = new NetworkVariable<bool>(
             false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        /// <summary>The face to show, as a SlimeEmotion value. Only the host writes it.</summary>
+        public readonly NetworkVariable<int> Emotion = new NetworkVariable<int>(
+            0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
         private const float FeedRange = 4f;
+        private const float EmotionTick = 0.25f;
+        private readonly SlimeEmotionState _emotions = new SlimeEmotionState();
+        private float _nextEmotionTick;
         private readonly HashSet<ulong> _eating = new HashSet<ulong>();
         private float _nextCheck;
 
@@ -59,9 +66,59 @@ namespace GoodForBusiness.Slimes
             return Growth.CostFor(SlimeKind, cfg.EquipmentSlimeGrowthCost.Value, cfg.BeeLoverSlimeGrowthCost.Value);
         }
 
+        /// <summary>
+        /// Host only. Show an emotion until cleared, or for the given seconds. Returns false on a client.
+        /// Damage should call SetEmotion(Hurt, SlimeEmotions.HurtSeconds). Fleeing should call SetEmotion(Scared) at the start.
+        /// Sad is set by its own story.
+        /// </summary>
+        public bool SetEmotion(SlimeEmotion emotion, float? seconds = null)
+        {
+            if (!IsServer || !IsSpawned) return false;
+            _emotions.Set(emotion, Time.time, seconds);
+            PublishEmotion();
+            return true;
+        }
+
+        /// <summary>Host only. Stop showing an emotion. Returns false on a client. Fleeing should call ClearEmotion(Scared) at the end.</summary>
+        public bool ClearEmotion(SlimeEmotion emotion)
+        {
+            if (!IsServer || !IsSpawned) return false;
+            _emotions.Clear(emotion);
+            PublishEmotion();
+            return true;
+        }
+
+        private void PublishEmotion()
+        {
+            int now = (int)_emotions.Current(Time.time);
+            if (Emotion.Value != now) Emotion.Value = now;
+        }
+
+        private void TickEmotion()
+        {
+            if (Time.time < _nextEmotionTick) return;
+            _nextEmotionTick = Time.time + EmotionTick;
+            var round = StartOfRound.Instance;
+            if (round != null && round.allPlayerScripts != null)
+            {
+                float rangeSq = SlimeEmotions.ExciteRange * SlimeEmotions.ExciteRange;
+                foreach (var p in round.allPlayerScripts)
+                {
+                    if (p == null || !p.isPlayerControlled || p.isPlayerDead) continue;
+                    if ((p.transform.position - transform.position).sqrMagnitude > rangeSq) continue;
+                    if (!HeldItems.ExcitesSlime(p.currentlyHeldObjectServer)) continue;
+                    _emotions.Set(SlimeEmotion.Excited, Time.time, SlimeEmotions.ExciteRefreshSeconds);
+                    break;
+                }
+            }
+            PublishEmotion();
+        }
+
         private void Update()
         {
-            if (!IsServer || !IsSpawned || Time.time < _nextCheck) return;
+            if (!IsServer || !IsSpawned) return;
+            TickEmotion();
+            if (Time.time < _nextCheck) return;
             _nextCheck = Time.time + 1f;
             int cost = ConfiguredCost();
             if (Cost.Value != cost) Cost.Value = cost;

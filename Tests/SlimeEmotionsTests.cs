@@ -1,0 +1,82 @@
+using GoodForBusiness.Logic;
+using Xunit;
+
+namespace GoodForBusiness.Tests
+{
+    public class SlimeEmotionsTests
+    {
+        private static readonly SlimeEmotion[] Others =
+            { SlimeEmotion.Excited, SlimeEmotion.Sad, SlimeEmotion.Scared, SlimeEmotion.Hurt };
+
+        [Fact]
+        public void DefaultIsHappy()
+        {
+            Assert.Equal(SlimeEmotion.Happy, new SlimeEmotionState().Current(0f));
+            Assert.Equal(0, (int)SlimeEmotion.Happy);
+        }
+
+        [Fact]
+        public void AllSubsetsPickHighestPriority()
+        {
+            var order = new[] { SlimeEmotion.Hurt, SlimeEmotion.Scared, SlimeEmotion.Sad, SlimeEmotion.Excited };
+            for (int mask = 0; mask < 16; mask++)
+            {
+                var s = new SlimeEmotionState();
+                for (int i = 0; i < 4; i++) if ((mask & (1 << i)) != 0) s.Set(Others[i], 0f);
+                var want = SlimeEmotion.Happy;
+                foreach (var e in order)
+                {
+                    int idx = System.Array.IndexOf(Others, e);
+                    if ((mask & (1 << idx)) != 0) { want = e; break; }
+                }
+                Assert.Equal(want, s.Current(1f));
+            }
+        }
+
+        [Fact]
+        public void TimedExpiresUntimedStays()
+        {
+            var s = new SlimeEmotionState();
+            s.Set(SlimeEmotion.Hurt, 10f, 3f);
+            s.Set(SlimeEmotion.Sad, 10f);
+            Assert.Equal(SlimeEmotion.Hurt, s.Current(12.9f));
+            Assert.Equal(SlimeEmotion.Sad, s.Current(13f));
+            Assert.Equal(SlimeEmotion.Sad, s.Current(1000f));
+            s.Clear(SlimeEmotion.Sad);
+            Assert.Equal(SlimeEmotion.Happy, s.Current(1000f));
+        }
+
+        [Fact]
+        public void ResetKeepsLaterExpiry()
+        {
+            var s = new SlimeEmotionState();
+            s.Set(SlimeEmotion.Scared, 0f, 10f);
+            s.Set(SlimeEmotion.Scared, 1f, 2f);
+            Assert.Equal(SlimeEmotion.Scared, s.Current(9f));
+            s.Set(SlimeEmotion.Scared, 2f);
+            Assert.Equal(SlimeEmotion.Scared, s.Current(500f));
+            s.Set(SlimeEmotion.Scared, 3f, 1f);
+            Assert.Equal(SlimeEmotion.Scared, s.Current(500f));
+        }
+
+        [Fact]
+        public void HappyIsNoOp()
+        {
+            var s = new SlimeEmotionState();
+            s.Set(SlimeEmotion.Happy, 0f);
+            s.Clear(SlimeEmotion.Happy);
+            Assert.Equal(SlimeEmotion.Happy, s.Current(0f));
+        }
+
+        [Theory]
+        [InlineData(true, 10, false, false, true)]
+        [InlineData(true, 0, false, false, false)]
+        [InlineData(false, 10, false, false, false)]
+        [InlineData(true, 10, true, false, false)]
+        [InlineData(true, 10, false, true, false)]
+        public void ExcitedByTruthTable(bool scrap, int value, bool egg, bool body, bool want)
+        {
+            Assert.Equal(want, SlimeEmotions.ExcitedBy(scrap, value, egg, body));
+        }
+    }
+}
