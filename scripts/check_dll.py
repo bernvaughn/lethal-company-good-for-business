@@ -6,6 +6,7 @@ Reads the ECMA-335 metadata tables directly (TypeDef and AssemblyRef), so it nee
 
 import struct
 import sys
+from pathlib import Path
 
 FORBIDDEN = ("UnityEngine", "Unity.Netcode", "BepInEx", "HarmonyLib", "LethalLib")
 REQUIRED = ("BepInEx", "Assembly-CSharp", "LethalLib")
@@ -108,8 +109,7 @@ def fail(msg):
 
 
 def parse(path):
-    with open(path, "rb") as f:
-        d = f.read()
+    d = Path(path).read_bytes()
     pe = struct.unpack_from("<I", d, 0x3C)[0]
     nsec = struct.unpack_from("<H", d, pe + 6)[0]
     optsz = struct.unpack_from("<H", d, pe + 20)[0]

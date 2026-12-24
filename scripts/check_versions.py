@@ -1,6 +1,6 @@
 """Check that the four version places and the dependency lists agree.
 
-Usage: check_versions.py [--tag vX.Y.Z] [--print-version]
+Usage: check_versions.py [--tag vX.Y.Z[-suffix]] [--print-version]
 
 --print-version prints only the version on success, for use in workflows.
 """
@@ -40,7 +40,8 @@ def main() -> int:
 
     if "--tag" in sys.argv:
         tag = sys.argv[sys.argv.index("--tag") + 1]
-        if tag != f"v{versions['thunderstore.toml']}":
+        # vX.Y.Z or a pre-release tag such as vX.Y.Z-rc.1. The base must match.
+        if tag.split("-", 1)[0] != f"v{versions['thunderstore.toml']}":
             errors.append(
                 f"tag {tag} does not match version {versions['thunderstore.toml']}"
             )

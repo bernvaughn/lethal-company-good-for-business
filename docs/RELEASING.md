@@ -1,0 +1,45 @@
+# Releasing
+
+These steps are for the owner. You do them once, then tag each release.
+
+## One-time setup
+
+1. Make a Thunderstore account and the team `bernvaughn` (the `namespace` in `thunderstore.toml`).
+2. In the team settings, create a Service Account and copy its token.
+3. In the GitHub repository add the secret `THUNDERSTORE_TOKEN` with that token.
+4. Make the GitHub environment `thunderstore` with you as required reviewer.
+
+## Each release
+
+1. Write notes under `## Unreleased` in `CHANGELOG.md` in each pull request.
+2. Open Actions, pick Release, click Run workflow on `main`, and pick the bump (`patch`, `minor`, `major`). Use `none` only for the first release: it releases the version in the files.
+3. Approve the `thunderstore` deployment when the run asks.
+4. Check the GitHub release and the Thunderstore page.
+
+The run bumps and checks everything first. Then it pushes the commit and tag together, makes the GitHub release, and publishes the same zip. A missing `THUNDERSTORE_TOKEN` fails the publish job with a clear message.
+
+## If publish fails
+
+Thunderstore accepts a version number only once and cannot replace it. The commit, tag and GitHub release stay. Fix the cause, then use "Re-run failed jobs". A version already on Thunderstore is skipped.
+
+## For developers
+
+### Build
+
+```bash
+dotnet build GoodForBusiness.csproj --configuration Release
+```
+
+### Project structure
+
+```
+src/          - Mod source code
+Tests/        - Unit tests
+.github/      - CI/CD workflows
+```
+
+Thunderstore package files live at the repository root: `manifest.json`, `icon.png` (256x256), `README.md`, `CHANGELOG.md` and `thunderstore.toml`.
+
+### Packages
+
+Every CI run builds the Thunderstore package with `tcli` and uploads it as an artifact. Download it and import it in r2modman with "Import local mod".
