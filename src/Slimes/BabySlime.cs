@@ -160,12 +160,16 @@ namespace GoodForBusiness.Slimes
                 }
                 else
                 {
+                    // A held baby slime is not food. Show no prompt, so it does not look like it can be eaten.
+                    bool babyInHand = heldNow is BabySlimeItem;
+                    if (babyInHand) verdict = FeedVerdict.NothingHeld;
                     _trigger.interactable = verdict == FeedVerdict.Ok;
                     int feedValue = HeldItems.FeedValue(heldNow);
                     int mult = GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value;
                     bool food = FoodCheck.IsFood(heldNow);
                     _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok, feedValue, food, mult);
                     _trigger.disabledHoverTip = FeedRules.TipFor(verdict, feedValue, food, mult);
+                    if (babyInHand) _trigger.hoverTip = _trigger.disabledHoverTip = "";
                     // A tap meant for Grab must not eat a worthless item, so it needs a short hold.
                     bool worthless = holdingItem && verdict == FeedVerdict.Ok && feedValue <= 0;
                     _trigger.holdInteraction = worthless;

@@ -73,7 +73,8 @@ namespace GoodForBusiness.Slimes
                 var origin = goo.transform.position;
                 bool aboard = round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(origin);
                 var body = origin + Vector3.up * 0.4f;
-                var landing = FindSpot(origin, body, aboard, round, out int index);
+                float radius = BodyRadius(goo);
+                var landing = FindSpot(origin, body, radius, aboard, round, out int index);
                 Transform? parent = aboard ? round.elevatorTransform : RoundManager.Instance != null ? RoundManager.Instance.spawnedScrapContainer : null;
                 var obj = UnityEngine.Object.Instantiate(item.spawnPrefab, body, Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f), parent);
                 var grab = obj.GetComponent<GrabbableObject>();
@@ -90,7 +91,7 @@ namespace GoodForBusiness.Slimes
                     goo.Sync.SetEmotion(SlimeEmotion.Happy, 3f);
                 }
                 if (cfg.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime at {origin}, aboard {aboard}, item lands at {landing} ({(index >= 0 ? "candidate " + index : "fallback")}).");
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime at {origin}, body radius {radius:0.00}, aboard {aboard}, item lands at {landing} ({(index >= 0 ? "candidate " + index : "fallback")}).");
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime spat out {item.itemName} (pool {pool.Items.Count}, {mode}).");
                 return true;
             }
@@ -101,11 +102,26 @@ namespace GoodForBusiness.Slimes
             }
         }
 
+        /// <summary>Horizontal radius of the slime's visible body, so the item lands outside it at any size.</summary>
+        private static float BodyRadius(BusinessGooAI goo)
+        {
+            float r = 0f;
+            foreach (var rend in goo.GetComponentsInChildren<Renderer>())
+            {
+                if (rend == null || !rend.enabled) continue;
+                var e = rend.bounds.extents;
+                r = Mathf.Max(r, Mathf.Max(e.x, e.z));
+            }
+            if (r <= 0f)
+                r = 0.5f * SizeConfig.StageScale(goo.SizeStage.Value) * (goo.Sync != null ? goo.Sync.PersonalSize : 1f);
+            return r;
+        }
+
         /// <summary>Picks the nearest visible floor spot beside the slime. Falls back to the floor under the slime.</summary>
-        private static Vector3 FindSpot(Vector3 origin, Vector3 body, bool aboard, StartOfRound round, out int index)
+        private static Vector3 FindSpot(Vector3 origin, Vector3 body, float radius, bool aboard, StartOfRound round, out int index)
         {
             int mask = round.collidersAndRoomMaskAndDefault;
-            var cands = DropSpots.Candidates(UnityEngine.Random.Range(0f, 360f));
+            var cands = DropSpots.Candidates(UnityEngine.Random.Range(0f, 360f), DropSpots.RadiiFor(radius));
             for (int i = 0; i < cands.Count; i++)
             {
                 var from = new Vector3(origin.x + cands[i].x, origin.y + 1.2f, origin.z + cands[i].z);

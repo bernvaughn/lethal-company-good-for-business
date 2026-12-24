@@ -10,6 +10,7 @@
 - Grown slimes can be scanned again and show a feed prompt.
 - F10 grows baby slimes again. It now finds slimes through the slime registry, and logs how many it found and why it skipped any.
 - Slimes eat any held item the hard rules allow. An item with no scrap value gives 0 growth ("Eat worthless item: [E]", held for a moment), so slimes work as trash disposal.
+- The Equipment Slime drops its item beyond its body radius, so it cannot hide inside a big slime. A held baby slime no longer shows a feed prompt on a grown slime.
 - The Equipment Slime's item pops out of the slime and lands on a checked floor spot beside it, in the same place on every client.
 - The default block list (Clipboard, ToyCube) no longer logs a "matches no store item" warning.
 
