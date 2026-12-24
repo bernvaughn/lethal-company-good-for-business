@@ -10,6 +10,10 @@ namespace GoodForBusiness.Logic
         public const float RangeMin = 0.1f;
         public const float TimeoutMin = 0.1f;
         public const float BobMin = 0f;
+        public const float IdleSecondsMin = 1f;
+        public const float IdleSecondsMax = 600f;
+        public const int HopsCountMin = 1;
+        public const int HopsCountMax = 20;
 
         public static int Clamp(int value, int min, int max)
         {

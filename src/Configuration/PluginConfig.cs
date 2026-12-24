@@ -42,6 +42,13 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> SlimesFacePlayers { get; }
         public ConfigEntry<float> SlimeBobAmount { get; }
 
+        // Behaviour
+        public ConfigEntry<bool> SlimesHop { get; }
+        public ConfigEntry<float> IdleMinSeconds { get; }
+        public ConfigEntry<float> IdleMaxSeconds { get; }
+        public ConfigEntry<int> HopsMin { get; }
+        public ConfigEntry<int> HopsMax { get; }
+
         public PluginConfig(ConfigFile config)
         {
             _config = config;
@@ -102,6 +109,21 @@ namespace GoodForBusiness.Configuration
             SlimeBobAmount = config.Bind("Visuals", "SlimeBobAmount", 0.5f,
                 new ConfigDescription("Amount slimes bob up and down while idle. Must be non-negative.",
                     new AcceptableValueRange<float>(ConfigRules.BobMin, float.MaxValue)));
+
+            // Behaviour
+            SlimesHop = config.Bind("Behaviour", "SlimesHop", true, "Slimes hop to new spots in the ship between idle spells.");
+            IdleMinSeconds = config.Bind("Behaviour", "IdleMinSeconds", 6f,
+                new ConfigDescription("Shortest idle spell in seconds.",
+                    new AcceptableValueRange<float>(ConfigRules.IdleSecondsMin, ConfigRules.IdleSecondsMax)));
+            IdleMaxSeconds = config.Bind("Behaviour", "IdleMaxSeconds", 15f,
+                new ConfigDescription("Longest idle spell in seconds.",
+                    new AcceptableValueRange<float>(ConfigRules.IdleSecondsMin, ConfigRules.IdleSecondsMax)));
+            HopsMin = config.Bind("Behaviour", "HopsMin", 2,
+                new ConfigDescription("Fewest hops in one hopping spell.",
+                    new AcceptableValueRange<int>(ConfigRules.HopsCountMin, ConfigRules.HopsCountMax)));
+            HopsMax = config.Bind("Behaviour", "HopsMax", 5,
+                new ConfigDescription("Most hops in one hopping spell.",
+                    new AcceptableValueRange<int>(ConfigRules.HopsCountMin, ConfigRules.HopsCountMax)));
 
             // Validate the drop table once now and again on every change.
             OnEquipmentDropTableChanged(EquipmentDropTable);

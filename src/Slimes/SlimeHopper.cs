@@ -1,0 +1,255 @@
+using System;
+using System.Collections.Generic;
+using GoodForBusiness.Logic;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace GoodForBusiness.Slimes
+{
+    /// <summary>
+    /// Makes a slime hop around the ship. One component serves baby and grown slimes.
+    /// The host runs the idle and hop loop, picks each target with physics checks and sends it in one ClientRpc.
+    /// Every peer then plays the same arc. The arc player only needs an apply hook, so the grown creature story
+    /// can drive an EnemyAI transform with it later.
+    /// </summary>
+    public class SlimeHopper : NetworkBehaviour
+    {
+        private static readonly List<SlimeHopper> All = new List<SlimeHopper>();
+        private const float BaseRadius = 0.12f;
+        private const float MinHop = 0.5f;
+        private const float MaxHop = 0.9f;
+        private const float Peak = 0.25f;
+        private const float Duration = 0.45f;
+        private const float GrownScale = BabySlime.GrownScale;
+        private const float PlayerRadius = 0.4f;
+        private const float DoorKeepOut = 1.5f;
+        private const float FloorTolerance = 0.1f;
+
+        private GrabbableObject? _item;
+        private SlimeNetworkSync? _sync;
+        private readonly HopSchedule _schedule = new HopSchedule();
+        private readonly System.Random _rng = new System.Random();
+        private HangarShipDoor? _door;
+
+        private bool _arcRunning;
+        private float _arcT;
+        private float _arcDuration;
+        private float _arcPeak;
+        private Vector3 _from;
+        private Vector3 _to;
+        private bool _hasReserved;
+        private float _landedAt = -10f;
+
+        /// <summary>Raised with the elevator-local point each frame of a hop. The default hook moves the item.</summary>
+        public Action<Vector3>? ApplyLocal;
+
+        public bool IsHopping => _arcRunning;
+        public float SecondsSinceLanding => Time.time - _landedAt;
+
+        /// <summary>Flat world direction of the current hop. Zero when none.</summary>
+        public Vector3 HopDirection
+        {
+            get
+            {
+                var parent = transform.parent;
+                if (parent == null) return Vector3.zero;
+                var d = parent.TransformVector(_to - _from);
+                d.y = 0f;
+                return d;
+            }
+        }
+
+        private float Scale => _sync != null && _sync.Grown.Value ? GrownScale : 1f;
+        private float Radius => BaseRadius * Scale;
+
+        private void Awake()
+        {
+            _item = GetComponent<GrabbableObject>();
+            _sync = GetComponent<SlimeNetworkSync>();
+            ApplyLocal = DefaultApply;
+        }
+
+        private void OnEnable() => All.Add(this);
+        private void OnDisable() => All.Remove(this);
+
+        private void DefaultApply(Vector3 local)
+        {
+            transform.localPosition = local;
+            if (_item != null) _item.targetFloorPosition = local;
+        }
+
+        private bool IsHeld => _item != null && (_item.isHeld || _item.isHeldByEnemy);
+
+        private static bool ShipIsStill(StartOfRound round) =>
+            HopTargets.ShipIsStill(round.inShipPhase, round.shipHasLanded, round.shipIsLeaving);
+
+        private bool CanHop(StartOfRound round)
+        {
+            if (_item == null || !IsSpawned || !GoodForBusinessPlugin.ModConfig.SlimesHop.Value) return false;
+            if (!ShipIsStill(round) || IsHeld) return false;
+            if (!_item.hasHitGround || _item.fallTime < 1f || !_item.isInShipRoom) return false;
+            return round.elevatorTransform != null && transform.parent == round.elevatorTransform;
+        }
+
+        private HopSettings Settings()
+        {
+            var c = GoodForBusinessPlugin.ModConfig;
+            return new HopSettings
+            {
+                IdleMin = c.IdleMinSeconds.Value,
+                IdleMax = c.IdleMaxSeconds.Value,
+                HopsMin = c.HopsMin.Value,
+                HopsMax = c.HopsMax.Value,
+                Enabled = c.SlimesHop.Value,
+            };
+        }
+
+        private void Update()
+        {
+            if (!IsServer || !IsSpawned) return;
+            var round = StartOfRound.Instance;
+            if (round == null) return;
+            bool can = CanHop(round);
+            if (_arcRunning) return; // arc in flight; LateUpdate lands or cancels it on every peer
+            var ev = _schedule.Tick(Time.deltaTime, can, Settings(), _rng);
+            if (ev != HopEvent.StartHop) return;
+            if (TryFindTarget(round, out var from, out var to))
+                HopClientRpc(from, to, Duration * Mathf.Sqrt(Scale), Peak * Scale);
+            else
+                _schedule.NoTarget();
+        }
+
+        [ClientRpc]
+        private void HopClientRpc(Vector3 from, Vector3 to, float duration, float peak)
+        {
+            _from = from;
+            _to = to;
+            _arcDuration = Mathf.Max(0.05f, duration);
+            _arcPeak = peak;
+            _arcT = 0f;
+            _arcRunning = true;
+            _hasReserved = true;
+        }
+
+        private void Cancel()
+        {
+            _arcRunning = false;
+            _hasReserved = false;
+            if (IsServer) _schedule.Reset();
+        }
+
+        private void LateUpdate()
+        {
+            if (!_arcRunning) return;
+            if (IsHeld || transform.parent == null)
+            {
+                Cancel();
+                return;
+            }
+            _arcT += Time.deltaTime / _arcDuration;
+            float t = Mathf.Clamp01(_arcT);
+            var p = Vector3.Lerp(_from, _to, t) + Vector3.up * HopArc.Height(t, _arcPeak);
+            ApplyLocal?.Invoke(p);
+            if (t < 1f) return;
+            _arcRunning = false;
+            _hasReserved = false;
+            _landedAt = Time.time;
+            if (_item != null)
+            {
+                _item.targetFloorPosition = _to;
+                _item.startFallingPosition = _to;
+            }
+            if (IsServer) _schedule.Landed();
+        }
+
+        // ---- Host only: target choice ----
+
+        private bool TryFindTarget(StartOfRound round, out Vector3 fromLocal, out Vector3 toLocal)
+        {
+            toLocal = default;
+            var elevator = round.elevatorTransform;
+            fromLocal = transform.localPosition;
+            if (elevator == null) return false;
+            var worldFrom = transform.position;
+            float scale = Scale, radius = Radius;
+            if (!FloorY(worldFrom + Vector3.up, out float floorY)) return false;
+            float lift = worldFrom.y - floorY;
+
+            var bounds = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds : new Bounds(worldFrom, Vector3.one * 100f);
+            if (_door == null) _door = FindObjectOfType<HangarShipDoor>();
+            bool hasDoor = _door != null;
+            var doorPos = hasDoor ? _door!.transform.position : Vector3.zero;
+
+            var discs = new List<(float x, float z, float r)>();
+            foreach (var h in All)
+            {
+                if (h == this || h == null) continue;
+                var pos = h.transform.position;
+                discs.Add((pos.x, pos.z, h.Radius));
+                if (h._hasReserved)
+                {
+                    var dest = elevator.TransformPoint(h._to);
+                    discs.Add((dest.x, dest.z, h.Radius));
+                }
+            }
+            if (round.allPlayerScripts != null)
+                foreach (var pl in round.allPlayerScripts)
+                {
+                    if (pl == null || !pl.isPlayerControlled || pl.isPlayerDead) continue;
+                    discs.Add((pl.transform.position.x, pl.transform.position.z, PlayerRadius));
+                }
+
+            float heading = (float)(_rng.NextDouble() * Math.PI * 2.0);
+            var cands = HopTargets.Candidates((worldFrom.x, worldFrom.z), heading, MinHop * scale, MaxHop * scale, _rng);
+            int mask = StartOfRound.Instance.collidersAndRoomMaskAndDefault;
+            foreach (var c in cands)
+            {
+                if (!HopTargets.InBox(c, (bounds.min.x, bounds.min.z), (bounds.max.x, bounds.max.z), radius)) continue;
+                if (hasDoor && !HopTargets.OutsideKeepOut(c, (doorPos.x, doorPos.z), DoorKeepOut * Mathf.Max(1f, scale * 0.5f))) continue;
+                if (!HopTargets.IsClear(c, radius, discs)) continue;
+                var probe = new Vector3(c.x, worldFrom.y + 1f, c.z);
+                if (!FloorY(probe, out float cFloor) || Mathf.Abs(cFloor - floorY) > FloorTolerance) continue;
+                var lo = worldFrom + Vector3.up * 0.3f * scale;
+                var hi = new Vector3(c.x, cFloor + 0.3f * scale, c.z);
+                if (BlockedLine(lo, hi, mask)) continue;
+                if (SphereHitsOther(new Vector3(c.x, cFloor + radius + 0.05f, c.z), radius, mask)) continue;
+                toLocal = elevator.InverseTransformPoint(new Vector3(c.x, cFloor + lift, c.z));
+                fromLocal = transform.localPosition;
+                return true;
+            }
+            return false;
+        }
+
+        private bool IsMine(Collider col) => col.transform.IsChildOf(transform);
+
+        private bool FloorY(Vector3 from, out float y)
+        {
+            y = 0f;
+            var hits = Physics.RaycastAll(from, Vector3.down, 4f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            float best = float.MaxValue;
+            foreach (var h in hits)
+            {
+                if (IsMine(h.collider) || h.distance >= best) continue;
+                best = h.distance;
+                y = h.point.y;
+            }
+            return best < float.MaxValue;
+        }
+
+        private bool BlockedLine(Vector3 a, Vector3 b, int mask)
+        {
+            var d = b - a;
+            var hits = Physics.RaycastAll(a, d.normalized, d.magnitude, mask, QueryTriggerInteraction.Ignore);
+            foreach (var h in hits)
+                if (!IsMine(h.collider)) return true;
+            return false;
+        }
+
+        private bool SphereHitsOther(Vector3 center, float radius, int mask)
+        {
+            foreach (var col in Physics.OverlapSphere(center, radius, mask, QueryTriggerInteraction.Ignore))
+                if (!IsMine(col)) return true;
+            return false;
+        }
+    }
+}
