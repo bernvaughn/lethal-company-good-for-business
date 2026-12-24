@@ -22,14 +22,14 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
-        /// <summary>Applies the feed rules to a game item. A null item is not scrap.</summary>
-        public static FeedVerdict CheckFeed(GrabbableObject? item, bool slimeGrown)
+        /// <summary>Applies the feed rules to a game item. A null item is not scrap. "Full" means the slime takes no food.</summary>
+        public static FeedVerdict CheckFeed(GrabbableObject? item, bool slimeFull)
         {
             if (item == null)
-                return slimeGrown ? FeedVerdict.AlreadyGrown : FeedVerdict.NotScrap;
+                return slimeFull ? FeedVerdict.AlreadyGrown : FeedVerdict.NotScrap;
             var props = item.itemProperties;
             return FeedRules.Check(
-                slimeGrown,
+                slimeFull,
                 props != null && props.isScrap,
                 item.scrapValue,
                 item.deactivated,

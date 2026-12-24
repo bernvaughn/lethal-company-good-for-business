@@ -69,7 +69,7 @@ namespace GoodForBusiness.Tests
         public void UnknownAndNoneKinds_AreDroppedWithOneWarning()
         {
             var load = GrownSlimeSave.Read(
-                "{\"v\":1,\"slimes\":[{\"kind\":\"Medic\"},{\"kind\":\"None\"},{\"kind\":\"2\"},{\"x\":1},{\"kind\":\"Equipment\",\"fed\":4}]}");
+                "{\"v\":1,\"slimes\":[{\"kind\":\"Dragon\"},{\"kind\":\"None\"},{\"kind\":\"2\"},{\"x\":1},{\"kind\":\"Equipment\",\"fed\":4}]}");
             Assert.Single(load.Records);
             Assert.Equal(4, load.Records[0].Fed);
             Assert.NotNull(load.Warning);

@@ -74,6 +74,9 @@ namespace GoodForBusiness.Slimes
             scan.minRange = 1;
             scan.maxRange = 12;
 
+            // Bite trigger for a Medic. BabySlime turns it on only for a grown Medic and scales it with the body.
+            BabySlimeRegistration.AddFeedTrigger(prefab, BabySlimeRegistration.GrabCenter, BabySlimeRegistration.GrabSize);
+
             prefab.AddComponent<SlimeNetworkSync>();
             prefab.AddComponent<BabySlime>();
             var ai = prefab.AddComponent<BusinessGooAI>();

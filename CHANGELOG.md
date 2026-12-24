@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Medic Slime, a new slime kind that looks like a cake: a sponge body with a lighter frosting layer on top. Eggs can hatch into it. A hurt player presses E on a grown Medic with empty hands to eat a bite. A bite heals 20 health and makes the slime one step smaller. It never disappears and cannot be bitten below baby size. A player at full health cannot take a bite. Feeding makes it grow again. The host checks the bite and every player sees the new size. New config section `Medic Slime`: `Enable`, `Weight`, `GrowthCost`, `BiteHeal`, `BiteSteps`. Equipment Slime and Bee Lover Slime also get a `Weight` for the egg pick.
 - Eggs hatch. When a quota is met and a new one starts, the host removes every egg in the ship (on the floor or in a pocket) and a baby slime appears at that spot. It is blue (Equipment) or yellow and black (Bee Lover), has a pumpkin face, faces the nearest player and bobs. It never blocks the door. A baby slime is an item: grab it with one hand, carry it and drop it. It cannot go in a pocket, it is not scrap, and the Company desk does not take it. It saves with the ship, with its kind, how much it ate and whether it grew.
 - The slime egg is real scrap, cloned from a vanilla item so the game accepts it. It spawns in facilities, can be carried and scanned, and saves with the ship.
 - Every slime egg has one fixed green look. It no longer takes a random Easter egg pattern, and it keeps its look after reload.

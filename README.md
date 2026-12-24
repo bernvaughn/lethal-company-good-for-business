@@ -15,6 +15,7 @@ A Lethal Company mod that adds slime eggs hidden in generated dungeons. These ha
 - **Slime Eggs**: Rare spawns in dungeons that hatch into slimes at quota reset.
 - **Equipment Slime** (Blue): Produces 1 random equipment item every day.
 - **Bee Lover Slime** (Yellow/Black): Hunts beehives and produces Slimed Beehives.
+- **Medic Slime** (Cake): Looks like a cake. A hurt player presses E on a grown one to eat a bite. A bite heals 20 health and makes the slime one step smaller, down to baby size. Feed it to make it grow again.
 - **Configurable**: Spawn rates, growth costs, drop tables, and more via BepInEx config.
 - **Multiplayer Compatible**: Synced via Unity Netcode.
 
@@ -75,6 +76,7 @@ Key settings:
 - **Slime Egg**: One `Rarity` for all moons, optional per-moon `RarityOverrides` (for example `Titan:40,Rend:0`), scrap `Value`
 - **Equipment Slime**: Growth cost (default 300), equipment drop table (JSON)
 - **Bee Lover Slime**: Growth cost (default 400), beehive value (default 175), detection range
+- **Medic Slime**: `Enable`, `Weight`, growth cost (default 300), `BiteHeal` (default 20), `BiteSteps` (default 3). Every slime kind has a `Weight` for the egg pick (default 10).
 - **Feeding**: Look at a slime with scrap in hand and press E. The slime eats it and grows at the growth cost. It never eats eggs, bodies, or scrap with a custom item class from another mod. `AllowSlimedBeehive` (default off) lets it eat the Slimed Beehive.
 - **Visuals**: Slime bobbing, face players toggle, size variation
 

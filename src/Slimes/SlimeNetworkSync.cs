@@ -48,6 +48,16 @@ namespace GoodForBusiness.Slimes
         private float _nextEmotionTick;
         private readonly HashSet<ulong> _eating = new HashSet<ulong>();
         private float _nextCheck;
+        private float _nextBite;
+
+        /// <summary>True when this slime takes no more food: a grown slime, except a Medic below its cost.</summary>
+        public bool IsFull => !MedicBites.AcceptsFood(SlimeKind, Grown.Value, Fed.Value, Cost.Value);
+
+        /// <summary>How big the slime looks, 0 (baby size) to 1 (grown size).</summary>
+        public float SizeFill => MedicBites.Fill(SlimeKind, Grown.Value, Fed.Value, Cost.Value);
+
+        /// <summary>Raised on every peer after a bite.</summary>
+        public event System.Action? BittenEvent;
 
         /// <summary>Raised on every peer after a feed. The argument is true when the slime grew on this feed.</summary>
         public event System.Action<bool>? FedEvent;
@@ -105,7 +115,7 @@ namespace GoodForBusiness.Slimes
         private int ConfiguredCost()
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
-            return Growth.CostFor(SlimeKind, cfg.EquipmentSlimeGrowthCost.Value, cfg.BeeLoverSlimeGrowthCost.Value);
+            return cfg.GrowthCostFor(SlimeKind);
         }
 
         /// <summary>
@@ -199,7 +209,7 @@ namespace GoodForBusiness.Slimes
             if ((sender.transform.position - transform.position).sqrMagnitude > FeedRange * FeedRange) return;
             if (!_eating.Add(itemObj.NetworkObjectId)) return;
 
-            if (HeldItems.CheckFeed(item, Grown.Value) != FeedVerdict.Ok)
+            if (HeldItems.CheckFeed(item, IsFull) != FeedVerdict.Ok)
             {
                 _eating.Remove(itemObj.NetworkObjectId);
                 return;
@@ -214,6 +224,56 @@ namespace GoodForBusiness.Slimes
             FedClientRpc((int)sender.playerClientId, itemRef, grewNow);
             if (itemObj.IsSpawned) itemObj.Despawn();
             _eating.Remove(itemObj.NetworkObjectId);
+        }
+
+        /// <summary>A player asks to eat a bite. The host checks it, shrinks the slime and tells every peer to heal.</summary>
+        [ServerRpc(RequireOwnership = false)]
+        public void BiteServerRpc(ServerRpcParams rpcParams = default)
+        {
+            var round = StartOfRound.Instance;
+            if (round == null || Time.time < _nextBite) return;
+            PlayerControllerB? sender = null;
+            foreach (var p in round.allPlayerScripts)
+            {
+                if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
+            }
+            if (sender == null || !sender.isPlayerControlled) return;
+            if ((sender.transform.position - transform.position).sqrMagnitude > FeedRange * FeedRange) return;
+            var verdict = MedicBites.Check(SlimeKind, Grown.Value, Fed.Value, sender.health, MedicBites.MaxPlayerHealth, sender.isPlayerDead);
+            if (verdict != BiteVerdict.Ok) return;
+
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            _nextBite = Time.time + 0.5f;
+            Fed.Value = MedicBites.FedAfterBite(Fed.Value, Cost.Value, cfg.MedicBiteSteps.Value);
+            int heal = cfg.MedicBiteHeal.Value;
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Medic bite heals {heal}, slime now {Fed.Value} / {Cost.Value}.");
+            BitClientRpc((int)sender.playerClientId, heal);
+        }
+
+        /// <summary>Runs on every peer. Heals the player and plays the bite sound.</summary>
+        [ClientRpc]
+        public void BitClientRpc(int playerIndex, int heal)
+        {
+            var round = StartOfRound.Instance;
+            if (round != null && playerIndex >= 0 && playerIndex < round.allPlayerScripts.Length)
+            {
+                var player = round.allPlayerScripts[playerIndex];
+                if (player != null)
+                {
+                    player.health = MedicBites.HealedHealth(player.health, heal);
+                    var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+                    if (player == local)
+                    {
+                        if (player.health >= 20 && player.criticallyInjured)
+                        {
+                            player.MakeCriticallyInjured(false);
+                            player.bleedingHeavily = false;
+                        }
+                        if (HUDManager.Instance != null) HUDManager.Instance.UpdateHealthUI(player.health, false);
+                    }
+                }
+            }
+            BittenEvent?.Invoke();
         }
 
         /// <summary>Runs on every peer. Removes the item from the holder's slot and plays the sounds.</summary>

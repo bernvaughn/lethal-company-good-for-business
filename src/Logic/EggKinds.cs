@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GoodForBusiness.Core;
 
 namespace GoodForBusiness.Logic
@@ -17,6 +18,26 @@ namespace GoodForBusiness.Logic
             return SlimeType.Equipment;
         }
 
+        /// <summary>
+        /// Pick a kind by weight. A disabled kind, or a weight of 0 or less, is never picked.
+        /// When nothing can be picked the result is Equipment. <paramref name="roll"/> is any non-negative random number.
+        /// </summary>
+        public static SlimeType Pick(IReadOnlyList<(SlimeType Kind, bool Enabled, int Weight)> kinds, int roll)
+        {
+            long total = 0;
+            foreach (var k in kinds)
+                if (k.Enabled && k.Weight > 0) total += k.Weight;
+            if (total <= 0) return SlimeType.Equipment;
+            long point = (roll < 0 ? -(long)roll : roll) % total;
+            foreach (var k in kinds)
+            {
+                if (!k.Enabled || k.Weight <= 0) continue;
+                if (point < k.Weight) return k.Kind;
+                point -= k.Weight;
+            }
+            return SlimeType.Equipment;
+        }
+
         /// <summary>Read a saved value. Returns None for an unknown value.</summary>
         public static SlimeType FromSave(int data)
         {
@@ -24,6 +45,7 @@ namespace GoodForBusiness.Logic
             {
                 case (int)SlimeType.Equipment: return SlimeType.Equipment;
                 case (int)SlimeType.BeeLover: return SlimeType.BeeLover;
+                case (int)SlimeType.Medic: return SlimeType.Medic;
                 default: return SlimeType.None;
             }
         }

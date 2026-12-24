@@ -127,7 +127,12 @@ namespace GoodForBusiness.Egg
         private void PickKind()
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
-            var kind = EggKinds.Pick(cfg.EnableEquipmentSlime.Value, cfg.EnableBeeLoverSlime.Value, Random.Range(0, 1000));
+            var kind = EggKinds.Pick(new[]
+            {
+                (SlimeType.Equipment, cfg.EnableEquipmentSlime.Value, cfg.EquipmentSlimeWeight.Value),
+                (SlimeType.BeeLover, cfg.EnableBeeLoverSlime.Value, cfg.BeeLoverSlimeWeight.Value),
+                (SlimeType.Medic, cfg.EnableMedicSlime.Value, cfg.MedicSlimeWeight.Value),
+            }, Random.Range(0, 1000000));
             _kind.Value = (int)kind;
             if (cfg.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime egg kind: {kind}.");
