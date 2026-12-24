@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Slimes float on water, rise with a flood and ignore quicksand, including FairAI's quicksand kill. A baby slime dropped in water stays at the surface.
 - Public API for other mods: `GoodForBusiness.GoodForBusinessAPI` (version 1). Queries, host-only requests (feed, hurt, kill, emotion, capture and release), never-eat and wander-block hooks and events. See API.md.
 - Grown slimes stay with the ship through landing and take-off, are no longer despawned at take-off, and travel in chains of hops to a chosen spot, rest, then pick another. Hops no longer snap back. With `DebugLogging` on, the slime logs where it is at landing, door open, leaving the ship and take-off.
 - Grown slimes can be scanned again and show a feed prompt.

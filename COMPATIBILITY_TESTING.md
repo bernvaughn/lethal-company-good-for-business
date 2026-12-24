@@ -22,6 +22,13 @@ Setup: host plus one client, same modpack and same config file. Turn on `DebugLo
 - [ ] A change by the host takes effect. Check the cost after a change.
 - [ ] A change by the client does not change host gameplay.
 
+## Water and quicksand (owner play test)
+
+- [ ] On a rainy moon, watch a slime cross quicksand unharmed. Test with FairAI loaded.
+- [ ] On a flooded moon, watch a slime float as the water rises.
+- [ ] Drop a baby slime in water. It floats at the surface.
+- [ ] The slime sits at the visible water surface, not in a gap above it.
+
 ## Results
 
 | Mod | Version | Status | Notes |

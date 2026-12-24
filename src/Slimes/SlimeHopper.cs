@@ -292,7 +292,9 @@ namespace GoodForBusiness.Slimes
                 best = h.distance;
                 y = h.point.y;
             }
-            return best < float.MaxValue;
+            if (best >= float.MaxValue) return false;
+            y = WaterSurface.SupportY(from, y, Scale);
+            return true;
         }
 
         private bool BlockedLine(Vector3 a, Vector3 b, int mask)
