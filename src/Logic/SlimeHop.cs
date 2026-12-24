@@ -103,25 +103,12 @@ namespace GoodForBusiness.Logic
     /// <summary>The shape of one hop.</summary>
     public static class HopArc
     {
-        public const float SquashSeconds = 0.2f;
-        public const float SquashDepth = 0.7f;
-
         /// <summary>Height above the line from start to end at t in 0..1.</summary>
         public static float Height(float t, float peak)
         {
             if (t < 0f) t = 0f;
             if (t > 1f) t = 1f;
             return 4f * peak * t * (1f - t);
-        }
-
-        /// <summary>Scale (xz, y) at seconds since landing. It dips and returns to 1.</summary>
-        public static (float xz, float y) Squash(float secondsSinceLanding)
-        {
-            if (secondsSinceLanding < 0f || secondsSinceLanding >= SquashSeconds) return (1f, 1f);
-            float k = (float)Math.Sin(secondsSinceLanding / SquashSeconds * Math.PI);
-            float y = 1f - (1f - SquashDepth) * k;
-            float xz = 1f + (1f - SquashDepth) * 0.5f * k;
-            return (xz, y);
         }
     }
 

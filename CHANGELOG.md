@@ -15,6 +15,7 @@
 - Grown slimes have a save layer. It writes one string under ES3 key `GoodForBusiness_GrownSlimes` in the current save slot, on the host, and clears it when the crew is fired. A save with slimes still loads without the mod, and newer or broken slime data loads as no slimes.
 - The slime body is one smooth blob. The seam line, the hard ring at the flat bottom and the hard highlight band are gone.
 - Each slime has its own size, up to 20 percent off its stage size. The host rolls it at hatch, every player sees it, it stays through growth and it saves with the slime. New config: `Visuals.SizeVariation` (0 to 50, default 20, 0 is off). Helpers for the wander and ship door stories: `SlimeSize.Bravery`, `SlimeSize.ClampForDoor`.
+- Slimes squash and stretch when they bob and hop: a crouch before take-off, a stretch in the air, a squash and one small wobble on landing. The bottom stays on the floor, colliders do not change, and no network traffic is added. New config: `Visuals.SlimeSquish` (default on).
 - A grown slime is a real creature: enemy type `Business Goo` (prefab `GoodForBusiness_Goo`), built on the game's `EnemyAI`. It walks on the ship, never hurts a player, never joins a moon spawn list and can be killed with a shovel. Every player sees one death message and it is removed from the save. Health per size stage is config `Grown Slime.HealthPerSizeStage`. It survives the end-of-round enemy despawn.
 - Config: `Rarity`, `RarityOverrides` and `Value` in section Slime Egg. The eight per-moon entries and `GlobalSpawnChance` are gone.
 

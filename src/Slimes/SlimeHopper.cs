@@ -33,6 +33,7 @@ namespace GoodForBusiness.Slimes
 
         private bool _arcRunning;
         private float _arcT;
+        private float _takeOffT = 1f;
         private float _arcDuration;
         private float _arcPeak;
         private Vector3 _from;
@@ -44,6 +45,9 @@ namespace GoodForBusiness.Slimes
         public Action<Vector3>? ApplyLocal;
 
         public bool IsHopping => _arcRunning;
+        public HopPhase Phase => !_arcRunning ? HopPhase.None : _takeOffT < 1f ? HopPhase.TakeOff : HopPhase.Air;
+        /// <summary>0..1 within the current phase (take-off or arc).</summary>
+        public float PhaseProgress => _takeOffT < 1f ? _takeOffT : Mathf.Clamp01(_arcT);
         public float SecondsSinceLanding => Time.time - _landedAt;
 
         /// <summary>Flat world direction of the current hop. Zero when none.</summary>
@@ -127,6 +131,7 @@ namespace GoodForBusiness.Slimes
             _arcDuration = Mathf.Max(0.05f, duration);
             _arcPeak = peak;
             _arcT = 0f;
+            _takeOffT = 0f;
             _arcRunning = true;
             _hasReserved = true;
         }
@@ -135,6 +140,7 @@ namespace GoodForBusiness.Slimes
         {
             _arcRunning = false;
             _hasReserved = false;
+            _takeOffT = 1f;
             if (IsServer) _schedule.Reset();
         }
 
@@ -144,6 +150,12 @@ namespace GoodForBusiness.Slimes
             if (IsHeld || transform.parent == null)
             {
                 Cancel();
+                return;
+            }
+            if (_takeOffT < 1f)
+            {
+                // Local crouch before the arc. Every peer runs it, so it needs no network traffic.
+                _takeOffT += Time.deltaTime / SlimeSquash.TakeOffSeconds;
                 return;
             }
             _arcT += Time.deltaTime / _arcDuration;
