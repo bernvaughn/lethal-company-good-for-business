@@ -17,7 +17,7 @@ A Lethal Company mod that adds slime eggs hidden in generated dungeons. These ha
 - **Bee Lover Slime** (Yellow/Black): Hunts beehives and produces Slimed Beehives.
 - **Medic Slime** (Cake): Looks like a cake. A hurt player presses E on a grown one to eat a bite. A bite heals 20 health and makes the slime one step smaller, down to baby size. Feed it to make it grow again.
 - **Configurable**: Spawn rates, growth costs, equipment drops, and more via BepInEx config.
-- **Multiplayer Compatible**: Synced via Unity Netcode.
+- **Multiplayer**: The host decides all slime logic. Every player needs the mod and the same config. Not fully play-tested yet.
 
 ## Development
 
@@ -49,20 +49,16 @@ A tag that starts with `v` makes a GitHub release with the zip attached. To rele
 2. Add an entry to `CHANGELOG.md`.
 3. Push a tag, for example `git tag v0.1.0 && git push origin v0.1.0`.
 
+## Multiplayer
+
+- Every player needs the mod. It adds network prefabs, so a player without it cannot join.
+- Every player must use the same config file as the host. The host's values decide gameplay. Copy the host's `com.bernvaughn.GoodForBusiness.cfg` to every player.
+- `EnableMod` must match on all players. With it off, the mod does nothing and adds no network prefabs.
+- `NeverEatNames` and `AllowSlimedBeehive` are also read on the client. A different value gives wrong tips or a refused feed.
+
 ## Compatibility
 
-This mod has been tested and is compatible with the following popular mods:
-
-| Mod | Status | Notes |
-|-----|--------|-------|
-| [MoreCompany](https://thunderstore.io/c/lethal-company/p/MoreCompany/) | ✅ Compatible | Supports 6+ players |
-| [LateCompany](https://thunderstore.io/c/lethal-company/p/LateCompany/) | ✅ Compatible | Supports late join |
-| [BrutalCompany](https://thunderstore.io/c/lethal-company/p/BrutalCompany/) | ✅ Compatible | Enemy changes don't affect slimes |
-| [LethalLevelLoader](https://thunderstore.io/c/lethal-company/p/LethalLevelLoader/) | ✅ Compatible | Custom moons supported via `RarityOverrides` config |
-| [LethalConfig](https://thunderstore.io/c/lethal-company/p/LethalConfig/) | ✅ Compatible | Config menu integration |
-| [SlotCount](https://thunderstore.io/c/lethal-company/p/SlotCount/) | ✅ Compatible | Inventory expansion works with eggs |
-
-**Note**: Compatibility is tested with the versions listed in the manifest. New versions of these mods may require re-testing.
+Not play-tested yet. See `COMPATIBILITY_TESTING.md` for the checklist and results. `MULTIPLAYER_TESTING.md` has the multiplayer checklist.
 
 ### Business Goo
 

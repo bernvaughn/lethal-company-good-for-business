@@ -22,6 +22,12 @@ namespace GoodForBusiness
             Log = Logger;
             ModConfig = new PluginConfig(Config);
 
+            if (!ModConfig.EnableMod.Value)
+            {
+                Log.LogInfo($"[GoodForBusiness] EnableMod is false. {PluginInfo.Name} is off: no patches, no network prefabs.");
+                return;
+            }
+
             if (ModConfig.EnableTestHotkeys.Value)
                 Log.LogWarning($"[GoodForBusiness] Test hotkeys are ON ({ModConfig.HatchEggsKey.Value} hatch, {ModConfig.GrowSlimesKey.Value} grow). Turn off [Testing] EnableTestHotkeys for a normal game.");
             // Always added: LethalConfig can switch the flag at run time. The component reads the flag first.
