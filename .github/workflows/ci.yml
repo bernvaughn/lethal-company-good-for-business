@@ -98,9 +98,10 @@ jobs:
       - name: Bump the minor version
         id: version
         run: |
-          # The repo's own '## Unreleased' entries serve as the notes. Nothing is committed.
-          version=$(python3 -I scripts/bump_version.py minor | tail -n 1)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # Unreleased may be empty on main. Add a throwaway note in this checkout only.
+          sed -i '0,/^## Unreleased$/s//## Unreleased\n\n- CI bump check./' CHANGELOG.md
+          python3 -I scripts/bump_version.py minor > /tmp/bump.out
+          echo "version=$(tail -n 1 /tmp/bump.out)" >> "$GITHUB_OUTPUT"
 
       - name: Restore
         run: dotnet restore GoodForBusiness.csproj
