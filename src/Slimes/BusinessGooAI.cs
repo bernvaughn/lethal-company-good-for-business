@@ -70,8 +70,10 @@ namespace GoodForBusiness.Slimes
         public override void Update()
         {
             bool moving = ShipMoving();
+            // Only the owner needs a nav mesh. A client must still run base.Update to follow serverPosition.
+            bool needsMesh = IsOwner;
             bool onMesh = agent != null && agent.isActiveAndEnabled && agent.isOnNavMesh;
-            if (moving || (!onMesh && !TryEnableAgent()))
+            if (moving || (needsMesh && !onMesh && !TryEnableAgent()))
             {
                 // Keep the local pose while the ship moves or no nav mesh is there.
                 if (agent != null && agent.enabled && !onMesh) agent.enabled = false;

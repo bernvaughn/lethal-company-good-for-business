@@ -12,14 +12,15 @@ namespace GoodForBusiness.Patches
     /// </summary>
     internal static class GooRoundEnd
     {
-        private static List<GrownSlimeRecord>? _snapshot;
+        private static List<KeyValuePair<BusinessGooAI, GrownSlimeRecord>>? _snapshot;
 
         public static void Before()
         {
             _snapshot = null;
             if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer) return;
-            var list = new List<GrownSlimeRecord>();
-            foreach (var goo in GooSpawner.Live) if (goo != null && goo.IsSpawned) list.Add(goo.ToRecord());
+            var list = new List<KeyValuePair<BusinessGooAI, GrownSlimeRecord>>();
+            foreach (var goo in GooSpawner.Live)
+                if (goo != null && goo.IsSpawned) list.Add(new KeyValuePair<BusinessGooAI, GrownSlimeRecord>(goo, goo.ToRecord()));
             _snapshot = list;
         }
 
@@ -27,11 +28,14 @@ namespace GoodForBusiness.Patches
         {
             var snap = _snapshot;
             _snapshot = null;
-            if (snap == null || snap.Count == 0) return;
-            // Count the live ones left. Respawn only the missing ones, matched by count from the end.
-            int alive = 0;
-            foreach (var goo in GooSpawner.Live) if (goo != null && goo.IsSpawned) alive++;
-            for (int i = alive; i < snap.Count; i++) GooSpawner.Spawn(snap[i]);
+            if (snap == null) return;
+            // Respawn only the goos that are gone. A despawned object is destroyed or no longer spawned.
+            foreach (var pair in snap)
+            {
+                var goo = pair.Key;
+                if (goo != null && goo.IsSpawned) continue;
+                GooSpawner.Spawn(pair.Value);
+            }
         }
     }
 
