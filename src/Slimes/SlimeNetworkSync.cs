@@ -290,5 +290,24 @@ namespace GoodForBusiness.Slimes
             }
             FedEvent?.Invoke(grewNow);
         }
+
+        /// <summary>Runs on every peer. Puts a spat-out item on the ship floor with value 0.</summary>
+        [ClientRpc]
+        public void SpitItemClientRpc(NetworkObjectReference itemRef)
+        {
+            if (!itemRef.TryGet(out var obj)) return;
+            var item = obj.GetComponent<GrabbableObject>();
+            var round = StartOfRound.Instance;
+            if (item == null) return;
+            if (round != null && round.elevatorTransform != null) item.transform.SetParent(round.elevatorTransform, true);
+            item.isInElevator = true;
+            item.isInShipRoom = true;
+            item.hasHitGround = true;
+            item.reachedFloorTarget = true;
+            item.fallTime = 1f;
+            item.startFallingPosition = item.transform.localPosition;
+            item.targetFloorPosition = item.transform.localPosition;
+            item.SetScrapValue(0);
+        }
     }
 }

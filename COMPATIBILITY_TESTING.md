@@ -104,7 +104,7 @@ For each test combination above:
 - [ ] Multiplayer: position/state synced across all clients
 - [ ] Feeding scrap increases growth progress on all clients
 - [ ] At 100% growth, slime grows visually and unlocks ability
-- [ ] Equipment Slime: daily equipment crate spawn works
+- [ ] Equipment Slime: one store item by each grown Equipment Slime per landed day, modded store items included
 - [ ] Bee Lover Slime: daily beehive hunt/spawn works
 - [ ] Save/load preserves slimes across sessions
 - [ ] Late join: slimes visible with correct state
@@ -173,7 +173,7 @@ Monitor BepInEx console for:
 | Eggs not spawning on LLL moons | LevelTypes.Modded not used | Check LLL moon registration, set the moon in RarityOverrides |
 | Duplicate slimes on JIP | RestoreSlimesFromSave called twice | Verify RoundManagerLoadLevelPatch runs once |
 | Bee Lover Slime pathfinding fails | Custom NavMesh issues | Teleport fallback should handle (enabled by default) |
-| Equipment Crate not spawning | Item not registered | Verify LethalLib registration order |
+| Equipment Slime drops nothing | Pool empty, or ship landed on the Company moon | Check `AllowedItems`/`BlockedItems` and the log warning |
 
 ## Acceptance Criteria
 

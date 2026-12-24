@@ -186,9 +186,6 @@ namespace GoodForBusiness.Slimes
             {
                 switch (SlimeType)
                 {
-                    case SlimeType.Equipment:
-                        _variant = gameObject.AddComponent<EquipmentSlimeVariant>();
-                        break;
                     case SlimeType.BeeLover:
                         _variant = gameObject.AddComponent<BeeLoverSlimeVariant>();
                         break;
@@ -531,7 +528,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>
-        /// Spawns an item (equipment crate or slimed beehive) at the specified position.
+        /// Spawns an item (slimed beehive) at the specified position.
         /// Called by slime variants when executing their daily ability.
         /// </summary>
         public void SpawnItemAt(string itemName, Vector3 position, int creditValue = 0)

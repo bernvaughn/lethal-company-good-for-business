@@ -38,12 +38,11 @@ All game logic runs on the host only:
 | Feeding action | `ServerRpc` (client→host) + `ClientRpc` (host→all) |
 | Egg hatching | `ServerRpc` (client→host) + `ClientRpc` (effects) |
 | Daily ability trigger | `ServerRpc` (host) + `ClientRpc` (effects) |
-| Item spawning (crate/beehive) | `ServerRpc` (host) + `NetworkObject.Spawn()` |
+| Item spawning (store item/beehive) | `ServerRpc` (host) + `NetworkObject.Spawn()` |
 
 ### Network Prefabs Registered
 - `BP_SlimeEgg.prefab` - Slime Egg scrap
 - `BP_SlimedBeehive.prefab` - Slimed Beehive scrap
-- `BP_EquipmentCrate.prefab` - Equipment Crate
 - `BP_SlimeBase.prefab` - Base Slime enemy
 
 ## Test Scenarios
@@ -100,7 +99,7 @@ All game logic runs on the host only:
 - [ ] IsGrown flag always identical
 - [ ] Feeding from client correctly updates host then syncs back
 - [ ] No duplicate slimes spawned
-- [ ] No duplicate items spawned (equipment crates, beehives)
+- [ ] No duplicate items spawned (one store item per Equipment Slime per landed day, beehives)
 - [ ] Egg hatching only happens once per egg
 - [ ] Daily abilities only trigger once per day per slime
 
@@ -142,7 +141,7 @@ tcli build
 # [GoodForBusiness] Client received hatch notification
 # [GoodForBusiness] Player X fed Y scrap to slime
 # [GoodForBusiness] Slime grew to adult
-# [GoodForBusiness] Equipment Slime spawned EquipmentCrate
+# [GoodForBusiness] Equipment Slime spat out <item name>
 # [GoodForBusiness] Bee Lover Slime spawned SlimedBeehive
 ```
 
@@ -163,7 +162,7 @@ tcli build
 
 4. **Bee Pathfinding**: Bee Lover Slime uses NavMeshAgent which may behave differently on clients vs host during ability. Teleport fallback mitigates this.
 
-5. **Equipment Crate Auto-Pickup**: Only runs on host to prevent duplicate item granting. Clients see visual effect only.
+5. **Equipment Slime drop**: Only the host spawns the item, once per landed day per grown Equipment Slime. Clients get it as a normal networked item.
 
 ## Troubleshooting
 

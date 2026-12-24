@@ -80,7 +80,6 @@ Use menu: **GoodForBusiness > Validate Asset Naming** to check all assets follow
 ### Models
 - `SM_SlimeEgg.fbx` - Slime egg pickup model
 - `SM_SlimeBase.fbx` - Base slime model (soccer ball size)
-- `SM_EquipmentCrate.fbx` - Equipment crate model
 - `SM_SlimedBeehive.fbx` - Slimed beehive model
 
 ### Prefabs
@@ -88,7 +87,6 @@ Use menu: **GoodForBusiness > Validate Asset Naming** to check all assets follow
 - `BP_SlimeBase.prefab` - Base EnemyAI prefab
 - `BP_SlimeEquipment.prefab` - Equipment slime variant (blue)
 - `BP_SlimeBeeLover.prefab` - Bee lover slime variant (yellow/black)
-- `BP_EquipmentCrate.prefab` - Spawned equipment container
 - `BP_SlimedBeehive.prefab` - Sellable scrap prefab
 
 ### Materials
@@ -96,7 +94,6 @@ Use menu: **GoodForBusiness > Validate Asset Naming** to check all assets follow
 - `M_SlimeBlue.mat` - Equipment slime material
 - `M_SlimeYellowBlack.mat` - Bee lover slime material
 - `M_SlimedBeehive.mat` - Slimed beehive material
-- `M_EquipmentCrate.mat` - Equipment crate material
 
 ### Animations
 - `ANIM_Slime_Hatch.anim` - Hatching animation
@@ -115,7 +112,6 @@ Use menu: **GoodForBusiness > Validate Asset Naming** to check all assets follow
 - `ITEM_SlimeEgg.asset` - Scrap item definition
 - `ENEMY_SlimeBase.asset` - EnemyType definition
 - `ITEM_SlimedBeehive.asset` - Slimed beehive scrap
-- `ITEM_EquipmentCrate.asset` - Equipment crate item
 
 ## Integration with Plugin
 
