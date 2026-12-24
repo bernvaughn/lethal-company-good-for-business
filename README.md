@@ -120,6 +120,9 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 | Key | Default | Meaning |
 |---|---|---|
 | `HealthPerSizeStage` | `4,6,9,12` | Health per size stage. One shovel hit does 1 damage. |
+| `StageGrowthCosts` | `300,500,800` | Extra scrap per size stage above the first grown size. A grown slime keeps eating up to its top stage. |
+| `SizePerSizeStage` | `4,6,9,12` | Size per stage, in baby slime sizes. A too-big stage is drawn at least 1.2 times the measured door width. A stage that fits is drawn narrower than the door. |
+| `DoorLimitStage` | `2` | From this stage up a slime is too big for the ship door. It lives on the deck and looks sad. Stage 0 is the first grown size. -1 means never. |
 
 ### Feeding
 

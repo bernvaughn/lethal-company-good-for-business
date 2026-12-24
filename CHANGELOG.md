@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A grown slime keeps growing when fed, through size stages above grown (`StageGrowthCosts`, `SizePerSizeStage`). From `DoorLimitStage` (default 2) it is too big for the ship door. It is squeezed out onto the ship deck, looks sad, stays with the ship in orbit, on landing and at take-off, and saves and loads on the deck. A Medic bite or a config change that drops it below the limit lets it back inside. The mod measures the door opening in game and logs it once. A too-big slime is drawn at least 1.2 times as wide as the door. A smaller one is drawn narrower than it.
 - Test hotkey F8 (`SpawnBabyKey`) spawns a baby slime of a random kind in front of the host.
 - Slimes float on water, rise with a flood and ignore quicksand, including FairAI's quicksand kill. A baby slime dropped in water stays at the surface.
 - Public API for other mods: `GoodForBusiness.GoodForBusinessAPI` (version 1). Queries, host-only requests (feed, hurt, kill, emotion, capture and release), never-eat and wander-block hooks and events. See API.md.

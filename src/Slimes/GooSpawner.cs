@@ -50,7 +50,14 @@ namespace GoodForBusiness.Slimes
             var ship = round.elevatorTransform;
             var pos = ship.TransformPoint(new Vector3(record.X, record.Y, record.Z));
             var bounds = round.shipInnerRoomBounds;
-            if (bounds != null && !ShipPresence.IsAboard(bounds.bounds.Contains(pos), StandsOnShip(pos, ship)))
+            if (SizeConfig.IsTooBig(record.SizeStage))
+            {
+                // A too-big slime lives on the deck. Never pull it into the room.
+                var door = Object.FindObjectOfType<HangarShipDoor>();
+                float floorY = door != null ? door.transform.position.y : pos.y;
+                pos = ShipDeck.World(round, door, floorY);
+            }
+            else if (bounds != null && !ShipPresence.IsAboard(bounds.bounds.Contains(pos), StandsOnShip(pos, ship)))
             {
                 var c = bounds.bounds.center;
                 pos = c;
@@ -78,7 +85,7 @@ namespace GoodForBusiness.Slimes
                 Kind = SlimeKinds.Name(baby.SlimeKind),
                 X = local.x, Y = local.y, Z = local.z,
                 Fed = baby.Fed.Value,
-                SizeStage = 0,
+                SizeStage = SizeStages.StageFor(baby.Fed.Value, baby.Cost.Value, SizeConfig.Costs),
                 SizeFactor = baby.PersonalSize,
             };
             var created = SpawnObject(record);

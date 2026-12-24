@@ -63,7 +63,20 @@ namespace GoodForBusiness.Slimes
         private float _nextBite;
 
         /// <summary>True when this slime takes no more food: a grown slime, except a Medic below its cost.</summary>
-        public bool IsFull => !MedicBites.AcceptsFood(SlimeKind, Grown.Value, Fed.Value, Cost.Value);
+        public bool IsFull
+        {
+            get
+            {
+                if (Goo == null || !Grown.Value) return !MedicBites.AcceptsFood(SlimeKind, Grown.Value, Fed.Value, Cost.Value);
+                // A creature keeps eating until its top size stage. A Medic below its cost eats too.
+                if (MedicBites.AcceptsFood(SlimeKind, true, Fed.Value, Cost.Value)) return false;
+                return SizeStages.IsMaxStage(Goo.SizeStage.Value, SizeConfig.Costs);
+            }
+        }
+
+        private BusinessGooAI? _goo;
+        /// <summary>The grown creature on this object. Null on a baby item.</summary>
+        internal BusinessGooAI? Goo => _goo != null ? _goo : (_goo = GetComponent<BusinessGooAI>());
 
         /// <summary>How big the slime looks, 0 (baby size) to 1 (grown size).</summary>
         public float SizeFill => MedicBites.Fill(SlimeKind, Grown.Value, Fed.Value, Cost.Value);
@@ -161,7 +174,7 @@ namespace GoodForBusiness.Slimes
             var item = GetComponent<BabySlimeItem>();
             bool dead = goo != null && goo.isEnemyDead;
             bool busy = (item != null && (item.isHeld || item.isHeldByEnemy)) || (goo != null && goo.IsAway);
-            bool tooBig = false; // There is no too-big stage yet.
+            bool tooBig = goo != null && goo.IsTooBig;
             var verdict = CaptureRules.CheckCapture(IsServer, IsSpawned && SlimeKind != SlimeType.None, dead, busy, tooBig, CaptorId, captorId);
             if (verdict != CaptureVerdict.Ok) return false;
             Captor.Value = new FixedString128Bytes(captorId);
@@ -427,7 +440,11 @@ namespace GoodForBusiness.Slimes
 
             var cfg = GoodForBusinessPlugin.ModConfig;
             _nextBite = Time.time + 0.5f;
-            Fed.Value = MedicBites.FedAfterBite(Fed.Value, Cost.Value, cfg.MedicBiteSteps.Value);
+            int stage = Goo != null ? Goo.SizeStage.Value : 0;
+            Fed.Value = stage > 0
+                ? SizeStages.FedAfterBite(stage, Cost.Value, SizeConfig.Costs)
+                : MedicBites.FedAfterBite(Fed.Value, Cost.Value, cfg.MedicBiteSteps.Value);
+            if (Goo != null) Goo.SetStageFromFed(true);
             int heal = cfg.MedicBiteHeal.Value;
             GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Medic bite heals {heal}, slime now {Fed.Value} / {Cost.Value}.");
             BitClientRpc((int)sender.playerClientId, heal);
@@ -465,21 +482,27 @@ namespace GoodForBusiness.Slimes
             Fed.Value = Growth.AddFed(Fed.Value, value);
             bool grewNow = !Grown.Value && Growth.IsGrown(Fed.Value, Cost.Value);
             if (grewNow) Grown.Value = true;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime fed {value}{note}, now {Fed.Value} / {Cost.Value}{(grewNow ? " (grown)" : "")}.");
-            return grewNow;
+            int gained = Goo != null ? Goo.SetStageFromFed(false) : 0;
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime fed {value}{note}, now {Fed.Value} / {Cost.Value}{(grewNow ? " (grown)" : "")}{(gained > 0 ? $" (size stage {Goo!.SizeStage.Value})" : "")}.");
+            return grewNow || gained > 0;
         }
 
         /// <summary>Why the test hotkey would skip this slime. None means it can grow.</summary>
         public TestHotkeys.GrowSkip GrowSkipReason()
             => !IsServer || !IsSpawned
                 ? TestHotkeys.GrowSkip.NotSpawned
-                : TestHotkeys.SkipReason(true, SlimeKind, Grown.Value);
+                : Goo != null && Grown.Value && SlimeKind != SlimeType.None && !SizeStages.IsMaxStage(Goo.SizeStage.Value, SizeConfig.Costs)
+                    ? TestHotkeys.GrowSkip.None
+                    : TestHotkeys.SkipReason(true, SlimeKind, Grown.Value);
 
         /// <summary>Host only. Test hotkey. Feeds exactly the cost left. Returns false when the slime does not grow.</summary>
         public bool GrowOneStage()
         {
             if (GrowSkipReason() != TestHotkeys.GrowSkip.None) return false;
-            bool grewNow = ApplyFed(TestHotkeys.FeedToGrow(Fed.Value, Cost.Value));
+            int need = Goo != null && Grown.Value
+                ? (int)System.Math.Min(int.MaxValue, SizeStages.NextThreshold(Goo.SizeStage.Value, Cost.Value, SizeConfig.Costs) - Fed.Value)
+                : TestHotkeys.FeedToGrow(Fed.Value, Cost.Value);
+            bool grewNow = ApplyFed(System.Math.Max(1, need));
             FedClientRpc(-1, default, grewNow, 0, "test");
             return true;
         }
@@ -496,7 +519,7 @@ namespace GoodForBusiness.Slimes
             }
             FedEvent?.Invoke(grewNow);
             GoodForBusinessAPI.RaiseFed(gameObject, itemName, amount);
-            if (grewNow) GoodForBusinessAPI.RaiseGrew(gameObject, 1);
+            if (grewNow) GoodForBusinessAPI.RaiseGrew(gameObject, Goo != null ? 1 + Goo.SizeStage.Value : 1);
         }
 
         /// <summary>Runs on every peer. Tosses a spat-out item from the slime to its landing spot, with value 0.</summary>

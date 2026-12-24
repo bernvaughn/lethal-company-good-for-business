@@ -37,10 +37,16 @@ namespace GoodForBusiness.Slimes
         /// <summary>A baby slime item is drawn and grabbed this much bigger than the base body, so a player can see it.</summary>
         internal const float ItemSizeBoost = 1.8f;
 
+        private int CreatureStage => _item == null && _sync != null && _sync.Goo != null ? _sync.Goo.SizeStage.Value : 0;
+
         private float TargetScale()
         {
             float factor = _sync!.PersonalSize;
-            float want = (1f + (GrownScale - 1f) * _sync.SizeFill) * factor;
+            float stageScale = SizeConfig.StageScale(CreatureStage);
+            float want = (1f + (stageScale - 1f) * _sync.SizeFill) * factor;
+            // A creature is drawn narrower than the ship door while it fits, and wider than the door when it is too big.
+            if (_item == null && _sync.Grown.Value)
+                want = SizeStages.ClampedScale(want, SizeConfig.IsTooBig(CreatureStage), ShipDoorGauge.Width);
             return _item != null ? want * ItemSizeBoost : want;
         }
 
@@ -182,12 +188,13 @@ namespace GoodForBusiness.Slimes
             if (_scan != null)
             {
                 _scan.headerText = (grown ? "" : "Baby ") + Growth.KindName(_sync.SlimeKind);
-                _scan.subText = Growth.ScanText(_sync.SlimeKind, _sync.Fed.Value, _sync.Cost.Value, grown);
+                bool plainScan = _item != null || !grown || !(_sync.SlimeKind != SlimeType.Medic || Growth.IsGrown(_sync.Fed.Value, _sync.Cost.Value));
+                _scan.subText = plainScan
+                    ? Growth.ScanText(_sync.SlimeKind, _sync.Fed.Value, _sync.Cost.Value, grown)
+                    : SizeStages.ScanText(_sync.Fed.Value, CreatureStage, _sync.Cost.Value, SizeConfig.Costs);
             }
-            // Door clamp hook: when stages above grown exist, pass the shown width through
-            // SlimeSize.ClampForDoor(width, fitsByStage, doorWidth). No stage is too big yet and the door is not measured.
             float factor = _sync.PersonalSize;
-            _scale = Mathf.MoveTowards(_scale, TargetScale(), (GrownScale - 1f) * factor * Time.deltaTime);
+            _scale = Mathf.MoveTowards(_scale, TargetScale(), Mathf.Max(1f, SizeConfig.StageScale(CreatureStage) - 1f) * factor * Time.deltaTime);
             ApplyScale();
         }
 
