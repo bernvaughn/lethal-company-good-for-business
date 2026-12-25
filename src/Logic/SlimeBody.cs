@@ -1,0 +1,144 @@
+using System;
+using System.Collections.Generic;
+
+namespace GoodForBusiness.Logic
+{
+    /// <summary>The size of a slime's body for room checks. One rule for hops, spawns, growth and recall. No Unity types.</summary>
+    public static class SlimeBody
+    {
+        public const float BaseRadius = 0.12f;
+        public const float BaseHeight = 0.2f;
+        public const float MaxProbeHeight = 1.5f;
+
+        /// <summary>The drawn scale of a slime before any item boost. A creature applies the door clamp.</summary>
+        public static float Scale(float stageScale, float personal, float fill, bool tooBig, float doorWidth, bool creature)
+        {
+            float want = (1f + (stageScale - 1f) * fill) * personal;
+            return creature ? SizeStages.ClampedScale(want, tooBig, doorWidth) : want;
+        }
+
+        public static float Radius(float scale) => BaseRadius * scale;
+        public static float Height(float scale) => BaseHeight * scale;
+        /// <summary>The height of the room probe. It is capped so a ceiling lamp never blocks a big slime.</summary>
+        public static float ProbeHeight(float scale) => Math.Min(Height(scale), MaxProbeHeight);
+
+        /// <summary>Unit directions (x, z) evenly spread around a ring. Used for the inward rays.</summary>
+        public static List<(float x, float z)> RingPoints(int n)
+        {
+            var list = new List<(float x, float z)>();
+            for (int i = 0; i < n; i++)
+            {
+                double a = 2.0 * Math.PI * i / n;
+                list.Add(((float)Math.Sin(a), (float)Math.Cos(a)));
+            }
+            return list;
+        }
+    }
+
+    /// <summary>Candidate spots for a body, nearest first. No Unity types.</summary>
+    public static class ClearSpots
+    {
+        public const float Step = 0.35f;
+
+        /// <summary>
+        /// A spiral of spots around start, nearest first. Every spot is inside the box shrunk by radius
+        /// and outside the keep-out disc (door x, z, keep-out radius).
+        /// </summary>
+        public static List<(float x, float z)> Candidates(
+            (float x, float z) start, float step, float maxDist,
+            (float x, float z) boundsMin, (float x, float z) boundsMax, float radius,
+            (float x, float z)? door, float keepOut)
+        {
+            var list = new List<(float d, float x, float z)>();
+            if (step <= 0f) return new List<(float, float)>();
+            int rings = (int)Math.Ceiling(maxDist / step);
+            for (int ring = 0; ring <= rings; ring++)
+            {
+                float d = ring * step;
+                int n = ring == 0 ? 1 : Math.Max(6, (int)Math.Ceiling(2.0 * Math.PI * d / step));
+                for (int i = 0; i < n; i++)
+                {
+                    double a = 2.0 * Math.PI * i / n;
+                    float x = start.x + (float)(Math.Sin(a) * d), z = start.z + (float)(Math.Cos(a) * d);
+                    if (!HopTargets.InBox((x, z), boundsMin, boundsMax, radius)) continue;
+                    if (door.HasValue && !HopTargets.OutsideKeepOut((x, z), door.Value, keepOut)) continue;
+                    list.Add((d, x, z));
+                }
+            }
+            var res = new List<(float x, float z)>(list.Count);
+            foreach (var c in list) res.Add((c.x, c.z));
+            return res; // rings are already in order of distance
+        }
+    }
+
+    /// <summary>Discs that are taken by earlier placements in one pass, such as one recall.</summary>
+    public sealed class SpotClaims
+    {
+        private readonly List<(float x, float z, float r)> _claims = new List<(float, float, float)>();
+
+        public int Count => _claims.Count;
+        public bool IsFree(float x, float z, float r) => HopTargets.IsClear((x, z), r, _claims);
+        public void Claim(float x, float z, float r) => _claims.Add((x, z, r));
+        public void Clear() => _claims.Clear();
+    }
+
+    /// <summary>Why a hop target was refused.</summary>
+    public enum HopRefusal { None, NotCloser, OutsideShipBox, DoorKeepOut, OtherSlime, Player, NoFloor, FloorStep, PathBlocked, BodyBlocked }
+
+    /// <summary>Counts refusals in one target search and names the most common.</summary>
+    public sealed class RefusalTally
+    {
+        private readonly int[] _counts = new int[Enum.GetValues(typeof(HopRefusal)).Length];
+
+        public void Add(HopRefusal r) => _counts[(int)r]++;
+        public void Reset() => Array.Clear(_counts, 0, _counts.Length);
+
+        public HopRefusal Top
+        {
+            get
+            {
+                int best = 0;
+                var top = HopRefusal.None;
+                for (int i = 1; i < _counts.Length; i++)
+                    if (_counts[i] > best) { best = _counts[i]; top = (HopRefusal)i; }
+                return top;
+            }
+        }
+    }
+
+    /// <summary>Tracks a slime that wants to hop but does not. Rescue after 20 s, log at most every 10 s.</summary>
+    public sealed class StuckWatch
+    {
+        public const float RescueSeconds = 20f;
+        public const float LogSeconds = 10f;
+
+        private float _wantSince = -1f;
+        private float _lastLog = float.NegativeInfinity;
+
+        public HopRefusal LastRefusal { get; private set; }
+
+        public void NoteWant(float t) { if (_wantSince < 0f) _wantSince = t; }
+        public void NoteHop(float t) { _wantSince = -1f; LastRefusal = HopRefusal.None; }
+        public void NoteRefusal(HopRefusal reason, float t) { LastRefusal = reason; NoteWant(t); }
+        public void Reset() { _wantSince = -1f; LastRefusal = HopRefusal.None; }
+
+        public bool RescueDue(float t) => _wantSince >= 0f && t - _wantSince >= RescueSeconds;
+
+        /// <summary>True at most once every 10 seconds. Call only after a refusal.</summary>
+        public bool LogDue(float t)
+        {
+            if (t - _lastLog < LogSeconds) return false;
+            _lastLog = t;
+            return true;
+        }
+    }
+
+    /// <summary>Slimes keep apart. The higher id moves when two discs overlap.</summary>
+    public static class Separation
+    {
+        public const float Tolerance = 0.05f;
+
+        public static bool ShouldYield(ulong myId, ulong otherId, float dist, float r1, float r2) =>
+            myId > otherId && dist < r1 + r2 - Tolerance;
+    }
+}

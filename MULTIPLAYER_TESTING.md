@@ -80,3 +80,12 @@ Build `examples/SoftDependencyExample` and put its DLL in `BepInEx/plugins` on t
 ## Grown slime hop chains
 
 A grown slime travels in several hops. Watch it from the host and from a client. The chain must look the same on both, and each hop must end where it lands, with no snap back. Land and take off three times while the slime is aboard. It must stay at the same spot in the ship.
+
+## Five slimes: land and take off three times
+
+1. Grow five slimes of mixed size. Turn `DebugLogging` on.
+2. Land, open the door, let them wander, then take off. Repeat three times.
+3. Check that no slime sits in a wall, in the door frame, in furniture or inside another slime.
+4. Check that every slime still hops after each take-off. A stuck slime moves itself within about 20 seconds.
+5. Look for "Slime cannot hop" lines. The blocker names the collider and its layer. A missing furniture layer shows here.
+6. Walk through a slime. It must not block you.
