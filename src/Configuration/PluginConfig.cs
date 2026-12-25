@@ -97,6 +97,7 @@ namespace GoodForBusiness.Configuration
 
         // Danger
         public ConfigEntry<string> MonstersThatAttackSlimes { get; }
+        public ConfigEntry<bool> HungToDrySpidersAttackSlimes { get; }
         public ConfigEntry<int> MonsterHitDamage { get; }
         public ConfigEntry<int> FightBackMinStage { get; }
         public ConfigEntry<int> FightBackDamage { get; }
@@ -295,6 +296,8 @@ namespace GoodForBusiness.Configuration
             // Danger
             MonstersThatAttackSlimes = config.Bind("Danger", "MonstersThatAttackSlimes", SlimeCombat.DefaultMonsters,
                 "Enemy names, comma-separated, that attack a slime they meet. Modded names work. A slime never attacks first.");
+            HungToDrySpidersAttackSlimes = config.Bind("Danger", "HungToDrySpidersAttackSlimes", true,
+                "When Hung to Dry is installed, its spiders also attack slimes (not the Jumping Spider). No effect without Hung to Dry.");
             MonsterHitDamage = config.Bind("Danger", "MonsterHitDamage", 3,
                 new ConfigDescription("Damage of one monster hit on a slime. Slime health per stage is 4,6,9,12 by default.",
                     new AcceptableValueRange<int>(ConfigRules.MonsterHitDamageMin, ConfigRules.MonsterHitDamageMax)));

@@ -177,7 +177,7 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 
 | Key | Default | Meaning |
 |---|---|---|
-| `MonstersThatAttackSlimes` | `MouthDog,ForestGiant,Earth Leviathan` | Monsters that attack a slime they meet. |
+| `MonstersThatAttackSlimes` | `MouthDog,ForestGiant,Earth Leviathan,Bunker Spider` | Monsters that attack a slime they meet. |
 | `MonsterHitDamage` | 3 | Damage of one monster hit on a slime. |
 | `FightBackMinStage` | 2 | Smallest size stage that hits back. |
 | `FightBackDamage` | 1 | Damage of a slime hit. 0 means never. |
@@ -223,11 +223,11 @@ A grown slime is an enemy type named `Business Goo`, with prefab name `GoodForBu
 A slime never starts a fight and never draws a monster. It does take damage:
 
 - Explosions, shotgun pellets and stray attacks hurt a slime that is in the way.
-- Monsters in `MonstersThatAttackSlimes` (default `MouthDog,ForestGiant,Earth Leviathan`) attack a slime they meet. Steering is best effort: the dog and the giant turn toward a nearby slime. The worm only hurts a slime that is close. Old Birds, baboon hawks, foxes and kiwis are not steered, because that would draw them to every slime. Add their names to the list for contact damage only.
+- Monsters in `MonstersThatAttackSlimes` (default `MouthDog,ForestGiant,Earth Leviathan,Bunker Spider`) attack a slime they meet. A slime looks scared while a listed monster is near and in sight. When Hung to Dry is installed, its spiders (`Old Tarantula`, `Orb Weaver`, `Ogre-faced Spider`, `Trapdoor Spider`, `Tarantula Wolf Spider`) attack slimes too (`HungToDrySpidersAttackSlimes`). The Jumping Spider is left out, because the crew can adopt it as a pet. Steering is best effort: the dog and the giant turn toward a nearby slime. The worm only hurts a slime that is close. Old Birds, baboon hawks, foxes and kiwis are not steered, because that would draw them to every slime. Add their names to the list for contact damage only.
 - A hit slime shows the hurt face. A small slime runs away with the scared face. A large slime hits back at a monster. It never hurts a player.
 - The host decides all damage.
 
-Config section `Danger`: `MonstersThatAttackSlimes`, `MonsterHitDamage` (default 3), `FightBackMinStage` (default 2), `FightBackDamage` (default 1, 0 means never), `FightBackKinds` (default `Equipment,BeeLover`).
+Config section `Danger`: `MonstersThatAttackSlimes`, `HungToDrySpidersAttackSlimes` (default true), `MonsterHitDamage` (default 3), `FightBackMinStage` (default 2), `FightBackDamage` (default 1, 0 means never), `FightBackKinds` (default `Equipment,BeeLover`).
 
 Turn on `DebugLogging` to log each monster name once, so you can check the names for the list.
 
