@@ -19,7 +19,7 @@ namespace GoodForBusiness.Slimes
             var round = RoundManager.Instance;
             if (round == null || round.SpawnedEnemies == null) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
-            var list = SlimeCombat.ParseNames(cfg.MonstersThatAttackSlimes.Value);
+            var list = SlimeCombat.AttackerNames(cfg.MonstersThatAttackSlimes.Value, Compat.HungToDry.Loaded, cfg.HungToDrySpidersAttackSlimes.Value);
             var pos = goo.transform.position;
 
             foreach (var monster in round.SpawnedEnemies.ToArray())
@@ -36,6 +36,7 @@ namespace GoodForBusiness.Slimes
                 if (dist > SlimeCombat.MeetRange) continue;
                 if (!CanSee(monster, pos)) continue;
 
+                goo.ShowScared();
                 try { Steer(monster, pos); }
                 catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Monster steer problem: {e.Message}"); }
 

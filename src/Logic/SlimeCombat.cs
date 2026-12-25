@@ -17,7 +17,10 @@ namespace GoodForBusiness.Logic
     /// <summary>Pure rules for how a slime reacts to a hit and which monsters attack slimes. No game types.</summary>
     public static class SlimeCombat
     {
-        public const string DefaultMonsters = "MouthDog,ForestGiant,Earth Leviathan";
+        public const string DefaultMonsters = "MouthDog,ForestGiant,Earth Leviathan,Bunker Spider";
+        /// <summary>Hung to Dry spiders. The Jumping Spider is left out: the crew can adopt it as a pet.</summary>
+        public const string HungToDrySpiders = "Old Tarantula,Orb Weaver,Ogre-faced Spider,Trapdoor Spider,Tarantula Wolf Spider";
+        public const float ScaredRefreshSeconds = 1f;
         public const string DefaultKinds = "Equipment,BeeLover,Lantern,Scout";
         public const float MeetRange = 8f;
         public const float ReachDefault = 2f;
@@ -48,6 +51,15 @@ namespace GoodForBusiness.Logic
                 var t = part.Trim();
                 if (t.Length > 0) set.Add(t);
             }
+            return set;
+        }
+
+        /// <summary>The config list, plus the Hung to Dry spiders when that mod is loaded and the option is on.</summary>
+        public static ISet<string> AttackerNames(string? configList, bool hungToDryLoaded, bool hungToDrySpiders)
+        {
+            var set = ParseNames(configList);
+            if (hungToDryLoaded && hungToDrySpiders)
+                foreach (var n in ParseNames(HungToDrySpiders)) set.Add(n);
             return set;
         }
 

@@ -1135,6 +1135,9 @@ namespace GoodForBusiness.Slimes
             return best;
         }
 
+        /// <summary>Host only. Timed scared face while a listed monster is near. The scan refreshes it.</summary>
+        internal void ShowScared() => _sync?.SetEmotion(SlimeEmotion.Scared, SlimeCombat.ScaredRefreshSeconds);
+
         /// <summary>Host only. Run away from a point, toward the ship. Shows the scared face until it stops.</summary>
         private void Flee(Vector3 from)
         {

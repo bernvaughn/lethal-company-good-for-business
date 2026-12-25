@@ -9,6 +9,28 @@ namespace GoodForBusiness.Tests
         private static CombatSettings S(int min = 2, int dmg = 1, string kinds = "Equipment,BeeLover") =>
             new CombatSettings { FightBackMinStage = min, FightBackDamage = dmg, FightBackKinds = SlimeCombat.ParseKinds(kinds) };
 
+        [Fact]
+        public void DefaultHasBunkerSpiderAndOldNames()
+        {
+            var set = SlimeCombat.ParseNames(SlimeCombat.DefaultMonsters);
+            Assert.Contains("bunker spider", set);
+            Assert.Contains("MouthDog", set);
+            Assert.Contains("ForestGiant", set);
+            Assert.Contains("Earth Leviathan", set);
+        }
+
+        [Fact]
+        public void HungToDrySpidersOnlyWhenLoadedAndEnabled()
+        {
+            var on = SlimeCombat.AttackerNames(SlimeCombat.DefaultMonsters, true, true);
+            foreach (var n in SlimeCombat.ParseNames(SlimeCombat.HungToDrySpiders)) Assert.Contains(n, on);
+            Assert.DoesNotContain("Jumping Spider", on);
+            Assert.Equal(5, SlimeCombat.ParseNames(SlimeCombat.HungToDrySpiders).Count);
+            Assert.DoesNotContain("Orb Weaver", SlimeCombat.AttackerNames(SlimeCombat.DefaultMonsters, false, true));
+            Assert.DoesNotContain("Orb Weaver", SlimeCombat.AttackerNames(SlimeCombat.DefaultMonsters, true, false));
+            Assert.Equal(5, SlimeCombat.AttackerNames(null, true, true).Count);
+        }
+
         [Fact] public void SmallSlimeFlees() =>
             Assert.Equal(HitReaction.Flee, SlimeCombat.React(1, SlimeType.Equipment, true, S()));
 
