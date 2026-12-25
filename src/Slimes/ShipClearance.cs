@@ -88,6 +88,18 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>
+        /// True when the point is on the ship: in the room bounds, or standing on a ship floor.
+        /// A second deck or a wider ship lies outside the room bounds, so the floor under the point decides.
+        /// </summary>
+        public static bool InShip(Vector3 p)
+        {
+            var round = StartOfRound.Instance;
+            if (round == null) return false;
+            if (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(p)) return true;
+            return FloorAt(p, null, out _, out bool onShip) && onShip;
+        }
+
+        /// <summary>
         /// Finds the nearest spot on the ship floor where the whole body fits and no other slime sits.
         /// Spots on the same floor level come first. With claims, the spot is claimed. With no spot, falls back to the room centre.
         /// </summary>
@@ -97,6 +109,7 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (round == null || round.shipInnerRoomBounds == null) return false;
             var b = round.shipInnerRoomBounds.bounds;
+            if (ShipWalkMap.ShipExtent(out var extent)) b.Encapsulate(extent); // wider and two-storey ships
             var door = Door;
             (float, float)? doorPos = door != null && minFromDoor > 0f ? (door.transform.position.x, door.transform.position.z) : ((float, float)?)null;
             float startFloor = near.y;
@@ -118,6 +131,12 @@ namespace GoodForBusiness.Slimes
                     claims?.Claim(c.x, c.z, radius);
                     return true;
                 }
+            }
+            if (hasStart && ShipWalkMap.NearestShipFloor(near, out var deckFloor))
+            {
+                spot = new Vector3(deckFloor.x, deckFloor.y + lift, deckFloor.z); // the same deck, before the room centre
+                claims?.Claim(spot.x, spot.z, radius);
+                return true;
             }
             var centre = b.center;
             spot = FloorAt(centre, ignoreRoot, out float cy, out _) ? new Vector3(centre.x, cy + lift, centre.z) : centre;

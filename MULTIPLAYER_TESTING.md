@@ -65,6 +65,16 @@ Build `examples/SoftDependencyExample` and put its DLL in `BepInEx/plugins` on t
 - Land with a grown Equipment Slime aboard. On the host and a client, find the item. It must pop out of the slime and land on the floor beside it, in the same place for both. Reload the save and check again.
 - Turn on DebugLogging and check the log shows the slime position and the item landing spot.
 
+## Door and stairs (modded ship)
+
+Install the Wider Ship Mod and the two-storey ship mod. Turn `DebugLogging` on. Land with two grown slimes aboard.
+
+1. Read the log at landing. It has one `Walk map built (landed)` line. It ends with `Route out: ...` or `No route out of the ship: <reason>`.
+2. Open the ship door. Watch the slimes. Each one hops through the door, wanders and comes back. The log shows `crossed the ship door outward` and `inward`.
+3. Watch the stairs. A slime on either deck walks up or down the stairs on its own. It never stops at the foot.
+4. Block the door with furniture. A slime stays inside and logs `has no route out of the ship`. It does not wait at the sill.
+5. With a Lantern Slime, check that it walks out and does not jump from inside the ship.
+
 ## Results
 
 - Date:

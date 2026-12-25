@@ -71,7 +71,7 @@ namespace GoodForBusiness.Slimes
                 var item = _items![picked.Index];
 
                 var origin = goo.transform.position;
-                bool aboard = round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(origin);
+                bool aboard = round.shipInnerRoomBounds != null && ShipClearance.InShip(origin);
                 var body = origin + Vector3.up * 0.4f;
                 float radius = BodyRadius(goo);
                 var landing = FindSpot(origin, body, radius, aboard, round, out int index);
@@ -128,7 +128,7 @@ namespace GoodForBusiness.Slimes
                 if (!Physics.Raycast(from, Vector3.down, out var hit, 2.5f, mask, QueryTriggerInteraction.Ignore)) continue;
                 if (hit.normal.y <= 0.7f || !DropSpots.IsSameLevel(hit.point.y, origin.y)) continue;
                 var spot = hit.point + Vector3.up * 0.05f;
-                if (aboard && round.shipInnerRoomBounds != null && !round.shipInnerRoomBounds.bounds.Contains(spot)) continue;
+                if (aboard && round.shipInnerRoomBounds != null && !ShipClearance.InShip(spot)) continue;
                 if (Physics.Linecast(body, spot + Vector3.up * 0.3f, round.collidersAndRoomMask, QueryTriggerInteraction.Ignore)) continue;
                 if (Physics.CheckSphere(spot + Vector3.up * 0.25f, 0.15f, round.collidersAndRoomMask, QueryTriggerInteraction.Ignore)) continue;
                 index = i;

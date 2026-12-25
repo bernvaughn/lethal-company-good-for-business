@@ -12,6 +12,21 @@ namespace GoodForBusiness.Slimes
     /// Every peer then plays the same arc. The arc player only needs an apply hook, so the grown creature story
     /// can drive an EnemyAI transform with it later.
     /// </summary>
+    /// <summary>Which checks a hop keeps. The default is today's rules. A leg of the ship walk map relaxes some.</summary>
+    internal struct HopRules
+    {
+        public bool KeepInBox;
+        public bool KeepFromDoor;
+        /// <summary>The biggest floor step the hop may make. 0 keeps the usual limit.</summary>
+        public float MaxRise;
+        /// <summary>Use the open-ground body check, as outside the ship.</summary>
+        public bool Outside;
+        /// <summary>The goal is the next point of a path: any hop that does not move away from it is fine.</summary>
+        public bool Leg;
+
+        public static HopRules Default(bool outside) => new HopRules { KeepInBox = !outside, KeepFromDoor = !outside, Outside = outside };
+    }
+
     public class SlimeHopper : NetworkBehaviour
     {
         private static readonly List<SlimeHopper> All = new List<SlimeHopper>();
@@ -167,7 +182,7 @@ namespace GoodForBusiness.Slimes
             if (_arcRunning) return; // arc in flight; LateUpdate lands or cancels it on every peer
             var ev = _schedule.Tick(Time.deltaTime, can, Settings(), _rng);
             if (ev != HopEvent.StartHop) return;
-            if (TryFindTarget(round, (float)(_rng.NextDouble() * Math.PI * 2.0), null, false, out var from, out var to))
+            if (TryFindTarget(round, (float)(_rng.NextDouble() * Math.PI * 2.0), null, HopRules.Default(false), out var from, out var to))
                 HopClientRpc(from, to, Duration * Mathf.Sqrt(Scale), Peak * Scale);
             else
                 _schedule.NoTarget();
@@ -210,7 +225,9 @@ namespace GoodForBusiness.Slimes
         /// Host only. A driven slime starts one hop toward a world point. "outside" allows terrain steps and
         /// skips the ship box. Returns false when no clear spot was found.
         /// </summary>
-        internal bool TryHopToward(Vector3 worldGoal, bool outside)
+        internal bool TryHopToward(Vector3 worldGoal, bool outside) => TryHopToward(worldGoal, HopRules.Default(outside));
+
+        internal bool TryHopToward(Vector3 worldGoal, HopRules rules)
         {
             var round = StartOfRound.Instance;
             LastRefusal = HopRefusal.None;
@@ -218,7 +235,7 @@ namespace GoodForBusiness.Slimes
             if (!IsServer || !IsSpawned || _arcRunning || round == null || !CanHop(round)) return false;
             var d = worldGoal - transform.position;
             float heading = Mathf.Atan2(d.x, d.z);
-            if (!TryFindTarget(round, heading, worldGoal, outside, out var from, out var to)) return false;
+            if (!TryFindTarget(round, heading, worldGoal, rules, out var from, out var to)) return false;
             HopClientRpc(from, to, Duration * Mathf.Sqrt(Scale), Peak * Scale);
             return true;
         }
@@ -280,7 +297,7 @@ namespace GoodForBusiness.Slimes
 
         // ---- Host only: target choice ----
 
-        private bool TryFindTarget(StartOfRound round, float heading, Vector3? goal, bool outside, out Vector3 fromLocal, out Vector3 toLocal)
+        private bool TryFindTarget(StartOfRound round, float heading, Vector3? goal, HopRules rules, out Vector3 fromLocal, out Vector3 toLocal)
         {
             toLocal = default;
             var elevator = round.elevatorTransform;
@@ -290,15 +307,16 @@ namespace GoodForBusiness.Slimes
             float scale = Scale, radius = Radius, probe = ProbeHeight;
             _tally.Reset();
             LastBlocker = "";
-            bool found = SearchTarget(round, heading, goal, outside, scale, radius, probe, worldFrom, ref fromLocal, ref toLocal);
+            bool found = SearchTarget(round, heading, goal, rules, scale, radius, probe, worldFrom, ref fromLocal, ref toLocal);
             LastRefusal = found ? HopRefusal.None : _tally.Top;
             return found;
         }
 
-        private bool SearchTarget(StartOfRound round, float heading, Vector3? goal, bool outside, float scale, float radius, float probe,
+        private bool SearchTarget(StartOfRound round, float heading, Vector3? goal, HopRules rules, float scale, float radius, float probe,
             Vector3 worldFrom, ref Vector3 fromLocal, ref Vector3 toLocal)
         {
             var elevator = round.elevatorTransform;
+            bool outside = rules.Outside;
             if (!FloorY(worldFrom + Vector3.up, out float floorY)) { _tally.Add(HopRefusal.NoFloor); return false; }
             float lift = worldFrom.y - floorY;
 
@@ -316,7 +334,8 @@ namespace GoodForBusiness.Slimes
                     playerDiscs.Add((pl.transform.position.x, pl.transform.position.z, PlayerRadius));
                 }
 
-            float tolerance = outside ? 0.6f * scale : FloorTolerance;
+            float tolerance = Mathf.Max(rules.MaxRise, outside ? 0.6f * scale : FloorTolerance);
+            float probeUp = Mathf.Max(1f, rules.MaxRise + 0.5f);
             float goalDist = goal.HasValue ? Mathf.Sqrt((goal.Value.x - worldFrom.x) * (goal.Value.x - worldFrom.x) + (goal.Value.z - worldFrom.z) * (goal.Value.z - worldFrom.z)) : 0f;
             var cands = HopTargets.Candidates((worldFrom.x, worldFrom.z), heading, MinHop * scale, MaxHop * scale, _rng);
             int mask = ShipClearance.BodyMask(StartOfRound.Instance);
@@ -325,17 +344,18 @@ namespace GoodForBusiness.Slimes
                 if (goal.HasValue)
                 {
                     float gx = goal.Value.x - c.x, gz = goal.Value.z - c.z;
-                    if (Mathf.Sqrt(gx * gx + gz * gz) >= goalDist - 0.1f) { _tally.Add(HopRefusal.NotCloser); continue; } // every hop must get closer
+                    if (Mathf.Sqrt(gx * gx + gz * gz) >= (rules.Leg ? goalDist : goalDist - 0.1f)) { _tally.Add(HopRefusal.NotCloser); continue; } // every hop must get closer
                 }
-                if (!outside && !HopTargets.InBox(c, (bounds.min.x, bounds.min.z), (bounds.max.x, bounds.max.z), radius)) { _tally.Add(HopRefusal.OutsideShipBox); continue; }
-                if (!outside && hasDoor && !HopTargets.OutsideKeepOut(c, (doorPos.x, doorPos.z), DoorKeepOut * Mathf.Max(1f, scale * 0.5f))) { _tally.Add(HopRefusal.DoorKeepOut); continue; }
+                if (rules.KeepInBox && !HopTargets.InBox(c, (bounds.min.x, bounds.min.z), (bounds.max.x, bounds.max.z), radius)) { _tally.Add(HopRefusal.OutsideShipBox); continue; }
+                if (rules.KeepFromDoor && hasDoor && !HopTargets.OutsideKeepOut(c, (doorPos.x, doorPos.z), DoorKeepOut * Mathf.Max(1f, scale * 0.5f))) { _tally.Add(HopRefusal.DoorKeepOut); continue; }
                 if (!HopTargets.IsClear(c, radius, slimeDiscs)) { _tally.Add(HopRefusal.OtherSlime); continue; }
                 if (!HopTargets.IsClear(c, radius, playerDiscs)) { _tally.Add(HopRefusal.Player); continue; }
-                var probePoint = new Vector3(c.x, worldFrom.y + 1f, c.z);
+                var probePoint = new Vector3(c.x, worldFrom.y + probeUp, c.z);
                 if (!FloorY(probePoint, out float cFloor)) { _tally.Add(HopRefusal.NoFloor); continue; }
                 if (Mathf.Abs(cFloor - floorY) > tolerance) { _tally.Add(HopRefusal.FloorStep); continue; }
                 var lo = worldFrom + Vector3.up * 0.3f * scale;
                 var hi = new Vector3(c.x, cFloor + 0.3f * scale, c.z);
+                if (rules.MaxRise > 0f) lo.y = hi.y = Mathf.Max(lo.y, hi.y); // level sweep, so a stair riser does not block it
                 if (BlockedPath(lo, hi, radius, scale, mask)) { _tally.Add(HopRefusal.PathBlocked); continue; }
                 if (outside)
                 {

@@ -61,7 +61,7 @@ namespace GoodForBusiness.Egg
                         round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) continue;
                 if (!Physics.Raycast(world + Vector3.up * 0.5f, Vector3.down, out var hit, 3f,
                         round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) continue;
-                if (round.shipInnerRoomBounds != null && !round.shipInnerRoomBounds.bounds.Contains(hit.point)) continue;
+                if (round.shipInnerRoomBounds != null && !ShipClearance.InShip(hit.point)) continue;
                 used.Add(cand);
                 index++;
                 return hit.point;
@@ -119,7 +119,7 @@ namespace GoodForBusiness.Egg
             kind = EggKinds.PickEqual(cfg.EggKindTable(), Random.Range(0, 1000000));
             var spot = FindSpawnSpot(round, player);
             bool inShip = round.elevatorTransform != null && round.shipInnerRoomBounds != null
-                && round.shipInnerRoomBounds.bounds.Contains(spot);
+                && ShipClearance.InShip(spot);
             factor = SpawnBaby(round, prefab, kind, spot, inShip);
             return true;
         }
@@ -139,7 +139,7 @@ namespace GoodForBusiness.Egg
                 if (!Physics.Raycast(cand + Vector3.up, Vector3.down, out var hit, 2.5f, mask, QueryTriggerInteraction.Ignore)) continue;
                 if (hit.normal.y <= 0.7f || !DropSpots.IsSameLevel(hit.point.y, feet.y)) continue;
                 if (Physics.CheckSphere(hit.point + Vector3.up * 0.25f, 0.15f, mask, QueryTriggerInteraction.Ignore)) continue;
-                if (inShipRoom && !round.shipInnerRoomBounds.bounds.Contains(hit.point)) continue;
+                if (inShipRoom && !ShipClearance.InShip(hit.point)) continue;
                 return hit.point;
             }
             GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] No free floor spot in front of the player. Spawning at the player.");

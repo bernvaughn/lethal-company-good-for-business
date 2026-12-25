@@ -138,7 +138,7 @@ namespace GoodForBusiness
         {
             var s = Resolve(slime);
             var round = StartOfRound.Instance;
-            return s != null && round != null && round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(s.transform.position);
+            return s != null && round != null && round.shipInnerRoomBounds != null && GoodForBusiness.Slimes.ShipClearance.InShip(s.transform.position);
         }, false);
         public static bool IsAboardShip(GrabbableObject? slime) => slime != null && IsAboardShip(slime.gameObject);
         public static bool IsAboardShip(EnemyAI? slime) => slime != null && IsAboardShip(slime.gameObject);

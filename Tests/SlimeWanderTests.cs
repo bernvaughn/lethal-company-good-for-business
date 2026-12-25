@@ -17,6 +17,9 @@ namespace GoodForBusiness.Tests
         };
         private static WanderInput Aboard() { var i = Outside(); i.IsAboard = true; i.DistanceFromRamp = 0f; i.RollDue = true; return i; }
 
+        [Fact] public void Aboard_WithRoll_GoesOut() => Assert.Equal(WanderAction.GoOut, SlimeWander.Decide(Aboard()));
+        [Fact] public void Aboard_NoRouteOut_Stays() { var i = Aboard(); i.NoRouteOut = true; Assert.Equal(WanderAction.Stay, SlimeWander.Decide(i)); }
+
         [Fact] public void DefaultTables_Parse()
         {
             Assert.Equal(new[] { 3f, 12f, 24f, 40f }, Range);

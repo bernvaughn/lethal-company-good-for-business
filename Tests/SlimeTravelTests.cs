@@ -14,6 +14,42 @@ namespace GoodForBusiness.Tests
         public void Aboard_Table(bool bounds, bool floor, bool expected) =>
             Assert.Equal(expected, ShipPresence.IsAboard(bounds, floor));
 
+        [Fact] public void NextHopPoint3_StairCorners_MergeWhenStraight()
+        {
+            var corners = new[] { (0.3f, 0.2f, 0f), (0.6f, 0.4f, 0f), (0.9f, 0.6f, 0f), (3f, 0.6f, 0f) };
+            Assert.True(SlimeTravel.NextHopPoint3((0f, 0f, 0f), corners, 0.8f, out var p));
+            Assert.Equal(0.6f, p.x, 3);
+            Assert.Equal(0.4f, p.y, 3);
+        }
+
+        [Fact] public void NextHopPoint3_StopsAtATurn()
+        {
+            var corners = new[] { (0.3f, 0f, 0f), (0.3f, 0f, 3f) };
+            Assert.True(SlimeTravel.NextHopPoint3((0f, 0f, 0f), corners, 0.8f, out var p));
+            Assert.Equal(0.3f, p.x, 3);
+            Assert.Equal(0f, p.z, 3);
+        }
+
+        [Fact] public void NextHopPoint3_FarCorner_CutsToMaxHop_WithHeight()
+        {
+            Assert.True(SlimeTravel.NextHopPoint3((0f, 0f, 0f), new[] { (4f, 2f, 0f) }, 1f, out var p));
+            Assert.Equal(1f, p.x, 3);
+            Assert.Equal(0.5f, p.y, 3);
+        }
+
+        [Fact] public void NextHopPoint3_NothingLeft_ReturnsFalse() =>
+            Assert.False(SlimeTravel.NextHopPoint3((0f, 0f, 0f), new[] { (0f, 5f, 0f) }, 1f, out _));
+
+        [Fact] public void GoalOnAnotherDeck_IsNotReachedFromBelow()
+        {
+            var plan = new TravelPlan();
+            plan.SetGoal((1f, 1f), false);
+            plan.HopLanded((1f, 1f), 5f, sameLevel: false);
+            Assert.Equal(TravelMode.Travelling, plan.Mode);
+            plan.HopLanded((1f, 1f), 5f);
+            Assert.Equal(TravelMode.Resting, plan.Mode);
+        }
+
         [Fact] public void ShipSpot_IsInsideBox_AwayFromDoor_AndFar()
         {
             var rng = new Random(1);
