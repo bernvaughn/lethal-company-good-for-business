@@ -22,6 +22,13 @@ namespace GoodForBusiness.Tests
             Assert.Equal(0.9, c.z, 3);
             Assert.Equal(0.0, c.x, 3);
         }
+        [Fact] public void RadiiClearTheBody()
+        {
+            var r = DropSpots.RadiiFor(1.2f);
+            Assert.True(r[0] >= 1.2f + DropSpots.Margin);
+            Assert.True(r[0] < r[1] && r[1] < r[2]);
+            Assert.True(DropSpots.RadiiFor(-1f)[0] >= DropSpots.Margin);
+        }
         [Fact] public void EmptyWhenNoRing() => Assert.Empty(DropSpots.Candidates(0f, perRing: 0));
         [Fact] public void SameLevel()
         {

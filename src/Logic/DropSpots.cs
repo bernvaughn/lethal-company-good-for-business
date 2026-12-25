@@ -26,6 +26,15 @@ namespace GoodForBusiness.Logic
             return list;
         }
 
+        public const float Margin = 0.5f;
+
+        /// <summary>Rings that clear a body of this radius: radius + margin, then two wider rings.</summary>
+        public static float[] RadiiFor(float bodyRadius)
+        {
+            float r = Math.Max(0f, bodyRadius) + Margin;
+            return new[] { r, r + 0.4f, r + 0.9f };
+        }
+
         /// <summary>True when a floor hit is on the slime's level, not a deck above or below.</summary>
         public static bool IsSameLevel(float floorY, float slimeY, float tolerance = 0.6f)
             => Math.Abs(floorY - slimeY) <= tolerance;
