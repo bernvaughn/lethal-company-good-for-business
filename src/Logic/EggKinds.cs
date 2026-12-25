@@ -65,6 +65,7 @@ namespace GoodForBusiness.Logic
                 case (int)SlimeType.BeeLover: return SlimeType.BeeLover;
                 case (int)SlimeType.Medic: return SlimeType.Medic;
                 case (int)SlimeType.Lantern: return SlimeType.Lantern;
+                case (int)SlimeType.Scout: return SlimeType.Scout;
                 default: return SlimeType.None;
             }
         }
