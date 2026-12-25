@@ -32,7 +32,7 @@ namespace GoodForBusiness.Slimes
 
         private bool Skip(StartOfRound round)
         {
-            if (transform.parent == null) return true;
+            if (transform.parent == null || SlimeEjection.IsEjecting(_sync)) return true;
             if (_hopper != null && _hopper.IsHopping) return true;
             if (_sync != null && _sync.IsCaptured) return true;
             if (_item != null && (_item.isHeld || _item.isHeldByEnemy)) return true;

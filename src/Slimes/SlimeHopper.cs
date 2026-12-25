@@ -99,7 +99,7 @@ namespace GoodForBusiness.Slimes
 
         private bool CanHop(StartOfRound round)
         {
-            if (!IsSpawned || !GoodForBusinessPlugin.ModConfig.SlimesHop.Value) return false;
+            if (!IsSpawned || !GoodForBusinessPlugin.ModConfig.SlimesHop.Value || SlimeEjection.IsEjecting(_sync)) return false;
             bool still = ShipIsStill(round) || (Driven && round.shipIsLeaving && GoodForBusiness.Patches.ShipRecall.Walking);
             if (!still || IsHeld || IsCaptured) return false;
             if (ExtraCanHop != null && !ExtraCanHop()) return false;
@@ -209,7 +209,7 @@ namespace GoodForBusiness.Slimes
         private void LateUpdate()
         {
             if (!_arcRunning) return;
-            if (IsHeld || IsCaptured || transform.parent == null)
+            if (IsHeld || IsCaptured || transform.parent == null || SlimeEjection.IsEjecting(_sync))
             {
                 Cancel();
                 return;

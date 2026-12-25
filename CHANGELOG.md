@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- When the crew is fired, every free slime on the ship (baby, grown and too-big) is pulled out through the ship door into space, tumbling, as the players are. The ship reset removes them as before.
 - Scout Slime: a new kind, mint green. A grown one walks to a fire exit (the main entrance when the moon has none), goes into the facility and hops to the main entrance. It waits there (`WaitSeconds`), walks back to the fire exit side and repeats. It plays a soft blip on each hop and its scan node shows from further away (`ScanRange`). It reuses the Lantern door crossing, and the ship recall brings it aboard.
 - A grown slime keeps growing when fed, through size stages above grown (`StageGrowthCosts`, `SizePerSizeStage`). From `DoorLimitStage` (default 2) it is too big for the ship door. It is squeezed out onto the ship deck, looks sad, stays with the ship in orbit, on landing and at take-off, and saves and loads on the deck. A Medic bite or a config change that drops it below the limit lets it back inside. The mod measures the door opening in game and logs it once. A too-big slime is drawn at least 1.2 times as wide as the door. A smaller one is drawn narrower than it.
 - Test hotkey F8 (`SpawnBabyKey`) spawns a baby slime of a random kind in front of the host.

@@ -29,6 +29,10 @@ namespace GoodForBusiness.Patches
     internal static class GrownSlimeResetShipPatch
     {
         [HarmonyPostfix]
-        private static void Postfix() => GrownSlimeStore.Clear(false);
+        private static void Postfix()
+        {
+            GrownSlimeStore.Clear(false);
+            Slimes.SlimeEjection.Clear();
+        }
     }
 }
