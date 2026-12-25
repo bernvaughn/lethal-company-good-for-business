@@ -13,7 +13,9 @@ namespace GoodForBusiness.Tests
 
         [Fact] public void FarFromDoor_GoesToDoor() => Assert.Equal(LanternAction.GoToDoor, LanternTrip.Decide(Base()));
         [Fact] public void AtDoor_Enters() { var i = Base(); i.DistanceToDoor = 1f; Assert.Equal(LanternAction.Enter, LanternTrip.Decide(i)); }
-        [Fact] public void StuckTooLong_Enters() { var i = Base(); i.SecondsGoingToDoor = 91f; Assert.Equal(LanternAction.Enter, LanternTrip.Decide(i)); }
+        [Fact] public void StuckTooLong_Unwatched_JumpsToDoor() { var i = Base(); i.SecondsGoingToDoor = 91f; Assert.Equal(LanternAction.TeleportToDoor, LanternTrip.Decide(i)); }
+        [Fact] public void StuckTooLong_Watched_KeepsTrying() { var i = Base(); i.SecondsGoingToDoor = 91f; i.PlayerNearby = true; Assert.Equal(LanternAction.GoToDoor, LanternTrip.Decide(i)); }
+        [Fact] public void NotStuck_NeverJumps() { var i = Base(); i.SecondsGoingToDoor = 30f; Assert.Equal(LanternAction.GoToDoor, LanternTrip.Decide(i)); }
         [Fact] public void NotLantern_None() { var i = Base(); i.IsLantern = false; Assert.Equal(LanternAction.None, LanternTrip.Decide(i)); }
         [Fact] public void CompanyMoon_None() { var i = Base(); i.OnCompanyMoon = true; Assert.Equal(LanternAction.None, LanternTrip.Decide(i)); }
         [Fact] public void NotLanded_None() { var i = Base(); i.ShipLanded = false; Assert.Equal(LanternAction.None, LanternTrip.Decide(i)); }

@@ -343,12 +343,40 @@ namespace GoodForBusiness.Slimes
         // ---- Lantern trip (host) ----
 
         /// <summary>The point of the main entrance, outside (true) or inside (false). Null when the level has none.</summary>
-        private static Vector3? MainDoor(bool outside)
+        private static Vector3? MainDoor(bool outside) => outside ? _doorOut : _doorIn;
+
+        private static readonly DoorLookup DoorCache = new DoorLookup();
+        private static Vector3? _doorOut, _doorIn;
+
+        /// <summary>
+        /// Host only. Asks the game for the main entrance once per landing. The game logs an error when there is none,
+        /// so this never runs in orbit or on the Company moon, and a miss waits before it tries again.
+        /// </summary>
+        private static void RefreshDoors(StartOfRound round, bool wanted)
         {
-            var round = RoundManager.Instance;
-            if (round == null) return null;
-            var e = RoundManager.FindMainEntranceScript(outside);
-            return e != null && e.entrancePoint != null ? e.entrancePoint.position : (Vector3?)null;
+            bool landed = wanted && round.shipHasLanded && !round.inShipPhase && RoundManager.Instance != null;
+            if (!DoorCache.ShouldLookup(landed, Time.time))
+            {
+                if (!landed) { _doorOut = null; _doorIn = null; }
+                return;
+            }
+            var o = RoundManager.FindMainEntranceScript(true);
+            var i = RoundManager.FindMainEntranceScript(false);
+            _doorOut = o != null && o.entrancePoint != null ? o.entrancePoint.position : (Vector3?)null;
+            _doorIn = i != null && i.entrancePoint != null ? i.entrancePoint.position : (Vector3?)null;
+            DoorCache.Report(_doorOut.HasValue && _doorIn.HasValue, Time.time);
+        }
+
+        private bool PlayerNearby(float range)
+        {
+            var players = StartOfRound.Instance != null ? StartOfRound.Instance.allPlayerScripts : null;
+            if (players == null) return false;
+            foreach (var p in players)
+            {
+                if (p == null || !p.isPlayerControlled || p.isPlayerDead) continue;
+                if ((p.transform.position - transform.position).sqrMagnitude < range * range) return true;
+            }
+            return false;
         }
 
         /// <summary>A random inside AI node, within 30 m of the slime when one is. Null when there are none.</summary>
@@ -372,6 +400,8 @@ namespace GoodForBusiness.Slimes
         private bool RunLantern(StartOfRound round, float monster, float turnBack, bool inShip)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
+            bool company = round.currentLevel.sceneName == SlimeWander.CompanySceneName;
+            RefreshDoors(round, cfg.LanternGoesInside.Value && cfg.SlimesWander.Value && !company);
             var outDoor = MainDoor(true);
             var inDoor = MainDoor(false);
             float toDoor = 0f;
@@ -386,10 +416,11 @@ namespace GoodForBusiness.Slimes
                 IsLantern = true,
                 GoesInside = cfg.LanternGoesInside.Value,
                 SlimesWander = cfg.SlimesWander.Value,
-                OnCompanyMoon = round.currentLevel.sceneName == SlimeWander.CompanySceneName,
+                OnCompanyMoon = company,
                 ShipLanded = round.shipHasLanded,
                 DoorOpen = !round.hangarDoorsClosed,
                 RecallActive = ShipRecall.Active,
+                PlayerNearby = PlayerNearby(LanternTrip.WatchDistance),
                 InFacility = InFacility,
                 DoorsFound = outDoor.HasValue && inDoor.HasValue,
                 CooldownActive = Time.time < _cooldownUntil,
@@ -411,6 +442,13 @@ namespace GoodForBusiness.Slimes
                         _toDoorSince = Time.time;
                         if (outDoor.HasValue) _plan.SetGoal((outDoor.Value.x, outDoor.Value.z), false);
                     }
+                    return true;
+                case LanternAction.TeleportToDoor:
+                    // Cannot walk out of the ship, and nobody is near to see it. Jump to the outside door.
+                    LogWhere("cannot leave the ship, jumping to the main entrance");
+                    _toDoorSince = Time.time;
+                    TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
+                    _mode = Mode.ToDoor;
                     return true;
                 case LanternAction.Enter:
                     LogWhere("entering the facility");

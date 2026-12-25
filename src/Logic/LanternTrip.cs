@@ -1,6 +1,6 @@
 namespace GoodForBusiness.Logic
 {
-    public enum LanternAction { None, GoToDoor, Enter, Wander, FleeInside, TeleportHome }
+    public enum LanternAction { None, GoToDoor, TeleportToDoor, Enter, Wander, FleeInside, TeleportHome }
 
     public struct LanternInput
     {
@@ -14,6 +14,7 @@ namespace GoodForBusiness.Logic
         public bool InFacility;
         public bool DoorsFound;
         public bool CooldownActive;
+        public bool PlayerNearby;
         public float DistanceToDoor;
         public float SecondsGoingToDoor;
         public float NearestMonsterDistance;
@@ -25,6 +26,8 @@ namespace GoodForBusiness.Logic
     {
         public const float EnterRadius = 2.5f;
         public const float GiveUpSeconds = 90f;
+        /// <summary>A player this close, in metres, may see a slime vanish.</summary>
+        public const float WatchDistance = 30f;
 
         public static LanternAction Decide(LanternInput i)
         {
@@ -37,8 +40,11 @@ namespace GoodForBusiness.Logic
             }
             if (!allowed || i.RecallActive || !i.ShipLanded || !i.DoorOpen) return LanternAction.None;
             if (i.NearestMonsterDistance < i.TurnBackDistance) return LanternAction.None;
-            if (i.DistanceToDoor <= EnterRadius || i.SecondsGoingToDoor >= GiveUpSeconds) return LanternAction.Enter;
-            if (i.CooldownActive) return LanternAction.None;
+            // Only the door crossing is a teleport. A slime that cannot walk out of the ship jumps to the door
+            // only when no player is near enough to see it vanish.
+            if (i.DistanceToDoor <= EnterRadius) return LanternAction.Enter;
+            if (i.SecondsGoingToDoor >= GiveUpSeconds && !i.PlayerNearby) return LanternAction.TeleportToDoor;
+            if (i.CooldownActive && i.SecondsGoingToDoor <= 0f) return LanternAction.None;
             return LanternAction.GoToDoor;
         }
     }

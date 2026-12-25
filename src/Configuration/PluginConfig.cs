@@ -203,13 +203,13 @@ namespace GoodForBusiness.Configuration
                     new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
             LanternGoesInside = config.Bind("Lantern Slime", "GoesInside", true,
                 "When true, a grown Lantern Slime walks to the main entrance after the ship lands, goes into the facility and wanders there. It never goes in on the Company moon.");
-            LanternBabyLightIntensity = config.Bind("Lantern Slime", "BabyLightIntensity", 30f,
-                new ConfigDescription("Light strength (lumen) of a baby Lantern Slime.", new AcceptableValueRange<float>(0f, 100000f)));
-            LanternGrownLightIntensity = config.Bind("Lantern Slime", "GrownLightIntensity", 400f,
-                new ConfigDescription("Light strength (lumen) of a grown Lantern Slime.", new AcceptableValueRange<float>(0f, 100000f)));
-            LanternBabyLightRange = config.Bind("Lantern Slime", "BabyLightRange", 2f,
+            LanternBabyLightIntensity = config.Bind("Lantern Slime", "BabyLightLumen", 300f,
+                new ConfigDescription("Light strength (lumen) of a baby Lantern Slime.", new AcceptableValueRange<float>(0f, 1000000f)));
+            LanternGrownLightIntensity = config.Bind("Lantern Slime", "GrownLightLumen", 12000f,
+                new ConfigDescription("Light strength (lumen) of a grown Lantern Slime.", new AcceptableValueRange<float>(0f, 1000000f)));
+            LanternBabyLightRange = config.Bind("Lantern Slime", "BabyLightMeters", 6f,
                 new ConfigDescription("Light range in metres of a baby Lantern Slime.", new AcceptableValueRange<float>(0f, 200f)));
-            LanternGrownLightRange = config.Bind("Lantern Slime", "GrownLightRange", 12f,
+            LanternGrownLightRange = config.Bind("Lantern Slime", "GrownLightMeters", 30f,
                 new ConfigDescription("Light range in metres of a grown Lantern Slime.", new AcceptableValueRange<float>(0f, 200f)));
 
             // Feeding

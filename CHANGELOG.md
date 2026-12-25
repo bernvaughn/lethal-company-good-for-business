@@ -24,7 +24,7 @@ First test release for friends. Eggs, three slime kinds, feeding, wandering and 
 - Equipment Slime gives one store item on each landed day.
 - Bee Lover slime leaves for a while and spits out a Slimed Beehive if a free hive was left.
 - Medic Slime heals a hurt player 20 health per bite and shrinks one step.
-- Lantern Slime glows (brighter and farther as it grows). A grown one walks to the main entrance, teleports in at the door and wanders the facility. It teleports to the ship door when the ship leaves. It stays out on the Company moon.
+- Lantern Slime glows: a bright light that reaches a room, and a glowing body. It grows with size. If it cannot walk out of the ship, it jumps to the main entrance only when no player is within 30 m. A grown one walks to the main entrance, teleports in at the door and wanders the facility. It teleports to the ship door when the ship leaves. It stays out on the Company moon.
 - Grown slimes are real creatures (`Business Goo`). They walk, wander near the ship and can be killed.
 - Monsters and slimes can hurt each other. Small slimes flee, large ones hit back.
 - Slimes show faces, bob, hop, squash and stretch, vary in size and save with the ship.
