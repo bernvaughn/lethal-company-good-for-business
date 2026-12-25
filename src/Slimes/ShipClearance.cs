@@ -1,0 +1,129 @@
+using System.Collections.Generic;
+using GoodForBusiness.Logic;
+using UnityEngine;
+
+namespace GoodForBusiness.Slimes
+{
+    /// <summary>
+    /// Room checks for a slime's whole body, and the search for a clear spot on the ship floor.
+    /// Every spawn, grow, recall, rescue and separation move uses it.
+    /// </summary>
+    internal static class ShipClearance
+    {
+        public const float DoorKeepOut = 1.5f;
+        private const float MaxSearch = 6f;
+        private const float SameFloor = 0.3f;
+        private static HangarShipDoor? _door;
+
+        public static HangarShipDoor? Door => _door != null ? _door : (_door = Object.FindObjectOfType<HangarShipDoor>());
+
+        /// <summary>The ship layers a body must not overlap. Slimes and scrap are not in it, so they never block.</summary>
+        public static int BodyMask(StartOfRound round) =>
+            round.collidersAndRoomMaskAndDefault | LayerMask.GetMask("PlaceableShipObjects", "Railing");
+
+        /// <summary>True when the body is within the door keep-out. Flat distance to the door.</summary>
+        public static bool DoorZone(Vector3 pos, float radius)
+        {
+            var door = Door;
+            if (door == null) return false;
+            var d = pos - door.transform.position;
+            d.y = 0f;
+            return d.magnitude < DoorKeepOut + radius;
+        }
+
+        private static bool IsMine(Collider c, Transform? root) => root != null && c.transform.IsChildOf(root);
+
+        /// <summary>
+        /// True when no wall, door, furniture or frame overlaps the body. A box covers the body, then rays from a ring
+        /// toward the centre catch a surface inside the body that a concave mesh hides from the box.
+        /// </summary>
+        public static bool IsBodyClear(Vector3 center, float floorY, float radius, float probeHeight, Transform? ignoreRoot, out Collider? hit)
+        {
+            hit = null;
+            var round = StartOfRound.Instance;
+            if (round == null) return true;
+            int mask = BodyMask(round);
+            float bottom = floorY + 0.05f + radius * 0.5f;
+            float top = Mathf.Max(bottom + 0.02f, floorY + probeHeight);
+            float half = (top - bottom) * 0.5f;
+            var mid = new Vector3(center.x, bottom + half, center.z);
+            foreach (var col in Physics.OverlapBox(mid, new Vector3(radius, half, radius), Quaternion.identity, mask, QueryTriggerInteraction.Ignore))
+            {
+                if (IsMine(col, ignoreRoot)) continue;
+                hit = col;
+                return false;
+            }
+            float ring = radius * 1.5f;
+            foreach (var (x, z) in SlimeBody.RingPoints(8))
+            {
+                var dir = new Vector3(-x, 0f, -z);
+                var origin = mid + new Vector3(x, 0f, z) * ring;
+                foreach (var h in Physics.RaycastAll(origin, dir, ring, mask, QueryTriggerInteraction.Ignore))
+                {
+                    if (IsMine(h.collider, ignoreRoot)) continue;
+                    if (ring - h.distance >= radius) continue; // the surface is outside the body
+                    hit = h.collider;
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /// <summary>The floor under a point (ray down from 1 m above). onShip is true when it is part of the ship.</summary>
+        public static bool FloorAt(Vector3 point, Transform? ignoreRoot, out float y, out bool onShip)
+        {
+            y = 0f;
+            onShip = false;
+            var round = StartOfRound.Instance;
+            if (round == null) return false;
+            float best = float.MaxValue;
+            foreach (var h in Physics.RaycastAll(point + Vector3.up, Vector3.down, 5f, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
+            {
+                if (IsMine(h.collider, ignoreRoot) || h.distance >= best) continue;
+                best = h.distance;
+                y = h.point.y;
+                onShip = round.elevatorTransform != null && h.collider.transform.IsChildOf(round.elevatorTransform);
+            }
+            return best < float.MaxValue;
+        }
+
+        /// <summary>
+        /// Finds the nearest spot on the ship floor where the whole body fits and no other slime sits.
+        /// Spots on the same floor level come first. With claims, the spot is claimed. With no spot, falls back to the room centre.
+        /// </summary>
+        public static bool FindClearSpot(Vector3 near, float radius, float probeHeight, Transform? ignoreRoot, SpotClaims? claims, float minFromDoor, out Vector3 spot)
+        {
+            spot = near;
+            var round = StartOfRound.Instance;
+            if (round == null || round.shipInnerRoomBounds == null) return false;
+            var b = round.shipInnerRoomBounds.bounds;
+            var door = Door;
+            (float, float)? doorPos = door != null && minFromDoor > 0f ? (door.transform.position.x, door.transform.position.z) : ((float, float)?)null;
+            float startFloor = near.y;
+            bool hasStart = FloorAt(near, ignoreRoot, out float sf, out _);
+            if (hasStart) startFloor = sf;
+            float lift = hasStart ? Mathf.Clamp(near.y - sf, 0f, 0.5f) : 0f;
+            var discs = SlimeHopper.CollectDiscs(ignoreRoot);
+            var cands = ClearSpots.Candidates((near.x, near.z), ClearSpots.Step, MaxSearch, (b.min.x, b.min.z), (b.max.x, b.max.z), radius, doorPos, minFromDoor);
+            for (int pass = 0; pass < 2; pass++)
+            {
+                foreach (var c in cands)
+                {
+                    if (!HopTargets.IsClear(c, radius, discs)) continue;
+                    if (claims != null && !claims.IsFree(c.x, c.z, radius)) continue;
+                    if (!FloorAt(new Vector3(c.x, near.y + 0.5f, c.z), ignoreRoot, out float fy, out bool onShip) || !onShip) continue;
+                    if (pass == 0 && hasStart && Mathf.Abs(fy - startFloor) > SameFloor) continue;
+                    if (!IsBodyClear(new Vector3(c.x, fy, c.z), fy, radius, probeHeight, ignoreRoot, out _)) continue;
+                    spot = new Vector3(c.x, fy + lift, c.z);
+                    claims?.Claim(c.x, c.z, radius);
+                    return true;
+                }
+            }
+            var centre = b.center;
+            spot = FloorAt(centre, ignoreRoot, out float cy, out _) ? new Vector3(centre.x, cy + lift, centre.z) : centre;
+            claims?.Claim(spot.x, spot.z, radius);
+            GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] No clear spot found near {near}. Using the middle of the ship.");
+            return true;
+        }
+    }
+}

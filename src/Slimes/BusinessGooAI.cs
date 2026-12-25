@@ -48,6 +48,10 @@ namespace GoodForBusiness.Slimes
         private readonly ShipPhaseWatch _watch = new ShipPhaseWatch();
         private float _aiTimer;
         private bool _recreated;
+        private readonly StuckWatch _stuck = new StuckWatch();
+        private float _nextRoomCheck;
+        private float _nextDoorwayCheck;
+        private int _recallGen = -1;
 
         /// <summary>Host only. The slime used its daily ability. Saved with the slime, cleared when a day starts.</summary>
         public bool AbilityUsedToday { get; set; }
@@ -76,6 +80,7 @@ namespace GoodForBusiness.Slimes
             SizeStage.Value = want;
             if (want > now)
             {
+                _nextRoomCheck = 0f; // check at once that the bigger body fits
                 var table = SlimeHealth.Parse(GoodForBusinessPlugin.ModConfig.GrownSlimeHealthPerSizeStage.Value);
                 enemyHP = Math.Max(enemyHP, SlimeHealth.ForStage(table, want));
             }
@@ -188,7 +193,9 @@ namespace GoodForBusiness.Slimes
             if (round == null) return;
             WatchShip(round);
             RecallTick();
-            if (isEnemyDead || ShipMoving()) return;
+            if (!isEnemyDead) ClearDoorway(round, false);
+            if (isEnemyDead) return;
+            if (ShipMoving()) { _stuck.Reset(); return; }
             _aiTimer += Time.deltaTime;
             if (_aiTimer >= Mathf.Max(0.1f, AIIntervalTime))
             {
@@ -257,15 +264,12 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (round == null || !CanHopNow()) return;
             // A baby-sized loop does not apply here: a grown slime always travels.
-            switch (_plan.Tick(dt))
-            {
-                case TravelEvent.NeedDestination:
-                    PickDestination(round);
-                    break;
-                case TravelEvent.NeedHop:
-                    TryNextHop(round);
-                    break;
-            }
+            var ev = _plan.Tick(dt);
+            if (ev == TravelEvent.None) return;
+            if (!IsAboard(round) || InFacility || _mode == Mode.Out || IsTooBig) _stuck.Reset();
+            else _stuck.NoteWant(Time.time);
+            if (ev == TravelEvent.NeedDestination) PickDestination(round);
+            else TryNextHop(round);
         }
 
         private void PickDestination(StartOfRound round)
@@ -309,6 +313,12 @@ namespace GoodForBusiness.Slimes
                 return;
             }
             var b = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds : new Bounds(pos, Vector3.one * 6f);
+            if (ShipClearance.DoorZone(pos, BodyRadius))
+            {
+                // Never rest in the doorway. Go to the middle of the ship.
+                _plan.SetGoal((b.center.x, b.center.z), false);
+                return;
+            }
             var door = Door;
             (float, float)? doorPos = door != null ? (door.transform.position.x, door.transform.position.z) : ((float, float)?)null;
             if (SlimeTravel.PickShipSpot((pos.x, pos.z), (b.min.x, b.min.z), (b.max.x, b.max.z), 0.6f, 1.5f, doorPos, 2f, _rng, out var s))
@@ -323,12 +333,28 @@ namespace GoodForBusiness.Slimes
             float maxHop = 0.9f * SizeConfig.StageScale(SizeStage.Value);
             if (!SlimeTravel.NextHopPoint((pos.x, pos.z), corners, maxHop, out var next))
             {
+                _stuck.NoteHop(Time.time);
                 _plan.HopLanded((pos.x, pos.z), RestSeconds());
                 return;
             }
             bool outside = InFacility || !IsAboard(round);
-            if (_hopper != null && _hopper.TryHopToward(new Vector3(next.x, pos.y, next.z), outside)) _plan.HopStarted();
-            else _plan.HopFailed(RestSeconds());
+            if (_hopper != null && _hopper.TryHopToward(new Vector3(next.x, pos.y, next.z), outside))
+            {
+                _stuck.NoteHop(Time.time);
+                _plan.HopStarted();
+                return;
+            }
+            var why = _hopper != null ? _hopper.LastRefusal : HopRefusal.None;
+            _stuck.NoteRefusal(why, Time.time);
+            LogBlocked(round, why);
+            bool givingUp = _plan.FailedHops + 1 >= SlimeTravel.MaxFailedHops;
+            if (givingUp && (_mode == Mode.Out || _mode == Mode.ToDoor) && !outside && ShipClearance.DoorZone(pos, BodyRadius))
+            {
+                // It could not leave. Go back to the middle of the ship, not the sill.
+                var centre = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds.center : pos;
+                if (RescueNear(centre, "gave up leaving the ship", true)) return;
+            }
+            _plan.HopFailed(RestSeconds());
         }
 
         /// <summary>The nav mesh is only a path query. With no path the goal is a straight line, which the hopper checks per hop.</summary>
@@ -709,6 +735,111 @@ namespace GoodForBusiness.Slimes
             return NavMesh.SamplePosition(p, out var hit, 3f, NavMesh.AllAreas) ? hit.position : p;
         }
 
+        // ---- Room for the body (host) ----
+
+        private float BodyRadius => _hopper != null ? _hopper.Radius : SlimeBody.BaseRadius;
+
+        /// <summary>The radius this slime will have at its current stage, once it has finished growing.</summary>
+        private float TargetRadius
+        {
+            get
+            {
+                float scale = SlimeBody.Scale(SizeConfig.StageScale(SizeStage.Value), _sync != null ? _sync.PersonalSize : 1f, 1f,
+                    IsTooBig, ShipDoorGauge.Width, true);
+                return Mathf.Max(BodyRadius, SlimeBody.Radius(scale));
+            }
+        }
+
+        private float TargetProbe => SlimeBody.ProbeHeight(TargetRadius / SlimeBody.BaseRadius);
+
+        /// <summary>This slime may be moved by a rescue, a separation or the doorway check.</summary>
+        private bool Movable(StartOfRound round) =>
+            IsServer && !isEnemyDead && !Captured && !IsAway && !InFacility && !IsTooBig && _hopper != null
+            && round.elevatorTransform != null && transform.parent == round.elevatorTransform && IsAboard(round);
+
+        private void LogBlocked(StartOfRound round, HopRefusal why)
+        {
+            if (!GoodForBusinessPlugin.ModConfig.DebugLogging.Value || !_stuck.LogDue(Time.time)) return;
+            var local = round.elevatorTransform != null ? round.elevatorTransform.InverseTransformPoint(transform.position) : transform.position;
+            string blocker = _hopper != null && _hopper.LastBlocker.Length > 0 ? $", blocker {_hopper.LastBlocker}" : "";
+            GoodForBusinessPlugin.Log.LogInfo(
+                $"[GoodForBusiness] Slime cannot hop: ship-local {local}, size stage {SizeStage.Value}, mode {_mode}, refused by {(why == HopRefusal.None ? "no hop allowed now" : why.ToString())}{blocker}.");
+        }
+
+        /// <summary>Host only. Moves the slime to a world point: a short scripted arc when near, else a jump.</summary>
+        private void MoveTo(Vector3 world, string reason)
+        {
+            var round = StartOfRound.Instance;
+            if (round == null || round.elevatorTransform == null) return;
+            var ship = round.elevatorTransform;
+            var from = ship.InverseTransformPoint(transform.position);
+            var to = ship.InverseTransformPoint(world);
+            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime moved ({reason}): ship-local {from} -> {to}.");
+            _stuck.Reset();
+            if (_hopper != null && !_hopper.IsHopping && (world - transform.position).magnitude <= 3f)
+                SqueezeClientRpc(from, to, false, false);
+            else
+                TeleportClientRpc(to, false);
+        }
+
+        /// <summary>Host only. Moves the slime to the nearest clear spot to "near". Returns true when it moved.</summary>
+        private bool RescueNear(Vector3 near, string reason, bool keepFromDoor, SpotClaims? claims = null)
+        {
+            float r = TargetRadius;
+            if (!ShipClearance.FindClearSpot(near, r, TargetProbe, transform, claims, keepFromDoor ? ShipClearance.DoorKeepOut + r : 0f, out var spot)) return false;
+            MoveTo(spot, reason);
+            return true;
+        }
+
+        /// <summary>Host, from the AI interval. Rescues a slime inside something solid, stuck, or inside another slime.</summary>
+        private bool CheckRoom(StartOfRound round)
+        {
+            if (Time.time < _nextRoomCheck) return false;
+            _nextRoomCheck = Time.time + 1f;
+            if (!Movable(round) || _mode == Mode.Out || _hopper!.IsHopping || Time.time < _squeezeUntil) return false;
+            var pos = transform.position;
+            string? reason = null;
+            float r = TargetRadius;
+            if (!ShipClearance.IsBodyClear(pos, pos.y, r * 0.85f, TargetProbe, transform, out var hit))
+                reason = $"overlaps {(hit != null ? hit.name + " (layer " + LayerMask.LayerToName(hit.gameObject.layer) + ")" : "something")}";
+            else if (_stuck.RescueDue(Time.time))
+                reason = $"no hop for {StuckWatch.RescueSeconds:0} s, last refusal {_stuck.LastRefusal}";
+            else if (OverlapsOtherSlime(pos, r))
+                reason = "overlaps another slime";
+            return reason != null && RescueNear(pos, reason, true);
+        }
+
+        private bool OverlapsOtherSlime(Vector3 pos, float r)
+        {
+            foreach (var other in GooSpawner.Live.ToArray())
+            {
+                if (other == null || other == this || other.isEnemyDead || other.IsAway || other.InFacility || other.IsTooBig || other.Captured) continue;
+                if (other._hopper != null && other._hopper.IsHopping) continue;
+                var d = other.transform.position - pos;
+                d.y = 0f;
+                if (Separation.ShouldYield(NetworkObjectId, other.NetworkObjectId, d.magnitude, r, other.BodyRadius)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Host only. When the ship door is closed or the ship is leaving, a slime in or near the door frame moves well inside.
+        /// With force, it runs whatever the door state (the recall start).
+        /// </summary>
+        internal void ClearDoorway(StartOfRound round, bool force, SpotClaims? claims = null)
+        {
+            if (!force)
+            {
+                if (!round.hangarDoorsClosed && !round.shipIsLeaving) return;
+                if (Time.time < _nextDoorwayCheck) return;
+                _nextDoorwayCheck = Time.time + 0.5f;
+            }
+            if (!Movable(round) || _hopper!.IsHopping) return;
+            if (!ShipClearance.DoorZone(transform.position, BodyRadius)) return;
+            RescueNear(transform.position, "cleared the doorway", true, claims);
+        }
+
         private float NearestMonster()
         {
             float best = float.PositiveInfinity;
@@ -740,9 +871,17 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (!IsServer || isEnemyDead || Captured || round == null || round.elevatorTransform == null) return;
             if (IsAboard(round)) return;
+            if (ShipRecall.Active && _recallGen == ShipRecall.Generation) return; // moved once in this recall
             LogWhere("leaving the ship (teleport)");
-            var local = round.elevatorTransform.InverseTransformPoint(HomePoint(round));
-            TeleportClientRpc(local, false);
+            var home = HomePoint(round);
+            if (!IsTooBig)
+            {
+                float r = TargetRadius;
+                if (ShipClearance.FindClearSpot(home, r, TargetProbe, transform, ShipRecall.Active ? ShipRecall.Claims : null, ShipClearance.DoorKeepOut + r, out var spot))
+                    home = spot;
+            }
+            if (ShipRecall.Active) _recallGen = ShipRecall.Generation;
+            TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(home), false);
         }
 
         [ClientRpc]
@@ -831,6 +970,7 @@ namespace GoodForBusiness.Slimes
             {
                 var r = StartOfRound.Instance;
                 if (r != null && r.elevatorTransform != null && TryDeckMove(r)) return;
+                if (r != null && CheckRoom(r)) return;
             }
             if (Time.time >= _nextScan)
             {
