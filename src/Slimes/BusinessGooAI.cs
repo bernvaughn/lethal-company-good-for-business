@@ -187,6 +187,7 @@ namespace GoodForBusiness.Slimes
         public override void Update()
         {
             if (Captured) return; // the captor moves this slime
+            if (SlimeEjection.IsEjecting(_sync)) return; // flying out of the ship
             if (!IsServer) return; // clients only play the hop arcs the host sends
             var round = StartOfRound.Instance;
             if (round == null) return;

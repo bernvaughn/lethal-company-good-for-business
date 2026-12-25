@@ -33,6 +33,7 @@ namespace GoodForBusiness
                 Log.LogWarning($"[GoodForBusiness] Test hotkeys are ON ({ModConfig.HatchEggsKey.Value} hatch, {ModConfig.GrowSlimesKey.Value} grow, {ModConfig.SpawnBabyKey.Value} spawn baby). Turn off [Testing] EnableTestHotkeys for a normal game.");
             // Always added: LethalConfig can switch the flag at run time. The component reads the flag first.
             gameObject.AddComponent<Slimes.TestHotkeysBehaviour>();
+            gameObject.AddComponent<Slimes.SlimeEjection>();
 
             var harmony = new Harmony(PluginInfo.GUID);
             harmony.PatchAll();

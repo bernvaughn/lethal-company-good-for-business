@@ -271,6 +271,7 @@ namespace GoodForBusiness.Slimes
             _pivot.localPosition = Vector3.zero;
             EnableScanCollider();
 
+            if (SlimeEjection.IsEjecting(_sync)) return; // the tumble owns the pose
             bool hopping = _hopper != null && _hopper.IsHopping;
             var target = NearestPlayerPosition(round);
             if (hopping || target.HasValue)
