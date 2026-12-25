@@ -121,6 +121,14 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void ScoutColourDiffersFromEveryOtherKind()
+        {
+            var scout = SlimeShape.BodyColor(SlimeType.Scout, 0.3f);
+            foreach (var k in new[] { SlimeType.Equipment, SlimeType.BeeLover, SlimeType.Medic, SlimeType.Lantern })
+                Assert.NotEqual(scout, SlimeShape.BodyColor(k, 0.3f));
+        }
+
+        [Fact]
         public void EquipmentIsBlueAndBeeLoverStripes()
         {
             var blue = SlimeShape.BodyColor(SlimeType.Equipment, 0.3f);

@@ -28,6 +28,7 @@ Every player in the lobby needs the mod.
 | Equipment | Blue | 300 | One random store item on each day the ship lands on a moon. It has value 0. |
 | Bee Lover | Yellow and black | 400 | Once a day it leaves the ship for 60 seconds. If a free hive is still on the moon, the hive goes and the slime spits out a Slimed Beehive (value 175). |
 | Lantern | Amber, glows | 300 | A grown one goes into the facility and lights it. |
+| Scout | Mint green | 300 | A grown one walks through the facility to the main entrance. Follow it out. |
 | Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and the slime shrinks one step. |
 
 An egg picks its kind by `Weight` (the same for all three by default).
@@ -114,6 +115,18 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 | `GoesInside` | true | A grown one goes into the facility. Never on the Company moon. |
 | `BabyLightLumen` / `GrownLightLumen` | 300 / 12000 | Light strength (lumen) at baby and grown size. |
 | `BabyLightMeters` / `GrownLightMeters` | 6 / 30 | Light range in metres at baby and grown size. |
+
+### Scout Slime
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Enable` | true | Turns this kind on. |
+| `Weight` | 10 | Chance weight when an egg picks its kind. |
+| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `GoesInside` | true | A grown one goes in by a fire exit (the main entrance when the moon has none). Never on the Company moon. |
+| `WaitSeconds` | 30 | Seconds it waits at the main entrance before it walks the route again. |
+| `HopPauseSeconds` | 0.5 | Rest between hops on its route. |
+| `ScanRange` | 40 | Scan range in metres. Other slimes use the normal range. |
 
 ### Grown Slime
 

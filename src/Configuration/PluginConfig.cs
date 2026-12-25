@@ -52,9 +52,18 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> LanternBabyLightRange { get; }
         public ConfigEntry<float> LanternGrownLightRange { get; }
 
+        // Scout slime
+        public ConfigEntry<bool> EnableScoutSlime { get; }
+        public ConfigEntry<int> ScoutSlimeWeight { get; }
+        public ConfigEntry<int> ScoutSlimeGrowthCost { get; }
+        public ConfigEntry<bool> ScoutGoesInside { get; }
+        public ConfigEntry<float> ScoutWaitSeconds { get; }
+        public ConfigEntry<float> ScoutHopPauseSeconds { get; }
+        public ConfigEntry<float> ScoutScanRange { get; }
+
         /// <summary>Growth cost for a slime kind, from config.</summary>
         public int GrowthCostFor(Core.SlimeType kind)
-            => Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value);
+            => Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value);
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
@@ -111,6 +120,7 @@ namespace GoodForBusiness.Configuration
             (SlimeType.BeeLover, EnableBeeLoverSlime.Value, BeeLoverSlimeWeight.Value),
             (SlimeType.Medic, EnableMedicSlime.Value, MedicSlimeWeight.Value),
             (SlimeType.Lantern, EnableLanternSlime.Value, LanternSlimeWeight.Value),
+            (SlimeType.Scout, EnableScoutSlime.Value, ScoutSlimeWeight.Value),
         };
 
         public PluginConfig(ConfigFile config)
@@ -211,6 +221,23 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Light range in metres of a baby Lantern Slime.", new AcceptableValueRange<float>(0f, 200f)));
             LanternGrownLightRange = config.Bind("Lantern Slime", "GrownLightMeters", 30f,
                 new ConfigDescription("Light range in metres of a grown Lantern Slime.", new AcceptableValueRange<float>(0f, 200f)));
+
+            // Scout slime
+            EnableScoutSlime = config.Bind("Scout Slime", "Enable", true, "Enable the scout slime variant. A grown one walks through the facility to the main entrance, so players can follow it out.");
+            ScoutSlimeWeight = config.Bind("Scout Slime", "Weight", 10,
+                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
+                    new AcceptableValueRange<int>(0, 1000000)));
+            ScoutSlimeGrowthCost = config.Bind("Scout Slime", "GrowthCost", 300,
+                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
+                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            ScoutGoesInside = config.Bind("Scout Slime", "GoesInside", true,
+                "When true, a grown Scout Slime walks to a fire exit (or the main entrance when the moon has none) after the ship lands and goes into the facility. It never goes in on the Company moon.");
+            ScoutWaitSeconds = config.Bind("Scout Slime", "WaitSeconds", 30f,
+                new ConfigDescription("Seconds a Scout Slime waits at the main entrance before it walks the route again.", new AcceptableValueRange<float>(5f, 600f)));
+            ScoutHopPauseSeconds = config.Bind("Scout Slime", "HopPauseSeconds", 0.5f,
+                new ConfigDescription("Seconds a Scout Slime rests between hops on its route. A higher value is slower.", new AcceptableValueRange<float>(0f, 3f)));
+            ScoutScanRange = config.Bind("Scout Slime", "ScanRange", 40f,
+                new ConfigDescription("Scan range in metres of a grown Scout Slime. Other slimes keep the normal range.", new AcceptableValueRange<float>(12f, 100f)));
 
             // Feeding
             AllowSlimedBeehive = config.Bind("Feeding", "AllowSlimedBeehive", false,

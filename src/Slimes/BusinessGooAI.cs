@@ -36,6 +36,10 @@ namespace GoodForBusiness.Slimes
         /// <summary>True while a Lantern Slime is in the facility. Every peer keeps it, set by the teleport RPC.</summary>
         public bool InFacility { get; private set; }
         private float _toDoorSince = -1f;
+        private ScoutLeg _leg;
+        private float _legSince;
+        private Vector3? _startGoal;
+        private static AudioClip? _chirp;
         private Mode _mode = Mode.Idle;
         private float _nextRoll;
         private float _cooldownUntil;
@@ -146,6 +150,7 @@ namespace GoodForBusiness.Slimes
         internal void HoldForCapture()
         {
             _mode = Mode.Idle;
+            _leg = ScoutLeg.None;
             _fleeUntil = 0f;
             _plan.Rest(1f);
         }
@@ -217,15 +222,30 @@ namespace GoodForBusiness.Slimes
 
         private void OnHopLanded()
         {
+            if (Kind == SlimeType.Scout && !IsTooBig) PlayChirp();
             if (!IsServer) return;
             var p = transform.position;
             _plan.HopLanded((p.x, p.z), RestSeconds());
+        }
+
+        /// <summary>Every peer plays this on a hop landing, so a Scout is easy to hear.</summary>
+        private void PlayChirp()
+        {
+            if (creatureSFX == null) return;
+            if (_chirp == null)
+            {
+                var data = ScoutChirp.Samples();
+                _chirp = AudioClip.Create("GfbScoutChirp", data.Length, 1, ScoutChirp.SampleRate, false);
+                _chirp.SetData(data, 0);
+            }
+            creatureSFX.PlayOneShot(_chirp, ScoutChirp.Volume);
         }
 
         private float RestSeconds()
         {
             var c = GoodForBusinessPlugin.ModConfig;
             float lo = Mathf.Min(c.IdleMinSeconds.Value, c.IdleMaxSeconds.Value), hi = Mathf.Max(c.IdleMinSeconds.Value, c.IdleMaxSeconds.Value);
+            if (Kind == SlimeType.Scout && InFacility && _fleeUntil <= 0f) return c.ScoutHopPauseSeconds.Value;
             return _fleeUntil > 0f ? 0f : UnityEngine.Random.Range(lo, hi);
         }
 
@@ -258,9 +278,16 @@ namespace GoodForBusiness.Slimes
             }
             if (_mode == Mode.ToDoor)
             {
-                var outDoor = MainDoor(true);
+                var outDoor = Kind == SlimeType.Scout ? _fireOut : MainDoor(true);
                 if (outDoor.HasValue) _plan.SetGoal((outDoor.Value.x, outDoor.Value.z), false);
                 else { _mode = Mode.Idle; _plan.Rest(RestSeconds()); }
+                return;
+            }
+            if (_mode == Mode.Inside && Kind == SlimeType.Scout && _leg != ScoutLeg.None)
+            {
+                var g = _leg == ScoutLeg.Waiting ? null : ScoutGoal(_leg);
+                if (g.HasValue) _plan.SetGoal((g.Value.x, g.Value.z), false);
+                else _plan.Rest(RestSeconds());
                 return;
             }
             if (_mode == Mode.Inside)
@@ -347,6 +374,9 @@ namespace GoodForBusiness.Slimes
 
         private static readonly DoorLookup DoorCache = new DoorLookup();
         private static Vector3? _doorOut, _doorIn;
+        /// <summary>The fire exit points, outside and inside. Both are the main entrance points when the moon has no fire exit.</summary>
+        private static Vector3? _fireOut, _fireIn;
+        private static bool _hasFire;
 
         /// <summary>
         /// Host only. Asks the game for the main entrance once per landing. The game logs an error when there is none,
@@ -357,13 +387,28 @@ namespace GoodForBusiness.Slimes
             bool landed = wanted && round.shipHasLanded && !round.inShipPhase && RoundManager.Instance != null;
             if (!DoorCache.ShouldLookup(landed, Time.time))
             {
-                if (!landed) { _doorOut = null; _doorIn = null; }
+                if (!landed) { _doorOut = null; _doorIn = null; _fireOut = null; _fireIn = null; _hasFire = false; }
                 return;
             }
             var o = RoundManager.FindMainEntranceScript(true);
             var i = RoundManager.FindMainEntranceScript(false);
             _doorOut = o != null && o.entrancePoint != null ? o.entrancePoint.position : (Vector3?)null;
             _doorIn = i != null && i.entrancePoint != null ? i.entrancePoint.position : (Vector3?)null;
+            _fireOut = _doorOut; _fireIn = _doorIn; _hasFire = false;
+            var all = FindObjectsOfType<EntranceTeleport>();
+            var ids = new System.Collections.Generic.List<int>();
+            foreach (var e in all) if (e != null) ids.Add(e.entranceId);
+            int fire = ScoutRoute.PickEntrance(ids);
+            if (fire >= 1)
+            {
+                Vector3? fo = null, fi = null;
+                foreach (var e in all)
+                {
+                    if (e == null || e.entranceId != fire || e.entrancePoint == null) continue;
+                    if (e.isEntranceToBuilding) fo = e.entrancePoint.position; else fi = e.entrancePoint.position;
+                }
+                if (fo.HasValue && fi.HasValue) { _fireOut = fo; _fireIn = fi; _hasFire = true; }
+            }
             DoorCache.Report(_doorOut.HasValue && _doorIn.HasValue, Time.time);
         }
 
@@ -462,6 +507,148 @@ namespace GoodForBusiness.Slimes
                     Flee(NearestMonster(turnBack + 1f) is EnemyAI m ? m.transform.position : transform.position);
                     return true;
                 case LanternAction.TeleportHome:
+                    TeleportToShipIfOutside();
+                    return true;
+            }
+            return false;
+        }
+
+        private void SetLeg(ScoutLeg leg) { _leg = leg; _legSince = Time.time; }
+
+        /// <summary>The inside point the current leg walks to. The start leg goes to the fire exit, or the far side of the facility when there is none.</summary>
+        private Vector3? ScoutGoal(ScoutLeg leg)
+        {
+            if (leg == ScoutLeg.ToStart)
+            {
+                if (_hasFire) return _fireIn;
+                if (!_startGoal.HasValue && _doorIn.HasValue) _startGoal = FarthestNodeFrom(_doorIn.Value);
+                return _startGoal ?? _doorIn;
+            }
+            return _doorIn;
+        }
+
+        private static Vector3? FarthestNodeFrom(Vector3 from)
+        {
+            var nodes = RoundManager.Instance != null ? RoundManager.Instance.insideAINodes : null;
+            if (nodes == null) return null;
+            Vector3? best = null;
+            float bestD = -1f;
+            foreach (var n in nodes)
+            {
+                if (n == null) continue;
+                float d = (n.transform.position - from).sqrMagnitude;
+                if (d > bestD) { bestD = d; best = n.transform.position; }
+            }
+            return best;
+        }
+
+        private static float Flat(Vector3 a, Vector3 b) { a.y = 0f; b.y = 0f; return (a - b).magnitude; }
+
+        /// <summary>Host only. Returns true when the Scout rules took over this tick.</summary>
+        private bool RunScout(StartOfRound round, float monster, float turnBack)
+        {
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            bool company = round.currentLevel.sceneName == SlimeWander.CompanySceneName;
+            RefreshDoors(round, cfg.ScoutGoesInside.Value && cfg.SlimesWander.Value && !company);
+            var outDoor = _fireOut;
+            var inDoor = _fireIn;
+            float toDoor = outDoor.HasValue ? Flat(transform.position, outDoor.Value) : 0f;
+            var goal = InFacility ? ScoutGoal(_leg == ScoutLeg.None ? ScoutLeg.ToMain : _leg) : null;
+            var action = ScoutRoute.Decide(new ScoutInput
+            {
+                IsScout = true,
+                Leg = _leg,
+                DistanceToGoal = goal.HasValue ? Flat(transform.position, goal.Value) : 0f,
+                SecondsInLeg = Time.time - _legSince,
+                WaitSeconds = cfg.ScoutWaitSeconds.Value,
+                PlayerNearby = PlayerNearby(LanternTrip.WatchDistance),
+                Trip = new LanternInput
+                {
+                    GoesInside = cfg.ScoutGoesInside.Value,
+                    SlimesWander = cfg.SlimesWander.Value,
+                    OnCompanyMoon = company,
+                    ShipLanded = round.shipHasLanded,
+                    DoorOpen = !round.hangarDoorsClosed,
+                    RecallActive = ShipRecall.Active,
+                    PlayerNearby = PlayerNearby(LanternTrip.WatchDistance),
+                    InFacility = InFacility,
+                    DoorsFound = outDoor.HasValue && inDoor.HasValue && _doorIn.HasValue,
+                    CooldownActive = Time.time < _cooldownUntil,
+                    DistanceToDoor = toDoor,
+                    SecondsGoingToDoor = _toDoorSince >= 0f ? Time.time - _toDoorSince : 0f,
+                    NearestMonsterDistance = monster,
+                    TurnBackDistance = turnBack,
+                },
+            });
+            switch (action)
+            {
+                case ScoutAction.None:
+                    if (_mode == Mode.ToDoor) { _mode = Mode.Idle; _toDoorSince = -1f; _plan.Rest(1f); }
+                    return false;
+                case ScoutAction.GoToDoor:
+                    if (_mode != Mode.ToDoor)
+                    {
+                        LogWhere(_hasFire ? "going to the fire exit" : "going to the main entrance");
+                        _mode = Mode.ToDoor;
+                        _toDoorSince = Time.time;
+                        if (outDoor.HasValue) _plan.SetGoal((outDoor.Value.x, outDoor.Value.z), false);
+                    }
+                    return true;
+                case ScoutAction.TeleportToDoor:
+                    LogWhere("cannot leave the ship, jumping to the entrance");
+                    _toDoorSince = Time.time;
+                    TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
+                    _mode = Mode.ToDoor;
+                    return true;
+                case ScoutAction.Enter:
+                    LogWhere("entering the facility");
+                    _toDoorSince = -1f;
+                    TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
+                    SetLeg(ScoutLeg.None);
+                    return true;
+                case ScoutAction.GoToMain:
+                    if (_leg != ScoutLeg.ToMain)
+                    {
+                        LogWhere("scouting to the main entrance");
+                        SetLeg(ScoutLeg.ToMain);
+                        _mode = Mode.Inside;
+                        if (_doorIn.HasValue) _plan.SetGoal((_doorIn.Value.x, _doorIn.Value.z), false);
+                    }
+                    return true;
+                case ScoutAction.Wait:
+                    if (_leg != ScoutLeg.Waiting)
+                    {
+                        LogWhere("waiting at the main entrance");
+                        SetLeg(ScoutLeg.Waiting);
+                        _mode = Mode.Inside;
+                        _plan.Rest(1f);
+                    }
+                    return true;
+                case ScoutAction.GoToStart:
+                    if (_leg != ScoutLeg.ToStart)
+                    {
+                        LogWhere("scouting back to the start");
+                        SetLeg(ScoutLeg.ToStart);
+                        _startGoal = null;
+                        _mode = Mode.Inside;
+                        var g = ScoutGoal(ScoutLeg.ToStart);
+                        if (g.HasValue) _plan.SetGoal((g.Value.x, g.Value.z), false);
+                    }
+                    return true;
+                case ScoutAction.TeleportToGoal:
+                    {
+                        var g = ScoutGoal(_leg);
+                        if (!g.HasValue) return true;
+                        LogWhere("stuck, jumping to the end of the leg");
+                        var leg = _leg;
+                        TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(g.Value), true);
+                        SetLeg(leg);
+                    }
+                    return true;
+                case ScoutAction.FleeInside:
+                    Flee(NearestMonster(turnBack + 1f) is EnemyAI m ? m.transform.position : transform.position);
+                    return true;
+                case ScoutAction.TeleportHome:
                     TeleportToShipIfOutside();
                     return true;
             }
@@ -568,6 +755,7 @@ namespace GoodForBusiness.Slimes
             InFacility = inside;
             SetEnemyOutside(!inside);
             _mode = inside ? Mode.Inside : Mode.Idle;
+            if (!inside) _leg = ScoutLeg.None;
             if (IsServer) _plan.Rest(1f);
             LogWhere("teleported");
         }
@@ -680,6 +868,7 @@ namespace GoodForBusiness.Slimes
             }
             bool monsterNear = monster < turnBack;
             if (monsterNear && !ShipRecall.Active) _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
+            if (Kind == SlimeType.Scout && !IsTooBig && RunScout(round, monster, turnBack)) return;
             if (Kind == SlimeType.Lantern && !IsTooBig && RunLantern(round, monster, turnBack, inShip)) return;
 
             var action = SlimeWander.Decide(new WanderInput
