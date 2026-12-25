@@ -78,6 +78,8 @@ namespace GoodForBusiness.Slimes
             scan.creatureScanID = -1;
             scan.minRange = 1;
             scan.maxRange = 12;
+            // The vanilla scan line-of-sight check can hit ship colliders while landed (seen with a wider, two-storey ship). A slime near the ship must still scan.
+            scan.requiresLineOfSight = false;
 
             // Bite trigger for a Medic. BabySlime turns it on only for a grown Medic and scales it with the body.
             BabySlimeRegistration.AddFeedTrigger(prefab, BabySlimeRegistration.GrabCenter, BabySlimeRegistration.GrabSize);

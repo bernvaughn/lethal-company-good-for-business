@@ -8,6 +8,7 @@
 - Public API for other mods: `GoodForBusiness.GoodForBusinessAPI` (version 1). Queries, host-only requests (feed, hurt, kill, emotion, capture and release), never-eat and wander-block hooks and events. See API.md.
 - Grown slimes stay with the ship through landing and take-off, are no longer despawned at take-off, and travel in chains of hops to a chosen spot, rest, then pick another. Hops no longer snap back. With `DebugLogging` on, the slime logs where it is at landing, door open, leaving the ship and take-off.
 - Grown slimes can be scanned again and show a feed prompt.
+- Grown slimes scan while the ship is landed, even on modded ships, because their scan tag no longer needs a clear line of sight.
 - F10 grows baby slimes again. It now finds slimes through the slime registry, and logs how many it found and why it skipped any.
 - Slimes eat any held item the hard rules allow. An item with no scrap value gives 0 growth ("Eat worthless item: [E]", held for a moment), so slimes work as trash disposal.
 - The Equipment Slime's item pops out of the slime and lands on a checked floor spot beside it, in the same place on every client.
