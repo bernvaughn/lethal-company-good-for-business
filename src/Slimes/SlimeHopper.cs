@@ -74,7 +74,45 @@ namespace GoodForBusiness.Slimes
         }
 
         private float Scale => _sync != null && _sync.Grown.Value ? SizeConfig.StageScale(_sync.Goo != null ? _sync.Goo.SizeStage.Value : 0) : 1f;
-        private float Radius => BaseRadius * Scale;
+        private BabySlime? _look;
+
+        /// <summary>The drawn scale of the body: stage, personal size, fill and the door clamp.</summary>
+        internal float BodyScale
+        {
+            get
+            {
+                if (_look == null) _look = GetComponent<BabySlime>();
+                return _look != null ? Mathf.Max(0.1f, _look.BodyScale) : Scale;
+            }
+        }
+
+        internal float Radius => SlimeBody.Radius(BodyScale);
+        internal float ProbeHeight => SlimeBody.ProbeHeight(BodyScale);
+
+        /// <summary>Why the last target search refused, and the collider that blocked the body. Host only.</summary>
+        internal HopRefusal LastRefusal { get; private set; }
+        internal string LastBlocker { get; private set; } = "";
+        private readonly RefusalTally _tally = new RefusalTally();
+
+        /// <summary>Flat discs of every other slime and its reserved landing spot. The excluded root is left out.</summary>
+        internal static List<(float x, float z, float r)> CollectDiscs(Transform? exclude)
+        {
+            var list = new List<(float x, float z, float r)>();
+            var elevator = StartOfRound.Instance != null ? StartOfRound.Instance.elevatorTransform : null;
+            foreach (var h in All)
+            {
+                if (h == null || (exclude != null && h.transform == exclude)) continue;
+                var pos = h.transform.position;
+                float r = h.Radius;
+                list.Add((pos.x, pos.z, r));
+                if (h._hasReserved && elevator != null)
+                {
+                    var dest = elevator.TransformPoint(h._to);
+                    list.Add((dest.x, dest.z, r));
+                }
+            }
+            return list;
+        }
 
         private void Awake()
         {
@@ -175,6 +213,8 @@ namespace GoodForBusiness.Slimes
         internal bool TryHopToward(Vector3 worldGoal, bool outside)
         {
             var round = StartOfRound.Instance;
+            LastRefusal = HopRefusal.None;
+            LastBlocker = "";
             if (!IsServer || !IsSpawned || _arcRunning || round == null || !CanHop(round)) return false;
             var d = worldGoal - transform.position;
             float heading = Mathf.Atan2(d.x, d.z);
@@ -247,8 +287,19 @@ namespace GoodForBusiness.Slimes
             fromLocal = transform.localPosition;
             if (elevator == null) return false;
             var worldFrom = transform.position;
-            float scale = Scale, radius = Radius;
-            if (!FloorY(worldFrom + Vector3.up, out float floorY)) return false;
+            float scale = Scale, radius = Radius, probe = ProbeHeight;
+            _tally.Reset();
+            LastBlocker = "";
+            bool found = SearchTarget(round, heading, goal, outside, scale, radius, probe, worldFrom, ref fromLocal, ref toLocal);
+            LastRefusal = found ? HopRefusal.None : _tally.Top;
+            return found;
+        }
+
+        private bool SearchTarget(StartOfRound round, float heading, Vector3? goal, bool outside, float scale, float radius, float probe,
+            Vector3 worldFrom, ref Vector3 fromLocal, ref Vector3 toLocal)
+        {
+            var elevator = round.elevatorTransform;
+            if (!FloorY(worldFrom + Vector3.up, out float floorY)) { _tally.Add(HopRefusal.NoFloor); return false; }
             float lift = worldFrom.y - floorY;
 
             var bounds = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds : new Bounds(worldFrom, Vector3.one * 100f);
@@ -256,45 +307,46 @@ namespace GoodForBusiness.Slimes
             bool hasDoor = _door != null;
             var doorPos = hasDoor ? _door!.transform.position : Vector3.zero;
 
-            var discs = new List<(float x, float z, float r)>();
-            foreach (var h in All)
-            {
-                if (h == this || h == null) continue;
-                var pos = h.transform.position;
-                discs.Add((pos.x, pos.z, h.Radius));
-                if (h._hasReserved)
-                {
-                    var dest = elevator.TransformPoint(h._to);
-                    discs.Add((dest.x, dest.z, h.Radius));
-                }
-            }
+            var slimeDiscs = CollectDiscs(transform);
+            var playerDiscs = new List<(float x, float z, float r)>();
             if (round.allPlayerScripts != null)
                 foreach (var pl in round.allPlayerScripts)
                 {
                     if (pl == null || !pl.isPlayerControlled || pl.isPlayerDead) continue;
-                    discs.Add((pl.transform.position.x, pl.transform.position.z, PlayerRadius));
+                    playerDiscs.Add((pl.transform.position.x, pl.transform.position.z, PlayerRadius));
                 }
 
             float tolerance = outside ? 0.6f * scale : FloorTolerance;
             float goalDist = goal.HasValue ? Mathf.Sqrt((goal.Value.x - worldFrom.x) * (goal.Value.x - worldFrom.x) + (goal.Value.z - worldFrom.z) * (goal.Value.z - worldFrom.z)) : 0f;
             var cands = HopTargets.Candidates((worldFrom.x, worldFrom.z), heading, MinHop * scale, MaxHop * scale, _rng);
-            int mask = StartOfRound.Instance.collidersAndRoomMaskAndDefault;
+            int mask = ShipClearance.BodyMask(StartOfRound.Instance);
             foreach (var c in cands)
             {
                 if (goal.HasValue)
                 {
                     float gx = goal.Value.x - c.x, gz = goal.Value.z - c.z;
-                    if (Mathf.Sqrt(gx * gx + gz * gz) >= goalDist - 0.1f) continue; // every hop must get closer
+                    if (Mathf.Sqrt(gx * gx + gz * gz) >= goalDist - 0.1f) { _tally.Add(HopRefusal.NotCloser); continue; } // every hop must get closer
                 }
-                if (!outside && !HopTargets.InBox(c, (bounds.min.x, bounds.min.z), (bounds.max.x, bounds.max.z), radius)) continue;
-                if (!outside && hasDoor && !HopTargets.OutsideKeepOut(c, (doorPos.x, doorPos.z), DoorKeepOut * Mathf.Max(1f, scale * 0.5f))) continue;
-                if (!HopTargets.IsClear(c, radius, discs)) continue;
-                var probe = new Vector3(c.x, worldFrom.y + 1f, c.z);
-                if (!FloorY(probe, out float cFloor) || Mathf.Abs(cFloor - floorY) > tolerance) continue;
+                if (!outside && !HopTargets.InBox(c, (bounds.min.x, bounds.min.z), (bounds.max.x, bounds.max.z), radius)) { _tally.Add(HopRefusal.OutsideShipBox); continue; }
+                if (!outside && hasDoor && !HopTargets.OutsideKeepOut(c, (doorPos.x, doorPos.z), DoorKeepOut * Mathf.Max(1f, scale * 0.5f))) { _tally.Add(HopRefusal.DoorKeepOut); continue; }
+                if (!HopTargets.IsClear(c, radius, slimeDiscs)) { _tally.Add(HopRefusal.OtherSlime); continue; }
+                if (!HopTargets.IsClear(c, radius, playerDiscs)) { _tally.Add(HopRefusal.Player); continue; }
+                var probePoint = new Vector3(c.x, worldFrom.y + 1f, c.z);
+                if (!FloorY(probePoint, out float cFloor)) { _tally.Add(HopRefusal.NoFloor); continue; }
+                if (Mathf.Abs(cFloor - floorY) > tolerance) { _tally.Add(HopRefusal.FloorStep); continue; }
                 var lo = worldFrom + Vector3.up * 0.3f * scale;
                 var hi = new Vector3(c.x, cFloor + 0.3f * scale, c.z);
-                if (BlockedLine(lo, hi, mask)) continue;
-                if (SphereHitsOther(new Vector3(c.x, cFloor + radius + 0.05f, c.z), radius, mask)) continue;
+                if (BlockedPath(lo, hi, radius, scale, mask)) { _tally.Add(HopRefusal.PathBlocked); continue; }
+                if (outside)
+                {
+                    if (SphereHitsOther(new Vector3(c.x, cFloor + radius + 0.05f, c.z), radius, mask)) { _tally.Add(HopRefusal.BodyBlocked); continue; }
+                }
+                else if (!ShipClearance.IsBodyClear(new Vector3(c.x, cFloor, c.z), cFloor, radius, probe, transform, out var blocker))
+                {
+                    _tally.Add(HopRefusal.BodyBlocked);
+                    if (blocker != null) LastBlocker = $"{blocker.name} (layer {LayerMask.LayerToName(blocker.gameObject.layer)})";
+                    continue;
+                }
                 toLocal = elevator.InverseTransformPoint(new Vector3(c.x, cFloor + lift, c.z));
                 fromLocal = transform.localPosition;
                 return true;
@@ -320,12 +372,19 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
-        private bool BlockedLine(Vector3 a, Vector3 b, int mask)
+        /// <summary>A box as wide as the body swept from start to end. Unity ignores what the box starts inside.</summary>
+        private bool BlockedPath(Vector3 a, Vector3 b, float radius, float scale, int mask)
         {
             var d = b - a;
-            var hits = Physics.RaycastAll(a, d.normalized, d.magnitude, mask, QueryTriggerInteraction.Ignore);
-            foreach (var h in hits)
-                if (!IsMine(h.collider)) return true;
+            float len = d.magnitude;
+            if (len < 0.01f) return false;
+            var half = new Vector3(radius * 0.9f, 0.08f * scale, 0.01f);
+            foreach (var h in Physics.BoxCastAll(a, half, d / len, Quaternion.LookRotation(d / len), len, mask, QueryTriggerInteraction.Ignore))
+            {
+                if (IsMine(h.collider)) continue;
+                if (LastBlocker.Length == 0) LastBlocker = $"{h.collider.name} (layer {LayerMask.LayerToName(h.collider.gameObject.layer)})";
+                return true;
+            }
             return false;
         }
 

@@ -16,11 +16,22 @@ namespace GoodForBusiness.Patches
         /// <summary>True while a slime may still walk. After the grace time the ship may move, so the host teleports instead.</summary>
         public static bool Walking => Active && SecondsLeft > 0f;
 
+        /// <summary>Spots taken during this recall, so no two slimes get the same one.</summary>
+        public static readonly SpotClaims Claims = new SpotClaims();
+        /// <summary>Counts recalls. A slime teleports once per generation.</summary>
+        public static int Generation { get; private set; }
+
         public static void Begin()
         {
             if (Active) return;
             Active = true;
             StartedAt = Time.time;
+            Generation++;
+            Claims.Clear();
+            var round = StartOfRound.Instance;
+            if (round == null || !IsHost) return;
+            foreach (var goo in GooSpawner.Live.ToArray())
+                if (goo != null && goo.IsSpawned) goo.ClearDoorway(round, true, Claims);
         }
 
         public static void End() => Active = false;

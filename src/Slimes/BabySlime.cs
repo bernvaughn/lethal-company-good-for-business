@@ -39,14 +39,14 @@ namespace GoodForBusiness.Slimes
 
         private int CreatureStage => _item == null && _sync != null && _sync.Goo != null ? _sync.Goo.SizeStage.Value : 0;
 
+        /// <summary>The drawn scale now. A hop or spawn check uses it as the body size.</summary>
+        internal float BodyScale => _scale;
+
         private float TargetScale()
         {
-            float factor = _sync!.PersonalSize;
-            float stageScale = SizeConfig.StageScale(CreatureStage);
-            float want = (1f + (stageScale - 1f) * _sync.SizeFill) * factor;
-            // A creature is drawn narrower than the ship door while it fits, and wider than the door when it is too big.
-            if (_item == null && _sync.Grown.Value)
-                want = SizeStages.ClampedScale(want, SizeConfig.IsTooBig(CreatureStage), ShipDoorGauge.Width);
+            float want = SlimeBody.Scale(
+                SizeConfig.StageScale(CreatureStage), _sync!.PersonalSize, _sync.SizeFill,
+                SizeConfig.IsTooBig(CreatureStage), ShipDoorGauge.Width, _item == null && _sync.Grown.Value);
             return _item != null ? want * ItemSizeBoost : want;
         }
 

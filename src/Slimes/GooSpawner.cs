@@ -40,7 +40,7 @@ namespace GoodForBusiness.Slimes
 
         public static bool Spawn(GrownSlimeRecord record) => SpawnObject(record) != null;
 
-        internal static GameObject? SpawnObject(GrownSlimeRecord record)
+        internal static GameObject? SpawnObject(GrownSlimeRecord record, Transform? replacing = null)
         {
             var prefab = GooRegistration.Prefab;
             var round = StartOfRound.Instance;
@@ -62,6 +62,14 @@ namespace GoodForBusiness.Slimes
                 var c = bounds.bounds.center;
                 pos = c;
                 if (Physics.Raycast(c, Vector3.down, out var hit, 10f)) pos = hit.point + Vector3.up * 0.05f;
+            }
+
+            if (!SizeConfig.IsTooBig(record.SizeStage))
+            {
+                // Room for the whole body at its full size. Covers a loaded slime and one that grew from a baby.
+                float scale = SlimeBody.Scale(SizeConfig.StageScale(record.SizeStage), record.SizeFactor, 1f, false, ShipDoorGauge.Width, true);
+                float r = SlimeBody.Radius(scale);
+                if (ShipClearance.FindClearSpot(pos, r, SlimeBody.ProbeHeight(scale), replacing, null, 0f, out var spot)) pos = spot;
             }
 
             var go = Object.Instantiate(prefab, pos, Quaternion.identity);
@@ -88,7 +96,7 @@ namespace GoodForBusiness.Slimes
                 SizeStage = SizeStages.StageFor(baby.Fed.Value, baby.Cost.Value, SizeConfig.Costs),
                 SizeFactor = baby.PersonalSize,
             };
-            var created = SpawnObject(record);
+            var created = SpawnObject(record, baby.transform);
             if (created == null) return;
             var no = baby.NetworkObject;
             if (no != null && no.IsSpawned)
