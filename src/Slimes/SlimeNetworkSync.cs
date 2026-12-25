@@ -164,7 +164,7 @@ namespace GoodForBusiness.Slimes
         private bool InShipBounds(Vector3 p)
         {
             var round = StartOfRound.Instance;
-            return round != null && round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(p);
+            return round != null && round.shipInnerRoomBounds != null && ShipClearance.InShip(p);
         }
 
         /// <summary>Host only. The API asks to capture this slime. Returns false when refused.</summary>
@@ -381,7 +381,7 @@ namespace GoodForBusiness.Slimes
             if (item == null || !Grown.Value || item.isHeld || item.isHeldByEnemy || IsCaptured) return;
             var round = StartOfRound.Instance;
             if (round == null || round.shipInnerRoomBounds == null) return;
-            if (!round.shipInnerRoomBounds.bounds.Contains(transform.position)) return;
+            if (!ShipClearance.InShip(transform.position)) return;
             GooSpawner.FromBaby(this);
         }
 

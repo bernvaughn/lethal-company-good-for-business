@@ -62,6 +62,49 @@ namespace GoodForBusiness.Logic
             return false;
         }
 
+        /// <summary>
+        /// Like NextHopPoint, over corners with a height. A corner that continues nearly straight on is merged,
+        /// so a stair of close nodes still gives hops of a full length. The point keeps the height of its corner.
+        /// </summary>
+        public static bool NextHopPoint3(
+            (float x, float y, float z) from, IReadOnlyList<(float x, float y, float z)> corners, float maxHop,
+            out (float x, float y, float z) point)
+        {
+            point = from;
+            if (corners == null) return false;
+            int i = 0;
+            while (i < corners.Count && Flat(from, corners[i]) < 0.05f) i++;
+            if (i >= corners.Count) return false;
+            var cur = corners[i];
+            float d = Flat(from, cur);
+            if (d > maxHop)
+            {
+                float t = maxHop / d;
+                point = (from.x + (cur.x - from.x) * t, from.y + (cur.y - from.y) * t, from.z + (cur.z - from.z) * t);
+                return true;
+            }
+            for (int j = i + 1; j < corners.Count; j++)
+            {
+                var next = corners[j];
+                float dn = Flat(from, next);
+                if (dn > maxHop || dn < d) break;
+                float ax = cur.x - from.x, az = cur.z - from.z, bx = next.x - cur.x, bz = next.z - cur.z;
+                float la = (float)Math.Sqrt(ax * ax + az * az), lb = (float)Math.Sqrt(bx * bx + bz * bz);
+                if (lb < 0.01f) { cur = next; continue; }
+                if (la > 0.01f && (ax * bx + az * bz) / (la * lb) < 0.9f) break;
+                cur = next;
+                d = dn;
+            }
+            point = cur;
+            return true;
+        }
+
+        private static float Flat((float x, float y, float z) a, (float x, float y, float z) b)
+        {
+            float dx = b.x - a.x, dz = b.z - a.z;
+            return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+
         public static bool Arrived((float x, float z) at, (float x, float z) goal)
         {
             float dx = goal.x - at.x, dz = goal.z - at.z;
@@ -118,13 +161,13 @@ namespace GoodForBusiness.Logic
 
         public void HopStarted() => _hopInFlight = true;
 
-        /// <summary>A hop ended at "at". Rests when the goal is reached.</summary>
-        public void HopLanded((float x, float z) at, float restSeconds)
+        /// <summary>A hop ended at "at". Rests when the goal is reached. A goal on another deck is not reached by standing under it.</summary>
+        public void HopLanded((float x, float z) at, float restSeconds, bool sameLevel = true)
         {
             _hopInFlight = false;
             _failed = 0;
             if (Mode == TravelMode.Resting) return;
-            if (SlimeTravel.Arrived(at, Goal)) { Rest(restSeconds); return; }
+            if (sameLevel && SlimeTravel.Arrived(at, Goal)) { Rest(restSeconds); return; }
             _timer = _fast ? FastPauseBetweenHops : PauseBetweenHops;
         }
 

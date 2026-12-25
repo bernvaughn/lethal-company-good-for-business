@@ -52,6 +52,8 @@ namespace GoodForBusiness.Slimes
         private float _nextRoomCheck;
         private float _nextDoorwayCheck;
         private int _recallGen = -1;
+        private Vector3? _goal3;
+        private bool? _lastAboard;
 
         /// <summary>Host only. The slime used its daily ability. Saved with the slime, cleared when a day starts.</summary>
         public bool AbilityUsedToday { get; set; }
@@ -192,6 +194,7 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (round == null) return;
             WatchShip(round);
+            ShipWalkMap.Refresh(round);
             RecallTick();
             if (!isEnemyDead) ClearDoorway(round, false);
             if (isEnemyDead) return;
@@ -233,8 +236,32 @@ namespace GoodForBusiness.Slimes
             if (Kind == SlimeType.Scout && !IsTooBig) PlayChirp();
             if (!IsServer) return;
             var p = transform.position;
-            _plan.HopLanded((p.x, p.z), RestSeconds());
+            bool sameLevel = !GoalIs3() || Mathf.Abs(p.y - _goal3!.Value.y) < 1f;
+            _plan.HopLanded((p.x, p.z), RestSeconds(), sameLevel);
+            NoteDoorCrossing();
         }
+
+        /// <summary>With DebugLogging on, one line when this slime crosses the ship door, in either direction.</summary>
+        private void NoteDoorCrossing()
+        {
+            var round = StartOfRound.Instance;
+            if (round == null || InFacility || IsTooBig) return;
+            bool now = IsAboard(round);
+            bool? before = _lastAboard;
+            _lastAboard = now;
+            if (before.HasValue && before.Value != now && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                LogWhere(now ? "crossed the ship door inward" : "crossed the ship door outward");
+        }
+
+        private void SetGoal3(Vector3 world, bool returning, bool fast = false)
+        {
+            _plan.SetGoal((world.x, world.z), returning, fast);
+            _goal3 = world;
+        }
+
+        /// <summary>The goal has a height (a ship spot on some deck), and it is the current plan goal.</summary>
+        private bool GoalIs3() =>
+            _goal3.HasValue && Mathf.Abs(_goal3.Value.x - _plan.Goal.x) < 1e-3f && Mathf.Abs(_goal3.Value.z - _plan.Goal.z) < 1e-3f;
 
         /// <summary>Every peer plays this on a hop landing, so a Scout is easy to hear.</summary>
         private void PlayChirp()
@@ -321,6 +348,11 @@ namespace GoodForBusiness.Slimes
             }
             var door = Door;
             (float, float)? doorPos = door != null ? (door.transform.position.x, door.transform.position.z) : ((float, float)?)null;
+            if (ShipWalkMap.Ready && ShipWalkMap.TryPickSpot(pos, 1.5f, door != null ? door.transform.position : (Vector3?)null, 2f, _rng, out var deckSpot))
+            {
+                SetGoal3(deckSpot, false); // any deck the slime can walk to, so the stairs get used
+                return;
+            }
             if (SlimeTravel.PickShipSpot((pos.x, pos.z), (b.min.x, b.min.z), (b.max.x, b.max.z), 0.6f, 1.5f, doorPos, 2f, _rng, out var s))
                 _plan.SetGoal(s, false);
             else _plan.Rest(RestSeconds());
@@ -329,16 +361,32 @@ namespace GoodForBusiness.Slimes
         private void TryNextHop(StartOfRound round)
         {
             var pos = transform.position;
-            var corners = PathCorners(pos, new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z));
+            bool aboard = IsAboard(round);
+            bool onGround = ShipWalkMap.OnMap(pos, out var floorKind) && floorKind == FloorKind.Ground;
+            bool outside = InFacility || !aboard || onGround;
             float maxHop = 0.9f * SizeConfig.StageScale(SizeStage.Value);
-            if (!SlimeTravel.NextHopPoint((pos.x, pos.z), corners, maxHop, out var next))
+            var rules = HopRules.Default(outside);
+            Vector3 hopGoal;
+            var leg = MapLeg(pos, aboard, onGround, out var legRules);
+            if (leg != null)
             {
-                _stuck.NoteHop(Time.time);
-                _plan.HopLanded((pos.x, pos.z), RestSeconds());
-                return;
+                var c3 = new System.Collections.Generic.List<(float x, float y, float z)>();
+                foreach (var c in leg) c3.Add((c.x, c.y, c.z));
+                if (!SlimeTravel.NextHopPoint3((pos.x, pos.y, pos.z), c3, maxHop, out var n3)) { NoHop(pos); return; }
+                hopGoal = new Vector3(n3.x, n3.y, n3.z);
+                rules = legRules;
+                if (Mathf.Abs(n3.y - pos.y) > 0.12f) rules.MaxRise = maxHop + 0.1f;
             }
-            bool outside = InFacility || !IsAboard(round);
-            if (_hopper != null && _hopper.TryHopToward(new Vector3(next.x, pos.y, next.z), outside))
+            else
+            {
+                var to = new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z);
+                // Coming home from afar: walk to the foot of the way in, then follow the map.
+                if (_mode == Mode.Returning && !aboard && ShipWalkMap.HasRoute) to = ShipWalkMap.GroundEnd;
+                var corners = PathCorners(pos, to);
+                if (!SlimeTravel.NextHopPoint((pos.x, pos.z), corners, maxHop, out var next)) { NoHop(pos); return; }
+                hopGoal = new Vector3(next.x, pos.y, next.z);
+            }
+            if (_hopper != null && _hopper.TryHopToward(hopGoal, rules))
             {
                 _stuck.NoteHop(Time.time);
                 _plan.HopStarted();
@@ -348,13 +396,57 @@ namespace GoodForBusiness.Slimes
             _stuck.NoteRefusal(why, Time.time);
             LogBlocked(round, why);
             bool givingUp = _plan.FailedHops + 1 >= SlimeTravel.MaxFailedHops;
-            if (givingUp && (_mode == Mode.Out || _mode == Mode.ToDoor) && !outside && ShipClearance.DoorZone(pos, BodyRadius))
+            if (givingUp && (_mode == Mode.Out || _mode == Mode.ToDoor) && aboard && !outside)
             {
-                // It could not leave. Go back to the middle of the ship, not the sill.
-                var centre = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds.center : pos;
-                if (RescueNear(centre, "gave up leaving the ship", true)) return;
+                // It could not leave. Stay in, and do not try again at once. Never wait at the sill.
+                _mode = Mode.Idle;
+                _toDoorSince = -1f;
+                _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
+                _nextRoll = Mathf.Max(_nextRoll, _cooldownUntil);
+                if (ShipClearance.DoorZone(pos, BodyRadius))
+                {
+                    var centre = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds.center : pos;
+                    if (RescueNear(centre, "gave up leaving the ship", true)) return;
+                }
             }
             _plan.HopFailed(RestSeconds());
+        }
+
+        private void NoHop(Vector3 pos)
+        {
+            _stuck.NoteHop(Time.time);
+            _plan.HopLanded((pos.x, pos.z), RestSeconds());
+        }
+
+        /// <summary>
+        /// Host only. The corners of this tick's walk on the ship walk map, with the hop rules that fit it.
+        /// Null when the map does not apply, and the nav mesh path is used instead.
+        /// </summary>
+        private System.Collections.Generic.List<Vector3>? MapLeg(Vector3 pos, bool aboard, bool onGround, out HopRules rules)
+        {
+            rules = default;
+            if (!ShipWalkMap.Ready || InFacility || IsTooBig) return null;
+            System.Collections.Generic.List<Vector3> corners;
+            if (_mode == Mode.Out || _mode == Mode.ToDoor)
+            {
+                // Out through the door while aboard. Once on the ground the nav mesh takes over.
+                if (!aboard || onGround || !ShipWalkMap.TryRouteOut(pos, out corners)) return null;
+                rules = new HopRules { Outside = true, Leg = true };
+                return corners;
+            }
+            var goal = new Vector3(_plan.Goal.x, GoalIs3() ? _goal3!.Value.y : pos.y, _plan.Goal.z);
+            if (_mode == Mode.Returning)
+            {
+                // In through the door from the ground, or across the deck to the home point.
+                if (!ShipWalkMap.OnMap(pos, out _)) return null;
+                if (ShipClearance.FloorAt(goal, null, out float gy, out _)) goal.y = gy;
+                if (!ShipWalkMap.TryPath(pos, goal, out corners)) return null;
+                rules = new HopRules { Outside = true, Leg = true };
+                return corners;
+            }
+            if (!aboard || onGround || !ShipWalkMap.TryPath(pos, goal, out corners)) return null;
+            rules = new HopRules { KeepFromDoor = true, Leg = true };
+            return corners;
         }
 
         /// <summary>The nav mesh is only a path query. With no path the goal is a straight line, which the hopper checks per hop.</summary>
@@ -497,6 +589,7 @@ namespace GoodForBusiness.Slimes
                 DoorsFound = outDoor.HasValue && inDoor.HasValue,
                 CooldownActive = Time.time < _cooldownUntil,
                 DistanceToDoor = toDoor,
+                AboardWithRoute = inShip && ShipWalkMap.CanLeave(transform.position),
                 SecondsGoingToDoor = _toDoorSince >= 0f ? Time.time - _toDoorSince : 0f,
                 NearestMonsterDistance = monster,
                 TurnBackDistance = turnBack,
@@ -602,6 +695,7 @@ namespace GoodForBusiness.Slimes
                     DoorsFound = outDoor.HasValue && inDoor.HasValue && _doorIn.HasValue,
                     CooldownActive = Time.time < _cooldownUntil,
                     DistanceToDoor = toDoor,
+                    AboardWithRoute = IsAboard(round) && ShipWalkMap.CanLeave(transform.position),
                     SecondsGoingToDoor = _toDoorSince >= 0f ? Time.time - _toDoorSince : 0f,
                     NearestMonsterDistance = monster,
                     TurnBackDistance = turnBack,
@@ -797,7 +891,7 @@ namespace GoodForBusiness.Slimes
         {
             if (Time.time < _nextRoomCheck) return false;
             _nextRoomCheck = Time.time + 1f;
-            if (!Movable(round) || _mode == Mode.Out || _hopper!.IsHopping || Time.time < _squeezeUntil) return false;
+            if (!Movable(round) || _mode == Mode.Out || _mode == Mode.ToDoor || _hopper!.IsHopping || Time.time < _squeezeUntil) return false;
             var pos = transform.position;
             string? reason = null;
             float r = TargetRadius;
@@ -1012,6 +1106,19 @@ namespace GoodForBusiness.Slimes
             if (Kind == SlimeType.Scout && !IsTooBig && RunScout(round, monster, turnBack)) return;
             if (Kind == SlimeType.Lantern && !IsTooBig && RunLantern(round, monster, turnBack, inShip)) return;
 
+            bool rollDue = Time.time >= _nextRoll;
+            bool noRoute = false;
+            if (inShip && rollDue && Time.time >= _cooldownUntil && round.shipHasLanded && !round.hangarDoorsClosed)
+            {
+                // A slime that cannot walk out stays in, and looks again later. It never waits at the sill.
+                noRoute = !ShipWalkMap.CanLeave(transform.position);
+                if (noRoute)
+                {
+                    _nextRoll = Time.time + UnityEngine.Random.Range(20f, 40f);
+                    rollDue = false;
+                    if (cfg.DebugLogging.Value) LogWhere($"has no route out of the ship ({ShipWalkMap.NoRouteWhy})");
+                }
+            }
             var action = SlimeWander.Decide(new WanderInput
             {
                 Enabled = cfg.SlimesWander.Value,
@@ -1026,7 +1133,8 @@ namespace GoodForBusiness.Slimes
                 NearestMonsterDistance = monster,
                 TurnBackDistance = turnBack,
                 OutsideSecondsLeft = _outsideUntil - Time.time,
-                RollDue = Time.time >= _nextRoll,
+                RollDue = rollDue,
+                NoRouteOut = noRoute,
                 CooldownActive = Time.time < _cooldownUntil,
             });
 

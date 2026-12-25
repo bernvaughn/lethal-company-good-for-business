@@ -1,0 +1,309 @@
+using System.Collections.Generic;
+using GoodForBusiness.Logic;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace GoodForBusiness.Slimes
+{
+    /// <summary>
+    /// Host only. A walk map of the ship and the ground around it, in ship-local space. It comes from the real colliders and
+    /// the nav mesh, so it fits the standard ship, a wider ship and a ship with a second deck. It gives the way out of the ship
+    /// and the way up the stairs. Built once when the ship is still, cleared when it moves.
+    /// </summary>
+    internal static class ShipWalkMap
+    {
+        private const float Cell = 0.5f;
+        private const float MaxStep = 0.55f;
+        private const float Margin = 4f;
+        private const int StateNone = 0, StateOrbit = 1, StateLanded = 2;
+
+        private static WalkGraph? _graph;
+        private static int _state;
+        private static Transform? _ship;
+        private static int[] _comp = new int[0];
+        private static readonly Dictionary<int, List<int>> ShipByComp = new Dictionary<int, List<int>>();
+        private static readonly RaycastHit[] Hits = new RaycastHit[48];
+        private static readonly RaycastHit[] LineHits = new RaycastHit[32];
+        private static Transform? _doorPanels;
+
+        public static bool Ready => _graph != null;
+        public static bool HasRoute { get; private set; }
+        public static string NoRouteWhy { get; private set; } = "not built";
+        /// <summary>The end of the route, outside the ship. World space.</summary>
+        public static Vector3 GroundEnd => _ship != null ? _ship.TransformPoint(_groundLocal) : Vector3.zero;
+        private static Vector3 _groundLocal;
+        private static Vector3 _shipLo, _shipHi;
+        private static bool _hasExtent;
+
+        /// <summary>Host. Builds the map when the ship has just stopped, clears it when the ship moves. Cheap on every other call.</summary>
+        public static void Refresh(StartOfRound round)
+        {
+            var ship = round.elevatorTransform;
+            if (ship == null) return;
+            bool leaving = round.shipIsLeaving;
+            int want = leaving ? StateNone : round.shipHasLanded && !round.inShipPhase ? StateLanded : round.inShipPhase ? StateOrbit : StateNone;
+            if (ship != _ship && _state != StateNone) Clear();
+            if (want == _state) return;
+            if (want == StateNone) { Clear(); return; }
+            _ship = ship;
+            _state = want;
+            try { Build(round, want == StateLanded); }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Walk map problem: {e.Message}");
+                _graph = null;
+                HasRoute = false;
+                NoRouteWhy = "build failed";
+            }
+        }
+
+        private static void Clear()
+        {
+            _graph = null;
+            _state = StateNone;
+            _ship = null;
+            HasRoute = false;
+            NoRouteWhy = "not built";
+            ShipByComp.Clear();
+        }
+
+        private static bool Log => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
+
+        private static bool IsDoorPanel(Collider c) => _doorPanels != null && c.transform.IsChildOf(_doorPanels);
+
+        private static bool Solid(Vector3 a, Vector3 b, int mask)
+        {
+            var d = b - a;
+            float len = d.magnitude;
+            if (len < 0.001f) return false;
+            int n = Physics.RaycastNonAlloc(a, d / len, LineHits, len, mask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++) if (!IsDoorPanel(LineHits[i].collider)) return true;
+            return false;
+        }
+
+        private static void Build(StartOfRound round, bool withGround)
+        {
+            var t0 = Time.realtimeSinceStartup;
+            var ship = round.elevatorTransform;
+            var door = ShipClearance.Door;
+            _doorPanels = door != null && door.shipDoorsAnimator != null ? door.shipDoorsAnimator.transform : null;
+
+            // The extent: every solid collider of the ship, in ship-local space, plus a margin for the ground.
+            bool any = false;
+            Vector3 lo = Vector3.zero, hi = Vector3.zero;
+            foreach (var col in ship.GetComponentsInChildren<Collider>())
+            {
+                if (col == null || col.isTrigger || !col.enabled) continue;
+                var b = col.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = ship.InverseTransformPoint(new Vector3(
+                        (i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z));
+                    if (!any) { lo = hi = corner; any = true; continue; }
+                    lo = Vector3.Min(lo, corner);
+                    hi = Vector3.Max(hi, corner);
+                }
+            }
+            if (!any) { _graph = null; NoRouteWhy = "ship has no colliders"; return; }
+
+            int mask = ShipClearance.BodyMask(round);
+            int floorMask = round.collidersAndRoomMaskAndDefault;
+            float m = withGround ? Margin : 0.5f;
+            int x0 = Mathf.FloorToInt((lo.x - m) / Cell), x1 = Mathf.CeilToInt((hi.x + m) / Cell);
+            int z0 = Mathf.FloorToInt((lo.z - m) / Cell), z1 = Mathf.CeilToInt((hi.z + m) / Cell);
+            float top = hi.y + 0.5f, depth = hi.y - lo.y + 2.5f;
+
+            var nodes = new List<FloorNode>();
+            for (int ix = x0; ix <= x1; ix++)
+                for (int iz = z0; iz <= z1; iz++)
+                {
+                    var origin = ship.TransformPoint(new Vector3((ix + 0.5f) * Cell, top, (iz + 0.5f) * Cell));
+                    int n = Physics.RaycastNonAlloc(origin, Vector3.down, Hits, depth, floorMask, QueryTriggerInteraction.Ignore);
+                    for (int k = 0; k < n; k++)
+                    {
+                        var h = Hits[k];
+                        if (h.normal.y < 0.6f || IsDoorPanel(h.collider)) continue;
+                        bool onShip = h.collider.transform.IsChildOf(ship);
+                        if (!onShip && !withGround) continue;
+                        if (Solid(h.point + Vector3.up * 0.05f, h.point + Vector3.up * 0.8f, floorMask)) continue; // under a roof or a low ceiling
+                        var kind = FloorKind.Ship;
+                        if (!onShip) kind = NavMesh.SamplePosition(h.point, out _, 0.6f, NavMesh.AllAreas) ? FloorKind.Ground : FloorKind.Link;
+                        var l = ship.InverseTransformPoint(h.point);
+                        nodes.Add(new FloorNode { Ix = ix, Iz = iz, X = l.x, Y = l.y, Z = l.z, Kind = kind });
+                    }
+                }
+
+            var list = nodes;
+            var graph = new WalkGraph(Cell, MaxStep, list, (a, b) =>
+            {
+                float y = Mathf.Max(list[a].Y, list[b].Y) + 0.3f;
+                return Solid(ship.TransformPoint(new Vector3(list[a].X, y, list[a].Z)), ship.TransformPoint(new Vector3(list[b].X, y, list[b].Z)), mask);
+            });
+            _graph = graph;
+            _hasExtent = false;
+            foreach (var n in list)
+            {
+                if (n.Kind != FloorKind.Ship) continue;
+                var v = new Vector3(n.X, n.Y, n.Z);
+                _shipLo = _hasExtent ? Vector3.Min(_shipLo, v) : v;
+                _shipHi = _hasExtent ? Vector3.Max(_shipHi, v) : v;
+                _hasExtent = true;
+            }
+            LabelComponents(graph);
+            RouteAtBuild(round, graph, withGround, list, (Time.realtimeSinceStartup - t0) * 1000f);
+        }
+
+        private static void LabelComponents(WalkGraph g)
+        {
+            _comp = new int[g.Count];
+            ShipByComp.Clear();
+            for (int i = 0; i < _comp.Length; i++) _comp[i] = -1;
+            int id = 0;
+            for (int i = 0; i < _comp.Length; i++)
+            {
+                if (_comp[i] >= 0) continue;
+                foreach (int j in g.Reachable(i)) _comp[j] = id;
+                id++;
+            }
+            for (int i = 0; i < _comp.Length; i++)
+            {
+                if (g[i].Kind != FloorKind.Ship || g.Degree(i) < 6) continue;
+                if (!ShipByComp.TryGetValue(_comp[i], out var l)) ShipByComp[_comp[i]] = l = new List<int>();
+                l.Add(i);
+            }
+        }
+
+        /// <summary>The floor just inside the ship door, in world space.</summary>
+        public static Vector3 InsideDoor(StartOfRound round)
+        {
+            var door = ShipClearance.Door;
+            Vector3 p = door != null ? door.transform.position : round.elevatorTransform.position;
+            if (round.shipInnerRoomBounds != null)
+            {
+                var toCenter = round.shipInnerRoomBounds.bounds.center - p;
+                toCenter.y = 0f;
+                if (toCenter.sqrMagnitude > 0.01f) p += toCenter.normalized * 2.5f;
+            }
+            if (ShipClearance.FloorAt(p, null, out float y, out _)) p.y = y;
+            return p;
+        }
+
+        private static void RouteAtBuild(StartOfRound round, WalkGraph g, bool withGround, List<FloorNode> list, float ms)
+        {
+            HasRoute = false;
+            int start = NodeAt(round.elevatorTransform.InverseTransformPoint(InsideDoor(round)), 2f);
+            HashSet<int>? reach = start >= 0 ? g.Reachable(start) : null;
+            int ship = 0, ground = 0;
+            foreach (var n in list) { if (n.Kind == FloorKind.Ship) ship++; else if (n.Kind == FloorKind.Ground) ground++; }
+            string head = $"Walk map built ({(withGround ? "landed" : "orbit")}): {list.Count} nodes ({ship} ship, {ground} ground), {g.DeckCount(reach)} deck(s), {ms:0} ms.";
+            if (!withGround) { NoRouteWhy = "in orbit"; if (Log) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {head}"); return; }
+            var path = g.RouteOut(start, out var why);
+            if (path == null)
+            {
+                NoRouteWhy = why.ToString();
+                if (Log) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {head} No route out of the ship: {why}.");
+                return;
+            }
+            HasRoute = true;
+            NoRouteWhy = "";
+            var last = g[path[path.Count - 1]];
+            _groundLocal = new Vector3(last.X, last.Y, last.Z);
+            int sill = 0;
+            for (int i = 0; i < path.Count && g[path[i]].Kind == FloorKind.Ship; i++) sill = i;
+            float len = 0f;
+            for (int i = 1; i < path.Count; i++)
+                len += Vector3.Distance(new Vector3(g[path[i]].X, g[path[i]].Y, g[path[i]].Z), new Vector3(g[path[i - 1]].X, g[path[i - 1]].Y, g[path[i - 1]].Z));
+            var s = g[path[sill]];
+            if (Log)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {head} Route out: {path.Count} nodes, {len:0.0} m, last ship floor ship-local ({s.X:0.0}, {s.Y:0.0}, {s.Z:0.0}), ground ship-local ({last.X:0.0}, {last.Y:0.0}, {last.Z:0.0}).");
+        }
+
+        private static int NodeAt(Vector3 local, float maxDist) => _graph != null ? _graph.NearestNode(local.x, local.y + 0.1f, local.z, maxDist) : -1;
+
+        private static List<Vector3> ToWorld(IReadOnlyList<int> path)
+        {
+            var list = new List<Vector3>();
+            foreach (var c in _graph!.Corners(path)) list.Add(_ship!.TransformPoint(new Vector3(c.x, c.y, c.z)));
+            return list;
+        }
+
+        /// <summary>A world box around every ship floor of the map. False when there is no map.</summary>
+        public static bool ShipExtent(out Bounds box)
+        {
+            box = default;
+            if (_graph == null || _ship == null || !_hasExtent) return false;
+            box = new Bounds(_ship.TransformPoint(_shipLo), Vector3.zero);
+            for (int i = 1; i < 8; i++)
+                box.Encapsulate(_ship.TransformPoint(new Vector3((i & 1) == 0 ? _shipLo.x : _shipHi.x, (i & 2) == 0 ? _shipLo.y : _shipHi.y, (i & 4) == 0 ? _shipLo.z : _shipHi.z)));
+            return true;
+        }
+
+        /// <summary>The nearest ship floor on the same deck as the point, within 6 m. Used when no clear spot is found.</summary>
+        public static bool NearestShipFloor(Vector3 world, out Vector3 floor)
+        {
+            floor = default;
+            if (_graph == null || _ship == null) return false;
+            int n = _graph.NearestNode(_ship.InverseTransformPoint(world).x, _ship.InverseTransformPoint(world).y + 0.1f, _ship.InverseTransformPoint(world).z, 6f);
+            if (n < 0 || _graph[n].Kind != FloorKind.Ship) return false;
+            floor = _ship.TransformPoint(new Vector3(_graph[n].X, _graph[n].Y, _graph[n].Z));
+            return true;
+        }
+
+        /// <summary>The kind of floor the point stands on, when it is on the map.</summary>
+        public static bool OnMap(Vector3 world, out FloorKind kind)
+        {
+            kind = FloorKind.Link;
+            if (_graph == null || _ship == null) return false;
+            int n = NodeAt(_ship.InverseTransformPoint(world), 1f);
+            if (n < 0) return false;
+            kind = _graph[n].Kind;
+            return true;
+        }
+
+        /// <summary>The way from the point out to the ground, as world corners. False when there is none.</summary>
+        public static bool TryRouteOut(Vector3 world, out List<Vector3> corners)
+        {
+            corners = new List<Vector3>();
+            if (_graph == null || _ship == null || !HasRoute) return false;
+            var path = _graph.RouteOut(NodeAt(_ship.InverseTransformPoint(world), 1.5f), out _);
+            if (path == null) return false;
+            corners = ToWorld(path);
+            return true;
+        }
+
+        /// <summary>True when a walk from the point to the ground exists.</summary>
+        public static bool CanLeave(Vector3 world) => TryRouteOut(world, out _);
+
+        /// <summary>The way from one point to another on the map, as world corners. False when there is none.</summary>
+        public static bool TryPath(Vector3 from, Vector3 to, out List<Vector3> corners)
+        {
+            corners = new List<Vector3>();
+            if (_graph == null || _ship == null) return false;
+            var path = _graph.FindPath(NodeAt(_ship.InverseTransformPoint(from), 1.5f), NodeAt(_ship.InverseTransformPoint(to), 1.5f));
+            if (path == null) return false;
+            corners = ToWorld(path);
+            return true;
+        }
+
+        /// <summary>A random ship floor, on any deck the slime can walk to, at least minDist away and clear of the door.</summary>
+        public static bool TryPickSpot(Vector3 from, float minDist, Vector3? door, float keepOut, System.Random rng, out Vector3 spot)
+        {
+            spot = default;
+            if (_graph == null || _ship == null) return false;
+            int start = NodeAt(_ship.InverseTransformPoint(from), 1.5f);
+            if (start < 0 || !ShipByComp.TryGetValue(_comp[start], out var list) || list.Count == 0) return false;
+            for (int i = 0; i < 12; i++)
+            {
+                var n = _graph[list[rng.Next(list.Count)]];
+                var w = _ship.TransformPoint(new Vector3(n.X, n.Y, n.Z));
+                if (Flat(w, from) < minDist) continue;
+                if (door.HasValue && Flat(w, door.Value) < keepOut) continue;
+                spot = w;
+                return true;
+            }
+            return false;
+        }
+
+        private static float Flat(Vector3 a, Vector3 b) { a.y = 0f; b.y = 0f; return (a - b).magnitude; }
+    }
+}

@@ -1,0 +1,173 @@
+using System;
+using System.Collections.Generic;
+using GoodForBusiness.Logic;
+using Xunit;
+
+namespace GoodForBusiness.Tests
+{
+    public class WalkGraphTests
+    {
+        private const float Cell = 0.5f;
+
+        private static FloorNode Node(int ix, int iz, float y, FloorKind kind) =>
+            new FloorNode { Ix = ix, Iz = iz, X = ix * Cell, Y = y, Z = iz * Cell, Kind = kind };
+
+        /// <summary>A grid of ship floor x 0..w-1, z 0..d-1, level at y.</summary>
+        private static void Floor(List<FloorNode> list, int x0, int x1, int z0, int z1, float y, FloorKind kind)
+        {
+            for (int x = x0; x <= x1; x++)
+                for (int z = z0; z <= z1; z++) list.Add(Node(x, z, y, kind));
+        }
+
+        private static WalkGraph Build(List<FloorNode> nodes, Func<FloorNode, FloorNode, bool>? wall = null) =>
+            new WalkGraph(Cell, 0.55f, nodes, (a, b) => wall != null && wall(nodes[a], nodes[b]));
+
+        /// <summary>Ship 0..9 x 0..9, a door gap at x=10 for z 4..6, a ramp to ground from x=10 to x=13.</summary>
+        private static List<FloorNode> StandardShip(int doorX = 10)
+        {
+            var n = new List<FloorNode>();
+            Floor(n, 0, 9, 0, 9, 0f, FloorKind.Ship);
+            for (int x = doorX; x <= doorX + 3; x++)
+                for (int z = 4; z <= 6; z++) n.Add(Node(x, z, -0.1f * (x - doorX + 1), x >= doorX + 3 ? FloorKind.Ground : FloorKind.Link));
+            return n;
+        }
+
+        // The wall closes x=9 | x=10 except at z 4..6.
+        private static bool DoorWall(FloorNode a, FloorNode b) =>
+            (a.Ix <= 9 && b.Ix >= 10 || b.Ix <= 9 && a.Ix >= 10) && !(a.Iz >= 4 && a.Iz <= 6 && b.Iz >= 4 && b.Iz <= 6);
+
+        [Fact] public void FlatShip_RouteGoesThroughTheDoorToGround()
+        {
+            var nodes = StandardShip();
+            var g = Build(nodes, DoorWall);
+            int start = g.NearestNode(1f, 0f, 1f);
+            var path = g.RouteOut(start, out var why);
+            Assert.NotNull(path);
+            Assert.Equal(NoRouteReason.None, why);
+            Assert.Equal(FloorKind.Ground, g[path![path.Count - 1]].Kind);
+            Assert.Contains(path, i => g[i].Ix == 10 && g[i].Iz >= 4 && g[i].Iz <= 6);
+        }
+
+        [Fact] public void WiderShip_DoorOffset_StillFindsTheWay()
+        {
+            var n = new List<FloorNode>();
+            Floor(n, 0, 29, 0, 9, 0f, FloorKind.Ship);
+            for (int x = 30; x <= 33; x++)
+                for (int z = 1; z <= 3; z++) n.Add(Node(x, z, 0f, x == 33 ? FloorKind.Ground : FloorKind.Link));
+            var g = Build(n, (a, b) => (a.Ix <= 29 && b.Ix >= 30 || b.Ix <= 29 && a.Ix >= 30) && !(a.Iz >= 1 && a.Iz <= 3 && b.Iz >= 1 && b.Iz <= 3));
+            var path = g.RouteOut(g.NearestNode(0.5f, 0f, 4f), out _);
+            Assert.NotNull(path);
+            Assert.Equal(FloorKind.Ground, g[path![path.Count - 1]].Kind);
+        }
+
+        [Fact] public void StepOverMax_IsRefused()
+        {
+            var n = new List<FloorNode> { Node(0, 0, 0f, FloorKind.Ship), Node(1, 0, 0.6f, FloorKind.Ground) };
+            var g = Build(n);
+            Assert.Null(g.RouteOut(0, out var why));
+            Assert.Equal(NoRouteReason.GroundUnreachable, why);
+        }
+
+        [Fact] public void ClosedWall_GivesGroundUnreachable()
+        {
+            var g = Build(StandardShip(), (a, b) => (a.Ix <= 9 && b.Ix >= 10 || b.Ix <= 9 && a.Ix >= 10));
+            Assert.Null(g.RouteOut(g.NearestNode(1f, 0f, 1f), out var why));
+            Assert.Equal(NoRouteReason.GroundUnreachable, why);
+        }
+
+        [Fact] public void NoGroundNodes_GivesNoGround()
+        {
+            var n = new List<FloorNode>();
+            Floor(n, 0, 4, 0, 4, 0f, FloorKind.Ship);
+            var g = Build(n);
+            Assert.Null(g.RouteOut(0, out var why));
+            Assert.Equal(NoRouteReason.NoGround, why);
+        }
+
+        [Fact] public void NoStartFloor_IsReported()
+        {
+            var g = Build(StandardShip(), DoorWall);
+            Assert.Null(g.RouteOut(-1, out var why));
+            Assert.Equal(NoRouteReason.NoStartFloor, why);
+        }
+
+        [Fact] public void NearestGroundEnd_IsChosen()
+        {
+            var n = new List<FloorNode>();
+            Floor(n, 0, 20, 0, 0, 0f, FloorKind.Ship);
+            n[1] = Node(1, 0, 0f, FloorKind.Ground);
+            n[19] = Node(19, 0, 0f, FloorKind.Ground);
+            var g = Build(n);
+            var path = g.RouteOut(3, out _);
+            Assert.Equal(1, g[path![path.Count - 1]].Ix);
+            path = g.RouteOut(17, out _);
+            Assert.Equal(19, g[path![path.Count - 1]].Ix);
+        }
+
+        /// <summary>Two decks: lower y=0, upper y=3, joined by a stair of 0.5 m steps along x at z=0.</summary>
+        private static List<FloorNode> TwoDecks()
+        {
+            var n = new List<FloorNode>();
+            Floor(n, 0, 9, 0, 9, 0f, FloorKind.Ship);
+            Floor(n, 10, 19, 0, 9, 3f, FloorKind.Ship);
+            for (int s = 1; s <= 5; s++) n.Add(Node(9 + s, -1, 0.5f * s, FloorKind.Ship));
+            return n;
+        }
+
+        [Fact] public void TwoDecks_PathClimbsTheStairs()
+        {
+            var n = TwoDecks();
+            // The decks do not touch (the wall), only the stair joins them.
+            var g = new WalkGraph(Cell, 0.55f, n, (a, b) => Math.Abs(n[a].Y - n[b].Y) > 0.01f && n[a].Iz >= 0 && n[b].Iz >= 0);
+            int lo = g.NearestNode(1f, 0f, 1f), hi = g.NearestNode(7f, 3f, 3f);
+            Assert.NotEqual(lo, hi);
+            var path = g.FindPath(lo, hi);
+            Assert.NotNull(path);
+            Assert.Equal(3f, g[path![path.Count - 1]].Y);
+            float top = 0f;
+            foreach (int i in path) top = Math.Max(top, g[i].Y);
+            Assert.Equal(3f, top);
+            Assert.Equal(2, g.DeckCount());
+        }
+
+        [Fact] public void Corners_KeepStairNodes_DropLevelStraightOnes()
+        {
+            var n = TwoDecks();
+            var g = new WalkGraph(Cell, 0.55f, n, (a, b) => Math.Abs(n[a].Y - n[b].Y) > 0.01f && n[a].Iz >= 0 && n[b].Iz >= 0);
+            var path = g.FindPath(g.NearestNode(1f, 0f, 1f), g.NearestNode(7f, 3f, 3f))!;
+            var corners = g.Corners(path);
+            Assert.True(corners.Count < path.Count);
+            int stair = 0;
+            foreach (var c in corners) if (c.z < 0f) stair++;
+            Assert.Equal(5, stair);
+        }
+
+        [Fact] public void NearestNode_PicksTheDeckThePointIsOn()
+        {
+            var n = new List<FloorNode> { Node(2, 2, 0f, FloorKind.Ship), Node(2, 2, 3f, FloorKind.Ship) };
+            var g = Build(n);
+            Assert.Equal(0, g.NearestNode(1f, 0.1f, 1f));
+            Assert.Equal(1, g.NearestNode(1f, 3.1f, 1f));
+            Assert.Equal(1, g.NearestNode(1f, 2.9f, 1f));
+        }
+
+        [Fact] public void NearestNode_FarAway_ReturnsMinusOne() =>
+            Assert.Equal(-1, Build(StandardShip()).NearestNode(50f, 0f, 50f));
+
+        [Fact] public void Reachable_StaysOnItsDeck_WhenNotJoined()
+        {
+            var n = new List<FloorNode>();
+            Floor(n, 0, 3, 0, 3, 0f, FloorKind.Ship);
+            Floor(n, 0, 3, 0, 3, 3f, FloorKind.Ship);
+            var g = Build(n);
+            Assert.Equal(16, g.Reachable(0).Count);
+        }
+
+        [Fact] public void OneDeck_CountsOne()
+        {
+            var n = new List<FloorNode>();
+            Floor(n, 0, 9, 0, 9, 0f, FloorKind.Ship);
+            Assert.Equal(1, Build(n).DeckCount());
+        }
+    }
+}

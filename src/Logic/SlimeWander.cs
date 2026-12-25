@@ -56,6 +56,8 @@ namespace GoodForBusiness.Logic
         public float OutsideSecondsLeft;
         public bool RollDue;
         public bool CooldownActive;
+        /// <summary>The ship has no walkable way from this slime to the ground, so it cannot leave.</summary>
+        public bool NoRouteOut;
     }
 
     /// <summary>Rules for a grown slime that wanders outside the ship. The game code only reads the answers.</summary>
@@ -104,7 +106,7 @@ namespace GoodForBusiness.Logic
                 if (i.DistanceFromRamp > i.Range + RangeSlack || i.OutsideSecondsLeft <= 0f) return WanderAction.Return;
                 return WanderAction.KeepWandering;
             }
-            if (i.RollDue && !i.CooldownActive && i.Range > 0f) return WanderAction.GoOut;
+            if (i.RollDue && !i.CooldownActive && i.Range > 0f && !i.NoRouteOut) return WanderAction.GoOut;
             return WanderAction.Stay;
         }
 

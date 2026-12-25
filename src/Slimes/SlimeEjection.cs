@@ -65,7 +65,7 @@ namespace GoodForBusiness.Slimes
                 if (round.elevatorTransform == null || sync.transform.parent != round.elevatorTransform) continue;
                 var goo = sync.Goo;
                 var pos = sync.transform.position;
-                bool inside = round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(pos);
+                bool inside = round.shipInnerRoomBounds != null && ShipClearance.InShip(pos);
                 Active.Add(new Entry { Sync = sync, Goo = goo, Start = pos, Inside = inside, Seed = (int)sync.NetworkObjectId });
                 Members.Add(sync);
                 if (item != null) { item.grabbable = false; baby++; }
