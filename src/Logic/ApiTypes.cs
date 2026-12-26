@@ -27,7 +27,8 @@ namespace GoodForBusiness
             Rescue = 9,
             Porter = 10,
             Scavenger = 11,
-            Casino = 12
+            Casino = 12,
+            Distraction = 13
         }
 
         /// <summary>Why a slime did the happy dance. The numbers are a promise.</summary>
@@ -72,6 +73,7 @@ namespace GoodForBusiness
                 case SlimeType.Porter: return SlimeKind.Porter;
                 case SlimeType.Scavenger: return SlimeKind.Scavenger;
                 case SlimeType.Casino: return SlimeKind.Casino;
+                case SlimeType.Distraction: return SlimeKind.Distraction;
                 default: return SlimeKind.None;
             }
         }

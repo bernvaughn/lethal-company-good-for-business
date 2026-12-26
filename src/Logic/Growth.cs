@@ -21,8 +21,8 @@ namespace GoodForBusiness.Logic
             return fed >= cost;
         }
 
-        public static int CostFor(SlimeType kind, int equipmentCost, int beeLoverCost, int medicCost, int lanternCost = 300, int scoutCost = 300, int prospectorCost = 300, int batteryCost = 300, int rescueCost = 300, int porterCost = 300)
-            => kind == SlimeType.Porter ? porterCost : kind == SlimeType.Rescue ? rescueCost : kind == SlimeType.Battery ? batteryCost : kind == SlimeType.Prospector ? prospectorCost : kind == SlimeType.Scout ? scoutCost : kind == SlimeType.BeeLover ? beeLoverCost : kind == SlimeType.Medic ? medicCost : kind == SlimeType.Lantern ? lanternCost : equipmentCost;
+        public static int CostFor(SlimeType kind, int equipmentCost, int beeLoverCost, int medicCost, int lanternCost = 300, int scoutCost = 300, int prospectorCost = 300, int batteryCost = 300, int rescueCost = 300, int porterCost = 300, int distractionCost = 300)
+            => kind == SlimeType.Distraction ? distractionCost : kind == SlimeType.Porter ? porterCost : kind == SlimeType.Rescue ? rescueCost : kind == SlimeType.Battery ? batteryCost : kind == SlimeType.Prospector ? prospectorCost : kind == SlimeType.Scout ? scoutCost : kind == SlimeType.BeeLover ? beeLoverCost : kind == SlimeType.Medic ? medicCost : kind == SlimeType.Lantern ? lanternCost : equipmentCost;
 
         public static string ScanText(int fed, int cost, bool grown)
             => grown ? "grown" : $"fed {fed} / {cost}";
@@ -51,6 +51,7 @@ namespace GoodForBusiness.Logic
                 case SlimeType.Porter: return "Porter Slime";
                 case SlimeType.Scavenger: return "Scavenger Slime";
                 case SlimeType.Casino: return "Casino Slime";
+                case SlimeType.Distraction: return "Distraction Slime";
                 default: return "Slime";
             }
         }

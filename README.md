@@ -32,6 +32,7 @@ Every player in the lobby needs the mod.
 | Scout | Mint green | 300 | A grown one walks through the facility to the main entrance. Follow it out. A too-big one cannot enter. When the ship has landed it sheds mint-green motes that drift from the deck toward the facility, and a stream of motes inside runs along the route to the main entrance. Follow the motes to find the way out. |
 | Banana | Banana yellow, brown stem | 300 | Needs the mod Lethal Gorilla. Each landing on a moon a grown one spits out bananas. A gorilla given one is calm for 90 seconds. A too-big one keeps every gorilla within 30 m calm. |
 | Porter | Tan, with a dark-brown strap and a handle; its body is see-through | 300 | A grown one carries scrap that a player has held before, from the main entrance, and the dropship's deliveries, to the ship. A too-big one carries more and drops it beside the ship door. |
+| Distraction | Hazard orange with a bright cyan band; it plays a loud siren | 300 | A grown one, while the ship is landed, goes out when a dog or forest giant comes near the crew or the ship. It hops away from the crew and draws the monster after it. It can be hurt and die. A too-big one cannot be killed by those monsters: they hold it for a few seconds and let it go. |
 | Prospector | Gold-brown, with a sparkle and a nose bump | 300 | A grown one leads the crew to loot: it goes into the facility, walks to the nearest room that still holds scrap no player has held, and waits there. Then it picks the next nearest room. A too-big one sometimes returns an item the crew sold at the Company desk. |
 | Scavenger | Dull bone-white, a bone or two inside | 300 | Needs the mod Sell Bodies. A grown one hauls dead monster bodies from outside to the ship. A too-big one brings back dead crewmates and the items they held. |
 | Casino | Deep red with white bands, like a poker chip | 300 | Needs the mod Lethal Casino. A grown one eats a worthless item (a busted item, or a key) for a random amount of food. A too-big one spits out a bag of casino chips each time the ship lands at the Company. |
@@ -121,6 +122,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `EnablePorter` | true | Porter slimes can hatch. |
 | `EnableScavenger` | true | Scavenger slimes can hatch. Needs Sell Bodies. Without it this kind is off. |
 | `EnableCasino` | true | Casino slimes can hatch. Needs Lethal Casino. Without it this kind is off. |
+| `EnableDistraction` | true | Distraction slimes can hatch. |
 
 ### Slime Egg
 
@@ -256,6 +258,11 @@ A too-big Casino Slime spits out lucky chips. Each time the ship lands on the Co
 | `EatsKeys` | true | A Casino Slime eats keys. Other kinds still refuse them. |
 
 Lore (terminal word `casino`): "A deep-red jelly with white bands round it, like a poker chip."
+### Distraction Slime
+
+While the ship is landed with the door open, a Distraction Slime watches for a monster on `Distracts` (default `MouthDog,ForestGiant`, same name matching as `MonstersThatAttackSlimes`). When one is outside and within `NoticeMeters` (default 40) of a player or the ship, the slime leaves the ship and plays a siren. The eyeless dog hears the noise. The forest giant is sent to the noise when it has no player target. The slime hops away from the crew and the ship, and the monster follows for as long as the slime lives. A hop never goes toward a player, never lands within 12 m of one, and never makes the monster pass a player. With no safe hop the slime stays put. The siren and the noise only go out while the slime is at least 12 m from every player and the ship, and the monster's way to it passes no player; otherwise the slime stays quiet. It does not run to the ship.
+
+A grown one takes damage as other slimes do, and can die (it leaves a Dead Slime). A too-big one cannot be killed by `Distracts` monsters. A dog bites and holds it in its mouth, and a forest giant picks it up. After a few seconds the monster puts it down, and it shows the hurt face. It cannot be grabbed again for 3 s. If a monster has no mouth or hand to hold it with, the slime is knocked a few metres away instead. Other monsters hurt it as normal at any size. With `DebugLogging` on, each use of the ability is logged.
 
 ### Prospector Slime
 

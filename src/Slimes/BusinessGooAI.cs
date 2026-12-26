@@ -16,7 +16,7 @@ namespace GoodForBusiness.Slimes
     /// A grown slime. It is an EnemyAI so other mods see a normal enemy, but it has no attack,
     /// it blocks nothing and it never spawns from a moon list. The host decides everything.
     /// </summary>
-    public class BusinessGooAI : EnemyAI, ISavedGrownSlime
+    public partial class BusinessGooAI : EnemyAI, ISavedGrownSlime
     {
         public readonly NetworkVariable<int> SizeStage = new NetworkVariable<int>(
             0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
@@ -319,6 +319,7 @@ namespace GoodForBusiness.Slimes
             }
             if (SlimeEjection.IsEjecting(_sync)) return; // flying out of the ship
             if (!IsServer) return; // clients only play the hop arcs the host sends
+            if (HoldTick()) return;
             if (isEnemyDead) return; // shrinking away
             var round = StartOfRound.Instance;
             if (round == null) return;
@@ -408,6 +409,7 @@ namespace GoodForBusiness.Slimes
 
         private float RestSeconds()
         {
+            if (_dTarget != null) return 0.3f;
             var c = GoodForBusinessPlugin.ModConfig;
             float lo = Mathf.Min(c.IdleMinSeconds.Value, c.IdleMaxSeconds.Value), hi = Mathf.Max(c.IdleMinSeconds.Value, c.IdleMaxSeconds.Value);
             if (Kind == SlimeType.Scout && InFacility && _fleeUntil <= 0f) return StageBonus.ScoutPause(c.ScoutHopPauseSeconds.Value, StageBonusConfig.ScoutSpeed(SizeStage.Value));
@@ -462,6 +464,7 @@ namespace GoodForBusiness.Slimes
                 SetGoal3(Scav.Carrying ? HomePoint(round) : Scav.Goal, Scav.Carrying);
                 return;
             }
+            if (_dTarget != null && _mode == Mode.Out) { PickDistractGoal(round); return; }
             if (_mode == Mode.Out)
             {
                 if (IsTooBig ? TryPickRoamSpot(out var spot) : TryPickMoonSpot(out spot)) _plan.SetGoal((spot.x, spot.z), false);
@@ -2047,7 +2050,7 @@ namespace GoodForBusiness.Slimes
 
         public override void DoAIInterval()
         {
-            if (!IsServer || isEnemyDead || Captured) return;
+            if (!IsServer || isEnemyDead || Captured || _holdHost) return;
             UpdateSad();
             {
                 var r = StartOfRound.Instance;
@@ -2099,6 +2102,7 @@ namespace GoodForBusiness.Slimes
             if (monsterNear && !ShipRecall.Active) _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
             if (Kind == SlimeType.Porter && RunPorter(round, monster, turnBack)) return;
             if (Kind == SlimeType.Scavenger && RunScavenger(round, monster, turnBack)) return;
+            if (Kind == SlimeType.Distraction && RunDistraction(round)) return;
             if (Kind == SlimeType.Scout && !IsTooBig && RunScout(round, monster, turnBack)) return;
             if (Kind == SlimeType.Prospector && !IsTooBig && !AbilityUsedToday && RunProspector(round, monster, turnBack)) return;
             if (UsesLanternTrip(Kind) && !IsTooBig && RunLantern(round, monster, turnBack, inShip)) return;
@@ -2189,6 +2193,7 @@ namespace GoodForBusiness.Slimes
         public override void HitEnemy(int force = 1, PlayerControllerB? playerWhoHit = null, bool playHitSFX = false, int hitID = -1)
         {
             if (isEnemyDead) return;
+            if (IgnoreDistractHit(playerWhoHit)) return;
             enemyHP -= force;
             if (IsServer)
             {
@@ -2231,6 +2236,7 @@ namespace GoodForBusiness.Slimes
                     }
                     break;
                 case HitReaction.Flee:
+                    if (_dTarget != null) break; // a Distraction Slime on the job never runs to the ship
                     Flee(attacker != null ? attacker.transform.position : transform.position);
                     break;
             }

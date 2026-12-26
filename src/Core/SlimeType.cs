@@ -14,6 +14,7 @@ namespace GoodForBusiness.Core
         Rescue,
         Porter,
         Scavenger,
-        Casino
+        Casino,
+        Distraction
     }
 }

@@ -38,6 +38,8 @@ namespace GoodForBusiness.Tests
             Assert.Equal(Api.SlimeKind.Scavenger, Api.ToApi(SlimeType.Scavenger));
             Assert.Equal(12, (int)Api.SlimeKind.Casino);
             Assert.Equal(Api.SlimeKind.Casino, Api.ToApi(SlimeType.Casino));
+            Assert.Equal(13, (int)Api.SlimeKind.Distraction);
+            Assert.Equal(Api.SlimeKind.Distraction, Api.ToApi(SlimeType.Distraction));
         }
 
         [Fact]

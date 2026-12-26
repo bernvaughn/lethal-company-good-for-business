@@ -42,7 +42,7 @@ namespace GoodForBusiness.Logic
         {
             ["EquipmentCost"] = "300", ["BeeLoverCost"] = "400", ["LanternCost"] = "300", ["ScoutCost"] = "300",
             ["MedicCost"] = "300", ["BananaCost"] = "300", ["ProspectorCost"] = "300", ["BatteryCost"] = "300",
-            ["RescueCost"] = "300", ["PorterCost"] = "300", ["ScavengerCost"] = "300", ["CasinoCost"] = "300",
+            ["RescueCost"] = "300", ["PorterCost"] = "300", ["ScavengerCost"] = "300", ["CasinoCost"] = "300", ["DistractionCost"] = "300", ["NoticeMeters"] = "40",
             ["DoorLimitStage"] = "2", ["TripSeconds"] = "60", ["BeehiveValue"] = "175",
             ["GrownLightMeters"] = "30", ["LighthouseMeters"] = "60", ["ScoutWaitSeconds"] = "30",
             ["BiteHeal"] = "20", ["BananaCalmSeconds"] = "90", ["BananaPeaceMeters"] = "30",
@@ -100,6 +100,10 @@ namespace GoodForBusiness.Logic
                 "A deep-red jelly with white bands round it, like a poker chip. Grows with {CasinoCost}. Needs Lethal Casino.",
                 "It loves a loser. Feed it an item worth 0, such as a busted casino item, or a key, and it takes a random amount of food instead. The held item shows \"(lucky)\".",
                 "Lucky chips. Each time the ship lands at the Company, it spits out a bag of the casino's own chips, worth a random amount. The chips sell, or play at the casino like chips from the ATM."),
+            new SlimeLoreEntry(SlimeType.Distraction, "DISTRACTION SLIME", "distraction",
+                "Hazard orange with a bright cyan band, and loud on purpose. Grows with {DistractionCost}.",
+                "While the ship is landed, a dog or forest giant within {NoticeMeters} m of the crew sends it out. It sings, hops away from the crew, and the monster follows. It might not come back.",
+                "Too big to be eaten. Dogs and giants pick it up, find it inedible, and put it down again."),
         };
 
         public static SlimeLoreEntry? Find(string keyword)
