@@ -1,0 +1,59 @@
+using System;
+using System.Collections;
+using System.Linq;
+using System.Reflection;
+using BepInEx.Bootstrap;
+using GameNetcodeStuff;
+
+namespace GoodForBusiness.Compat
+{
+    /// <summary>Soft check for TooManyEmotes. Reflection only, so there is no hard dependency. Any failure turns it off.</summary>
+    internal static class TooManyEmotes
+    {
+        public const string Guid = "FlipMods.TooManyEmotes";
+        private static bool? _loaded;
+        private static bool _resolved, _broken;
+        private static IDictionary? _controllers;
+        private static FieldInfo? _controllersField;
+        private static PropertyInfo? _isEmoting;
+
+        public static bool Loaded => _loaded ??= Chainloader.PluginInfos.ContainsKey(Guid);
+
+        public static bool IsEmoting(PlayerControllerB player)
+        {
+            if (!Loaded || _broken || player == null) return false;
+            try
+            {
+                if (!_resolved) Resolve();
+                if (_broken || _controllersField == null || _isEmoting == null) return false;
+                var dict = _controllersField.GetValue(null) as IDictionary;
+                if (dict == null || !dict.Contains(player)) return false;
+                var controller = dict[player];
+                return controller != null && _isEmoting.GetValue(controller) is true;
+            }
+            catch (Exception e)
+            {
+                Break("lookup failed: " + e.Message);
+                return false;
+            }
+        }
+
+        private static void Resolve()
+        {
+            _resolved = true;
+            var asm = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "TooManyEmotes");
+            var type = asm?.GetTypes().FirstOrDefault(t => t.Name == "EmoteControllerPlayer");
+            _controllersField = type?.GetField("allPlayerEmoteControllers", Reflect.All);
+            _isEmoting = type?.GetProperty("isPerformingEmote", Reflect.All);
+            if (type == null || _controllersField == null || _isEmoting == null)
+                Break("EmoteControllerPlayer.allPlayerEmoteControllers / isPerformingEmote not found");
+        }
+
+        private static void Break(string why)
+        {
+            if (_broken) return;
+            _broken = true;
+            GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] TooManyEmotes emote detection is off: " + why);
+        }
+    }
+}

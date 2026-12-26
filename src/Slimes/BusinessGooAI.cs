@@ -835,9 +835,14 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. No new hops for this long, so the slime dances in place. Fleeing still works.</summary>
         internal void BeginSpitShow(float seconds) => _showUntil = Time.time + seconds;
 
+        /// <summary>True while the slime is on a trip that an emote must not stop. A future hauling kind adds its state here.</summary>
+        internal bool OnTrip => IsAway || InFacility || _mode == Mode.ToDoor || _mode == Mode.Inside
+            || (Kind == SlimeType.Scout && _leg != ScoutLeg.None);
+
         private bool CanHopNow()
         {
             var round = StartOfRound.Instance;
+            if (_sync != null && _sync.EmoteDancing.Value) return false;
             if (Time.time < _showUntil && _sync != null
                 && _sync.Emotion.Value != (int)SlimeEmotion.Scared && _sync.Emotion.Value != (int)SlimeEmotion.Hurt)
                 return false;

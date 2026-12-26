@@ -86,6 +86,7 @@ namespace GoodForBusiness.Configuration
         // Visuals
         public ConfigEntry<bool> SlimesFacePlayers { get; }
         public ConfigEntry<bool> SlimeSquish { get; }
+        public ConfigEntry<bool> DanceWithEmotes { get; }
         public ConfigEntry<float> SlimeBobAmount { get; }
         public ConfigEntry<int> SizeVariation { get; }
 
@@ -302,6 +303,9 @@ namespace GoodForBusiness.Configuration
             SizeVariation = config.Bind("Visuals", "SizeVariation", SlimeSize.VariationDefault,
                 new ConfigDescription("How far each new slime's size may differ from its stage size, in percent. 0 turns it off. A change does not resize slimes that already exist.",
                     new AcceptableValueRange<int>(SlimeSize.VariationMin, SlimeSize.VariationMax)));
+
+            DanceWithEmotes = config.Bind("Slimes", "DanceWithEmotes", true,
+                "Slimes dance while the player they face does an emote (game emotes and TooManyEmotes).");
 
             // Danger
             MonstersThatAttackSlimes = config.Bind("Danger", "MonstersThatAttackSlimes", SlimeCombat.DefaultMonsters,

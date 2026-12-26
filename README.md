@@ -156,6 +156,12 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 | `FoodTagsLethalLevelLoader` | `food` | LethalLevelLoader tags that make an item food. |
 | `NotFoodNames` | `seed, fishing pole, hive frame, queen, beeswax, fertilizer, bait, candle, keg, pacifier` | Never food. Still can be fed, without the bonus. |
 
+### Slimes
+
+| Key | Default | What it does |
+| --- | --- | --- |
+| `DanceWithEmotes` | true | Slimes dance while the player they face does an emote (game emotes and TooManyEmotes). |
+
 ### Visuals
 
 | Key | Default | Meaning |
