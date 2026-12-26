@@ -95,6 +95,7 @@ All events run on the Unity main thread on every player's game. If a listener th
 | `OnCaptured` | `GameObject slime, string captorId` |
 | `OnReleased` | `GameObject slime, string captorId` |
 | `OnBecameCreature` | `GameObject baby, GameObject creature` |
+| `OnHappyDance` | `GameObject slime, SlimeKind kind, DanceReason reason`. Fires on every player's game when a slime starts the 6 second happy dance. `DanceReason`: `ItemMade` (0, Equipment or Banana), `ProspectorDone` (1), `MedicBite` (2), `ScoutReachedMain` (3), `BeehiveFound` (4, the Bee Lover slimed a hive), `LanternInside` (5), `GrewStage` (6), `BecameGrown` (7). New values go at the end. |
 
 ## Soft dependency example
 

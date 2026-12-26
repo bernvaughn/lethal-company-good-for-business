@@ -99,6 +99,7 @@ namespace GoodForBusiness.Slimes
                 _nextRoomCheck = 0f; // check at once that the bigger body fits
                 var table = SlimeHealth.Parse(GoodForBusinessPlugin.ModConfig.GrownSlimeHealthPerSizeStage.Value);
                 enemyHP = Math.Max(enemyHP, SlimeHealth.ForStage(table, want));
+                Celebrate(DanceReason.GrewStage);
             }
             return want - now;
         }
@@ -794,6 +795,7 @@ namespace GoodForBusiness.Slimes
                     LogWhere("entering the facility");
                     _toDoorSince = -1f;
                     TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
+                    Celebrate(DanceReason.LanternInside);
                     return true;
                 case LanternAction.Wander:
                     if (_mode != Mode.Inside) { _mode = Mode.Inside; _plan.Rest(1f); }
@@ -921,6 +923,7 @@ namespace GoodForBusiness.Slimes
                         SetLeg(ScoutLeg.Waiting);
                         _mode = Mode.Inside;
                         _plan.Rest(1f);
+                        Celebrate(DanceReason.ScoutReachedMain);
                     }
                     return true;
                 case ScoutAction.GoToStart:
@@ -970,17 +973,27 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Every peer shows the happy dance for this long.</summary>
         [ClientRpc]
-        internal void DanceClientRpc(float seconds)
+        internal void DanceClientRpc(float seconds, int reason)
         {
             GetComponent<BabySlime>()?.StartDance(seconds);
+            GetComponent<SlimeNetworkSync>()?.PlayCelebrateSound();
+            GoodForBusinessAPI.RaiseHappyDance(gameObject, GoodForBusinessAPI.ToApi(Kind), GoodForBusinessAPI.ToApi((DanceReason)reason));
         }
 
         /// <summary>Host only. A short happy dance in place. No hops while it runs.</summary>
-        private void Celebrate()
+        internal bool Celebrate(DanceReason reason)
         {
+            if (!IsServer || !IsSpawned || _sync == null) return false;
+            if (!Celebration.CanStart(_sync.HostEmotion))
+            {
+                if (DebugOn) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {Growth.KindName(Kind)} dance skipped ({reason}): scared or hurt.");
+                return false;
+            }
             BeginSpitShow(SlimeDance.Seconds);
-            _sync?.HoldHappy(SlimeDance.Seconds);
-            DanceClientRpc(SlimeDance.Seconds);
+            _sync.HoldHappy(SlimeDance.Seconds);
+            DanceClientRpc(SlimeDance.Seconds, (int)reason);
+            if (DebugOn) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {Celebration.LogLine(Growth.KindName(Kind), reason, SlimeDance.Seconds)}");
+            return true;
         }
 
         private bool DebugOn => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
@@ -1008,7 +1021,7 @@ namespace GoodForBusiness.Slimes
                         if (hadRoom)
                         {
                             if (DebugOn) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Prospector Slime: room {_pRoom} has no untouched scrap left.");
-                            Celebrate();
+                            Celebrate(DanceReason.ProspectorDone);
                         }
                         _pRoom = room;
                         _pLegSince = Time.time;
@@ -1103,7 +1116,7 @@ namespace GoodForBusiness.Slimes
                     return true;
                 case ProspectorAction.Done:
                     if (DebugOn) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Prospector Slime: no untouched scrap left. Dancing, then going back to the ship.");
-                    Celebrate();
+                    Celebrate(DanceReason.ProspectorDone);
                     _pRoom = -1;
                     _pLeaving = true;
                     _pLegSince = Time.time;
@@ -1162,7 +1175,7 @@ namespace GoodForBusiness.Slimes
         private float _showUntil;
 
         /// <summary>Host only. No new hops for this long, so the slime dances in place. Fleeing still works.</summary>
-        internal void BeginSpitShow(float seconds) => _showUntil = Time.time + seconds;
+        internal void BeginSpitShow(float seconds) => _showUntil = Math.Max(_showUntil, Celebration.Until(Time.time, seconds));
 
         /// <summary>True while the slime is on a trip that an emote must not stop. A future hauling kind adds its state here.</summary>
         internal bool OnTrip => Errand != null || IsAway || InFacility || _mode == Mode.ToDoor || _mode == Mode.Inside

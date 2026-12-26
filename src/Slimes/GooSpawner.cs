@@ -105,6 +105,7 @@ namespace GoodForBusiness.Slimes
             var no = baby.NetworkObject;
             if (no != null && no.IsSpawned)
                 created.GetComponent<SlimeNetworkSync>().ReplacedClientRpc(new NetworkObjectReference(no));
+            created.GetComponent<BusinessGooAI>()?.Celebrate(DanceReason.BecameGrown);
             if (no != null && no.IsSpawned) no.Despawn();
             GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] A {Growth.KindName(baby.SlimeKind)} grew into a creature.");
         }

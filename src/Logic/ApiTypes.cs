@@ -26,6 +26,21 @@ namespace GoodForBusiness
             Battery = 8
         }
 
+        /// <summary>Why a slime did the happy dance. The numbers are a promise.</summary>
+        public enum DanceReason
+        {
+            ItemMade = 0,
+            ProspectorDone = 1,
+            MedicBite = 2,
+            ScoutReachedMain = 3,
+            BeehiveFound = 4,
+            LanternInside = 5,
+            GrewStage = 6,
+            BecameGrown = 7
+        }
+
+        internal static DanceReason ToApi(Logic.DanceReason reason) => (DanceReason)(int)reason;
+
         /// <summary>The face a slime shows.</summary>
         public enum SlimeEmotion
         {
