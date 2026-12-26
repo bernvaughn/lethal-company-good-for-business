@@ -53,6 +53,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> LanternGrownLightIntensity { get; }
         public ConfigEntry<float> LanternBabyLightRange { get; }
         public ConfigEntry<float> LanternGrownLightRange { get; }
+        public ConfigEntry<float> LighthouseLumen { get; }
+        public ConfigEntry<float> LighthouseMeters { get; }
 
         // Scout slime
         public ConfigEntry<int> ScoutSlimeWeight { get; }
@@ -61,6 +63,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> ScoutWaitSeconds { get; }
         public ConfigEntry<float> ScoutHopPauseSeconds { get; }
         public ConfigEntry<float> ScoutScanRange { get; }
+        public ConfigEntry<float> TrailMoteSeconds { get; }
+        public ConfigEntry<float> TrailSpacingMeters { get; }
 
         // Battery slime
         public ConfigEntry<int> BatterySlimeWeight { get; }
@@ -385,6 +389,10 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Light range in metres of a grown Lantern Slime.", new AcceptableValueRange<float>(0f, 200f)));
             LanternLightMultiplierPerSizeStage = config.Bind("Lantern Slime", "LightMultiplierPerSizeStage", StageBonus.DefaultLanternMultipliers,
                 new ConfigDescription("Comma-separated multiplier per size stage, the first entry for the first grown size. It scales the grown lumen and range. Each entry must be 0 or more. A short list uses the default for the missing stages.", null));
+            LighthouseLumen = config.Bind("Lantern Slime", "LighthouseLumen", 80000f,
+                new ConfigDescription("Light strength (lumen) of a too-big Lantern Slime on the deck, while the ship is landed. A bigger size stage above the first too-big stage makes it stronger.", new AcceptableValueRange<float>(0f, 1000000f)));
+            LighthouseMeters = config.Bind("Lantern Slime", "LighthouseMeters", 60f,
+                new ConfigDescription("Light range in metres of a too-big Lantern Slime on the deck, while the ship is landed. It lights the ground around the ship.", new AcceptableValueRange<float>(0f, 200f)));
 
             // Scout slime
             ScoutSlimeWeight = config.Bind("Scout Slime", "Weight", 10,
@@ -395,6 +403,10 @@ namespace GoodForBusiness.Configuration
                     new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
             ScoutGoesInside = config.Bind("Scout Slime", "GoesInside", true,
                 "When true, a grown Scout Slime walks to a fire exit (or the main entrance when the moon has none) after the ship lands and goes into the facility. It never goes in on the Company moon.");
+            TrailMoteSeconds = config.Bind("Scout Slime", "TrailMoteSeconds", 20f,
+                new ConfigDescription("Seconds one glowing mote of a too-big Scout Slime's scent trail lives. A size stage above the first too-big stage doubles it.", new AcceptableValueRange<float>(1f, 600f)));
+            TrailSpacingMeters = config.Bind("Scout Slime", "TrailSpacingMeters", 4f,
+                new ConfigDescription("Metres between the motes of a too-big Scout Slime's scent trail inside the facility.", new AcceptableValueRange<float>(0.5f, 50f)));
             ScoutWaitSeconds = config.Bind("Scout Slime", "WaitSeconds", 30f,
                 new ConfigDescription("Seconds a Scout Slime waits at the main entrance before it walks the route again.", new AcceptableValueRange<float>(5f, 600f)));
             ScoutHopPauseSeconds = config.Bind("Scout Slime", "HopPauseSeconds", 0.5f,

@@ -27,9 +27,9 @@ Every player in the lobby needs the mod.
 | Kind | Look | Growth cost | What it gives |
 |---|---|---|---|
 | Equipment | Blue | 300 | One random store item on each day the ship lands on a moon. It has value 0. |
-| Bee Lover | Yellow and black | 400 | Once a day it leaves the ship for 60 seconds. If a free hive is still on the moon, the hive goes and the slime spits out a Slimed Beehive (value 175 at the smallest size). |
-| Lantern | Amber, glows | 300 | A grown one goes into the facility and lights it. |
-| Scout | Mint green | 300 | A grown one walks through the facility to the main entrance. Follow it out. |
+| Bee Lover | Yellow and black | 400 | Once a day it leaves the ship for 60 seconds. If a free hive is still on the moon, the hive goes and the slime spits out a Slimed Beehive (value 175 at the smallest size). A too-big one takes every free hive on the moon in its trip and spits one Slimed Beehive per hive. |
+| Lantern | Amber, glows | 300 | A grown one goes into the facility and lights it. A too-big one is a lighthouse: on the deck, while the ship is landed, it lights the ground around the ship (60 m) and sweeps a beam that shows from far away in fog and at night. |
+| Scout | Mint green | 300 | A grown one walks through the facility to the main entrance. Follow it out. A too-big one cannot enter. When the ship has landed it sheds mint-green motes that drift from the deck toward the facility, and a stream of motes inside runs along the route to the main entrance. Follow the motes to find the way out. |
 | Banana | Banana yellow, brown stem | 300 | Needs the mod Lethal Gorilla. Each landing on a moon a grown one spits out bananas. A gorilla given one is calm for 90 seconds. A too-big one keeps every gorilla within 30 m calm. |
 | Porter | Tan, with a dark-brown strap and a handle; its body is see-through | 300 | A grown one carries scrap that a player has held before, from the main entrance, and the dropship's deliveries, to the ship. A too-big one carries more and drops it beside the ship door. |
 | Prospector | Gold-brown, with a sparkle and a nose bump | 300 | A grown one leads the crew to loot: it goes into the facility, walks to the nearest room that still holds scrap no player has held, and waits there. Then it picks the next nearest room. A too-big one sometimes returns an item the crew sold at the Company desk. |
@@ -50,6 +50,8 @@ A grown slime has four size stages (0 to 3). Feeding it up a stage makes its abi
 | 3 | too big | 12 | 0.1 | 325 | x1.4 | x1.4 | 11 bites | 250% |
 
 All values are the defaults and can be changed in the config. A short list uses the default for the missing stages.
+
+A too-big Lantern, Scout or Bee Lover does a different job from the deck (lighthouse, scent trail, all hives). It looks sad only in orbit, or on a moon where the job has nothing to do (no facility route for the Scout, no free hive for the Bee Lover). A stage above the first too-big stage makes the lighthouse stronger (the Lantern list ratio when it rises, else x1.4 per stage) and the trail motes live twice as long. Other too-big kinds keep looking sad.
 
 Health decides how big a grown slime looks. A hurt slime is smaller (down to about baby size just above 0 health) and regrows `[Grown Slime] RegrowPerDay` (default 0.5) of its full health over one in-game day on a moon, smoothly. Nothing regrows in orbit. Feeding a hurt slime heals it first (1 health per point of feed value, and the tip says "Heal"). Only the rest counts toward growth. Being hurt never changes what the slime was fed, its size stage or its sell value as a Dead Slime. At 0 health it dies.
 
@@ -157,6 +159,8 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `BabyLightLumen` / `GrownLightLumen` | 300 / 12000 | Light strength (lumen) at baby and grown size. |
 | `BabyLightMeters` / `GrownLightMeters` | 6 / 30 | Light range in metres at baby and grown size. |
 | `LightMultiplierPerSizeStage` | 1,1.4,1.4,1.4 | Scales the grown lumen and range per size stage. |
+| `LighthouseLumen` | 80000 | Light strength of a too-big Lantern on the deck while the ship is landed. |
+| `LighthouseMeters` | 60 | Light range of that lighthouse. |
 
 ### Scout Slime
 
@@ -169,6 +173,8 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `HopPauseSeconds` | 0.5 | Rest between hops on its route. |
 | `SpeedMultiplierPerSizeStage` | 1,1.4,1.4,1.4 | The rest between hops is `HopPauseSeconds` divided by this, per size stage. |
 | `ScanRange` | 40 | Scan range in metres. Other slimes use the normal range. |
+| `TrailMoteSeconds` | 20 | How long one mote of a too-big Scout's scent trail lives. Doubled above the first too-big stage. |
+| `TrailSpacingMeters` | 4 | Metres between trail motes along the route. |
 
 ### Banana Slime
 

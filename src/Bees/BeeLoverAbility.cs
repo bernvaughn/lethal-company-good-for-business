@@ -31,6 +31,15 @@ namespace GoodForBusiness.Bees
         private readonly List<Renderer> _hidden = new List<Renderer>();
         private readonly List<Collider> _hiddenCols = new List<Collider>();
 
+        /// <summary>Host only. True while a trip runs, after the day's job is done, or while a free hive is left.</summary>
+        public bool HasWork { get; private set; }
+
+        public static bool HasWorkFor(BusinessGooAI goo)
+        {
+            var a = goo != null ? goo.GetComponent<BeeLoverAbility>() : null;
+            return a != null && a.HasWork;
+        }
+
         private void Awake()
         {
             _goo = GetComponent<BusinessGooAI>();
@@ -92,15 +101,31 @@ namespace GoodForBusiness.Bees
         private void HostTick()
         {
             if (_sync!.SlimeKind != SlimeType.BeeLover || !_sync.Grown.Value) return;
-            if (_sync.IsCaptured || _goo!.AbilityUsedToday || _goo.IsAway || _goo.isEnemyDead || !Landed()) return;
+            if (_goo!.AbilityUsedToday) { HasWork = true; return; }
+            if (_sync.IsCaptured || _goo.IsAway || _goo.isEnemyDead || !Landed()) { HasWork = false; return; }
             var hives = Hives(out _);
+            bool tooBig = _goo.IsTooBig;
+            if (tooBig)
+            {
+                var all = Claims.TryClaimAll((int)NetworkObjectId, _goo.AbilityUsedToday, hives);
+                int free = 0;
+                foreach (var h in hives) if (h.IsFree) free++;
+                HasWork = all != null || free > 0;
+                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value && all != null)
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Bee Lover (too big) starts a trip: {all.Count} free hive(s) found.");
+                if (all == null) return;
+                _trip = StartCoroutine(Trip(all));
+                return;
+            }
             var claimed = Claims.TryClaim((int)NetworkObjectId, _goo.AbilityUsedToday, hives);
+            HasWork = true;
             if (claimed == null) return;
-            _trip = StartCoroutine(Trip(claimed.Value));
+            _trip = StartCoroutine(Trip(new List<int> { claimed.Value }));
         }
 
-        private IEnumerator Trip(int hiveId)
+        private IEnumerator Trip(List<int> hiveIds)
         {
+            HasWork = true;
             int me = (int)NetworkObjectId;
             _goo!.IsAway = true;
             if (_goo.agent != null && _goo.agent.isOnNavMesh) _goo.agent.ResetPath();
@@ -114,17 +139,29 @@ namespace GoodForBusiness.Bees
             }
 
             bool spit = false;
-            Hives(out var byId);
+            var views = Hives(out var byId);
             var landed = Landed();
-            RedLocustBees? bees;
-            byId.TryGetValue(hiveId, out bees);
-            var now = bees != null ? View(bees) : new HiveView { Id = hiveId };
-            bool free = Claims.Finish(me, now);
-            if (free && landed && bees != null)
+            List<int> free;
+            if (_goo.IsTooBig) free = Claims.FinishAll(me, views);
+            else
             {
-                spit = RemoveHiveAndSpawnBeehive(bees);
-                if (spit) _goo.AbilityUsedToday = true;
+                free = new List<int>();
+                var now = byId.TryGetValue(hiveIds[0], out var one) ? View(one) : new HiveView { Id = hiveIds[0] };
+                if (Claims.Finish(me, now)) free.Add(hiveIds[0]);
             }
+            int spat = 0;
+            if (landed)
+            {
+                foreach (var id in free)
+                {
+                    if (!byId.TryGetValue(id, out var bees) || bees == null) continue;
+                    if (RemoveHiveAndSpawnBeehive(bees, spat, free.Count)) spat++;
+                }
+                if (spat > 0) { spit = true; _goo.AbilityUsedToday = true; }
+            }
+            if (_goo.IsTooBig && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Bee Lover (too big) trip ends: {hiveIds.Count} hive(s) claimed, {free.Count} still free, {spat} Slimed Beehive(s) spat.");
+            HasWork = true;
             _goo.IsAway = false;
             _trip = null;
             ReturnClientRpc(spit);
@@ -132,7 +169,7 @@ namespace GoodForBusiness.Bees
         }
 
         /// <summary>Despawns the hive and the bees the way the game removes them, then spawns the Slimed Beehive.</summary>
-        private bool RemoveHiveAndSpawnBeehive(RedLocustBees bees)
+        private bool RemoveHiveAndSpawnBeehive(RedLocustBees bees, int index = 0, int count = 1)
         {
             var prefab = SlimedBeehiveRegistration.Prefab;
             var round = StartOfRound.Instance;
@@ -147,6 +184,11 @@ namespace GoodForBusiness.Bees
             var pos = transform.position + transform.forward * 0.6f;
             // A too-big slime that roams outside puts the hive on the deck, so it is not marked in-ship on the ground.
             if (_goo != null && _goo.IsTooBig && !_goo.OnDeck(round)) pos = _goo.DeckPoint(round);
+            if (count > 1)
+            {
+                float ang = index * Mathf.PI * 2f / count;
+                pos += new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * 0.7f;
+            }
             if (Physics.Raycast(pos + Vector3.up * 1f, Vector3.down, out var hit, 4f, StartOfRound.Instance.collidersAndRoomMaskAndDefault))
                 pos = hit.point + Vector3.up * 0.1f;
             var go = Instantiate(prefab, pos, Quaternion.identity);

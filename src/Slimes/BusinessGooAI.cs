@@ -1987,10 +1987,58 @@ namespace GoodForBusiness.Slimes
             if (_hopper != null) _hopper.PlayScripted(fromLocal, toLocal, squeeze);
         }
 
+        private bool _trailActive;
+        private float _trailRetryAt;
+        private ScentTrailEffect? _trail;
+
+        /// <summary>
+        /// Host only. A too-big Scout cannot enter the facility. Once per landing it sends the route from the
+        /// start (the fire exit, or the far side) to the main entrance, and every peer draws the motes.
+        /// </summary>
+        private void TickScoutTrail(StartOfRound round)
+        {
+            if (Kind != SlimeType.Scout) return;
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            bool company = round.currentLevel != null && round.currentLevel.sceneName == SlimeWander.CompanySceneName;
+            bool landed = round.shipHasLanded && !round.inShipPhase && !round.shipIsLeaving;
+            bool want = IsTooBig && landed && !company && !isEnemyDead && !Captured;
+            if (_trail == null) _trail = GetComponent<ScentTrailEffect>();
+            if (!want)
+            {
+                if (_trailActive) { _trail?.HostStop(); _trailActive = false; }
+                if (!landed) _trailRetryAt = 0f;
+                return;
+            }
+            if (_trailActive || _trail == null || Time.time < _trailRetryAt) return;
+            _trailRetryAt = Time.time + 10f;
+            RefreshDoors(round, true);
+            var from = ScoutGoal(ScoutLeg.ToStart);
+            if (!from.HasValue || !_doorIn.HasValue || !_doorOut.HasValue) return;
+            var path = new NavMeshPath();
+            if (!NavMesh.SamplePosition(from.Value, out var a, 4f, NavMesh.AllAreas) || !NavMesh.SamplePosition(_doorIn.Value, out var b, 4f, NavMesh.AllAreas)) return;
+            if (!NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete || path.corners.Length < 2) return;
+            var corners = path.corners;
+            float lifetime = ScentTrail.Lifetime(cfg.TrailMoteSeconds.Value, SizeStage.Value, SizeConfig.DoorLimit);
+            float spacing = cfg.TrailSpacingMeters.Value;
+            var route = new List<(float x, float y, float z)>();
+            foreach (var c in corners) route.Add((c.x, c.y, c.z));
+            float length = ScentTrail.Length(route);
+            int motes = ScentTrail.SpawnDistances(length, spacing).Count;
+            _trail.HostStart(corners, _doorOut.Value, lifetime, spacing);
+            _trailActive = true;
+            if (cfg.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Scent trail starts: route {length:0} m, {corners.Length} corners, {motes} motes, mote life {lifetime:0} s, spacing {spacing:0.#} m.");
+        }
+
         private void UpdateSad()
         {
             if (_sync == null) return;
-            bool want = IsTooBig;
+            var r = StartOfRound.Instance;
+            bool landed = r != null && r.shipHasLanded && !r.inShipPhase && !r.shipIsLeaving;
+            bool hasWork = Kind == SlimeType.Scout ? _trailActive
+                : Kind == SlimeType.BeeLover ? GoodForBusiness.Bees.BeeLoverAbility.HasWorkFor(this)
+                : true;
+            bool want = TooBigAbility.IsSad(Kind, IsTooBig, landed, hasWork);
             if (want == _sadShown) return;
             _sadShown = want;
             if (want) _sync.SetEmotion(SlimeEmotion.Sad);
@@ -2027,6 +2075,7 @@ namespace GoodForBusiness.Slimes
             if (IsAway) return;
             var round = StartOfRound.Instance;
             if (round == null || round.currentLevel == null) return;
+            TickScoutTrail(round);
             if (_hopper != null && _hopper.IsHopping) return;
 
             var cfg = GoodForBusinessPlugin.ModConfig;

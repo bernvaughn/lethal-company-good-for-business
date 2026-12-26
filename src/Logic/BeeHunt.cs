@@ -19,6 +19,7 @@ namespace GoodForBusiness.Logic
     public sealed class BeeHuntClaims
     {
         private readonly Dictionary<int, int> _bySlime = new Dictionary<int, int>();
+        private readonly Dictionary<int, List<int>> _many = new Dictionary<int, List<int>>();
 
         /// <summary>Returns a free hive that no other slime claimed, or null. A slime that used its day gets null.</summary>
         public int? TryClaim(int slimeId, bool usedToday, IEnumerable<HiveView> hives)
@@ -41,14 +42,39 @@ namespace GoodForBusiness.Logic
             return now.Id == id && now.IsFree;
         }
 
-        public void Release(int slimeId) => _bySlime.Remove(slimeId);
+        /// <summary>A too-big slime takes every free hive that no other slime claimed. Null when it used its day or there is none.</summary>
+        public List<int>? TryClaimAll(int slimeId, bool usedToday, IEnumerable<HiveView> hives)
+        {
+            if (usedToday || _bySlime.ContainsKey(slimeId) || _many.ContainsKey(slimeId)) return null;
+            var ids = new List<int>();
+            foreach (var h in hives)
+                if (h.IsFree && !IsClaimed(h.Id) && !ids.Contains(h.Id)) ids.Add(h.Id);
+            if (ids.Count == 0) return null;
+            _many[slimeId] = ids;
+            return new List<int>(ids);
+        }
 
-        public void Reset() => _bySlime.Clear();
+        /// <summary>Ends a multi-hive trip and drops the claims. Returns the claimed ids that are still free.</summary>
+        public List<int> FinishAll(int slimeId, IEnumerable<HiveView> now)
+        {
+            var result = new List<int>();
+            if (!_many.TryGetValue(slimeId, out var ids)) return result;
+            _many.Remove(slimeId);
+            foreach (var h in now)
+                if (h.IsFree && ids.Contains(h.Id) && !result.Contains(h.Id)) result.Add(h.Id);
+            return result;
+        }
+
+        public void Release(int slimeId) { _bySlime.Remove(slimeId); _many.Remove(slimeId); }
+
+        public void Reset() { _bySlime.Clear(); _many.Clear(); }
 
         public bool IsClaimed(int hiveId)
         {
             foreach (var v in _bySlime.Values)
                 if (v == hiveId) return true;
+            foreach (var l in _many.Values)
+                if (l.Contains(hiveId)) return true;
             return false;
         }
     }
