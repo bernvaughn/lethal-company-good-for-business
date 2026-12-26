@@ -1,0 +1,83 @@
+using System;
+
+namespace GoodForBusiness.Logic
+{
+    /// <summary>Timing and height of the arc an item flies when an Equipment Slime spits it out.</summary>
+    public static class SpitArc
+    {
+        public const float MinSeconds = 0.5f;
+        public const float MaxSeconds = 0.9f;
+
+        /// <summary>Flight time: slow enough to see from a few metres.</summary>
+        public static float Duration(float distance)
+        {
+            if (float.IsNaN(distance) || distance < 0f) distance = 0f;
+            float s = 0.45f + 0.1f * distance;
+            return Math.Max(MinSeconds, Math.Min(MaxSeconds, s));
+        }
+
+        /// <summary>Height of the arc above the straight line. Bigger bodies get a higher arc.</summary>
+        public static float Peak(float distance, float bodyHeight)
+        {
+            if (float.IsNaN(distance) || distance < 0f) distance = 0f;
+            if (float.IsNaN(bodyHeight) || bodyHeight < 0f) bodyHeight = 0f;
+            float p = 0.4f + 0.15f * distance + 0.1f * bodyHeight;
+            return Math.Max(0.5f, Math.Min(0.9f, p));
+        }
+    }
+
+    /// <summary>The samples of a short falling "bloop". Pure, so a test can check it.</summary>
+    public static class SpitBloop
+    {
+        public const int SampleRate = 22050;
+        public const float Seconds = 0.18f;
+        public const float Volume = 0.7f;
+
+        public static float[] Samples()
+        {
+            int n = (int)(SampleRate * Seconds);
+            var data = new float[n];
+            double phase = 0.0;
+            for (int k = 0; k < n; k++)
+            {
+                float pos = k / (float)(n - 1);
+                double f = 700.0 + (250.0 - 700.0) * pos;
+                phase += 2.0 * Math.PI * f / SampleRate;
+                float env = (float)Math.Sin(Math.PI * Math.Pow(pos, 0.6));
+                data[k] = 0.8f * env * (float)Math.Sin(phase);
+            }
+            data[n - 1] = 0f;
+            return data;
+        }
+    }
+
+    /// <summary>The small happy dance after a drop: squash and stretch plus a wiggle.</summary>
+    public static class SlimeDance
+    {
+        public const float Seconds = 6f;
+        public const float Ease = 0.3f;
+        public const float Hz = 2.5f;
+        public const float StretchAmount = 0.18f;
+        public const float WiggleAmount = 12f;
+
+        private static float Envelope(float t)
+        {
+            if (t <= 0f || t >= Seconds) return 0f;
+            float a = Math.Min(1f, t / Ease);
+            float b = Math.Min(1f, (Seconds - t) / Ease);
+            return Math.Min(a, b);
+        }
+
+        /// <summary>Vertical scale factor. 1 is rest.</summary>
+        public static float Stretch(float t)
+        {
+            return 1f + StretchAmount * Envelope(t) * (float)Math.Sin(2.0 * Math.PI * Hz * t);
+        }
+
+        /// <summary>Yaw wiggle in degrees. 0 is rest.</summary>
+        public static float WiggleDegrees(float t)
+        {
+            return WiggleAmount * Envelope(t) * (float)Math.Sin(2.0 * Math.PI * Hz * 0.5 * t);
+        }
+    }
+}

@@ -41,6 +41,13 @@ namespace GoodForBusiness.Logic
             }
         }
 
+        /// <summary>The emotion to show. A dance hides Sad and Excited, never Hurt or Scared.</summary>
+        public static SlimeEmotion Shown(SlimeEmotion current, bool dancing)
+        {
+            if (dancing && (current == SlimeEmotion.Sad || current == SlimeEmotion.Excited)) return SlimeEmotion.Happy;
+            return current;
+        }
+
         /// <summary>True when a held item makes a slime excited: scrap with value, not an egg or a body.</summary>
         public static bool ExcitedBy(bool isScrap, int scrapValue, bool isEgg, bool isBody)
         {

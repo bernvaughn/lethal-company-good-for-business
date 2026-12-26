@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An Equipment Slime now makes an item with a show. It plays a short bloop and a jiggle in 3D (heard up to 18 m). The item flies in a visible arc from the top of the slime to its landing spot and plays its normal drop sound. Then the slime keeps a happy face and dances in place for 6 seconds without hopping away (a scared or hurt slime stops at once). With `DebugLogging` on, the log shows when the sound and the dance start.
 - Grown slimes now leave the ship on the Company moon and wander twice as far (`[Wander] CompanyMoonRangeMultiplier`, default 2). Baby slimes stay aboard. Lantern and Scout Slimes still never go inside there. All slimes are still aboard when the ship leaves.
 - A bitten Medic Slime slowly regrows with the day clock: `[Medic Slime] RegrowPerDay` (default 0.5, 0 turns it off) of its cost over one full day while the ship is landed. Nothing regrows in orbit. It stops at full, never raises the size stage and adds nothing to the lifetime-fed total. A bite now needs at least the last bite step of fed total (100 of 300 at the defaults). The Company moon has no day clock, so there it uses real time at the game's clock speed. With `DebugLogging` on, the host logs a regrowing Medic at most once a minute.
 - Hoarding bugs steal baby slimes like scrap, outside or in the facility. The slime plays a short alarm when a bug takes it, and a player can take it back from the nest. A baby on the ship is safe, and grown slimes are never taken. `[Danger] HoardingBugsStealBabies` (default true) turns this off.

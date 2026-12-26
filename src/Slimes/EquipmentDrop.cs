@@ -83,12 +83,18 @@ namespace GoodForBusiness.Slimes
                 var no = obj.GetComponent<NetworkObject>();
                 no.Spawn();
                 grab.SetScrapValue(0);
-                var startLocal = parent != null ? parent.InverseTransformPoint(body) : body;
+                // Start at the top-front of the body, outside the mesh, so the item is seen leaving the slime.
+                var toward = landing - origin;
+                toward.y = 0f;
+                var start = origin + Vector3.up * (0.8f * BodyHeight(goo)) + (toward.sqrMagnitude > 1e-4f ? toward.normalized : Vector3.zero) * (0.3f * radius);
+                var startLocal = parent != null ? parent.InverseTransformPoint(start) : start;
                 var landingLocal = parent != null ? parent.InverseTransformPoint(landing) : landing;
                 if (goo.Sync != null)
                 {
                     goo.Sync.SpitItemClientRpc(no, startLocal, landingLocal, aboard);
-                    goo.Sync.SetEmotion(SlimeEmotion.Happy, 3f);
+                    float show = SpitArc.Duration(Vector3.Distance(start, landing)) + SlimeDance.Seconds;
+                    goo.BeginSpitShow(show);
+                    goo.Sync.HoldHappy(show);
                 }
                 if (cfg.DebugLogging.Value)
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime at {origin}, body radius {radius:0.00}, aboard {aboard}, item lands at {landing} ({(index >= 0 ? "candidate " + index : "fallback")}).");
@@ -100,6 +106,17 @@ namespace GoodForBusiness.Slimes
                 GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Equipment Slime drop failed: {e.Message}");
                 return false;
             }
+        }
+
+        private static float BodyHeight(BusinessGooAI goo)
+        {
+            float h = 0f;
+            foreach (var rend in goo.GetComponentsInChildren<Renderer>())
+            {
+                if (rend == null || !rend.enabled) continue;
+                h = Mathf.Max(h, rend.bounds.max.y - goo.transform.position.y);
+            }
+            return h > 0.1f ? h : 0.5f;
         }
 
         /// <summary>Horizontal radius of the slime's visible body, so the item lands outside it at any size.</summary>

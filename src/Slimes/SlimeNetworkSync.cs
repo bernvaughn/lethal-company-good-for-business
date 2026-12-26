@@ -334,9 +334,19 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
+        private float _happyUntil;
+
+        /// <summary>Host only. Show the happy face for this long, over Sad and Excited. Hurt and Scared still win.</summary>
+        internal void HoldHappy(float seconds)
+        {
+            if (!IsServer || !IsSpawned) return;
+            _happyUntil = Time.time + seconds;
+            PublishEmotion();
+        }
+
         private void PublishEmotion()
         {
-            int now = (int)_emotions.Current(Time.time);
+            int now = (int)SlimeEmotions.Shown(_emotions.Current(Time.time), Time.time < _happyUntil);
             if (Emotion.Value != now) Emotion.Value = now;
         }
 
@@ -594,10 +604,72 @@ namespace GoodForBusiness.Slimes
             if (!itemRef.TryGet(out var obj)) return;
             var item = obj.GetComponent<GrabbableObject>();
             if (item == null) return;
-            StartCoroutine(TossItem(item, startLocal, landingLocal, aboard));
+            PlaySpitSound();
+            StartCoroutine(TossItem(item, startLocal, landingLocal, aboard, GetComponent<BabySlime>()));
         }
 
-        private static System.Collections.IEnumerator TossItem(GrabbableObject item, Vector3 startLocal, Vector3 landingLocal, bool aboard)
+        private static AudioClip? _bloop;
+        private AudioSource? _spitAudio;
+
+        /// <summary>Every peer: a short bloop plus the Hygrodere jiggle, in 3D from the slime.</summary>
+        private void PlaySpitSound()
+        {
+            try
+            {
+                if (_spitAudio == null)
+                {
+                    var go = new GameObject("SpitSFX");
+                    go.transform.SetParent(transform, false);
+                    _spitAudio = go.AddComponent<AudioSource>();
+                    _spitAudio.playOnAwake = false;
+                    _spitAudio.spatialBlend = 1f;
+                    _spitAudio.rolloffMode = AudioRolloffMode.Linear;
+                    _spitAudio.minDistance = 2f;
+                    _spitAudio.maxDistance = 18f;
+                    var round = StartOfRound.Instance;
+                    if (round != null && round.ship3DAudio != null)
+                        _spitAudio.outputAudioMixerGroup = round.ship3DAudio.outputAudioMixerGroup;
+                }
+                if (_bloop == null)
+                {
+                    var data = SpitBloop.Samples();
+                    _bloop = AudioClip.Create("GfbSpitBloop", data.Length, 1, SpitBloop.SampleRate, false);
+                    _bloop.SetData(data, 0);
+                }
+                _spitAudio.PlayOneShot(_bloop, SpitBloop.Volume);
+                var jiggle = FindJiggleClip();
+                if (jiggle != null) _spitAudio.PlayOneShot(jiggle, 0.6f);
+                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime spit sound at {transform.position}.");
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Spit sound failed: {e.Message}");
+            }
+        }
+
+        private static AudioClip? _jiggle;
+
+        private static AudioClip? FindJiggleClip()
+        {
+            if (_jiggle != null) return _jiggle;
+            var round = StartOfRound.Instance;
+            if (round?.levels == null) return null;
+            foreach (var level in round.levels)
+            {
+                if (level?.Enemies == null) continue;
+                foreach (var e in level.Enemies)
+                {
+                    var blob = e?.enemyType?.enemyPrefab != null ? e.enemyType.enemyPrefab.GetComponent<BlobAI>() : null;
+                    if (blob == null) continue;
+                    _jiggle = blob.jiggleSFX != null ? blob.jiggleSFX : blob.hitSlimeSFX;
+                    if (_jiggle != null) return _jiggle;
+                }
+            }
+            return null;
+        }
+
+        private static System.Collections.IEnumerator TossItem(GrabbableObject item, Vector3 startLocal, Vector3 landingLocal, bool aboard, BabySlime? dancer)
         {
             // Wait a frame so GrabbableObject.Start has run on this peer and cannot override the toss.
             yield return null;
@@ -612,11 +684,46 @@ namespace GoodForBusiness.Slimes
             item.isInShipRoom = aboard;
             item.startFallingPosition = startLocal;
             float offset = item.itemProperties != null ? item.itemProperties.verticalOffset : 0f;
-            item.targetFloorPosition = landingLocal + Vector3.up * offset;
-            item.fallTime = 0f;
-            item.hasHitGround = false;
-            item.reachedFloorTarget = false;
+            var target = landingLocal + Vector3.up * offset;
             item.SetScrapValue(0);
+
+            float dist = Vector3.Distance(startLocal, landingLocal);
+            float dur = SpitArc.Duration(dist);
+            float peak = SpitArc.Peak(dist, 1f);
+            float t = 0f;
+            bool grabbed = false;
+            while (t < dur)
+            {
+                if (item == null) yield break;
+                if (item.isHeld || item.isHeldByEnemy) { grabbed = true; break; }
+                float u = t / dur;
+                var pos = Vector3.Lerp(startLocal, target, u) + Vector3.up * HopArc.Height(u, peak);
+                // Hold off the vanilla fall so its Update cannot snap the item.
+                item.fallTime = 1f;
+                item.reachedFloorTarget = true;
+                item.hasHitGround = true;
+                item.targetFloorPosition = pos;
+                item.transform.localPosition = pos;
+                t += Time.deltaTime;
+                yield return null;
+            }
+            if (item == null || grabbed) yield break;
+            item.targetFloorPosition = target;
+            item.startFallingPosition = target;
+            item.transform.localPosition = target;
+            item.fallTime = 1f;
+            item.reachedFloorTarget = true;
+            item.hasHitGround = true;
+            try
+            {
+                item.PlayDropSFX();
+                item.OnHitGround();
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Spit drop sound failed: {e.Message}");
+            }
+            if (dancer != null) dancer.StartDance(SlimeDance.Seconds);
         }
     }
 }

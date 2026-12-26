@@ -25,6 +25,7 @@ namespace GoodForBusiness.Slimes
         private Renderer? _bodyRenderer;
         private int _shownEmotion;
         private Vector3 _bodyBase;
+        private Quaternion _bodyRotBase = Quaternion.identity;
         private bool _built;
         private float _phase;
         private InteractTrigger? _trigger;
@@ -343,8 +344,45 @@ namespace GoodForBusiness.Slimes
             _pivot.position = transform.position + Vector3.up * (0.1f - _bodyBase.y * _scale);
         }
 
+        private float _danceStart, _danceUntil;
+        private bool _wiggled;
+
+        /// <summary>Start the happy dance for this long. Debug logs the start.</summary>
+        internal void StartDance(float seconds)
+        {
+            _danceStart = Time.time;
+            _danceUntil = Time.time + seconds;
+            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime dance starts ({seconds:0} s) at {transform.position}.");
+        }
+
         private void ApplySquash(bool hopping, bool resting)
         {
+            bool dancing = Time.time < _danceUntil && _sync != null && _sync.Emotion.Value == (int)SlimeEmotion.Happy;
+            if (_wiggled && !dancing)
+            {
+                if (_pivot != null) _body!.localRotation = _bodyRotBase;
+                _wiggled = false;
+            }
+            if (dancing)
+            {
+                float t = Time.time - _danceStart;
+                if (!_wiggled) { _bodyRotBase = _body!.localRotation; _wiggled = true; }
+                _body!.localRotation = _bodyRotBase * Quaternion.Euler(0f, SlimeDance.WiggleDegrees(t), 0f);
+                if (GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
+                {
+                    float sy = SlimeDance.Stretch(t);
+                    float sxz = 1f / Mathf.Sqrt(Mathf.Max(0.1f, sy));
+                    _body.localScale = new Vector3(_bodyScaleBase.x * sxz, _bodyScaleBase.y * sy, _bodyScaleBase.z * sxz);
+                    _body.localPosition = new Vector3(_bodyBase.x, SlimeSquash.BodyLift(_bodyBase.y, sy), _bodyBase.z);
+                }
+                else
+                {
+                    _body.localScale = _bodyScaleBase;
+                    _body.localPosition = _bodyBase;
+                }
+                return;
+            }
             if (!GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
             {
                 _body!.localScale = _bodyScaleBase;
