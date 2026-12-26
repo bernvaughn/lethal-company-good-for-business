@@ -31,7 +31,65 @@ namespace GoodForBusiness.Slimes
             go.transform.localPosition = new Vector3(0f, -FloorY * Diameter, 0f);
             if (kind == SlimeType.Banana) BananaLook.AddStem(go.transform);
             if (kind == SlimeType.Prospector) AddNose(go.transform);
+            if (kind == SlimeType.Porter) AddHandle(go.transform);
             return go;
+        }
+
+        private static bool _seeThroughLogged;
+
+        /// <summary>The Porter body shows what it carries. HDRP transparent surface, alpha from the texture. If HDRP refuses, the body stays solid.</summary>
+        private static void MakeSeeThrough(Material mat)
+        {
+            try
+            {
+                UnityEngine.Rendering.HighDefinition.HDMaterial.SetSurfaceType(mat, true);
+                UnityEngine.Rendering.HighDefinition.HDMaterial.ValidateMaterial(mat);
+            }
+            catch (System.Exception e)
+            {
+                if (_seeThroughLogged) return;
+                _seeThroughLogged = true;
+                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Porter Slime body stays solid: " + e.Message);
+            }
+        }
+
+        private static Material? _handleMaterial;
+
+        /// <summary>A strap handle on top: an arch of three flattened capsules with no colliders, dark brown like the strap.</summary>
+        private static void AddHandle(Transform body)
+        {
+            if (_handleMaterial == null)
+            {
+                var shader = Shader.Find("HDRP/Lit");
+                var probe = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                _handleMaterial = shader != null ? new Material(shader) : new Material(probe.GetComponent<Renderer>().sharedMaterial);
+                UnityEngine.Object.Destroy(probe);
+                var c = new Color(0.36f, 0.22f, 0.1f, 1f);
+                foreach (var n in new[] { "_BaseColor", "_Color" })
+                    if (_handleMaterial.HasProperty(n)) _handleMaterial.SetColor(n, c);
+                if (_handleMaterial.HasProperty("_Smoothness")) _handleMaterial.SetFloat("_Smoothness", 0.25f);
+                if (_handleMaterial.HasProperty("_Metallic")) _handleMaterial.SetFloat("_Metallic", 0f);
+                _handleMaterial.name = "GoodForBusiness_PorterHandle";
+            }
+            var root = new GameObject("PorterHandle");
+            root.transform.SetParent(body, false);
+            // Body space is a unit sphere; the top is at y = 0.5.
+            AddBar(root.transform, new Vector3(-0.22f, 0.5f, 0f), new Vector3(0f, 0f, 20f), new Vector3(0.07f, 0.12f, 0.07f));
+            AddBar(root.transform, new Vector3(0.22f, 0.5f, 0f), new Vector3(0f, 0f, -20f), new Vector3(0.07f, 0.12f, 0.07f));
+            AddBar(root.transform, new Vector3(0f, 0.62f, 0f), new Vector3(0f, 0f, 90f), new Vector3(0.07f, 0.2f, 0.07f));
+        }
+
+        private static void AddBar(Transform root, Vector3 pos, Vector3 euler, Vector3 scale)
+        {
+            var bar = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+            bar.name = "PorterHandleBar";
+            var col = bar.GetComponent<Collider>();
+            if (col != null) UnityEngine.Object.Destroy(col);
+            bar.transform.SetParent(root, false);
+            bar.transform.localPosition = pos;
+            bar.transform.localEulerAngles = euler;
+            bar.transform.localScale = scale * 2f;
+            bar.GetComponent<Renderer>().sharedMaterial = _handleMaterial;
         }
 
         private static Material? _noseMaterial;
@@ -130,6 +188,7 @@ namespace GoodForBusiness.Slimes
                 mat.EnableKeyword("_EMISSIVE_COLOR_MAP");
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
+            if (kind == SlimeType.Porter) MakeSeeThrough(mat);
             mat.name = "GoodForBusiness_Slime_" + kind + "_" + emotion;
             Materials[(kind, emotion)] = mat;
             return mat;
@@ -180,7 +239,7 @@ namespace GoodForBusiness.Slimes
                     px[y * TexW + x] = new Color32(
                         (byte)(c.R * 255 + (15 - c.R * 255) * a),
                         (byte)(c.G * 255 + (10 - c.G * 255) * a),
-                        (byte)(c.B * 255 + (10 - c.B * 255) * a), 255);
+                        (byte)(c.B * 255 + (10 - c.B * 255) * a), (byte)(SlimeShape.Opacity(kind, u, v, a) * 255));
                 }
             }
             tex.SetPixels32(px);

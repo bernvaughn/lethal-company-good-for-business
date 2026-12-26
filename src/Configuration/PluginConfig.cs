@@ -98,7 +98,14 @@ namespace GoodForBusiness.Configuration
 
         /// <summary>Growth cost for a slime kind, from config.</summary>
         public int GrowthCostFor(Core.SlimeType kind)
-            => kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value, RescueSlimeGrowthCost.Value);
+            => kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value, RescueSlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
+        // Porter slime
+        public ConfigEntry<int> PorterSlimeWeight { get; }
+        public ConfigEntry<int> PorterSlimeGrowthCost { get; }
+        public ConfigEntry<float> PorterPickupMeters { get; }
+        public ConfigEntry<string> PorterCarryCountPerSizeStage { get; }
+
+        /// <summary>Growth cost for a slime kind, from config.</summary>
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
@@ -198,6 +205,7 @@ namespace GoodForBusiness.Configuration
             (SlimeType.Prospector, IsKindOn(SlimeType.Prospector), ProspectorSlimeWeight.Value),
             (SlimeType.Battery, IsKindOn(SlimeType.Battery), BatterySlimeWeight.Value),
             (SlimeType.Rescue, IsKindOn(SlimeType.Rescue), RescueSlimeWeight.Value),
+            (SlimeType.Porter, IsKindOn(SlimeType.Porter), PorterSlimeWeight.Value),
         };
 
         private void BindKinds(ConfigFile config)
@@ -457,6 +465,17 @@ namespace GoodForBusiness.Configuration
                 "The scrap value of a Silk Bundle, as min-max. A bad value uses 40-90. Each end is 1 to 10000.");
             RescueEatsMonsters = config.Bind("Rescue Slime", "EatsMonsters", RescueRules.DefaultEats,
                 "Comma-separated monster names a too-big Rescue Slime eats. The names match the same way as MonstersThatAttackSlimes. The defaults are the Bunker Spider and the Hung to Dry spiders.");
+            // Porter slime
+            PorterSlimeWeight = config.Bind("Porter Slime", "Weight", 10,
+                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
+                    new AcceptableValueRange<int>(0, 1000000)));
+            PorterSlimeGrowthCost = config.Bind("Porter Slime", "GrowthCost", 300,
+                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
+                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            PorterPickupMeters = config.Bind("Porter Slime", "PickupMeters", PorterRules.DefaultPickupMeters,
+                new ConfigDescription("A Porter Slime goes for scrap that a player has held before, when it lies within this many metres of the main entrance outside.", new AcceptableValueRange<float>(2f, 30f)));
+            PorterCarryCountPerSizeStage = config.Bind("Porter Slime", "CarryCountPerSizeStage", PorterRules.DefaultCarryCounts,
+                new ConfigDescription("How many items a Porter Slime carries in one trip, one number per size stage. The last stage is the too-big slime."));
 
             // Feeding
             AllowSlimedBeehive = config.Bind("Feeding", "AllowSlimedBeehive", false,
@@ -555,6 +574,7 @@ namespace GoodForBusiness.Configuration
             HookStageBonus(SlimedBeehiveValuePerSizeStage, StageBonus.DefaultBeehiveValues, ConfigRules.BeehiveValueMin, float.MaxValue, true);
             HookStageBonus(LanternLightMultiplierPerSizeStage, StageBonus.DefaultLanternMultipliers, 0f, float.MaxValue, false);
             HookStageBonus(ScoutSpeedMultiplierPerSizeStage, StageBonus.DefaultScoutSpeedMultipliers, StageBonus.ScoutSpeedMin, float.MaxValue, false);
+            HookStageBonus(PorterCarryCountPerSizeStage, PorterRules.DefaultCarryCounts, 1f, PorterRules.MaxCarry, false);
             HookStageBonus(BananasPerSizeStage, BananaRules.DefaultBananasPerStage, 0f, BananaRules.MaxBananas, false);
             MigrateOldRegrow(config);
             HookStageBonus(BatteryChargePerSizeStage, StageBonus.DefaultBatteryCharge, 1f, float.MaxValue, false);

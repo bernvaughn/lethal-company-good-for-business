@@ -24,7 +24,8 @@ namespace GoodForBusiness
             Banana = 6,
             Prospector = 7,
             Battery = 8,
-            Rescue = 9
+            Rescue = 9,
+            Porter = 10
         }
 
         /// <summary>Why a slime did the happy dance. The numbers are a promise.</summary>
@@ -66,6 +67,7 @@ namespace GoodForBusiness
                 case SlimeType.Prospector: return SlimeKind.Prospector;
                 case SlimeType.Battery: return SlimeKind.Battery;
                 case SlimeType.Rescue: return SlimeKind.Rescue;
+                case SlimeType.Porter: return SlimeKind.Porter;
                 default: return SlimeKind.None;
             }
         }

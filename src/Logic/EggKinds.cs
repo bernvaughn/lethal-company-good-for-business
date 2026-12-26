@@ -70,6 +70,7 @@ namespace GoodForBusiness.Logic
                 case (int)SlimeType.Prospector: return SlimeType.Prospector;
                 case (int)SlimeType.Battery: return SlimeType.Battery;
                 case (int)SlimeType.Rescue: return SlimeType.Rescue;
+                case (int)SlimeType.Porter: return SlimeType.Porter;
                 default: return SlimeType.None;
             }
         }

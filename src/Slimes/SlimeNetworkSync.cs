@@ -941,6 +941,18 @@ namespace GoodForBusiness.Slimes
             return null;
         }
 
+        /// <summary>Runs on every peer. A Porter drops an item it carried: it arcs from where it is to the landing spot.</summary>
+        internal void TossCarried(GrabbableObject item, Vector3 landingLocal, bool aboard)
+        {
+            var round = StartOfRound.Instance;
+            Transform? parent = aboard
+                ? (round != null ? round.elevatorTransform : null)
+                : (RoundManager.Instance != null ? RoundManager.Instance.spawnedScrapContainer : null);
+            var start = item.transform.position;
+            var startLocal = parent != null ? parent.InverseTransformPoint(start) : start;
+            StartCoroutine(TossItem(item, startLocal, landingLocal, aboard, item.scrapValue, null));
+        }
+
         private static System.Collections.IEnumerator TossItem(GrabbableObject item, Vector3 startLocal, Vector3 landingLocal, bool aboard, int scrapValue, BabySlime? dancer)
         {
             // Wait a frame so GrabbableObject.Start has run on this peer and cannot override the toss.

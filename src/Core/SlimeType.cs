@@ -11,6 +11,7 @@ namespace GoodForBusiness.Core
         Banana,
         Prospector,
         Battery,
-        Rescue
+        Rescue,
+        Porter
     }
 }

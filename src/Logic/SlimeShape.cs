@@ -159,6 +159,9 @@ namespace GoodForBusiness.Logic
                 case SlimeType.Banana:
                     // Banana yellow, with a brown stem tip at the top of the texture.
                     return v >= 0.96f ? (0.4f, 0.27f, 0.1f) : (1f, 0.87f, 0.2f);
+                case SlimeType.Porter:
+                    // Tan, with a dark-brown strap band that runs diagonally round the body.
+                    return IsStrap(u, v) ? (0.36f, 0.22f, 0.1f) : (0.8f, 0.64f, 0.42f);
                 case SlimeType.Prospector:
                     // Gold-brown, with a sparse sparkle of near-white gold texels.
                     return Sparkle(u, v) ? (1f, 0.95f, 0.7f) : (0.78f, 0.58f, 0.25f);
@@ -186,6 +189,20 @@ namespace GoodForBusiness.Logic
             float f = t - (float)Math.Floor(t);
             return f < 0.16f;
         }
+
+        /// <summary>True on the Porter strap: a diagonal band about 7 percent wide. It wraps round the body without a seam.</summary>
+        public static bool IsStrap(float u, float v)
+        {
+            float w = u - 0.5f * v;
+            w -= (float)Math.Floor(w);
+            return w < 0.07f;
+        }
+
+        public const float PorterBodyAlpha = 0.6f;
+
+        /// <summary>Texel opacity. A Porter body is see-through, so the carried items show. The strap and the face stay solid. Other kinds are solid.</summary>
+        public static float Opacity(SlimeType kind, float u, float v, float faceCoverage)
+            => kind != SlimeType.Porter || faceCoverage > 0f || IsStrap(u, v) ? 1f : PorterBodyAlpha;
 
         /// <summary>True for about 2 percent of texels. A fixed hash of the 128 x 128 texel, so the result never changes.</summary>
         public static bool Sparkle(float u, float v)

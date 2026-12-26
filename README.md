@@ -31,6 +31,7 @@ Every player in the lobby needs the mod.
 | Lantern | Amber, glows | 300 | A grown one goes into the facility and lights it. |
 | Scout | Mint green | 300 | A grown one walks through the facility to the main entrance. Follow it out. |
 | Banana | Banana yellow, brown stem | 300 | Needs the mod Lethal Gorilla. Each landing on a moon a grown one spits out bananas. A gorilla given one is calm for 90 seconds. A too-big one keeps every gorilla within 30 m calm. |
+| Porter | Tan, with a dark-brown strap and a handle; its body is see-through | 300 | A grown one carries scrap that a player has held before, from the main entrance, and the dropship's deliveries, to the ship. A too-big one carries more and drops it beside the ship door. |
 | Prospector | Gold-brown, with a sparkle and a nose bump | 300 | A grown one leads the crew to loot: it goes into the facility, walks to the nearest room that still holds scrap no player has held, and waits there. Then it picks the next nearest room. A too-big one sometimes returns an item the crew sold at the Company desk. |
 | Battery | Yellow-green, bright core | 300 | Charges battery items. Hold a flashlight and press E. A grown one waits in the facility. A too-big one is a lightning rod in a storm. |
 | Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and costs the Medic health, so it looks smaller. It never kills the Medic. |
@@ -102,6 +103,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `EnableProspector` | true | Prospector slimes can hatch. |
 | `EnableBattery` | true | Battery slimes can hatch. |
 | `EnableRescue` | true | Rescue slimes can hatch. Needs Hung to Dry. Without it this kind is off. |
+| `EnablePorter` | true | Porter slimes can hatch. |
 
 ### Slime Egg
 
@@ -184,6 +186,19 @@ A too-big Battery Slime outside is a lightning rod. In stormy weather a strike t
 | `BananasPerSizeStage` | 1,2,3,4 | Bananas per landing, per size stage (0 to 20). |
 | `CalmSeconds` | 90 | How long a gorilla stays calm after a banana. |
 | `PeaceMeters` | 30 | Range of the aura of a too-big Banana Slime. 0 turns it off. |
+
+### Porter Slime
+
+A grown Porter carries the crew's things to the ship. It carries only items a player has held before (the game's "has been held" flag) or items that came from the dropship. It never takes untouched scrap, beehives, bodies, slimes, eggs, or an item that someone holds.
+
+- **Scrap run.** When held-before scrap lies within `PickupMeters` (default 8) of the main entrance outside, the slime hops there, takes up to `CarryCountPerSizeStage` items (default `2,3,5,8`, one number per size stage), carries them to the ship and drops them inside by the door. The ship counts them as it counts scrap that a player sets down there.
+- **Delivery run.** When the dropship has landed and opened, it does the same with the delivered items.
+- **Too big.** It carries more and drops the items on the ground beside the ship door, since it cannot enter.
+- **RandomDelivery (Solon).** A trap there is a Turret or Landmine that comes with a delivery. A too-big Porter eats it safely, with a muffled bang and the hurt face, and takes no damage. A trap holds no item, so nothing is spat out. A grown Porter refuses a trapped delivery and shows the scared face next to it, which warns the crew.
+- **Shopping Cart (WhiteSpike).** If a cart lies within `PickupMeters` of the pile, the slime loads items into it, up to the cart's own limits (and 30 items), then pushes the cart to the ship.
+- It turns back for monsters like other slimes. It drops what it carries when it flees, dies, is captured or despawns.
+
+Both other mods are soft dependencies. This mod loads and works without them.
 
 ### Prospector Slime
 
