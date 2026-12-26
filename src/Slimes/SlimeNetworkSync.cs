@@ -695,6 +695,14 @@ namespace GoodForBusiness.Slimes
             StartCoroutine(TossItem(item, startLocal, landingLocal, aboard, GetComponent<BabySlime>()));
         }
 
+        /// <summary>Runs on every peer. Shows or hides the calm mark on a Lethal Gorilla gorilla. The host decides who is calm.</summary>
+        [ClientRpc]
+        public void GorillaCalmClientRpc(NetworkObjectReference gorilla, bool calm, bool ate)
+        {
+            if (!gorilla.TryGet(out var obj)) return;
+            GorillaCalmMark.Set(obj.gameObject, calm, ate);
+        }
+
         private static AudioClip? _bloop;
         private AudioSource? _spitAudio;
 

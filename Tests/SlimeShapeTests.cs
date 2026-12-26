@@ -129,6 +129,17 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void BananaIsYellowWithBrownTipAndDiffersFromOtherKinds()
+        {
+            var body = SlimeShape.BodyColor(SlimeType.Banana, 0.5f);
+            Assert.True(body.R > 0.9f && body.G > 0.8f && body.B < 0.4f);
+            var tip = SlimeShape.BodyColor(SlimeType.Banana, 0.99f);
+            Assert.True(tip.R < 0.6f && tip.B < 0.2f);
+            foreach (var k in new[] { SlimeType.Equipment, SlimeType.Medic, SlimeType.Lantern, SlimeType.Scout })
+                Assert.NotEqual(body, SlimeShape.BodyColor(k, 0.5f));
+        }
+
+        [Fact]
         public void EquipmentIsBlueAndBeeLoverStripes()
         {
             var blue = SlimeShape.BodyColor(SlimeType.Equipment, 0.3f);

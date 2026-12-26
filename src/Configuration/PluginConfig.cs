@@ -62,9 +62,16 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> ScoutHopPauseSeconds { get; }
         public ConfigEntry<float> ScoutScanRange { get; }
 
+        // Banana slime (needs Lethal Gorilla)
+        public ConfigEntry<int> BananaSlimeWeight { get; }
+        public ConfigEntry<int> BananaSlimeGrowthCost { get; }
+        public ConfigEntry<string> BananasPerSizeStage { get; }
+        public ConfigEntry<float> BananaCalmSeconds { get; }
+        public ConfigEntry<float> BananaPeaceMeters { get; }
+
         /// <summary>Growth cost for a slime kind, from config.</summary>
         public int GrowthCostFor(Core.SlimeType kind)
-            => Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value);
+            => kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value);
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
@@ -160,6 +167,7 @@ namespace GoodForBusiness.Configuration
             (SlimeType.Medic, IsKindOn(SlimeType.Medic), MedicSlimeWeight.Value),
             (SlimeType.Lantern, IsKindOn(SlimeType.Lantern), LanternSlimeWeight.Value),
             (SlimeType.Scout, IsKindOn(SlimeType.Scout), ScoutSlimeWeight.Value),
+            (SlimeType.Banana, IsKindOn(SlimeType.Banana), BananaSlimeWeight.Value),
         };
 
         private void BindKinds(ConfigFile config)
@@ -326,6 +334,20 @@ namespace GoodForBusiness.Configuration
             ScoutScanRange = config.Bind("Scout Slime", "ScanRange", 40f,
                 new ConfigDescription("Scan range in metres of a grown Scout Slime. Other slimes keep the normal range.", new AcceptableValueRange<float>(12f, 100f)));
 
+            // Banana slime
+            BananaSlimeWeight = config.Bind("Banana Slime", "Weight", 10,
+                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind exists only when Lethal Gorilla is installed.",
+                    new AcceptableValueRange<int>(0, 1000000)));
+            BananaSlimeGrowthCost = config.Bind("Banana Slime", "GrowthCost", 300,
+                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
+                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            BananasPerSizeStage = config.Bind("Banana Slime", "BananasPerSizeStage", BananaRules.DefaultBananasPerStage,
+                new ConfigDescription("Comma-separated number of bananas per size stage, the first entry for the first grown size. A grown Banana Slime makes this many each time the ship lands on a moon. Each entry must be 0 to 20. A short list uses the default for the missing stages.", null));
+            BananaCalmSeconds = config.Bind("Banana Slime", "CalmSeconds", BananaRules.DefaultCalmSeconds,
+                new ConfigDescription("Seconds a gorilla stays calm after it is given a banana from a Banana Slime. A calm gorilla stops chasing and attacking. A hit on it ends the calm.", new AcceptableValueRange<float>(1f, 3600f)));
+            BananaPeaceMeters = config.Bind("Banana Slime", "PeaceMeters", BananaRules.DefaultPeaceMeters,
+                new ConfigDescription("A too-big Banana Slime keeps every gorilla within this many metres calm. 0 turns the aura off.", new AcceptableValueRange<float>(0f, 200f)));
+
             // Feeding
             AllowSlimedBeehive = config.Bind("Feeding", "AllowSlimedBeehive", false,
                 "When true, slimes may eat the Slimed Beehive. Slimes never eat eggs or bodies. Scrap from other mods can be fed, whatever its item class.");
@@ -423,6 +445,7 @@ namespace GoodForBusiness.Configuration
             HookStageBonus(SlimedBeehiveValuePerSizeStage, StageBonus.DefaultBeehiveValues, ConfigRules.BeehiveValueMin, float.MaxValue, true);
             HookStageBonus(LanternLightMultiplierPerSizeStage, StageBonus.DefaultLanternMultipliers, 0f, float.MaxValue, false);
             HookStageBonus(ScoutSpeedMultiplierPerSizeStage, StageBonus.DefaultScoutSpeedMultipliers, StageBonus.ScoutSpeedMin, float.MaxValue, false);
+            HookStageBonus(BananasPerSizeStage, BananaRules.DefaultBananasPerStage, 0f, BananaRules.MaxBananas, false);
             OnHealthChanged(GrownSlimeHealthPerSizeStage);
             GrownSlimeHealthPerSizeStage.SettingChanged += (_, __) => OnHealthChanged(GrownSlimeHealthPerSizeStage);
             OnStageCostsChanged(StageGrowthCosts);
