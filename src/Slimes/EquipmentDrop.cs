@@ -154,11 +154,11 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Spawns the item and sends the spit arc, the sound and the happy dance. Returns the item.</summary>
-        internal static GrabbableObject SpitAt(BusinessGooAI goo, Item item, Vector3 landing, bool aboard, StartOfRound round, int scrapValue = 0)
-            => SpitPrefab(goo, item.spawnPrefab, landing, aboard, round, scrapValue);
+        internal static GrabbableObject SpitAt(BusinessGooAI goo, Item item, Vector3 landing, bool aboard, StartOfRound round, int scrapValue = 0, bool happy = true)
+            => SpitPrefab(goo, item.spawnPrefab, landing, aboard, round, scrapValue, null, happy);
 
         /// <summary>Same as <see cref="SpitAt"/>, for a network prefab. The prefab must hold a GrabbableObject and a NetworkObject.</summary>
-        internal static GrabbableObject SpitPrefab(BusinessGooAI goo, GameObject prefab, Vector3 landing, bool aboard, StartOfRound round, int scrapValue = 0, Action<GrabbableObject>? beforeRpc = null)
+        internal static GrabbableObject SpitPrefab(BusinessGooAI goo, GameObject prefab, Vector3 landing, bool aboard, StartOfRound round, int scrapValue = 0, Action<GrabbableObject>? beforeRpc = null, bool happy = true)
         {
             var origin = goo.transform.position;
             var body = origin + Vector3.up * 0.4f;
@@ -180,10 +180,10 @@ namespace GoodForBusiness.Slimes
             var landingLocal = parent != null ? parent.InverseTransformPoint(landing) : landing;
             if (goo.Sync != null)
             {
-                goo.Sync.SpitItemClientRpc(no, startLocal, landingLocal, aboard, scrapValue);
-                float show = SpitArc.Duration(Vector3.Distance(start, landing)) + SlimeDance.Seconds;
+                goo.Sync.SpitItemClientRpc(no, startLocal, landingLocal, aboard, scrapValue, happy);
+                float show = SpitArc.Duration(Vector3.Distance(start, landing)) + (happy ? SlimeDance.Seconds : 0f);
                 goo.BeginSpitShow(show);
-                goo.Sync.HoldHappy(show);
+                if (happy) goo.Sync.HoldHappy(show);
             }
             return grab;
         }

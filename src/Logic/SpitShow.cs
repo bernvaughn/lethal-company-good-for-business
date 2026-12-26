@@ -51,6 +51,36 @@ namespace GoodForBusiness.Logic
         }
     }
 
+    /// <summary>A short two-note falling "uh-oh", for a Cooking Slime that finds no recipe. Pure, so a test can check it.</summary>
+    public static class NoRecipeSound
+    {
+        public const int SampleRate = 22050;
+        public const float Seconds = 0.45f;
+        public const float Volume = 0.6f;
+
+        public static float[] Samples()
+        {
+            int n = (int)(SampleRate * Seconds);
+            var data = new float[n];
+            double phase = 0.0;
+            for (int k = 0; k < n; k++)
+            {
+                float t = k / (float)SampleRate;
+                bool first = t < 0.18f;
+                bool second = t >= 0.23f && t < 0.43f;
+                if (!first && !second) continue;
+                float local = first ? t / 0.18f : (t - 0.23f) / 0.20f;
+                double f = first ? 330.0 : 220.0;
+                phase += 2.0 * Math.PI * f / SampleRate;
+                float env = (float)Math.Sin(Math.PI * local);
+                double s = Math.Sin(phase);
+                data[k] = 0.5f * env * (float)Math.Sign(s) * 0.6f + 0.4f * env * (float)s;
+            }
+            data[n - 1] = 0f;
+            return data;
+        }
+    }
+
     /// <summary>The small happy dance after a drop: squash and stretch plus a wiggle.</summary>
     public static class SlimeDance
     {

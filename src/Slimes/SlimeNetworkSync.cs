@@ -40,6 +40,10 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<bool> CookBusy = new NetworkVariable<bool>(
             false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        /// <summary>Cooking Slime: true for a few seconds after it gave ingredients back with no recipe. For the scan text.</summary>
+        public readonly NetworkVariable<bool> CookNoRecipe = new NetworkVariable<bool>(
+            false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
         /// <summary>Sticky. Once true it stays true, even if the cost rises later.</summary>
         public readonly NetworkVariable<bool> Grown = new NetworkVariable<bool>(
             false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
@@ -867,13 +871,13 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Runs on every peer. Tosses a spat-out item from the slime to its landing spot, with the given scrap value.</summary>
         [ClientRpc]
-        public void SpitItemClientRpc(NetworkObjectReference itemRef, Vector3 startLocal, Vector3 landingLocal, bool aboard, int scrapValue)
+        public void SpitItemClientRpc(NetworkObjectReference itemRef, Vector3 startLocal, Vector3 landingLocal, bool aboard, int scrapValue, bool happy)
         {
             if (!itemRef.TryGet(out var obj)) return;
             var item = obj.GetComponent<GrabbableObject>();
             if (item == null) return;
-            PlaySpitSound();
-            StartCoroutine(TossItem(item, startLocal, landingLocal, aboard, scrapValue, GetComponent<BabySlime>()));
+            if (happy) PlaySpitSound();
+            StartCoroutine(TossItem(item, startLocal, landingLocal, aboard, scrapValue, happy ? GetComponent<BabySlime>() : null));
         }
 
         /// <summary>Runs on every peer. A Scavenger Slime takes or puts down an item. A take may first pull the item to a point.</summary>
@@ -981,25 +985,52 @@ namespace GoodForBusiness.Slimes
             if (Celebration.SoundDue(Time.time, _lastSpitSound)) PlaySpitSound();
         }
 
+        private static AudioClip? _noRecipe;
+
+        /// <summary>Runs on every peer. The short "no" sound of a Cooking Slime that found no recipe.</summary>
+        [ClientRpc]
+        public void CookRefusedClientRpc()
+        {
+            try
+            {
+                EnsureSpitAudio();
+                if (_spitAudio == null) return;
+                if (_noRecipe == null)
+                {
+                    var data = NoRecipeSound.Samples();
+                    _noRecipe = AudioClip.Create("GfbNoRecipe", data.Length, 1, NoRecipeSound.SampleRate, false);
+                    _noRecipe.SetData(data, 0);
+                }
+                _spitAudio.PlayOneShot(_noRecipe, NoRecipeSound.Volume);
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] No-recipe sound failed: {e.Message}");
+            }
+        }
+
+        private void EnsureSpitAudio()
+        {
+            if (_spitAudio != null) return;
+            var go = new GameObject("SpitSFX");
+            go.transform.SetParent(transform, false);
+            _spitAudio = go.AddComponent<AudioSource>();
+            _spitAudio.playOnAwake = false;
+            _spitAudio.spatialBlend = 1f;
+            _spitAudio.rolloffMode = AudioRolloffMode.Linear;
+            _spitAudio.minDistance = 2f;
+            _spitAudio.maxDistance = 18f;
+            var round = StartOfRound.Instance;
+            if (round != null && round.ship3DAudio != null)
+                _spitAudio.outputAudioMixerGroup = round.ship3DAudio.outputAudioMixerGroup;
+        }
+
         private void PlaySpitSound()
         {
             _lastSpitSound = Time.time;
             try
             {
-                if (_spitAudio == null)
-                {
-                    var go = new GameObject("SpitSFX");
-                    go.transform.SetParent(transform, false);
-                    _spitAudio = go.AddComponent<AudioSource>();
-                    _spitAudio.playOnAwake = false;
-                    _spitAudio.spatialBlend = 1f;
-                    _spitAudio.rolloffMode = AudioRolloffMode.Linear;
-                    _spitAudio.minDistance = 2f;
-                    _spitAudio.maxDistance = 18f;
-                    var round = StartOfRound.Instance;
-                    if (round != null && round.ship3DAudio != null)
-                        _spitAudio.outputAudioMixerGroup = round.ship3DAudio.outputAudioMixerGroup;
-                }
+                EnsureSpitAudio();
                 if (_bloop == null)
                 {
                     var data = SpitBloop.Samples();

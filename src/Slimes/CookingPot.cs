@@ -34,6 +34,8 @@ namespace GoodForBusiness.Slimes
         private BusinessGooAI? _goo;
         private readonly List<HeldIngredient> _held = new List<HeldIngredient>();
         private bool _cooking;
+        private int _noRecipeGen;
+        private bool _noRecipe;
 
         public static CookingPot? For(SlimeNetworkSync? sync) => sync != null ? sync.GetComponent<CookingPot>() : null;
 
@@ -88,6 +90,8 @@ namespace GoodForBusiness.Slimes
         {
             if (_cooking || _sync == null || _goo == null || _goo.isEnemyDead) return false;
             var props = item.itemProperties;
+            _noRecipeGen++; // a new batch clears the no-recipe line
+            _noRecipe = false;
             _held.Add(new HeldIngredient(props != null ? props.itemName : "item", HeldItems.FeedValue(item), FarmAndCook.IdsOf(item)));
             return true;
         }
@@ -108,7 +112,7 @@ namespace GoodForBusiness.Slimes
                 idx = CookingRules.Match(recipes, _held.ConvertAll(h => h.Ids));
             else if (CookingRules.FallbackMatches(_held.Count))
                 idx = 0;
-            if (idx >= 0)
+            if (CookingRules.Outcome(idx, false, 1) == CookingRules.CookResult.Dish)
             {
                 if (Debug)
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Cooking Slime matched {(recipes != null ? recipes[idx].Name : "a random dish")} with {_held.Count} items.");
@@ -147,7 +151,7 @@ namespace GoodForBusiness.Slimes
                 }
                 int sum = 0;
                 foreach (var h in _held) sum += Mathf.Max(0, h.Value);
-                if (products.Length == 0)
+                if (CookingRules.Outcome(recipeIndex, recipeIndex < 0, products.Length) == CookingRules.CookResult.NoRecipe)
                 {
                     GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Cooking Slime found no dish to make. It gives the ingredients back.");
                     noDish = true;
@@ -185,12 +189,22 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             int n = _held.Count;
             _cooking = true; // refuse more while it spits
+            var show = CookingRules.Show(CookingRules.CookResult.NoRecipe);
+            int gen = ++_noRecipeGen;
+            _noRecipe = true;
+            if (_sync != null && _sync.IsServer && _sync.IsSpawned)
+            {
+                _sync.CookRefusedClientRpc();
+                _sync.SetEmotion(SlimeEmotion.Sad, show.SadSeconds);
+            }
+            if (Debug) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Cooking Slime found no recipe: sad face, no-recipe sound.");
+            float until = Time.time + show.SadSeconds;
             Publish();
             foreach (var h in _held.ToArray())
             {
                 if (_goo == null || _goo.isEnemyDead) break;
                 var item = FarmAndCook.FindItem(h.Name);
-                if (item != null) SlimeSpit.Spawn(_goo, item, Mathf.Max(0, h.Value), "Cooking Slime", round, Debug);
+                if (item != null) SlimeSpit.Spawn(_goo, item, Mathf.Max(0, h.Value), "Cooking Slime", round, Debug, false);
                 yield return new WaitForSeconds(0.6f);
             }
             _held.Clear();
@@ -198,6 +212,13 @@ namespace GoodForBusiness.Slimes
             Publish();
             if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Cooking Slime gave back {n} ingredients.");
             GrownSlimeStore.Save();
+            float wait = until - Time.time;
+            if (wait > 0f) yield return new WaitForSeconds(wait);
+            if (gen == _noRecipeGen)
+            {
+                _noRecipe = false;
+                Publish();
+            }
         }
 
         private void Publish()
@@ -207,6 +228,7 @@ namespace GoodForBusiness.Slimes
             _sync.CookHeld.Value = _held.Count;
             _sync.CookTarget.Value = CookingRules.Target(recipes, _held.Count);
             _sync.CookBusy.Value = _cooking;
+            _sync.CookNoRecipe.Value = _noRecipe;
         }
     }
 }

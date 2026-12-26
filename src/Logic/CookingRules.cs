@@ -142,8 +142,32 @@ namespace GoodForBusiness.Logic
             return best == int.MaxValue ? Math.Max(cap, held) : Math.Min(best, Math.Max(cap, held));
         }
 
-        public static string ScanLine(int held, int target, bool cooking)
+        public const float NoRecipeSeconds = 4f;
+        public const string NoRecipeLine = "cooking: no recipe";
+
+        public enum CookResult { Dish, NoRecipe }
+
+        /// <summary>What a cook ends as. A dish only when a recipe (or the fallback) matched and products exist.</summary>
+        public static CookResult Outcome(int recipeIndex, bool fallback, int productCount)
+            => (recipeIndex >= 0 || fallback) && productCount > 0 ? CookResult.Dish : CookResult.NoRecipe;
+
+        /// <summary>What the slime shows and plays for a result.</summary>
+        public struct CookShow
         {
+            public bool CookSound;
+            public bool Dance;
+            public bool NoSound;
+            public float SadSeconds;
+        }
+
+        public static CookShow Show(CookResult result)
+            => result == CookResult.Dish
+                ? new CookShow { CookSound = true, Dance = true }
+                : new CookShow { NoSound = true, SadSeconds = NoRecipeSeconds };
+
+        public static string ScanLine(int held, int target, bool cooking, bool noRecipe = false)
+        {
+            if (noRecipe) return NoRecipeLine;
             if (held <= 0) return "";
             return cooking ? "cooking..." : $"cooking: {held} of {target}";
         }

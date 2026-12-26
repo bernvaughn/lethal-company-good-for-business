@@ -301,7 +301,7 @@ namespace GoodForBusiness.Slimes
                     : SizeStages.ScanText(_sync.Fed.Value, CreatureStage, _sync.Cost.Value, SizeConfig.Costs, SizeConfig.DoorLimit);
                 if (_item == null && grown && _sync.SlimeKind == SlimeType.Cooking)
                 {
-                    var line = CookingRules.ScanLine(_sync.CookHeld.Value, _sync.CookTarget.Value, _sync.CookBusy.Value);
+                    var line = CookingRules.ScanLine(_sync.CookHeld.Value, _sync.CookTarget.Value, _sync.CookBusy.Value, _sync.CookNoRecipe.Value);
                     if (line.Length > 0) _scan.subText += "\n" + line;
                 }
             }

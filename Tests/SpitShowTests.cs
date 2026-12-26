@@ -30,6 +30,16 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void NoRecipeSoundIsBoundedAndDiffersFromBloop()
+        {
+            var s = NoRecipeSound.Samples();
+            Assert.Equal((int)(NoRecipeSound.SampleRate * NoRecipeSound.Seconds), s.Length);
+            foreach (var v in s) Assert.InRange(v, -1f, 1f);
+            Assert.Equal(0f, s[s.Length - 1]);
+            Assert.NotEqual(SpitBloop.Samples().Length, s.Length);
+        }
+
+        [Fact]
         public void DanceRestsOutsideWindow()
         {
             foreach (var t in new[] { -1f, 0f, SlimeDance.Seconds, SlimeDance.Seconds + 2f })

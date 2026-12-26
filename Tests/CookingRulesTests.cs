@@ -91,6 +91,37 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void Outcome_PicksDishOrNoRecipe()
+        {
+            Assert.Equal(CookingRules.CookResult.Dish, CookingRules.Outcome(2, false, 1));
+            Assert.Equal(CookingRules.CookResult.NoRecipe, CookingRules.Outcome(-1, false, 1));
+            Assert.Equal(CookingRules.CookResult.NoRecipe, CookingRules.Outcome(2, false, 0));
+            Assert.Equal(CookingRules.CookResult.Dish, CookingRules.Outcome(-1, true, 2));
+        }
+
+        [Fact]
+        public void Show_DishCooksAndDances_NoRecipeIsSad()
+        {
+            var dish = CookingRules.Show(CookingRules.CookResult.Dish);
+            Assert.True(dish.CookSound);
+            Assert.True(dish.Dance);
+            Assert.False(dish.NoSound);
+            Assert.Equal(0f, dish.SadSeconds);
+            var no = CookingRules.Show(CookingRules.CookResult.NoRecipe);
+            Assert.False(no.CookSound);
+            Assert.False(no.Dance);
+            Assert.True(no.NoSound);
+            Assert.Equal(CookingRules.NoRecipeSeconds, no.SadSeconds);
+        }
+
+        [Fact]
+        public void ScanLine_NoRecipe()
+        {
+            Assert.Equal("cooking: no recipe", CookingRules.ScanLine(0, 3, false, true));
+            Assert.Equal("cooking: no recipe", CookingRules.ScanLine(2, 3, true, true));
+        }
+
+        [Fact]
         public void ScanLine_ShowsHeldAndTarget()
         {
             Assert.Equal("cooking: 2 of 3", CookingRules.ScanLine(2, 3, false));
