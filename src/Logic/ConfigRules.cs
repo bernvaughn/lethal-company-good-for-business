@@ -40,5 +40,18 @@ namespace GoodForBusiness.Logic
             if (value > max) return max;
             return value;
         }
+
+        /// <summary>
+        /// The value for [Grown Slime] RegrowPerDay after the old [Medic Slime] value is moved over.
+        /// Null when there is nothing to move: no old value, a bad one, or the new key was already changed.
+        /// </summary>
+        public static float? MigratedRegrow(string? oldRaw, float newValue, float newDefault)
+        {
+            if (oldRaw == null) return null;
+            if (!float.TryParse(oldRaw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var old)) return null;
+            if (float.IsNaN(old) || float.IsInfinity(old)) return null;
+            if (System.Math.Abs(newValue - newDefault) > 1e-6f) return null;
+            return Clamp(old, 0f, 1f);
+        }
     }
 }

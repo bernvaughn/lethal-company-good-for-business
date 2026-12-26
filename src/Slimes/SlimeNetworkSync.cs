@@ -67,15 +67,14 @@ namespace GoodForBusiness.Slimes
         private float _nextCheck;
         private float _nextBite;
 
-        /// <summary>True when this slime takes no more food: a grown slime, except a Medic below its cost.</summary>
+        /// <summary>True when this slime takes no more food: a grown slime that is not hurt and is at its top size.</summary>
         public bool IsFull
         {
             get
             {
-                if (Goo == null || !Grown.Value) return !MedicBites.AcceptsFood(SlimeKind, Grown.Value, Fed.Value, Cost.Value);
-                // A creature keeps eating until its top size stage. A Medic below its cost eats too.
-                if (MedicBites.AcceptsFood(SlimeKind, true, Fed.Value, Cost.Value)) return false;
-                return SizeStages.IsMaxStage(Goo.SizeStage.Value, SizeConfig.Costs);
+                if (!Grown.Value) return false;
+                if (Goo == null) return true;
+                return !Goo.IsHurt && SizeStages.IsMaxStage(Goo.SizeStage.Value, SizeConfig.Costs);
             }
         }
 
@@ -83,8 +82,11 @@ namespace GoodForBusiness.Slimes
         /// <summary>The grown creature on this object. Null on a baby item.</summary>
         internal BusinessGooAI? Goo => _goo != null ? _goo : (_goo = GetComponent<BusinessGooAI>());
 
-        /// <summary>How big the slime looks, 0 (baby size) to 1 (grown size).</summary>
-        public float SizeFill => MedicBites.Fill(SlimeKind, Grown.Value, Fed.Value, Cost.Value);
+        /// <summary>How big the slime looks, 0 (baby size) to 1 (full size). A hurt creature is smaller.</summary>
+        public float SizeFill => !Grown.Value ? 0f : Goo != null ? SlimeHealth.Fill(Goo.Health.Value, Goo.MaxHealth.Value) : 1f;
+
+        /// <summary>0 for a baby, 1 for a grown slime, hurt or not.</summary>
+        public float GrownFill => Grown.Value ? 1f : 0f;
 
         /// <summary>Raised on every peer after a bite.</summary>
         public event System.Action? BittenEvent;
@@ -281,7 +283,7 @@ namespace GoodForBusiness.Slimes
             if (!IsServer || !IsSpawned || amount <= 0 || IsFull || IsCaptured || SlimeKind == SlimeType.None) return false;
             var goo = GetComponent<BusinessGooAI>();
             if (goo != null && goo.isEnemyDead) return false;
-            bool grewNow = ApplyFed(amount, " (API)");
+            bool grewNow = ApplyFed(amount, " (API)", true);
             FedClientRpc(-1, default, grewNow, amount, "API");
             return true;
         }
@@ -479,59 +481,7 @@ namespace GoodForBusiness.Slimes
             if (!Grown.Value && Growth.IsGrown(Fed.Value, Cost.Value))
                 Grown.Value = true;
             TryBecomeCreature();
-            TickRegrow();
-        }
-
-        private float _regrowCarry;
-        private float _regrowLastNorm;
-        private float _regrowLastTime;
-        private bool _regrowHasBase;
-        private float _nextRegrowLog;
-
-        /// <summary>Host only. A bitten grown Medic regains fed total with the day clock. Not feeding: no stage, no lifetime total.</summary>
-        private void TickRegrow()
-        {
-            try
-            {
-                var cfg = GoodForBusinessPlugin.ModConfig;
-                float perDay = cfg.MedicRegrowPerDay.Value;
-                bool eligible = SlimeKind == SlimeType.Medic && Grown.Value && Goo != null && !Goo.isEnemyDead
-                    && Fed.Value < Cost.Value && perDay > 0f;
-                var tod = TimeOfDay.Instance;
-                var round = StartOfRound.Instance;
-                if (!eligible || tod == null || round == null) { _regrowHasBase = false; _regrowCarry = 0f; return; }
-                float now = Time.time;
-                float norm = tod.normalizedTimeOfDay;
-                if (!_regrowHasBase)
-                {
-                    _regrowHasBase = true;
-                    _regrowLastNorm = norm;
-                    _regrowLastTime = now;
-                    return;
-                }
-                float dt = now - _regrowLastTime;
-                bool landed = round.shipHasLanded && !round.inShipPhase && !round.shipIsLeaving;
-                bool clockRuns = tod.currentLevel != null && tod.currentLevel.planetHasTime && tod.currentDayTimeStarted;
-                float frac = MedicRegrow.DayFraction(landed, clockRuns, _regrowLastNorm, norm, dt,
-                    tod.globalTimeSpeedMultiplier, tod.totalTime);
-                _regrowLastNorm = norm;
-                _regrowLastTime = now;
-                int before = Fed.Value;
-                int after = MedicRegrow.Step(before, Cost.Value, perDay, frac, ref _regrowCarry);
-                if (after == before) return;
-                Fed.Value = after;
-                if (cfg.DebugLogging.Value && now >= _nextRegrowLog)
-                {
-                    _nextRegrowLog = now + 60f;
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Medic regrows, now {after} / {Cost.Value}.");
-                }
-            }
-            catch (System.Exception e)
-            {
-                _regrowHasBase = false;
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Medic regrow failed: " + e.Message);
-            }
+            if (Goo != null) Goo.TickRegrow();
         }
 
         /// <summary>Host only. A grown baby item in the ship, not held, turns into a creature.</summary>
@@ -574,7 +524,7 @@ namespace GoodForBusiness.Slimes
             bool food = FoodCheck.IsFood(item);
             int mult = GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value;
             int value = FoodRules.FedAmount(HeldItems.FeedValue(item), food, mult);
-            bool grewNow = ApplyFed(value, FeedRules.FedNote(value, FoodRules.BonusApplies(food, mult), mult));
+            bool grewNow = ApplyFed(value, FeedRules.FedNote(value, FoodRules.BonusApplies(food, mult), mult), true);
 
             string itemName = item.itemProperties != null ? item.itemProperties.itemName : "item";
             FedClientRpc((int)sender.playerClientId, itemRef, grewNow, value, itemName);
@@ -595,19 +545,18 @@ namespace GoodForBusiness.Slimes
             }
             if (sender == null || !sender.isPlayerControlled) return;
             if ((sender.transform.position - transform.position).sqrMagnitude > FeedRange * FeedRange) return;
-            var verdict = MedicBites.Check(SlimeKind, Grown.Value, Fed.Value, sender.health, MedicBites.MaxPlayerHealth, sender.isPlayerDead,
-                MedicBites.MinBiteFed(Cost.Value, GoodForBusinessPlugin.ModConfig.MedicBiteSteps.Value));
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            var goo = Goo;
+            int hpBefore = goo != null ? goo.enemyHP : 0;
+            int step = MedicBites.HealthStep(SlimeHealth.ForStage(SlimeHealth.Parse(cfg.GrownSlimeHealthPerSizeStage.Value), 0), cfg.MedicBiteSteps.Value);
+            var verdict = MedicBites.Check(SlimeKind, Grown.Value && goo != null, hpBefore, step, sender.health, MedicBites.MaxPlayerHealth, sender.isPlayerDead);
             if (verdict != BiteVerdict.Ok) return;
 
-            var cfg = GoodForBusinessPlugin.ModConfig;
             _nextBite = Time.time + 0.5f;
-            int stage = Goo != null ? Goo.SizeStage.Value : 0;
-            Fed.Value = stage > 0
-                ? SizeStages.FedAfterBite(stage, Cost.Value, SizeConfig.Costs)
-                : MedicBites.FedAfterBite(Fed.Value, Cost.Value, cfg.MedicBiteSteps.Value);
-            if (Goo != null) Goo.SetStageFromFed(true);
+            goo!.SetHealth(hpBefore - step, "bite");
             int heal = cfg.MedicBiteHeal.Value;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Medic bite heals {heal}, slime now {Fed.Value} / {Cost.Value}.");
+            if (cfg.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Medic bite heals {heal}, slime health {hpBefore} -> {goo.enemyHP} / {goo.FullHealthNow}.");
             BitClientRpc((int)sender.playerClientId, heal);
         }
 
@@ -637,16 +586,25 @@ namespace GoodForBusiness.Slimes
             BittenEvent?.Invoke();
         }
 
-        /// <summary>Host only. Adds scrap value to the total fed. Returns true when the slime grew on this feed.</summary>
-        private bool ApplyFed(int value, string note = "")
+        /// <summary>
+        /// Host only. Feeds scrap value. A hurt grown slime heals first when <paramref name="heals"/> is set,
+        /// and only the rest counts toward growth. Returns true when the slime grew on this feed.
+        /// </summary>
+        private bool ApplyFed(int value, string note, bool heals)
         {
-            Fed.Value = Growth.AddFed(Fed.Value, value);
+            int rest = value, healed = 0;
+            if (heals && Goo != null && Grown.Value)
+            {
+                (healed, rest) = SlimeHealth.FeedSplit(Goo.enemyHP, Goo.FullHealthNow, value);
+                if (healed > 0) Goo.SetHealth(Goo.enemyHP + healed, "fed");
+            }
+            Fed.Value = Growth.AddFed(Fed.Value, rest);
             LifetimeFed = DeadSlimeRules.Add(LifetimeFed, value);
             bool grewNow = !Grown.Value && Growth.IsGrown(Fed.Value, Cost.Value);
             if (grewNow) Grown.Value = true;
-            int gained = Goo != null ? Goo.SetStageFromFed(false) : 0;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime fed {value}{note}, now {Fed.Value} / {Cost.Value}{(grewNow ? " (grown)" : "")}{(gained > 0 ? $" (size stage {Goo!.SizeStage.Value})" : "")}.");
-            return grewNow || gained > 0;
+            int gained = Goo != null ? Goo.SetStageFromFed() : 0;
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime fed {value}{note}{(healed > 0 ? $", healed {healed}" : "")}, now {Fed.Value} / {Cost.Value}{(grewNow ? " (grown)" : "")}{(gained > 0 ? $" (size stage {Goo!.SizeStage.Value})" : "")}.");
+            return grewNow || gained > 0 || healed > 0;
         }
 
         /// <summary>Why the test hotkey would skip this slime. None means it can grow.</summary>
@@ -664,7 +622,7 @@ namespace GoodForBusiness.Slimes
             int need = Goo != null && Grown.Value
                 ? (int)System.Math.Min(int.MaxValue, SizeStages.NextThreshold(Goo.SizeStage.Value, Cost.Value, SizeConfig.Costs) - Fed.Value)
                 : TestHotkeys.FeedToGrow(Fed.Value, Cost.Value);
-            bool grewNow = ApplyFed(System.Math.Max(1, need));
+            bool grewNow = ApplyFed(System.Math.Max(1, need), "", false);
             FedClientRpc(-1, default, grewNow, 0, "test");
             return true;
         }

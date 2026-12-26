@@ -18,5 +18,17 @@ namespace GoodForBusiness.Tests
         public void ClampFloat(float v, float min, float max, float expected) => Assert.Equal(expected, ConfigRules.Clamp(v, min, max));
 
         [Fact] public void NaN_GivesMin() => Assert.Equal(0.1f, ConfigRules.Clamp(float.NaN, 0.1f, 5f));
+
+        [Fact] public void MigratedRegrow_MovesOldValue()
+            => Assert.Equal(0.25f, ConfigRules.MigratedRegrow("0.25", 0.5f, 0.5f));
+        [Fact] public void MigratedRegrow_KeepsChangedNewValue()
+            => Assert.Null(ConfigRules.MigratedRegrow("0.25", 0.8f, 0.5f));
+        [Fact] public void MigratedRegrow_IgnoresMissingOrBad()
+        {
+            Assert.Null(ConfigRules.MigratedRegrow(null, 0.5f, 0.5f));
+            Assert.Null(ConfigRules.MigratedRegrow("abc", 0.5f, 0.5f));
+        }
+        [Fact] public void MigratedRegrow_ClampsOldValue()
+            => Assert.Equal(1f, ConfigRules.MigratedRegrow("7", 0.5f, 0.5f));
     }
 }

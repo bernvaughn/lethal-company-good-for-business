@@ -97,8 +97,11 @@ namespace GoodForBusiness.Slimes
         private BiteVerdict BiteVerdictFor(PlayerControllerB? local)
         {
             if (_sync == null || local == null) return BiteVerdict.Dead;
-            return MedicBites.Check(_sync.SlimeKind, _sync.Grown.Value, _sync.Fed.Value, local.health, MedicBites.MaxPlayerHealth, local.isPlayerDead,
-                MedicBites.MinBiteFed(_sync.Cost.Value, GoodForBusinessPlugin.ModConfig.MedicBiteSteps.Value));
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            var goo = _sync.Goo;
+            int step = MedicBites.HealthStep(SlimeHealth.ForStage(SlimeHealth.Parse(cfg.GrownSlimeHealthPerSizeStage.Value), 0), cfg.MedicBiteSteps.Value);
+            int hp = goo != null ? (int)Mathf.Floor(goo.Health.Value + 0.001f) : 0;
+            return MedicBites.Check(_sync.SlimeKind, _sync.Grown.Value && goo != null, hp, step, local.health, MedicBites.MaxPlayerHealth, local.isPlayerDead);
         }
 
         private void OnBitten()
@@ -223,10 +226,14 @@ namespace GoodForBusiness.Slimes
                     int feedValue = HeldItems.FeedValue(heldNow);
                     int mult = GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value;
                     bool food = FoodCheck.IsFood(heldNow);
+                    int fedValue = FoodRules.FedAmount(feedValue, food, mult);
+                    var goo = _sync.Goo;
+                    bool heals = grown && goo != null && goo.IsHurt;
+                    int growValue = heals ? SlimeHealth.FeedSplit((int)Mathf.Floor(goo!.Health.Value + 0.001f), goo.MaxHealth.Value, fedValue).rest : fedValue;
                     bool tooBigNext = SizeStages.BecomesTooBig(CreatureStage, grown, _sync.Fed.Value,
-                        FoodRules.FedAmount(feedValue, food, mult), _sync.Cost.Value, SizeConfig.Costs, SizeConfig.DoorLimit);
-                    _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok, feedValue, food, mult, tooBigNext);
-                    _trigger.disabledHoverTip = FeedRules.TipFor(verdict, feedValue, food, mult);
+                        growValue, _sync.Cost.Value, SizeConfig.Costs, SizeConfig.DoorLimit);
+                    _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok, feedValue, food, mult, tooBigNext, heals);
+                    _trigger.disabledHoverTip = FeedRules.TipFor(verdict, feedValue, food, mult, false, heals);
                     if (babyInHand) _trigger.hoverTip = _trigger.disabledHoverTip = "";
                     // A tap meant for Grab must not eat a worthless item, so it needs a short hold.
                     bool worthless = holdingItem && verdict == FeedVerdict.Ok && feedValue <= 0;
@@ -251,7 +258,7 @@ namespace GoodForBusiness.Slimes
             {
                 if (grown && _sync.SlimeKind == SlimeType.Scout) _scan.maxRange = (int)GoodForBusinessPlugin.ModConfig.ScoutScanRange.Value;
                 _scan.headerText = (grown ? "" : "Baby ") + Growth.KindName(_sync.SlimeKind);
-                bool plainScan = _item != null || !grown || !(_sync.SlimeKind != SlimeType.Medic || Growth.IsGrown(_sync.Fed.Value, _sync.Cost.Value));
+                bool plainScan = _item != null || !grown;
                 _scan.subText = plainScan
                     ? Growth.ScanText(_sync.SlimeKind, _sync.Fed.Value, _sync.Cost.Value, grown)
                     : SizeStages.ScanText(_sync.Fed.Value, CreatureStage, _sync.Cost.Value, SizeConfig.Costs, SizeConfig.DoorLimit);

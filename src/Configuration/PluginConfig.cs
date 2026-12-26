@@ -43,7 +43,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> MedicSlimeGrowthCost { get; }
         public ConfigEntry<int> MedicBiteHeal { get; }
         public ConfigEntry<int> MedicBiteSteps { get; }
-        public ConfigEntry<float> MedicRegrowPerDay { get; }
+        public ConfigEntry<float> GrownSlimeRegrowPerDay { get; }
 
         // Lantern slime
         public ConfigEntry<int> LanternSlimeWeight { get; }
@@ -190,6 +190,31 @@ namespace GoodForBusiness.Configuration
             MigrateOldEnableKeys(config);
         }
 
+        /// <summary>One time, best effort: move the old [Medic Slime] RegrowPerDay value to [Grown Slime] RegrowPerDay.</summary>
+        private void MigrateOldRegrow(ConfigFile config)
+        {
+            try
+            {
+                var prop = typeof(ConfigFile).GetProperty("OrphanedEntries", Compat.Reflect.All);
+                var orphans = prop?.GetValue(config) as Dictionary<ConfigDefinition, string>;
+                if (orphans == null) return;
+                var old = new ConfigDefinition("Medic Slime", "RegrowPerDay");
+                if (!orphans.TryGetValue(old, out var raw)) return;
+                var moved = ConfigRules.MigratedRegrow(raw, GrownSlimeRegrowPerDay.Value, (float)GrownSlimeRegrowPerDay.DefaultValue);
+                orphans.Remove(old);
+                if (moved.HasValue)
+                {
+                    GrownSlimeRegrowPerDay.Value = moved.Value;
+                    GoodForBusinessPlugin.Log?.LogInfo($"[GoodForBusiness] Moved [Medic Slime] RegrowPerDay ({raw}) to [Grown Slime] RegrowPerDay.");
+                }
+                config.Save();
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not move the old RegrowPerDay setting. The default is used. " + e.Message);
+            }
+        }
+
         /// <summary>One time, best effort: move the old [&lt;Kind&gt; Slime] Enable values to [Slime Kinds].</summary>
         private void MigrateOldEnableKeys(ConfigFile config)
         {
@@ -264,6 +289,10 @@ namespace GoodForBusiness.Configuration
                 SlimeHealth.DefaultHealthPerSizeStage,
                 new ConfigDescription("Comma-separated health per size stage. The first entry is the smallest grown size. One shovel hit does 1 damage. Each entry must be a whole number above 0.", null));
 
+            GrownSlimeRegrowPerDay = config.Bind("Grown Slime", "RegrowPerDay", 0.5f,
+                new ConfigDescription("Part of its full health a hurt slime regains over one whole day on a moon. It follows the day clock, so nothing regrows in orbit. 0 turns it off. Applies to every kind.",
+                    new AcceptableValueRange<float>(0f, 1f)));
+
             StageGrowthCosts = config.Bind("Grown Slime", "StageGrowthCosts", SizeStages.DefaultCosts,
                 new ConfigDescription("Comma-separated extra scrap value per size stage above the first grown size. A grown slime keeps growing when fed. Stage 0 is the first grown size and costs the slime's own GrowthCost. Each entry must be a whole number above 0.", null));
             SizePerSizeStage = config.Bind("Grown Slime", "SizePerSizeStage", SizeStages.DefaultScales,
@@ -299,11 +328,8 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Health that one bite heals.",
                     new AcceptableValueRange<int>(1, 100)));
             MedicBiteSteps = config.Bind("Medic Slime", "BiteSteps", 3,
-                new ConfigDescription("How many bites take a fully grown Medic Slime down to baby size.",
+                new ConfigDescription("One bite takes the first grown size's full health (see [Grown Slime] HealthPerSizeStage) divided by this number off the Medic Slime, rounded down, at least 1. A bite never kills the Medic. A bigger Medic has more health, so it gives more bites.",
                     new AcceptableValueRange<int>(1, 10)));
-            MedicRegrowPerDay = config.Bind("Medic Slime", "RegrowPerDay", 0.5f,
-                new ConfigDescription("Part of the cost a bitten Medic Slime regrows over one full day on a moon. 0 turns it off.",
-                    new AcceptableValueRange<float>(0f, 1f)));
 
             // Lantern slime
             LanternSlimeWeight = config.Bind("Lantern Slime", "Weight", 10,
@@ -470,6 +496,7 @@ namespace GoodForBusiness.Configuration
             HookStageBonus(LanternLightMultiplierPerSizeStage, StageBonus.DefaultLanternMultipliers, 0f, float.MaxValue, false);
             HookStageBonus(ScoutSpeedMultiplierPerSizeStage, StageBonus.DefaultScoutSpeedMultipliers, StageBonus.ScoutSpeedMin, float.MaxValue, false);
             HookStageBonus(BananasPerSizeStage, BananaRules.DefaultBananasPerStage, 0f, BananaRules.MaxBananas, false);
+            MigrateOldRegrow(config);
             OnHealthChanged(GrownSlimeHealthPerSizeStage);
             GrownSlimeHealthPerSizeStage.SettingChanged += (_, __) => OnHealthChanged(GrownSlimeHealthPerSizeStage);
             OnStageCostsChanged(StageGrowthCosts);

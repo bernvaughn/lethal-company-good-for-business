@@ -8,61 +8,49 @@ namespace GoodForBusiness.Tests
     {
         [Fact]
         public void HurtPlayerCanBiteGrownMedic()
-            => Assert.Equal(BiteVerdict.Ok, MedicBites.Check(SlimeType.Medic, true, 300, 50, 100, false));
+            => Assert.Equal(BiteVerdict.Ok, MedicBites.Check(SlimeType.Medic, true, 4, 1, 50, 100, false));
 
         [Fact]
         public void FullHealthCannotBite()
-            => Assert.Equal(BiteVerdict.FullHealth, MedicBites.Check(SlimeType.Medic, true, 300, 100, 100, false));
+            => Assert.Equal(BiteVerdict.FullHealth, MedicBites.Check(SlimeType.Medic, true, 4, 1, 100, 100, false));
 
         [Fact]
         public void OtherRefusals()
         {
-            Assert.Equal(BiteVerdict.NotMedic, MedicBites.Check(SlimeType.Equipment, true, 300, 50, 100, false));
-            Assert.Equal(BiteVerdict.NotGrown, MedicBites.Check(SlimeType.Medic, false, 300, 50, 100, false));
-            Assert.Equal(BiteVerdict.TooSmall, MedicBites.Check(SlimeType.Medic, true, 0, 50, 100, false));
-            Assert.Equal(BiteVerdict.Dead, MedicBites.Check(SlimeType.Medic, true, 300, 50, 100, true));
+            Assert.Equal(BiteVerdict.NotMedic, MedicBites.Check(SlimeType.Equipment, true, 4, 1, 50, 100, false));
+            Assert.Equal(BiteVerdict.NotGrown, MedicBites.Check(SlimeType.Medic, false, 4, 1, 50, 100, false));
+            Assert.Equal(BiteVerdict.Dead, MedicBites.Check(SlimeType.Medic, true, 4, 1, 50, 100, true));
         }
 
         [Fact]
-        public void BitesStepDownToBabyAndStop()
+        public void BiteThatWouldKillIsRefused()
         {
-            int fed = 300;
-            fed = MedicBites.FedAfterBite(fed, 300, 3); Assert.Equal(200, fed);
-            fed = MedicBites.FedAfterBite(fed, 300, 3); Assert.Equal(100, fed);
-            fed = MedicBites.FedAfterBite(fed, 300, 3); Assert.Equal(0, fed);
-            fed = MedicBites.FedAfterBite(fed, 300, 3); Assert.Equal(0, fed);
+            Assert.Equal(BiteVerdict.TooSmall, MedicBites.Check(SlimeType.Medic, true, 1, 1, 50, 100, false));
+            Assert.Equal(BiteVerdict.TooSmall, MedicBites.Check(SlimeType.Medic, true, 0, 1, 50, 100, false));
+            Assert.Equal(BiteVerdict.TooSmall, MedicBites.Check(SlimeType.Medic, true, 2, 2, 50, 100, false));
+            Assert.Equal(BiteVerdict.Ok, MedicBites.Check(SlimeType.Medic, true, 3, 2, 50, 100, false));
         }
-
-        [Fact]
-        public void OverfedIsClampedToCostFirst()
-            => Assert.Equal(200, MedicBites.FedAfterBite(5000, 300, 3));
 
         [Theory]
-        [InlineData(300, 3, 100)]
-        [InlineData(100, 3, 34)]
-        [InlineData(10, 0, 10)]
-        [InlineData(0, 3, 1)]
+        [InlineData(4, 3, 1)]
+        [InlineData(9, 3, 3)]
+        [InlineData(12, 0, 12)]
         [InlineData(2, 10, 1)]
-        public void StepCostRounds(int cost, int steps, int expected)
-            => Assert.Equal(expected, MedicBites.StepCost(cost, steps));
+        public void HealthStepRounds(int baseFull, int steps, int expected)
+            => Assert.Equal(expected, MedicBites.HealthStep(baseFull, steps));
 
-        [Fact]
-        public void FillFollowsFed()
+        [Theory]
+        [InlineData(4, 3)]
+        [InlineData(6, 5)]
+        [InlineData(9, 8)]
+        [InlineData(12, 11)]
+        public void BitesFromFullPerStage(int full, int bites)
         {
-            Assert.Equal(0f, MedicBites.Fill(SlimeType.Medic, false, 300, 300));
-            Assert.Equal(1f, MedicBites.Fill(SlimeType.Equipment, true, 0, 300));
-            Assert.Equal(0f, MedicBites.Fill(SlimeType.Medic, true, 0, 300));
-            Assert.Equal(0.5f, MedicBites.Fill(SlimeType.Medic, true, 150, 300));
-            Assert.Equal(1f, MedicBites.Fill(SlimeType.Medic, true, 900, 300));
-        }
-
-        [Fact]
-        public void GrownMedicBelowCostAcceptsFood()
-        {
-            Assert.True(MedicBites.AcceptsFood(SlimeType.Medic, true, 200, 300));
-            Assert.False(MedicBites.AcceptsFood(SlimeType.Medic, true, 300, 300));
-            Assert.False(MedicBites.AcceptsFood(SlimeType.Equipment, true, 0, 300));
-            Assert.True(MedicBites.AcceptsFood(SlimeType.Equipment, false, 0, 300));
+            int step = MedicBites.HealthStep(4, 3);
+            int hp = full, n = 0;
+            while (MedicBites.Check(SlimeType.Medic, true, hp, step, 50, 100, false) == BiteVerdict.Ok) { hp -= step; n++; }
+            Assert.Equal(bites, n);
+            Assert.True(hp >= 1);
         }
 
         [Fact]
@@ -78,31 +66,6 @@ namespace GoodForBusiness.Tests
             Assert.Equal("Eat a bite: [E]", MedicBites.TipFor(BiteVerdict.Ok));
             Assert.Equal("Full health", MedicBites.TipFor(BiteVerdict.FullHealth));
             Assert.Equal("Too small to bite", MedicBites.TipFor(BiteVerdict.TooSmall));
-        }
-    
-        [Fact]
-        public void MinBiteFedValues()
-        {
-            Assert.Equal(100, MedicBites.MinBiteFed(300, 3));
-            Assert.Equal(32, MedicBites.MinBiteFed(100, 3));
-            Assert.Equal(1, MedicBites.MinBiteFed(2, 3));
-            Assert.Equal(300, MedicBites.MinBiteFed(300, 1));
-        }
-
-        [Fact]
-        public void RegrownPointCannotBite()
-            => Assert.Equal(BiteVerdict.TooSmall, MedicBites.Check(SlimeType.Medic, true, 1, 50, 100, false, 100));
-
-        [Fact]
-        public void EveryBiteFromFullWorks()
-        {
-            int fed = 300;
-            for (int i = 0; i < 3; i++)
-            {
-                Assert.Equal(BiteVerdict.Ok, MedicBites.Check(SlimeType.Medic, true, fed, 50, 100, false, MedicBites.MinBiteFed(300, 3)));
-                fed = MedicBites.FedAfterBite(fed, 300, 3);
-            }
-            Assert.Equal(0, fed);
         }
     }
 }
