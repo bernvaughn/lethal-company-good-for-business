@@ -689,7 +689,7 @@ namespace GoodForBusiness.Slimes
             if ((sender.transform.position - transform.position).sqrMagnitude > FeedRange * FeedRange) return;
             if (!_eating.Add(itemObj.NetworkObjectId)) return;
 
-            if (HeldItems.CheckFeed(item, IsFull) != FeedVerdict.Ok)
+            if (HeldItems.CheckFeed(item, IsFull, SlimeKind) != FeedVerdict.Ok)
             {
                 _eating.Remove(itemObj.NetworkObjectId);
                 return;
@@ -698,7 +698,19 @@ namespace GoodForBusiness.Slimes
             bool food = FoodCheck.IsFood(item);
             int mult = GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value;
             int value = FoodRules.FedAmount(HeldItems.FeedValue(item), food, mult);
-            bool grewNow = ApplyFed(value, FeedRules.FedNote(value, FoodRules.BonusApplies(food, mult), mult), true);
+            string note = FeedRules.FedNote(value, FoodRules.BonusApplies(food, mult), mult);
+            string itemLabel = item.itemProperties != null ? item.itemProperties.itemName : "item";
+            if (HeldItems.IsLucky(item, SlimeKind, Grown.Value))
+            {
+                // Loves a loser: the host rolls the amount. It is not changed by the food bonus.
+                int stage = Goo != null ? Goo.SizeStage.Value : 0;
+                var range = CasinoRules.RangeFor(CasinoRules.ParseRanges(GoodForBusinessPlugin.ModConfig.CasinoWorthlessFeedRangePerSizeStage.Value, CasinoRules.DefaultFeedRanges), stage);
+                value = CasinoRules.Roll(range, UnityEngine.Random.value);
+                note = " (lucky)";
+                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Casino Slime lucky feed {itemLabel} -> {value} (stage {stage}, range {range.Min}-{range.Max}).");
+            }
+            bool grewNow = ApplyFed(value, note, true);
 
             string itemName = item.itemProperties != null ? item.itemProperties.itemName : "item";
             FedClientRpc((int)sender.playerClientId, itemRef, grewNow, value, itemName);
@@ -867,6 +879,15 @@ namespace GoodForBusiness.Slimes
         {
             try { ScavengerTendril.Show(transform, worldTarget, on); }
             catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Tendril failed: {e.Message}"); }
+        }
+
+        /// <summary>Runs on every peer. Makes a casino chip bag vanish at value 0, as one bought at the ATM does.</summary>
+        [ClientRpc]
+        public void CasinoChipClientRpc(NetworkObjectReference itemRef)
+        {
+            if (IsServer && !IsHost) return;
+            if (!itemRef.TryGet(out var obj)) return;
+            Compat.LethalCasino.MarkChip(obj.GetComponent<GrabbableObject>());
         }
 
         /// <summary>Runs on every peer. Shows or hides the calm mark on a Lethal Gorilla gorilla. The host decides who is calm.</summary>

@@ -66,6 +66,16 @@ With the mod installed (owner play test):
 6. Turn on `DebugLogging` and check that each rescue and each spider eaten writes one log line.
 
 Remove Hung to Dry and check that the game starts with no error, the log says the Rescue kind needs Hung to Dry, and eggs never hatch into it.
+## Lethal Casino (Casino Slime)
+
+With Lethal Casino installed (owner play test):
+
+1. Hatch a Casino Slime and grow it. Lose a bet at a casino game so the item is worth 0. Feed the item to the slime. Check that the tip shows "Feed: [E] (lucky)", the slime gains a random amount from `WorthlessFeedRangePerSizeStage`, and every player sees the feed. Feed it a key and check that it eats the key. Check that another kind still refuses a key, and that `EatsKeys` off makes the Casino Slime refuse it.
+2. Grow it to a too-big stage. Land at the Company. Check that the slime spits one Chips bag beside it, with a value in `ChipValueRangePerSizeStage`, and the happy dance, on every screen. Check that the desk buys the bag, and that the casino takes it as a bet like chips from the ATM. Check that a lost bet at 0 value makes the bag vanish.
+3. Turn on `DebugLogging` and check that each lucky feed and each chip writes one log line with its value.
+
+Remove Lethal Casino and check that the game starts with no error, the log says the Casino kind needs Lethal Casino, and eggs never hatch into it.
+
 ## Sell Bodies (Scavenger Slime)
 
 With Sell Bodies and Coroner installed (owner play test):

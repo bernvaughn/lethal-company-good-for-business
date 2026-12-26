@@ -155,18 +155,23 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Spawns the item and sends the spit arc, the sound and the happy dance. Returns the item.</summary>
         internal static GrabbableObject SpitAt(BusinessGooAI goo, Item item, Vector3 landing, bool aboard, StartOfRound round, int scrapValue = 0)
+            => SpitPrefab(goo, item.spawnPrefab, landing, aboard, round, scrapValue);
+
+        /// <summary>Same as <see cref="SpitAt"/>, for a network prefab. The prefab must hold a GrabbableObject and a NetworkObject.</summary>
+        internal static GrabbableObject SpitPrefab(BusinessGooAI goo, GameObject prefab, Vector3 landing, bool aboard, StartOfRound round, int scrapValue = 0, Action<GrabbableObject>? beforeRpc = null)
         {
             var origin = goo.transform.position;
             var body = origin + Vector3.up * 0.4f;
             float radius = BodyRadius(goo);
             Transform? parent = aboard ? round.elevatorTransform : RoundManager.Instance != null ? RoundManager.Instance.spawnedScrapContainer : null;
-            var obj = UnityEngine.Object.Instantiate(item.spawnPrefab, body, Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f), parent);
+            var obj = UnityEngine.Object.Instantiate(prefab, body, Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f), parent);
             var grab = obj.GetComponent<GrabbableObject>();
             grab.isInElevator = aboard;
             grab.isInShipRoom = aboard;
             var no = obj.GetComponent<NetworkObject>();
             no.Spawn();
             grab.SetScrapValue(scrapValue);
+            beforeRpc?.Invoke(grab);
             // Start at the top-front of the body, outside the mesh, so the item is seen leaving the slime.
             var toward = landing - origin;
             toward.y = 0f;

@@ -61,6 +61,7 @@ namespace GoodForBusiness.Slimes
                 case "RescueCost": return N(c.GrowthCostFor(SlimeType.Rescue));
                 case "PorterCost": return N(c.GrowthCostFor(SlimeType.Porter));
                 case "ScavengerCost": return N(c.GrowthCostFor(SlimeType.Scavenger));
+                case "CasinoCost": return N(c.GrowthCostFor(SlimeType.Casino));
                 case "DoorLimitStage": return N(c.DoorLimitStage.Value);
                 case "TripSeconds": return N(c.BeeLoverTripSeconds.Value);
                 case "BeehiveValue": return N(c.SlimedBeehiveValue.Value);

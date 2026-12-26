@@ -42,7 +42,7 @@ namespace GoodForBusiness.Logic
         {
             ["EquipmentCost"] = "300", ["BeeLoverCost"] = "400", ["LanternCost"] = "300", ["ScoutCost"] = "300",
             ["MedicCost"] = "300", ["BananaCost"] = "300", ["ProspectorCost"] = "300", ["BatteryCost"] = "300",
-            ["RescueCost"] = "300", ["PorterCost"] = "300", ["ScavengerCost"] = "300",
+            ["RescueCost"] = "300", ["PorterCost"] = "300", ["ScavengerCost"] = "300", ["CasinoCost"] = "300",
             ["DoorLimitStage"] = "2", ["TripSeconds"] = "60", ["BeehiveValue"] = "175",
             ["GrownLightMeters"] = "30", ["LighthouseMeters"] = "60", ["ScoutWaitSeconds"] = "30",
             ["BiteHeal"] = "20", ["BananaCalmSeconds"] = "90", ["BananaPeaceMeters"] = "30",
@@ -96,6 +96,10 @@ namespace GoodForBusiness.Logic
                 "A dull bone-white jelly, with a bone or two inside. Grows with {ScavengerCost}. Needs Sell Bodies.",
                 "While the ship is landed, it hauls dead monster bodies within {HaulRangeMeters} m to the floor by the door. The body can be sold. It turns back for live monsters.",
                 "It brings back the fallen: the body and the items a dead crewmate held. For a death inside it waits at the main entrance and reaches in for {ReachSeconds} seconds."),
+            new SlimeLoreEntry(SlimeType.Casino, "CASINO SLIME", "casino",
+                "A deep-red jelly with white bands round it, like a poker chip. Grows with {CasinoCost}. Needs Lethal Casino.",
+                "It loves a loser. Feed it an item worth 0, such as a busted casino item, or a key, and it takes a random amount of food instead. The held item shows \"(lucky)\".",
+                "Lucky chips. Each time the ship lands at the Company, it spits out a bag of the casino's own chips, worth a random amount. The chips sell, or play at the casino like chips from the ATM."),
         };
 
         public static SlimeLoreEntry? Find(string keyword)

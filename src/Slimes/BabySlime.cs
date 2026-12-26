@@ -90,7 +90,7 @@ namespace GoodForBusiness.Slimes
             }
             if (HoldingItem(held))
             {
-                if (HeldItems.CheckFeed(held, _sync.IsFull) == FeedVerdict.Ok) _sync.FeedServerRpc(held.NetworkObject);
+                if (HeldItems.CheckFeed(held, _sync.IsFull, _sync.SlimeKind) == FeedVerdict.Ok) _sync.FeedServerRpc(held.NetworkObject);
                 return;
             }
             if (BiteVerdictFor(local) == BiteVerdict.Ok) _sync.BiteServerRpc();
@@ -216,7 +216,7 @@ namespace GoodForBusiness.Slimes
             bool grown = _sync.Grown.Value;
             var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
             var heldNow = local != null ? local.currentlyHeldObjectServer : null;
-            var verdict = HeldItems.CheckFeed(heldNow, _sync.IsFull);
+            var verdict = HeldItems.CheckFeed(heldNow, _sync.IsFull, _sync.SlimeKind);
             bool isHeld = _item != null && (_item.isHeld || _item.isHeldByEnemy);
             // Feed and grab share the interact key. The feed trigger is on only while the local player holds scrap,
             // so otherwise the ray hits the grab collider and shows "Grab".
@@ -261,8 +261,9 @@ namespace GoodForBusiness.Slimes
                     int growValue = heals ? SlimeHealth.FeedSplit((int)Mathf.Floor(goo!.Health.Value + 0.001f), goo.MaxHealth.Value, fedValue).rest : fedValue;
                     bool tooBigNext = SizeStages.BecomesTooBig(CreatureStage, grown, _sync.Fed.Value,
                         growValue, _sync.Cost.Value, SizeConfig.Costs, SizeConfig.DoorLimit);
-                    _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok, feedValue, food, mult, tooBigNext, heals);
-                    _trigger.disabledHoverTip = FeedRules.TipFor(verdict, feedValue, food, mult, false, heals);
+                    bool lucky = HeldItems.IsLucky(heldNow, _sync.SlimeKind, grown);
+                    _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok, feedValue, food, mult, tooBigNext, heals, lucky);
+                    _trigger.disabledHoverTip = FeedRules.TipFor(verdict, feedValue, food, mult, false, heals, lucky);
                     if (babyInHand) _trigger.hoverTip = _trigger.disabledHoverTip = "";
                     // A tap meant for Grab must not eat a worthless item, so it needs a short hold.
                     bool worthless = holdingItem && verdict == FeedVerdict.Ok && feedValue <= 0;
