@@ -111,6 +111,7 @@ namespace GoodForBusiness.Slimes
             float m = withGround ? Margin : 0.5f;
             int x0 = Mathf.FloorToInt((lo.x - m) / Cell), x1 = Mathf.CeilToInt((hi.x + m) / Cell);
             int z0 = Mathf.FloorToInt((lo.z - m) / Cell), z1 = Mathf.CeilToInt((hi.z + m) / Cell);
+            _hiY = hi.y + 0.5f;
             float top = hi.y + 0.5f, depth = hi.y - lo.y + 2.5f;
 
             var nodes = new List<FloorNode>();
@@ -129,11 +130,15 @@ namespace GoodForBusiness.Slimes
                         var kind = FloorKind.Ship;
                         if (!onShip) kind = NavMesh.SamplePosition(h.point, out _, 0.6f, NavMesh.AllAreas) ? FloorKind.Ground : FloorKind.Link;
                         var l = ship.InverseTransformPoint(h.point);
-                        nodes.Add(new FloorNode { Ix = ix, Iz = iz, X = l.x, Y = l.y, Z = l.z, Kind = kind });
+                        bool covered = onShip && CeilingAbove(h.point, ship, floorMask);
+                        nodes.Add(new FloorNode { Ix = ix, Iz = iz, X = l.x, Y = l.y, Z = l.z, Kind = kind, Covered = covered });
                     }
                 }
 
-            var list = nodes;
+            var insideDoor = ship.InverseTransformPoint(InsideDoor(round));
+            var list = FloorFilter.Apply(nodes, Cell, MaxStep,
+                (a, b) => BlockedBetween(ship, a, b, mask), (insideDoor.x, insideDoor.y, insideDoor.z), out var stats);
+            _stats = stats;
             var graph = new WalkGraph(Cell, MaxStep, list, (a, b) =>
             {
                 float y = Mathf.Max(list[a].Y, list[b].Y) + 0.3f;
@@ -151,6 +156,27 @@ namespace GoodForBusiness.Slimes
             }
             LabelComponents(graph);
             RouteAtBuild(round, graph, withGround, list, (Time.realtimeSinceStartup - t0) * 1000f);
+        }
+
+        private static FilterStats _stats;
+
+        /// <summary>True when a ship collider lies above the point, up to the top of the ship.</summary>
+        private static bool CeilingAbove(Vector3 point, Transform ship, int mask)
+        {
+            var origin = point + Vector3.up * 0.8f;
+            float len = Mathf.Max(0.5f, ship.TransformPoint(new Vector3(0f, _hiY, 0f)).y - origin.y);
+            int n = Physics.RaycastNonAlloc(origin, Vector3.up, LineHits, len, mask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
+                if (!IsDoorPanel(LineHits[i].collider) && LineHits[i].collider.transform.IsChildOf(ship)) return true;
+            return false;
+        }
+
+        private static float _hiY;
+
+        private static bool BlockedBetween(Transform ship, FloorNode a, FloorNode b, int mask)
+        {
+            float y = Mathf.Max(a.Y, b.Y) + 0.3f;
+            return Solid(ship.TransformPoint(new Vector3(a.X, y, a.Z)), ship.TransformPoint(new Vector3(b.X, y, b.Z)), mask);
         }
 
         private static void LabelComponents(WalkGraph g)
@@ -192,10 +218,9 @@ namespace GoodForBusiness.Slimes
         {
             HasRoute = false;
             int start = NodeAt(round.elevatorTransform.InverseTransformPoint(InsideDoor(round)), 2f);
-            HashSet<int>? reach = start >= 0 ? g.Reachable(start) : null;
             int ship = 0, ground = 0;
             foreach (var n in list) { if (n.Kind == FloorKind.Ship) ship++; else if (n.Kind == FloorKind.Ground) ground++; }
-            string head = $"Walk map built ({(withGround ? "landed" : "orbit")}): {list.Count} nodes ({ship} ship, {ground} ground), {g.DeckCount(reach)} deck(s), {ms:0} ms.";
+            string head = $"Walk map built ({(withGround ? "landed" : "orbit")}): {list.Count} nodes ({ship} ship, {ground} ground), {g.DeckCount()} deck(s), dropped {_stats.Thin} thin, {_stats.Roof} roof, {_stats.CutOff} cut off, {ms:0} ms.";
             if (!withGround) { NoRouteWhy = "in orbit"; if (Log) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {head}"); return; }
             var path = g.RouteOut(start, out var why);
             if (path == null)
@@ -249,6 +274,55 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
+        /// <summary>True when the point stands on a floor of the map: a node within 0.55 m flat, the floor up to 0.3 m above and 0.7 m below the point.</summary>
+        public static bool OnFloor(Vector3 world, out float nodeY)
+        {
+            nodeY = 0f;
+            if (_graph == null || _ship == null) return false;
+            var l = _ship.InverseTransformPoint(world);
+            int n = _graph.NearestNode(l.x, l.y + 0.1f, l.z, 0.55f);
+            if (n < 0) return false;
+            nodeY = _graph[n].Y;
+            float above = l.y - nodeY;
+            return above >= -0.3f && above <= 0.7f;
+        }
+
+        /// <summary>The floor point to send a slime to when it stands off the map: the nearest real floor, below first. World space.</summary>
+        public static bool ReturnPoint(Vector3 world, float radius, out Vector3 point)
+        {
+            point = default;
+            if (_graph == null || _ship == null) return false;
+            var l = _ship.InverseTransformPoint(world);
+            int n = _graph.ReturnNode(l.x, l.y, l.z, 2f * radius);
+            if (n < 0 || _graph[n].Kind != FloorKind.Ship) return false;
+            point = _ship.TransformPoint(new Vector3(_graph[n].X, _graph[n].Y, _graph[n].Z));
+            return true;
+        }
+
+        /// <summary>The nearest ship floor point at least minMove away that the check accepts. World space. The last step of the unstick search.</summary>
+        public static bool SafePoint(Vector3 world, float radius, float minMove, System.Func<Vector3, bool> isFree, out Vector3 point)
+        {
+            point = default;
+            if (_graph == null || _ship == null) return false;
+            var l = _ship.InverseTransformPoint(world);
+            int n = _graph.SafeNode(l.x, l.y, l.z, minMove, 2f * radius,
+                node => node.Kind == FloorKind.Ship && isFree(_ship.TransformPoint(new Vector3(node.X, node.Y, node.Z))));
+            if (n < 0) return false;
+            point = _ship.TransformPoint(new Vector3(_graph[n].X, _graph[n].Y, _graph[n].Z));
+            return true;
+        }
+
+        /// <summary>The map floor under a world x, z that lies nearest expectedY (world), within tol. The hop landing check uses it.</summary>
+        public static bool FloorAt(Vector3 world, float expectedY, float tol, out float worldY)
+        {
+            worldY = 0f;
+            if (_graph == null || _ship == null) return false;
+            var l = _ship.InverseTransformPoint(new Vector3(world.x, expectedY, world.z));
+            if (!_graph.FloorNear(l.x, l.z, l.y, tol, out float y)) return false;
+            worldY = _ship.TransformPoint(new Vector3(l.x, y, l.z)).y;
+            return true;
+        }
+
         /// <summary>The kind of floor the point stands on, when it is on the map.</summary>
         public static bool OnMap(Vector3 world, out FloorKind kind)
         {
@@ -275,11 +349,11 @@ namespace GoodForBusiness.Slimes
         public static bool CanLeave(Vector3 world) => TryRouteOut(world, out _);
 
         /// <summary>The way from one point to another on the map, as world corners. False when there is none.</summary>
-        public static bool TryPath(Vector3 from, Vector3 to, out List<Vector3> corners)
+        public static bool TryPath(Vector3 from, Vector3 to, out List<Vector3> corners, float radius = 0f)
         {
             corners = new List<Vector3>();
             if (_graph == null || _ship == null) return false;
-            var path = _graph.FindPath(NodeAt(_ship.InverseTransformPoint(from), 1.5f), NodeAt(_ship.InverseTransformPoint(to), 1.5f));
+            var path = _graph.FindPath(NodeAt(_ship.InverseTransformPoint(from), 1.5f), NodeAt(_ship.InverseTransformPoint(to), 1.5f), 2f * radius);
             if (path == null) return false;
             corners = ToWorld(path);
             return true;

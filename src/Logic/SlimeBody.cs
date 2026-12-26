@@ -53,7 +53,7 @@ namespace GoodForBusiness.Logic
         public static List<(float x, float z)> Candidates(
             (float x, float z) start, float step, float maxDist,
             (float x, float z) boundsMin, (float x, float z) boundsMax, float radius,
-            (float x, float z)? door, float keepOut)
+            (float x, float z)? door, float keepOut, float minDist = 0f)
         {
             var list = new List<(float d, float x, float z)>();
             if (step <= 0f) return new List<(float, float)>();
@@ -61,6 +61,7 @@ namespace GoodForBusiness.Logic
             for (int ring = 0; ring <= rings; ring++)
             {
                 float d = ring * step;
+                if (d < minDist) continue; // the inner rings, so a rescue never picks the start point
                 int n = ring == 0 ? 1 : Math.Max(6, (int)Math.Ceiling(2.0 * Math.PI * d / step));
                 for (int i = 0; i < n; i++)
                 {
@@ -77,6 +78,34 @@ namespace GoodForBusiness.Logic
         }
     }
 
+    /// <summary>A step of the unstick search. Each one must end in a position that differs from the start.</summary>
+    public enum UnstickStep { Near, Wide, SafePoint, InsideDoor }
+
+    public static class UnstickSteps
+    {
+        public const float NearSearch = 6f;
+        public const float WideSearch = 12f;
+
+        /// <summary>The order of the steps: near spot, wider spot, a safe floor point of the walk map, the inside of the door.</summary>
+        public static IReadOnlyList<(UnstickStep step, float search)> Order { get; } = new List<(UnstickStep, float)>
+        {
+            (UnstickStep.Near, NearSearch), (UnstickStep.Wide, WideSearch), (UnstickStep.SafePoint, 0f), (UnstickStep.InsideDoor, 0f),
+        };
+
+        /// <summary>The least move that counts as a move, in metres.</summary>
+        public const float MinMove = 0.05f;
+
+        public static float MinMoveFor(float radius) => Math.Max(0.3f, radius);
+
+        /// <summary>Runs the steps in order until one gives a spot. The finder gets the step and its search distance. Null when none does.</summary>
+        public static UnstickStep? Run(Func<UnstickStep, float, bool> find)
+        {
+            foreach (var (step, search) in Order)
+                if (find(step, search)) return step;
+            return null;
+        }
+    }
+
     /// <summary>Discs that are taken by earlier placements in one pass, such as one recall.</summary>
     public sealed class SpotClaims
     {
@@ -89,7 +118,7 @@ namespace GoodForBusiness.Logic
     }
 
     /// <summary>Why a hop target was refused.</summary>
-    public enum HopRefusal { None, NotCloser, OutsideShipBox, DoorKeepOut, OtherSlime, Player, NoFloor, FloorStep, PathBlocked, BodyBlocked }
+    public enum HopRefusal { None, NotCloser, OutsideShipBox, DoorKeepOut, OtherSlime, Player, NoFloor, FloorStep, PathBlocked, BodyBlocked, OffMap }
 
     /// <summary>Counts refusals in one target search and names the most common.</summary>
     public sealed class RefusalTally

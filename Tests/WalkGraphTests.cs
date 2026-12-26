@@ -169,5 +169,118 @@ namespace GoodForBusiness.Tests
             Floor(n, 0, 9, 0, 9, 0f, FloorKind.Ship);
             Assert.Equal(1, Build(n).DeckCount());
         }
+
+        // ---- FloorFilter on a synthetic two-story layout ----
+
+        private static (List<FloorNode> nodes, int stairFirst, int stairLast) TwoStory()
+        {
+            var n = new List<FloorNode>();
+            Floor(n, 0, 19, 0, 15, 0f, FloorKind.Ship);                      // lower deck 10 x 8 m
+            Floor(n, 0, 19, 27, 34, 5f, FloorKind.Ship);                     // upper deck 10 x 4 m
+            for (int s = 0; s <= 10; s++) n.Add(Node(0, 16 + s, 0.45f * (s + 1), FloorKind.Ship)); // one-cell stair, 0.45 m rises
+            for (int x = 0; x <= 19; x++) n.Add(Node(x, 35, 6f, FloorKind.Ship));  // rail
+            for (int x = 0; x <= 19; x++) n.Add(Node(x, 36, 9f, FloorKind.Ship));  // ledge
+            Floor(n, 0, 19, 0, 15, 10f, FloorKind.Ship);                     // roof
+            Floor(n, 40, 45, 0, 5, 3f, FloorKind.Ship);                      // shelf, isolated
+            for (int i = 0; i < n.Count; i++)
+            {
+                var f = n[i];
+                f.Covered = f.Y < 9.5f && f.Iz != 35 && !(f.Ix >= 40);       // the roof and the rail have no ceiling
+                if (f.Ix >= 40) f.Covered = true;
+                n[i] = f;
+            }
+            return (n, 0, 0);
+        }
+
+        private static List<FloorNode> Filter(List<FloorNode> raw, out FilterStats stats) =>
+            FloorFilter.Apply(raw, Cell, 0.55f, null, (1f, 0f, 1f), out stats);
+
+        [Fact] public void Filter_DropsRailLedgeRoofAndShelf_KeepsDecksAndStairs()
+        {
+            var (raw, _, _) = TwoStory();
+            var kept = Filter(raw, out var stats);
+            Assert.DoesNotContain(kept, k => k.Iz == 35 || k.Iz == 36);                    // rail and ledge
+            Assert.DoesNotContain(kept, k => k.Y >= 9.9f);                                  // roof
+            Assert.DoesNotContain(kept, k => k.Ix >= 40);                                   // shelf
+            Assert.Equal(20 * 16 + 20 * 8 + 11, kept.Count);
+            Assert.Equal(40, stats.Thin);
+            Assert.Equal(320, stats.Roof);
+            Assert.Equal(36, stats.CutOff);
+            Assert.Equal(kept.Count, stats.Kept);
+        }
+
+        [Fact] public void Filter_DeckCountIsTwo_AndPathGoesDownAndUpTheStair()
+        {
+            var (raw, _, _) = TwoStory();
+            var kept = Filter(raw, out _);
+            var g = Build(kept);
+            Assert.Equal(2, g.DeckCount());
+            int lo = g.NearestNode(1f, 0f, 1f), hi = g.NearestNode(5f, 5f, 15f);
+            var up = g.FindPath(lo, hi);
+            var down = g.FindPath(hi, lo);
+            Assert.NotNull(up);
+            Assert.NotNull(down);
+            Assert.Equal(5f, g[up![up.Count - 1]].Y);
+            Assert.Equal(0f, g[down![down.Count - 1]].Y);
+        }
+
+        [Fact] public void Filter_FloorNearOnAStair_ReturnsTheStairHeight_NotTheRailOrDeck()
+        {
+            var (raw, _, _) = TwoStory();
+            var g = Build(Filter(raw, out _));
+            // Stair cell s = 4 sits at 2.25 m.
+            Assert.True(g.FloorNear(0f, 20 * Cell, 2.25f + 0.1f, 0.3f, out float y));
+            Assert.Equal(2.25f, y, 3);
+            // A rail-high probe over the upper deck has no floor in the map at that height.
+            Assert.False(g.FloorNear(3f, 35 * Cell, 6f, 0.3f, out _));
+            Assert.True(g.FloorNear(3f, 30 * Cell, 5.1f, 0.3f, out float deck));
+            Assert.Equal(5f, deck, 3);
+        }
+
+        [Fact] public void Filter_ReturnNode_FromRoofOrRail_PicksANearbyFloorBelow()
+        {
+            var (raw, _, _) = TwoStory();
+            var g = Build(Filter(raw, out _));
+            int fromRoof = g.ReturnNode(5f, 10f, 2f);
+            Assert.True(g[fromRoof].Y == 0f);
+            int fromRail = g.ReturnNode(5f, 6f, 35 * Cell);
+            Assert.Equal(5f, g[fromRail].Y);
+            Assert.True(Math.Abs(g[fromRail].Z - 35 * Cell) < 2f);
+        }
+
+        [Fact] public void Filter_SafeNode_NeverReturnsTheStartNode_AndHonoursTheCheck()
+        {
+            var (raw, _, _) = TwoStory();
+            var g = Build(Filter(raw, out _));
+            int start = g.NearestNode(5f, 0f, 4f);
+            var s = g[start];
+            int safe = g.SafeNode(s.X, s.Y, s.Z, 0.3f, 0f, _ => true);
+            Assert.NotEqual(start, safe);
+            Assert.True(Math.Abs(g[safe].X - s.X) + Math.Abs(g[safe].Z - s.Z) >= 0.3f - 1e-3f);
+            int far = g.SafeNode(s.X, s.Y, s.Z, 0.3f, 0f, n => n.Z > 6f);
+            Assert.True(g[far].Z > 6f);
+            Assert.Equal(-1, g.SafeNode(s.X, s.Y, s.Z, 0.3f, 0f, _ => false));
+        }
+
+        [Fact] public void Filter_VanillaOneFloorShip_KeepsEveryNode()
+        {
+            var raw = StandardShip();
+            for (int i = 0; i < raw.Count; i++) { var f = raw[i]; f.Covered = f.Kind == FloorKind.Ship; raw[i] = f; }
+            var kept = FloorFilter.Apply(raw, Cell, 0.55f, DoorWallNodes, (1f, 0f, 1f), out var stats);
+            Assert.Equal(raw.Count, kept.Count);
+            Assert.Equal(0, stats.Thin + stats.Roof + stats.CutOff);
+            Assert.Equal(1, Build(kept, DoorWall).DeckCount());
+        }
+
+        private static bool DoorWallNodes(FloorNode a, FloorNode b) => DoorWall(a, b);
+
+        [Fact] public void MinWidth_SkipsNarrowNodes_ButNeverBlocksAHugeSlime()
+        {
+            var (raw, _, _) = TwoStory();
+            var g = Build(Filter(raw, out _));
+            int lo = g.NearestNode(1f, 0f, 1f), hi = g.NearestNode(5f, 5f, 15f);
+            Assert.NotNull(g.FindPath(lo, hi, 0.5f));
+            Assert.NotNull(g.FindPath(lo, hi, 50f)); // clamped
+        }
     }
 }

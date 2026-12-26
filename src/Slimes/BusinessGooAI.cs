@@ -554,7 +554,9 @@ namespace GoodForBusiness.Slimes
                 if (!SlimeTravel.NextHopPoint3((pos.x, pos.y, pos.z), c3, maxHop, out var n3)) { NoHop(pos); return; }
                 hopGoal = new Vector3(n3.x, n3.y, n3.z);
                 rules = legRules;
-                if (Mathf.Abs(n3.y - pos.y) > 0.12f) rules.MaxRise = maxHop + 0.1f;
+                rules.ExpectY = n3.y;
+                rules.HasExpect = true;
+                if (Mathf.Abs(n3.y - pos.y) > 0.12f) rules.MaxRise = Mathf.Abs(n3.y - pos.y) + 0.2f; // the real rise of this leg, not a flat allowance
             }
             else
             {
@@ -570,6 +572,7 @@ namespace GoodForBusiness.Slimes
             if (_hopper != null && _hopper.TryHopToward(hopGoal, rules))
             {
                 _stuck.NoteHop(Time.time);
+                _noSpotLogged = false;
                 _plan.HopStarted();
                 return;
             }
@@ -622,11 +625,11 @@ namespace GoodForBusiness.Slimes
                 // In through the door from the ground, or across the deck to the home point.
                 if (!ShipWalkMap.OnMap(pos, out _)) return null;
                 if (ShipClearance.FloorAt(goal, null, out float gy, out _)) goal.y = gy;
-                if (!ShipWalkMap.TryPath(pos, goal, out corners)) return null;
+                if (!ShipWalkMap.TryPath(pos, goal, out corners, BodyRadius)) return null;
                 rules = new HopRules { Outside = true, Leg = true };
                 return corners;
             }
-            if (!aboard || onGround || !ShipWalkMap.TryPath(pos, goal, out corners)) return null;
+            if (!aboard || onGround || !ShipWalkMap.TryPath(pos, goal, out corners, BodyRadius)) return null;
             rules = new HopRules { KeepFromDoor = true, Leg = true };
             return corners;
         }
@@ -1805,13 +1808,14 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Host only. Moves the slime to a world point: a short scripted arc when near, else a jump.</summary>
-        private void MoveTo(Vector3 world, string reason)
+        private bool MoveTo(Vector3 world, string reason)
         {
             var round = StartOfRound.Instance;
-            if (round == null || round.elevatorTransform == null) return;
+            if (round == null || round.elevatorTransform == null) return false;
             var ship = round.elevatorTransform;
             var from = ship.InverseTransformPoint(transform.position);
             var to = ship.InverseTransformPoint(world);
+            if ((to - from).magnitude < UnstickSteps.MinMove) return false; // never report or play a move that goes nowhere
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime moved ({reason}): ship-local {from} -> {to}.");
             _stuck.Reset();
@@ -1819,14 +1823,47 @@ namespace GoodForBusiness.Slimes
                 SqueezeClientRpc(from, to, false, false);
             else
                 TeleportClientRpc(to, false);
+            return true;
         }
 
-        /// <summary>Host only. Moves the slime to the nearest clear spot to "near". Returns true when it moved.</summary>
+        private bool _noSpotLogged;
+        private int _offMapChecks;
+
+        /// <summary>
+        /// Host only. Moves the slime to a clear spot near "near" that differs from where it stands. Steps: a spot within 6 m,
+        /// within 12 m, a safe floor point of the walk map, the inside of the door. Returns true when it moved.
+        /// </summary>
         private bool RescueNear(Vector3 near, string reason, bool keepFromDoor, SpotClaims? claims = null)
         {
             float r = TargetRadius;
-            if (!ShipClearance.FindClearSpot(near, r, TargetProbe, transform, claims, keepFromDoor ? ShipClearance.DoorKeepOut + r : 0f, out var spot)) return false;
-            MoveTo(spot, reason);
+            float minMove = UnstickSteps.MinMoveFor(r);
+            float fromDoor = keepFromDoor ? ShipClearance.DoorKeepOut + r : 0f;
+            var round = StartOfRound.Instance;
+            Vector3 spot = default;
+            var used = UnstickSteps.Run((step, search) =>
+            {
+                switch (step)
+                {
+                    case UnstickStep.Near:
+                    case UnstickStep.Wide:
+                        return ShipClearance.FindClearSpot(near, r, TargetProbe, transform, claims, fromDoor, out spot, minMove, search);
+                    case UnstickStep.SafePoint:
+                        return ShipWalkMap.Ready && ShipWalkMap.SafePoint(near, r, minMove,
+                            p => ShipClearance.IsBodyClear(p, p.y, r, TargetProbe, transform, out _) && (fromDoor <= 0f || !ShipClearance.DoorZone(p, r)), out spot);
+                    default:
+                        if (!ShipWalkMap.Ready || round == null) return false;
+                        spot = ShipWalkMap.InsideDoor(round);
+                        return Flat(spot, transform.position) >= minMove || Mathf.Abs(spot.y - transform.position.y) >= minMove;
+                }
+            });
+            if (used == null || !MoveTo(spot, reason))
+            {
+                if (!_noSpotLogged && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime could not be moved ({reason}): no spot found near {near}. It tries again after its next hop.");
+                _noSpotLogged = true;
+                return false;
+            }
+            claims?.Claim(spot.x, spot.z, r);
             return true;
         }
 
@@ -1839,6 +1876,16 @@ namespace GoodForBusiness.Slimes
             var pos = transform.position;
             string? reason = null;
             float r = TargetRadius;
+            if (ShipWalkMap.Ready && IsAboard(round) && !ShipWalkMap.OnFloor(pos, out _))
+            {
+                // On a rail, a ledge or the roof. Two checks in a row (about 2 s), then back to the nearest real floor.
+                if (++_offMapChecks >= 2)
+                {
+                    _offMapChecks = 0;
+                    if (ShipWalkMap.ReturnPoint(pos, r, out var back) && MoveTo(back, "off the walk map")) return true;
+                }
+            }
+            else _offMapChecks = 0;
             if (!ShipClearance.IsBodyClear(pos, pos.y, r * 0.85f, TargetProbe, transform, out var hit))
                 reason = $"overlaps {(hit != null ? hit.name + " (layer " + LayerMask.LayerToName(hit.gameObject.layer) + ")" : "something")}";
             else if (_stuck.RescueDue(Time.time))

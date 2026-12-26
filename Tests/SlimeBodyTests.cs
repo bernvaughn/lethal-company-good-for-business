@@ -69,5 +69,38 @@ namespace GoodForBusiness.Tests
             Assert.Equal(8, pts.Count);
             foreach (var p in pts) Assert.Equal(1f, p.x * p.x + p.z * p.z, 3);
         }
+
+        [Fact]
+        public void ClearSpots_MinDist_DropsTheStartRing()
+        {
+            var c = ClearSpots.Candidates((0, 0), 0.35f, 3f, (-10, -10), (10, 10), 0.2f, null, 0f, 0.3f);
+            Assert.DoesNotContain(c, p => p.x == 0f && p.z == 0f);
+            foreach (var p in c) Assert.True(System.Math.Sqrt(p.x * p.x + p.z * p.z) >= 0.3f - 1e-3f);
+        }
+
+        [Fact]
+        public void Unstick_RunsNearThenWideThenSafePointThenDoor()
+        {
+            var seen = new System.Collections.Generic.List<UnstickStep>();
+            var used = UnstickSteps.Run((s, d) => { seen.Add(s); return false; });
+            Assert.Null(used);
+            Assert.Equal(new[] { UnstickStep.Near, UnstickStep.Wide, UnstickStep.SafePoint, UnstickStep.InsideDoor }, seen);
+        }
+
+        [Fact]
+        public void Unstick_StopsAtTheFirstStepThatFinds_AndWidens()
+        {
+            var searches = new System.Collections.Generic.List<float>();
+            var used = UnstickSteps.Run((s, d) => { searches.Add(d); return s == UnstickStep.Wide; });
+            Assert.Equal(UnstickStep.Wide, used);
+            Assert.True(searches[1] > searches[0]);
+        }
+
+        [Fact]
+        public void Unstick_MinMove_IsAtLeastTheBodyRadius()
+        {
+            Assert.Equal(0.3f, UnstickSteps.MinMoveFor(0.12f), 3);
+            Assert.Equal(0.6f, UnstickSteps.MinMoveFor(0.6f), 3);
+        }
     }
 }

@@ -11,6 +11,143 @@ namespace GoodForBusiness.Logic
         public int Ix, Iz;
         public float X, Y, Z;
         public FloorKind Kind;
+        /// <summary>True when a ship collider lies above the node (a ceiling). The roof has none.</summary>
+        public bool Covered;
+        /// <summary>Side in metres of the biggest flat square the node is part of. 0 means not measured.</summary>
+        public float Width;
+    }
+
+    /// <summary>What the floor filter dropped.</summary>
+    public struct FilterStats { public int Raw, Thin, Roof, CutOff, Kept; }
+
+    /// <summary>
+    /// Keeps only real floor of the ship. Rule, in order, for ship nodes (ground and link nodes always stay):
+    /// 1. Width: the node is part of a flat block of at least 2 x 2 cells (every cell holds a node within maxStep of its height).
+    ///    A one-cell run stays only as a stair: it has a lower neighbour (by 0.1 m or more) and, on the opposite side, a neighbour that is not lower.
+    /// 2. Roof: a node with no ceiling above it, higher than the highest covered node plus maxStep, goes.
+    /// 3. Reach: only the part of the map that joins the start point (the inside of the door), or the ground, stays.
+    /// </summary>
+    public static class FloorFilter
+    {
+        public const int MaxBlock = 4;
+        public const float StairSlope = 0.1f;
+
+        public static List<FloorNode> Apply(IReadOnlyList<FloorNode> raw, float cell, float maxStep, Func<FloorNode, FloorNode, bool>? blocked,
+            (float x, float y, float z)? start, out FilterStats stats)
+        {
+            stats = new FilterStats { Raw = raw.Count };
+            var cells = new Dictionary<long, List<int>>();
+            for (int i = 0; i < raw.Count; i++)
+            {
+                long k = ((long)raw[i].Ix << 32) ^ (uint)raw[i].Iz;
+                if (!cells.TryGetValue(k, out var l)) cells[k] = l = new List<int>();
+                l.Add(i);
+            }
+            var width = new float[raw.Count];
+            var keep = new bool[raw.Count];
+            for (int i = 0; i < raw.Count; i++)
+            {
+                var n = raw[i];
+                if (n.Kind != FloorKind.Ship) { width[i] = cell * MaxBlock; keep[i] = true; continue; }
+                int block = BlockSize(cells, raw, n, maxStep);
+                if (block >= 2) { width[i] = block * cell; keep[i] = true; }
+                else if (IsStair(cells, raw, n, maxStep, blocked)) { width[i] = 2 * cell; keep[i] = true; }
+                else stats.Thin++;
+            }
+
+            float topCovered = float.NegativeInfinity;
+            for (int i = 0; i < raw.Count; i++)
+                if (keep[i] && raw[i].Kind == FloorKind.Ship && raw[i].Covered) topCovered = Math.Max(topCovered, raw[i].Y);
+            if (topCovered > float.NegativeInfinity)
+                for (int i = 0; i < raw.Count; i++)
+                    if (keep[i] && raw[i].Kind == FloorKind.Ship && !raw[i].Covered && raw[i].Y > topCovered + maxStep) { keep[i] = false; stats.Roof++; }
+
+            var mid = new List<FloorNode>();
+            for (int i = 0; i < raw.Count; i++)
+            {
+                if (!keep[i]) continue;
+                var n = raw[i];
+                n.Width = width[i];
+                mid.Add(n);
+            }
+            var g = new WalkGraph(cell, maxStep, mid, (a, b) => blocked != null && blocked(mid[a], mid[b]));
+            int startNode = start.HasValue ? g.NearestNode(start.Value.x, start.Value.y + 0.1f, start.Value.z, 2f) : -1;
+            bool anyCovered = false;
+            foreach (var n in mid) if (n.Covered) { anyCovered = true; break; }
+            var inKept = new bool[mid.Count];
+            var seen = new bool[mid.Count];
+            for (int i = 0; i < mid.Count; i++)
+            {
+                if (seen[i]) continue;
+                var comp = g.Reachable(i);
+                bool ok = !anyCovered && startNode < 0;
+                foreach (int j in comp)
+                {
+                    seen[j] = true;
+                    if (mid[j].Kind != FloorKind.Ship) ok = true;
+                    else if (startNode >= 0 ? j == startNode : mid[j].Covered) ok = true;
+                }
+                if (ok) foreach (int j in comp) inKept[j] = true;
+            }
+            var result = new List<FloorNode>();
+            for (int i = 0; i < mid.Count; i++)
+            {
+                if (inKept[i]) result.Add(mid[i]);
+                else stats.CutOff++;
+            }
+            stats.Kept = result.Count;
+            return result;
+        }
+
+        private static List<int>? Cell(Dictionary<long, List<int>> cells, int ix, int iz) =>
+            cells.TryGetValue(((long)ix << 32) ^ (uint)iz, out var l) ? l : null;
+
+        private static bool HasNear(Dictionary<long, List<int>> cells, IReadOnlyList<FloorNode> raw, int ix, int iz, float y, float maxStep)
+        {
+            var l = Cell(cells, ix, iz);
+            if (l == null) return false;
+            foreach (int i in l) if (Math.Abs(raw[i].Y - y) <= maxStep) return true;
+            return false;
+        }
+
+        /// <summary>The side, in cells, of the biggest flat square (up to MaxBlock) that holds the node. 1 when none of 2 x 2.</summary>
+        private static int BlockSize(Dictionary<long, List<int>> cells, IReadOnlyList<FloorNode> raw, FloorNode n, float maxStep)
+        {
+            for (int k = MaxBlock; k >= 2; k--)
+                for (int ox = 0; ox < k; ox++)
+                    for (int oz = 0; oz < k; oz++)
+                    {
+                        bool all = true;
+                        for (int a = 0; a < k && all; a++)
+                            for (int b = 0; b < k && all; b++)
+                                if (!HasNear(cells, raw, n.Ix - ox + a, n.Iz - oz + b, n.Y, maxStep)) all = false;
+                        if (all) return k;
+                    }
+            return 1;
+        }
+
+        private static bool IsStair(Dictionary<long, List<int>> cells, IReadOnlyList<FloorNode> raw, FloorNode n, float maxStep, Func<FloorNode, FloorNode, bool>? blocked)
+        {
+            var lower = new List<(int dx, int dz)>();
+            var other = new List<(int dx, int dz)>();
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++)
+                {
+                    if (dx == 0 && dz == 0) continue;
+                    var l = Cell(cells, n.Ix + dx, n.Iz + dz);
+                    if (l == null) continue;
+                    foreach (int i in l)
+                    {
+                        float dy = raw[i].Y - n.Y;
+                        if (Math.Abs(dy) > maxStep || blocked != null && blocked(n, raw[i])) continue;
+                        if (dy <= -StairSlope) lower.Add((dx, dz)); else other.Add((dx, dz));
+                    }
+                }
+            foreach (var a in lower)
+                foreach (var b in other)
+                    if (a.dx * b.dx + a.dz * b.dz < 0) return true;
+            return false;
+        }
     }
 
     public enum NoRouteReason { None, NoStartFloor, NoGround, GroundUnreachable }
@@ -63,6 +200,83 @@ namespace GoodForBusiness.Logic
             }
         }
 
+        private float _maxWidth = -1f;
+
+        /// <summary>The narrowest floor a body may use. It is clamped to the widest floor of the map and to 1 m, so a big slime still gets a path.</summary>
+        private float EffectiveWidth(float minWidth)
+        {
+            if (minWidth <= 0f) return 0f;
+            if (_maxWidth < 0f)
+            {
+                _maxWidth = 0f;
+                foreach (var n in _nodes) if (n.Width > _maxWidth) _maxWidth = n.Width;
+            }
+            return Math.Min(Math.Min(minWidth, _maxWidth), 1f);
+        }
+
+        private bool TooThin(int i, float minWidth)
+        {
+            float w = EffectiveWidth(minWidth);
+            return w > 0f && _nodes[i].Width < w;
+        }
+
+        /// <summary>
+        /// The floor node to send a body back to when it stands off the map (on a rail, a ledge or the roof).
+        /// Nearest by flat distance, a drop costs twice, a climb four times. The search covers the whole map.
+        /// </summary>
+        public int ReturnNode(float x, float y, float z, float minWidth = 0f)
+        {
+            int best = -1;
+            float bestCost = float.MaxValue;
+            for (int i = 0; i < _nodes.Length; i++)
+            {
+                if (TooThin(i, minWidth)) continue;
+                float hx = _nodes[i].X - x, hz = _nodes[i].Z - z;
+                float dy = _nodes[i].Y - y;
+                float cost = (float)Math.Sqrt(hx * hx + hz * hz) + (dy > 0f ? 4f * dy : -2f * dy);
+                if (cost >= bestCost) continue;
+                best = i; bestCost = cost;
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// The nearest node at least minMove away (3D) that the caller accepts. Never the node under the body.
+        /// At most 80 nodes are offered to the check, nearest first.
+        /// </summary>
+        public int SafeNode(float x, float y, float z, float minMove, float minWidth, Func<FloorNode, bool> isFree)
+        {
+            var order = new List<(float d, int i)>();
+            for (int i = 0; i < _nodes.Length; i++)
+            {
+                if (TooThin(i, minWidth)) continue;
+                float dx = _nodes[i].X - x, dy = _nodes[i].Y - y, dz = _nodes[i].Z - z;
+                float d = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
+                if (d < minMove) continue;
+                order.Add((d, i));
+            }
+            order.Sort((p, q) => p.d.CompareTo(q.d));
+            for (int k = 0; k < order.Count && k < 80; k++)
+                if (isFree(_nodes[order[k].i])) return order[k].i;
+            return -1;
+        }
+
+        /// <summary>The floor of the map in the cell of (x, z) that lies nearest expectedY, when it is within tol. The hop landing check uses it.</summary>
+        public bool FloorNear(float x, float z, float expectedY, float tol, out float y)
+        {
+            y = 0f;
+            if (!_cells.TryGetValue(Key((int)Math.Floor(x / _cell), (int)Math.Floor(z / _cell)), out var list)) return false;
+            float best = tol;
+            bool found = false;
+            foreach (int i in list)
+            {
+                float d = Math.Abs(_nodes[i].Y - expectedY);
+                if (d > best) continue;
+                best = d; y = _nodes[i].Y; found = true;
+            }
+            return found;
+        }
+
         private static long Key(int ix, int iz) => ((long)ix << 32) ^ (uint)iz;
 
         private float Dist(int a, int b)
@@ -75,7 +289,7 @@ namespace GoodForBusiness.Logic
         /// The node for a point: the floor the point is standing on. Nodes more than half a metre above the point
         /// only count when nothing else is near. Returns -1 when no node is within maxDist on the floor plane.
         /// </summary>
-        public int NearestNode(float x, float y, float z, float maxDist = 1.5f)
+        public int NearestNode(float x, float y, float z, float maxDist = 1.5f, float minWidth = 0f)
         {
             int cx = (int)Math.Floor(x / _cell), cz = (int)Math.Floor(z / _cell);
             int reach = (int)Math.Ceiling(maxDist / _cell);
@@ -88,6 +302,7 @@ namespace GoodForBusiness.Logic
                     if (!_cells.TryGetValue(Key(cx + dx, cz + dz), out var list)) continue;
                     foreach (int i in list)
                     {
+                        if (TooThin(i, minWidth)) continue;
                         float hx = _nodes[i].X - x, hz = _nodes[i].Z - z;
                         float h = (float)Math.Sqrt(hx * hx + hz * hz);
                         if (h > maxDist) continue;
@@ -102,16 +317,16 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>A* over the graph. Cost is the 3D length. Returns the nodes from start to the goal, or null.</summary>
-        public List<int>? FindPath(int start, int goal)
+        public List<int>? FindPath(int start, int goal, float minWidth = 0f)
         {
             if (start < 0 || goal < 0) return null;
-            return Search(start, i => i == goal, i => Dist(i, goal));
+            return Search(start, i => i == goal, i => Dist(i, goal), minWidth);
         }
 
         /// <summary>The cheapest path from start to any node the predicate accepts. Returns null when there is none.</summary>
-        public List<int>? FindPath(int start, Func<int, bool> isGoal) => start < 0 ? null : Search(start, isGoal, _ => 0f);
+        public List<int>? FindPath(int start, Func<int, bool> isGoal) => start < 0 ? null : Search(start, isGoal, _ => 0f, 0f);
 
-        private List<int>? Search(int start, Func<int, bool> isGoal, Func<int, float> heuristic)
+        private List<int>? Search(int start, Func<int, bool> isGoal, Func<int, float> heuristic, float minWidth)
         {
             var g = new float[_nodes.Length];
             var from = new int[_nodes.Length];
@@ -136,7 +351,7 @@ namespace GoodForBusiness.Logic
                 }
                 foreach (int m in _adj[n])
                 {
-                    if (closed[m]) continue;
+                    if (closed[m] || TooThin(m, minWidth)) continue;
                     float ng = g[n] + Dist(n, m);
                     if (ng >= g[m]) continue;
                     g[m] = ng;

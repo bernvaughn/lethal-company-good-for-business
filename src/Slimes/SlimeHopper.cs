@@ -19,6 +19,9 @@ namespace GoodForBusiness.Slimes
         public bool Leg;
         /// <summary>Refuse a target inside the ship room. A too-big slime roams outside and never enters it.</summary>
         public bool KeepOutOfRoom;
+        /// <summary>The world height of the next map point. Each candidate expects a floor on the line from the start floor to it.</summary>
+        public float ExpectY;
+        public bool HasExpect;
 
         public static HopRules Default(bool outside) => new HopRules { KeepInBox = !outside, KeepFromDoor = !outside, Outside = outside };
     }
@@ -319,7 +322,7 @@ namespace GoodForBusiness.Slimes
         {
             var elevator = round.elevatorTransform;
             bool outside = rules.Outside;
-            if (!FloorY(worldFrom + Vector3.up, out float floorY)) { _tally.Add(HopRefusal.NoFloor); return false; }
+            if (!FloorY(worldFrom + Vector3.up, worldFrom.y, 4f, out float floorY, out _)) { _tally.Add(HopRefusal.NoFloor); return false; }
             float lift = worldFrom.y - floorY;
 
             var bounds = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds : new Bounds(worldFrom, Vector3.one * 100f);
@@ -337,7 +340,7 @@ namespace GoodForBusiness.Slimes
                 }
 
             float tolerance = Mathf.Max(rules.MaxRise, outside ? 0.6f * scale : FloorTolerance);
-            float probeUp = Mathf.Max(1f, rules.MaxRise + 0.5f);
+            bool mapGate = ShipWalkMap.Ready && elevator != null;
             float goalDist = goal.HasValue ? Mathf.Sqrt((goal.Value.x - worldFrom.x) * (goal.Value.x - worldFrom.x) + (goal.Value.z - worldFrom.z) * (goal.Value.z - worldFrom.z)) : 0f;
             var cands = HopTargets.Candidates((worldFrom.x, worldFrom.z), heading, MinHop * scale, MaxHop * scale, _rng);
             int mask = ShipClearance.BodyMask(StartOfRound.Instance);
@@ -353,9 +356,21 @@ namespace GoodForBusiness.Slimes
                 if (rules.KeepOutOfRoom && bounds.Contains(new Vector3(c.x, bounds.center.y, c.z))) { _tally.Add(HopRefusal.OutsideShipBox); continue; }
                 if (!HopTargets.IsClear(c, radius, slimeDiscs)) { _tally.Add(HopRefusal.OtherSlime); continue; }
                 if (!HopTargets.IsClear(c, radius, playerDiscs)) { _tally.Add(HopRefusal.Player); continue; }
-                var probePoint = new Vector3(c.x, worldFrom.y + probeUp, c.z);
-                if (!FloorY(probePoint, out float cFloor)) { _tally.Add(HopRefusal.NoFloor); continue; }
+                // The floor this candidate should have: on the line from the start floor to the next map point.
+                float expected = floorY;
+                if (rules.HasExpect && goal.HasValue)
+                {
+                    float dx = c.x - worldFrom.x, dz = c.z - worldFrom.z;
+                    float frac = goalDist > 0.01f ? Mathf.Clamp01(Mathf.Sqrt(dx * dx + dz * dz) / goalDist) : 1f;
+                    expected = floorY + (rules.ExpectY - floorY) * frac;
+                }
+                // The probe starts just above the higher of the two floors, so the ray always reaches the lower one.
+                float probeY = Mathf.Max(floorY, expected) + 0.6f;
+                float span = probeY - Mathf.Min(floorY, expected) + 1f;
+                if (!FloorY(new Vector3(c.x, probeY, c.z), expected, span, out float cFloor, out bool onShipFloor)) { _tally.Add(HopRefusal.NoFloor); continue; }
                 if (Mathf.Abs(cFloor - floorY) > tolerance) { _tally.Add(HopRefusal.FloorStep); continue; }
+                // A ship landing must be a floor of the walk map. This keeps rails, ledges and the roof out of every hop.
+                if (mapGate && onShipFloor && !ShipWalkMap.FloorAt(new Vector3(c.x, cFloor, c.z), cFloor, 0.3f, out _)) { _tally.Add(HopRefusal.OffMap); continue; }
                 var lo = worldFrom + Vector3.up * 0.3f * scale;
                 var hi = new Vector3(c.x, cFloor + 0.3f * scale, c.z);
                 if (rules.MaxRise > 0f) lo.y = hi.y = Mathf.Max(lo.y, hi.y); // level sweep, so a stair riser does not block it
@@ -379,16 +394,25 @@ namespace GoodForBusiness.Slimes
 
         private bool IsMine(Collider col) => col.transform.IsChildOf(transform);
 
-        private bool FloorY(Vector3 from, out float y)
+        /// <summary>
+        /// The floor under a point: the hit nearest expectedY on a ray of the given length. A rail or a ceiling in the way
+        /// does not win just by being first. onShip is true when the hit is part of the ship.
+        /// </summary>
+        private bool FloorY(Vector3 from, float expectedY, float span, out float y, out bool onShip)
         {
             y = 0f;
-            var hits = Physics.RaycastAll(from, Vector3.down, 4f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            onShip = false;
+            var round = StartOfRound.Instance;
+            var hits = Physics.RaycastAll(from, Vector3.down, span, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
             float best = float.MaxValue;
             foreach (var h in hits)
             {
-                if (IsMine(h.collider) || h.distance >= best) continue;
-                best = h.distance;
+                if (IsMine(h.collider)) continue;
+                float d = Mathf.Abs(h.point.y - expectedY);
+                if (d >= best) continue;
+                best = d;
                 y = h.point.y;
+                onShip = round.elevatorTransform != null && h.collider.transform.IsChildOf(round.elevatorTransform);
             }
             if (best >= float.MaxValue) return false;
             y = WaterSurface.SupportY(from, y, Scale);
