@@ -111,3 +111,7 @@ A grown slime travels in several hops. Watch it from the host and from a client.
 ## Slime dance with emotes
 
 With two players: one player stands within 12 m of a slime and does an emote. Check that the slime dances with the happy face on both screens, and stops within a second of the emote ending. Check that a scared or hurt slime does not dance.
+
+## Happy dance on abilities
+
+With two players: check that every screen shows the same happy dance (6 seconds) when a Medic slime is bitten, a Scout reaches the main entrance, a Bee Lover slimes a hive, a Lantern arrives inside, a slime grows a size stage, and a baby becomes a grown slime. Check that a scared or hurt slime does not dance, and that two bites 0.5 s apart restart the dance.

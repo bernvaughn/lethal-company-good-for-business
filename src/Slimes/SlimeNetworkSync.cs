@@ -609,6 +609,7 @@ namespace GoodForBusiness.Slimes
             int heal = cfg.MedicBiteHeal.Value;
             GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Medic bite heals {heal}, slime now {Fed.Value} / {Cost.Value}.");
             BitClientRpc((int)sender.playerClientId, heal);
+            Goo?.Celebrate(DanceReason.MedicBite);
         }
 
         /// <summary>Runs on every peer. Heals the player and plays the bite sound.</summary>
@@ -707,8 +708,20 @@ namespace GoodForBusiness.Slimes
         private AudioSource? _spitAudio;
 
         /// <summary>Every peer: a short bloop plus the Hygrodere jiggle, in 3D from the slime.</summary>
+        private float _lastSpitSound = float.NegativeInfinity;
+
+        /// <summary>The host's current emotion for this slime.</summary>
+        internal SlimeEmotion HostEmotion => _emotions.Current(Time.time);
+
+        /// <summary>The slime sound for a happy dance. At most once every 10 seconds per slime.</summary>
+        internal void PlayCelebrateSound()
+        {
+            if (Celebration.SoundDue(Time.time, _lastSpitSound)) PlaySpitSound();
+        }
+
         private void PlaySpitSound()
         {
+            _lastSpitSound = Time.time;
             try
             {
                 if (_spitAudio == null)
@@ -818,7 +831,11 @@ namespace GoodForBusiness.Slimes
             {
                 GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Spit drop sound failed: {e.Message}");
             }
-            if (dancer != null) dancer.StartDance(SlimeDance.Seconds);
+            if (dancer != null)
+            {
+                dancer.StartDance(SlimeDance.Seconds);
+                GoodForBusinessAPI.RaiseHappyDance(dancer.gameObject, GoodForBusinessAPI.ToApi(dancer.GetComponent<SlimeNetworkSync>().SlimeKind), GoodForBusinessAPI.DanceReason.ItemMade);
+            }
         }
     }
 }

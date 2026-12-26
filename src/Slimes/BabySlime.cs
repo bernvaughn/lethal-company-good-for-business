@@ -378,7 +378,7 @@ namespace GoodForBusiness.Slimes
             _danceStart = Time.time;
             _danceUntil = Time.time + seconds;
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime dance starts ({seconds:0} s) at {transform.position}.");
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime dance visual starts ({seconds:0} s) at {transform.position}.");
         }
 
         private bool _emoteSeen;
