@@ -63,40 +63,47 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>
-        /// Like NextHopPoint, over corners with a height. A corner that continues nearly straight on is merged,
-        /// so a stair of close nodes still gives hops of a full length. The point keeps the height of its corner.
+        /// The point to hop toward along a path with heights: the point maxHop of path length ahead, or the end of the path.
+        /// It stops early at a sharp turn once a minimum hop is covered, so a hop does not cut a doorway corner.
+        /// A first corner that lies behind the slime is skipped. The point keeps a height from the path, so stairs climb.
         /// </summary>
         public static bool NextHopPoint3(
             (float x, float y, float z) from, IReadOnlyList<(float x, float y, float z)> corners, float maxHop,
             out (float x, float y, float z) point)
         {
             point = from;
-            if (corners == null) return false;
-            int i = 0;
-            while (i < corners.Count && Flat(from, corners[i]) < 0.05f) i++;
-            if (i >= corners.Count) return false;
-            var cur = corners[i];
-            float d = Flat(from, cur);
-            if (d > maxHop)
+            if (corners == null || corners.Count == 0) return false;
+            var pts = new List<(float x, float y, float z)> { from };
+            int first = 0;
+            if (corners.Count >= 2 && Flat(from, corners[0]) < maxHop)
             {
-                float t = maxHop / d;
-                point = (from.x + (cur.x - from.x) * t, from.y + (cur.y - from.y) * t, from.z + (cur.z - from.z) * t);
-                return true;
+                var c0 = corners[0]; var c1 = corners[1];
+                if ((c0.x - from.x) * (c1.x - c0.x) + (c0.z - from.z) * (c1.z - c0.z) < 0f) first = 1;
             }
-            for (int j = i + 1; j < corners.Count; j++)
+            for (int k = first; k < corners.Count; k++) pts.Add(corners[k]);
+            float minHop = maxHop * 0.55f, travelled = 0f;
+            for (int k = 1; k < pts.Count; k++)
             {
-                var next = corners[j];
-                float dn = Flat(from, next);
-                if (dn > maxHop || dn < d) break;
-                float ax = cur.x - from.x, az = cur.z - from.z, bx = next.x - cur.x, bz = next.z - cur.z;
-                float la = (float)Math.Sqrt(ax * ax + az * az), lb = (float)Math.Sqrt(bx * bx + bz * bz);
-                if (lb < 0.01f) { cur = next; continue; }
-                if (la > 0.01f && (ax * bx + az * bz) / (la * lb) < 0.9f) break;
-                cur = next;
-                d = dn;
+                var a = pts[k - 1]; var b = pts[k];
+                float seg = Flat(a, b);
+                if (seg < 1e-4f) continue;
+                if (travelled + seg >= maxHop)
+                {
+                    float t = (maxHop - travelled) / seg;
+                    point = (a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
+                    return Flat(from, point) >= 0.05f;
+                }
+                travelled += seg;
+                point = b;
+                if (travelled >= minHop && k + 1 < pts.Count)
+                {
+                    var n = pts[k + 1];
+                    float ax = b.x - a.x, az = b.z - a.z, bx = n.x - b.x, bz = n.z - b.z;
+                    float la = (float)Math.Sqrt(ax * ax + az * az), lb = (float)Math.Sqrt(bx * bx + bz * bz);
+                    if (lb > 0.01f && (ax * bx + az * bz) / (la * lb) < 0.6f) return true; // a sharp turn
+                }
             }
-            point = cur;
-            return true;
+            return Flat(from, point) >= 0.05f;
         }
 
         private static float Flat((float x, float y, float z) a, (float x, float y, float z) b)
