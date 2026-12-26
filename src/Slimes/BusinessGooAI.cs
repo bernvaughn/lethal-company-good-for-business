@@ -54,6 +54,9 @@ namespace GoodForBusiness.Slimes
         private int _recallGen = -1;
         private Vector3? _goal3;
         private bool? _lastAboard;
+        private Vector3 _movePos;
+        private float _moveAt;
+        private string _hopInfo = "";
 
         /// <summary>Host only. The slime used its daily ability. Saved with the slime, cleared when a day starts.</summary>
         public bool AbilityUsedToday { get; set; }
@@ -238,6 +241,7 @@ namespace GoodForBusiness.Slimes
             var p = transform.position;
             bool sameLevel = !GoalIs3() || Mathf.Abs(p.y - _goal3!.Value.y) < 1f;
             _plan.HopLanded((p.x, p.z), RestSeconds(), sameLevel);
+            if ((p - _movePos).sqrMagnitude > 1f) { _movePos = p; _moveAt = Time.time; }
             NoteDoorCrossing();
         }
 
@@ -386,6 +390,8 @@ namespace GoodForBusiness.Slimes
                 if (!SlimeTravel.NextHopPoint((pos.x, pos.z), corners, maxHop, out var next)) { NoHop(pos); return; }
                 hopGoal = new Vector3(next.x, pos.y, next.z);
             }
+            _hopInfo = $"goal ({_plan.Goal.x:0.0}, {_plan.Goal.z:0.0}), next point {hopGoal}, {Flat(pos, new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z)):0.0} m to goal, {Flat(pos, hopGoal):0.0} m to next point, " +
+                $"{(leg != null ? "map leg" : "nav mesh")}, rules box {rules.KeepInBox} door {rules.KeepFromDoor} rise {rules.MaxRise:0.00} outside {rules.Outside}, {HopTargets.CandidateCount} candidates";
             if (_hopper != null && _hopper.TryHopToward(hopGoal, rules))
             {
                 _stuck.NoteHop(Time.time);
@@ -590,6 +596,7 @@ namespace GoodForBusiness.Slimes
                 CooldownActive = Time.time < _cooldownUntil,
                 DistanceToDoor = toDoor,
                 AboardWithRoute = inShip && ShipWalkMap.CanLeave(transform.position),
+                NoProgressSeconds = Time.time - _moveAt,
                 SecondsGoingToDoor = _toDoorSince >= 0f ? Time.time - _toDoorSince : 0f,
                 NearestMonsterDistance = monster,
                 TurnBackDistance = turnBack,
@@ -605,6 +612,8 @@ namespace GoodForBusiness.Slimes
                         LogWhere("going to the main entrance");
                         _mode = Mode.ToDoor;
                         _toDoorSince = Time.time;
+                        _movePos = transform.position;
+                        _moveAt = Time.time;
                         if (outDoor.HasValue) _plan.SetGoal((outDoor.Value.x, outDoor.Value.z), false);
                     }
                     return true;
@@ -696,6 +705,7 @@ namespace GoodForBusiness.Slimes
                     CooldownActive = Time.time < _cooldownUntil,
                     DistanceToDoor = toDoor,
                     AboardWithRoute = IsAboard(round) && ShipWalkMap.CanLeave(transform.position),
+                    NoProgressSeconds = Time.time - _moveAt,
                     SecondsGoingToDoor = _toDoorSince >= 0f ? Time.time - _toDoorSince : 0f,
                     NearestMonsterDistance = monster,
                     TurnBackDistance = turnBack,
@@ -712,6 +722,8 @@ namespace GoodForBusiness.Slimes
                         LogWhere(_hasFire ? "going to the fire exit" : "going to the main entrance");
                         _mode = Mode.ToDoor;
                         _toDoorSince = Time.time;
+                        _movePos = transform.position;
+                        _moveAt = Time.time;
                         if (outDoor.HasValue) _plan.SetGoal((outDoor.Value.x, outDoor.Value.z), false);
                     }
                     return true;
@@ -857,7 +869,7 @@ namespace GoodForBusiness.Slimes
             var local = round.elevatorTransform != null ? round.elevatorTransform.InverseTransformPoint(transform.position) : transform.position;
             string blocker = _hopper != null && _hopper.LastBlocker.Length > 0 ? $", blocker {_hopper.LastBlocker}" : "";
             GoodForBusinessPlugin.Log.LogInfo(
-                $"[GoodForBusiness] Slime cannot hop: ship-local {local}, size stage {SizeStage.Value}, mode {_mode}, refused by {(why == HopRefusal.None ? "no hop allowed now" : why.ToString())}{blocker}.");
+                $"[GoodForBusiness] Slime cannot hop: ship-local {local}, size stage {SizeStage.Value}, mode {_mode}, refused by {(why == HopRefusal.None ? "no hop allowed now" : why.ToString())}{blocker}. {_hopInfo}.");
         }
 
         /// <summary>Host only. Moves the slime to a world point: a short scripted arc when near, else a jump.</summary>
