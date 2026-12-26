@@ -79,5 +79,25 @@ namespace GoodForBusiness.Logic
         {
             return WiggleAmount * Envelope(t) * (float)Math.Sin(2.0 * Math.PI * Hz * 0.5 * t);
         }
+
+        /// <summary>Open-ended envelope: ramps in over Ease, holds, ramps out over Ease after the stop. sinceStop is null while it runs.</summary>
+        public static float OpenEnvelope(float sinceStart, float? sinceStop)
+        {
+            if (sinceStart <= 0f) return 0f;
+            float a = Math.Min(1f, sinceStart / Ease);
+            if (!sinceStop.HasValue) return a;
+            float b = Math.Max(0f, 1f - sinceStop.Value / Ease);
+            return Math.Min(a, b);
+        }
+
+        public static float StretchOpen(float t, float envelope)
+        {
+            return 1f + StretchAmount * envelope * (float)Math.Sin(2.0 * Math.PI * Hz * t);
+        }
+
+        public static float WiggleOpen(float t, float envelope)
+        {
+            return WiggleAmount * envelope * (float)Math.Sin(2.0 * Math.PI * Hz * 0.5 * t);
+        }
     }
 }

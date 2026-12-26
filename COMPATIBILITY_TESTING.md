@@ -36,3 +36,7 @@ Setup: host plus one client, same modpack and same config file. Turn on `DebugLo
 | LethalLevelLoader | | Not tested yet | |
 | MoreCompany | | Not tested yet | |
 | LethalConfig | | Not tested yet | |
+
+## Slime dance with emotes
+
+TooManyEmotes: with the mod installed, do one of its emotes near a slime and check that the slime dances and stops when the emote ends. Remove the mod and check that the game starts with no error.

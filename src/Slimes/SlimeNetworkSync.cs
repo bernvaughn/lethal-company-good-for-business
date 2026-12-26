@@ -3,6 +3,7 @@ using GameNetcodeStuff;
 using Unity.Collections;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
+using GoodForBusiness.Patches;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.AI;
@@ -35,6 +36,10 @@ namespace GoodForBusiness.Slimes
             0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
         /// <summary>Personal size factor, rolled once by the host at hatch. Read it through PersonalSize.</summary>
+        /// <summary>True while the slime dances because the player it faces emotes. Only the host writes it.</summary>
+        public readonly NetworkVariable<bool> EmoteDancing = new NetworkVariable<bool>(
+            false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
         public readonly NetworkVariable<float> SizeFactor = new NetworkVariable<float>(
             1f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
@@ -376,7 +381,47 @@ namespace GoodForBusiness.Slimes
             if (SlimeEjection.FiredFearActive && OnShip(round))
                 _emotions.Set(SlimeEmotion.Scared, Time.time, SlimeEmotions.FiredScaredRefreshSeconds);
             TickBugFear();
+            TickEmoteDance();
             PublishEmotion();
+        }
+
+        private string _emoteWho = "";
+
+        /// <summary>Host only. Dance while the nearest player emotes, unless a face, trip or other rule says no.</summary>
+        private void TickEmoteDance()
+        {
+            bool dance = false;
+            PlayerControllerB? who = null;
+            var round = StartOfRound.Instance;
+            if (round != null && GoodForBusinessPlugin.ModConfig.DanceWithEmotes.Value)
+            {
+                who = PlayerEmotes.NearestPlayer(round, transform.position);
+                if (who != null)
+                {
+                    var item = GetComponent<BabySlimeItem>();
+                    dance = EmoteDance.ShouldDance(new EmoteDanceInput
+                    {
+                        Enabled = true,
+                        WatchedPlayerEmoting = PlayerEmotes.IsEmoting(who),
+                        WatchedDistance = Vector3.Distance(who.transform.position, transform.position),
+                        Emotion = _emotions.Current(Time.time),
+                        OnTrip = Goo != null && Goo.OnTrip,
+                        Held = item != null && (item.isHeld || item.isHeldByEnemy),
+                        OnFloor = item == null || item.hasHitGround,
+                        RecallActive = ShipRecall.Active,
+                        Ejecting = SlimeEjection.IsEjecting(this),
+                    });
+                }
+            }
+            if (dance) HoldHappy(EmotionTick + 0.25f);
+            if (EmoteDancing.Value == dance) return;
+            EmoteDancing.Value = dance;
+            if (dance) _emoteWho = who != null ? who.playerUsername : "";
+            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+            {
+                string via = who != null && Compat.TooManyEmotes.IsEmoting(who) ? "TooManyEmotes" : "vanilla";
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {SlimeKind} slime emote dance {(dance ? "starts" : "stops")} (player {_emoteWho}, {via}).");
+            }
         }
 
         private bool _bugScared;

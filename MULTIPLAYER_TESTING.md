@@ -107,3 +107,7 @@ A grown slime travels in several hops. Watch it from the host and from a client.
 2. Check that they leave the ship and wander, and can reach the desk area.
 3. Check that baby slimes stay aboard.
 4. Take off. Check that every slime is aboard in orbit.
+
+## Slime dance with emotes
+
+With two players: one player stands within 12 m of a slime and does an emote. Check that the slime dances with the happy face on both screens, and stops within a second of the emote ending. Check that a scared or hurt slime does not dance.

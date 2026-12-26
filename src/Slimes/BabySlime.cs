@@ -330,7 +330,7 @@ namespace GoodForBusiness.Slimes
 
             if (SlimeEjection.IsEjecting(_sync)) return; // the tumble owns the pose
             bool hopping = _hopper != null && _hopper.IsHopping;
-            var target = NearestPlayerPosition(round);
+            var target = PlayerEmotes.NearestPlayer(round, transform.position)?.transform.position;
             if (hopping || target.HasValue)
             {
                 // While hopping the slime faces where it goes.
@@ -379,9 +379,33 @@ namespace GoodForBusiness.Slimes
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime dance starts ({seconds:0} s) at {transform.position}.");
         }
 
+        private bool _emoteSeen;
+        private float _emoteStart = -1f, _emoteStop = -1f;
+
+        /// <summary>Open-ended dance envelope while the host says the slime dances with an emote. 0 when not.</summary>
+        private float EmoteEnvelope()
+        {
+            if (_sync == null) return 0f;
+            bool on = _sync.EmoteDancing.Value;
+            if (on != _emoteSeen)
+            {
+                _emoteSeen = on;
+                if (on) { _emoteStart = Time.time; _emoteStop = -1f; }
+                else _emoteStop = Time.time;
+                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime emote dance visual {(on ? "starts" : "stops")} at {transform.position}.");
+            }
+            if (_emoteStart < 0f) return 0f;
+            return SlimeDance.OpenEnvelope(Time.time - _emoteStart, on ? (float?)null : Time.time - _emoteStop);
+        }
+
         private void ApplySquash(bool hopping, bool resting)
         {
-            bool dancing = Time.time < _danceUntil && _sync != null && _sync.Emotion.Value == (int)SlimeEmotion.Happy;
+            float emoteEnv = EmoteEnvelope();
+            bool emoteDance = emoteEnv > 0f && _sync != null
+                && _sync.Emotion.Value != (int)SlimeEmotion.Scared && _sync.Emotion.Value != (int)SlimeEmotion.Hurt;
+            bool dancing = emoteDance
+                || (Time.time < _danceUntil && _sync != null && _sync.Emotion.Value == (int)SlimeEmotion.Happy);
             if (_wiggled && !dancing)
             {
                 if (_pivot != null) _body!.localRotation = _bodyRotBase;
@@ -389,12 +413,12 @@ namespace GoodForBusiness.Slimes
             }
             if (dancing)
             {
-                float t = Time.time - _danceStart;
+                float t = emoteDance ? Time.time - _emoteStart : Time.time - _danceStart;
                 if (!_wiggled) { _bodyRotBase = _body!.localRotation; _wiggled = true; }
-                _body!.localRotation = _bodyRotBase * Quaternion.Euler(0f, SlimeDance.WiggleDegrees(t), 0f);
+                _body!.localRotation = _bodyRotBase * Quaternion.Euler(0f, emoteDance ? SlimeDance.WiggleOpen(t, emoteEnv) : SlimeDance.WiggleDegrees(t), 0f);
                 if (GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
                 {
-                    float sy = SlimeDance.Stretch(t);
+                    float sy = emoteDance ? SlimeDance.StretchOpen(t, emoteEnv) : SlimeDance.Stretch(t);
                     float sxz = 1f / Mathf.Sqrt(Mathf.Max(0.1f, sy));
                     _body.localScale = new Vector3(_bodyScaleBase.x * sxz, _bodyScaleBase.y * sy, _bodyScaleBase.z * sxz);
                     _body.localPosition = new Vector3(_bodyBase.x, SlimeSquash.BodyLift(_bodyBase.y, sy), _bodyBase.z);
@@ -449,21 +473,6 @@ namespace GoodForBusiness.Slimes
             if (_sync.SlimeKind == SlimeType.Lantern && GetComponent<LanternGlow>() == null) gameObject.AddComponent<LanternGlow>();
             _scale = TargetScale();
             _built = true;
-        }
-
-        private Vector3? NearestPlayerPosition(StartOfRound round)
-        {
-            Vector3? best = null;
-            float bestSq = float.MaxValue;
-            var players = round.allPlayerScripts;
-            if (players == null) return null;
-            foreach (var p in players)
-            {
-                if (p == null || !p.isPlayerControlled || p.isPlayerDead) continue;
-                float d = (p.transform.position - transform.position).sqrMagnitude;
-                if (d < bestSq) { bestSq = d; best = p.transform.position; }
-            }
-            return best;
         }
     }
 }
