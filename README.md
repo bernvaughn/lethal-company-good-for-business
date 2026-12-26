@@ -105,6 +105,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 |---|---|---|
 | `Weight` | 10 | Chance weight when an egg picks its kind. 0 means never. |
 | `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `UseSelfSortingStorage` | true | With Self Sorting Storage (Zigzag) installed, the slime hops to the storage and spits the daily item into it. A full or refusing storage, a too-big slime, or 20 seconds without reaching it drops the item beside the slime. Soft dependency. |
 | `AllowedItems` | empty | If set, only these store items drop. |
 | `BlockedItems` | `Clipboard, ToyCube` | Items that never drop. Ignored when AllowedItems is set. |
 | `SelectionMode` | PriceWeighted | `Random` or `PriceWeighted` (cheap items more likely). |
@@ -242,6 +243,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 - The Bee Lover slime does not walk to the hive. It leaves and comes back.
 - No Equipment item on the Company moon.
 - Every player needs the mod and the host's config.
+- Self Sorting Storage (Zigzag): soft dependency, reflection only. Rules that other mods add to the storage cannot be checked.
 - Compatibility with LethalLevelLoader, MoreCompany and LethalConfig is not tested.
 - Test hotkeys work for the host only.
 - A baby slime does not save its lifetime total of food. After a reload it counts from what it holds now. A baby never leaves a Dead Slime, so this only matters once it grows.
