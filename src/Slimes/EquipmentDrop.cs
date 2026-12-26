@@ -71,36 +71,8 @@ namespace GoodForBusiness.Slimes
                 if (pos < 0) return false;
                 var picked = pool.Items[pos];
                 var item = _items![picked.Index];
-
-                var origin = goo.transform.position;
-                bool aboard = round.shipInnerRoomBounds != null && ShipClearance.InShip(origin);
-                var body = origin + Vector3.up * 0.4f;
-                float radius = BodyRadius(goo);
-                var landing = FindSpot(origin, body, radius, aboard, round, out int index);
-                Transform? parent = aboard ? round.elevatorTransform : RoundManager.Instance != null ? RoundManager.Instance.spawnedScrapContainer : null;
-                var obj = UnityEngine.Object.Instantiate(item.spawnPrefab, body, Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f), parent);
-                var grab = obj.GetComponent<GrabbableObject>();
-                grab.isInElevator = aboard;
-                grab.isInShipRoom = aboard;
-                var no = obj.GetComponent<NetworkObject>();
-                no.Spawn();
-                grab.SetScrapValue(0);
-                // Start at the top-front of the body, outside the mesh, so the item is seen leaving the slime.
-                var toward = landing - origin;
-                toward.y = 0f;
-                var start = origin + Vector3.up * (0.8f * BodyHeight(goo)) + (toward.sqrMagnitude > 1e-4f ? toward.normalized : Vector3.zero) * (0.3f * radius);
-                var startLocal = parent != null ? parent.InverseTransformPoint(start) : start;
-                var landingLocal = parent != null ? parent.InverseTransformPoint(landing) : landing;
-                if (goo.Sync != null)
-                {
-                    goo.Sync.SpitItemClientRpc(no, startLocal, landingLocal, aboard);
-                    float show = SpitArc.Duration(Vector3.Distance(start, landing)) + SlimeDance.Seconds;
-                    goo.BeginSpitShow(show);
-                    goo.Sync.HoldHappy(show);
-                }
-                if (cfg.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime at {origin}, body radius {radius:0.00}, aboard {aboard}, item lands at {landing} ({(index >= 0 ? "candidate " + index : "fallback")}).");
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime spat out {item.itemName} (pool {pool.Items.Count}, {mode}).");
+                if (TryStartStorage(goo, item, round, cfg, pool.Items.Count, mode)) return true;
+                DropOnFloor(goo, item, round, cfg, pool.Items.Count, mode);
                 return true;
             }
             catch (Exception e)
@@ -108,6 +80,107 @@ namespace GoodForBusiness.Slimes
                 GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Equipment Slime drop failed: {e.Message}");
                 return false;
             }
+        }
+
+        private static StorageInput Input(BusinessGooAI goo, StartOfRound round, Configuration.PluginConfig cfg, GrabbableObject? prefab, float elapsed, out object? unit)
+        {
+            unit = null;
+            bool on = cfg.UseSelfSortingStorage.Value;
+            bool loaded = Compat.SelfSortingStorage.Usable;
+            bool found = loaded && Compat.SelfSortingStorage.TryFindUnit(out unit);
+            bool aboard = round.shipInnerRoomBounds != null && goo.AboardNow(round);
+            string? refuse = null;
+            int slot = -1;
+            if (found && prefab != null && !Compat.SelfSortingStorage.TryCheck(unit!, prefab, out slot, out refuse))
+                found = false;
+            return new StorageInput(on, loaded, found, aboard, goo.IsTooBig, refuse, slot, elapsed);
+        }
+
+        /// <summary>Re-runs the storage rules for a running errand. True when the item may still go in.</summary>
+        internal static bool Recheck(BusinessGooAI goo, object unit, GrabbableObject item, float elapsed, out string reason, out int slot)
+        {
+            var round = StartOfRound.Instance;
+            slot = -1;
+            reason = "no round";
+            if (round == null) return false;
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            bool found = unit is UnityEngine.Object o && o != null;
+            string? refuse = null;
+            if (found && !Compat.SelfSortingStorage.TryCheck(unit, item, out slot, out refuse)) found = false;
+            var input = new StorageInput(cfg.UseSelfSortingStorage.Value, Compat.SelfSortingStorage.Usable, found,
+                goo.AboardNow(round), goo.IsTooBig, refuse, slot, elapsed);
+            return StorageRules.Decide(input, out reason) == StorageChoice.Storage;
+        }
+
+        private static bool TryStartStorage(BusinessGooAI goo, Item item, StartOfRound round, Configuration.PluginConfig cfg, int poolCount, SelectionMode mode)
+        {
+            var prefab = item.spawnPrefab.GetComponent<GrabbableObject>();
+            var input = Input(goo, round, cfg, prefab, 0f, out var unit);
+            if (StorageRules.Decide(input, out var reason) != StorageChoice.Storage)
+            {
+                if (!StorageRules.IsSilent(input)) LogFallback(cfg, reason);
+                return false;
+            }
+            float radius = BodyRadius(goo);
+            if (!ShipClearance.FindClearSpot(Compat.SelfSortingStorage.FrontPoint(unit!), radius, goo.ProbeHeight, goo.transform, null, 0f, out var goal))
+            {
+                LogFallback(cfg, "storage not reachable");
+                return false;
+            }
+            goo.BeginErrand(new StorageErrand(goo, item, unit!, goal, poolCount, mode));
+            if (cfg.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime is taking {item.itemName} to the storage at {goal}.");
+            return true;
+        }
+
+        internal static void LogFallback(Configuration.PluginConfig cfg, string reason)
+        {
+            if (cfg.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime: storage skipped ({reason}), item dropped beside the slime.");
+        }
+
+        /// <summary>The floor path: the item lands beside the slime.</summary>
+        internal static void DropOnFloor(BusinessGooAI goo, Item item, StartOfRound round, Configuration.PluginConfig cfg, int poolCount, SelectionMode mode)
+        {
+            var origin = goo.transform.position;
+            bool aboard = round.shipInnerRoomBounds != null && ShipClearance.InShip(origin);
+            var body = origin + Vector3.up * 0.4f;
+            float radius = BodyRadius(goo);
+            var landing = FindSpot(origin, body, radius, aboard, round, out int index);
+            SpitAt(goo, item, landing, aboard, round);
+            if (cfg.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime at {origin}, body radius {radius:0.00}, aboard {aboard}, item lands at {landing} ({(index >= 0 ? "candidate " + index : "fallback")}).");
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime spat out {item.itemName} (pool {poolCount}, {mode}).");
+        }
+
+        /// <summary>Spawns the item and sends the spit arc, the sound and the happy dance. Returns the item.</summary>
+        internal static GrabbableObject SpitAt(BusinessGooAI goo, Item item, Vector3 landing, bool aboard, StartOfRound round)
+        {
+            var origin = goo.transform.position;
+            var body = origin + Vector3.up * 0.4f;
+            float radius = BodyRadius(goo);
+            Transform? parent = aboard ? round.elevatorTransform : RoundManager.Instance != null ? RoundManager.Instance.spawnedScrapContainer : null;
+            var obj = UnityEngine.Object.Instantiate(item.spawnPrefab, body, Quaternion.Euler(0f, UnityEngine.Random.Range(0f, 360f), 0f), parent);
+            var grab = obj.GetComponent<GrabbableObject>();
+            grab.isInElevator = aboard;
+            grab.isInShipRoom = aboard;
+            var no = obj.GetComponent<NetworkObject>();
+            no.Spawn();
+            grab.SetScrapValue(0);
+            // Start at the top-front of the body, outside the mesh, so the item is seen leaving the slime.
+            var toward = landing - origin;
+            toward.y = 0f;
+            var start = origin + Vector3.up * (0.8f * BodyHeight(goo)) + (toward.sqrMagnitude > 1e-4f ? toward.normalized : Vector3.zero) * (0.3f * radius);
+            var startLocal = parent != null ? parent.InverseTransformPoint(start) : start;
+            var landingLocal = parent != null ? parent.InverseTransformPoint(landing) : landing;
+            if (goo.Sync != null)
+            {
+                goo.Sync.SpitItemClientRpc(no, startLocal, landingLocal, aboard);
+                float show = SpitArc.Duration(Vector3.Distance(start, landing)) + SlimeDance.Seconds;
+                goo.BeginSpitShow(show);
+                goo.Sync.HoldHappy(show);
+            }
+            return grab;
         }
 
         internal static float BodyHeight(BusinessGooAI goo)

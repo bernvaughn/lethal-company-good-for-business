@@ -51,3 +51,5 @@ With the mod installed (owner play test):
 4. Turn on `DebugLogging` and check that each banana and each calm writes one log line.
 
 Remove Lethal Gorilla and check that the game starts with no error, the log says the Banana kind needs Lethal Gorilla, and eggs never hatch into it.
+
+Self Sorting Storage: with the mod installed and a storage unit on the ship, land and check that the Equipment Slime hops to the storage and spits the item into it, and that the item can be taken out. Fill the storage and check that the item drops beside the slime. Set `UseSelfSortingStorage` to false and check the item drops beside the slime. Remove the mod and check that the game starts with no error and the item drops beside the slime.
