@@ -287,6 +287,7 @@ namespace GoodForBusiness.Slimes
             {
                 if (grown && _sync.SlimeKind == SlimeType.Scout) _scan.maxRange = (int)GoodForBusinessPlugin.ModConfig.ScoutScanRange.Value;
                 _scan.headerText = (grown ? "" : "Baby ") + Growth.KindName(_sync.SlimeKind);
+                _scan.creatureScanID = SlimeBestiary.FileId(_sync.SlimeKind);
                 bool plainScan = _item != null || !grown;
                 _scan.subText = plainScan
                     ? Growth.ScanText(_sync.SlimeKind, _sync.Fed.Value, _sync.Cost.Value, grown)

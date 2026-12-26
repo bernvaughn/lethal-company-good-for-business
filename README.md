@@ -59,6 +59,17 @@ A Medic bite takes the first grown size's full health divided by `BiteSteps` (4 
 
 An egg picks its kind by `Weight` (the same for every kind by default). The host can turn kinds off in `[Slime Kinds]`.
 
+## Terminal
+
+Each slime kind has a bestiary entry at the ship terminal with three parts: Baby, Grown and Too big. An entry unlocks the first time any player scans that kind, baby or grown, with the usual new-creature popup. Before that it shows "No data". Unlocks are saved with the save file and shared with every player.
+
+- `slimes` lists the kinds and which have data.
+- `equipment`, `beelover`, `lantern`, `scout`, `medic`, `banana`, `prospector`, `battery`, `rescue`, `porter`, `scavenger` open one entry. `info <word>` works too.
+- If the game or another mod already uses a word, the entry's word gets `slime` added, for example `batteryslime`. The `slimes` list shows the real words.
+- `bestiary` lists the entries with the vanilla ones.
+
+The numbers in the text follow your config. Rescue, Banana and Scavenger entries show only when their required mod is installed. Terminal mods such as Interactive Terminal API still open the entries with these plain commands.
+
 ## Releasing
 
 A release is one click and one approval. No version is written by hand. The owner guide is `docs/RELEASING.md`.
@@ -185,7 +196,7 @@ A grown one spits out bananas each time the ship lands on a moon (not the Compan
 
 A Battery Slime has a charge from 0 to 100 percent. The size stage sets how many full item charges that is. A grown one charges the battery item in your hand: look at it and press E ("Charge: [E]"). The item fills as far as the slime's charge allows and the slime loses that much. The charge regrows over a landed day. Like the Lantern, a grown one walks into the facility by the main entrance and waits there. Its body is yellow-green and the bright core dims as the charge drops.
 
-A too-big Battery Slime outside is a lightning rod. In stormy weather a strike that would land within `RodRangeMeters` of it hits the slime instead. The slime takes no damage, there is no explosion, and its charge becomes full. Players near the ship who hold metal are not struck while it is in range. You can still charge items from it by the ship. Type `battery` at the ship terminal to read its lore.
+A too-big Battery Slime outside is a lightning rod. In stormy weather a strike that would land within `RodRangeMeters` of it hits the slime instead. The slime takes no damage, there is no explosion, and its charge becomes full. Players near the ship who hold metal are not struck while it is in range. You can still charge items from it by the ship. Its lore entry opens at the ship terminal once you scan one (see Terminal).
 
 | Key | Default | Meaning |
 |---|---|---|

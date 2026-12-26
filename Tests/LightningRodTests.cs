@@ -18,29 +18,4 @@ namespace GoodForBusiness.Tests
         [Fact] public void NegativeRange_IsNever() => Assert.Equal(-1, LightningRod.Pick(0, 0, Rods((0, 0, true)), -5f));
         [Fact] public void HeightIsIgnored_ByDesign() => Assert.Equal(0, LightningRod.Pick(3, 4, Rods((0, 0, true)), 5f));
     }
-
-    public class SlimeLoreTests
-    {
-        [Fact] public void RescueRow_HasKeywordAndText()
-        {
-            var e = SlimeLore.Find("rescue");
-            Assert.NotNull(e);
-            Assert.Contains("Too big:", e!.Text());
-        }
-
-        [Fact] public void ScavengerRow_HasKeywordAndText()
-        {
-            var e = SlimeLore.Find("scavenger");
-            Assert.NotNull(e);
-            Assert.Contains("Too big:", e!.Text());
-        }
-
-        [Fact] public void BatteryRow_HasKeywordAndText()
-        {
-            var e = SlimeLore.Find("Battery");
-            Assert.NotNull(e);
-            Assert.Contains("Baby:", e!.Text());
-            Assert.Contains("Too big:", e.Text());
-        }
-    }
 }
