@@ -22,6 +22,45 @@ namespace GoodForBusiness.Slimes
             }
         }
 
+        private float _nextBugCheck;
+
+        public override void Update()
+        {
+            base.Update();
+            if (Time.time < _nextBugCheck) return;
+            _nextBugCheck = Time.time + 0.5f;
+            if (isHeld || isHeldByEnemy) return; // a bug never drops a slime it holds
+            var sync = Sync;
+            if (sync == null) return;
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            bool take = BugLoot.CanTake(cfg != null && cfg.HoardingBugsStealBabies.Value,
+                isInShipRoom, isInElevator, sync.Grown.Value, sync.IsCaptured);
+            if (take == grabbableToEnemies) return;
+            grabbableToEnemies = take;
+            var list = HoarderBugAI.grabbableObjectsInMap;
+            if (list == null) return;
+            if (take) { if (!list.Contains(gameObject)) list.Add(gameObject); }
+            else list.Remove(gameObject);
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            ForgetInBugLists();
+            base.OnNetworkDespawn();
+        }
+
+        public override void OnDestroy()
+        {
+            ForgetInBugLists();
+            base.OnDestroy();
+        }
+
+        private void ForgetInBugLists()
+        {
+            HoarderBugAI.grabbableObjectsInMap?.Remove(gameObject);
+            HoarderBugAI.HoarderBugItems?.RemoveAll(i => i == null || i.itemGrabbableObject == this);
+        }
+
         public override int GetItemDataToSave()
         {
             var sync = Sync;
