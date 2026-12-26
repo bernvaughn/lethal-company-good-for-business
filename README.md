@@ -36,6 +36,7 @@ Every player in the lobby needs the mod.
 | Prospector | Gold-brown, with a sparkle and a nose bump | 300 | A grown one leads the crew to loot: it goes into the facility, walks to the nearest room that still holds scrap no player has held, and waits there. Then it picks the next nearest room. A too-big one sometimes returns an item the crew sold at the Company desk. |
 | Scavenger | Dull bone-white, a bone or two inside | 300 | Needs the mod Sell Bodies. A grown one hauls dead monster bodies from outside to the ship. A too-big one brings back dead crewmates and the items they held. |
 | Casino | Deep red with white bands, like a poker chip | 300 | Needs the mod Lethal Casino. A grown one eats a worthless item (a busted item, or a key) for a random amount of food. A too-big one spits out a bag of casino chips each time the ship lands at the Company. |
+| Cooking | Purple pot with a chef hat | 300 | Needs the Farming and Cooking mod. A grown one is a living crockpot: feed it ingredients and it spits out the cooked dish. A too-big one brings back raw ingredients on each landing (`ForageCountPerSizeStage`, default 0,0,2,4 for stages 0 to 3). |
 | Battery | Yellow-green, bright core | 300 | Charges battery items. Hold a flashlight and press E. A grown one waits in the facility. A too-big one is a lightning rod in a storm. |
 | Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and costs the Medic health, so it looks smaller. It never kills the Medic. |
 | Rescue | Pale silver-white, with a darker silk stripe | 300 | Needs the mod Hung to Dry. A grown one hops to a wrapped or hanging teammate within 40 m and cuts them down after 8 seconds beside them. A too-big one eats a spider that attacks it or comes within 4 m, digests for 120 seconds, then spits out a Silk Bundle (scrap, 40 to 90). |
@@ -66,11 +67,11 @@ An egg picks its kind by `Weight` (the same for every kind by default). The host
 Each slime kind has a bestiary entry at the ship terminal with three parts: Baby, Grown and Too big. An entry unlocks the first time any player scans that kind, baby or grown, with the usual new-creature popup. Before that it shows "No data". Unlocks are saved with the save file and shared with every player.
 
 - `slimes` lists the kinds and which have data.
-- `equipment`, `beelover`, `lantern`, `scout`, `medic`, `banana`, `prospector`, `battery`, `rescue`, `porter`, `scavenger`, `casino` open one entry. `info <word>` works too.
+- `equipment`, `beelover`, `lantern`, `scout`, `medic`, `banana`, `prospector`, `battery`, `rescue`, `porter`, `scavenger`, `casino`, `cooking` open one entry. `info <word>` works too.
 - If the game or another mod already uses a word, the entry's word gets `slime` added, for example `batteryslime`. The `slimes` list shows the real words.
 - `bestiary` lists the entries with the vanilla ones.
 
-The numbers in the text follow your config. Rescue, Banana and Scavenger entries show only when their required mod is installed. Terminal mods such as Interactive Terminal API still open the entries with these plain commands.
+The numbers in the text follow your config. Rescue, Banana, Scavenger and Cooking entries show only when their required mod is installed. Terminal mods such as Interactive Terminal API still open the entries with these plain commands.
 
 ### Slimes list
 
@@ -129,6 +130,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `EnableScavenger` | true | Scavenger slimes can hatch. Needs Sell Bodies. Without it this kind is off. |
 | `EnableCasino` | true | Casino slimes can hatch. Needs Lethal Casino. Without it this kind is off. |
 | `EnableDistraction` | true | Distraction slimes can hatch. |
+| `EnableCooking` | true | Cooking slimes can hatch. Needs the Farming and Cooking mod; without it this kind is always off. |
 
 ### Slime Egg
 
@@ -309,6 +311,22 @@ A too-big Rescue Slime eats a spider. A spider on the `EatsMonsters` list that a
 | `SilkBundleValueRange` | `40-90` | Scrap value of a Silk Bundle, as min-max. |
 | `EatsMonsters` | Bunker Spider and the Hung to Dry spiders | Comma-separated monster names it eats. |
 
+### Cooking Slime
+
+Soft dependency on the mod "Farming and Cooking" by MelanieMelicious (and its base mod, Melanie Crafting Core). Without it, this kind is off, nothing fails to load and the mod needs no other change. The mod's code reads the other mod by reflection only.
+
+A **grown** Cooking Slime is a living crockpot. Hold an ingredient and press E to feed it. Ingredients do not count as growth. It holds up to 4 and matches them with the Crockpot recipes of Farming and Cooking (for example 3 Vegetables make Vegetable Soup). When the items make a recipe it cooks for 10 seconds (it refuses more food), then spits out the real dish with the happy dance. Every player sees it. The dish is worth the ingredient values plus the recipe's bonus. If 4 items match no recipe, it gives them back. The scan text shows what it holds, for example `cooking: 2 of 3`. Held ingredients are saved with the slime. Items that are not ingredients feed it as normal. Recipes that need tools are skipped. If the mod cannot read the recipes (the other mod changed), any 3 food ingredients make a random dish instead, with one warning in the log.
+
+A **too-big** Cooking Slime forages: on each landing on a moon (not the Company moon) it spits out raw ingredients of random types, one every 4 seconds starting 5 seconds after landing, beside itself, with normal scrap values. Once per day and per slime.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Weight` | 10 | Chance weight when an egg picks its kind. |
+| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `ForageCountPerSizeStage` | 0,0,2,4 | Raw ingredients a too-big one brings back per landing, per size stage. |
+
+With `[General] DebugLogging` on, the log shows recipes matched, dishes made and items foraged.
+
 ### Grown Slime
 
 | Key | Default | Meaning |
@@ -403,6 +421,7 @@ A too-big Rescue Slime eats a spider. A spider on the `EatsMonsters` list that a
 - Rescue Slime: a rescue frees the player the same way a teammate does, so a mask-trap cocoon still springs its Masked. A player a live spider carries is skipped. The digest is not saved, so a reload ends it and the Silk Bundle is not spat.
 - Compatibility with LethalLevelLoader, MoreCompany and LethalConfig is not tested.
 - Test hotkeys work for the host only.
+- The Cooking Slime cooks in creature form only. It reads the other mod by reflection, so an update of Farming and Cooking that renames its fields turns the recipe match into the 3-ingredient rule. It has not been tested with the real mod in game.
 - A baby slime does not save its lifetime total of food. After a reload it counts from what it holds now. A baby never leaves a Dead Slime, so this only matters once it grows.
 
 - A strike that lands within `RodRangeMeters` of a too-big Battery Slime goes to the slime on every screen. A random strike is worked out on each screen from that screen's copy of the slime position, so at the exact edge of the range one screen can show an extra or a missing bolt. Charge and damage follow the host.

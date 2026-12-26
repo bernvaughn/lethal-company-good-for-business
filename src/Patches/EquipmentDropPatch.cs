@@ -17,6 +17,8 @@ namespace GoodForBusiness.Patches
             catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Casino chip drop failed: {e.Message}"); }
             try { BananaDrop.OnShipLanded(); }
             catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Banana drop failed: {e.Message}"); }
+            try { CookingForage.OnShipLanded(); }
+            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Cooking forage failed: {e.Message}"); }
         }
     }
 

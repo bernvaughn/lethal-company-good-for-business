@@ -142,6 +142,31 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void CookHeld_RoundTrips()
+        {
+            var rec = new GrownSlimeRecord
+            {
+                Kind = "Cooking",
+                CookHeld = new System.Collections.Generic.List<HeldIngredientRecord>
+                {
+                    new HeldIngredientRecord { Name = "Carrot", Value = 12 },
+                    new HeldIngredientRecord { Name = "Beet", Value = 9 },
+                },
+            };
+            var back = GrownSlimeSave.Read(GrownSlimeSave.Write(new[] { rec })).Records[0];
+            Assert.Equal(2, back.CookHeld!.Count);
+            Assert.Equal("Carrot", back.CookHeld[0].Name);
+            Assert.Equal(9, back.CookHeld[1].Value);
+        }
+
+        [Fact]
+        public void CookHeld_MissingMeansNone()
+        {
+            var back = GrownSlimeSave.Read("{\"v\":1,\"slimes\":[{\"kind\":\"Cooking\"}]}").Records[0];
+            Assert.True(back.CookHeld == null || back.CookHeld.Count == 0);
+        }
+
+        [Fact]
         public void SizeFactorRoundTrips()
         {
             var rec = new GrownSlimeRecord { Kind = "Equipment", SizeFactor = 1.17f };

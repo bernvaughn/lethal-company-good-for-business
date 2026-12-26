@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using GameNetcodeStuff;
 using Unity.Collections;
+using GoodForBusiness.Compat;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using GoodForBusiness.Patches;
@@ -30,6 +31,14 @@ namespace GoodForBusiness.Slimes
         /// <summary>The host's growth cost. Every screen shows the host's number.</summary>
         public readonly NetworkVariable<int> Cost = new NetworkVariable<int>(
             1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        /// <summary>Cooking Slime: how many ingredients it holds, how many it wants next, and whether it is cooking. For the scan text.</summary>
+        public readonly NetworkVariable<int> CookHeld = new NetworkVariable<int>(
+            0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        public readonly NetworkVariable<int> CookTarget = new NetworkVariable<int>(
+            0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        public readonly NetworkVariable<bool> CookBusy = new NetworkVariable<bool>(
+            false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
         /// <summary>Sticky. Once true it stays true, even if the cost rises later.</summary>
         public readonly NetworkVariable<bool> Grown = new NetworkVariable<bool>(
@@ -669,6 +678,18 @@ namespace GoodForBusiness.Slimes
             GooSpawner.FromBaby(this);
         }
 
+        /// <summary>
+        /// True when this is a grown Cooking Slime creature that takes the item as an ingredient: not an egg, body or
+        /// never-eat item, a Crockpot ingredient, and the slime is not busy cooking. <paramref name="ignoreBusy"/> skips the busy check.
+        /// </summary>
+        public bool CookAccepts(GrabbableObject? item, bool ignoreBusy = false)
+        {
+            if (item == null || SlimeKind != SlimeType.Cooking || Goo == null || !Grown.Value) return false;
+            if (!ignoreBusy && CookBusy.Value) return false;
+            if (HeldItems.CheckFeed(item, false, SlimeKind) != FeedVerdict.Ok) return false;
+            return FarmAndCook.IsIngredient(item);
+        }
+
         /// <summary>A player asks to feed the item in their hand.</summary>
         [ServerRpc(RequireOwnership = false)]
         public void FeedServerRpc(NetworkObjectReference itemRef, ServerRpcParams rpcParams = default)
@@ -688,6 +709,21 @@ namespace GoodForBusiness.Slimes
             if (sender.currentlyHeldObjectServer != item) return;
             if ((sender.transform.position - transform.position).sqrMagnitude > FeedRange * FeedRange) return;
             if (!_eating.Add(itemObj.NetworkObjectId)) return;
+
+            if (CookAccepts(item, true))
+            {
+                // A grown Cooking Slime cooks an ingredient instead of growing on it.
+                var pot = CookingPot.For(this);
+                string cookName = item.itemProperties != null ? item.itemProperties.itemName : "item";
+                if (pot != null && pot.Take(item))
+                {
+                    FedClientRpc((int)sender.playerClientId, itemRef, false, 0, cookName);
+                    if (itemObj.IsSpawned) itemObj.Despawn();
+                    pot.AfterTake();
+                }
+                _eating.Remove(itemObj.NetworkObjectId);
+                return;
+            }
 
             if (HeldItems.CheckFeed(item, IsFull, SlimeKind) != FeedVerdict.Ok)
             {
@@ -829,7 +865,7 @@ namespace GoodForBusiness.Slimes
             if (grewNow) GoodForBusinessAPI.RaiseGrew(gameObject, Goo != null ? 1 + Goo.SizeStage.Value : 1);
         }
 
-        /// <summary>Runs on every peer. Tosses a spat-out item from the slime to its landing spot, with value 0.</summary>
+        /// <summary>Runs on every peer. Tosses a spat-out item from the slime to its landing spot, with the given scrap value.</summary>
         [ClientRpc]
         public void SpitItemClientRpc(NetworkObjectReference itemRef, Vector3 startLocal, Vector3 landingLocal, bool aboard, int scrapValue)
         {

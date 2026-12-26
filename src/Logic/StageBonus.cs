@@ -15,6 +15,7 @@ namespace GoodForBusiness.Logic
         public const string DefaultLanternMultipliers = "1,1.4,1.4,1.4";
         public const string DefaultScoutSpeedMultipliers = "1,1.4,1.4,1.4";
         public const string DefaultBatteryCharge = "100,150,200,250";
+        public const string DefaultForageCounts = "0,0,2,4";
         public const int TopStage = 3;
         public const float ScoutSpeedMin = 0.01f;
 

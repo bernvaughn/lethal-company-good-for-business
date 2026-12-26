@@ -65,6 +65,7 @@ namespace GoodForBusiness.Slimes
                 case "CasinoCost": return N(c.GrowthCostFor(SlimeType.Casino));
                 case "DistractionCost": return N(c.GrowthCostFor(SlimeType.Distraction));
                 case "NoticeMeters": return N(c.DistractionNoticeMeters.Value);
+                case "CookingCost": return N(c.GrowthCostFor(SlimeType.Cooking));
                 case "DoorLimitStage": return N(c.DoorLimitStage.Value);
                 case "TripSeconds": return N(c.BeeLoverTripSeconds.Value);
                 case "BeehiveValue": return N(c.SlimedBeehiveValue.Value);

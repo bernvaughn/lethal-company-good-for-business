@@ -12,6 +12,7 @@ namespace GoodForBusiness.Tests
         [InlineData(SlimeType.Equipment, 37, false)]
         [InlineData(SlimeType.BeeLover, 120, true)]
         [InlineData(SlimeType.Medic, 80, true)]
+        [InlineData(SlimeType.Cooking, 60, true)]
         public void RoundTrip(SlimeType kind, int fed, bool grown)
         {
             int data = BabySlimeSave.Pack(kind, fed, grown);
@@ -40,7 +41,6 @@ namespace GoodForBusiness.Tests
 
         [Theory]
         [InlineData(0)]
-        [InlineData(14)]
         [InlineData(15)]
         [InlineData(-1)]
         [InlineData(int.MinValue)]

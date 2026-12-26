@@ -90,7 +90,7 @@ namespace GoodForBusiness.Slimes
             }
             if (HoldingItem(held))
             {
-                if (HeldItems.CheckFeed(held, _sync.IsFull, _sync.SlimeKind) == FeedVerdict.Ok) _sync.FeedServerRpc(held.NetworkObject);
+                if (_sync.CookAccepts(held) || HeldItems.CheckFeed(held, _sync.IsFull, _sync.SlimeKind) == FeedVerdict.Ok) _sync.FeedServerRpc(held.NetworkObject);
                 return;
             }
             if (BiteVerdictFor(local) == BiteVerdict.Ok) _sync.BiteServerRpc();
@@ -217,6 +217,10 @@ namespace GoodForBusiness.Slimes
             var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
             var heldNow = local != null ? local.currentlyHeldObjectServer : null;
             var verdict = HeldItems.CheckFeed(heldNow, _sync.IsFull, _sync.SlimeKind);
+            // A grown Cooking Slime takes an ingredient even at its top size, and refuses it while it cooks.
+            bool cookOffer = _sync.CookAccepts(heldNow, true);
+            bool cookBusy = cookOffer && _sync.CookBusy.Value;
+            if (cookOffer) verdict = cookBusy ? FeedVerdict.AlreadyGrown : FeedVerdict.Ok;
             bool isHeld = _item != null && (_item.isHeld || _item.isHeldByEnemy);
             // Feed and grab share the interact key. The feed trigger is on only while the local player holds scrap,
             // so otherwise the ray hits the grab collider and shows "Grab".
@@ -264,6 +268,7 @@ namespace GoodForBusiness.Slimes
                     bool lucky = HeldItems.IsLucky(heldNow, _sync.SlimeKind, grown);
                     _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok, feedValue, food, mult, tooBigNext, heals, lucky);
                     _trigger.disabledHoverTip = FeedRules.TipFor(verdict, feedValue, food, mult, false, heals, lucky);
+                    if (cookOffer) { _trigger.hoverTip = CookingRules.CookTip; _trigger.disabledHoverTip = CookingRules.BusyTip; }
                     if (babyInHand) _trigger.hoverTip = _trigger.disabledHoverTip = "";
                     // A tap meant for Grab must not eat a worthless item, so it needs a short hold.
                     bool worthless = holdingItem && verdict == FeedVerdict.Ok && feedValue <= 0;
@@ -293,6 +298,11 @@ namespace GoodForBusiness.Slimes
                 _scan.subText = plainScan
                     ? Growth.ScanText(_sync.SlimeKind, _sync.Fed.Value, _sync.Cost.Value, grown)
                     : SizeStages.ScanText(_sync.Fed.Value, CreatureStage, _sync.Cost.Value, SizeConfig.Costs, SizeConfig.DoorLimit);
+                if (_item == null && grown && _sync.SlimeKind == SlimeType.Cooking)
+                {
+                    var line = CookingRules.ScanLine(_sync.CookHeld.Value, _sync.CookTarget.Value, _sync.CookBusy.Value);
+                    if (line.Length > 0) _scan.subText += "\n" + line;
+                }
             }
             float factor = _sync.PersonalSize;
             _scale = Mathf.MoveTowards(_scale, TargetScale(), Mathf.Max(1f, SizeConfig.StageScale(CreatureStage) - 1f) * factor * Time.deltaTime);

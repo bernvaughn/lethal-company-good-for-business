@@ -178,6 +178,9 @@ namespace GoodForBusiness.Logic
                 case SlimeType.Distraction:
                     // Hazard orange with one bright cyan band below the face rows.
                     return v >= 0.28f && v < 0.38f ? (0.2f, 0.95f, 1f) : (1f, 0.45f, 0.05f);
+                case SlimeType.Cooking:
+                    // Purple enamel pot with a cream rim band. Red is the Casino and orange the Distraction, so the pot is purple.
+                    return v >= 0.78f && v <= 0.84f ? (0.97f, 0.95f, 0.85f) : (0.6f, 0.3f, 0.75f);
                 case SlimeType.Scout:
                     return (0.3f, 0.95f, 0.55f); // mint green, no other kind is green
                 case SlimeType.Lantern:

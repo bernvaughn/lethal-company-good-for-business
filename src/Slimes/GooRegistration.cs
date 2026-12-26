@@ -88,6 +88,7 @@ namespace GoodForBusiness.Slimes
             prefab.AddComponent<SlimeHopper>();
             prefab.AddComponent<SlimeFloat>();
             prefab.AddComponent<BabySlime>();
+            prefab.AddComponent<CookingPot>();
             prefab.AddComponent<GoodForBusiness.Bees.BeeLoverAbility>();
             prefab.AddComponent<ScentTrailEffect>();
             var ai = prefab.AddComponent<BusinessGooAI>();

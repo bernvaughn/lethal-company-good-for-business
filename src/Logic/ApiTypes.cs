@@ -28,7 +28,8 @@ namespace GoodForBusiness
             Porter = 10,
             Scavenger = 11,
             Casino = 12,
-            Distraction = 13
+            Distraction = 13,
+            Cooking = 14
         }
 
         /// <summary>Why a slime did the happy dance. The numbers are a promise.</summary>
@@ -74,6 +75,7 @@ namespace GoodForBusiness
                 case SlimeType.Scavenger: return SlimeKind.Scavenger;
                 case SlimeType.Casino: return SlimeKind.Casino;
                 case SlimeType.Distraction: return SlimeKind.Distraction;
+                case SlimeType.Cooking: return SlimeKind.Cooking;
                 default: return SlimeKind.None;
             }
         }
