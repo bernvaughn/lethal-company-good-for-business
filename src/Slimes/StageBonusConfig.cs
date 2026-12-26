@@ -20,6 +20,13 @@ namespace GoodForBusiness.Slimes
             return StageBonus.ForStage(_lantern, LanternDefaults, stage);
         }
 
+        /// <summary>1 at the first too-big stage, more above it. See TooBigAbility.</summary>
+        public static float Lighthouse(int stage)
+        {
+            Lantern(stage); // refreshes the cached list
+            return TooBigAbility.LighthouseMultiplier(_lantern, LanternDefaults, stage, SizeConfig.DoorLimit);
+        }
+
         /// <summary>How many full item charges a Battery Slime of this size stage holds.</summary>
         public static float BatteryCapacity(int stage)
         {
