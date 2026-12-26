@@ -17,6 +17,7 @@ One evening. Two players. Tick each box. Write the result at the end.
 - [ ] Scan a grown slime from several sides: it pings with its kind and "grown". Look at it with an item in hand ("Feed: [E]" or "Fully grown") and with empty hands ("Hold an item to feed"). Check on host and client, and again after a save reload and a landing.
 - [ ] Scout Slime: land with a grown one. It hops to a fire exit, teleports inside and hops through the facility to the main entrance. Follow it and it leads you out. It waits, then walks back. Clients hear the blip and see its scan node from far. On leaving, it is aboard in orbit.
 - [ ] Lantern Slime: land with a grown one. It hops to the main door, teleports inside (the two nav meshes are separate) and wanders. A client sees its light in the facility. On leaving, it is aboard in orbit. It stays out on the Company moon.
+- [ ] Medic regrow: empty a Medic Slime, stay one full day on a moon. It has regrown about half its cost, and the client sees it grow.
 - [ ] Medic Slime: a hurt client presses E and eats a bite. Health goes up. The slime gets smaller for both.
 - [ ] Equipment Slime: after landing, it drops one store item. Both see it once.
 - [ ] Bee Lover Slime: after landing, it leaves for `TripSeconds`. If a free hive exists, a Slimed Beehive appears on the ship floor.
@@ -99,3 +100,10 @@ A grown slime travels in several hops. Watch it from the host and from a client.
 4. Check that every slime still hops after each take-off. A stuck slime moves itself within about 20 seconds.
 5. Look for "Slime cannot hop" lines. The blocker names the collider and its layer. A missing furniture layer shows here.
 6. Walk through a slime. It must not block you.
+
+## Company moon: grown slimes wander
+
+1. Land on the Company moon with two grown slimes.
+2. Check that they leave the ship and wander, and can reach the desk area.
+3. Check that baby slimes stay aboard.
+4. Take off. Check that every slime is aboard in orbit.

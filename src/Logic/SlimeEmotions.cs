@@ -18,6 +18,15 @@ namespace GoodForBusiness.Logic
         public const float HurtSeconds = 3f;
         public const float ExciteRange = 3f;
         public const float ExciteRefreshSeconds = 0.5f;
+        /// <summary>Seconds from the start of the fired cutscene to the alarm. From public decompiles; unproven.</summary>
+        public const float FiredAlarmDelaySeconds = 5f;
+        public const float FiredScaredRefreshSeconds = 0.5f;
+
+        /// <summary>True when ship slimes should look scared: the alarm has started, or the fly-out runs.</summary>
+        public static bool FiredScared(bool cutsceneRunning, bool sucking, float secondsSinceCutsceneStart)
+        {
+            return sucking || (cutsceneRunning && secondsSinceCutsceneStart >= FiredAlarmDelaySeconds);
+        }
 
         /// <summary>Higher wins. Order: hurt, scared, sad, excited, happy.</summary>
         public static int Priority(SlimeEmotion e)

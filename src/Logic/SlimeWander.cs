@@ -43,7 +43,6 @@ namespace GoodForBusiness.Logic
     public struct WanderInput
     {
         public bool Enabled;
-        public bool OnCompanyMoon;
         public bool ShipLanded;
         public bool DoorOpen;
         public bool RecallActive;
@@ -64,6 +63,7 @@ namespace GoodForBusiness.Logic
     public static class SlimeWander
     {
         public const string CompanySceneName = "CompanyBuilding";
+        public const float CompanyRangeMultiplierDefault = 2f;
         public const float RecallGraceSeconds = 4f;
         public const float RangeSlack = 2f;
         public const float CooldownMin = 20f;
@@ -90,6 +90,13 @@ namespace GoodForBusiness.Logic
             return Math.Max(lo, Math.Min(hi, value));
         }
 
+        /// <summary>The wander range to use. On the Company moon (a safe moon) it grows by the multiplier.</summary>
+        public static float EffectiveRange(float range, bool onCompanyMoon, float multiplier)
+        {
+            if (!onCompanyMoon) return range;
+            return range * ConfigRules.Clamp(multiplier, ConfigRules.CompanyRangeMultiplierMin, ConfigRules.CompanyRangeMultiplierMax);
+        }
+
         public static WanderAction Decide(WanderInput i)
         {
             if (i.RecallActive)
@@ -97,7 +104,7 @@ namespace GoodForBusiness.Logic
                 if (i.IsAboard) return WanderAction.Stay;
                 return i.RecallSecondsLeft <= 0f ? WanderAction.Teleport : WanderAction.Return;
             }
-            if (!i.Enabled || i.OnCompanyMoon || !i.ShipLanded || !i.DoorOpen)
+            if (!i.Enabled || !i.ShipLanded || !i.DoorOpen)
                 return i.IsAboard ? WanderAction.Stay : WanderAction.Return;
             if (i.NearestMonsterDistance < i.TurnBackDistance)
                 return i.IsAboard ? WanderAction.Stay : WanderAction.Return;

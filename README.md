@@ -29,7 +29,7 @@ Every player in the lobby needs the mod.
 | Bee Lover | Yellow and black | 400 | Once a day it leaves the ship for 60 seconds. If a free hive is still on the moon, the hive goes and the slime spits out a Slimed Beehive (value 175). |
 | Lantern | Amber, glows | 300 | A grown one goes into the facility and lights it. |
 | Scout | Mint green | 300 | A grown one walks through the facility to the main entrance. Follow it out. |
-| Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and the slime shrinks one step. |
+| Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and the slime shrinks one step. It regrows about half a day (`RegrowPerDay`) while the ship is landed. |
 
 An egg picks its kind by `Weight` (the same for all three by default).
 
@@ -104,6 +104,7 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 | `GrowthCost` | 300 | Scrap value to feed before it grows. |
 | `BiteHeal` | 20 | Health one bite heals. |
 | `BiteSteps` | 3 | Bites that take a full-grown Medic to baby size. |
+| `RegrowPerDay` | 0.5 | Part of its cost a bitten Medic regrows over one full day on a moon (0 to 1). 0 turns it off. Nothing regrows in orbit. A bite needs at least the last bite step of fed total. |
 
 ### Lantern Slime
 
@@ -190,6 +191,7 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 |---|---|---|
 | `SlimesWander` | true | Grown slimes wander near the ship on a moon. |
 | `WanderRangePerSizeStage` | `3,12,24,40` | Metres from the ramp, per size stage. |
+| `CompanyMoonRangeMultiplier` | 2 | On the Company moon a grown slime's range is multiplied by this (1 to 10). |
 | `TurnBackDistancePerSizeStage` | `25,18,12,8` | Metres a monster may come before the slime turns back. |
 
 ### Testing
@@ -206,7 +208,7 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 - Not play-tested. Expect bugs.
 - The look is a placeholder built from simple shapes. There are no models and no sounds.
 - The Bee Lover slime does not walk to the hive. It leaves and comes back.
-- No Equipment item on the Company moon. Slimes do not wander there.
+- No Equipment item on the Company moon.
 - Every player needs the mod and the host's config.
 - Compatibility with LethalLevelLoader, MoreCompany and LethalConfig is not tested.
 - Test hotkeys work for the host only.
@@ -240,9 +242,9 @@ Turn on `DebugLogging` to log each monster name once, so you can check the names
 
 ### Wandering
 
-After the ship lands and the door opens, a grown slime may walk out and wander near the ship. The bigger the size stage, the farther it goes and the closer a monster may come before it turns back. The smallest grown stage stays at the ramp. Baby slimes and the Company moon never see wandering. When the ship starts to leave, every slime outside walks back. After 4 seconds the host teleports any slime that is still outside to the ship doorway, so no slime is left behind. Aboard, grown slimes hop with the same hop system as baby slimes.
+After the ship lands and the door opens, a grown slime may walk out and wander near the ship. The bigger the size stage, the farther it goes and the closer a monster may come before it turns back. The smallest grown stage stays at the ramp. Baby slimes never wander. On the Company moon, a safe moon, grown slimes wander further, and may go anywhere in range, including near the Company desk. When the ship starts to leave, every slime outside walks back. After 4 seconds the host teleports any slime that is still outside to the ship doorway, so no slime is left behind. Aboard, grown slimes hop with the same hop system as baby slimes.
 
-Config section `Wander`: `SlimesWander` (default on), `WanderRangePerSizeStage` (metres from the ramp, default `3,12,24,40`) and `TurnBackDistancePerSizeStage` (metres, default `25,18,12,8`).
+Config section `Wander`: `SlimesWander` (default on), `WanderRangePerSizeStage` (metres from the ramp, default `3,12,24,40`), `CompanyMoonRangeMultiplier` (default `2`) and `TurnBackDistancePerSizeStage` (metres, default `25,18,12,8`).
 
 ## License
 

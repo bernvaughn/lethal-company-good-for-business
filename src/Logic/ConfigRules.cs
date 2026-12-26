@@ -14,6 +14,8 @@ namespace GoodForBusiness.Logic
         public const float BobMin = 0f;
         public const float IdleSecondsMin = 1f;
         public const float IdleSecondsMax = 600f;
+        public const float CompanyRangeMultiplierMin = 1f;
+        public const float CompanyRangeMultiplierMax = 10f;
         public const int HopsCountMin = 1;
         public const int HopsCountMax = 20;
 

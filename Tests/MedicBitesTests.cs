@@ -79,5 +79,30 @@ namespace GoodForBusiness.Tests
             Assert.Equal("Full health", MedicBites.TipFor(BiteVerdict.FullHealth));
             Assert.Equal("Too small to bite", MedicBites.TipFor(BiteVerdict.TooSmall));
         }
+    
+        [Fact]
+        public void MinBiteFedValues()
+        {
+            Assert.Equal(100, MedicBites.MinBiteFed(300, 3));
+            Assert.Equal(32, MedicBites.MinBiteFed(100, 3));
+            Assert.Equal(1, MedicBites.MinBiteFed(2, 3));
+            Assert.Equal(300, MedicBites.MinBiteFed(300, 1));
+        }
+
+        [Fact]
+        public void RegrownPointCannotBite()
+            => Assert.Equal(BiteVerdict.TooSmall, MedicBites.Check(SlimeType.Medic, true, 1, 50, 100, false, 100));
+
+        [Fact]
+        public void EveryBiteFromFullWorks()
+        {
+            int fed = 300;
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.Equal(BiteVerdict.Ok, MedicBites.Check(SlimeType.Medic, true, fed, 50, 100, false, MedicBites.MinBiteFed(300, 3)));
+                fed = MedicBites.FedAfterBite(fed, 300, 3);
+            }
+            Assert.Equal(0, fed);
+        }
     }
 }

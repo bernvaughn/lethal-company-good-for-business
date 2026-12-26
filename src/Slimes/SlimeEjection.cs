@@ -26,6 +26,11 @@ namespace GoodForBusiness.Slimes
         private static StartOfRound? _round;
         private static bool _wasSucking;
         private static float _startTime;
+        private static bool _wasFiring;
+        private static float _firingStart;
+
+        /// <summary>True from the fired alarm until the ship resets. The host keeps ship slimes scared.</summary>
+        public static bool FiredFearActive { get; private set; }
 
         /// <summary>True while this slime is flying out. The hop, AI and float code stand still.</summary>
         public static bool IsEjecting(SlimeNetworkSync? sync) => sync != null && Members.Contains(sync);
@@ -35,6 +40,8 @@ namespace GoodForBusiness.Slimes
             Active.Clear();
             Members.Clear();
             _wasSucking = false;
+            _wasFiring = false;
+            FiredFearActive = false;
         }
 
         private void Update()
@@ -46,7 +53,14 @@ namespace GoodForBusiness.Slimes
                 _round = round;
             }
             if (round == null) return;
+            bool firing = round.firingPlayersCutsceneRunning;
+            if (firing && !_wasFiring) _firingStart = Time.time;
+            _wasFiring = firing;
             bool sucking = round.suckingPlayersOutOfShip;
+            bool fear = SlimeEmotions.FiredScared(firing, sucking, Time.time - _firingStart);
+            if (fear && !FiredFearActive && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Fired: slimes scared");
+            FiredFearActive = fear;
             if (sucking && !_wasSucking) Begin(round);
             _wasSucking = sucking;
         }
