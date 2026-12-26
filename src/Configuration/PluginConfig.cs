@@ -20,7 +20,6 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> EggValue { get; }
 
         // Equipment slime
-        public ConfigEntry<bool> EnableEquipmentSlime { get; }
         public ConfigEntry<int> EquipmentSlimeWeight { get; }
         public ConfigEntry<int> EquipmentSlimeGrowthCost { get; }
         public ConfigEntry<string> AllowedItems { get; }
@@ -33,14 +32,12 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> ScoutSpeedMultiplierPerSizeStage { get; }
 
         // Bee lover slime
-        public ConfigEntry<bool> EnableBeeLoverSlime { get; }
         public ConfigEntry<int> BeeLoverSlimeWeight { get; }
         public ConfigEntry<int> BeeLoverSlimeGrowthCost { get; }
         public ConfigEntry<int> SlimedBeehiveValue { get; }
         public ConfigEntry<float> BeeLoverTripSeconds { get; }
 
         // Medic slime
-        public ConfigEntry<bool> EnableMedicSlime { get; }
         public ConfigEntry<int> MedicSlimeWeight { get; }
         public ConfigEntry<int> MedicSlimeGrowthCost { get; }
         public ConfigEntry<int> MedicBiteHeal { get; }
@@ -48,7 +45,6 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> MedicRegrowPerDay { get; }
 
         // Lantern slime
-        public ConfigEntry<bool> EnableLanternSlime { get; }
         public ConfigEntry<int> LanternSlimeWeight { get; }
         public ConfigEntry<int> LanternSlimeGrowthCost { get; }
         public ConfigEntry<bool> LanternGoesInside { get; }
@@ -58,7 +54,6 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> LanternGrownLightRange { get; }
 
         // Scout slime
-        public ConfigEntry<bool> EnableScoutSlime { get; }
         public ConfigEntry<int> ScoutSlimeWeight { get; }
         public ConfigEntry<int> ScoutSlimeGrowthCost { get; }
         public ConfigEntry<bool> ScoutGoesInside { get; }
@@ -123,15 +118,84 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<UnityEngine.InputSystem.Key> GrowSlimesKey { get; }
         public ConfigEntry<UnityEngine.InputSystem.Key> SpawnBabyKey { get; }
 
+        /// <summary>One on/off entry per kind, under [Slime Kinds]. Built from SlimeKindTable.</summary>
+        public Dictionary<SlimeType, ConfigEntry<bool>> KindEnabled { get; } = new Dictionary<SlimeType, ConfigEntry<bool>>();
+
+        private readonly Dictionary<string, bool> _modLoaded = new Dictionary<string, bool>();
+
+        /// <summary>True when a BepInEx plugin with this GUID is loaded. Cached after the first true answer.</summary>
+        public bool ModLoaded(string guid)
+        {
+            if (_modLoaded.TryGetValue(guid, out var known) && known) return true;
+            bool now = BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(guid);
+            _modLoaded[guid] = now;
+            return now;
+        }
+
+        public KindState KindStateOf(SlimeKindDef def)
+            => SlimeKindTable.State(def, KindEnabled[def.Kind].Value, ModLoaded);
+
+        /// <summary>True when eggs and the test hotkey may make this kind. Existing slimes ignore this.</summary>
+        public bool IsKindOn(SlimeType kind)
+        {
+            foreach (var def in SlimeKindTable.All)
+                if (def.Kind == kind) return KindStateOf(def) == KindState.On;
+            return false;
+        }
+
+        public string KindStatusLine()
+        {
+            var rows = new List<(SlimeKindDef, KindState)>();
+            foreach (var def in SlimeKindTable.All) rows.Add((def, KindStateOf(def)));
+            return SlimeKindTable.StatusLine(rows);
+        }
+
         /// <summary>The kinds an egg can hatch into. The one place to add a new kind.</summary>
         public IReadOnlyList<(SlimeType Kind, bool Enabled, int Weight)> EggKindTable() => new[]
         {
-            (SlimeType.Equipment, EnableEquipmentSlime.Value, EquipmentSlimeWeight.Value),
-            (SlimeType.BeeLover, EnableBeeLoverSlime.Value, BeeLoverSlimeWeight.Value),
-            (SlimeType.Medic, EnableMedicSlime.Value, MedicSlimeWeight.Value),
-            (SlimeType.Lantern, EnableLanternSlime.Value, LanternSlimeWeight.Value),
-            (SlimeType.Scout, EnableScoutSlime.Value, ScoutSlimeWeight.Value),
+            (SlimeType.Equipment, IsKindOn(SlimeType.Equipment), EquipmentSlimeWeight.Value),
+            (SlimeType.BeeLover, IsKindOn(SlimeType.BeeLover), BeeLoverSlimeWeight.Value),
+            (SlimeType.Medic, IsKindOn(SlimeType.Medic), MedicSlimeWeight.Value),
+            (SlimeType.Lantern, IsKindOn(SlimeType.Lantern), LanternSlimeWeight.Value),
+            (SlimeType.Scout, IsKindOn(SlimeType.Scout), ScoutSlimeWeight.Value),
         };
+
+        private void BindKinds(ConfigFile config)
+        {
+            foreach (var def in SlimeKindTable.All)
+            {
+                var text = $"Lets eggs and the test hotkey make {def.Name} slimes. The host decides. Slimes of this kind that already exist stay and keep working. An unhatched egg of this kind picks another kind when it hatches."
+                    + (def.RequiredModGuid != null ? $" Needs the mod {def.RequiredModName}. Without it this kind is off." : "");
+                KindEnabled[def.Kind] = config.Bind(SlimeKindTable.Section, def.ConfigKey, true, text);
+            }
+            MigrateOldEnableKeys(config);
+        }
+
+        /// <summary>One time, best effort: move the old [&lt;Kind&gt; Slime] Enable values to [Slime Kinds].</summary>
+        private void MigrateOldEnableKeys(ConfigFile config)
+        {
+            try
+            {
+                var prop = typeof(ConfigFile).GetProperty("OrphanedEntries", Compat.Reflect.All);
+                var orphans = prop?.GetValue(config) as Dictionary<ConfigDefinition, string>;
+                if (orphans == null) return;
+                bool moved = false;
+                foreach (var def in SlimeKindTable.All)
+                {
+                    var old = new ConfigDefinition(def.Name.Replace("BeeLover", "Bee Lover") + " Slime", "Enable");
+                    if (!orphans.TryGetValue(old, out var raw)) continue;
+                    if (bool.TryParse(raw, out var value)) KindEnabled[def.Kind].Value = value;
+                    orphans.Remove(old);
+                    moved = true;
+                    GoodForBusinessPlugin.Log?.LogInfo($"[GoodForBusiness] Moved [{old.Section}] Enable ({raw}) to [{SlimeKindTable.Section}] {def.ConfigKey}.");
+                }
+                if (moved) config.Save();
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not move the old Enable settings to [Slime Kinds]. Defaults are used. " + e.Message);
+            }
+        }
 
         public PluginConfig(ConfigFile config)
         {
@@ -140,6 +204,9 @@ namespace GoodForBusiness.Configuration
             // General
             EnableMod = config.Bind("General", "EnableMod", true, "Enable the GoodForBusiness mod. Needs a game restart. Every player must use the same value: with it off, the mod adds no network prefabs, so that player cannot join a host that has it on.");
             DebugLogging = config.Bind("General", "DebugLogging", false, "Enable debug logging.");
+
+            // Slime kinds
+            BindKinds(config);
 
             // Slime egg
             EggRarity = config.Bind("Slime Egg", "Rarity", 15,
@@ -152,7 +219,6 @@ namespace GoodForBusiness.Configuration
                     new AcceptableValueRange<int>(ConfigRules.EggValueMin, int.MaxValue)));
 
             // Equipment slime
-            EnableEquipmentSlime = config.Bind("Equipment Slime", "Enable", true, "Enable the blue equipment slime variant.");
             EquipmentSlimeWeight = config.Bind("Equipment Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
                     new AcceptableValueRange<int>(0, 1000000)));
@@ -186,7 +252,6 @@ namespace GoodForBusiness.Configuration
                     new AcceptableValueRange<int>(-1, 10)));
 
             // Bee lover slime
-            EnableBeeLoverSlime = config.Bind("Bee Lover Slime", "Enable", true, "Enable the yellow/black bee lover slime variant.");
             BeeLoverSlimeWeight = config.Bind("Bee Lover Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
                     new AcceptableValueRange<int>(0, 1000000)));
@@ -203,7 +268,6 @@ namespace GoodForBusiness.Configuration
                     new AcceptableValueRange<float>(ConfigRules.TripSecondsMin, ConfigRules.TripSecondsMax)));
 
             // Medic slime
-            EnableMedicSlime = config.Bind("Medic Slime", "Enable", true, "Enable the cake-like medic slime variant. A hurt player can eat a bite of a grown one to heal.");
             MedicSlimeWeight = config.Bind("Medic Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
                     new AcceptableValueRange<int>(0, 1000000)));
@@ -221,7 +285,6 @@ namespace GoodForBusiness.Configuration
                     new AcceptableValueRange<float>(0f, 1f)));
 
             // Lantern slime
-            EnableLanternSlime = config.Bind("Lantern Slime", "Enable", true, "Enable the glowing lantern slime variant. A grown one walks into the facility and lights it.");
             LanternSlimeWeight = config.Bind("Lantern Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
                     new AcceptableValueRange<int>(0, 1000000)));
@@ -242,7 +305,6 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Comma-separated multiplier per size stage, the first entry for the first grown size. It scales the grown lumen and range. Each entry must be 0 or more. A short list uses the default for the missing stages.", null));
 
             // Scout slime
-            EnableScoutSlime = config.Bind("Scout Slime", "Enable", true, "Enable the scout slime variant. A grown one walks through the facility to the main entrance, so players can follow it out.");
             ScoutSlimeWeight = config.Bind("Scout Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
                     new AcceptableValueRange<int>(0, 1000000)));

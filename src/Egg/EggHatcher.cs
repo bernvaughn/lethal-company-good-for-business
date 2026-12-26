@@ -31,6 +31,13 @@ namespace GoodForBusiness.Egg
                 bool held = egg.isHeld && holder != null;
                 if (!SlimeShape.ShouldHatch(held, held && holder!.isInHangarShipRoom, egg.isInShipRoom, egg.EggType))
                     continue;
+                // A kind that is off now (saved egg, or a config change) is picked again. Nothing on: the egg stays.
+                var hatchKind = egg.EggType;
+                if (!GoodForBusinessPlugin.ModConfig.IsKindOn(hatchKind))
+                {
+                    hatchKind = EggKinds.Pick(GoodForBusinessPlugin.ModConfig.EggKindTable(), Random.Range(0, 1000000));
+                    if (hatchKind == SlimeType.None) continue;
+                }
                 Vector3 spot;
                 if (held)
                 {
@@ -41,7 +48,7 @@ namespace GoodForBusiness.Egg
                     counters[holder!] = index;
                 }
                 else spot = egg.transform.position;
-                Hatch(round, prefab, egg, spot);
+                Hatch(round, prefab, egg, hatchKind, spot);
                 hatched++;
             }
             return hatched;
@@ -70,9 +77,8 @@ namespace GoodForBusiness.Egg
             return holderPos;
         }
 
-        private static void Hatch(StartOfRound round, GameObject prefab, SlimeEggItem egg, Vector3 spot)
+        private static void Hatch(StartOfRound round, GameObject prefab, SlimeEggItem egg, SlimeType kind, Vector3 spot)
         {
-            var kind = egg.EggType;
             float factor = SpawnBaby(round, prefab, kind, spot, true);
             GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Egg hatched into a {kind} baby slime (size factor {factor:0.00}) at {spot}.");
             egg.HatchClientRpc();
@@ -117,6 +123,7 @@ namespace GoodForBusiness.Egg
             if (round == null || prefab == null || player == null) return false;
             var cfg = GoodForBusinessPlugin.ModConfig;
             kind = EggKinds.PickEqual(cfg.EggKindTable(), Random.Range(0, 1000000));
+            if (kind == SlimeType.None) return false;
             var spot = FindSpawnSpot(round, player);
             bool inShip = round.elevatorTransform != null && round.shipInnerRoomBounds != null
                 && ShipClearance.InShip(spot);

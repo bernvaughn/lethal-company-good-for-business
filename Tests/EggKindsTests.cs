@@ -54,10 +54,10 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void WeightedPickWithNothingFallsBackToEquipment()
+        public void WeightedPickWithNothingGivesNone()
         {
-            Assert.Equal(SlimeType.Equipment, EggKinds.Pick(Kinds(false, 10, false, 10, false, 10), 7));
-            Assert.Equal(SlimeType.Equipment, EggKinds.Pick(Kinds(true, 0, true, 0, true, 0), 7));
+            Assert.Equal(SlimeType.None, EggKinds.Pick(Kinds(false, 10, false, 10, false, 10), 7));
+            Assert.Equal(SlimeType.None, EggKinds.Pick(Kinds(true, 0, true, 0, true, 0), 7));
         }
 
         [Fact]
@@ -119,10 +119,10 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void PickEqual_NoneEnabledIsEquipment()
+        public void PickEqual_NoneEnabledIsNone()
         {
             var t = new[] { (SlimeType.BeeLover, false, 1), (SlimeType.Medic, false, 1) };
-            Assert.Equal(SlimeType.Equipment, EggKinds.PickEqual(t, 7));
+            Assert.Equal(SlimeType.None, EggKinds.PickEqual(t, 7));
         }
 
         [Fact]
@@ -131,5 +131,39 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void Hatchable_KeepsTableOrder()
             => Assert.Equal(new[] { SlimeType.Equipment, SlimeType.BeeLover, SlimeType.Medic }, EggKinds.Hatchable(Table));
+
+        [Fact]
+        public void PicksSkipKindsThatAreOff()
+        {
+            var t = new[] { (SlimeType.Equipment, false, 10), (SlimeType.BeeLover, true, 10), (SlimeType.Medic, false, 10), (SlimeType.Lantern, true, 10) };
+            for (int r = 0; r < 200; r++)
+            {
+                var a = EggKinds.Pick(t, r);
+                var b = EggKinds.PickEqual(t, r);
+                Assert.True(a == SlimeType.BeeLover || a == SlimeType.Lantern);
+                Assert.True(b == SlimeType.BeeLover || b == SlimeType.Lantern);
+            }
+        }
+
+        [Fact]
+        public void RemainingKindsShareTheChance()
+        {
+            var t = new[] { (SlimeType.Equipment, false, 10), (SlimeType.BeeLover, true, 10), (SlimeType.Lantern, true, 10) };
+            int bee = 0;
+            for (int r = 0; r < 100; r++) if (EggKinds.Pick(t, r) == SlimeType.BeeLover) bee++;
+            Assert.Equal(50, bee);
+        }
+
+        [Fact]
+        public void AllOffGivesNoneEverywhere()
+        {
+            var t = new[] { (SlimeType.Equipment, false, 10), (SlimeType.BeeLover, false, 10) };
+            for (int r = 0; r < 20; r++)
+            {
+                Assert.Equal(SlimeType.None, EggKinds.Pick(t, r));
+                Assert.Equal(SlimeType.None, EggKinds.PickEqual(t, r));
+            }
+            Assert.Empty(EggKinds.Hatchable(t));
+        }
     }
 }

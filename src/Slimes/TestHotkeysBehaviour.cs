@@ -1,4 +1,5 @@
 using GameNetcodeStuff;
+using GoodForBusiness.Core;
 using GoodForBusiness.Egg;
 using GoodForBusiness.Logic;
 using Unity.Netcode;
@@ -40,9 +41,11 @@ namespace GoodForBusiness.Slimes
             }
             else if (!grow)
             {
-                msg = EggHatcher.SpawnTestBaby(player, out var kind, out var factor)
-                    ? TestHotkeys.SpawnMessage(kind, factor)
-                    : "Test hotkey: could not spawn a baby slime.";
+                bool spawned = EggHatcher.SpawnTestBaby(player, out var kind, out var factor);
+                msg = spawned ? TestHotkeys.SpawnMessage(kind, factor)
+                    : kind == SlimeType.None && EggKinds.Hatchable(GoodForBusinessPlugin.ModConfig.EggKindTable()).Count == 0
+                        ? TestHotkeys.NoKindMessage
+                        : "Test hotkey: could not spawn a baby slime.";
             }
             else
             {

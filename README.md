@@ -45,7 +45,7 @@ A grown slime has four size stages (0 to 3). Feeding it up a stage makes its abi
 
 All values are the defaults and can be changed in the config. A short list uses the default for the missing stages.
 
-An egg picks its kind by `Weight` (the same for all three by default).
+An egg picks its kind by `Weight` (the same for all five by default). The host can turn kinds off in `[Slime Kinds]`.
 
 ## Releasing
 
@@ -79,6 +79,18 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 | `EnableMod` | true | Turns the mod on. Needs a restart. Must match on all players. |
 | `DebugLogging` | false | Writes debug lines to the log. |
 
+### Slime Kinds
+
+The host decides. A kind that is off never comes out of an egg, and the test hotkey never spawns it. The other kinds share its chance. Slimes of that kind that already exist stay and keep working. An unhatched egg of that kind picks another kind when it hatches. With every kind off, eggs do not spawn (this needs a restart) and the log shows one warning. The log shows the kinds that are on and off at start. LethalConfig lists these entries like any other (not tested). Old `[<Kind> Slime] Enable` values move here once, and the old keys leave the file.
+
+| Key | Default | What it does |
+|---|---|---|
+| `EnableEquipment` | true | Equipment slimes can hatch. |
+| `EnableBeeLover` | true | Bee Lover slimes can hatch. |
+| `EnableLantern` | true | Lantern slimes can hatch. |
+| `EnableScout` | true | Scout slimes can hatch. |
+| `EnableMedic` | true | Medic slimes can hatch. |
+
 ### Slime Egg
 
 | Key | Default | Meaning |
@@ -91,7 +103,6 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Enable` | true | Turns this kind on. |
 | `Weight` | 10 | Chance weight when an egg picks its kind. 0 means never. |
 | `GrowthCost` | 300 | Scrap value to feed before it grows. |
 | `AllowedItems` | empty | If set, only these store items drop. |
@@ -104,7 +115,6 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Enable` | true | Turns this kind on. |
 | `Weight` | 10 | Chance weight when an egg picks its kind. |
 | `GrowthCost` | 400 | Scrap value to feed before it grows. |
 | `SlimedBeehiveValue` | 175 | Sell value of a Slimed Beehive. Used only when the per-stage list is empty. |
@@ -115,7 +125,6 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Enable` | true | Turns this kind on. |
 | `Weight` | 10 | Chance weight when an egg picks its kind. |
 | `GrowthCost` | 300 | Scrap value to feed before it grows. |
 | `BiteHeal` | 20 | Health one bite heals. |
@@ -126,7 +135,6 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Enable` | true | Turns this kind on. |
 | `Weight` | 10 | Chance weight when an egg picks its kind. |
 | `GrowthCost` | 300 | Scrap value to feed before it grows. |
 | `GoesInside` | true | A grown one goes into the facility. Never on the Company moon. |
@@ -138,7 +146,6 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Enable` | true | Turns this kind on. |
 | `Weight` | 10 | Chance weight when an egg picks its kind. |
 | `GrowthCost` | 300 | Scrap value to feed before it grows. |
 | `GoesInside` | true | A grown one goes in by a fire exit (the main entrance when the moon has none). Never on the Company moon. |

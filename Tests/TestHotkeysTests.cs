@@ -13,6 +13,8 @@ namespace GoodForBusiness.Tests
         public void SpawnMessage_Text(SlimeType kind, float factor, string expected)
             => Assert.Equal(expected, TestHotkeys.SpawnMessage(kind, factor));
 
+        [Fact] public void NoKindMessage_Text() => Assert.Equal("Test hotkey: no slime kind is on.", TestHotkeys.NoKindMessage);
+
         [Fact] public void CanAct_AllClear() => Assert.True(TestHotkeys.CanAct(true, false, false, false));
         [Fact] public void CanAct_FlagOff() => Assert.False(TestHotkeys.CanAct(false, false, false, false));
         [Fact] public void CanAct_Typing() => Assert.False(TestHotkeys.CanAct(true, true, false, false));
