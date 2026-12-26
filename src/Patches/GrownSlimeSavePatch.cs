@@ -33,6 +33,7 @@ namespace GoodForBusiness.Patches
         {
             GrownSlimeStore.Clear(false);
             Slimes.SlimeEjection.Clear();
+            Slimes.SlimeLaunch.Clear();
         }
     }
 }

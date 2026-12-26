@@ -39,6 +39,7 @@ namespace GoodForBusiness
             // Always added: LethalConfig can switch the flag at run time. The component reads the flag first.
             gameObject.AddComponent<Slimes.TestHotkeysBehaviour>();
             gameObject.AddComponent<Slimes.SlimeEjection>();
+            gameObject.AddComponent<Slimes.SlimeLaunch>();
             gameObject.AddComponent<Slimes.GorillaCalm>();
 
             var harmony = new Harmony(PluginInfo.GUID);

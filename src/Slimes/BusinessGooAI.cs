@@ -327,7 +327,7 @@ namespace GoodForBusiness.Slimes
                 if (IsServer && Porter != null && Porter.CarriedCount > 0) Porter.End("slime captured");
                 return; // the captor moves this slime
             }
-            if (SlimeEjection.IsEjecting(_sync)) return; // flying out of the ship
+            if (SlimeEjection.IsEjecting(_sync) || SlimeLaunch.IsLaunching(_sync)) return; // flying out of the ship
             if (!IsServer) return; // clients only play the hop arcs the host sends
             if (HoldTick()) return;
             if (isEnemyDead) return; // shrinking away
@@ -338,6 +338,8 @@ namespace GoodForBusiness.Slimes
             RecallTick();
             if (!isEnemyDead) ClearDoorway(round, false);
             if (isEnemyDead) return;
+            LaunchTick(round);
+            if (SlimeLaunch.IsLaunching(_sync)) return;
             if (ShipMoving()) { _stuck.Reset(); return; }
             _aiTimer += Time.deltaTime;
             if (_aiTimer >= Mathf.Max(0.1f, AIIntervalTime))
@@ -346,6 +348,8 @@ namespace GoodForBusiness.Slimes
                 try { DoAIInterval(); }
                 catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Goo update problem: {e.Message}"); }
             }
+            HeadHomeTick(round);
+            ReturnHopTick(round);
             DriveTick(Time.deltaTime);
         }
 
@@ -709,6 +713,8 @@ namespace GoodForBusiness.Slimes
             var door = Door;
             var round = StartOfRound.Instance;
             if (door == null || door.outsideDoorPoint == null || round == null) return false;
+            if (LaunchEnabled && !AtDeck(round))
+                return TryPickLaunchedSpot(round, LaunchRules.TooBigPlanFor(Kind) == TooBigPlan.NearShip || _nearSet, out spot);
             var ramp = door.outsideDoorPoint.position;
             float radius = BodyRadius;
             float keep = TooBigRoam.KeepOutMeters + radius;
@@ -739,6 +745,7 @@ namespace GoodForBusiness.Slimes
         private void RunTooBig(StartOfRound round, float monster, float turnBack)
         {
             if (!round.shipHasLanded) _loggedRoam = false; // log again after the next landing
+            if (RunLaunchedTooBig(round, monster, turnBack)) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool atDeck = AtDeck(round);
             float fromRamp = 0f;
@@ -1999,6 +2006,7 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         private void TeleportClientRpc(Vector3 elevatorLocal, bool inside)
         {
+            SlimeLaunch.Cancel(_sync);
             var round = StartOfRound.Instance;
             if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
                 transform.SetParent(round.elevatorTransform, true);
@@ -2056,6 +2064,7 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         private void SqueezeClientRpc(Vector3 fromLocal, Vector3 toLocal, bool squeeze, bool teleportFirst)
         {
+            SlimeLaunch.Cancel(_sync);
             var round = StartOfRound.Instance;
             if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
                 transform.SetParent(round.elevatorTransform, true);
@@ -2175,18 +2184,21 @@ namespace GoodForBusiness.Slimes
             }
             bool monsterNear = monster < turnBack;
             if (monsterNear && !ShipRecall.Active) _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
-            if (Kind == SlimeType.Porter && RunPorter(round, monster, turnBack)) return;
-            if (Kind == SlimeType.Scavenger && RunScavenger(round, monster, turnBack)) return;
-            if (Kind == SlimeType.Distraction && RunDistraction(round)) return;
-            if (Kind == SlimeType.Scout && !IsTooBig && RunScout(round, monster, turnBack)) return;
-            if (Kind == SlimeType.Prospector && !IsTooBig && !AbilityUsedToday && RunProspector(round, monster, turnBack)) return;
-            if (UsesLanternTrip(Kind) && !IsTooBig && RunLantern(round, monster, turnBack, inShip)) return;
-            if (Kind == SlimeType.Rescue && !IsTooBig && HungToDryApi.Available && RunRescue(round, monster, turnBack)) return;
+            bool homeNow = !IsTooBig && SkipJobsForHome(round);
+            if (!homeNow && Kind == SlimeType.Porter && RunPorter(round, monster, turnBack)) return;
+            if (!homeNow && Kind == SlimeType.Scavenger && RunScavenger(round, monster, turnBack)) return;
+            if (!homeNow && Kind == SlimeType.Distraction && RunDistraction(round)) return;
+            if (!homeNow && Kind == SlimeType.Scout && !IsTooBig && RunScout(round, monster, turnBack)) return;
+            if (!homeNow && Kind == SlimeType.Prospector && !IsTooBig && !AbilityUsedToday && RunProspector(round, monster, turnBack)) return;
+            if (!homeNow && UsesLanternTrip(Kind) && !IsTooBig && RunLantern(round, monster, turnBack, inShip)) return;
+            if (!homeNow && Kind == SlimeType.Rescue && !IsTooBig && HungToDryApi.Available && RunRescue(round, monster, turnBack)) return;
             if (Kind == SlimeType.Rescue && IsTooBig) RescueEater.Tick(this);
             if (IsTooBig) { RunTooBig(round, monster, turnBack); return; }
 
             bool rollDue = Time.time >= _nextRoll;
             bool noRoute = false;
+            var doorPlan = LaunchRules.DoorSizePlan(Kind, OnCompany(round));
+            if (LaunchEnabled && inShip && (doorPlan == DoorPlan.StayAboard || HeadHomeNow())) rollDue = false; // an on-ship kind keeps to the ship
             if (inShip && rollDue && Time.time >= _cooldownUntil && round.shipHasLanded && !round.hangarDoorsClosed)
             {
                 // A slime that cannot walk out stays in, and looks again later. It never waits at the sill.
@@ -2195,7 +2207,7 @@ namespace GoodForBusiness.Slimes
                 {
                     _nextRoll = Time.time + UnityEngine.Random.Range(20f, 40f);
                     rollDue = false;
-                    if (cfg.DebugLogging.Value) LogWhere($"has no route out of the ship ({ShipWalkMap.NoRouteWhy})");
+                    if (cfg.DebugLogging.Value && !LaunchEnabled) LogWhere($"has no route out of the ship ({ShipWalkMap.NoRouteWhy})");
                 }
             }
             var action = SlimeWander.Decide(new WanderInput
@@ -2210,7 +2222,8 @@ namespace GoodForBusiness.Slimes
                 Range = WanderRange(round, rangeTable, stage, factor),
                 NearestMonsterDistance = monster,
                 TurnBackDistance = turnBack,
-                OutsideSecondsLeft = _outsideUntil - Time.time,
+                OutsideSecondsLeft = LaunchEnabled && HeadHomeNow() ? 0f
+                    : LaunchEnabled && doorPlan != DoorPlan.StayAboard ? 1e6f : _outsideUntil - Time.time,
                 RollDue = rollDue,
                 NoRouteOut = noRoute,
                 CooldownActive = Time.time < _cooldownUntil,

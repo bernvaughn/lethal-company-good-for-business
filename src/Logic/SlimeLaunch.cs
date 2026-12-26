@@ -1,0 +1,187 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using GoodForBusiness.Core;
+
+namespace GoodForBusiness.Logic
+{
+    /// <summary>What a grown slime that fits the door does on landing.</summary>
+    public enum DoorPlan { StayAboard, PopOut, PopOutNearShip }
+
+    /// <summary>What a too-big slime does after it lands: stay near the ship, or roam where it landed.</summary>
+    public enum TooBigPlan { NearShip, Roam }
+
+    /// <summary>The kind tables for launching slimes from the ship.</summary>
+    public static class LaunchRules
+    {
+        /// <summary>Door-size slimes. On the Company moon the on-ship kinds are flung off too, so they wander there.</summary>
+        public static DoorPlan DoorSizePlan(SlimeType kind, bool onCompanyMoon)
+        {
+            switch (kind)
+            {
+                case SlimeType.Lantern:
+                case SlimeType.Scout:
+                case SlimeType.Porter:
+                case SlimeType.Scavenger:
+                case SlimeType.BeeLover:
+                case SlimeType.Prospector:
+                case SlimeType.Rescue:
+                case SlimeType.Battery:
+                    return DoorPlan.PopOut;
+                case SlimeType.Distraction:
+                    return DoorPlan.PopOutNearShip;
+                default:
+                    return onCompanyMoon ? DoorPlan.PopOut : DoorPlan.StayAboard;
+            }
+        }
+
+        /// <summary>Too-big slimes whose job is at the ship stay close to it. The rest roam where they landed.</summary>
+        public static TooBigPlan TooBigPlanFor(SlimeType kind)
+        {
+            switch (kind)
+            {
+                case SlimeType.Distraction:
+                case SlimeType.Lantern:
+                case SlimeType.Battery:
+                case SlimeType.Porter:
+                case SlimeType.Scavenger:
+                case SlimeType.Cooking:
+                case SlimeType.Scout:
+                    return TooBigPlan.NearShip;
+                default:
+                    return TooBigPlan.Roam;
+            }
+        }
+    }
+
+    /// <summary>Picks where a launched slime lands.</summary>
+    public static class LaunchSpots
+    {
+        public const float ApartExtra = 1.0f;
+
+        /// <summary>
+        /// Picks a ground point in the ring [minR, maxR] around the centre that is clear of other slimes.
+        /// Returns false when none fits (no ground, or all points crowded or out of the ring). The caller then uses the fallback.
+        /// </summary>
+        public static bool Pick((float x, float z) center, float minR, float maxR, IReadOnlyList<(float x, float z)> candidates,
+            IReadOnlyList<(float x, float z, float r)> others, float myRadius, Random rng, out (float x, float z) spot)
+        {
+            spot = default;
+            if (candidates == null || candidates.Count == 0 || maxR < minR) return false;
+            var fit = new List<(float x, float z)>();
+            foreach (var c in candidates)
+            {
+                float d = Dist(c, center);
+                if (d < minR || d > maxR) continue;
+                bool clear = true;
+                if (others != null)
+                    foreach (var o in others)
+                        if (Dist(c, (o.x, o.z)) < o.r + myRadius + ApartExtra) { clear = false; break; }
+                if (clear) fit.Add(c);
+            }
+            if (fit.Count == 0) return false;
+            spot = fit[rng.Next(fit.Count)];
+            return true;
+        }
+
+        /// <summary>Points on rings around a centre, for sampling the nav mesh. The count is angles x radii.</summary>
+        public static List<(float x, float z)> RingPoints((float x, float z) center, float minR, float maxR, int angles, int radii)
+        {
+            var list = new List<(float x, float z)>();
+            if (angles < 1 || radii < 1 || maxR < minR) return list;
+            for (int ri = 0; ri < radii; ri++)
+            {
+                float r = radii == 1 ? maxR : minR + (maxR - minR) * ri / (radii - 1);
+                for (int ai = 0; ai < angles; ai++)
+                {
+                    double a = Math.PI * 2.0 * (ai + 0.5 * (ri % 2)) / angles;
+                    list.Add((center.x + (float)(Math.Cos(a) * r), center.z + (float)(Math.Sin(a) * r)));
+                }
+            }
+            return list;
+        }
+
+        private static float Dist((float x, float z) a, (float x, float z) b)
+        {
+            float dx = a.x - b.x, dz = a.z - b.z;
+            return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+    }
+
+    /// <summary>The arc of a slime thrown from the ship. Pure maths, so every peer draws the same flight.</summary>
+    public static class LaunchPath
+    {
+        public const float MinSeconds = 0.8f;
+        public const float MaxSeconds = 3f;
+        public const float PeakMax = 14f;
+
+        public static float Duration(float distance)
+        {
+            if (float.IsNaN(distance) || distance < 0f) distance = 0f;
+            return Math.Max(MinSeconds, Math.Min(MaxSeconds, 0.7f + distance * 0.04f));
+        }
+
+        /// <summary>Extra height at mid-flight. It grows with the distance up to a cap.</summary>
+        public static float Peak(float distance)
+        {
+            if (float.IsNaN(distance) || distance < 0f) distance = 0f;
+            return Math.Min(PeakMax, 2f + distance * 0.2f);
+        }
+
+        public static (float x, float y, float z) Position((float x, float y, float z) from, (float x, float y, float z) to, float t, float duration, float peak)
+        {
+            float f = duration <= 0f ? 1f : Math.Max(0f, Math.Min(1f, t / duration));
+            float lift = 4f * peak * f * (1f - f);
+            return (from.x + (to.x - from.x) * f, from.y + (to.y - from.y) * f + lift, from.z + (to.z - from.z) * f);
+        }
+    }
+
+    /// <summary>The fixed time of day when every slime outside heads back to the ship.</summary>
+    public static class HeadHome
+    {
+        public const string DefaultTime = "9:00 PM";
+        public const int DefaultMinutes = 21 * 60;
+        /// <summary>The HUD clock starts at 6:00 AM.</summary>
+        public const int DayStartMinutes = 360;
+
+        /// <summary>Reads "9:00 PM", "21:00" or "9 PM" into minutes after midnight. Returns -1 when the text is bad.</summary>
+        public static int ParseClock(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return -1;
+            var s = text.Trim().ToUpperInvariant();
+            bool pm = false, am = false;
+            if (s.EndsWith("PM")) { pm = true; s = s.Substring(0, s.Length - 2).Trim(); }
+            else if (s.EndsWith("AM")) { am = true; s = s.Substring(0, s.Length - 2).Trim(); }
+            var parts = s.Split(':');
+            if (parts.Length < 1 || parts.Length > 2) return -1;
+            if (!int.TryParse(parts[0].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out int h)) return -1;
+            int m = 0;
+            if (parts.Length == 2 && !int.TryParse(parts[1].Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out m)) return -1;
+            if (m < 0 || m > 59) return -1;
+            if (pm || am)
+            {
+                if (h < 1 || h > 12) return -1;
+                h %= 12;
+                if (pm) h += 12;
+            }
+            else if (h < 0 || h > 23) return -1;
+            return h * 60 + m;
+        }
+
+        /// <summary>The game's normalized day time for a clock time. 6:00 AM is 0.</summary>
+        public static float Normalized(int minutes, float numberOfHours)
+        {
+            float hours = numberOfHours <= 0f ? 18f : numberOfHours;
+            return (minutes - DayStartMinutes) / (60f * hours);
+        }
+
+        public static bool Due(float normalizedTime, float headHomeNormalized, bool timeRunning) =>
+            timeRunning && normalizedTime >= headHomeNormalized;
+    }
+
+    /// <summary>Logs the launch once per slime per landing.</summary>
+    public static class LaunchLog
+    {
+        public static bool ShouldLog(int lastLoggedLanding, int landingId) => landingId > 0 && landingId != lastLoggedLanding;
+    }
+}

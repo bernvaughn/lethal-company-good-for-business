@@ -30,5 +30,14 @@ namespace GoodForBusiness.Tests
         }
         [Fact] public void MigratedRegrow_ClampsOldValue()
             => Assert.Equal(1f, ConfigRules.MigratedRegrow("7", 0.5f, 0.5f));
+
+        [Fact] public void LandingMeters_ClampsToRange()
+        {
+            Assert.Equal(ConfigRules.LandingMetersMin, ConfigRules.Clamp(1f, ConfigRules.LandingMetersMin, ConfigRules.LandingMetersMax));
+            Assert.Equal(ConfigRules.LandingMetersMax, ConfigRules.Clamp(500f, ConfigRules.LandingMetersMin, ConfigRules.LandingMetersMax));
+            Assert.Equal(40f, ConfigRules.LandingMetersDefault);
+        }
+        [Fact] public void HeadHomeDefault_Parses() => Assert.True(HeadHome.ParseClock(HeadHome.DefaultTime) >= 0);
+        [Fact] public void HeadHomeBad_DoesNotParse() => Assert.True(HeadHome.ParseClock("soon") < 0);
     }
 }

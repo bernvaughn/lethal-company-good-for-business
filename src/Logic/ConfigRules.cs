@@ -16,6 +16,9 @@ namespace GoodForBusiness.Logic
         public const float IdleSecondsMax = 600f;
         public const float CompanyRangeMultiplierMin = 1f;
         public const float CompanyRangeMultiplierMax = 10f;
+        public const float LandingMetersMin = 10f;
+        public const float LandingMetersMax = 100f;
+        public const float LandingMetersDefault = 40f;
         public const int HopsCountMin = 1;
         public const int HopsCountMax = 20;
 
