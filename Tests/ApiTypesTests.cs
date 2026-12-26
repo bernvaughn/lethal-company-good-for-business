@@ -40,6 +40,8 @@ namespace GoodForBusiness.Tests
             Assert.Equal(Api.SlimeKind.Casino, Api.ToApi(SlimeType.Casino));
             Assert.Equal(13, (int)Api.SlimeKind.Distraction);
             Assert.Equal(Api.SlimeKind.Distraction, Api.ToApi(SlimeType.Distraction));
+            Assert.Equal(14, (int)Api.SlimeKind.Cooking);
+            Assert.Equal(Api.SlimeKind.Cooking, Api.ToApi(SlimeType.Cooking));
         }
 
         [Fact]

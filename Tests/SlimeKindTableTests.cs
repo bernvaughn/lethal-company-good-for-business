@@ -11,13 +11,13 @@ namespace GoodForBusiness.Tests
         private static readonly SlimeKindDef Modded = new SlimeKindDef(SlimeType.Scout, "Casino", "EnableCasino", "x.casino", "Lethal Casino");
 
         [Fact]
-        public void TableHasThirteenUniqueKindsAndKeys()
+        public void TableHasFourteenUniqueKindsAndKeys()
         {
             var all = SlimeKindTable.All;
-            Assert.Equal(13, all.Count);
-            Assert.Equal(13, all.Select(d => d.Kind).Distinct().Count());
-            Assert.Equal(new[] { "EnableEquipment", "EnableBeeLover", "EnableLantern", "EnableScout", "EnableMedic", "EnableBanana", "EnableProspector", "EnableBattery", "EnableRescue", "EnablePorter", "EnableScavenger", "EnableCasino", "EnableDistraction" }, all.Select(d => d.ConfigKey).ToArray());
-            Assert.All(all.Where(d => d.Kind != SlimeType.Banana && d.Kind != SlimeType.Rescue && d.Kind != SlimeType.Scavenger && d.Kind != SlimeType.Casino), d => Assert.Null(d.RequiredModGuid));
+            Assert.Equal(14, all.Count);
+            Assert.Equal(14, all.Select(d => d.Kind).Distinct().Count());
+            Assert.Equal(new[] { "EnableEquipment", "EnableBeeLover", "EnableLantern", "EnableScout", "EnableMedic", "EnableBanana", "EnableProspector", "EnableBattery", "EnableRescue", "EnablePorter", "EnableScavenger", "EnableCasino", "EnableDistraction", "EnableCooking" }, all.Select(d => d.ConfigKey).ToArray());
+            Assert.All(all.Where(d => d.Kind != SlimeType.Banana && d.Kind != SlimeType.Rescue && d.Kind != SlimeType.Scavenger && d.Kind != SlimeType.Casino && d.Kind != SlimeType.Cooking), d => Assert.Null(d.RequiredModGuid));
         }
 
         [Fact]
@@ -74,5 +74,15 @@ namespace GoodForBusiness.Tests
             var rows = new List<(SlimeKindDef, KindState)> { (SlimeKindTable.All[0], KindState.OffByConfig) };
             Assert.Equal("Slime kinds on: none. Off: Equipment (config).", SlimeKindTable.StatusLine(rows));
         }
+
+        [Fact]
+        public void Cooking_NeedsTheFarmingAndCookingMod()
+        {
+            var cooking = SlimeKindTable.All.Single(d => d.Kind == SlimeType.Cooking);
+            Assert.Equal("MelanieMelicious.FarmAndCook", cooking.RequiredModGuid);
+            Assert.Equal(KindState.OffMissingMod, SlimeKindTable.State(cooking, true, _ => false));
+            Assert.Equal(KindState.On, SlimeKindTable.State(cooking, true, g => g == "MelanieMelicious.FarmAndCook"));
+        }
+
     }
 }

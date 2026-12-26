@@ -25,6 +25,15 @@ namespace GoodForBusiness.Logic
         [JsonProperty("abilityUsedToday")] public bool AbilityUsedToday { get; set; }
         /// <summary>Battery Slime charge, 0 to 100 percent. Missing means full (old saves).</summary>
         [JsonProperty("charge")] public float? Charge { get; set; }
+        /// <summary>Ingredients a Cooking Slime holds. Missing means none.</summary>
+        [JsonProperty("cookHeld")] public List<HeldIngredientRecord>? CookHeld { get; set; }
+    }
+
+    /// <summary>One ingredient held by a Cooking Slime. The ingredient ids are read again from the item name on load.</summary>
+    public sealed class HeldIngredientRecord
+    {
+        [JsonProperty("name")] public string? Name { get; set; }
+        [JsonProperty("value")] public int Value { get; set; }
     }
 
     public sealed class GrownSlimeLoad

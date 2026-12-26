@@ -354,5 +354,17 @@ namespace GoodForBusiness.Tests
             float min = System.Math.Min(c.R, System.Math.Min(c.G, c.B));
             return max <= 0f ? 0f : (max - min) / max;
         }
+
+        [Fact]
+        public void CookingIsPurpleWithCreamRimAndDiffersFromEveryOtherKind()
+        {
+            var pot = SlimeShape.BodyColor(SlimeType.Cooking, 0.3f, 0.5f);
+            Assert.True(pot.R > 0.5f && pot.G < 0.4f && pot.B > 0.7f);
+            var rim = SlimeShape.BodyColor(SlimeType.Cooking, 0.8f, 0.5f);
+            Assert.True(rim.R > 0.9f && rim.G > 0.9f && rim.B > 0.8f);
+            foreach (SlimeType k in System.Enum.GetValues(typeof(SlimeType)))
+                if (k != SlimeType.None && k != SlimeType.Cooking)
+                    Assert.NotEqual(pot, SlimeShape.BodyColor(k, 0.3f, 0.5f));
+        }
     }
 }

@@ -47,6 +47,7 @@ namespace GoodForBusiness.Logic
             new SlimeKindDef(SlimeType.Scavenger, "Scavenger", "EnableScavenger", "Entity378.sellbodies", "Sell Bodies"),
             new SlimeKindDef(SlimeType.Casino, "Casino", "EnableCasino", "mrgrm7.LethalCasino", "Lethal Casino"),
             new SlimeKindDef(SlimeType.Distraction, "Distraction", "EnableDistraction"),
+            new SlimeKindDef(SlimeType.Cooking, "Cooking", "EnableCooking", "MelanieMelicious.FarmAndCook", "Farming and Cooking"),
         };
 
         /// <summary>A missing required mod wins over the setting.</summary>

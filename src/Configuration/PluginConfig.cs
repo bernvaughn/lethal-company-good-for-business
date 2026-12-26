@@ -125,9 +125,14 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> DistractionNoticeMeters { get; }
         public ConfigEntry<string> DistractionDistracts { get; }
 
+        // Cooking slime
+        public ConfigEntry<int> CookingSlimeWeight { get; }
+        public ConfigEntry<int> CookingSlimeGrowthCost { get; }
+        public ConfigEntry<string> CookingForageCountPerSizeStage { get; }
+
         /// <summary>Growth cost for a slime kind, from config.</summary>
         public int GrowthCostFor(Core.SlimeType kind)
-            => kind == Core.SlimeType.Distraction ? DistractionSlimeGrowthCost.Value : kind == Core.SlimeType.Casino ? CasinoSlimeGrowthCost.Value : kind == Core.SlimeType.Scavenger ? ScavengerSlimeGrowthCost.Value : kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value, RescueSlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
+            => kind == Core.SlimeType.Cooking ? CookingSlimeGrowthCost.Value : kind == Core.SlimeType.Distraction ? DistractionSlimeGrowthCost.Value : kind == Core.SlimeType.Casino ? CasinoSlimeGrowthCost.Value : kind == Core.SlimeType.Scavenger ? ScavengerSlimeGrowthCost.Value : kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value, RescueSlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
@@ -231,6 +236,7 @@ namespace GoodForBusiness.Configuration
             (SlimeType.Rescue, IsKindOn(SlimeType.Rescue), RescueSlimeWeight.Value),
             (SlimeType.Porter, IsKindOn(SlimeType.Porter), PorterSlimeWeight.Value),
             (SlimeType.Distraction, IsKindOn(SlimeType.Distraction), DistractionSlimeWeight.Value),
+            (SlimeType.Cooking, IsKindOn(SlimeType.Cooking), CookingSlimeWeight.Value),
         };
 
         private void BindKinds(ConfigFile config)
@@ -544,6 +550,15 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("While the ship is landed, a Distraction Slime goes out when a listed outdoor monster is this close to a player or the ship. It then draws the monster away from the crew.", new AcceptableValueRange<float>(5f, 150f)));
             DistractionDistracts = config.Bind("Distraction Slime", "Distracts", "MouthDog,ForestGiant",
                 "Comma-separated monster names that a Distraction Slime draws away. A too-big one cannot be killed by these monsters: they grab it and let it go. Same name matching as MonstersThatAttackSlimes. Other monsters hurt it as normal.");
+            // Cooking slime (needs the Farming and Cooking mod)
+            CookingSlimeWeight = config.Bind("Cooking Slime", "Weight", 10,
+                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind only exists when the Farming and Cooking mod is installed.",
+                    new AcceptableValueRange<int>(0, 1000000)));
+            CookingSlimeGrowthCost = config.Bind("Cooking Slime", "GrowthCost", 300,
+                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
+                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            CookingForageCountPerSizeStage = config.Bind("Cooking Slime", "ForageCountPerSizeStage", StageBonus.DefaultForageCounts,
+                new ConfigDescription("Comma-separated count per size stage, the first entry for the first grown size. A too-big Cooking Slime brings back this many raw ingredients on each landing on a moon. Each entry must be 0 or more. A short list uses the default for the missing stages.", null));
 
             // Feeding
             AllowSlimedBeehive = config.Bind("Feeding", "AllowSlimedBeehive", false,
@@ -641,6 +656,7 @@ namespace GoodForBusiness.Configuration
             HookStageBonus(PriceWeightFactorPerSizeStage, StageBonus.DefaultPriceWeightFactors, 0f, 10f, true);
             HookStageBonus(SlimedBeehiveValuePerSizeStage, StageBonus.DefaultBeehiveValues, ConfigRules.BeehiveValueMin, float.MaxValue, true);
             HookStageBonus(LanternLightMultiplierPerSizeStage, StageBonus.DefaultLanternMultipliers, 0f, float.MaxValue, false);
+            HookStageBonus(CookingForageCountPerSizeStage, StageBonus.DefaultForageCounts, 0f, 50f, false);
             HookStageBonus(ScoutSpeedMultiplierPerSizeStage, StageBonus.DefaultScoutSpeedMultipliers, StageBonus.ScoutSpeedMin, float.MaxValue, false);
             HookStageBonus(PorterCarryCountPerSizeStage, PorterRules.DefaultCarryCounts, 1f, PorterRules.MaxCarry, false);
             HookStageBonus(BananasPerSizeStage, BananaRules.DefaultBananasPerStage, 0f, BananaRules.MaxBananas, false);

@@ -33,6 +33,7 @@ namespace GoodForBusiness.Slimes
             if (kind == SlimeType.Prospector) AddNose(go.transform);
             if (kind == SlimeType.Porter) AddHandle(go.transform);
             if (kind == SlimeType.Scavenger) AddBones(go.transform);
+            if (kind == SlimeType.Cooking) AddChefHat(go.transform, donor);
             return go;
         }
 
@@ -159,6 +160,39 @@ namespace GoodForBusiness.Slimes
                 _noseMaterial.name = "GoodForBusiness_ProspectorNose";
             }
             rend.sharedMaterial = _noseMaterial;
+        }
+
+        private static Material? _hatMaterial;
+
+        /// <summary>A chef hat on the Cooking Slime: a white band and a flattened puff. Children of the body, so they follow squash and size.</summary>
+        private static void AddChefHat(Transform body, Material? donor)
+        {
+            if (_hatMaterial == null)
+            {
+                var shader = Shader.Find("HDRP/Lit");
+                _hatMaterial = shader != null ? new Material(shader) : (donor != null ? new Material(donor) : new Material(Shader.Find("Standard")));
+                foreach (var n in new[] { "_BaseColor", "_Color" })
+                    if (_hatMaterial.HasProperty(n)) _hatMaterial.SetColor(n, new Color(0.97f, 0.97f, 0.95f));
+                foreach (var n in new[] { "_BaseColorMap", "_MainTex" })
+                    if (_hatMaterial.HasProperty(n)) _hatMaterial.SetTexture(n, null);
+                if (_hatMaterial.HasProperty("_Smoothness")) _hatMaterial.SetFloat("_Smoothness", 0.2f);
+                _hatMaterial.name = "GoodForBusiness_ChefHat";
+            }
+            // Body space: the mesh is a radius 1 sphere, so the top of the head is at y = 1.
+            MakeHatPart(body, PrimitiveType.Cylinder, "HatBand", new Vector3(0f, 1.0f, 0f), new Vector3(0.9f, 0.15f, 0.9f));
+            MakeHatPart(body, PrimitiveType.Sphere, "HatPuff", new Vector3(0f, 1.42f, 0f), new Vector3(1.3f, 0.8f, 1.3f));
+        }
+
+        private static void MakeHatPart(Transform parent, PrimitiveType type, string name, Vector3 pos, Vector3 scale)
+        {
+            var part = GameObject.CreatePrimitive(type);
+            part.name = name;
+            var col = part.GetComponent<Collider>();
+            if (col != null) Object.DestroyImmediate(col);
+            part.transform.SetParent(parent, false);
+            part.transform.localPosition = pos;
+            part.transform.localScale = scale;
+            part.GetComponent<Renderer>().sharedMaterial = _hatMaterial;
         }
 
         /// <summary>Swap the face. Only the material changes, so bobbing, facing and scale are untouched.</summary>

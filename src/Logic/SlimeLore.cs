@@ -42,7 +42,7 @@ namespace GoodForBusiness.Logic
         {
             ["EquipmentCost"] = "300", ["BeeLoverCost"] = "400", ["LanternCost"] = "300", ["ScoutCost"] = "300",
             ["MedicCost"] = "300", ["BananaCost"] = "300", ["ProspectorCost"] = "300", ["BatteryCost"] = "300",
-            ["RescueCost"] = "300", ["PorterCost"] = "300", ["ScavengerCost"] = "300", ["CasinoCost"] = "300", ["DistractionCost"] = "300", ["NoticeMeters"] = "40",
+            ["RescueCost"] = "300", ["PorterCost"] = "300", ["ScavengerCost"] = "300", ["CasinoCost"] = "300", ["DistractionCost"] = "300", ["CookingCost"] = "300", ["NoticeMeters"] = "40",
             ["DoorLimitStage"] = "2", ["TripSeconds"] = "60", ["BeehiveValue"] = "175",
             ["GrownLightMeters"] = "30", ["LighthouseMeters"] = "60", ["ScoutWaitSeconds"] = "30",
             ["BiteHeal"] = "20", ["BananaCalmSeconds"] = "90", ["BananaPeaceMeters"] = "30",
@@ -104,6 +104,10 @@ namespace GoodForBusiness.Logic
                 "Hazard orange with a bright cyan band, and loud on purpose. Grows with {DistractionCost}.",
                 "While the ship is landed, a dog or forest giant within {NoticeMeters} m of the crew sends it out. It sings, hops away from the crew, and the monster follows. It might not come back.",
                 "Too big to be eaten. Dogs and giants pick it up, find it inedible, and put it down again."),
+            new SlimeLoreEntry(SlimeType.Cooking, "COOKING SLIME", "cooking",
+                "A purple jelly with a cook's hat. Grows with {CookingCost}. Needs Farming and Cooking.",
+                "A living crockpot. Feed it ingredients and it holds them without growing. When they make a Crockpot recipe, it cooks for ten seconds and spits out the dish. Other items still feed it.",
+                "It forages. On each landing on a moon, not the Company, it brings back raw ingredients and drops them beside itself. A bigger one brings more."),
         };
 
         public static SlimeLoreEntry? Find(string keyword)

@@ -107,6 +107,8 @@ namespace GoodForBusiness.Slimes
         /// <summary>The slime is out on a trip and does not wander.</summary>
         public bool IsAway;
         private bool _pendingUsed;
+        /// <summary>Host only. Ingredients read from a save, for the Cooking Slime to take up.</summary>
+        internal System.Collections.Generic.List<HeldIngredientRecord>? PendingCook { get; set; }
 
         /// <summary>This slime is at its size stage for being too big for the ship door.</summary>
         public bool IsTooBig => SizeConfig.IsTooBig(SizeStage.Value);
@@ -2402,6 +2404,7 @@ namespace GoodForBusiness.Slimes
                 SizeFactor = _sync != null ? _sync.PersonalSize : 1f,
                 AbilityUsedToday = AbilityUsedToday,
                 Charge = _sync != null ? _sync.Charge.Value : 100f,
+                CookHeld = CookingPot.For(_sync)?.ToRecords(),
             };
         }
     }

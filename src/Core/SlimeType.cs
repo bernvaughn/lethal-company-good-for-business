@@ -15,6 +15,7 @@ namespace GoodForBusiness.Core
         Porter,
         Scavenger,
         Casino,
-        Distraction
+        Distraction,
+        Cooking
     }
 }

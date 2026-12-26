@@ -80,6 +80,7 @@ namespace GoodForBusiness.Slimes
             sync.SetPendingSave(kind, record.Fed, true, record.SizeFactor, record.LifetimeFed);
             sync.SetPendingCharge(BatteryCharge.Sanitize(record.Charge));
             ai.Prepare(record.SizeStage, record.Health, record.AbilityUsedToday);
+            ai.PendingCook = record.CookHeld;
             go.GetComponent<NetworkObject>().Spawn(true);
             return go;
         }
