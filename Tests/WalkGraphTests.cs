@@ -282,5 +282,23 @@ namespace GoodForBusiness.Tests
             Assert.NotNull(g.FindPath(lo, hi, 0.5f));
             Assert.NotNull(g.FindPath(lo, hi, 50f)); // clamped
         }
+
+        [Fact] public void TwoStory_GroundAcrossAGap_BridgeGivesARouteFromEveryFloor()
+        {
+            var (raw, _, _) = TwoStory();
+            var kept = Filter(raw, out _);
+            // Ground 1.5 m beyond the lower deck edge (x = 9.5), 0.4 m lower, with no link between.
+            for (int x = 23; x <= 26; x++) for (int z = 0; z <= 3; z++) kept.Add(Node(x, z, -0.4f, FloorKind.Ground));
+            var g = Build(kept);
+            int lower = g.NearestNode(1f, 0f, 1f), upper = g.NearestNode(5f, 5f, 15f);
+            Assert.Null(g.RouteOut(lower, out var why));
+            Assert.Equal(NoRouteReason.GroundUnreachable, why);
+            Assert.False(g.FindGroundBridge(lower, 1f, 2f, out _, out _, out float nearest));
+            Assert.True(nearest > 1f);
+            Assert.True(g.FindGroundBridge(lower, 4f, 2f, out int from, out int gnd, out _));
+            g.AddEdge(from, gnd);
+            Assert.NotNull(g.RouteOut(lower, out _));
+            Assert.NotNull(g.RouteOut(upper, out _)); // the stair joins the upper deck to the same bridge
+        }
     }
 }

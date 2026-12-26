@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: when the landed walk map finds ground but no walk joins it to the ship (`GroundUnreachable`, seen on Aquatis), it now bridges the nearest gap of up to 4 m (and 2 m of height) between the walkable floor and the ground, and logs the bridge or the nearest ground distance. The cause on that moon is not known: the log line tells the owner.
 - Fix: grown slimes stay off rails, ledges and the roof, and use the stairs of a two-story ship. The walk map now keeps only real floor: ship nodes in a flat block of at least 2 x 2 cells (0.5 m cells), plus one-cell stair runs that slope; nodes with no ceiling above them and higher than every covered floor (the roof); and only the part of the map that joins the inside of the door. Every ship hop landing must match a map floor (new refusal `OffMap`). A slime that stands off the map for 2 checks (about 2 s) hops back to the nearest real floor. Stairs: the landing probe started above the ray length at big sizes (rise 3.70 m), so every candidate got `NoFloor`. The probe now starts just above the higher floor, reaches the lower one, and takes the floor nearest the expected height. The unstick step never reports a move to the same position: it needs a move of at least the body radius (min 0.3 m), widens from 6 m to 12 m, then takes a safe floor point of the map, then the inside of the door, and logs once per slime when it finds nothing. The map log counts the decks of all kept nodes and shows what was dropped.
 ### Fixed
 

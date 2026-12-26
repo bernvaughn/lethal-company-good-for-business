@@ -223,10 +223,22 @@ namespace GoodForBusiness.Slimes
             string head = $"Walk map built ({(withGround ? "landed" : "orbit")}): {list.Count} nodes ({ship} ship, {ground} ground), {g.DeckCount()} deck(s), dropped {_stats.Thin} thin, {_stats.Roof} roof, {_stats.CutOff} cut off, {ms:0} ms.";
             if (!withGround) { NoRouteWhy = "in orbit"; if (Log) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {head}"); return; }
             var path = g.RouteOut(start, out var why);
+            string bridge = "";
+            if (path == null && why == NoRouteReason.GroundUnreachable && start >= 0)
+            {
+                // The ground is there but no walk joins it (a sand bank, a step, a gap). Look wider: bridge the nearest gap of up to 4 m.
+                if (g.FindGroundBridge(start, Margin, 2f, out int from, out int gnd, out float nearest))
+                {
+                    g.AddEdge(from, gnd);
+                    path = g.RouteOut(start, out why);
+                    bridge = $" Bridged a gap from ship-local ({g[from].X:0.0}, {g[from].Y:0.0}, {g[from].Z:0.0}) to ground ({g[gnd].X:0.0}, {g[gnd].Y:0.0}, {g[gnd].Z:0.0}).";
+                }
+                else bridge = $" No ground within {Margin:0} m of the walkable floor (nearest {nearest:0.0} m).";
+            }
             if (path == null)
             {
                 NoRouteWhy = why.ToString();
-                if (Log) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {head} No route out of the ship: {why}.");
+                if (Log) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {head} No route out of the ship: {why}.{bridge}");
                 return;
             }
             HasRoute = true;
@@ -240,7 +252,7 @@ namespace GoodForBusiness.Slimes
                 len += Vector3.Distance(new Vector3(g[path[i]].X, g[path[i]].Y, g[path[i]].Z), new Vector3(g[path[i - 1]].X, g[path[i - 1]].Y, g[path[i - 1]].Z));
             var s = g[path[sill]];
             if (Log)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {head} Route out: {path.Count} nodes, {len:0.0} m, last ship floor ship-local ({s.X:0.0}, {s.Y:0.0}, {s.Z:0.0}), ground ship-local ({last.X:0.0}, {last.Y:0.0}, {last.Z:0.0}).");
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {head} Route out: {path.Count} nodes, {len:0.0} m, last ship floor ship-local ({s.X:0.0}, {s.Y:0.0}, {s.Z:0.0}), ground ship-local ({last.X:0.0}, {last.Y:0.0}, {last.Z:0.0}).{bridge}");
         }
 
         private static int NodeAt(Vector3 local, float maxDist) => _graph != null ? _graph.NearestNode(local.x, local.y + 0.1f, local.z, maxDist) : -1;

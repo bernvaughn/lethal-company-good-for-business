@@ -200,6 +200,44 @@ namespace GoodForBusiness.Logic
             }
         }
 
+        /// <summary>Joins two nodes by hand. Used for the bridge over a small gap between the ship and the ground.</summary>
+        public void AddEdge(int a, int b)
+        {
+            if (a == b || _adj[a].Contains(b)) return;
+            _adj[a].Add(b);
+            _adj[b].Add(a);
+        }
+
+        /// <summary>
+        /// The fallback when no ground node joins the ship: the closest pair of a node the start can walk to and a ground node it cannot,
+        /// within maxGap flat metres and maxDrop metres of height. False when no ground lies that near.
+        /// </summary>
+        public bool FindGroundBridge(int start, float maxGap, float maxDrop, out int from, out int ground, out float nearestGround)
+        {
+            from = ground = -1;
+            nearestGround = float.MaxValue;
+            var reach = Reachable(start);
+            if (reach.Count == 0) return false;
+            float best = float.MaxValue;
+            foreach (int a in reach)
+            {
+                if (_nodes[a].Kind == FloorKind.Ground) continue;
+                for (int b = 0; b < _nodes.Length; b++)
+                {
+                    if (_nodes[b].Kind != FloorKind.Ground || reach.Contains(b)) continue;
+                    float dx = _nodes[a].X - _nodes[b].X, dz = _nodes[a].Z - _nodes[b].Z;
+                    float flat = (float)Math.Sqrt(dx * dx + dz * dz);
+                    nearestGround = Math.Min(nearestGround, flat);
+                    float dy = Math.Abs(_nodes[a].Y - _nodes[b].Y);
+                    if (flat > maxGap || dy > maxDrop) continue;
+                    float cost = flat + 2f * dy;
+                    if (cost >= best) continue;
+                    best = cost; from = a; ground = b;
+                }
+            }
+            return from >= 0;
+        }
+
         private float _maxWidth = -1f;
 
         /// <summary>The narrowest floor a body may use. It is clamped to the widest floor of the map and to 1 m, so a big slime still gets a path.</summary>
