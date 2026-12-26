@@ -375,7 +375,42 @@ namespace GoodForBusiness.Slimes
             }
             if (SlimeEjection.FiredFearActive && OnShip(round))
                 _emotions.Set(SlimeEmotion.Scared, Time.time, SlimeEmotions.FiredScaredRefreshSeconds);
+            TickBugFear();
             PublishEmotion();
+        }
+
+        private bool _bugScared;
+
+        /// <summary>Host only. A baby slime looks scared while a hoarding bug carries it or is near.</summary>
+        private void TickBugFear()
+        {
+            var item = GetComponent<BabySlimeItem>();
+            if (item == null) return;
+            float? dist = null;
+            if (!item.isHeld && !item.isHeldByEnemy && RoundManager.Instance != null)
+            {
+                float best = float.MaxValue;
+                foreach (var e in RoundManager.Instance.SpawnedEnemies)
+                {
+                    if (e == null || e.isEnemyDead || !(e is HoarderBugAI)) continue;
+                    float d = Vector3.Distance(e.transform.position, transform.position);
+                    if (d < best) best = d;
+                }
+                if (best < float.MaxValue) dist = best;
+            }
+            bool scared = SlimeEmotions.BugScared(item.isHeld, item.isHeldByEnemy, dist);
+            if (scared) _emotions.Set(SlimeEmotion.Scared, Time.time, SlimeEmotions.BugScaredRefreshSeconds);
+            if (scared != _bugScared)
+            {
+                _bugScared = scared;
+                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                {
+                    string why = !scared ? "no longer scared of hoarding bugs"
+                        : item.isHeldByEnemy ? "carried by a hoarding bug"
+                        : $"hoarding bug near ({dist:F1} m)";
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Baby {SlimeKind} scared: {why}".Replace("scared: no longer scared of", "no longer scared of"));
+                }
+            }
         }
 
         private bool OnShip(StartOfRound? round)

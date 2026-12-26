@@ -23,6 +23,16 @@ namespace GoodForBusiness.Logic
         /// <summary>Seconds from the start of the fired cutscene to the alarm. From public decompiles; unproven.</summary>
         public const float FiredAlarmDelaySeconds = 5f;
         public const float FiredScaredRefreshSeconds = 0.5f;
+        public const float BugNearRange = 5f;
+        public const float BugScaredRefreshSeconds = 0.5f;
+
+        /// <summary>True when a baby should look scared of hoarding bugs. A player's hand wins.</summary>
+        public static bool BugScared(bool heldByPlayer, bool heldByBug, float? nearestBugDistance)
+        {
+            if (heldByPlayer) return false;
+            if (heldByBug) return true;
+            return nearestBugDistance.HasValue && nearestBugDistance.Value <= BugNearRange;
+        }
 
         /// <summary>True when ship slimes should look scared: the alarm has started, or the fly-out runs.</summary>
         public static bool FiredScared(bool cutsceneRunning, bool sucking, float secondsSinceCutsceneStart)
