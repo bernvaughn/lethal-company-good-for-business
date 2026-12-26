@@ -91,7 +91,8 @@ namespace GoodForBusiness.Patches
             yield return new WaitForSeconds(3f);
             var round = StartOfRound.Instance;
             if (goo == null || !goo.IsSpawned || goo.isEnemyDead || round == null) yield break;
-            var landing = SlimeSpit.Spit(goo, sold.Item, sold.Value, round, out _, out _, out _);
+            var landing = EquipmentDrop.FindSpotFor(goo, round, out bool aboard);
+            EquipmentDrop.SpitAt(goo, sold.Item, landing, aboard, round, sold.Value);
             GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Prospector Slime returned {sold.Name} (value {sold.Value}).");
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Prospector Slime return at {goo.transform.position}, item lands at {landing}.");

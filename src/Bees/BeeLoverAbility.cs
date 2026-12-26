@@ -144,6 +144,8 @@ namespace GoodForBusiness.Bees
                 RoundManager.Instance.DespawnEnemyOnServer(bees.NetworkObject);
 
             var pos = transform.position + transform.forward * 0.6f;
+            // A too-big slime that roams outside puts the hive on the deck, so it is not marked in-ship on the ground.
+            if (_goo != null && _goo.IsTooBig && !_goo.OnDeck(round)) pos = _goo.DeckPoint(round);
             if (Physics.Raycast(pos + Vector3.up * 1f, Vector3.down, out var hit, 4f, StartOfRound.Instance.collidersAndRoomMaskAndDefault))
                 pos = hit.point + Vector3.up * 0.1f;
             var go = Instantiate(prefab, pos, Quaternion.identity);

@@ -40,3 +40,5 @@ Setup: host plus one client, same modpack and same config file. Turn on `DebugLo
 ## Slime dance with emotes
 
 TooManyEmotes: with the mod installed, do one of its emotes near a slime and check that the slime dances and stops when the emote ends. Remove the mod and check that the game starts with no error.
+
+Self Sorting Storage: with the mod installed and a storage unit on the ship, land and check that the Equipment Slime hops to the storage and spits the item into it, and that the item can be taken out. Fill the storage and check that the item drops beside the slime. Set `UseSelfSortingStorage` to false and check the item drops beside the slime. Remove the mod and check that the game starts with no error and the item drops beside the slime.

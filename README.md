@@ -107,6 +107,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 |---|---|---|
 | `Weight` | 10 | Chance weight when an egg picks its kind. 0 means never. |
 | `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `UseSelfSortingStorage` | true | With Self Sorting Storage (Zigzag) installed, the slime hops to the storage and spits the daily item into it. A full or refusing storage, a too-big slime, or 20 seconds without reaching it drops the item beside the slime. Soft dependency. |
 | `AllowedItems` | empty | If set, only these store items drop. |
 | `BlockedItems` | `Clipboard, ToyCube` | Items that never drop. Ignored when AllowedItems is set. |
 | `SelectionMode` | PriceWeighted | `Random` or `PriceWeighted` (cheap items more likely). |
@@ -178,7 +179,7 @@ A too-big Prospector returns an item. When the crew sells items at the Company d
 | `HealthPerSizeStage` | `4,6,9,12` | Health per size stage. One shovel hit does 1 damage. |
 | `StageGrowthCosts` | `300,500,800` | Extra scrap per size stage above the first grown size. A grown slime keeps eating up to its top stage. |
 | `SizePerSizeStage` | `4,6,9,12` | Size per stage, in baby slime sizes. A too-big stage is drawn at least 1.2 times the measured door width. A stage that fits is drawn narrower than the door. |
-| `DoorLimitStage` | `2` | From this stage up a slime is too big for the ship door. It lives on the deck and looks sad. Stage 0 is the first grown size. -1 means never. |
+| `DoorLimitStage` | `2` | From this stage up a slime is too big for the ship door. It looks sad. It rests on the deck in orbit and roams on the ground near the ship while landed (see `TooBigRoamMetersPerSizeStage`). Stage 0 is the first grown size. -1 means never. |
 
 ### Feeding
 
@@ -240,6 +241,7 @@ A too-big Prospector returns an item. When the crew sells items at the Company d
 |---|---|---|
 | `SlimesWander` | true | Grown slimes wander near the ship on a moon. |
 | `WanderRangePerSizeStage` | `3,12,24,40` | Metres from the ramp, per size stage. |
+| `TooBigRoamMetersPerSizeStage` | `15,15,20,30` | Metres from the ramp that a too-big slime roams while landed, per size stage. Only the too-big stages are used. A braver slime goes farther. |
 | `CompanyMoonRangeMultiplier` | 2 | On the Company moon a grown slime's range is multiplied by this (1 to 10). |
 | `TurnBackDistancePerSizeStage` | `25,18,12,8` | Metres a monster may come before the slime turns back. |
 
@@ -259,6 +261,7 @@ A too-big Prospector returns an item. When the crew sells items at the Company d
 - The Bee Lover slime does not walk to the hive. It leaves and comes back.
 - No Equipment item on the Company moon.
 - Every player needs the mod and the host's config.
+- Self Sorting Storage (Zigzag): soft dependency, reflection only. Rules that other mods add to the storage cannot be checked.
 - Compatibility with LethalLevelLoader, MoreCompany and LethalConfig is not tested.
 - Test hotkeys work for the host only.
 - A baby slime does not save its lifetime total of food. After a reload it counts from what it holds now. A baby never leaves a Dead Slime, so this only matters once it grows.
@@ -294,7 +297,7 @@ Turn on `DebugLogging` to log each monster name once, so you can check the names
 
 After the ship lands and the door opens, a grown slime may walk out and wander near the ship. The bigger the size stage, the farther it goes and the closer a monster may come before it turns back. The smallest grown stage stays at the ramp. Baby slimes never wander. On the Company moon, a safe moon, grown slimes wander further, and may go anywhere in range, including near the Company desk. When the ship starts to leave, every slime outside walks back. After 4 seconds the host teleports any slime that is still outside to the ship doorway, so no slime is left behind. Aboard, grown slimes hop with the same hop system as baby slimes.
 
-Config section `Wander`: `SlimesWander` (default on), `WanderRangePerSizeStage` (metres from the ramp, default `3,12,24,40`), `CompanyMoonRangeMultiplier` (default `2`) and `TurnBackDistancePerSizeStage` (metres, default `25,18,12,8`).
+Config section `Wander`: `SlimesWander` (default on), `WanderRangePerSizeStage` (metres from the ramp, default `3,12,24,40`), `TooBigRoamMetersPerSizeStage` (metres, default `15,15,20,30`; a slime too big for the ship hops down and roams near the ship while landed, keeps clear of the ramp, the door and other slimes, and goes back to the deck before take-off), `CompanyMoonRangeMultiplier` (default `2`) and `TurnBackDistancePerSizeStage` (metres, default `25,18,12,8`).
 
 ## License
 
