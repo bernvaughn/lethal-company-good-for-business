@@ -30,6 +30,7 @@ Every player in the lobby needs the mod.
 | Bee Lover | Yellow and black | 400 | Once a day it leaves the ship for 60 seconds. If a free hive is still on the moon, the hive goes and the slime spits out a Slimed Beehive (value 175 at the smallest size). |
 | Lantern | Amber, glows | 300 | A grown one goes into the facility and lights it. |
 | Scout | Mint green | 300 | A grown one walks through the facility to the main entrance. Follow it out. |
+| Banana | Banana yellow, brown stem | 300 | Needs the mod Lethal Gorilla. Each landing on a moon a grown one spits out bananas. A gorilla given one is calm for 90 seconds. A too-big one keeps every gorilla within 30 m calm. |
 | Prospector | Gold-brown, with a sparkle and a nose bump | 300 | A grown one leads the crew to loot: it goes into the facility, walks to the nearest room that still holds scrap no player has held, and waits there. Then it picks the next nearest room. A too-big one sometimes returns an item the crew sold at the Company desk. |
 | Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and the slime shrinks one step. It regrows about half a day (`RegrowPerDay`) while the ship is landed. |
 
@@ -46,7 +47,7 @@ A grown slime has four size stages (0 to 3). Feeding it up a stage makes its abi
 
 All values are the defaults and can be changed in the config. A short list uses the default for the missing stages.
 
-An egg picks its kind by `Weight` (the same for all five by default). The host can turn kinds off in `[Slime Kinds]`.
+An egg picks its kind by `Weight` (the same for every kind by default). The host can turn kinds off in `[Slime Kinds]`.
 
 ## Releasing
 
@@ -91,6 +92,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `EnableLantern` | true | Lantern slimes can hatch. |
 | `EnableScout` | true | Scout slimes can hatch. |
 | `EnableMedic` | true | Medic slimes can hatch. |
+| `EnableBanana` | true | Banana slimes can hatch. Needs Lethal Gorilla. Without it this kind is off. |
 | `EnableProspector` | true | Prospector slimes can hatch. |
 
 ### Slime Egg
@@ -156,6 +158,20 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `HopPauseSeconds` | 0.5 | Rest between hops on its route. |
 | `SpeedMultiplierPerSizeStage` | 1,1.4,1.4,1.4 | The rest between hops is `HopPauseSeconds` divided by this, per size stage. |
 | `ScanRange` | 40 | Scan range in metres. Other slimes use the normal range. |
+
+### Banana Slime
+
+Needs [Lethal Gorilla](https://thunderstore.io/c/lethal-company/p/bcs4313/Lethal_Gorilla/). Without it the kind is off, eggs never make it and nothing fails.
+
+A grown one spits out bananas each time the ship lands on a moon (not the Company moon), as many as `BananasPerSizeStage` says. They are the Lethal Gorilla banana, or a "Slime Banana" scrap (value 0) if that banana cannot be found. A player picks one up and drops or throws it within 3 m of a gorilla: the gorilla eats it and is calm for `CalmSeconds`. A calm gorilla stops chasing and attacking, and a banana floats over its head on every screen. A hit on a calm gorilla ends the calm, and the aura skips that gorilla for `CalmSeconds`. A too-big Banana Slime also keeps every gorilla within `PeaceMeters` calm, a whole pack too, while it is in range. The host decides. Gorillas that Lethal Gorilla tamed are left alone. Only bananas made by a Banana Slime count, and the mod forgets which ones they are when the game is reloaded.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Weight` | 10 | Chance weight when an egg picks its kind. |
+| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `BananasPerSizeStage` | 1,2,3,4 | Bananas per landing, per size stage (0 to 20). |
+| `CalmSeconds` | 90 | How long a gorilla stays calm after a banana. |
+| `PeaceMeters` | 30 | Range of the aura of a too-big Banana Slime. 0 turns it off. |
 
 ### Prospector Slime
 

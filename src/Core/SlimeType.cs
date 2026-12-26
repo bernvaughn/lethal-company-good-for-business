@@ -8,6 +8,7 @@ namespace GoodForBusiness.Core
         Medic,
         Lantern,
         Scout,
+        Banana,
         Prospector
     }
 }

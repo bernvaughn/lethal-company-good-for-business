@@ -44,6 +44,7 @@ namespace GoodForBusiness.Logic
                 case SlimeType.Medic: return "Medic Slime";
                 case SlimeType.Lantern: return "Lantern Slime";
                 case SlimeType.Scout: return "Scout Slime";
+                case SlimeType.Banana: return "Banana Slime";
                 case SlimeType.Prospector: return "Prospector Slime";
                 default: return "Slime";
             }

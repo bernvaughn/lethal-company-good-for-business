@@ -4,7 +4,7 @@ using HarmonyLib;
 
 namespace GoodForBusiness.Patches
 {
-    /// <summary>The ship has landed. Each grown Equipment Slime spits out one item. Host only, checked inside.</summary>
+    /// <summary>The ship has landed. Each grown Equipment Slime spits out one item. Each grown Banana Slime spits out bananas. Host only, checked inside.</summary>
     [HarmonyPatch(typeof(StartOfRound), "OnShipLandedMiscEvents")]
     internal static class EquipmentDropLandedPatch
     {
@@ -13,6 +13,8 @@ namespace GoodForBusiness.Patches
         {
             try { EquipmentDrop.OnShipLanded(); }
             catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Landing drop failed: {e.Message}"); }
+            try { BananaDrop.OnShipLanded(); }
+            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Banana drop failed: {e.Message}"); }
         }
     }
 

@@ -190,7 +190,7 @@ namespace GoodForBusiness.Slimes
             return FindSpot(origin, origin + Vector3.up * 0.4f, BodyRadius(goo), aboard, round, out _);
         }
 
-        private static float BodyHeight(BusinessGooAI goo)
+        internal static float BodyHeight(BusinessGooAI goo)
         {
             float h = 0f;
             foreach (var rend in goo.GetComponentsInChildren<Renderer>())
@@ -217,7 +217,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Picks the nearest visible floor spot beside the slime. Falls back to the floor under the slime.</summary>
-        private static Vector3 FindSpot(Vector3 origin, Vector3 body, float radius, bool aboard, StartOfRound round, out int index)
+        internal static Vector3 FindSpot(Vector3 origin, Vector3 body, float radius, bool aboard, StartOfRound round, out int index)
         {
             int mask = round.collidersAndRoomMaskAndDefault;
             var cands = DropSpots.Candidates(UnityEngine.Random.Range(0f, 360f), DropSpots.RadiiFor(radius));
