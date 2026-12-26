@@ -23,6 +23,7 @@ namespace GoodForBusiness.Slimes
         private BoxCollider? _grab;
         private Collider? _feedCol;
         private Renderer? _bodyRenderer;
+        internal Renderer? BodyRenderer => _bodyRenderer;
         private int _shownEmotion;
         private Vector3 _bodyBase;
         private Quaternion _bodyRotBase = Quaternion.identity;

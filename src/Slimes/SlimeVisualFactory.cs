@@ -258,9 +258,10 @@ namespace GoodForBusiness.Slimes
             if (kind == SlimeType.Lantern || kind == SlimeType.Battery)
             {
                 // The body is the light source: emit its own texture, so the face stays dark.
-                if (mat.HasProperty("_EmissiveColorMap")) mat.SetTexture("_EmissiveColorMap", tex);
+                if (mat.HasProperty("_EmissiveColorMap"))
+                    mat.SetTexture("_EmissiveColorMap", kind == SlimeType.Battery ? MakeBatteryEmissiveTexture(kind, emotion, coverage) : tex);
                 if (mat.HasProperty("_UseEmissiveIntensity")) mat.SetFloat("_UseEmissiveIntensity", 0f);
-                if (mat.HasProperty("_EmissiveColor")) mat.SetColor("_EmissiveColor", kind == SlimeType.Battery ? new Color(1.6f, 2.4f, 0.3f) : new Color(3f, 2.8f, 2f));
+                if (mat.HasProperty("_EmissiveColor")) mat.SetColor("_EmissiveColor", kind == SlimeType.Battery ? BatteryFull() : new Color(3f, 2.8f, 2f));
                 mat.EnableKeyword("_EMISSIVE_COLOR_MAP");
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
@@ -316,6 +317,39 @@ namespace GoodForBusiness.Slimes
                         (byte)(c.R * 255 + (15 - c.R * 255) * a),
                         (byte)(c.G * 255 + (10 - c.G * 255) * a),
                         (byte)(c.B * 255 + (10 - c.B * 255) * a), (byte)(SlimeShape.Opacity(kind, u, v, a) * 255));
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(true);
+            return tex;
+        }
+
+        private static Color BatteryFull()
+        {
+            var e = BatteryCharge.BodyEmissive(BatteryCharge.Full, GoodForBusinessPlugin.ModConfig.BatteryGlowStrength.Value);
+            return new Color(e.R, e.G, e.B);
+        }
+
+        /// <summary>Battery emissive map: the body colour, black on the face and a margin around it, so no mip level lights the face.</summary>
+        private static Texture2D MakeBatteryEmissiveTexture(SlimeType kind, SlimeEmotion emotion, float[] coverage)
+        {
+            var mask = BatteryCharge.EmissiveFaceMask(coverage, TexW, TexH, 6);
+            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
+            {
+                wrapModeU = TextureWrapMode.Repeat,
+                wrapModeV = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Trilinear,
+                name = "GoodForBusiness_SlimeEmissive_" + kind + "_" + emotion
+            };
+            var px = new Color32[TexW * TexH];
+            for (int y = 0; y < TexH; y++)
+            {
+                float v = (y + 0.5f) / TexH;
+                for (int x = 0; x < TexW; x++)
+                {
+                    var c = SlimeShape.BodyColor(kind, v, (x + 0.5f) / TexW, emotion);
+                    float m = mask[y * TexW + x];
+                    px[y * TexW + x] = new Color32((byte)(c.R * 255 * m), (byte)(c.G * 255 * m), (byte)(c.B * 255 * m), 255);
                 }
             }
             tex.SetPixels32(px);

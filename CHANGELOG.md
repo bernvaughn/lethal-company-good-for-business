@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Fixed
+
+- Battery Slime glow no longer hides its face. At full charge the body was a flat, pure yellow shape. Now the eyes and mouth stay dark at every charge (the glow map has a black face with a margin, so far mip levels cannot light it), the body keeps its shading and outline and reads yellow-green, and the core is dimmer. A full slime is still clearly brighter than an empty one. New `[Battery Slime] GlowStrength` (default 0.5, 0 turns the glow off, the old look was about 2.5) applies live.
+
+### Changes
+
 - Terminal `slimes list`: one entry per slime with kind, baby / grown / too big, size, health bar, fed and place (ship, deck, outside, facility, away). Same list for host and clients. A line on the `slimes` page opens it. With Interactive Terminal API installed (soft dependency) it is an interactive list with a detail and lore screen per slime. The build fetches that mod's DLL from a pinned, hash-checked Thunderstore download; `-p:UseInteractiveTerminalApi=false` builds without it.
 - Terminal lore for every slime kind. Each kind has a bestiary entry (Baby, Grown, Too big) that unlocks when a player scans that kind, baby or grown, with the new-creature popup, saved and shared with all players. `slimes` lists the kinds; each kind has a keyword (`info <word>` works). Numbers in the text follow the live config. A new kind adds one row to `SlimeLore`.
 - Too-big slimes get a new job from the deck, so growing one is a choice and no dead end. A too-big Lantern is a lighthouse: while the ship is landed it lights the ground around the ship (`[Lantern Slime] LighthouseLumen` 80000, `LighthouseMeters` 60) and sweeps a volumetric beam that shows from far away in fog, on every screen. A stage above the first too-big stage is stronger. A too-big Scout leaves a scent trail: mint-green motes drift from the deck toward the facility, and a stream of motes inside runs along the route to the main entrance, moving toward the way out, fading and renewing all day (`[Scout Slime] TrailMoteSeconds` 20, `TrailSpacingMeters` 4; doubled above the first too-big stage). The host sends the route once per landing; each screen draws it with one particle system of at most 212 particles and no networked object per mote. A too-big Bee Lover takes every free hive on the moon in one trip and spits one Slimed Beehive per hive. These three kinds look sad only in orbit or when the job has nothing to do. With `DebugLogging` on, each start logs its numbers. Equipment and Medic are unchanged.

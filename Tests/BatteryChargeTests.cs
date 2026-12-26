@@ -106,5 +106,54 @@ namespace GoodForBusiness.Tests
             Assert.True(BatteryCharge.Glow(10f) < BatteryCharge.Glow(60f));
             Assert.True(BatteryCharge.Glow(0f) > 0f);
         }
+
+        [Fact]
+        public void BodyEmissive_DefaultStrength_EmptyAndFull()
+        {
+            Assert.Equal(0.075f, BatteryCharge.BodyEmissive(0f, BatteryCharge.DefaultGlowStrength).R, 3);
+            var full = BatteryCharge.BodyEmissive(100f, BatteryCharge.DefaultGlowStrength);
+            Assert.Equal(0.5f, full.R, 3);
+            Assert.Equal(full.R, full.G, 5);
+            Assert.Equal(full.R, full.B, 5);
+        }
+
+        [Fact]
+        public void BodyEmissive_FullIsMuchBrighterThanEmpty()
+            => Assert.True(BatteryCharge.BodyEmissive(100f, 0.5f).G / BatteryCharge.BodyEmissive(0f, 0.5f).G >= 5f);
+
+        [Fact]
+        public void BodyEmissive_ScalesLinearlyAndIsSafe()
+        {
+            Assert.Equal(2f * BatteryCharge.BodyEmissive(100f, 0.5f).R, BatteryCharge.BodyEmissive(100f, 1f).R, 4);
+            Assert.Equal(0f, BatteryCharge.BodyEmissive(100f, 0f).R, 5);
+            Assert.Equal(0f, BatteryCharge.BodyEmissive(100f, -3f).R, 5);
+            Assert.Equal(0.5f, BatteryCharge.BodyEmissive(100f, float.NaN).R, 4);
+            Assert.Equal(4f, BatteryCharge.BodyEmissive(100f, 99f).R, 4);
+        }
+
+        [Fact]
+        public void CoreEmissive_FullBrighterThanEmptyAndBelowOldValue()
+        {
+            var full = BatteryCharge.CoreEmissive(100f, 0.5f);
+            var empty = BatteryCharge.CoreEmissive(0f, 0.5f);
+            Assert.True(full.G > empty.G * 10f);
+            Assert.Equal(1.25f, full.G, 3);
+            Assert.True(full.R < 4f && full.G < 5f && full.B < 0.8f);
+        }
+
+        [Fact]
+        public void EmissiveFaceMask_FaceAndMarginAreDark_FarIsLit_AndWrapsInU()
+        {
+            const int w = 16, h = 8;
+            var cov = new float[w * h];
+            cov[4 * w + 0] = 1f; // face texel at U = 0
+            var mask = BatteryCharge.EmissiveFaceMask(cov, w, h, 2);
+            Assert.Equal(0f, mask[4 * w + 0]);
+            Assert.Equal(0f, mask[4 * w + 2]);
+            Assert.Equal(0f, mask[4 * w + (w - 2)]); // wraps over U
+            Assert.Equal(0f, mask[2 * w + 0]);
+            Assert.Equal(1f, mask[4 * w + 5]);
+            Assert.Equal(1f, mask[7 * w + 0]);
+        }
     }
 }
