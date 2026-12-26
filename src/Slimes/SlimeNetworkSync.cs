@@ -92,6 +92,10 @@ namespace GoodForBusiness.Slimes
         private bool _hasPending;
         private SlimeType _pendingKind;
         private int _pendingFed;
+        private int _pendingLifetime;
+
+        /// <summary>Host only. Everything this slime was fed in its life. Medic bites and drops never lower it.</summary>
+        public int LifetimeFed { get; private set; }
         private bool _pendingGrown;
         private float _pendingSize = 1f;
 
@@ -111,8 +115,9 @@ namespace GoodForBusiness.Slimes
         /// </summary>
         public void SetPendingSave(SlimeType kind, int fed, bool grown) => SetPendingSave(kind, fed, grown, 1f);
 
-        public void SetPendingSave(SlimeType kind, int fed, bool grown, float sizeFactor)
+        public void SetPendingSave(SlimeType kind, int fed, bool grown, float sizeFactor, int lifetimeFed = 0)
         {
+            _pendingLifetime = lifetimeFed;
             _pendingSize = sizeFactor;
             _hasPending = true;
             _pendingKind = kind;
@@ -303,6 +308,7 @@ namespace GoodForBusiness.Slimes
             Cost.Value = ConfiguredCost();
             SizeFactor.Value = SlimeSize.Sanitize(_pendingSize);
             Fed.Value = _pendingFed;
+            LifetimeFed = DeadSlimeRules.LifetimeFromSave(_pendingLifetime, _pendingFed);
             Grown.Value = _pendingGrown || Growth.IsGrown(_pendingFed, Cost.Value);
         }
 
@@ -480,6 +486,7 @@ namespace GoodForBusiness.Slimes
         private bool ApplyFed(int value, string note = "")
         {
             Fed.Value = Growth.AddFed(Fed.Value, value);
+            LifetimeFed = DeadSlimeRules.Add(LifetimeFed, value);
             bool grewNow = !Grown.Value && Growth.IsGrown(Fed.Value, Cost.Value);
             if (grewNow) Grown.Value = true;
             int gained = Goo != null ? Goo.SetStageFromFed(false) : 0;

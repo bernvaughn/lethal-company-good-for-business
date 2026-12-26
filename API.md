@@ -89,7 +89,8 @@ All events run on the Unity main thread on every player's game. If a listener th
 | `OnFed` | `GameObject slime, string itemName, int amount` |
 | `OnGrew` | `GameObject slime, int newStage` |
 | `OnHurt` | `GameObject slime, int damage` |
-| `OnDied` | `GameObject slime, SlimeKind kind` (the object may be despawned next) |
+| `OnDied` | `GameObject slime, SlimeKind kind`. Fires when the death starts. The slime then shrinks for 1.5 seconds. |
+| `OnDeathFinished` | `GameObject slime, SlimeKind kind, GameObject? deadSlime`. Fires when the shrink ends, just before the slime is despawned. `deadSlime` is the "Dead Slime" item, or null when none was left. |
 | `OnEmotionChanged` | `GameObject slime, SlimeEmotion emotion` |
 | `OnCaptured` | `GameObject slime, string captorId` |
 | `OnReleased` | `GameObject slime, string captorId` |

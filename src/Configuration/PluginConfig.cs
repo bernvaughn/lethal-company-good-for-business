@@ -102,6 +102,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> FightBackMinStage { get; }
         public ConfigEntry<int> FightBackDamage { get; }
         public ConfigEntry<string> FightBackKinds { get; }
+        public ConfigEntry<float> DeadSlimeValueShare { get; }
 
         // Wander
         public ConfigEntry<bool> SlimesWander { get; }
@@ -309,6 +310,9 @@ namespace GoodForBusiness.Configuration
                     new AcceptableValueRange<int>(ConfigRules.FightBackDamageMin, ConfigRules.FightBackDamageMax)));
             FightBackKinds = config.Bind("Danger", "FightBackKinds", SlimeCombat.DefaultKinds,
                 "Slime kinds, comma-separated, that may hit back. Other kinds always flee.");
+            DeadSlimeValueShare = config.Bind("Danger", "DeadSlimeValueShare", 0.8f,
+                new ConfigDescription("Share of everything a grown slime was fed that its Dead Slime item is worth. 0 leaves no item.",
+                    new AcceptableValueRange<float>(0f, 1f)));
 
             // Testing
             EnableTestHotkeys = config.Bind("Testing", "EnableTestHotkeys", false,

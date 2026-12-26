@@ -131,5 +131,27 @@ namespace GoodForBusiness.Tests
             var load = GrownSlimeSave.Read("{\"v\":1,\"slimes\":[{\"kind\":\"Equipment\",\"fed\":2}]}");
             Assert.Equal(1f, load.Records[0].SizeFactor);
         }
+
+        [Fact]
+        public void LifetimeFedRoundTrips()
+        {
+            var rec = new GrownSlimeRecord { Kind = "Equipment", LifetimeFed = 123 };
+            var load = GrownSlimeSave.Read(GrownSlimeSave.Write(new[] { rec }));
+            Assert.Equal(123, load.Records[0].LifetimeFed);
+        }
+
+        [Fact]
+        public void MissingLifetimeFedLoadsAsZero()
+        {
+            var load = GrownSlimeSave.Read("{\"v\":1,\"slimes\":[{\"kind\":\"Equipment\",\"fed\":2}]}");
+            Assert.Equal(0, load.Records[0].LifetimeFed);
+        }
+
+        [Fact]
+        public void NegativeLifetimeFedIsClamped()
+        {
+            var load = GrownSlimeSave.Read("{\"v\":1,\"slimes\":[{\"kind\":\"Equipment\",\"lifetimeFed\":-5}]}");
+            Assert.Equal(0, load.Records[0].LifetimeFed);
+        }
     }
 }

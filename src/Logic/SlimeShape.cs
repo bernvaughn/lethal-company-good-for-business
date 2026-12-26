@@ -36,6 +36,9 @@ namespace GoodForBusiness.Logic
                     return InEllipse(u, v, 0.26f, 0.60f, 0.11f, 0.14f) || InEllipse(u, v, 0.74f, 0.60f, 0.11f, 0.14f);
                 case SlimeEmotion.Scared:
                     return InEllipse(u, v, 0.25f, 0.64f, 0.12f, 0.12f) || InEllipse(u, v, 0.75f, 0.64f, 0.12f, 0.12f);
+                case SlimeEmotion.Dead:
+                    return InStroke(u, v, 0.15f, 0.37f, x => 0.62f, 0.02f)
+                        || InStroke(u, v, 0.63f, 0.85f, x => 0.62f, 0.02f);
                 case SlimeEmotion.Hurt:
                     return InStroke(u, v, 0.17f, 0.35f, x => HurtEyeV(x, 0.26f), 0.04f)
                         || InStroke(u, v, 0.65f, 0.83f, x => HurtEyeV(x, 0.74f), 0.04f);
@@ -59,6 +62,8 @@ namespace GoodForBusiness.Logic
                         float dsq = DistSq(u, v, 0.5f, 0.58f);
                         return dsq <= 0.055f * 0.055f && dsq >= 0.03f * 0.03f;
                     }
+                case SlimeEmotion.Dead:
+                    return InStroke(u, v, 0.45f, 0.55f, x => 0.55f, 0.015f);
                 case SlimeEmotion.Hurt:
                     return InStroke(u, v, 0.44f, 0.56f, HurtMouthV, 0.03f);
                 default:
@@ -131,6 +136,16 @@ namespace GoodForBusiness.Logic
         {
             float du = u - cx, dv = v - cy;
             return du * du + dv * dv;
+        }
+
+        /// <summary>Body colour for an emotion. A Dead body is about half grey and a quarter darker.</summary>
+        public static (float R, float G, float B) BodyColor(SlimeType kind, float v, float u, SlimeEmotion emotion)
+        {
+            var c = BodyColor(kind, v, u);
+            if (emotion != SlimeEmotion.Dead) return c;
+            float grey = (c.R + c.G + c.B) / 3f;
+            const float k = 0.75f;
+            return ((c.R + (grey - c.R) * 0.5f) * k, (c.G + (grey - c.G) * 0.5f) * k, (c.B + (grey - c.B) * 0.5f) * k);
         }
 
         /// <summary>Body colour as r, g, b for a kind at texture height v (0..1). Bee Lover has black stripes.</summary>

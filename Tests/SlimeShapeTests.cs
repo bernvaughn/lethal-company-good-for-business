@@ -234,5 +234,42 @@ namespace GoodForBusiness.Tests
             }
             Assert.True(Count(SlimeEmotion.Excited) > Count(SlimeEmotion.Happy));
         }
+
+        [Fact]
+        public void DeadFaceHasEyesAndMouthAndDiffersFromHappy()
+        {
+            bool eye = false, mouth = false, differ = false;
+            for (int y = 0; y < 64; y++)
+                for (int x = 0; x < 64; x++)
+                {
+                    float u = (x + 0.5f) / 64f, v = (y + 0.5f) / 64f;
+                    eye |= SlimeShape.IsEye(u, v, SlimeEmotion.Dead);
+                    mouth |= SlimeShape.IsMouth(u, v, SlimeEmotion.Dead);
+                    differ |= SlimeShape.IsEye(u, v, SlimeEmotion.Dead) != SlimeShape.IsEye(u, v, SlimeEmotion.Happy);
+                }
+            Assert.True(eye);
+            Assert.True(mouth);
+            Assert.True(differ);
+        }
+
+        [Fact]
+        public void DeadBodyIsDullerAndDarkerThanHappy()
+        {
+            foreach (SlimeType k in System.Enum.GetValues(typeof(SlimeType)))
+            {
+                if (k == SlimeType.None) continue;
+                var h = SlimeShape.BodyColor(k, 0.5f, 0.3f, SlimeEmotion.Happy);
+                var d = SlimeShape.BodyColor(k, 0.5f, 0.3f, SlimeEmotion.Dead);
+                Assert.True(Sat(d) <= Sat(h) + 1e-6f);
+                Assert.True(d.R + d.G + d.B < h.R + h.G + h.B);
+            }
+        }
+
+        private static float Sat((float R, float G, float B) c)
+        {
+            float max = System.Math.Max(c.R, System.Math.Max(c.G, c.B));
+            float min = System.Math.Min(c.R, System.Math.Min(c.G, c.B));
+            return max <= 0f ? 0f : (max - min) / max;
+        }
     }
 }

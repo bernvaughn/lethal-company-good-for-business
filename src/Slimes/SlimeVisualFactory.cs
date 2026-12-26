@@ -146,7 +146,7 @@ namespace GoodForBusiness.Slimes
                 for (int x = 0; x < TexW; x++)
                 {
                     float u = (x + 0.5f) / TexW;
-                    var c = SlimeShape.BodyColor(kind, v, u);
+                    var c = SlimeShape.BodyColor(kind, v, u, emotion);
                     float a = coverage[y * TexW + x];
                     px[y * TexW + x] = new Color32(
                         (byte)(c.R * 255 + (15 - c.R * 255) * a),

@@ -9,7 +9,9 @@ namespace GoodForBusiness.Logic
         Excited = 1,
         Sad = 2,
         Scared = 3,
-        Hurt = 4
+        Hurt = 4,
+        /// <summary>Closed eyes and a dull body. Only the Dead Slime item shows it.</summary>
+        Dead = 5
     }
 
     /// <summary>Pure rules for slime emotions. No game types.</summary>
