@@ -35,11 +35,12 @@ namespace GoodForBusiness.Logic
         public static bool TriggerOn(bool isCreature, bool holdingItem, bool isHeld, bool captured)
             => !isHeld && !captured && (isCreature || holdingItem);
 
-        public static string TipFor(FeedVerdict verdict, int feedValue, bool isFood, int multiplier, bool tooBigNext = false, bool heals = false)
+        public static string TipFor(FeedVerdict verdict, int feedValue, bool isFood, int multiplier, bool tooBigNext = false, bool heals = false, bool lucky = false)
         {
             switch (verdict)
             {
                 case FeedVerdict.Ok:
+                    if (lucky) return CasinoRules.LuckyTip;
                     if (feedValue <= 0) return "Eat worthless item: [E]";
                     string verb = heals ? "Heal" : "Feed";
                     string tip = FoodRules.BonusApplies(isFood, multiplier) ? $"{verb} (food x{multiplier}): [E]" : $"{verb}: [E]";

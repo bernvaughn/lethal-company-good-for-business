@@ -82,7 +82,8 @@ namespace GoodForBusiness.Tests
         [InlineData(9, SlimeType.Rescue)]
         [InlineData(10, SlimeType.Porter)]
         [InlineData(11, SlimeType.Scavenger)]
-        [InlineData(12, SlimeType.None)]
+        [InlineData(12, SlimeType.Casino)]
+        [InlineData(13, SlimeType.None)]
         [InlineData(-5, SlimeType.None)]
         public void FromSave(int data, SlimeType expected)
         {

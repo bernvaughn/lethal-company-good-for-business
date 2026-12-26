@@ -13,6 +13,7 @@ namespace GoodForBusiness.Core
         Battery,
         Rescue,
         Porter,
-        Scavenger
+        Scavenger,
+        Casino
     }
 }

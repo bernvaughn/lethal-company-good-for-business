@@ -45,6 +45,7 @@ namespace GoodForBusiness.Logic
             new SlimeKindDef(SlimeType.Rescue, "Rescue", "EnableRescue", "Militus.HungToDry", "Hung to Dry"),
             new SlimeKindDef(SlimeType.Porter, "Porter", "EnablePorter"),
             new SlimeKindDef(SlimeType.Scavenger, "Scavenger", "EnableScavenger", "Entity378.sellbodies", "Sell Bodies"),
+            new SlimeKindDef(SlimeType.Casino, "Casino", "EnableCasino", "mrgrm7.LethalCasino", "Lethal Casino"),
         };
 
         /// <summary>A missing required mod wins over the setting.</summary>

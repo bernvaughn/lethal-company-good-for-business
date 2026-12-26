@@ -1,4 +1,5 @@
 using GameNetcodeStuff;
+using GoodForBusiness.Core;
 using GoodForBusiness.Egg;
 using GoodForBusiness.Logic;
 
@@ -23,7 +24,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Applies the feed rules to a game item. A null item means nothing held. "Full" means the slime takes no food.</summary>
-        public static FeedVerdict CheckFeed(GrabbableObject? item, bool slimeFull)
+        public static FeedVerdict CheckFeed(GrabbableObject? item, bool slimeFull, SlimeType kind = SlimeType.None)
         {
             if (item == null)
                 return slimeFull ? FeedVerdict.AlreadyGrown : FeedVerdict.NothingHeld;
@@ -34,7 +35,7 @@ namespace GoodForBusiness.Slimes
                 item is RagdollGrabbableObject,
                 props != null ? props.itemName : null,
                 GoodForBusinessPlugin.ModConfig.AllowSlimedBeehive.Value,
-                IsNeverEat(item));
+                IsNeverEat(item, kind));
         }
 
         /// <summary>Growth value of a held item before the food bonus. 0 when it has no scrap value.</summary>
@@ -49,7 +50,7 @@ namespace GoodForBusiness.Slimes
         private static string[] _neverList = new string[0];
 
         /// <summary>True when the item name or prefab name contains an entry of the Never eat box.</summary>
-        public static bool IsNeverEat(GrabbableObject item)
+        public static bool IsNeverEat(GrabbableObject item, SlimeType kind = SlimeType.None)
         {
             if (GoodForBusinessAPI.IsNeverEatByApi(item)) return true;
             var props = item.itemProperties;
@@ -60,7 +61,16 @@ namespace GoodForBusiness.Slimes
                 _neverRaw = raw;
                 _neverList = FoodRules.ParseNames(raw);
             }
-            return FoodRules.NameMatches(_neverList, props.itemName, props.spawnPrefab != null ? props.spawnPrefab.name : null);
+            var list = CasinoRules.NeverEatEntries(_neverList, kind == SlimeType.Casino, GoodForBusinessPlugin.ModConfig.CasinoEatsKeys.Value);
+            return FoodRules.NameMatches(list, props.itemName, props.spawnPrefab != null ? props.spawnPrefab.name : null);
+        }
+
+        /// <summary>True when a Casino Slime of this kind and stage gets a random amount for this item ("loves a loser").</summary>
+        public static bool IsLucky(GrabbableObject? item, SlimeType kind, bool grown)
+        {
+            if (item == null || kind != SlimeType.Casino) return false;
+            var props = item.itemProperties;
+            return CasinoRules.IsLucky(kind, grown, props != null && props.isScrap, item.deactivated ? 0 : item.scrapValue, item is KeyItem);
         }
 
         /// <summary>True when the held item makes a slime excited: scrap with value, not an egg or a body.</summary>

@@ -35,6 +35,13 @@ namespace GoodForBusiness.Tests
             Assert.Contains("Too big:", e!.Text());
         }
 
+        [Fact] public void CasinoRow_HasKeywordAndText()
+        {
+            var e = SlimeLore.Find("casino");
+            Assert.NotNull(e);
+            Assert.Contains("Lucky chips", e!.Text());
+        }
+
         [Fact] public void BatteryRow_HasKeywordAndText()
         {
             var e = SlimeLore.Find("Battery");

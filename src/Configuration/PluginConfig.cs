@@ -80,6 +80,13 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> ScavengerHaulRangeMeters { get; }
         public ConfigEntry<float> ScavengerReachSeconds { get; }
 
+        // Casino slime (needs Lethal Casino)
+        public ConfigEntry<int> CasinoSlimeWeight { get; }
+        public ConfigEntry<int> CasinoSlimeGrowthCost { get; }
+        public ConfigEntry<string> CasinoWorthlessFeedRangePerSizeStage { get; }
+        public ConfigEntry<string> CasinoChipValueRangePerSizeStage { get; }
+        public ConfigEntry<bool> CasinoEatsKeys { get; }
+
         // Banana slime (needs Lethal Gorilla)
         public ConfigEntry<int> BananaSlimeWeight { get; }
         public ConfigEntry<int> BananaSlimeGrowthCost { get; }
@@ -114,7 +121,7 @@ namespace GoodForBusiness.Configuration
 
         /// <summary>Growth cost for a slime kind, from config.</summary>
         public int GrowthCostFor(Core.SlimeType kind)
-            => kind == Core.SlimeType.Scavenger ? ScavengerSlimeGrowthCost.Value : kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value, RescueSlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
+            => kind == Core.SlimeType.Casino ? CasinoSlimeGrowthCost.Value : kind == Core.SlimeType.Scavenger ? ScavengerSlimeGrowthCost.Value : kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value, RescueSlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
@@ -211,6 +218,7 @@ namespace GoodForBusiness.Configuration
             (SlimeType.Lantern, IsKindOn(SlimeType.Lantern), LanternSlimeWeight.Value),
             (SlimeType.Scout, IsKindOn(SlimeType.Scout), ScoutSlimeWeight.Value),
             (SlimeType.Banana, IsKindOn(SlimeType.Banana), BananaSlimeWeight.Value),
+            (SlimeType.Casino, IsKindOn(SlimeType.Casino), CasinoSlimeWeight.Value),
             (SlimeType.Scavenger, IsKindOn(SlimeType.Scavenger), ScavengerSlimeWeight.Value),
             (SlimeType.Prospector, IsKindOn(SlimeType.Prospector), ProspectorSlimeWeight.Value),
             (SlimeType.Battery, IsKindOn(SlimeType.Battery), BatterySlimeWeight.Value),
@@ -427,6 +435,19 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("A grown Scavenger Slime hauls a dead monster body to the ship when the body lies within this many metres of the ship.", new AcceptableValueRange<float>(5f, 300f)));
             ScavengerReachSeconds = config.Bind("Scavenger Slime", "ReachSeconds", 20f,
                 new ConfigDescription("A too-big Scavenger Slime reaches into the facility for this many seconds to pull back a crewmate who died inside.", new AcceptableValueRange<float>(1f, 120f)));
+            // Casino slime
+            CasinoSlimeWeight = config.Bind("Casino Slime", "Weight", 10,
+                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind exists only when Lethal Casino is installed.",
+                    new AcceptableValueRange<int>(0, 1000000)));
+            CasinoSlimeGrowthCost = config.Bind("Casino Slime", "GrowthCost", 300,
+                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
+                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            CasinoWorthlessFeedRangePerSizeStage = config.Bind("Casino Slime", "WorthlessFeedRangePerSizeStage", CasinoRules.DefaultFeedRanges,
+                "A grown Casino Slime that is fed an item worth 0 (a busted item, or a key) gets a random amount instead. One min-max range per size stage, comma separated. A bad entry uses the default for its stage. Each end is 0 to 10000.");
+            CasinoChipValueRangePerSizeStage = config.Bind("Casino Slime", "ChipValueRangePerSizeStage", CasinoRules.DefaultChipRanges,
+                "The value of the chips a too-big Casino Slime spits out each time the ship lands on the Company moon. One min-max range per size stage, comma separated. A range of 0-0 spits nothing. A bad entry uses the default for its stage. Each end is 0 to 10000.");
+            CasinoEatsKeys = config.Bind("Casino Slime", "EatsKeys", true,
+                "When true, a Casino Slime eats a key, which is worth 0, so it feeds a random amount. Other kinds still refuse keys. This ignores the Key entry of NeverEatNames for Casino Slimes only.");
             // Banana slime
             BananaSlimeWeight = config.Bind("Banana Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind exists only when Lethal Gorilla is installed.",

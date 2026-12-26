@@ -34,6 +34,7 @@ Every player in the lobby needs the mod.
 | Porter | Tan, with a dark-brown strap and a handle; its body is see-through | 300 | A grown one carries scrap that a player has held before, from the main entrance, and the dropship's deliveries, to the ship. A too-big one carries more and drops it beside the ship door. |
 | Prospector | Gold-brown, with a sparkle and a nose bump | 300 | A grown one leads the crew to loot: it goes into the facility, walks to the nearest room that still holds scrap no player has held, and waits there. Then it picks the next nearest room. A too-big one sometimes returns an item the crew sold at the Company desk. |
 | Scavenger | Dull bone-white, a bone or two inside | 300 | Needs the mod Sell Bodies. A grown one hauls dead monster bodies from outside to the ship. A too-big one brings back dead crewmates and the items they held. |
+| Casino | Deep red with white bands, like a poker chip | 300 | Needs the mod Lethal Casino. A grown one eats a worthless item (a busted item, or a key) for a random amount of food. A too-big one spits out a bag of casino chips each time the ship lands at the Company. |
 | Battery | Yellow-green, bright core | 300 | Charges battery items. Hold a flashlight and press E. A grown one waits in the facility. A too-big one is a lightning rod in a storm. |
 | Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and costs the Medic health, so it looks smaller. It never kills the Medic. |
 | Rescue | Pale silver-white, with a darker silk stripe | 300 | Needs the mod Hung to Dry. A grown one hops to a wrapped or hanging teammate within 40 m and cuts them down after 8 seconds beside them. A too-big one eats a spider that attacks it or comes within 4 m, digests for 120 seconds, then spits out a Silk Bundle (scrap, 40 to 90). |
@@ -108,6 +109,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `EnableRescue` | true | Rescue slimes can hatch. Needs Hung to Dry. Without it this kind is off. |
 | `EnablePorter` | true | Porter slimes can hatch. |
 | `EnableScavenger` | true | Scavenger slimes can hatch. Needs Sell Bodies. Without it this kind is off. |
+| `EnableCasino` | true | Casino slimes can hatch. Needs Lethal Casino. Without it this kind is off. |
 
 ### Slime Egg
 
@@ -223,6 +225,26 @@ A too-big Scavenger brings back the fallen. When a crewmate dies outside, the sl
 | `ReachSeconds` | 20 | How long a too-big one reaches into the facility for a body. |
 
 Lore (terminal word `scavenger`): "A dull bone-white jelly, grey-green at the edges. A bone or two float inside it."
+
+### Casino Slime
+
+Needs the mod Lethal Casino, with or without Lethal Casino Plus (soft dependency: without it the kind is off and nothing fails). It is deep red with white bands, like a poker chip.
+
+A grown Casino Slime loves a loser. When you feed it an item worth 0, it takes a random amount of food instead, from `WorthlessFeedRangePerSizeStage` for its size stage. A busted item from a lost casino bet is worth 0, and so is any scrap worth 0 on any moon. The feed tip shows "Feed: [E] (lucky)". A store tool is not scrap and still feeds 0. The food bonus does not change a lucky amount. The slime does not remember what the item was worth before a bet. Items on `NeverEatNames` are still refused. Only a grown slime does this. A baby eats a worthless item for 0.
+
+A Casino Slime eats keys when `EatsKeys` is on (default). A key is worth 0, so it is a lucky feed. Other kinds still refuse keys. Turn `EatsKeys` off and Casino Slimes refuse keys too.
+
+A too-big Casino Slime spits out lucky chips. Each time the ship lands on the Company moon, it spits out one bag of the casino's own Chips beside it, with a random value from `ChipValueRangePerSizeStage`. A range of 0-0 spits nothing, so only the two too-big stages pay by default. All players see it, and it plays the happy dance. The chips are plain scrap, so the desk buys them and the casino takes them like chips from the ATM. They vanish at value 0, as ATM chips do. If the game cannot find the casino's Chips item, the mod logs one warning and spits a plain scrap "Lucky Chip" with the same value instead. The host decides the random values. With `DebugLogging` on, each lucky feed and each chip is logged. Chips do not save over a reload, the same as chips from the ATM. The Lucky Chip does save.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Weight` | 10 | Chance weight when an egg picks its kind. |
+| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `WorthlessFeedRangePerSizeStage` | `10-40,20-60,30-80,40-100` | The random amount for an item worth 0, as min-max per size stage. A bad entry uses the default for its stage. |
+| `ChipValueRangePerSizeStage` | `0-0,0-0,50-150,100-300` | The value of the chips a too-big one spits out at the Company, as min-max per size stage. |
+| `EatsKeys` | true | A Casino Slime eats keys. Other kinds still refuse them. |
+
+Lore (terminal word `casino`): "A deep-red jelly with white bands round it, like a poker chip."
 
 ### Prospector Slime
 
