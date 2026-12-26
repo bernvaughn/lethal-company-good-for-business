@@ -55,7 +55,7 @@ namespace GoodForBusiness.Slimes
             return go;
         }
 
-        private static Mesh ToMesh(SlimeMeshData data, string name)
+        internal static Mesh ToMesh(SlimeMeshData data, string name)
         {
             int n = data.VertexCount;
             var v = new Vector3[n];

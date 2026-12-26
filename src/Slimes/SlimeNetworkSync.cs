@@ -836,6 +836,38 @@ namespace GoodForBusiness.Slimes
             GorillaCalmMark.Set(obj.gameObject, calm, ate);
         }
 
+        /// <summary>Runs on every peer. A spider is pulled into the slime and shrinks. The host kills it when the show ends.</summary>
+        [ClientRpc]
+        public void EatSpiderClientRpc(NetworkObjectReference enemyRef)
+        {
+            if (!enemyRef.TryGet(out var obj)) return;
+            PlaySpitSound();
+            StartCoroutine(PullIn(obj.gameObject));
+        }
+
+        private System.Collections.IEnumerator PullIn(GameObject victim)
+        {
+            if (victim == null) yield break;
+            var ai = victim.GetComponent<EnemyAI>();
+            if (ai != null) ai.enabled = false;
+            var agent = victim.GetComponent<NavMeshAgent>();
+            if (agent != null) agent.enabled = false;
+            foreach (var nt in victim.GetComponents<Unity.Netcode.Components.NetworkTransform>()) nt.enabled = false;
+            var from = victim.transform.position;
+            var startScale = victim.transform.localScale;
+            float seconds = RescueRules.EatShowSeconds;
+            for (float t = 0f; t < seconds; t += Time.deltaTime)
+            {
+                if (victim == null) yield break;
+                float k = t / seconds;
+                var centre = transform.position + Vector3.up * 0.4f;
+                victim.transform.position = Vector3.Lerp(from, centre, k * k);
+                victim.transform.localScale = startScale * Mathf.Max(0f, 1f - k);
+                yield return null;
+            }
+            if (victim != null) victim.transform.localScale = Vector3.zero;
+        }
+
         private static AudioClip? _bloop;
         private AudioSource? _spitAudio;
 

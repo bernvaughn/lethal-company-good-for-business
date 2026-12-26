@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using GameNetcodeStuff;
+using GoodForBusiness.Compat;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using GoodForBusiness.Patches;
@@ -65,6 +66,21 @@ namespace GoodForBusiness.Slimes
         private bool _pLeaving;
         private float _pLegSince;
         private static AudioClip? _sniff;
+        // Rescue route (host): the player index being rescued, where it is, and since when the slime stood beside it.
+        private int _rTarget = -1;
+        private Vector3? _rGoal;
+        private bool _rInsideTarget;
+        private float _rBesideSince = -1f;
+        private float _rLegSince;
+        private float _rNextPick;
+        private float _rHoldUntil;
+        /// <summary>The rescue rules set the mode, so they must reset it when they let go.</summary>
+        private bool _rActive;
+        private readonly List<PlayerControllerB> _rPlayers = new List<PlayerControllerB>();
+        private readonly List<RescueCandidate> _rList = new List<RescueCandidate>();
+        private readonly List<int> _rIndex = new List<int>();
+        /// <summary>Host only. A too-big Rescue Slime digests until this time (Time.time). Negative means it is not digesting. Not saved.</summary>
+        internal float DigestUntil = -1f;
         private float _legSince;
         private Vector3? _startGoal;
         private static AudioClip? _chirp;
@@ -444,6 +460,13 @@ namespace GoodForBusiness.Slimes
                 var outDoor = Kind == SlimeType.Scout ? _fireOut : MainDoor(true);
                 if (outDoor.HasValue) _plan.SetGoal((outDoor.Value.x, outDoor.Value.z), false);
                 else { _mode = Mode.Idle; _plan.Rest(RestSeconds()); }
+                return;
+            }
+            if (Kind == SlimeType.Rescue && _rGoal.HasValue && (_mode == Mode.Out || _mode == Mode.Inside))
+            {
+                var g = _rGoal.Value;
+                if (Flat(pos, g) > RescueRoute.ArriveRadius) _plan.SetGoal((g.x, g.z), false);
+                else _plan.Rest(RestSeconds());
                 return;
             }
             if (_mode == Mode.Inside && Kind == SlimeType.Prospector && (_pRoom >= 0 || _pLeaving))
@@ -1231,6 +1254,235 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
+        // ---- Rescue (host) ----
+
+        private static bool NavLength(Vector3 from, Vector3 to, out float length)
+        {
+            length = 0f;
+            var path = new NavMeshPath();
+            if (!NavMesh.SamplePosition(from, out var a, 3f, NavMesh.AllAreas) || !NavMesh.SamplePosition(to, out var b, 4f, NavMesh.AllAreas)) return false;
+            if (!NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete) return false;
+            for (int i = 1; i < path.corners.Length; i++) length += Vector3.Distance(path.corners[i - 1], path.corners[i]);
+            return true;
+        }
+
+        private float NearestMonsterTo(Vector3 point)
+        {
+            float best = float.PositiveInfinity;
+            var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
+            if (list == null) return best;
+            foreach (var e in list)
+            {
+                if (e == null || e.isEnemyDead || e is BusinessGooAI) continue;
+                float d = Vector3.Distance(e.transform.position, point);
+                if (d < best) best = d;
+            }
+            return best;
+        }
+
+        /// <summary>Fills the candidate list from the players Hung to Dry says are wrapped.</summary>
+        private void BuildRescueCandidates(StartOfRound round, bool company, bool aboard, Vector3? outDoor, Vector3? inDoor, bool goesInside, float turnBack)
+        {
+            _rList.Clear();
+            _rIndex.Clear();
+            if (!HungToDryApi.TryGetWrapped(_rPlayers)) return;
+            var pos = transform.position;
+            foreach (var p in _rPlayers)
+            {
+                if (p == null || p.isPlayerDead) continue; // a wrapped player has a stand-in body, so deadBody is not tested
+                int index = Array.IndexOf(round.allPlayerScripts, p);
+                if (index < 0) continue;
+                var cocoon = HungToDryApi.CocoonPosition(p) ?? p.transform.position;
+                var c = new RescueCandidate
+                {
+                    Id = (ulong)index,
+                    Hung = HungToDryApi.IsHung(p),
+                    OnGround = HungToDryApi.IsOnGround(p),
+                    Buried = HungToDryApi.IsBuried(p),
+                    Dormant = HungToDryApi.IsDormant(p),
+                    SpiderDistance = NearestMonsterTo(cocoon),
+                };
+                if (p.isInsideFactory)
+                {
+                    if (!goesInside || company || !outDoor.HasValue || !inDoor.HasValue) c.RouteOk = false;
+                    else if (InFacility) { c.Distance = Flat(pos, cocoon); c.RouteOk = true; }
+                    else
+                    {
+                        c.Distance = Flat(pos, outDoor.Value) + Flat(inDoor.Value, cocoon);
+                        c.RouteOk = !aboard || ShipWalkMap.CanLeave(pos);
+                    }
+                }
+                else if (InFacility) c.RouteOk = false;
+                else if (aboard)
+                {
+                    c.Distance = Flat(pos, cocoon);
+                    c.RouteOk = ShipWalkMap.CanLeave(pos);
+                }
+                else
+                {
+                    c.RouteOk = NavLength(pos, cocoon, out float len);
+                    c.Distance = len;
+                }
+                _rList.Add(c);
+                _rIndex.Add(index);
+            }
+        }
+
+        private void ClearRescue()
+        {
+            _rTarget = -1;
+            _rGoal = null;
+            _rBesideSince = -1f;
+            if (_rActive && (_mode == Mode.Out || _mode == Mode.ToDoor)) { _mode = Mode.Idle; _toDoorSince = -1f; _plan.Rest(1f); }
+            _rActive = false;
+        }
+
+        /// <summary>Host only. Returns true when the rescue rules took over this tick.</summary>
+        private bool RunRescue(StartOfRound round, float monster, float turnBack)
+        {
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            bool company = round.currentLevel.sceneName == SlimeWander.CompanySceneName;
+            bool goesInside = cfg.RescueGoesInside.Value;
+            RefreshDoors(round, goesInside && cfg.SlimesWander.Value && !company);
+            var outDoor = _doorOut;
+            var inDoor = _doorIn;
+            bool aboard = IsAboard(round);
+
+            // Pick every second, but not while the slime stands beside its player.
+            if (Time.time >= _rNextPick && _rBesideSince < 0f)
+            {
+                _rNextPick = Time.time + 1f;
+                BuildRescueCandidates(round, company, aboard, outDoor, inDoor, goesInside, turnBack);
+                int pick = RescueRules.PickTarget(_rList, cfg.RescueRangeMeters.Value, turnBack);
+                int want = pick >= 0 ? _rIndex[pick] : -1;
+                if (want != _rTarget)
+                {
+                    _rTarget = want;
+                    _rLegSince = Time.time;
+                    if (DebugOn && want >= 0)
+                        GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime goes to player {round.allPlayerScripts[want].playerUsername}: {_rList[pick].Distance:0.0} m, {(round.allPlayerScripts[want].isInsideFactory ? "inside" : "outside")}.");
+                }
+            }
+            PlayerControllerB? target = _rTarget >= 0 && _rTarget < round.allPlayerScripts.Length ? round.allPlayerScripts[_rTarget] : null;
+            if (target != null && (target.isPlayerDead || !HungToDryApi.IsWrapped(target) || HungToDryApi.IsDormant(target))) { target = null; ClearRescue(); }
+            if (target == null && _rTarget >= 0) ClearRescue();
+            if (target != null)
+            {
+                _rGoal = HungToDryApi.CocoonPosition(target) ?? target.transform.position;
+                _rInsideTarget = target.isInsideFactory;
+            }
+            else _rGoal = null;
+
+            if (target == null && InFacility && Time.time < _rHoldUntil) return true; // let the dance finish before it goes home
+            var goal = _rGoal;
+            float toDoor = outDoor.HasValue ? Flat(transform.position, outDoor.Value) : 0f;
+            var action = RescueRoute.Decide(new RescueInput
+            {
+                HasTarget = target != null,
+                TargetInside = _rInsideTarget,
+                Aboard = aboard,
+                DistanceToGoal = goal.HasValue ? Flat(transform.position, goal.Value) : 0f,
+                SecondsInLeg = Time.time - _rLegSince,
+                PlayerNearby = PlayerNearby(LanternTrip.WatchDistance),
+                SecondsBeside = _rBesideSince >= 0f ? Time.time - _rBesideSince : 0f,
+                RescueSeconds = cfg.RescueSeconds.Value,
+                Trip = new LanternInput
+                {
+                    GoesInside = goesInside,
+                    SlimesWander = cfg.SlimesWander.Value,
+                    OnCompanyMoon = company,
+                    ShipLanded = round.shipHasLanded,
+                    DoorOpen = !round.hangarDoorsClosed,
+                    RecallActive = ShipRecall.Active,
+                    PlayerNearby = PlayerNearby(LanternTrip.WatchDistance),
+                    InFacility = InFacility,
+                    DoorsFound = outDoor.HasValue && inDoor.HasValue,
+                    CooldownActive = Time.time < _cooldownUntil,
+                    DistanceToDoor = toDoor,
+                    AboardWithRoute = aboard && ShipWalkMap.CanLeave(transform.position),
+                    NoProgressSeconds = Time.time - _moveAt,
+                    SecondsGoingToDoor = _toDoorSince >= 0f ? Time.time - _toDoorSince : 0f,
+                    NearestMonsterDistance = monster,
+                    TurnBackDistance = turnBack,
+                },
+            });
+            if (action != RescueAction.Wait && action != RescueAction.Free) _rBesideSince = -1f;
+            if (action != RescueAction.None) _rActive = true;
+            switch (action)
+            {
+                case RescueAction.None:
+                    if (_rActive) ClearRescue();
+                    return false;
+                case RescueAction.GoToDoor:
+                    if (_mode != Mode.ToDoor)
+                    {
+                        LogWhere("going to the main entrance to rescue");
+                        _mode = Mode.ToDoor;
+                        _toDoorSince = Time.time;
+                        _movePos = transform.position;
+                        _moveAt = Time.time;
+                        if (outDoor.HasValue) _plan.SetGoal((outDoor.Value.x, outDoor.Value.z), false);
+                    }
+                    return true;
+                case RescueAction.TeleportToDoor:
+                    LogWhere("cannot leave the ship, jumping to the entrance");
+                    _toDoorSince = Time.time;
+                    TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
+                    _mode = Mode.ToDoor;
+                    return true;
+                case RescueAction.Enter:
+                    LogWhere("entering the facility to rescue");
+                    _toDoorSince = -1f;
+                    _rLegSince = Time.time;
+                    TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
+                    return true;
+                case RescueAction.GoToTarget:
+                    {
+                        var want = InFacility ? Mode.Inside : Mode.Out;
+                        if (_mode != want) { _mode = want; _plan.Rest(1f); }
+                        else if (_plan.Mode == TravelMode.Resting && goal.HasValue) _plan.SetGoal((goal.Value.x, goal.Value.z), false);
+                    }
+                    return true;
+                case RescueAction.Wait:
+                    _mode = InFacility ? Mode.Inside : Mode.Out;
+                    if (_rBesideSince < 0f) _rBesideSince = Time.time;
+                    _sync?.SetEmotion(SlimeEmotion.Excited, 2f);
+                    if (_plan.Mode != TravelMode.Resting) _plan.Rest(1f);
+                    return true;
+                case RescueAction.Free:
+                    {
+                        bool still = target != null && HungToDryApi.IsWrapped(target);
+                        bool sent = still && HungToDryApi.CutDown(target!);
+                        if (DebugOn)
+                            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime cut down {(target != null ? target.playerUsername : "nobody")} after {cfg.RescueSeconds.Value:0} s, {(_rInsideTarget ? "inside" : "outside")}: {(sent ? "sent" : "already free or refused")}.");
+                        if (sent) Celebrate(DanceReason.Rescued);
+                        _rHoldUntil = Time.time + SlimeDance.Seconds + 0.5f;
+                        _rNextPick = Time.time + 2f;
+                        _rTarget = -1;
+                        _rGoal = null;
+                        _rBesideSince = -1f;
+                        _plan.Rest(SlimeDance.Seconds + 0.5f);
+                    }
+                    return true;
+                case RescueAction.TeleportToGoal:
+                    if (goal.HasValue)
+                    {
+                        LogWhere("stuck, jumping to the player");
+                        TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(goal.Value), InFacility);
+                        _rLegSince = Time.time;
+                    }
+                    return true;
+                case RescueAction.FleeInside:
+                    Flee(NearestMonster(turnBack + 1f) is EnemyAI m ? m.transform.position : transform.position);
+                    return true;
+                case RescueAction.TeleportHome:
+                    ClearRescue();
+                    TeleportToShipIfOutside();
+                    return true;
+            }
+            return false;
+        }
+
         // ---- Wander (host) ----
 
         private HangarShipDoor? Door => _door != null ? _door : (_door = FindObjectOfType<HangarShipDoor>());
@@ -1266,7 +1518,8 @@ namespace GoodForBusiness.Slimes
         /// <summary>True while the slime is on a trip that an emote must not stop. A future hauling kind adds its state here.</summary>
         internal bool OnTrip => Errand != null || IsAway || InFacility || _mode == Mode.ToDoor || _mode == Mode.Inside
             || (Kind == SlimeType.Scout && _leg != ScoutLeg.None)
-            || (Kind == SlimeType.Prospector && (_pRoom >= 0 || _pLeaving));
+            || (Kind == SlimeType.Prospector && (_pRoom >= 0 || _pLeaving))
+            || (Kind == SlimeType.Rescue && _rTarget >= 0);
 
         private bool CanHopNow()
         {
@@ -1580,6 +1833,8 @@ namespace GoodForBusiness.Slimes
             if (Kind == SlimeType.Scout && !IsTooBig && RunScout(round, monster, turnBack)) return;
             if (Kind == SlimeType.Prospector && !IsTooBig && !AbilityUsedToday && RunProspector(round, monster, turnBack)) return;
             if (UsesLanternTrip(Kind) && !IsTooBig && RunLantern(round, monster, turnBack, inShip)) return;
+            if (Kind == SlimeType.Rescue && !IsTooBig && HungToDryApi.Available && RunRescue(round, monster, turnBack)) return;
+            if (Kind == SlimeType.Rescue && IsTooBig) RescueEater.Tick(this);
             if (IsTooBig) { RunTooBig(round, monster, turnBack); return; }
 
             bool rollDue = Time.time >= _nextRoll;

@@ -23,7 +23,7 @@ namespace GoodForBusiness.Logic
             => Title + "\n\n" + "Baby: " + Baby + "\n\n" + "Grown: " + Grown + "\n\n" + "Too big: " + TooBig + "\n\n";
     }
 
-    /// <summary>One data row per kind. Only the Battery row is here now. Other kinds add a row.</summary>
+    /// <summary>One data row per kind. One data row per kind that has lore. Other kinds add a row.</summary>
     public static class SlimeLore
     {
         public static readonly IReadOnlyList<SlimeLoreEntry> All = new[]
@@ -32,6 +32,10 @@ namespace GoodForBusiness.Logic
                 "A yellow-green jelly with a bright core. The core dims as the charge drops.",
                 "Hold a flashlight or other battery item and press the interact key on it. The slime gives the item its charge. The charge grows back over a day on a moon. It walks into the facility and waits there, so the crew can charge deep in a run.",
                 "A lightning rod. In a storm, strikes that would land near it hit the slime. It takes no damage and its charge becomes full."),
+            new SlimeLoreEntry(SlimeType.Rescue, "RESCUE SLIME", "rescue",
+                "A pale jelly with a dark stripe, like a thread of silk. It needs the mod Hung to Dry.",
+                "It hops to a teammate who is wrapped in web or hung up, waits beside them, and cuts them down. It will not walk toward a spider that is too close.",
+                "Too big for the ship, and no friend of spiders. It eats a spider that attacks it or comes close, digests for a while, then spits out a Silk Bundle to sell."),
         };
 
         public static SlimeLoreEntry? Find(string keyword)

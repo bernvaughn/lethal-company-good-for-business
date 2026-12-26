@@ -85,9 +85,20 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> ProspectorReturnChancePerItem { get; }
         public ConfigEntry<float> ProspectorReturnTopShare { get; }
 
+        // Rescue slime (needs Hung to Dry)
+        public ConfigEntry<int> RescueSlimeWeight { get; }
+        public ConfigEntry<int> RescueSlimeGrowthCost { get; }
+        public ConfigEntry<bool> RescueGoesInside { get; }
+        public ConfigEntry<float> RescueRangeMeters { get; }
+        public ConfigEntry<float> RescueSeconds { get; }
+        public ConfigEntry<float> RescueEatRangeMeters { get; }
+        public ConfigEntry<float> RescueDigestSeconds { get; }
+        public ConfigEntry<string> SilkBundleValueRange { get; }
+        public ConfigEntry<string> RescueEatsMonsters { get; }
+
         /// <summary>Growth cost for a slime kind, from config.</summary>
         public int GrowthCostFor(Core.SlimeType kind)
-            => kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value);
+            => kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value, RescueSlimeGrowthCost.Value);
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
@@ -186,6 +197,7 @@ namespace GoodForBusiness.Configuration
             (SlimeType.Banana, IsKindOn(SlimeType.Banana), BananaSlimeWeight.Value),
             (SlimeType.Prospector, IsKindOn(SlimeType.Prospector), ProspectorSlimeWeight.Value),
             (SlimeType.Battery, IsKindOn(SlimeType.Battery), BatterySlimeWeight.Value),
+            (SlimeType.Rescue, IsKindOn(SlimeType.Rescue), RescueSlimeWeight.Value),
         };
 
         private void BindKinds(ConfigFile config)
@@ -423,6 +435,28 @@ namespace GoodForBusiness.Configuration
             BatteryRodRangeMeters = config.Bind("Battery Slime", "RodRangeMeters", 25f,
                 new ConfigDescription("A too-big Battery Slime outside is a lightning rod. In stormy weather a lightning strike within this many metres of it hits the slime instead. The slime takes no damage and its charge becomes full. 0 turns the rod off.",
                     new AcceptableValueRange<float>(0f, 200f)));
+
+            // Rescue slime
+            RescueSlimeWeight = config.Bind("Rescue Slime", "Weight", 10,
+                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind exists only when Hung to Dry is installed.",
+                    new AcceptableValueRange<int>(0, 1000000)));
+            RescueSlimeGrowthCost = config.Bind("Rescue Slime", "GrowthCost", 300,
+                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
+                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            RescueGoesInside = config.Bind("Rescue Slime", "GoesInside", true,
+                "When true, a grown Rescue Slime goes into the facility by the main entrance to cut down a player wrapped or hanging inside. It never goes in on the Company moon.");
+            RescueRangeMeters = config.Bind("Rescue Slime", "RescueRangeMeters", RescueRules.DefaultRescueRange,
+                new ConfigDescription("A grown Rescue Slime goes to a wrapped or hanging player who is within this many metres of it and has a route. It never walks to a player with a live spider nearer than its turn-back distance.", new AcceptableValueRange<float>(1f, 200f)));
+            RescueSeconds = config.Bind("Rescue Slime", "RescueSeconds", RescueRules.DefaultRescueSeconds,
+                new ConfigDescription("Seconds a grown Rescue Slime stays beside a wrapped or hanging player before it cuts the player down.", new AcceptableValueRange<float>(1f, 120f)));
+            RescueEatRangeMeters = config.Bind("Rescue Slime", "EatRangeMeters", RescueRules.DefaultEatRange,
+                new ConfigDescription("A too-big Rescue Slime eats a listed monster that attacks it or comes within this many metres.", new AcceptableValueRange<float>(0.5f, 20f)));
+            RescueDigestSeconds = config.Bind("Rescue Slime", "DigestSeconds", RescueRules.DefaultDigestSeconds,
+                new ConfigDescription("Seconds a too-big Rescue Slime digests after it eats. It cannot eat again in that time, and it can be hurt as normal. Then it spits out a Silk Bundle. A reload of the game ends the digest.", new AcceptableValueRange<float>(5f, 3600f)));
+            SilkBundleValueRange = config.Bind("Rescue Slime", "SilkBundleValueRange", RescueRules.DefaultValueRange,
+                "The scrap value of a Silk Bundle, as min-max. A bad value uses 40-90. Each end is 1 to 10000.");
+            RescueEatsMonsters = config.Bind("Rescue Slime", "EatsMonsters", RescueRules.DefaultEats,
+                "Comma-separated monster names a too-big Rescue Slime eats. The names match the same way as MonstersThatAttackSlimes. The defaults are the Bunker Spider and the Hung to Dry spiders.");
 
             // Feeding
             AllowSlimedBeehive = config.Bind("Feeding", "AllowSlimedBeehive", false,

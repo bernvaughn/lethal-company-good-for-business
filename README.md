@@ -34,6 +34,7 @@ Every player in the lobby needs the mod.
 | Prospector | Gold-brown, with a sparkle and a nose bump | 300 | A grown one leads the crew to loot: it goes into the facility, walks to the nearest room that still holds scrap no player has held, and waits there. Then it picks the next nearest room. A too-big one sometimes returns an item the crew sold at the Company desk. |
 | Battery | Yellow-green, bright core | 300 | Charges battery items. Hold a flashlight and press E. A grown one waits in the facility. A too-big one is a lightning rod in a storm. |
 | Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and costs the Medic health, so it looks smaller. It never kills the Medic. |
+| Rescue | Pale silver-white, with a darker silk stripe | 300 | Needs the mod Hung to Dry. A grown one hops to a wrapped or hanging teammate within 40 m and cuts them down after 8 seconds beside them. A too-big one eats a spider that attacks it or comes within 4 m, digests for 120 seconds, then spits out a Silk Bundle (scrap, 40 to 90). |
 
 ### Size stages
 
@@ -100,6 +101,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `EnableBanana` | true | Banana slimes can hatch. Needs Lethal Gorilla. Without it this kind is off. |
 | `EnableProspector` | true | Prospector slimes can hatch. |
 | `EnableBattery` | true | Battery slimes can hatch. |
+| `EnableRescue` | true | Rescue slimes can hatch. Needs Hung to Dry. Without it this kind is off. |
 
 ### Slime Egg
 
@@ -202,6 +204,26 @@ A too-big Prospector returns an item. When the crew sells items at the Company d
 | `ChargePerSizeStage` | 100,150,200,250 | Charge per size stage, in percent of one full item charge. |
 | `RodRangeMeters` | 25 | Range of the lightning rod. 0 turns it off. |
 
+### Rescue Slime
+
+Needs the mod Hung to Dry (soft dependency: without it the kind is off and nothing fails to load). The mod uses only Hung to Dry's public API.
+
+A grown Rescue Slime watches for a player who is wrapped or hanging within `RescueRangeMeters`. When there is a route, it hops to the player and cuts them down after `RescueSeconds` beside them. It works outside and on the ship. It goes into the facility only when `GoesInside` is true, by the main entrance, as a Lantern does. It never walks toward a spider that is nearer than its turn-back distance, and it follows the normal scared and hurt rules. It skips a player a live spider is carrying, a dormant cocoon and a player held by a tarantula.
+
+A too-big Rescue Slime eats a spider. A spider on the `EatsMonsters` list that attacks it, or comes within `EatRangeMeters`, is pulled into the slime and shrinks, and every player sees it. Then the slime digests for `DigestSeconds` and cannot eat again. It can be hurt as normal while it digests. When it is done, it spits out a Silk Bundle: sellable scrap worth a value in `SilkBundleValueRange`. `EatsMonsters` uses the same name matching as `MonstersThatAttackSlimes`.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Weight` | 10 | Chance weight when an egg picks its kind. |
+| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `GoesInside` | true | A grown one goes into the facility to cut down a player there. Never on the Company moon. |
+| `RescueRangeMeters` | 40 | A wrapped or hanging player this close (by route) is a target. |
+| `RescueSeconds` | 8 | Seconds beside the player before the cut. |
+| `EatRangeMeters` | 4 | A too-big one eats a listed spider this close. |
+| `DigestSeconds` | 120 | Seconds it cannot eat after a meal. Then it spits the Silk Bundle. |
+| `SilkBundleValueRange` | `40-90` | Scrap value of a Silk Bundle, as min-max. |
+| `EatsMonsters` | Bunker Spider and the Hung to Dry spiders | Comma-separated monster names it eats. |
+
 ### Grown Slime
 
 | Key | Default | Meaning |
@@ -293,6 +315,7 @@ A too-big Prospector returns an item. When the crew sells items at the Company d
 - No Equipment item on the Company moon.
 - Every player needs the mod and the host's config.
 - Self Sorting Storage (Zigzag): soft dependency, reflection only. Rules that other mods add to the storage cannot be checked.
+- Rescue Slime: a rescue frees the player the same way a teammate does, so a mask-trap cocoon still springs its Masked. A player a live spider carries is skipped. The digest is not saved, so a reload ends it and the Silk Bundle is not spat.
 - Compatibility with LethalLevelLoader, MoreCompany and LethalConfig is not tested.
 - Test hotkeys work for the host only.
 - A baby slime does not save its lifetime total of food. After a reload it counts from what it holds now. A baby never leaves a Dead Slime, so this only matters once it grows.

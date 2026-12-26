@@ -158,6 +158,24 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void RescueIsSilverWhiteWithADarkerSilkStripe()
+        {
+            int stripe = 0, total = 0;
+            for (int x = 0; x < 128; x++)
+                for (int y = 0; y < 128; y++)
+                {
+                    total++;
+                    float u = (x + 0.5f) / 128f, v = (y + 0.5f) / 128f;
+                    var c = SlimeShape.BodyColor(SlimeType.Rescue, v, u);
+                    if (SlimeShape.SilkStripe(u, v)) { stripe++; Assert.Equal((0.55f, 0.57f, 0.62f), c); }
+                    else Assert.Equal((0.9f, 0.9f, 0.93f), c);
+                }
+            Assert.InRange(stripe / (double)total, 0.1, 0.22);
+            foreach (var k in new[] { SlimeType.Equipment, SlimeType.BeeLover, SlimeType.Lantern, SlimeType.Scout, SlimeType.Banana, SlimeType.Prospector, SlimeType.Medic })
+                Assert.NotEqual(SlimeShape.BodyColor(SlimeType.Rescue, 0.3f, 0.5f), SlimeShape.BodyColor(k, 0.3f, 0.5f));
+        }
+
+        [Fact]
         public void EquipmentIsBlueAndBeeLoverStripes()
         {
             var blue = SlimeShape.BodyColor(SlimeType.Equipment, 0.3f);
