@@ -357,7 +357,18 @@ namespace GoodForBusiness.Slimes
                     break;
                 }
             }
+            if (SlimeEjection.FiredFearActive && OnShip(round))
+                _emotions.Set(SlimeEmotion.Scared, Time.time, SlimeEmotions.FiredScaredRefreshSeconds);
             PublishEmotion();
+        }
+
+        private bool OnShip(StartOfRound? round)
+        {
+            if (round == null || IsCaptured) return false;
+            if (SlimeEjection.IsEjecting(this)) return true;
+            if (round.elevatorTransform != null && transform.IsChildOf(round.elevatorTransform)) return true;
+            var item = GetComponent<GrabbableObject>();
+            return item != null && (item.isInShipRoom || item.isInElevator);
         }
 
         private void Update()
