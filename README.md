@@ -19,7 +19,7 @@ Every player in the lobby needs the mod.
 2. **Bring it to the ship.** When the next quota starts, every egg in the ship hatches into a baby slime.
 3. **Carry the baby.** It is a one-hand item. It does not fit in a pocket and the Company desk does not take it.
 4. **Feed it.** Hold an item, look at the slime and press E. It eats the scrap value. Scrap with no value gives 0, so a slime also works as trash disposal (hold E for a moment). A store tool (not scrap, not a key) is refused with "Slime won't eat this". A grown Battery Slime still charges battery items. Food counts double. It never eats eggs, bodies, or items in `Feeding.NeverEatNames` (Apparatus, Shopping Cart, Belt bag, Utility Belt, Key).
-5. **It grows** when it has eaten its growth cost. A grown slime walks, can wander near the ship, and can be killed.
+5. **It grows** when it has eaten its growth cost. A baby that reaches its cost becomes a grown creature where it is: off the ship, in water, in the facility, or in a hand (it drops first). A grown slime is never grabbable. It walks, can wander near the ship, and can be killed. It is pulled back to the ship on take-off.
 6. **A dead slime is not a total loss.** A grown slime that dies shrinks away over 1.5 seconds with the hurt face. It leaves a **Dead Slime** scrap item where it died, worth `DeadSlimeValueShare` (default 80%) of everything it was fed, rounded down. It lies flat like a puddle. Sell it at the Company desk, or feed it to another slime (it feeds for its value, with no food bonus). A baby slime that dies leaves nothing, and the fired reset removes slimes without an item.
 
 ## Slime kinds
@@ -252,7 +252,7 @@ Lore (terminal word `scavenger`): "A dull bone-white jelly, grey-green at the ed
 
 Needs the mod Lethal Casino, with or without Lethal Casino Plus (soft dependency: without it the kind is off and nothing fails). It is deep red with white bands, like a poker chip.
 
-A grown Casino Slime loves a loser. When you feed it an item worth 0, it takes a random amount of food instead, from `WorthlessFeedRangePerSizeStage` for its size stage. A busted item from a lost casino bet is worth 0, and so is any scrap worth 0 on any moon. The feed tip shows "I'm feeling lucky! (feed): [E]". A store tool is refused. The food bonus does not change a lucky amount. The slime does not remember what the item was worth before a bet. Items on `NeverEatNames` are still refused. Only a grown slime does this. A baby eats a worthless item for 0.
+A grown Casino Slime loves a loser. When you feed it an item worth 0, it takes a random amount of food instead, from `WorthlessFeedRangePerSizeStage` for its size stage. A busted item from a lost casino bet is worth 0, and so is any scrap worth 0 on any moon. The feed tip shows "I'm feeling lucky! (feed): Hold [E]". A store tool is refused. The food bonus does not change a lucky amount. The slime does not remember what the item was worth before a bet. Items on `NeverEatNames` are still refused. Only a grown slime does this. A baby eats a worthless item for 0.
 
 A Casino Slime eats keys when `EatsKeys` is on (default). A key is worth 0, so it is a lucky feed. Other kinds still refuse keys. Turn `EatsKeys` off and Casino Slimes refuse keys too.
 

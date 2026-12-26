@@ -164,7 +164,8 @@ namespace GoodForBusiness.Slimes
             if (!All.Contains(this)) All.Add(this);
             Captor.OnValueChanged += OnCaptorChanged;
             Emotion.OnValueChanged += OnEmotionValueChanged;
-            if (IsCaptured) SetGrabbable(false);
+            Grown.OnValueChanged += OnGrownChanged;
+            SetGrabbable(!Grown.Value && !IsCaptured);
             if (IsServer && _hasPending) ApplyPending();
         }
 
@@ -172,6 +173,7 @@ namespace GoodForBusiness.Slimes
         {
             All.Remove(this);
             Captor.OnValueChanged -= OnCaptorChanged;
+            Grown.OnValueChanged -= OnGrownChanged;
             Emotion.OnValueChanged -= OnEmotionValueChanged;
             base.OnNetworkDespawn();
         }
@@ -183,10 +185,13 @@ namespace GoodForBusiness.Slimes
 
         private void OnCaptorChanged(FixedString128Bytes previous, FixedString128Bytes current)
         {
-            SetGrabbable(current.Length == 0);
+            SetGrabbable(current.Length == 0 && !Grown.Value);
             if (current.Length > 0) GoodForBusinessAPI.RaiseCaptured(gameObject, current.ToString());
             else if (previous.Length > 0) GoodForBusinessAPI.RaiseReleased(gameObject, previous.ToString());
         }
+
+        /// <summary>A grown slime is never grabbable, even in the gap before it becomes a creature.</summary>
+        private void OnGrownChanged(bool previous, bool current) => SetGrabbable(!current && !IsCaptured);
 
         private void OnEmotionValueChanged(int previous, int current) =>
             GoodForBusinessAPI.RaiseEmotionChanged(gameObject, GoodForBusinessAPI.ToApi((SlimeEmotion)current));
@@ -265,8 +270,7 @@ namespace GoodForBusiness.Slimes
             var pos = transform.position;
             if (creature)
             {
-                if (NavMesh.SamplePosition(pos, out var hit, 5f, NavMesh.AllAreas)) return hit.position;
-                return pos;
+                return GooSpawner.SnapToWalkable(pos);
             }
             var round = StartOfRound.Instance;
             int mask = round != null ? round.collidersAndRoomMaskAndDefault : ~0;
@@ -558,35 +562,62 @@ namespace GoodForBusiness.Slimes
         public void ChargeServerRpc(NetworkObjectReference itemRef, ServerRpcParams rpcParams = default)
         {
             var round = StartOfRound.Instance;
-            if (round == null || IsCaptured || !itemRef.TryGet(out var itemObj)) return;
+            const string act = "Charge";
+            if (round == null) return;
+            if (IsCaptured) { LogRefused(act, "slime is captured", -1f, 0f); return; }
+            if (!itemRef.TryGet(out var itemObj)) { LogRefused(act, "item not found", -1f, 0f); return; }
             var item = itemObj.GetComponent<GrabbableObject>();
-            if (item == null) return;
+            if (item == null) { LogRefused(act, "not an item", -1f, 0f); return; }
             PlayerControllerB? sender = null;
             foreach (var p in round.allPlayerScripts)
             {
                 if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
             }
-            if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) return;
-            if (sender.currentlyHeldObjectServer != item) return;
-            if ((sender.transform.position - transform.position).sqrMagnitude > ChargeRange * ChargeRange) return;
+            if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) { LogRefused(act, "sender missing or dead", -1f, 0f); return; }
+            if (sender.currentlyHeldObjectServer != item) { LogRefused(act, "item not in hand", -1f, 0f); return; }
+            if (!InReach(sender, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
             var battery = item.insertedBattery;
             var props = item.itemProperties;
             var verdict = BatteryCharge.Check(SlimeKind, Grown.Value, Goo != null, props != null && props.requiresBattery,
                 battery != null, battery != null ? battery.charge : 1f, Charge.Value);
-            if (verdict != ChargeVerdict.Ok) return;
+            if (verdict != ChargeVerdict.Ok) { LogRefused(act, "verdict " + verdict, dist, limit); return; }
 
             int stage = Goo != null ? Goo.SizeStage.Value : 0;
             float capacity = StageBonusConfig.BatteryCapacity(stage);
             var (slimeNow, itemNow, given) = BatteryCharge.Transfer(Charge.Value, capacity, battery!.charge);
-            if (given <= 0f) return;
+            if (given <= 0f) { LogRefused(act, "nothing to give", dist, limit); return; }
             Charge.Value = slimeNow;
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Battery Slime charged {(props != null ? props.itemName : "item")} by {given * 100f:0}%, slime charge left {slimeNow:0.#}%.");
             ChargedClientRpc((int)sender.playerClientId, itemRef, itemNow);
         }
 
-        /// <summary>Distance in metres within which a player may charge from the slime.</summary>
-        private const float ChargeRange = 6f;
+        /// <summary>
+        /// Host check: the player's eye is within reach of the feed prompt box surface, as the prompt ray is.
+        /// Falls back to the feet-to-pivot distance when the slime has no prompt box.
+        /// </summary>
+        private bool InReach(PlayerControllerB sender, out float distance, out float limit)
+        {
+            var eye = sender.gameplayCamera != null ? sender.gameplayCamera.transform.position : sender.transform.position + Vector3.up * 1.6f;
+            var baby = GetComponent<BabySlime>();
+            float d = baby != null ? baby.ReachDistance(eye) : -1f;
+            if (d < 0f)
+            {
+                distance = (sender.transform.position - transform.position).magnitude;
+                limit = FeedRange;
+                return distance <= limit;
+            }
+            distance = d;
+            limit = InteractReach.Limit(sender.grabDistance);
+            return d <= limit;
+        }
+
+        /// <summary>Debug log for a refused feed, bite or charge: the reason and the distance.</summary>
+        private static void LogRefused(string action, string reason, float distance, float limit)
+        {
+            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo(InteractReach.RefusalText(action, reason, distance, limit));
+        }
 
         /// <summary>Runs on every peer. Sets the item charge and plays the zap. The host does not own the item, so no battery sync RPC is used.</summary>
         [ClientRpc]
@@ -671,15 +702,34 @@ namespace GoodForBusiness.Slimes
             }
         }
 
-        /// <summary>Host only. A grown baby item in the ship, not held, turns into a creature.</summary>
+        /// <summary>Host only. A grown baby item becomes a creature where it is. A held one leaves the hand first.</summary>
         private void TryBecomeCreature()
         {
             var item = GetComponent<BabySlimeItem>();
-            if (item == null || !Grown.Value || item.isHeld || item.isHeldByEnemy || IsCaptured) return;
+            if (item == null) return;
             var round = StartOfRound.Instance;
-            if (round == null || round.shipInnerRoomBounds == null) return;
-            if (!ShipClearance.InShip(transform.position)) return;
+            if (round == null || round.elevatorTransform == null) return;
+            var verdict = Growth.CheckBecome(Grown.Value, IsCaptured, SlimeEjection.IsEjecting(this), item.isHeld, item.isHeldByEnemy);
+            if (verdict == Growth.BecomeVerdict.Wait) return;
+            if (verdict == Growth.BecomeVerdict.DropFirst) DropHeldClientRpc();
             GooSpawner.FromBaby(this);
+        }
+
+        /// <summary>Runs on every peer. Takes a grown baby out of a player's hand or a hoarding bug's grip before it despawns.</summary>
+        [ClientRpc]
+        private void DropHeldClientRpc()
+        {
+            var item = GetComponent<GrabbableObject>();
+            if (item == null) return;
+            if (item.isHeld) HeldItems.RemoveFromHolder(item.playerHeldBy, item);
+            if (item.isHeldByEnemy)
+            {
+                foreach (var bug in FindObjectsOfType<HoarderBugAI>())
+                {
+                    if (bug.heldItem != null && bug.heldItem.itemGrabbableObject == item) bug.heldItem = null;
+                }
+                item.isHeldByEnemy = false;
+            }
         }
 
         /// <summary>
@@ -699,20 +749,22 @@ namespace GoodForBusiness.Slimes
         public void FeedServerRpc(NetworkObjectReference itemRef, ServerRpcParams rpcParams = default)
         {
             var round = StartOfRound.Instance;
-            if (round == null || !itemRef.TryGet(out var itemObj)) return;
+            const string act = "Feed";
+            if (round == null) return;
+            if (!itemRef.TryGet(out var itemObj)) { LogRefused(act, "item not found", -1f, 0f); return; }
             var item = itemObj.GetComponent<GrabbableObject>();
-            if (item == null) return;
+            if (item == null) { LogRefused(act, "not an item", -1f, 0f); return; }
 
             PlayerControllerB? sender = null;
             foreach (var p in round.allPlayerScripts)
             {
                 if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
             }
-            if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) return;
-            if (IsCaptured) return;
-            if (sender.currentlyHeldObjectServer != item) return;
-            if ((sender.transform.position - transform.position).sqrMagnitude > FeedRange * FeedRange) return;
-            if (!_eating.Add(itemObj.NetworkObjectId)) return;
+            if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) { LogRefused(act, "sender missing or dead", -1f, 0f); return; }
+            if (IsCaptured) { LogRefused(act, "slime is captured", -1f, 0f); return; }
+            if (sender.currentlyHeldObjectServer != item) { LogRefused(act, "item not in hand", -1f, 0f); return; }
+            if (!InReach(sender, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
+            if (!_eating.Add(itemObj.NetworkObjectId)) { LogRefused(act, "already eating this item", dist, limit); return; }
 
             if (CookAccepts(item, true))
             {
@@ -729,8 +781,10 @@ namespace GoodForBusiness.Slimes
                 return;
             }
 
-            if (HeldItems.CheckFeed(item, IsFull, SlimeKind) != FeedVerdict.Ok)
+            var feedVerdict = HeldItems.CheckFeed(item, IsFull, SlimeKind);
+            if (feedVerdict != FeedVerdict.Ok)
             {
+                LogRefused(act, "verdict " + feedVerdict, dist, limit);
                 _eating.Remove(itemObj.NetworkObjectId);
                 return;
             }
@@ -763,20 +817,23 @@ namespace GoodForBusiness.Slimes
         public void BiteServerRpc(ServerRpcParams rpcParams = default)
         {
             var round = StartOfRound.Instance;
-            if (round == null || Time.time < _nextBite || IsCaptured) return;
+            const string act = "Bite";
+            if (round == null) return;
+            if (IsCaptured) { LogRefused(act, "slime is captured", -1f, 0f); return; }
+            if (Time.time < _nextBite) { LogRefused(act, "bite cooldown", -1f, 0f); return; }
             PlayerControllerB? sender = null;
             foreach (var p in round.allPlayerScripts)
             {
                 if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
             }
-            if (sender == null || !sender.isPlayerControlled) return;
-            if ((sender.transform.position - transform.position).sqrMagnitude > FeedRange * FeedRange) return;
+            if (sender == null || !sender.isPlayerControlled) { LogRefused(act, "sender missing", -1f, 0f); return; }
+            if (!InReach(sender, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
             var cfg = GoodForBusinessPlugin.ModConfig;
             var goo = Goo;
             int hpBefore = goo != null ? goo.enemyHP : 0;
             int step = MedicBites.HealthStep(SlimeHealth.ForStage(SlimeHealth.Parse(cfg.GrownSlimeHealthPerSizeStage.Value), 0), cfg.MedicBiteSteps.Value);
             var verdict = MedicBites.Check(SlimeKind, Grown.Value && goo != null, hpBefore, step, sender.health, MedicBites.MaxPlayerHealth, sender.isPlayerDead);
-            if (verdict != BiteVerdict.Ok) return;
+            if (verdict != BiteVerdict.Ok) { LogRefused(act, "verdict " + verdict, dist, limit); return; }
 
             _nextBite = Time.time + 0.5f;
             goo!.SetHealth(hpBefore - step, "bite");

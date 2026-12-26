@@ -13,7 +13,7 @@ namespace GoodForBusiness.Logic
         public const string ChipName = "Chips";
         public const string LuckyChipName = "Lucky Chip";
         public const string KeyEntry = "key";
-        public const string LuckyTip = "I'm feeling lucky! (feed): [E]";
+        public const string LuckyTip = "I'm feeling lucky! (feed): Hold [E]";
 
         private static int Clamp(int v) => v < 0 ? 0 : v > ValueCap ? ValueCap : v;
 

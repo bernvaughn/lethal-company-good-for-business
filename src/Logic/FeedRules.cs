@@ -46,7 +46,7 @@ namespace GoodForBusiness.Logic
             {
                 case FeedVerdict.Ok:
                     if (lucky) return CasinoRules.LuckyTip;
-                    if (feedValue <= 0) return "Eat worthless item: [E]";
+                    if (feedValue <= 0) return "Eat worthless item: Hold [E]";
                     string verb = heals ? "Heal" : "Feed";
                     string tip = FoodRules.BonusApplies(isFood, multiplier) ? $"{verb} (food x{multiplier}): [E]" : $"{verb}: [E]";
                     return tooBigNext ? tip + TooBigWarning : tip;
@@ -54,6 +54,18 @@ namespace GoodForBusiness.Logic
                 case FeedVerdict.NothingHeld: return EmptyHandsText;
                 default: return "Slime won't eat this";
             }
+        }
+
+        /// <summary>Whether the prompt needs E held: a worthless item is eaten only on a hold, so a tap can still grab.</summary>
+        public static bool NeedsHold(bool holdingItem, FeedVerdict verdict, int feedValue)
+            => holdingItem && verdict == FeedVerdict.Ok && feedValue <= 0;
+
+        /// <summary>Change a trailing ": [E]" to ": Hold [E]" when the prompt needs a hold.</summary>
+        public static string WithHold(string tip, bool hold)
+        {
+            const string tail = ": [E]";
+            if (!hold || string.IsNullOrEmpty(tip) || !tip.EndsWith(tail, System.StringComparison.Ordinal)) return tip;
+            return tip.Substring(0, tip.Length - tail.Length) + ": Hold [E]";
         }
 
         /// <summary>Log note for a feed.</summary>

@@ -293,6 +293,14 @@ namespace GoodForBusiness.Slimes
             TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(world), false);
         }
 
+        /// <summary>Host only. A creature that grew off the ship. Sets inside or outside on every peer.</summary>
+        internal void PlaceAtSpawn(Vector3 world, bool inside)
+        {
+            var round = StartOfRound.Instance;
+            if (round == null || round.elevatorTransform == null) return;
+            TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(world), inside);
+        }
+
         /// <summary>Host only. A captured slime left outside at take-off. It is gone, like a death with no message.</summary>
         internal void RemoveLeftBehind()
         {

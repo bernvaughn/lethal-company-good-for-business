@@ -62,7 +62,8 @@ Build `examples/SoftDependencyExample` and put its DLL in `BepInEx/plugins` on t
 
 ## Extra checks: worthless feed and Equipment Slime item
 
-- On a client, hold a 0-value item (for example a Strange Device) and look at a baby slime. The tip says "Eat worthless item: [E]". Hold E to feed. The item leaves the hand and the log says "Slime fed 0 (no value)".
+- On a client, hold a 0-value item (for example a Strange Device) and look at a baby slime. The tip says "Eat worthless item: Hold [E]". Hold E to feed. The item leaves the hand and the log says "Slime fed 0 (no value)".
+- Grow a slime to the largest stage. Feed it from on top of it and from its side. Both feeds must work. Stand 8 m away and check that the prompt does not show.
 - Land with a grown Equipment Slime aboard. On the host and a client, find the item. It must pop out of the slime and land on the floor beside it, in the same place for both. Reload the save and check again.
 - Turn on DebugLogging and check the log shows the slime position and the item landing spot.
 

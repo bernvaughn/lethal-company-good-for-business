@@ -18,7 +18,7 @@ namespace GoodForBusiness.Tests
         [Fact] public void StoreTool_Refused() => Assert.Equal(FeedVerdict.StoreTool, FeedRules.Check(false, false, false, "Flashlight", false, false, true));
         [Fact] public void StoreTool_Grown_StillFull() => Assert.Equal(FeedVerdict.AlreadyGrown, FeedRules.Check(true, false, false, "Flashlight", false, false, true));
         [Fact] public void StoreTool_Tip() => Assert.Equal("Slime won't eat this", FeedRules.TipFor(FeedVerdict.StoreTool, 0, false, 1));
-        [Fact] public void WorthlessScrap_StillEaten() => Assert.Equal("Eat worthless item: [E]", FeedRules.TipFor(FeedVerdict.Ok, 0, false, 1));
+        [Fact] public void WorthlessScrap_StillEaten() => Assert.Equal("Eat worthless item: Hold [E]", FeedRules.TipFor(FeedVerdict.Ok, 0, false, 1));
         [Theory]
         [InlineData(false, false, true)]
         [InlineData(true, false, false)]
@@ -47,7 +47,7 @@ namespace GoodForBusiness.Tests
         {
             Assert.Equal("Feed: [E] - it will be too big for the ship", FeedRules.TipFor(FeedVerdict.Ok, 50, false, 2, true));
             Assert.Equal("Feed (food x2): [E] - it will be too big for the ship", FeedRules.TipFor(FeedVerdict.Ok, 50, true, 2, true));
-            Assert.Equal("Eat worthless item: [E]", FeedRules.TipFor(FeedVerdict.Ok, 0, false, 2, true));
+            Assert.Equal("Eat worthless item: Hold [E]", FeedRules.TipFor(FeedVerdict.Ok, 0, false, 2, true));
             Assert.Equal("Feed: [E]", FeedRules.TipFor(FeedVerdict.Ok, 50, false, 2, false));
         }
 
@@ -56,8 +56,8 @@ namespace GoodForBusiness.Tests
             Assert.Equal("Feed: [E]", FeedRules.TipFor(FeedVerdict.Ok, 50, false, 2));
             Assert.Equal("Feed: [E]", FeedRules.TipFor(FeedVerdict.Ok, 50, true, 1));
             Assert.Equal("Feed (food x2): [E]", FeedRules.TipFor(FeedVerdict.Ok, 50, true, 2));
-            Assert.Equal("Eat worthless item: [E]", FeedRules.TipFor(FeedVerdict.Ok, 0, false, 2));
-            Assert.Equal("Eat worthless item: [E]", FeedRules.TipFor(FeedVerdict.Ok, 0, true, 2));
+            Assert.Equal("Eat worthless item: Hold [E]", FeedRules.TipFor(FeedVerdict.Ok, 0, false, 2));
+            Assert.Equal("Eat worthless item: Hold [E]", FeedRules.TipFor(FeedVerdict.Ok, 0, true, 2));
             Assert.Equal("Hold an item to feed", FeedRules.TipFor(FeedVerdict.NothingHeld, 0, false, 1));
             Assert.Equal("Slime won't eat this", FeedRules.TipFor(FeedVerdict.Egg, 10, false, 1));
             Assert.Equal("Slime won't eat this", FeedRules.TipFor(FeedVerdict.NeverEat, 10, false, 1));
@@ -77,5 +77,20 @@ namespace GoodForBusiness.Tests
             Assert.False(FeedRules.TriggerOn(true, true, true, false));
             Assert.False(FeedRules.TriggerOn(true, true, false, true));
         }
-    }
+    
+        [Theory]
+        [InlineData(true, FeedVerdict.Ok, 0, true)]
+        [InlineData(true, FeedVerdict.Ok, 5, false)]
+        [InlineData(true, FeedVerdict.Egg, 0, false)]
+        [InlineData(false, FeedVerdict.Ok, 0, false)]
+        public void NeedsHold(bool held, FeedVerdict v, int value, bool expected) => Assert.Equal(expected, FeedRules.NeedsHold(held, v, value));
+
+        [Fact] public void WithHold_ChangesTail()
+        {
+            Assert.Equal("Cook: Hold [E]", FeedRules.WithHold("Cook: [E]", true));
+            Assert.Equal("Cook: [E]", FeedRules.WithHold("Cook: [E]", false));
+            Assert.Equal("Fully grown", FeedRules.WithHold("Fully grown", true));
+            Assert.Equal("Feed: [E] - it will be too big for the ship", FeedRules.WithHold("Feed: [E] - it will be too big for the ship", true));
+        }
+}
 }
