@@ -64,6 +64,7 @@
     <Compile Include="src/Patches/DailyAbilityResetPatch.cs" />
     <Compile Include="src/Bees/*.cs" />
     <Compile Include="src/Patches/EquipmentDropPatch.cs" />
+    <Compile Include="src/Patches/DropshipOpenPatch.cs" />
     <Compile Include="src/Api/*.cs" />
     <Compile Include="src/Slimes/*.cs" />
     <Compile Include="src/Egg/*.cs" />

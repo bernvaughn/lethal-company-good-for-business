@@ -158,6 +158,30 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void PorterIsTanWithADiagonalStrapAndASeeThroughBody()
+        {
+            int strap = 0, total = 0;
+            for (int x = 0; x < 128; x++)
+                for (int y = 0; y < 128; y++)
+                {
+                    total++;
+                    float u = (x + 0.5f) / 128f, v = (y + 0.5f) / 128f;
+                    var c = SlimeShape.BodyColor(SlimeType.Porter, v, u);
+                    if (SlimeShape.IsStrap(u, v)) { strap++; Assert.Equal((0.36f, 0.22f, 0.1f), c); Assert.Equal(1f, SlimeShape.Opacity(SlimeType.Porter, u, v, 0f)); }
+                    else
+                    {
+                        Assert.Equal((0.8f, 0.64f, 0.42f), c);
+                        Assert.Equal(SlimeShape.PorterBodyAlpha, SlimeShape.Opacity(SlimeType.Porter, u, v, 0f));
+                        Assert.Equal(1f, SlimeShape.Opacity(SlimeType.Porter, u, v, 0.5f));
+                        Assert.Equal(1f, SlimeShape.Opacity(SlimeType.Equipment, u, v, 0f));
+                    }
+                }
+            Assert.InRange(strap / (double)total, 0.05, 0.09);
+            foreach (var k in new[] { SlimeType.Equipment, SlimeType.BeeLover, SlimeType.Lantern, SlimeType.Scout, SlimeType.Prospector })
+                Assert.NotEqual(SlimeShape.BodyColor(SlimeType.Porter, 0.3f, 0.5f), SlimeShape.BodyColor(k, 0.3f, 0.5f));
+        }
+
+        [Fact]
         public void EquipmentIsBlueAndBeeLoverStripes()
         {
             var blue = SlimeShape.BodyColor(SlimeType.Equipment, 0.3f);

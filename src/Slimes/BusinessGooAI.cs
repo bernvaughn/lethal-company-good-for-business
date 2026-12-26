@@ -142,6 +142,7 @@ namespace GoodForBusiness.Slimes
         public override void OnNetworkDespawn()
         {
             if (IsServer && Errand != null) Errand.Abort("slime despawned");
+            if (IsServer) Porter?.End("slime despawned");
             GooSpawner.Live.Remove(this);
             GrownSlimeStore.Unregister(this);
             base.OnNetworkDespawn();
@@ -210,6 +211,7 @@ namespace GoodForBusiness.Slimes
             if (Captured)
             {
                 if (IsServer && Errand != null) Errand.Abort("slime captured");
+                if (IsServer && Porter != null && Porter.CarriedCount > 0) Porter.End("slime captured");
                 return; // the captor moves this slime
             }
             if (SlimeEjection.IsEjecting(_sync)) return; // flying out of the ship
@@ -344,6 +346,11 @@ namespace GoodForBusiness.Slimes
             if (Errand != null)
             {
                 SetGoal3(Errand.Goal, false);
+                return;
+            }
+            if (Porter != null && Porter.Active && Porter.GoalPoint.HasValue)
+            {
+                SetGoal3(Porter.GoalPoint.Value, Porter.Returning);
                 return;
             }
             if (_mode == Mode.Out)
@@ -944,6 +951,154 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
+        // ---- Porter Slime (host decides, RPCs show it on every peer) ----
+
+        /// <summary>Host only. The Porter run, or null for any other kind.</summary>
+        internal PorterRun? Porter => Kind == SlimeType.Porter ? (_porter ??= new PorterRun(this)) : _porter;
+        private PorterRun? _porter;
+        private static AudioClip? _bang;
+        private readonly List<Transform> _carryPoints = new List<Transform>();
+        private Transform? _pushPoint;
+
+        private bool RunPorter(StartOfRound round, float monster, float turnBack)
+        {
+            var run = Porter;
+            if (run == null) return false;
+            bool company = round.currentLevel.sceneName == SlimeWander.CompanySceneName;
+            RefreshDoors(round, !company && GoodForBusinessPlugin.ModConfig.SlimesWander.Value);
+            return run.Tick(round, monster, turnBack, company);
+        }
+
+        /// <summary>A grown Porter inside the ship must have a way out. A too-big one is outside already.</summary>
+        internal bool PorterCanStart(StartOfRound round) => IsTooBig || !IsAboard(round) || ShipWalkMap.CanLeave(transform.position);
+
+        internal Vector3? PorterEntrance(StartOfRound round) => _doorOut;
+
+        /// <summary>Where a trip ends: just inside the ship door, or the ground by the door for a too-big slime.</summary>
+        internal Vector3 PorterHome(StartOfRound round)
+        {
+            var door = Door;
+            if (IsTooBig && door != null && door.outsideDoorPoint != null) return door.outsideDoorPoint.position;
+            return InsideDoorPoint(round);
+        }
+
+        internal void PorterGoTo(Vector3 world, bool returning)
+        {
+            _mode = returning ? Mode.Returning : Mode.Out;
+            if (GoalIs3() && Flat(_goal3!.Value, world) < 0.4f) return;
+            SetGoal3(world, returning);
+        }
+
+        internal void PorterRunEnded()
+        {
+            _mode = Mode.Idle;
+            _plan.Rest(1f);
+        }
+
+        private Transform CarryPoint(int slot, int count)
+        {
+            while (_carryPoints.Count <= slot)
+            {
+                var go = new GameObject("PorterCarry" + _carryPoints.Count);
+                go.transform.SetParent(transform, false);
+                _carryPoints.Add(go.transform);
+            }
+            float r = EquipmentDrop.BodyRadius(this);
+            float h = EquipmentDrop.BodyHeight(this);
+            var s = PorterRules.CarrySlot(slot, count);
+            var t = _carryPoints[slot];
+            t.position = transform.position + new Vector3(s.x * r, s.y * h, s.z * r);
+            return t;
+        }
+
+        /// <summary>Every peer. The item rides in the body, the way a Hoarding Bug carries one.</summary>
+        [ClientRpc]
+        internal void PorterGrabClientRpc(NetworkObjectReference itemRef, int slot, int count)
+        {
+            if (!itemRef.TryGet(out var obj)) return;
+            var item = obj.GetComponent<GrabbableObject>();
+            if (item == null) return;
+            item.parentObject = CarryPoint(slot, count);
+            item.hasHitGround = false;
+            item.GrabItemFromEnemy(this);
+            item.isHeldByEnemy = true;
+            item.EnablePhysics(false);
+        }
+
+        /// <summary>Every peer. The item leaves the body and lands at a spot. With credit, the ship counts it.</summary>
+        [ClientRpc]
+        internal void PorterDropClientRpc(NetworkObjectReference itemRef, Vector3 landingLocal, bool aboard, bool credit)
+        {
+            if (!itemRef.TryGet(out var obj)) return;
+            var item = obj.GetComponent<GrabbableObject>();
+            if (item == null) return;
+            ReleaseFromBody(item);
+            if (_sync != null) _sync.TossCarried(item, landingLocal, aboard);
+            if (credit && aboard) PorterShipCredit.Credit(item);
+        }
+
+        private void ReleaseFromBody(GrabbableObject item)
+        {
+            item.parentObject = null;
+            try { item.DiscardItemFromEnemy(); } catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Porter release failed: " + e.Message); }
+            item.isHeldByEnemy = false;
+            item.EnablePhysics(true);
+        }
+
+        /// <summary>Every peer. A cart item sits in the cart as a child, the way a player puts it there.</summary>
+        [ClientRpc]
+        internal void PorterCartLoadClientRpc(NetworkObjectReference cartRef, NetworkObjectReference itemRef, Vector3 cartLocal)
+        {
+            if (!cartRef.TryGet(out var c) || !itemRef.TryGet(out var o)) return;
+            var item = o.GetComponent<GrabbableObject>();
+            if (item == null) return;
+            item.parentObject = null;
+            item.transform.SetParent(c.transform, false);
+            item.transform.localPosition = cartLocal;
+            item.startFallingPosition = cartLocal;
+            item.targetFloorPosition = cartLocal;
+            item.fallTime = 1f;
+            item.hasHitGround = true;
+            item.reachedFloorTarget = true;
+        }
+
+        /// <summary>Every peer. The cart rides in front of the slime, or is let go.</summary>
+        [ClientRpc]
+        internal void PorterPushClientRpc(NetworkObjectReference cartRef, bool on)
+        {
+            if (!cartRef.TryGet(out var c)) return;
+            var cart = c.GetComponent<GrabbableObject>();
+            if (cart == null) return;
+            if (!on) { ReleaseFromBody(cart); return; }
+            if (_pushPoint == null)
+            {
+                var go = new GameObject("PorterPush");
+                go.transform.SetParent(transform, false);
+                _pushPoint = go.transform;
+            }
+            float r = EquipmentDrop.BodyRadius(this);
+            _pushPoint.position = transform.position + transform.forward * (r + 0.9f);
+            cart.parentObject = _pushPoint;
+            cart.hasHitGround = false;
+            cart.GrabItemFromEnemy(this);
+            cart.isHeldByEnemy = true;
+            cart.EnablePhysics(false);
+        }
+
+        /// <summary>Every peer plays the muffled bang when a too-big Porter eats a trap.</summary>
+        [ClientRpc]
+        internal void PorterBangClientRpc()
+        {
+            if (creatureSFX == null) return;
+            if (_bang == null)
+            {
+                var data = PorterBang.Samples();
+                _bang = AudioClip.Create("GfbPorterBang", data.Length, 1, PorterBang.SampleRate, false);
+                _bang.SetData(data, 0);
+            }
+            creatureSFX.PlayOneShot(_bang, PorterBang.Volume);
+        }
+
         /// <summary>Every peer plays the sniff when the Prospector picks a room.</summary>
         [ClientRpc]
         private void SniffClientRpc()
@@ -1155,7 +1310,7 @@ namespace GoodForBusiness.Slimes
         internal void BeginSpitShow(float seconds) => _showUntil = Time.time + seconds;
 
         /// <summary>True while the slime is on a trip that an emote must not stop. A future hauling kind adds its state here.</summary>
-        internal bool OnTrip => Errand != null || IsAway || InFacility || _mode == Mode.ToDoor || _mode == Mode.Inside
+        internal bool OnTrip => Errand != null || (Porter != null && Porter.Active) || IsAway || InFacility || _mode == Mode.ToDoor || _mode == Mode.Inside
             || (Kind == SlimeType.Scout && _leg != ScoutLeg.None)
             || (Kind == SlimeType.Prospector && (_pRoom >= 0 || _pLeaving));
 
@@ -1468,6 +1623,7 @@ namespace GoodForBusiness.Slimes
             }
             bool monsterNear = monster < turnBack;
             if (monsterNear && !ShipRecall.Active) _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
+            if (Kind == SlimeType.Porter && RunPorter(round, monster, turnBack)) return;
             if (Kind == SlimeType.Scout && !IsTooBig && RunScout(round, monster, turnBack)) return;
             if (Kind == SlimeType.Prospector && !IsTooBig && !AbilityUsedToday && RunProspector(round, monster, turnBack)) return;
             if (Kind == SlimeType.Lantern && !IsTooBig && RunLantern(round, monster, turnBack, inShip)) return;
@@ -1623,6 +1779,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Run away from a point, toward the ship. Shows the scared face until it stops.</summary>
         private void Flee(Vector3 from)
         {
+            Porter?.End("the slime fled");
             _fleeUntil = Time.time + SlimeCombat.FleeSeconds;
             _mode = InFacility ? Mode.Inside : Mode.Idle;
             _nextRoll = Mathf.Max(_nextRoll, _fleeUntil);
@@ -1671,6 +1828,7 @@ namespace GoodForBusiness.Slimes
             isEnemyDead = true;
             if (!IsServer) return;
             Errand?.Abort("slime died");
+            Porter?.End("slime died");
             var kind = _sync != null ? _sync.SlimeKind : SlimeType.Equipment;
             if (_lastCause == "unknown") _lastCause = "killed";
             // Unregister first, so the slime is never saved again while it shrinks.

@@ -38,6 +38,8 @@ namespace GoodForBusiness.Tests
             Assert.Equal("Scout Slime", Growth.KindName(SlimeType.Scout));
             Assert.Equal(800, Growth.CostFor(SlimeType.Prospector, 300, 400, 500, 600, 700, 800));
             Assert.Equal("Prospector Slime", Growth.KindName(SlimeType.Prospector));
+            Assert.Equal(900, Growth.CostFor(SlimeType.Porter, 300, 400, 500, 600, 700, 800, 900));
+            Assert.Equal("Porter Slime", Growth.KindName(SlimeType.Porter));
             Assert.Equal("fed 100 / 300", Growth.ScanText(SlimeType.Medic, 100, 300, true));
             Assert.Equal("grown", Growth.ScanText(SlimeType.Medic, 300, 300, true));
             Assert.Equal("grown", Growth.ScanText(SlimeType.Equipment, 0, 300, true));

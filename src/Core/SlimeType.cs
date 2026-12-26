@@ -9,6 +9,7 @@ namespace GoodForBusiness.Core
         Lantern,
         Scout,
         Banana,
-        Prospector
+        Prospector,
+        Porter
     }
 }
