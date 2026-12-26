@@ -27,6 +27,14 @@ namespace GoodForBusiness.Tests
         }
         [Fact] public void WorthlessFood_StaysZero() => Assert.Equal(0, FoodRules.FedAmount(FeedRules.FeedValue(false, 0, false), true, 2));
 
+        [Fact] public void Tips_WarnWhenTooBigNext()
+        {
+            Assert.Equal("Feed: [E] - it will be too big for the ship", FeedRules.TipFor(FeedVerdict.Ok, 50, false, 2, true));
+            Assert.Equal("Feed (food x2): [E] - it will be too big for the ship", FeedRules.TipFor(FeedVerdict.Ok, 50, true, 2, true));
+            Assert.Equal("Eat worthless item: [E]", FeedRules.TipFor(FeedVerdict.Ok, 0, false, 2, true));
+            Assert.Equal("Feed: [E]", FeedRules.TipFor(FeedVerdict.Ok, 50, false, 2, false));
+        }
+
         [Fact] public void Tips()
         {
             Assert.Equal("Feed: [E]", FeedRules.TipFor(FeedVerdict.Ok, 50, false, 2));

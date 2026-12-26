@@ -46,6 +46,33 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void BecomesTooBig_AtLimitTwo()
+        {
+            Assert.True(SizeStages.BecomesTooBig(1, true, 700, 400, 300, Extra, 2));
+            Assert.False(SizeStages.BecomesTooBig(0, true, 350, 300, 300, Extra, 2));
+            Assert.False(SizeStages.BecomesTooBig(2, true, 1200, 50, 300, Extra, 2));
+            Assert.True(SizeStages.BecomesTooBig(0, false, 100, 1200, 300, Extra, 2));
+            Assert.False(SizeStages.BecomesTooBig(0, false, 100, 50, 300, Extra, 2));
+            Assert.False(SizeStages.BecomesTooBig(1, true, 700, 0, 300, Extra, 2));
+        }
+
+        [Fact]
+        public void BecomesTooBig_NeverWithoutLimit()
+        {
+            Assert.False(SizeStages.BecomesTooBig(1, true, 700, 5000, 300, Extra, -1));
+            Assert.False(SizeStages.BecomesTooBig(1, true, 700, 5000, 300, Extra, 9));
+        }
+
+        [Fact]
+        public void ScanText_WarnsOneStageBeforeLimit()
+        {
+            Assert.EndsWith("next size: too big for the ship", SizeStages.ScanText(700, 1, 300, Extra, 2));
+            Assert.DoesNotContain("too big", SizeStages.ScanText(350, 0, 300, Extra, 2));
+            Assert.DoesNotContain("too big", SizeStages.ScanText(1200, 2, 300, Extra, 2));
+            Assert.DoesNotContain("too big", SizeStages.ScanText(700, 1, 300, Extra, -1));
+        }
+
+        [Fact]
         public void MaxAndNext()
         {
             Assert.Equal(3, SizeStages.MaxStage(Extra));

@@ -223,7 +223,9 @@ namespace GoodForBusiness.Slimes
                     int feedValue = HeldItems.FeedValue(heldNow);
                     int mult = GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value;
                     bool food = FoodCheck.IsFood(heldNow);
-                    _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok, feedValue, food, mult);
+                    bool tooBigNext = SizeStages.BecomesTooBig(CreatureStage, grown, _sync.Fed.Value,
+                        FoodRules.FedAmount(feedValue, food, mult), _sync.Cost.Value, SizeConfig.Costs, SizeConfig.DoorLimit);
+                    _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok, feedValue, food, mult, tooBigNext);
                     _trigger.disabledHoverTip = FeedRules.TipFor(verdict, feedValue, food, mult);
                     if (babyInHand) _trigger.hoverTip = _trigger.disabledHoverTip = "";
                     // A tap meant for Grab must not eat a worthless item, so it needs a short hold.
@@ -252,7 +254,7 @@ namespace GoodForBusiness.Slimes
                 bool plainScan = _item != null || !grown || !(_sync.SlimeKind != SlimeType.Medic || Growth.IsGrown(_sync.Fed.Value, _sync.Cost.Value));
                 _scan.subText = plainScan
                     ? Growth.ScanText(_sync.SlimeKind, _sync.Fed.Value, _sync.Cost.Value, grown)
-                    : SizeStages.ScanText(_sync.Fed.Value, CreatureStage, _sync.Cost.Value, SizeConfig.Costs);
+                    : SizeStages.ScanText(_sync.Fed.Value, CreatureStage, _sync.Cost.Value, SizeConfig.Costs, SizeConfig.DoorLimit);
             }
             float factor = _sync.PersonalSize;
             _scale = Mathf.MoveTowards(_scale, TargetScale(), Mathf.Max(1f, SizeConfig.StageScale(CreatureStage) - 1f) * factor * Time.deltaTime);

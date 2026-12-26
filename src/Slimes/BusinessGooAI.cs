@@ -293,7 +293,7 @@ namespace GoodForBusiness.Slimes
         {
             var c = GoodForBusinessPlugin.ModConfig;
             float lo = Mathf.Min(c.IdleMinSeconds.Value, c.IdleMaxSeconds.Value), hi = Mathf.Max(c.IdleMinSeconds.Value, c.IdleMaxSeconds.Value);
-            if (Kind == SlimeType.Scout && InFacility && _fleeUntil <= 0f) return c.ScoutHopPauseSeconds.Value;
+            if (Kind == SlimeType.Scout && InFacility && _fleeUntil <= 0f) return StageBonus.ScoutPause(c.ScoutHopPauseSeconds.Value, StageBonusConfig.ScoutSpeed(SizeStage.Value));
             return _fleeUntil > 0f ? 0f : UnityEngine.Random.Range(lo, hi);
         }
 

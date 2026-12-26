@@ -153,7 +153,8 @@ namespace GoodForBusiness.Bees
             no.Spawn();
             go.transform.SetParent(round.elevatorTransform, true);
             item.PlaceInShipClientRpc();
-            int value = GoodForBusinessPlugin.ModConfig.SlimedBeehiveValue.Value;
+            var bc = GoodForBusinessPlugin.ModConfig;
+            int value = StageBonus.BeehiveValueFor(bc.SlimedBeehiveValuePerSizeStage.Value, bc.SlimedBeehiveValue.Value, _sync!.Goo != null ? _sync.Goo.SizeStage.Value : 0);
             item.SetScrapValue(value);
             if (RoundManager.Instance != null)
                 RoundManager.Instance.SyncScrapValuesClientRpc(new[] { new NetworkObjectReference(no) }, new[] { value });

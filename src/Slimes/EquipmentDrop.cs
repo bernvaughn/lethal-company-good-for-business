@@ -65,7 +65,9 @@ namespace GoodForBusiness.Slimes
                     return false;
                 }
                 var mode = cfg.SelectionMode.Value;
-                int pos = ItemPool.Pick(pool.Items, mode, cfg.PriceWeightFactor.Value, UnityEngine.Random.value);
+                int stage = goo.SizeStage.Value;
+                float factor = StageBonus.PriceFactorFor(cfg.PriceWeightFactorPerSizeStage.Value, cfg.PriceWeightFactor.Value, stage);
+                int pos = ItemPool.Pick(pool.Items, mode, factor, UnityEngine.Random.value);
                 if (pos < 0) return false;
                 var picked = pool.Items[pos];
                 var item = _items![picked.Index];

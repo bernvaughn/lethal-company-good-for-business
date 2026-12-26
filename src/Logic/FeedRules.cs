@@ -6,6 +6,7 @@ namespace GoodForBusiness.Logic
     public static class FeedRules
     {
         public const string SlimedBeehiveName = "Slimed Beehive";
+        public const string TooBigWarning = " - it will be too big for the ship";
         public const string EmptyHandsText = "Hold an item to feed";
 
         /// <summary>Any held item is food unless a hard rule refuses it. A worthless item feeds 0.</summary>
@@ -34,13 +35,14 @@ namespace GoodForBusiness.Logic
         public static bool TriggerOn(bool isCreature, bool holdingItem, bool isHeld, bool captured)
             => !isHeld && !captured && (isCreature || holdingItem);
 
-        public static string TipFor(FeedVerdict verdict, int feedValue, bool isFood, int multiplier)
+        public static string TipFor(FeedVerdict verdict, int feedValue, bool isFood, int multiplier, bool tooBigNext = false)
         {
             switch (verdict)
             {
                 case FeedVerdict.Ok:
                     if (feedValue <= 0) return "Eat worthless item: [E]";
-                    return FoodRules.BonusApplies(isFood, multiplier) ? $"Feed (food x{multiplier}): [E]" : "Feed: [E]";
+                    string tip = FoodRules.BonusApplies(isFood, multiplier) ? $"Feed (food x{multiplier}): [E]" : "Feed: [E]";
+                    return tooBigNext ? tip + TooBigWarning : tip;
                 case FeedVerdict.AlreadyGrown: return "Fully grown";
                 case FeedVerdict.NothingHeld: return EmptyHandsText;
                 default: return "Slime won't eat this";
