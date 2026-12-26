@@ -252,7 +252,7 @@ Lore (terminal word `scavenger`): "A dull bone-white jelly, grey-green at the ed
 
 Needs the mod Lethal Casino, with or without Lethal Casino Plus (soft dependency: without it the kind is off and nothing fails). It is deep red with white bands, like a poker chip.
 
-A grown Casino Slime loves a loser. When you feed it an item worth 0, it takes a random amount of food instead, from `WorthlessFeedRangePerSizeStage` for its size stage. A busted item from a lost casino bet is worth 0, and so is any scrap worth 0 on any moon. The feed tip shows "I'm feeling lucky! (feed): [E]". A store tool is refused. The food bonus does not change a lucky amount. The slime does not remember what the item was worth before a bet. Items on `NeverEatNames` are still refused. Only a grown slime does this. A baby eats a worthless item for 0.
+A grown Casino Slime loves a loser. When you feed it an item worth 0, it takes a random amount of food instead, from `WorthlessFeedRangePerSizeStage` for its size stage. A busted item from a lost casino bet is worth 0, and so is any scrap worth 0 on any moon. The feed tip shows "I'm feeling lucky! (feed): Hold [E]". A store tool is refused. The food bonus does not change a lucky amount. The slime does not remember what the item was worth before a bet. Items on `NeverEatNames` are still refused. Only a grown slime does this. A baby eats a worthless item for 0.
 
 A Casino Slime eats keys when `EatsKeys` is on (default). A key is worth 0, so it is a lucky feed. Other kinds still refuse keys. Turn `EatsKeys` off and Casino Slimes refuse keys too.
 

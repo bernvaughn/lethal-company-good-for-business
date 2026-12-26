@@ -4,7 +4,9 @@
 
 - Fix: a too-big slime now gets off the deck. A hop toward a next point nearer than the shortest hop no longer fails with "not closer". The ship-room keep-out no longer blocks a slime on the deck or a slime walking back to it. A slime that cannot leave the deck waits 20 to 30 seconds before it tries again. "leaving the deck to roam" is logged once per slime per landing.
 - Fix: slimes no longer eat store tools (items that are not scrap and not keys). The tip reads "Slime won't eat this" and E does nothing, for babies and grown slimes of every kind. Worthless scrap is still eaten for 0. Battery charging and Cooking ingredients are unchanged. Equipment Slime drops (store items) are refused too.
-- Change: the Casino Slime lucky tip reads "I'm feeling lucky! (feed): [E]".
+- Fix: a feed, a Medic bite or a Battery charge works from anywhere the prompt shows, for every size stage. The host now measures from the player's eye to the surface of the prompt box, with 1.5 m of slack, in place of a fixed distance to the slime's base. A refused feed, bite or charge logs its reason and distance when DebugLogging is on.
+- Change: a prompt that needs E held says "Hold [E]" ("Eat worthless item: Hold [E]", "Cook: Hold [E]" for a worthless ingredient).
+- Change: the Casino Slime lucky tip reads "I'm feeling lucky! (feed): Hold [E]".
 - Fix: a grown Scout Slime no longer chirps on every hop while aboard the ship (inside or on the outer deck, in orbit or landed). It still chirps on the way out, in the facility and on the way back until it is aboard. New `[Scout Slime] ChirpOnShip` (default false) brings the old behavior back. The Prospector sniff and Porter bang are events, not per hop, and are unchanged.
 
 - Fix: when the landed walk map finds ground but no walk joins it to the ship (`GroundUnreachable`, seen on Aquatis), it now bridges the nearest gap of up to 4 m (and 2 m of height) between the walkable floor and the ground, and logs the bridge or the nearest ground distance. The cause on that moon is not known: the log line tells the owner.

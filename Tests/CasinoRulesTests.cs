@@ -122,8 +122,8 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void LuckyTipAndFeedVerdict()
         {
-            Assert.Equal("I'm feeling lucky! (feed): [E]", FeedRules.TipFor(FeedVerdict.Ok, 0, false, 1, false, false, true));
-            Assert.Equal("Eat worthless item: [E]", FeedRules.TipFor(FeedVerdict.Ok, 0, false, 1));
+            Assert.Equal("I'm feeling lucky! (feed): Hold [E]", FeedRules.TipFor(FeedVerdict.Ok, 0, false, 1, false, false, true));
+            Assert.Equal("Eat worthless item: Hold [E]", FeedRules.TipFor(FeedVerdict.Ok, 0, false, 1));
             Assert.Equal("Slime won't eat this", FeedRules.TipFor(FeedVerdict.NeverEat, 0, false, 1, false, false, true));
         }
 

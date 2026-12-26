@@ -22,6 +22,18 @@ namespace GoodForBusiness.Slimes
         private Transform? _body;
         private BoxCollider? _grab;
         private Collider? _feedCol;
+
+        /// <summary>Metres from a world point to the surface of the feed prompt box. -1 when there is no box. Used by the host to judge reach.</summary>
+        internal float ReachDistance(Vector3 worldPoint)
+        {
+            var box = _feedCol as BoxCollider;
+            if (box == null || _trigger == null) return -1f;
+            var t = _trigger.transform;
+            var ls = t.lossyScale;
+            var local = t.InverseTransformPoint(worldPoint) - box.center;
+            return InteractReach.BoxDistance(local.x * ls.x, local.y * ls.y, local.z * ls.z,
+                box.size.x * 0.5f * Mathf.Abs(ls.x), box.size.y * 0.5f * Mathf.Abs(ls.y), box.size.z * 0.5f * Mathf.Abs(ls.z));
+        }
         private Renderer? _bodyRenderer;
         internal Renderer? BodyRenderer => _bodyRenderer;
         private int _shownEmotion;
@@ -271,8 +283,9 @@ namespace GoodForBusiness.Slimes
                     _trigger.disabledHoverTip = FeedRules.TipFor(verdict, feedValue, food, mult, false, heals, lucky);
                     if (cookOffer) { _trigger.hoverTip = CookingRules.CookTip; _trigger.disabledHoverTip = CookingRules.BusyTip; }
                     if (babyInHand) _trigger.hoverTip = _trigger.disabledHoverTip = "";
-                    // A tap meant for Grab must not eat a worthless item, so it needs a short hold.
-                    bool worthless = holdingItem && verdict == FeedVerdict.Ok && feedValue <= 0;
+                    // A tap meant for Grab must not eat a worthless item, so it needs a short hold. The tip says so.
+                    bool worthless = FeedRules.NeedsHold(holdingItem, verdict, feedValue);
+                    if (!babyInHand) _trigger.hoverTip = FeedRules.WithHold(_trigger.hoverTip, worthless);
                     _trigger.holdInteraction = worthless;
                     if (worthless) _trigger.timeToHold = 0.8f;
                 }
