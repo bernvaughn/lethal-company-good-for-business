@@ -43,6 +43,11 @@ namespace GoodForBusiness.Slimes
         public bool InFacility { get; private set; }
         private float _toDoorSince = -1f;
         private ScoutLeg _leg;
+        // Prospector route (host): the picked room (a DunGen tile index), and whether it is walking out.
+        private int _pRoom = -1;
+        private bool _pLeaving;
+        private float _pLegSince;
+        private static AudioClip? _sniff;
         private float _legSince;
         private Vector3? _startGoal;
         private static AudioClip? _chirp;
@@ -168,6 +173,8 @@ namespace GoodForBusiness.Slimes
         {
             _mode = Mode.Idle;
             _leg = ScoutLeg.None;
+            _pRoom = -1;
+            _pLeaving = false;
             _fleeUntil = 0f;
             _plan.Rest(1f);
         }
@@ -350,6 +357,13 @@ namespace GoodForBusiness.Slimes
                 var outDoor = Kind == SlimeType.Scout ? _fireOut : MainDoor(true);
                 if (outDoor.HasValue) _plan.SetGoal((outDoor.Value.x, outDoor.Value.z), false);
                 else { _mode = Mode.Idle; _plan.Rest(RestSeconds()); }
+                return;
+            }
+            if (_mode == Mode.Inside && Kind == SlimeType.Prospector && (_pRoom >= 0 || _pLeaving))
+            {
+                var g = _pLeaving ? _doorIn : ProspectorRoomMap.GoalIn(_pRoom, pos);
+                if (g.HasValue && Flat(pos, g.Value) > ProspectorRoute.ArriveRadius) _plan.SetGoal((g.Value.x, g.Value.z), false);
+                else _plan.Rest(RestSeconds());
                 return;
             }
             if (_mode == Mode.Inside && Kind == SlimeType.Scout && _leg != ScoutLeg.None)
@@ -930,6 +944,184 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
+        /// <summary>Every peer plays the sniff when the Prospector picks a room.</summary>
+        [ClientRpc]
+        private void SniffClientRpc()
+        {
+            if (creatureSFX == null) return;
+            if (_sniff == null)
+            {
+                var data = ProspectorSniff.Samples();
+                _sniff = AudioClip.Create("GfbProspectorSniff", data.Length, 1, ProspectorSniff.SampleRate, false);
+                _sniff.SetData(data, 0);
+            }
+            creatureSFX.PlayOneShot(_sniff, ProspectorSniff.Volume);
+        }
+
+        /// <summary>Every peer shows the happy dance for this long.</summary>
+        [ClientRpc]
+        internal void DanceClientRpc(float seconds)
+        {
+            GetComponent<BabySlime>()?.StartDance(seconds);
+        }
+
+        /// <summary>Host only. A short happy dance in place. No hops while it runs.</summary>
+        private void Celebrate()
+        {
+            BeginSpitShow(SlimeDance.Seconds);
+            _sync?.HoldHappy(SlimeDance.Seconds);
+            DanceClientRpc(SlimeDance.Seconds);
+        }
+
+        private bool DebugOn => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
+
+        /// <summary>Host only. Returns true when the Prospector rules took over this tick.</summary>
+        private bool RunProspector(StartOfRound round, float monster, float turnBack)
+        {
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            bool company = round.currentLevel.sceneName == SlimeWander.CompanySceneName;
+            RefreshDoors(round, cfg.ProspectorGoesInside.Value && cfg.SlimesWander.Value && !company);
+            var outDoor = _doorOut;
+            var inDoor = _doorIn;
+            float toDoor = outDoor.HasValue ? Flat(transform.position, outDoor.Value) : 0f;
+            Vector3? goal = null;
+            bool nothing = false;
+            if (InFacility && !_pLeaving)
+            {
+                if (!ProspectorRoomMap.Refresh()) nothing = true;
+                else
+                {
+                    if (_pRoom < 0 || !ProspectorRoomMap.HasScrap(_pRoom))
+                    {
+                        bool hadRoom = _pRoom >= 0;
+                        int room = ProspectorRoomMap.Pick(transform.position, out float dist, out int scrap, out int blocked);
+                        if (hadRoom)
+                        {
+                            if (DebugOn) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Prospector Slime: room {_pRoom} has no untouched scrap left.");
+                            Celebrate();
+                        }
+                        _pRoom = room;
+                        _pLegSince = Time.time;
+                        if (room >= 0)
+                        {
+                            SniffClientRpc();
+                            if (DebugOn) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Prospector Slime picked room {room} of {ProspectorRoomMap.RoomCount}: walking distance {dist:0.0} m, {scrap} untouched scrap, {blocked} locked doorway(s).");
+                        }
+                        else nothing = true;
+                    }
+                    if (_pRoom >= 0) goal = ProspectorRoomMap.GoalIn(_pRoom, transform.position);
+                }
+            }
+            if (_pLeaving) goal = inDoor;
+            var action = ProspectorRoute.Decide(new ProspectorInput
+            {
+                IsProspector = true,
+                DoneToday = AbilityUsedToday,
+                HasTarget = _pRoom >= 0 && !_pLeaving,
+                NothingLeft = nothing || _pLeaving,
+                LeavingNow = _pLeaving,
+                DistanceToGoal = goal.HasValue ? Flat(transform.position, goal.Value) : 0f,
+                DistanceToExit = inDoor.HasValue ? Flat(transform.position, inDoor.Value) : 0f,
+                SecondsInLeg = Time.time - _pLegSince,
+                PlayerNearby = PlayerNearby(LanternTrip.WatchDistance),
+                Trip = new LanternInput
+                {
+                    GoesInside = cfg.ProspectorGoesInside.Value,
+                    SlimesWander = cfg.SlimesWander.Value,
+                    OnCompanyMoon = company,
+                    ShipLanded = round.shipHasLanded,
+                    DoorOpen = !round.hangarDoorsClosed,
+                    RecallActive = ShipRecall.Active,
+                    PlayerNearby = PlayerNearby(LanternTrip.WatchDistance),
+                    InFacility = InFacility,
+                    DoorsFound = outDoor.HasValue && inDoor.HasValue,
+                    CooldownActive = Time.time < _cooldownUntil,
+                    DistanceToDoor = toDoor,
+                    AboardWithRoute = IsAboard(round) && ShipWalkMap.CanLeave(transform.position),
+                    NoProgressSeconds = Time.time - _moveAt,
+                    SecondsGoingToDoor = _toDoorSince >= 0f ? Time.time - _toDoorSince : 0f,
+                    NearestMonsterDistance = monster,
+                    TurnBackDistance = turnBack,
+                },
+            });
+            switch (action)
+            {
+                case ProspectorAction.None:
+                    if (_mode == Mode.ToDoor) { _mode = Mode.Idle; _toDoorSince = -1f; _plan.Rest(1f); }
+                    return false;
+                case ProspectorAction.GoToDoor:
+                    if (_mode != Mode.ToDoor)
+                    {
+                        LogWhere("going to the main entrance");
+                        _mode = Mode.ToDoor;
+                        _toDoorSince = Time.time;
+                        _movePos = transform.position;
+                        _moveAt = Time.time;
+                        if (outDoor.HasValue) _plan.SetGoal((outDoor.Value.x, outDoor.Value.z), false);
+                    }
+                    return true;
+                case ProspectorAction.TeleportToDoor:
+                    LogWhere("cannot leave the ship, jumping to the entrance");
+                    _toDoorSince = Time.time;
+                    TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
+                    _mode = Mode.ToDoor;
+                    return true;
+                case ProspectorAction.Enter:
+                    LogWhere("entering the facility");
+                    _toDoorSince = -1f;
+                    _pRoom = -1;
+                    _pLeaving = false;
+                    _pLegSince = Time.time;
+                    TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
+                    return true;
+                case ProspectorAction.GoToRoom:
+                    if (_mode != Mode.Inside) { _mode = Mode.Inside; _plan.Rest(1f); }
+                    else if (_plan.Mode == TravelMode.Resting && goal.HasValue) _plan.SetGoal((goal.Value.x, goal.Value.z), false);
+                    return true;
+                case ProspectorAction.Wait:
+                    _mode = Mode.Inside;
+                    _sync?.SetEmotion(SlimeEmotion.Excited, 2f);
+                    if (_plan.Mode != TravelMode.Resting) _plan.Rest(1f);
+                    return true;
+                case ProspectorAction.TeleportToGoal:
+                    if (goal.HasValue)
+                    {
+                        LogWhere("stuck, jumping to the end of the leg");
+                        TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(goal.Value), true);
+                        _pLegSince = Time.time;
+                    }
+                    return true;
+                case ProspectorAction.Done:
+                    if (DebugOn) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Prospector Slime: no untouched scrap left. Dancing, then going back to the ship.");
+                    Celebrate();
+                    _pRoom = -1;
+                    _pLeaving = true;
+                    _pLegSince = Time.time;
+                    _mode = Mode.Inside;
+                    _plan.Rest(SlimeDance.Seconds + 0.5f);
+                    return true;
+                case ProspectorAction.GoToExit:
+                    _mode = Mode.Inside;
+                    if (_plan.Mode == TravelMode.Resting && inDoor.HasValue) _plan.SetGoal((inDoor.Value.x, inDoor.Value.z), false);
+                    return true;
+                case ProspectorAction.Exit:
+                    if (DebugOn) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Prospector Slime is done for today and leaves the facility.");
+                    AbilityUsedToday = true;
+                    TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
+                    _mode = Mode.Returning;
+                    _plan.Rest(1f);
+                    GrownSlimeStore.Save();
+                    return true;
+                case ProspectorAction.FleeInside:
+                    Flee(NearestMonster(turnBack + 1f) is EnemyAI m ? m.transform.position : transform.position);
+                    return true;
+                case ProspectorAction.TeleportHome:
+                    TeleportToShipIfOutside();
+                    return true;
+            }
+            return false;
+        }
+
         // ---- Wander (host) ----
 
         private HangarShipDoor? Door => _door != null ? _door : (_door = FindObjectOfType<HangarShipDoor>());
@@ -964,7 +1156,8 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>True while the slime is on a trip that an emote must not stop. A future hauling kind adds its state here.</summary>
         internal bool OnTrip => Errand != null || IsAway || InFacility || _mode == Mode.ToDoor || _mode == Mode.Inside
-            || (Kind == SlimeType.Scout && _leg != ScoutLeg.None);
+            || (Kind == SlimeType.Scout && _leg != ScoutLeg.None)
+            || (Kind == SlimeType.Prospector && (_pRoom >= 0 || _pLeaving));
 
         private bool CanHopNow()
         {
@@ -1156,7 +1349,7 @@ namespace GoodForBusiness.Slimes
             InFacility = inside;
             SetEnemyOutside(!inside);
             _mode = inside ? Mode.Inside : Mode.Idle;
-            if (!inside) _leg = ScoutLeg.None;
+            if (!inside) { _leg = ScoutLeg.None; _pRoom = -1; _pLeaving = false; }
             if (IsServer) _plan.Rest(1f);
             LogWhere("teleported");
         }
@@ -1276,6 +1469,7 @@ namespace GoodForBusiness.Slimes
             bool monsterNear = monster < turnBack;
             if (monsterNear && !ShipRecall.Active) _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
             if (Kind == SlimeType.Scout && !IsTooBig && RunScout(round, monster, turnBack)) return;
+            if (Kind == SlimeType.Prospector && !IsTooBig && !AbilityUsedToday && RunProspector(round, monster, turnBack)) return;
             if (Kind == SlimeType.Lantern && !IsTooBig && RunLantern(round, monster, turnBack, inShip)) return;
             if (IsTooBig) { RunTooBig(round, monster, turnBack); return; }
 

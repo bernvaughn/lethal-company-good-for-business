@@ -69,9 +69,17 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> BananaCalmSeconds { get; }
         public ConfigEntry<float> BananaPeaceMeters { get; }
 
+        // Prospector slime
+        public ConfigEntry<int> ProspectorSlimeWeight { get; }
+        public ConfigEntry<int> ProspectorSlimeGrowthCost { get; }
+        public ConfigEntry<bool> ProspectorGoesInside { get; }
+        public ConfigEntry<int> ProspectorReturnMinItems { get; }
+        public ConfigEntry<int> ProspectorReturnChancePerItem { get; }
+        public ConfigEntry<float> ProspectorReturnTopShare { get; }
+
         /// <summary>Growth cost for a slime kind, from config.</summary>
         public int GrowthCostFor(Core.SlimeType kind)
-            => kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value);
+            => kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value);
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
@@ -168,6 +176,7 @@ namespace GoodForBusiness.Configuration
             (SlimeType.Lantern, IsKindOn(SlimeType.Lantern), LanternSlimeWeight.Value),
             (SlimeType.Scout, IsKindOn(SlimeType.Scout), ScoutSlimeWeight.Value),
             (SlimeType.Banana, IsKindOn(SlimeType.Banana), BananaSlimeWeight.Value),
+            (SlimeType.Prospector, IsKindOn(SlimeType.Prospector), ProspectorSlimeWeight.Value),
         };
 
         private void BindKinds(ConfigFile config)
@@ -347,6 +356,21 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Seconds a gorilla stays calm after it is given a banana from a Banana Slime. A calm gorilla stops chasing and attacking. A hit on it ends the calm.", new AcceptableValueRange<float>(1f, 3600f)));
             BananaPeaceMeters = config.Bind("Banana Slime", "PeaceMeters", BananaRules.DefaultPeaceMeters,
                 new ConfigDescription("A too-big Banana Slime keeps every gorilla within this many metres calm. 0 turns the aura off.", new AcceptableValueRange<float>(0f, 200f)));
+            // Prospector slime
+            ProspectorSlimeWeight = config.Bind("Prospector Slime", "Weight", 10,
+                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
+                    new AcceptableValueRange<int>(0, 1000000)));
+            ProspectorSlimeGrowthCost = config.Bind("Prospector Slime", "GrowthCost", 300,
+                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
+                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            ProspectorGoesInside = config.Bind("Prospector Slime", "GoesInside", true,
+                "When true, a grown Prospector Slime goes into the facility by the main entrance and walks to the nearest room that still holds scrap no player has held. It never goes in on the Company moon.");
+            ProspectorReturnMinItems = config.Bind("Prospector Slime", "ReturnMinItems", 5,
+                new ConfigDescription("A too-big Prospector Slime always returns one sold item when the crew sells this many items at the Company desk, or more.", new AcceptableValueRange<int>(1, 50)));
+            ProspectorReturnChancePerItem = config.Bind("Prospector Slime", "ReturnChancePerItem", 15,
+                new ConfigDescription("Percent chance per sold item that a too-big Prospector Slime returns one, for a sale smaller than ReturnMinItems. 4 items at 15 percent give 60 percent.", new AcceptableValueRange<int>(0, 100)));
+            ProspectorReturnTopShare = config.Bind("Prospector Slime", "ReturnTopShare", 0.25f,
+                new ConfigDescription("The returned item is picked at random from this share of the sold items, the most valuable first. The count is rounded up and is at least 1.", new AcceptableValueRange<float>(0.01f, 1f)));
 
             // Feeding
             AllowSlimedBeehive = config.Bind("Feeding", "AllowSlimedBeehive", false,

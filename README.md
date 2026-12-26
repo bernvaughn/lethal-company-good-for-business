@@ -31,6 +31,7 @@ Every player in the lobby needs the mod.
 | Lantern | Amber, glows | 300 | A grown one goes into the facility and lights it. |
 | Scout | Mint green | 300 | A grown one walks through the facility to the main entrance. Follow it out. |
 | Banana | Banana yellow, brown stem | 300 | Needs the mod Lethal Gorilla. Each landing on a moon a grown one spits out bananas. A gorilla given one is calm for 90 seconds. A too-big one keeps every gorilla within 30 m calm. |
+| Prospector | Gold-brown, with a sparkle and a nose bump | 300 | A grown one leads the crew to loot: it goes into the facility, walks to the nearest room that still holds scrap no player has held, and waits there. Then it picks the next nearest room. A too-big one sometimes returns an item the crew sold at the Company desk. |
 | Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and the slime shrinks one step. It regrows about half a day (`RegrowPerDay`) while the ship is landed. |
 
 ### Size stages
@@ -92,6 +93,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `EnableScout` | true | Scout slimes can hatch. |
 | `EnableMedic` | true | Medic slimes can hatch. |
 | `EnableBanana` | true | Banana slimes can hatch. Needs Lethal Gorilla. Without it this kind is off. |
+| `EnableProspector` | true | Prospector slimes can hatch. |
 
 ### Slime Egg
 
@@ -170,6 +172,21 @@ A grown one spits out bananas each time the ship lands on a moon (not the Compan
 | `BananasPerSizeStage` | 1,2,3,4 | Bananas per landing, per size stage (0 to 20). |
 | `CalmSeconds` | 90 | How long a gorilla stays calm after a banana. |
 | `PeaceMeters` | 30 | Range of the aura of a too-big Banana Slime. 0 turns it off. |
+
+### Prospector Slime
+
+A grown Prospector enters by the main entrance, as a Lantern does. It picks the nearest room by walking distance that still holds scrap no player has held. It hops there and waits with the excited face, and a short sniff sounds each time it picks a room. When the room has no untouched scrap left, it picks the next nearest. It never picks a room behind a locked door or a closed secure door. When nothing is left it dances and goes back to the ship. It follows the normal scared and hurt rules.
+
+A too-big Prospector returns an item. When the crew sells items at the Company desk, the slime spits one of them out beside itself, a few seconds later, with the happy dance. The crew keeps the credits. A sale of `ReturnMinItems` or more items always returns one. A smaller sale returns one with `ReturnChancePerItem` percent for each item sold. The item is picked at random from the most valuable `ReturnTopShare` of the sold items (rounded up, at least 1). There is at most one return per game day for the whole crew, and the day is saved. Bodies and items on `NeverEatNames` are never returned.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Weight` | 10 | Chance weight when an egg picks its kind. |
+| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `GoesInside` | true | A grown one goes into the facility. Never on the Company moon. |
+| `ReturnMinItems` | 5 | A sale of this many items or more always returns one. |
+| `ReturnChancePerItem` | 15 | Percent per sold item for a smaller sale. 4 items give 60 percent. |
+| `ReturnTopShare` | 0.25 | The returned item comes from this share of the sold items, the most valuable first. 8 items give a pick from the top 2. |
 
 ### Grown Slime
 

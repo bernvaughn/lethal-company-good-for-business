@@ -686,13 +686,13 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Runs on every peer. Tosses a spat-out item from the slime to its landing spot, with value 0.</summary>
         [ClientRpc]
-        public void SpitItemClientRpc(NetworkObjectReference itemRef, Vector3 startLocal, Vector3 landingLocal, bool aboard)
+        public void SpitItemClientRpc(NetworkObjectReference itemRef, Vector3 startLocal, Vector3 landingLocal, bool aboard, int scrapValue)
         {
             if (!itemRef.TryGet(out var obj)) return;
             var item = obj.GetComponent<GrabbableObject>();
             if (item == null) return;
             PlaySpitSound();
-            StartCoroutine(TossItem(item, startLocal, landingLocal, aboard, GetComponent<BabySlime>()));
+            StartCoroutine(TossItem(item, startLocal, landingLocal, aboard, scrapValue, GetComponent<BabySlime>()));
         }
 
         /// <summary>Runs on every peer. Shows or hides the calm mark on a Lethal Gorilla gorilla. The host decides who is calm.</summary>
@@ -764,7 +764,7 @@ namespace GoodForBusiness.Slimes
             return null;
         }
 
-        private static System.Collections.IEnumerator TossItem(GrabbableObject item, Vector3 startLocal, Vector3 landingLocal, bool aboard, BabySlime? dancer)
+        private static System.Collections.IEnumerator TossItem(GrabbableObject item, Vector3 startLocal, Vector3 landingLocal, bool aboard, int scrapValue, BabySlime? dancer)
         {
             // Wait a frame so GrabbableObject.Start has run on this peer and cannot override the toss.
             yield return null;
@@ -780,7 +780,7 @@ namespace GoodForBusiness.Slimes
             item.startFallingPosition = startLocal;
             float offset = item.itemProperties != null ? item.itemProperties.verticalOffset : 0f;
             var target = landingLocal + Vector3.up * offset;
-            item.SetScrapValue(0);
+            item.SetScrapValue(scrapValue);
 
             float dist = Vector3.Distance(startLocal, landingLocal);
             float dur = SpitArc.Duration(dist);

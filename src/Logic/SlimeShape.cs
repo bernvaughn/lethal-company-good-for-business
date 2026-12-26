@@ -159,6 +159,9 @@ namespace GoodForBusiness.Logic
                 case SlimeType.Banana:
                     // Banana yellow, with a brown stem tip at the top of the texture.
                     return v >= 0.96f ? (0.4f, 0.27f, 0.1f) : (1f, 0.87f, 0.2f);
+                case SlimeType.Prospector:
+                    // Gold-brown, with a sparse sparkle of near-white gold texels.
+                    return Sparkle(u, v) ? (1f, 0.95f, 0.7f) : (0.78f, 0.58f, 0.25f);
                 case SlimeType.Scout:
                     return (0.3f, 0.95f, 0.55f); // mint green, no other kind is green
                 case SlimeType.Lantern:
@@ -168,6 +171,18 @@ namespace GoodForBusiness.Logic
                     return band % 2 == 0 ? (1f, 0.85f, 0.1f) : (0.05f, 0.05f, 0.05f);
                 default:
                     return (0.25f, 0.5f, 1f);
+            }
+        }
+
+        /// <summary>True for about 2 percent of texels. A fixed hash of the 128 x 128 texel, so the result never changes.</summary>
+        public static bool Sparkle(float u, float v)
+        {
+            int x = (int)Math.Floor(u * 128f), y = (int)Math.Floor(v * 128f);
+            unchecked
+            {
+                uint h = (uint)x * 73856093u ^ (uint)y * 19349663u;
+                h ^= h >> 13; h *= 1274126177u; h ^= h >> 16;
+                return h % 100u < 2u;
             }
         }
 

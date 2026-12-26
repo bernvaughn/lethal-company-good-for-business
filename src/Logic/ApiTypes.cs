@@ -21,7 +21,8 @@ namespace GoodForBusiness
             Medic = 3,
             Lantern = 4,
             Scout = 5,
-            Banana = 6
+            Banana = 6,
+            Prospector = 7
         }
 
         /// <summary>The face a slime shows.</summary>
@@ -44,6 +45,7 @@ namespace GoodForBusiness
                 case SlimeType.Lantern: return SlimeKind.Lantern;
                 case SlimeType.Scout: return SlimeKind.Scout;
                 case SlimeType.Banana: return SlimeKind.Banana;
+                case SlimeType.Prospector: return SlimeKind.Prospector;
                 default: return SlimeKind.None;
             }
         }

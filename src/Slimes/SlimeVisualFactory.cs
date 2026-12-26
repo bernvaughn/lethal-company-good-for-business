@@ -30,7 +30,35 @@ namespace GoodForBusiness.Slimes
             // The mesh is built about its centre. Lift it so the flat bottom sits on the parent's origin.
             go.transform.localPosition = new Vector3(0f, -FloorY * Diameter, 0f);
             if (kind == SlimeType.Banana) BananaLook.AddStem(go.transform);
+            if (kind == SlimeType.Prospector) AddNose(go.transform);
             return go;
+        }
+
+        private static Material? _noseMaterial;
+
+        /// <summary>A small squashed bump at the front of the body, between the eyes and the mouth. The slime turns toward its hop, so the nose points where it goes.</summary>
+        private static void AddNose(Transform body)
+        {
+            var nose = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            nose.name = "ProspectorNose";
+            var col = nose.GetComponent<Collider>();
+            if (col != null) UnityEngine.Object.Destroy(col);
+            nose.transform.SetParent(body, false);
+            nose.transform.localPosition = new Vector3(0f, 0f, 0.97f);
+            nose.transform.localScale = new Vector3(0.3f, 0.22f, 0.3f);
+            var rend = nose.GetComponent<Renderer>();
+            if (_noseMaterial == null)
+            {
+                var shader = Shader.Find("HDRP/Lit");
+                _noseMaterial = shader != null ? new Material(shader) : new Material(rend.sharedMaterial);
+                var c = new Color(0.62f, 0.43f, 0.16f, 1f);
+                foreach (var n in new[] { "_BaseColor", "_Color" })
+                    if (_noseMaterial.HasProperty(n)) _noseMaterial.SetColor(n, c);
+                if (_noseMaterial.HasProperty("_Smoothness")) _noseMaterial.SetFloat("_Smoothness", 0.35f);
+                if (_noseMaterial.HasProperty("_Metallic")) _noseMaterial.SetFloat("_Metallic", 0f);
+                _noseMaterial.name = "GoodForBusiness_ProspectorNose";
+            }
+            rend.sharedMaterial = _noseMaterial;
         }
 
         /// <summary>Swap the face. Only the material changes, so bobbing, facing and scale are untouched.</summary>

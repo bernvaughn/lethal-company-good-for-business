@@ -11,12 +11,12 @@ namespace GoodForBusiness.Tests
         private static readonly SlimeKindDef Modded = new SlimeKindDef(SlimeType.Scout, "Casino", "EnableCasino", "x.casino", "Lethal Casino");
 
         [Fact]
-        public void TableHasSixUniqueKindsAndKeys()
+        public void TableHasSevenUniqueKindsAndKeys()
         {
             var all = SlimeKindTable.All;
-            Assert.Equal(6, all.Count);
-            Assert.Equal(6, all.Select(d => d.Kind).Distinct().Count());
-            Assert.Equal(new[] { "EnableEquipment", "EnableBeeLover", "EnableLantern", "EnableScout", "EnableMedic", "EnableBanana" }, all.Select(d => d.ConfigKey).ToArray());
+            Assert.Equal(7, all.Count);
+            Assert.Equal(7, all.Select(d => d.Kind).Distinct().Count());
+            Assert.Equal(new[] { "EnableEquipment", "EnableBeeLover", "EnableLantern", "EnableScout", "EnableMedic", "EnableBanana", "EnableProspector" }, all.Select(d => d.ConfigKey).ToArray());
             Assert.All(all.Where(d => d.Kind != SlimeType.Banana), d => Assert.Null(d.RequiredModGuid));
         }
 

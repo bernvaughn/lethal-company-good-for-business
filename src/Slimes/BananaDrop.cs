@@ -75,7 +75,7 @@ namespace GoodForBusiness.Slimes
             var landingLocal = parent != null ? parent.InverseTransformPoint(landing) : landing;
             if (goo.Sync != null)
             {
-                goo.Sync.SpitItemClientRpc(no, startLocal, landingLocal, aboard);
+                goo.Sync.SpitItemClientRpc(no, startLocal, landingLocal, aboard, 0);
                 float show = SpitArc.Duration(Vector3.Distance(start, landing)) + SlimeDance.Seconds;
                 goo.BeginSpitShow(show);
                 goo.Sync.HoldHappy(show);

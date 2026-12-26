@@ -154,7 +154,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Spawns the item and sends the spit arc, the sound and the happy dance. Returns the item.</summary>
-        internal static GrabbableObject SpitAt(BusinessGooAI goo, Item item, Vector3 landing, bool aboard, StartOfRound round)
+        internal static GrabbableObject SpitAt(BusinessGooAI goo, Item item, Vector3 landing, bool aboard, StartOfRound round, int scrapValue = 0)
         {
             var origin = goo.transform.position;
             var body = origin + Vector3.up * 0.4f;
@@ -166,7 +166,7 @@ namespace GoodForBusiness.Slimes
             grab.isInShipRoom = aboard;
             var no = obj.GetComponent<NetworkObject>();
             no.Spawn();
-            grab.SetScrapValue(0);
+            grab.SetScrapValue(scrapValue);
             // Start at the top-front of the body, outside the mesh, so the item is seen leaving the slime.
             var toward = landing - origin;
             toward.y = 0f;
@@ -175,12 +175,19 @@ namespace GoodForBusiness.Slimes
             var landingLocal = parent != null ? parent.InverseTransformPoint(landing) : landing;
             if (goo.Sync != null)
             {
-                goo.Sync.SpitItemClientRpc(no, startLocal, landingLocal, aboard);
+                goo.Sync.SpitItemClientRpc(no, startLocal, landingLocal, aboard, scrapValue);
                 float show = SpitArc.Duration(Vector3.Distance(start, landing)) + SlimeDance.Seconds;
                 goo.BeginSpitShow(show);
                 goo.Sync.HoldHappy(show);
             }
             return grab;
+        }
+
+        internal static Vector3 FindSpotFor(BusinessGooAI goo, StartOfRound round, out bool aboard)
+        {
+            var origin = goo.transform.position;
+            aboard = round.shipInnerRoomBounds != null && ShipClearance.InShip(origin);
+            return FindSpot(origin, origin + Vector3.up * 0.4f, BodyRadius(goo), aboard, round, out _);
         }
 
         internal static float BodyHeight(BusinessGooAI goo)
