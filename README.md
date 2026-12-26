@@ -30,6 +30,8 @@ Every player in the lobby needs the mod.
 | Bee Lover | Yellow and black | 400 | Once a day it leaves the ship for 60 seconds. If a free hive is still on the moon, the hive goes and the slime spits out a Slimed Beehive (value 175 at the smallest size). |
 | Lantern | Amber, glows | 300 | A grown one goes into the facility and lights it. |
 | Scout | Mint green | 300 | A grown one walks through the facility to the main entrance. Follow it out. |
+| Banana | Banana yellow, brown stem | 300 | Needs the mod Lethal Gorilla. Each landing on a moon a grown one spits out bananas. A gorilla given one is calm for 90 seconds. A too-big one keeps every gorilla within 30 m calm. |
+| Prospector | Gold-brown, with a sparkle and a nose bump | 300 | A grown one leads the crew to loot: it goes into the facility, walks to the nearest room that still holds scrap no player has held, and waits there. Then it picks the next nearest room. A too-big one sometimes returns an item the crew sold at the Company desk. |
 | Battery | Yellow-green, bright core | 300 | Charges battery items. Hold a flashlight and press E. A grown one waits in the facility. A too-big one is a lightning rod in a storm. |
 | Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and the slime shrinks one step. It regrows about half a day (`RegrowPerDay`) while the ship is landed. |
 
@@ -46,7 +48,7 @@ A grown slime has four size stages (0 to 3). Feeding it up a stage makes its abi
 
 All values are the defaults and can be changed in the config. A short list uses the default for the missing stages.
 
-An egg picks its kind by `Weight` (the same for all six by default). The host can turn kinds off in `[Slime Kinds]`.
+An egg picks its kind by `Weight` (the same for every kind by default). The host can turn kinds off in `[Slime Kinds]`.
 
 ## Releasing
 
@@ -91,6 +93,8 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `EnableLantern` | true | Lantern slimes can hatch. |
 | `EnableScout` | true | Scout slimes can hatch. |
 | `EnableMedic` | true | Medic slimes can hatch. |
+| `EnableBanana` | true | Banana slimes can hatch. Needs Lethal Gorilla. Without it this kind is off. |
+| `EnableProspector` | true | Prospector slimes can hatch. |
 | `EnableBattery` | true | Battery slimes can hatch. |
 
 ### Slime Egg
@@ -107,6 +111,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 |---|---|---|
 | `Weight` | 10 | Chance weight when an egg picks its kind. 0 means never. |
 | `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `UseSelfSortingStorage` | true | With Self Sorting Storage (Zigzag) installed, the slime hops to the storage and spits the daily item into it. A full or refusing storage, a too-big slime, or 20 seconds without reaching it drops the item beside the slime. Soft dependency. |
 | `AllowedItems` | empty | If set, only these store items drop. |
 | `BlockedItems` | `Clipboard, ToyCube` | Items that never drop. Ignored when AllowedItems is set. |
 | `SelectionMode` | PriceWeighted | `Random` or `PriceWeighted` (cheap items more likely). |
@@ -156,6 +161,11 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `SpeedMultiplierPerSizeStage` | 1,1.4,1.4,1.4 | The rest between hops is `HopPauseSeconds` divided by this, per size stage. |
 | `ScanRange` | 40 | Scan range in metres. Other slimes use the normal range. |
 
+### Banana Slime
+
+Needs [Lethal Gorilla](https://thunderstore.io/c/lethal-company/p/bcs4313/Lethal_Gorilla/). Without it the kind is off, eggs never make it and nothing fails.
+
+A grown one spits out bananas each time the ship lands on a moon (not the Company moon), as many as `BananasPerSizeStage` says. They are the Lethal Gorilla banana, or a "Slime Banana" scrap (value 0) if that banana cannot be found. A player picks one up and drops or throws it within 3 m of a gorilla: the gorilla eats it and is calm for `CalmSeconds`. A calm gorilla stops chasing and attacking, and a banana floats over its head on every screen. A hit on a calm gorilla ends the calm, and the aura skips that gorilla for `CalmSeconds`. A too-big Banana Slime also keeps every gorilla within `PeaceMeters` calm, a whole pack too, while it is in range. The host decides. Gorillas that Lethal Gorilla tamed are left alone. Only bananas made by a Banana Slime count, and the mod forgets which ones they are when the game is reloaded.
 ### Battery Slime
 
 A Battery Slime has a charge from 0 to 100 percent. The size stage sets how many full item charges that is. A grown one charges the battery item in your hand: look at it and press E ("Charge: [E]"). The item fills as far as the slime's charge allows and the slime loses that much. The charge regrows over a landed day. Like the Lantern, a grown one walks into the facility by the main entrance and waits there. Its body is yellow-green and the bright core dims as the charge drops.
@@ -166,6 +176,24 @@ A too-big Battery Slime outside is a lightning rod. In stormy weather a strike t
 |---|---|---|
 | `Weight` | 10 | Chance weight when an egg picks its kind. |
 | `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `BananasPerSizeStage` | 1,2,3,4 | Bananas per landing, per size stage (0 to 20). |
+| `CalmSeconds` | 90 | How long a gorilla stays calm after a banana. |
+| `PeaceMeters` | 30 | Range of the aura of a too-big Banana Slime. 0 turns it off. |
+
+### Prospector Slime
+
+A grown Prospector enters by the main entrance, as a Lantern does. It picks the nearest room by walking distance that still holds scrap no player has held. It hops there and waits with the excited face, and a short sniff sounds each time it picks a room. When the room has no untouched scrap left, it picks the next nearest. It never picks a room behind a locked door or a closed secure door. When nothing is left it dances and goes back to the ship. It follows the normal scared and hurt rules.
+
+A too-big Prospector returns an item. When the crew sells items at the Company desk, the slime spits one of them out beside itself, a few seconds later, with the happy dance. The crew keeps the credits. A sale of `ReturnMinItems` or more items always returns one. A smaller sale returns one with `ReturnChancePerItem` percent for each item sold. The item is picked at random from the most valuable `ReturnTopShare` of the sold items (rounded up, at least 1). There is at most one return per game day for the whole crew, and the day is saved. Bodies and items on `NeverEatNames` are never returned.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Weight` | 10 | Chance weight when an egg picks its kind. |
+| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `GoesInside` | true | A grown one goes into the facility. Never on the Company moon. |
+| `ReturnMinItems` | 5 | A sale of this many items or more always returns one. |
+| `ReturnChancePerItem` | 15 | Percent per sold item for a smaller sale. 4 items give 60 percent. |
+| `ReturnTopShare` | 0.25 | The returned item comes from this share of the sold items, the most valuable first. 8 items give a pick from the top 2. |
 | `GoesInside` | true | A grown one goes into the facility and waits there. Never on the Company moon. |
 | `RechargePerDay` | 1.0 | Part of a full charge it regains over a landed day. 0 turns it off. |
 | `ChargePerSizeStage` | 100,150,200,250 | Charge per size stage, in percent of one full item charge. |
@@ -178,7 +206,7 @@ A too-big Battery Slime outside is a lightning rod. In stormy weather a strike t
 | `HealthPerSizeStage` | `4,6,9,12` | Health per size stage. One shovel hit does 1 damage. |
 | `StageGrowthCosts` | `300,500,800` | Extra scrap per size stage above the first grown size. A grown slime keeps eating up to its top stage. |
 | `SizePerSizeStage` | `4,6,9,12` | Size per stage, in baby slime sizes. A too-big stage is drawn at least 1.2 times the measured door width. A stage that fits is drawn narrower than the door. |
-| `DoorLimitStage` | `2` | From this stage up a slime is too big for the ship door. It lives on the deck and looks sad. Stage 0 is the first grown size. -1 means never. |
+| `DoorLimitStage` | `2` | From this stage up a slime is too big for the ship door. It looks sad. It rests on the deck in orbit and roams on the ground near the ship while landed (see `TooBigRoamMetersPerSizeStage`). Stage 0 is the first grown size. -1 means never. |
 
 ### Feeding
 
@@ -240,6 +268,7 @@ A too-big Battery Slime outside is a lightning rod. In stormy weather a strike t
 |---|---|---|
 | `SlimesWander` | true | Grown slimes wander near the ship on a moon. |
 | `WanderRangePerSizeStage` | `3,12,24,40` | Metres from the ramp, per size stage. |
+| `TooBigRoamMetersPerSizeStage` | `15,15,20,30` | Metres from the ramp that a too-big slime roams while landed, per size stage. Only the too-big stages are used. A braver slime goes farther. |
 | `CompanyMoonRangeMultiplier` | 2 | On the Company moon a grown slime's range is multiplied by this (1 to 10). |
 | `TurnBackDistancePerSizeStage` | `25,18,12,8` | Metres a monster may come before the slime turns back. |
 
@@ -259,6 +288,7 @@ A too-big Battery Slime outside is a lightning rod. In stormy weather a strike t
 - The Bee Lover slime does not walk to the hive. It leaves and comes back.
 - No Equipment item on the Company moon.
 - Every player needs the mod and the host's config.
+- Self Sorting Storage (Zigzag): soft dependency, reflection only. Rules that other mods add to the storage cannot be checked.
 - Compatibility with LethalLevelLoader, MoreCompany and LethalConfig is not tested.
 - Test hotkeys work for the host only.
 - A baby slime does not save its lifetime total of food. After a reload it counts from what it holds now. A baby never leaves a Dead Slime, so this only matters once it grows.
@@ -296,7 +326,7 @@ Turn on `DebugLogging` to log each monster name once, so you can check the names
 
 After the ship lands and the door opens, a grown slime may walk out and wander near the ship. The bigger the size stage, the farther it goes and the closer a monster may come before it turns back. The smallest grown stage stays at the ramp. Baby slimes never wander. On the Company moon, a safe moon, grown slimes wander further, and may go anywhere in range, including near the Company desk. When the ship starts to leave, every slime outside walks back. After 4 seconds the host teleports any slime that is still outside to the ship doorway, so no slime is left behind. Aboard, grown slimes hop with the same hop system as baby slimes.
 
-Config section `Wander`: `SlimesWander` (default on), `WanderRangePerSizeStage` (metres from the ramp, default `3,12,24,40`), `CompanyMoonRangeMultiplier` (default `2`) and `TurnBackDistancePerSizeStage` (metres, default `25,18,12,8`).
+Config section `Wander`: `SlimesWander` (default on), `WanderRangePerSizeStage` (metres from the ramp, default `3,12,24,40`), `TooBigRoamMetersPerSizeStage` (metres, default `15,15,20,30`; a slime too big for the ship hops down and roams near the ship while landed, keeps clear of the ramp, the door and other slimes, and goes back to the deck before take-off), `CompanyMoonRangeMultiplier` (default `2`) and `TurnBackDistancePerSizeStage` (metres, default `25,18,12,8`).
 
 ## License
 

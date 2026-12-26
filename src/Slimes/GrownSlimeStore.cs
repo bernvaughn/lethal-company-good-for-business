@@ -21,6 +21,10 @@ namespace GoodForBusiness.Slimes
     public static class GrownSlimeStore
     {
         public const string Key = "GoodForBusiness_GrownSlimes";
+        /// <summary>The game day of the last Prospector return. One return per day for the whole crew. -1 means never.</summary>
+        public const string ProspectorDayKey = "GfbProspectorReturnDay";
+
+        public static int ProspectorReturnDay { get; set; } = -1;
 
         private static readonly List<ISavedGrownSlime> Registered = new List<ISavedGrownSlime>();
         private static List<GrownSlimeRecord> _unspawned = new List<GrownSlimeRecord>();
@@ -49,10 +53,21 @@ namespace GoodForBusiness.Slimes
             {
                 var records = Registered.Select(s => s.ToRecord()).Concat(_unspawned).ToList();
                 ES3.Save<string>(Key, GrownSlimeSave.Write(records), GameNetworkManager.Instance.currentSaveFileName);
+                ES3.Save<int>(ProspectorDayKey, ProspectorReturnDay, GameNetworkManager.Instance.currentSaveFileName);
             }
             catch (Exception e)
             {
                 GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Could not save grown slimes: {e.Message}");
+            }
+        }
+
+        public static void SaveProspectorDay()
+        {
+            if (!IsHost()) return;
+            try { ES3.Save<int>(ProspectorDayKey, ProspectorReturnDay, GameNetworkManager.Instance.currentSaveFileName); }
+            catch (Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Could not save the Prospector return day: {e.Message}");
             }
         }
 
@@ -73,6 +88,7 @@ namespace GoodForBusiness.Slimes
             try
             {
                 var file = GameNetworkManager.Instance.currentSaveFileName;
+                ProspectorReturnDay = ES3.KeyExists(ProspectorDayKey, file) ? ES3.Load<int>(ProspectorDayKey, file, -1) : -1;
                 if (!ES3.KeyExists(Key, file)) return;
                 var read = GrownSlimeSave.Read(ES3.Load<string>(Key, file, ""));
                 if (read.Warning != null)
@@ -102,11 +118,13 @@ namespace GoodForBusiness.Slimes
             Registered.Clear();
             _unspawned = new List<GrownSlimeRecord>();
             Cleared?.Invoke();
+            ProspectorReturnDay = -1;
             if (!deleteKey || !IsHost()) return;
             try
             {
                 var file = GameNetworkManager.Instance.currentSaveFileName;
                 if (ES3.KeyExists(Key, file)) ES3.DeleteKey(Key, file);
+                if (ES3.KeyExists(ProspectorDayKey, file)) ES3.DeleteKey(ProspectorDayKey, file);
             }
             catch (Exception e)
             {

@@ -22,6 +22,7 @@ namespace GoodForBusiness.Configuration
         // Equipment slime
         public ConfigEntry<int> EquipmentSlimeWeight { get; }
         public ConfigEntry<int> EquipmentSlimeGrowthCost { get; }
+        public ConfigEntry<bool> UseSelfSortingStorage { get; }
         public ConfigEntry<string> AllowedItems { get; }
         public ConfigEntry<string> BlockedItems { get; }
         public ConfigEntry<SelectionMode> SelectionMode { get; }
@@ -69,9 +70,24 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> BatteryChargePerSizeStage { get; }
         public ConfigEntry<float> BatteryRodRangeMeters { get; }
 
+        // Banana slime (needs Lethal Gorilla)
+        public ConfigEntry<int> BananaSlimeWeight { get; }
+        public ConfigEntry<int> BananaSlimeGrowthCost { get; }
+        public ConfigEntry<string> BananasPerSizeStage { get; }
+        public ConfigEntry<float> BananaCalmSeconds { get; }
+        public ConfigEntry<float> BananaPeaceMeters { get; }
+
+        // Prospector slime
+        public ConfigEntry<int> ProspectorSlimeWeight { get; }
+        public ConfigEntry<int> ProspectorSlimeGrowthCost { get; }
+        public ConfigEntry<bool> ProspectorGoesInside { get; }
+        public ConfigEntry<int> ProspectorReturnMinItems { get; }
+        public ConfigEntry<int> ProspectorReturnChancePerItem { get; }
+        public ConfigEntry<float> ProspectorReturnTopShare { get; }
+
         /// <summary>Growth cost for a slime kind, from config.</summary>
         public int GrowthCostFor(Core.SlimeType kind)
-            => Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value);
+            => kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value);
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
@@ -118,6 +134,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> SlimesWander { get; }
         public ConfigEntry<string> WanderRangePerSizeStage { get; }
         public ConfigEntry<float> CompanyMoonRangeMultiplier { get; }
+        public ConfigEntry<string> TooBigRoamMetersPerSizeStage { get; }
         public ConfigEntry<string> TurnBackDistancePerSizeStage { get; }
 
         // Testing
@@ -166,6 +183,8 @@ namespace GoodForBusiness.Configuration
             (SlimeType.Medic, IsKindOn(SlimeType.Medic), MedicSlimeWeight.Value),
             (SlimeType.Lantern, IsKindOn(SlimeType.Lantern), LanternSlimeWeight.Value),
             (SlimeType.Scout, IsKindOn(SlimeType.Scout), ScoutSlimeWeight.Value),
+            (SlimeType.Banana, IsKindOn(SlimeType.Banana), BananaSlimeWeight.Value),
+            (SlimeType.Prospector, IsKindOn(SlimeType.Prospector), ProspectorSlimeWeight.Value),
             (SlimeType.Battery, IsKindOn(SlimeType.Battery), BatterySlimeWeight.Value),
         };
 
@@ -239,6 +258,8 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Only these items can drop. " + NameRules + " Empty means every store item, minus BlockedItems.", null));
             BlockedItems = config.Bind("Equipment Slime", "BlockedItems", ItemPool.DefaultBlockedItems,
                 new ConfigDescription("These items never drop. Ignored when AllowedItems is not empty. " + NameRules, null));
+            UseSelfSortingStorage = config.Bind("Equipment Slime", "UseSelfSortingStorage", true,
+                "Put the daily item into Self Sorting Storage when it is on the ship.");
             SelectionMode = config.Bind("Equipment Slime", "SelectionMode", Logic.SelectionMode.PriceWeighted,
                 "Random gives every item the same chance. PriceWeighted makes cheap items more likely.");
             PriceWeightFactor = config.Bind("Equipment Slime", "PriceWeightFactor", ItemPool.DefaultPriceWeightFactor,
@@ -331,6 +352,34 @@ namespace GoodForBusiness.Configuration
             ScoutScanRange = config.Bind("Scout Slime", "ScanRange", 40f,
                 new ConfigDescription("Scan range in metres of a grown Scout Slime. Other slimes keep the normal range.", new AcceptableValueRange<float>(12f, 100f)));
 
+            // Banana slime
+            BananaSlimeWeight = config.Bind("Banana Slime", "Weight", 10,
+                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind exists only when Lethal Gorilla is installed.",
+                    new AcceptableValueRange<int>(0, 1000000)));
+            BananaSlimeGrowthCost = config.Bind("Banana Slime", "GrowthCost", 300,
+                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
+                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            BananasPerSizeStage = config.Bind("Banana Slime", "BananasPerSizeStage", BananaRules.DefaultBananasPerStage,
+                new ConfigDescription("Comma-separated number of bananas per size stage, the first entry for the first grown size. A grown Banana Slime makes this many each time the ship lands on a moon. Each entry must be 0 to 20. A short list uses the default for the missing stages.", null));
+            BananaCalmSeconds = config.Bind("Banana Slime", "CalmSeconds", BananaRules.DefaultCalmSeconds,
+                new ConfigDescription("Seconds a gorilla stays calm after it is given a banana from a Banana Slime. A calm gorilla stops chasing and attacking. A hit on it ends the calm.", new AcceptableValueRange<float>(1f, 3600f)));
+            BananaPeaceMeters = config.Bind("Banana Slime", "PeaceMeters", BananaRules.DefaultPeaceMeters,
+                new ConfigDescription("A too-big Banana Slime keeps every gorilla within this many metres calm. 0 turns the aura off.", new AcceptableValueRange<float>(0f, 200f)));
+            // Prospector slime
+            ProspectorSlimeWeight = config.Bind("Prospector Slime", "Weight", 10,
+                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
+                    new AcceptableValueRange<int>(0, 1000000)));
+            ProspectorSlimeGrowthCost = config.Bind("Prospector Slime", "GrowthCost", 300,
+                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
+                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            ProspectorGoesInside = config.Bind("Prospector Slime", "GoesInside", true,
+                "When true, a grown Prospector Slime goes into the facility by the main entrance and walks to the nearest room that still holds scrap no player has held. It never goes in on the Company moon.");
+            ProspectorReturnMinItems = config.Bind("Prospector Slime", "ReturnMinItems", 5,
+                new ConfigDescription("A too-big Prospector Slime always returns one sold item when the crew sells this many items at the Company desk, or more.", new AcceptableValueRange<int>(1, 50)));
+            ProspectorReturnChancePerItem = config.Bind("Prospector Slime", "ReturnChancePerItem", 15,
+                new ConfigDescription("Percent chance per sold item that a too-big Prospector Slime returns one, for a sale smaller than ReturnMinItems. 4 items at 15 percent give 60 percent.", new AcceptableValueRange<int>(0, 100)));
+            ProspectorReturnTopShare = config.Bind("Prospector Slime", "ReturnTopShare", 0.25f,
+                new ConfigDescription("The returned item is picked at random from this share of the sold items, the most valuable first. The count is rounded up and is at least 1.", new AcceptableValueRange<float>(0.01f, 1f)));
             // Battery slime
             BatterySlimeWeight = config.Bind("Battery Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
@@ -395,6 +444,8 @@ namespace GoodForBusiness.Configuration
                 "Grown slimes leave the ship and wander near it on a moon.");
             WanderRangePerSizeStage = config.Bind("Wander", "WanderRangePerSizeStage", WanderTable.DefaultRange,
                 "How far from the ship ramp a grown slime may wander, in metres, one entry per size stage. The first entry is the smallest grown size. It stays at the ramp, so keep it small. Baby slimes never wander outside.");
+            TooBigRoamMetersPerSizeStage = config.Bind("Wander", "TooBigRoamMetersPerSizeStage", TooBigRoam.DefaultRange,
+                "How far from the ship ramp a slime too big for the ship roams while landed, in metres, one entry per size stage. Only the too-big stages are used. A braver slime goes a little farther.");
             CompanyMoonRangeMultiplier = config.Bind("Wander", "CompanyMoonRangeMultiplier", SlimeWander.CompanyRangeMultiplierDefault,
                 new ConfigDescription("On the Company moon a grown slime's wander range is multiplied by this. The Company moon is safe.",
                     new AcceptableValueRange<float>(ConfigRules.CompanyRangeMultiplierMin, ConfigRules.CompanyRangeMultiplierMax)));
@@ -444,6 +495,7 @@ namespace GoodForBusiness.Configuration
             HookStageBonus(SlimedBeehiveValuePerSizeStage, StageBonus.DefaultBeehiveValues, ConfigRules.BeehiveValueMin, float.MaxValue, true);
             HookStageBonus(LanternLightMultiplierPerSizeStage, StageBonus.DefaultLanternMultipliers, 0f, float.MaxValue, false);
             HookStageBonus(ScoutSpeedMultiplierPerSizeStage, StageBonus.DefaultScoutSpeedMultipliers, StageBonus.ScoutSpeedMin, float.MaxValue, false);
+            HookStageBonus(BananasPerSizeStage, BananaRules.DefaultBananasPerStage, 0f, BananaRules.MaxBananas, false);
             HookStageBonus(BatteryChargePerSizeStage, StageBonus.DefaultBatteryCharge, 1f, float.MaxValue, false);
             OnHealthChanged(GrownSlimeHealthPerSizeStage);
             GrownSlimeHealthPerSizeStage.SettingChanged += (_, __) => OnHealthChanged(GrownSlimeHealthPerSizeStage);
@@ -453,8 +505,10 @@ namespace GoodForBusiness.Configuration
             SizePerSizeStage.SettingChanged += (_, __) => OnStageScalesChanged(SizePerSizeStage);
             OnWanderChanged(WanderRangePerSizeStage);
             OnWanderChanged(TurnBackDistancePerSizeStage);
+            OnWanderChanged(TooBigRoamMetersPerSizeStage);
             WanderRangePerSizeStage.SettingChanged += (_, __) => OnWanderChanged(WanderRangePerSizeStage);
             TurnBackDistancePerSizeStage.SettingChanged += (_, __) => OnWanderChanged(TurnBackDistancePerSizeStage);
+            TooBigRoamMetersPerSizeStage.SettingChanged += (_, __) => OnWanderChanged(TooBigRoamMetersPerSizeStage);
         }
 
         private static void OnStageBonusChanged(ConfigEntry<string> entry, string defaultText, float min, float max, bool allowEmpty)
