@@ -41,6 +41,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> MedicSlimeGrowthCost { get; }
         public ConfigEntry<int> MedicBiteHeal { get; }
         public ConfigEntry<int> MedicBiteSteps { get; }
+        public ConfigEntry<float> MedicRegrowPerDay { get; }
 
         // Lantern slime
         public ConfigEntry<bool> EnableLanternSlime { get; }
@@ -203,6 +204,9 @@ namespace GoodForBusiness.Configuration
             MedicBiteSteps = config.Bind("Medic Slime", "BiteSteps", 3,
                 new ConfigDescription("How many bites take a fully grown Medic Slime down to baby size.",
                     new AcceptableValueRange<int>(1, 10)));
+            MedicRegrowPerDay = config.Bind("Medic Slime", "RegrowPerDay", 0.5f,
+                new ConfigDescription("Part of the cost a bitten Medic Slime regrows over one full day on a moon. 0 turns it off.",
+                    new AcceptableValueRange<float>(0f, 1f)));
 
             // Lantern slime
             EnableLanternSlime = config.Bind("Lantern Slime", "Enable", true, "Enable the glowing lantern slime variant. A grown one walks into the facility and lights it.");

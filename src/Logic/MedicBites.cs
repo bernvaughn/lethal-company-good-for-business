@@ -15,13 +15,13 @@ namespace GoodForBusiness.Logic
         public const int MaxPlayerHealth = 100;
 
         /// <summary>Can this player take a bite now? Fed above 0 means the slime is above baby size.</summary>
-        public static BiteVerdict Check(SlimeType kind, bool grown, int fed, int health, int maxHealth, bool dead)
+        public static BiteVerdict Check(SlimeType kind, bool grown, int fed, int health, int maxHealth, bool dead, int minFed = 1)
         {
             if (kind != SlimeType.Medic) return BiteVerdict.NotMedic;
             if (!grown) return BiteVerdict.NotGrown;
             if (dead) return BiteVerdict.Dead;
             if (health >= maxHealth) return BiteVerdict.FullHealth;
-            if (fed <= 0) return BiteVerdict.TooSmall;
+            if (fed < minFed || fed <= 0) return BiteVerdict.TooSmall;
             return BiteVerdict.Ok;
         }
 
@@ -32,6 +32,15 @@ namespace GoodForBusiness.Logic
             if (steps < 1) steps = 1;
             int step = (int)(((long)cost + steps - 1) / steps);
             return step < 1 ? 1 : step;
+        }
+
+        /// <summary>Smallest fed total that can bite: what stepping down from full reaches. At least 1.</summary>
+        public static int MinBiteFed(int cost, int steps)
+        {
+            if (cost < 1) cost = 1;
+            if (steps < 1) steps = 1;
+            int min = cost - (steps - 1) * StepCost(cost, steps);
+            return min < 1 ? 1 : min;
         }
 
         /// <summary>The fed total after a bite. An overfed slime is clamped to its cost first. Never below 0.</summary>
