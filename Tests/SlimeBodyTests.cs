@@ -30,6 +30,24 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void HurtCreatureShrinksFromItsClampedSize()
+        {
+            float full = SlimeBody.Scale(6f, 1f, 1f, false, 1.2f, true);
+            float half = SlimeBody.Scale(6f, 1f, 0.5f, false, 1.2f, true);
+            float none = SlimeBody.Scale(6f, 1f, 0f, false, 1.2f, true);
+            Assert.Equal(1f, none, 3);
+            Assert.Equal((1f + full) / 2f, half, 3);
+        }
+
+        [Fact]
+        public void HurtTooBigCreatureShrinksBelowTheDoor()
+        {
+            float hurt = SlimeBody.Scale(6f, 1f, 0.1f, true, 1.2f, true);
+            float full = SlimeBody.Scale(6f, 1f, 1f, true, 1.2f, true);
+            Assert.True(hurt < full);
+        }
+
+        [Fact]
         public void CreatureFitsTheDoor()
         {
             float free = SlimeBody.Scale(6f, 1f, 1f, false, 100f, false);

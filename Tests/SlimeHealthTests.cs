@@ -31,5 +31,34 @@ namespace GoodForBusiness.Tests
             Assert.False(SlimeHealth.IsValid("4,x"));
             Assert.False(SlimeHealth.IsValid("0"));
         }
+        [Fact] public void Fill_FollowsHealth()
+        {
+            Assert.Equal(1f, SlimeHealth.Fill(12f, 12));
+            Assert.Equal(1f, SlimeHealth.Fill(20f, 12));
+            Assert.Equal(0.5f, SlimeHealth.Fill(6f, 12));
+            Assert.Equal(0f, SlimeHealth.Fill(0f, 12));
+            Assert.Equal(0f, SlimeHealth.Fill(-3f, 12));
+        }
+        [Fact] public void Clamp_KeepsInRange()
+        {
+            Assert.Equal(12, SlimeHealth.Clamp(99, 12));
+            Assert.Equal(0, SlimeHealth.Clamp(-1, 12));
+            Assert.Equal(5, SlimeHealth.Clamp(5, 12));
+        }
+        [Fact] public void FeedSplit_HealsFirst()
+        {
+            Assert.Equal((5, 15), SlimeHealth.FeedSplit(7, 12, 20));
+            Assert.Equal((3, 0), SlimeHealth.FeedSplit(9, 12, 3));
+            Assert.Equal((0, 20), SlimeHealth.FeedSplit(12, 12, 20));
+            Assert.Equal((0, 0), SlimeHealth.FeedSplit(5, 12, 0));
+        }
+        [Fact] public void FeedSplit_KeepsTheWholeValue()
+        {
+            for (int hp = 0; hp <= 12; hp++)
+            {
+                var (heal, rest) = SlimeHealth.FeedSplit(hp, 12, 9);
+                Assert.Equal(9, heal + rest);
+            }
+        }
     }
 }

@@ -119,16 +119,6 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void MedicBiteDropsOneStage()
-        {
-            Assert.Equal(1100, SizeStages.FedAfterBite(3, 300, Extra));
-            Assert.Equal(600, SizeStages.FedAfterBite(2, 300, Extra));
-            Assert.Equal(300, SizeStages.FedAfterBite(1, 300, Extra));
-            Assert.Equal(2, SizeStages.StageFor(SizeStages.FedAfterBite(3, 300, Extra), 300, Extra));
-            Assert.False(SizeStages.IsTooBig(1, 2, 3));
-        }
-
-        [Fact]
         public void DoorWidth()
         {
             Assert.Equal(2f, SizeStages.DoorWidthFromHits(-1f, 1f), 3);

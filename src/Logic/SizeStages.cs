@@ -93,13 +93,6 @@ namespace GoodForBusiness.Logic
             return table[Math.Max(0, Math.Min(stage, table.Length - 1))];
         }
 
-        /// <summary>Medic bite above stage 0: the fed total drops to the start of the stage below.</summary>
-        public static int FedAfterBite(int stage, int growCost, int[] extra)
-        {
-            long t = Threshold(Math.Max(0, stage - 1), growCost, extra);
-            return t > int.MaxValue ? int.MaxValue : (int)t;
-        }
-
         /// <summary>Width of the door opening from the two jamb hit points along the lateral axis. 0 when unknown.</summary>
         public static float DoorWidthFromHits(float left, float right)
         {

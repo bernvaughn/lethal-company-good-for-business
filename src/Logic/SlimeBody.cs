@@ -10,11 +10,17 @@ namespace GoodForBusiness.Logic
         public const float BaseHeight = 0.2f;
         public const float MaxProbeHeight = 1.5f;
 
-        /// <summary>The drawn scale of a slime before any item boost. A creature applies the door clamp.</summary>
+        /// <summary>
+        /// The drawn scale of a slime before any item boost. A creature applies the door clamp to its full size.
+        /// The fill (0 baby size, 1 full size) then moves the body between baby and that full size.
+        /// </summary>
         public static float Scale(float stageScale, float personal, float fill, bool tooBig, float doorWidth, bool creature)
         {
-            float want = (1f + (stageScale - 1f) * fill) * personal;
-            return creature ? SizeStages.ClampedScale(want, tooBig, doorWidth) : want;
+            float full = stageScale * personal;
+            if (creature) full = SizeStages.ClampedScale(full, tooBig, doorWidth);
+            float baby = personal;
+            if (fill < 0f) fill = 0f; else if (fill > 1f) fill = 1f;
+            return baby + (full - baby) * fill;
         }
 
         public static float Radius(float scale) => BaseRadius * scale;

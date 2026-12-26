@@ -34,7 +34,7 @@ Every player in the lobby needs the mod.
 | Porter | Tan, with a dark-brown strap and a handle; its body is see-through | 300 | A grown one carries scrap that a player has held before, from the main entrance, and the dropship's deliveries, to the ship. A too-big one carries more and drops it beside the ship door. |
 | Prospector | Gold-brown, with a sparkle and a nose bump | 300 | A grown one leads the crew to loot: it goes into the facility, walks to the nearest room that still holds scrap no player has held, and waits there. Then it picks the next nearest room. A too-big one sometimes returns an item the crew sold at the Company desk. |
 | Battery | Yellow-green, bright core | 300 | Charges battery items. Hold a flashlight and press E. A grown one waits in the facility. A too-big one is a lightning rod in a storm. |
-| Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and the slime shrinks one step. It regrows about half a day (`RegrowPerDay`) while the ship is landed. |
+| Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and costs the Medic health, so it looks smaller. It never kills the Medic. |
 
 ### Size stages
 
@@ -42,12 +42,16 @@ A grown slime has four size stages (0 to 3). Feeding it up a stage makes its abi
 
 | Stage | Door | Health | Equipment item price factor | Beehive value | Lantern light | Scout speed | Medic | Battery charge |
 |---|---|---|---|---|---|---|---|---|
-| 0 | fits | 4 | 1 | 175 | x1 | x1 | no change | 100% |
-| 1 | fits | 6 | 0.7 | 225 | x1.4 | x1.4 | one more bite | 150% |
-| 2 | too big | 9 | 0.4 | 275 | x1.4 | x1.4 | one more bite | 200% |
-| 3 | too big | 12 | 0.1 | 325 | x1.4 | x1.4 | one more bite | 250% |
+| 0 | fits | 4 | 1 | 175 | x1 | x1 | 3 bites from full health | 100% |
+| 1 | fits | 6 | 0.7 | 225 | x1.4 | x1.4 | 5 bites | 150% |
+| 2 | too big | 9 | 0.4 | 275 | x1.4 | x1.4 | 8 bites | 200% |
+| 3 | too big | 12 | 0.1 | 325 | x1.4 | x1.4 | 11 bites | 250% |
 
 All values are the defaults and can be changed in the config. A short list uses the default for the missing stages.
+
+Health decides how big a grown slime looks. A hurt slime is smaller (down to about baby size just above 0 health) and regrows `[Grown Slime] RegrowPerDay` (default 0.5) of its full health over one in-game day on a moon, smoothly. Nothing regrows in orbit. Feeding a hurt slime heals it first (1 health per point of feed value, and the tip says "Heal"). Only the rest counts toward growth. Being hurt never changes what the slime was fed, its size stage or its sell value as a Dead Slime. At 0 health it dies.
+
+A Medic bite takes the first grown size's full health divided by `BiteSteps` (4 / 3 = 1 health at the defaults) off the Medic. A bite that would take it to 0 is refused ("Too small to bite"). A bigger Medic has more health, so it gives more bites from full health: 3, 5, 8 and 11. At 0.5 per day it regrows 2, 3, 4.5 and 6 health per day.
 
 An egg picks its kind by `Weight` (the same for every kind by default). The host can turn kinds off in `[Slime Kinds]`.
 
@@ -137,8 +141,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `Weight` | 10 | Chance weight when an egg picks its kind. |
 | `GrowthCost` | 300 | Scrap value to feed before it grows. |
 | `BiteHeal` | 20 | Health one bite heals. |
-| `BiteSteps` | 3 | Bites that take a full-grown Medic to baby size. |
-| `RegrowPerDay` | 0.5 | Part of its cost a bitten Medic regrows over one full day on a moon (0 to 1). 0 turns it off. Nothing regrows in orbit. A bite needs at least the last bite step of fed total. |
+| `BiteSteps` | 3 | One bite takes the first grown size's full health (`HealthPerSizeStage`) divided by this number off the Medic, at least 1. A bite never kills it. |
 
 ### Lantern Slime
 
@@ -219,6 +222,7 @@ A too-big Prospector returns an item. When the crew sells items at the Company d
 | Key | Default | Meaning |
 |---|---|---|
 | `HealthPerSizeStage` | `4,6,9,12` | Health per size stage. One shovel hit does 1 damage. |
+| `RegrowPerDay` | 0.5 | Part of its full health a hurt slime of any kind regains over one in-game day on a moon (0 to 1). 0 turns it off. Nothing regrows in orbit. An old `[Medic Slime] RegrowPerDay` value moves here once. |
 | `StageGrowthCosts` | `300,500,800` | Extra scrap per size stage above the first grown size. A grown slime keeps eating up to its top stage. |
 | `SizePerSizeStage` | `4,6,9,12` | Size per stage, in baby slime sizes. A too-big stage is drawn at least 1.2 times the measured door width. A stage that fits is drawn narrower than the door. |
 | `DoorLimitStage` | `2` | From this stage up a slime is too big for the ship door. It looks sad. It rests on the deck in orbit and roams on the ground near the ship while landed (see `TooBigRoamMetersPerSizeStage`). Stage 0 is the first grown size. -1 means never. |
