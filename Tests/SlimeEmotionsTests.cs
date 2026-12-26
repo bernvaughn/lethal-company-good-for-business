@@ -107,5 +107,27 @@ namespace GoodForBusiness.Tests
             s.Set(SlimeEmotion.Scared, 1.75f, r);
             Assert.Equal(SlimeEmotion.Scared, s.Current(1.75f));
         }
+
+        [Theory]
+        [InlineData(false, true, null, true)]
+        [InlineData(true, false, null, false)]
+        [InlineData(true, true, null, false)]
+        [InlineData(false, false, 4.9f, true)]
+        [InlineData(false, false, 5f, true)]
+        [InlineData(false, false, 5.1f, false)]
+        [InlineData(false, false, null, false)]
+        public void BugScaredRule(bool player, bool bug, float? dist, bool want)
+        {
+            Assert.Equal(want, SlimeEmotions.BugScared(player, bug, dist));
+        }
+
+        [Fact]
+        public void BugScaredLapsAfterBugLeaves()
+        {
+            var s = new SlimeEmotionState();
+            s.Set(SlimeEmotion.Scared, 0f, SlimeEmotions.BugScaredRefreshSeconds);
+            Assert.Equal(SlimeEmotion.Scared, s.Current(0.25f));
+            Assert.Equal(SlimeEmotion.Happy, s.Current(0.6f));
+        }
     }
 }
