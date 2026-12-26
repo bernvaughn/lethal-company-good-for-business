@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using GameNetcodeStuff;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
@@ -466,6 +467,12 @@ namespace GoodForBusiness.Slimes
             return list;
         }
 
+        private static float WanderRange(StartOfRound round, IReadOnlyList<float> table, int stage, float factor)
+        {
+            bool company = round.currentLevel != null && round.currentLevel.sceneName == SlimeWander.CompanySceneName;
+            return SlimeWander.EffectiveRange(SlimeWander.RangeFor(table, stage, factor), company, GoodForBusinessPlugin.ModConfig.CompanyMoonRangeMultiplier.Value);
+        }
+
         private bool TryPickMoonSpot(out Vector3 spot)
         {
             spot = default;
@@ -473,7 +480,7 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (door == null || door.outsideDoorPoint == null || round == null) return false;
             var cfg = GoodForBusinessPlugin.ModConfig;
-            float range = SlimeWander.RangeFor(WanderTable.ParseRange(cfg.WanderRangePerSizeStage.Value), SizeStage.Value, _sync != null ? _sync.PersonalSize : 1f);
+            float range = WanderRange(round, WanderTable.ParseRange(cfg.WanderRangePerSizeStage.Value), SizeStage.Value, _sync != null ? _sync.PersonalSize : 1f);
             var ramp = door.outsideDoorPoint.position;
             for (int i = 0; i < 3; i++)
             {
@@ -1122,14 +1129,13 @@ namespace GoodForBusiness.Slimes
             var action = SlimeWander.Decide(new WanderInput
             {
                 Enabled = cfg.SlimesWander.Value,
-                OnCompanyMoon = round.currentLevel.sceneName == SlimeWander.CompanySceneName,
                 ShipLanded = round.shipHasLanded,
                 DoorOpen = !round.hangarDoorsClosed,
                 RecallActive = ShipRecall.Active,
                 RecallSecondsLeft = ShipRecall.SecondsLeft,
                 IsAboard = inShip && _mode != Mode.Out,
                 DistanceFromRamp = fromRamp,
-                Range = SlimeWander.RangeFor(rangeTable, stage, factor),
+                Range = WanderRange(round, rangeTable, stage, factor),
                 NearestMonsterDistance = monster,
                 TurnBackDistance = turnBack,
                 OutsideSecondsLeft = _outsideUntil - Time.time,

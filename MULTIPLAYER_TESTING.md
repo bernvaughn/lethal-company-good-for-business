@@ -99,3 +99,10 @@ A grown slime travels in several hops. Watch it from the host and from a client.
 4. Check that every slime still hops after each take-off. A stuck slime moves itself within about 20 seconds.
 5. Look for "Slime cannot hop" lines. The blocker names the collider and its layer. A missing furniture layer shows here.
 6. Walk through a slime. It must not block you.
+
+## Company moon: grown slimes wander
+
+1. Land on the Company moon with two grown slimes.
+2. Check that they leave the ship and wander, and can reach the desk area.
+3. Check that baby slimes stay aboard.
+4. Take off. Check that every slime is aboard in orbit.
