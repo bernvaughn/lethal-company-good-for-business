@@ -23,11 +23,11 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<int> Fed = new NetworkVariable<int>(
             0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
-        /// <summary>The host's growth cost. Every screen shows the host's number.</summary>
         /// <summary>Battery Slime charge, 0 to 100 percent of its capacity. Unused by other kinds.</summary>
         public readonly NetworkVariable<float> Charge = new NetworkVariable<float>(
             100f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        /// <summary>The host's growth cost. Every screen shows the host's number.</summary>
         public readonly NetworkVariable<int> Cost = new NetworkVariable<int>(
             1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
