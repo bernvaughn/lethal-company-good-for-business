@@ -1191,6 +1191,13 @@ namespace GoodForBusiness.Slimes
         {
             if (isEnemyDead) return;
             enemyHP -= force;
+            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+            {
+                var by = playerWhoHit != null ? "player " + playerWhoHit.playerUsername : _pendingAttacker != null && _pendingAttacker.enemyType != null ? "'" + _pendingAttacker.enemyType.enemyName + "'" : "unknown";
+                var who = $"{(_sync != null ? _sync.SlimeKind : SlimeType.Equipment)} slime, size stage {SizeStage.Value}";
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime hit ({who}) by {by}: -{force}, health left {enemyHP}.");
+                if (enemyHP <= 0) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime dies ({who}), cause: {by}.");
+            }
             GoodForBusinessAPI.RaiseHurt(gameObject, force);
             if (IsServer && _sync != null) _sync.SetEmotion(SlimeEmotion.Hurt, SlimeEmotions.HurtSeconds);
             if (enemyHP <= 0)
