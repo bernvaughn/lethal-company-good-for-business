@@ -125,6 +125,10 @@ namespace GoodForBusiness.Logic
                 return Defaults.TryGetValue(key, out var d) ? d : m.Value;
             });
 
+        /// <summary>True when the typed line is the roster command. Case and extra spaces do not matter.</summary>
+        public static bool IsRosterCommand(string? typed)
+            => typed != null && string.Join(" ", typed.Split(new[] { ' ', '\t', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries)).Equals(SlimeRoster.Command, StringComparison.OrdinalIgnoreCase);
+
         public static string LockedText(SlimeLoreEntry entry)
             => entry.Title + "\n\nNo data on this slime yet. Scan one, baby or grown.\n\n";
 
@@ -132,6 +136,7 @@ namespace GoodForBusiness.Logic
         public static string ListText(IEnumerable<SlimeLoreEntry> rows, Func<SlimeLoreEntry, bool> isScanned, Func<SlimeLoreEntry, string>? keywordOf = null)
         {
             var sb = new StringBuilder("SLIME FIELD NOTES\n\nScan a slime, baby or grown, to open its entry. Type a word below, or info <word>.\n\n");
+            sb.Append("> SLIMES LIST  see your crew's slimes\n");
             foreach (var e in rows)
                 sb.Append("> ").Append((keywordOf != null ? keywordOf(e) : e.Keyword).ToUpperInvariant()).Append(isScanned(e) ? "" : "  [no data]").Append('\n');
             return sb.Append('\n').ToString();

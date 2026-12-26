@@ -82,6 +82,40 @@
     <Compile Include="src/Core/SlimeType.cs" />
   </ItemGroup>
 
+  <!--
+    Interactive Terminal API (WhiteSpike) is a soft dependency. It has no NuGet package, so the build fetches
+    one pinned Thunderstore zip and checks its hash. If the download fails, or UseInteractiveTerminalApi is false,
+    the interactive files and the GFB_ITAPI constant drop out and the plain terminal page still builds.
+  -->
+  <PropertyGroup>
+    <UseInteractiveTerminalApi Condition="'$(UseInteractiveTerminalApi)' == ''">true</UseInteractiveTerminalApi>
+    <ItapiDir>$(MSBuildProjectDirectory)/obj/deps/itapi/</ItapiDir>
+    <ItapiZip>$(ItapiDir)itapi-1.3.3.zip</ItapiZip>
+    <ItapiDll>$(ItapiDir)BepInEx/plugins/InteractiveTerminalAPI/InteractiveTerminalAPI.dll</ItapiDll>
+  </PropertyGroup>
+
+  <Target Name="GfbFetchInteractiveTerminalApi" BeforeTargets="ResolveAssemblyReferences;CoreCompile" Condition="'$(UseInteractiveTerminalApi)' == 'true'">
+    <MakeDir Directories="$(ItapiDir)" ContinueOnError="true" />
+    <DownloadFile Condition="!Exists('$(ItapiDll)') And !Exists('$(ItapiZip)')"
+                  SourceUrl="https://thunderstore.io/package/download/WhiteSpike/Interactive_Terminal_API/1.3.3/"
+                  DestinationFolder="$(ItapiDir)" DestinationFileName="itapi-1.3.3.zip" Retries="2" ContinueOnError="true" />
+    <GetFileHash Condition="!Exists('$(ItapiDll)') And Exists('$(ItapiZip)')" Files="$(ItapiZip)" Algorithm="SHA256" ContinueOnError="true">
+      <Output TaskParameter="Hash" PropertyName="ItapiHash" />
+    </GetFileHash>
+    <Unzip Condition="!Exists('$(ItapiDll)') And '$(ItapiHash)' == 'DCB969E1EA831A4C3E56320F7F395EEA875A9D41D47F4E355529D8BB516F277C'"
+           SourceFiles="$(ItapiZip)" DestinationFolder="$(ItapiDir)" ContinueOnError="true" />
+    <PropertyGroup Condition="Exists('$(ItapiDll)')">
+      <DefineConstants>$(DefineConstants);GFB_ITAPI</DefineConstants>
+    </PropertyGroup>
+    <ItemGroup Condition="Exists('$(ItapiDll)')">
+      <Reference Include="InteractiveTerminalAPI">
+        <HintPath>$(ItapiDll)</HintPath>
+        <Private>false</Private>
+      </Reference>
+      <Compile Include="src/Compat/InteractiveTerminal/*.cs" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <NetcodePatch Include="$(TargetPath)" />
   </ItemGroup>

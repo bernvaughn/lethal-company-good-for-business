@@ -37,6 +37,16 @@ jobs:
         timeout-minutes: 10
         run: dotnet build GoodForBusiness.csproj --configuration Release --no-restore -nodeReuse:false -p:UseSharedCompilation=false
 
+      # Proves the mod builds with no Interactive Terminal API. The plain slimes list page is all that remains.
+      - name: Build the mod without Interactive Terminal API
+        timeout-minutes: 10
+        run: dotnet build GoodForBusiness.csproj --configuration Release --no-restore -nodeReuse:false -p:UseSharedCompilation=false -p:UseInteractiveTerminalApi=false
+
+      # Rebuild with it, so the DLL checked below and packaged is the full one.
+      - name: Build the mod again (Release)
+        timeout-minutes: 10
+        run: dotnet build GoodForBusiness.csproj --configuration Release --no-restore -nodeReuse:false -p:UseSharedCompilation=false
+
       # Proves the soft-dependency example in API.md compiles against the API.
       - name: Build the API example
         timeout-minutes: 10

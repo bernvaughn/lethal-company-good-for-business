@@ -71,6 +71,12 @@ Each slime kind has a bestiary entry at the ship terminal with three parts: Baby
 
 The numbers in the text follow your config. Rescue, Banana and Scavenger entries show only when their required mod is installed. Terminal mods such as Interactive Terminal API still open the entries with these plain commands.
 
+### Slimes list
+
+Type `slimes list` at the terminal, or pick the `SLIMES LIST` line on the `slimes` page. It shows one entry per living slime: kind, baby / grown / too big, size "N of 4", health as a bar (a baby has none), fed "x / y", and where it is (ship, deck, outside, facility or away). It reads state that every player already has, so a client sees the same list as the host. A grown slime that the host keeps unspawned in the save is not listed.
+
+With Interactive Terminal API (WhiteSpike) installed, the list is interactive: move the cursor, select a slime to see its details and its lore entry. Without it, the plain page works. The mod builds and runs without that mod. A Bee Lover trip shows as "away" only if a player joined before the trip started.
+
 ## Releasing
 
 A release is one click and one approval. No version is written by hand. The owner guide is `docs/RELEASING.md`.
