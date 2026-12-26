@@ -110,6 +110,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> SlimesWander { get; }
         public ConfigEntry<string> WanderRangePerSizeStage { get; }
         public ConfigEntry<float> CompanyMoonRangeMultiplier { get; }
+        public ConfigEntry<string> TooBigRoamMetersPerSizeStage { get; }
         public ConfigEntry<string> TurnBackDistancePerSizeStage { get; }
 
         // Testing
@@ -368,6 +369,8 @@ namespace GoodForBusiness.Configuration
                 "Grown slimes leave the ship and wander near it on a moon.");
             WanderRangePerSizeStage = config.Bind("Wander", "WanderRangePerSizeStage", WanderTable.DefaultRange,
                 "How far from the ship ramp a grown slime may wander, in metres, one entry per size stage. The first entry is the smallest grown size. It stays at the ramp, so keep it small. Baby slimes never wander outside.");
+            TooBigRoamMetersPerSizeStage = config.Bind("Wander", "TooBigRoamMetersPerSizeStage", TooBigRoam.DefaultRange,
+                "How far from the ship ramp a slime too big for the ship roams while landed, in metres, one entry per size stage. Only the too-big stages are used. A braver slime goes a little farther.");
             CompanyMoonRangeMultiplier = config.Bind("Wander", "CompanyMoonRangeMultiplier", SlimeWander.CompanyRangeMultiplierDefault,
                 new ConfigDescription("On the Company moon a grown slime's wander range is multiplied by this. The Company moon is safe.",
                     new AcceptableValueRange<float>(ConfigRules.CompanyRangeMultiplierMin, ConfigRules.CompanyRangeMultiplierMax)));
@@ -425,8 +428,10 @@ namespace GoodForBusiness.Configuration
             SizePerSizeStage.SettingChanged += (_, __) => OnStageScalesChanged(SizePerSizeStage);
             OnWanderChanged(WanderRangePerSizeStage);
             OnWanderChanged(TurnBackDistancePerSizeStage);
+            OnWanderChanged(TooBigRoamMetersPerSizeStage);
             WanderRangePerSizeStage.SettingChanged += (_, __) => OnWanderChanged(WanderRangePerSizeStage);
             TurnBackDistancePerSizeStage.SettingChanged += (_, __) => OnWanderChanged(TurnBackDistancePerSizeStage);
+            TooBigRoamMetersPerSizeStage.SettingChanged += (_, __) => OnWanderChanged(TooBigRoamMetersPerSizeStage);
         }
 
         private static void OnStageBonusChanged(ConfigEntry<string> entry, string defaultText, float min, float max, bool allowEmpty)

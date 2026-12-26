@@ -317,7 +317,7 @@ namespace GoodForBusiness.Slimes
             var pos = transform.position;
             if (_mode == Mode.Out)
             {
-                if (TryPickMoonSpot(out var spot)) _plan.SetGoal((spot.x, spot.z), false);
+                if (IsTooBig ? TryPickRoamSpot(out var spot) : TryPickMoonSpot(out spot)) _plan.SetGoal((spot.x, spot.z), false);
                 else _plan.Rest(RestSeconds());
                 return;
             }
@@ -378,7 +378,7 @@ namespace GoodForBusiness.Slimes
             bool onGround = ShipWalkMap.OnMap(pos, out var floorKind) && floorKind == FloorKind.Ground;
             bool outside = InFacility || !aboard || onGround;
             float maxHop = 0.9f * SizeConfig.StageScale(SizeStage.Value);
-            var rules = HopRules.Default(outside);
+            var rules = IsTooBig ? new HopRules { Outside = true, KeepOutOfRoom = true } : HopRules.Default(outside);
             Vector3 hopGoal;
             var leg = MapLeg(pos, aboard, onGround, out var legRules);
             if (leg != null)
@@ -506,6 +506,108 @@ namespace GoodForBusiness.Slimes
             }
             return false;
         }
+
+        private bool TooBigCompany(StartOfRound round) => round.currentLevel != null && round.currentLevel.sceneName == SlimeWander.CompanySceneName;
+
+        private float RoamRange(StartOfRound round) =>
+            TooBigRoam.Range(TooBigRoam.ParseRange(GoodForBusinessPlugin.ModConfig.TooBigRoamMetersPerSizeStage.Value), SizeStage.Value,
+                _sync != null ? _sync.PersonalSize : 1f, TooBigCompany(round), GoodForBusinessPlugin.ModConfig.CompanyMoonRangeMultiplier.Value);
+
+        /// <summary>Host only. A ground spot near the ship ramp, clear of the ramp, the door, the ship room and other roaming slimes.</summary>
+        private bool TryPickRoamSpot(out Vector3 spot)
+        {
+            spot = default;
+            var door = Door;
+            var round = StartOfRound.Instance;
+            if (door == null || door.outsideDoorPoint == null || round == null) return false;
+            var ramp = door.outsideDoorPoint.position;
+            float radius = BodyRadius;
+            float keep = TooBigRoam.KeepOutMeters + radius;
+            var others = new List<(float x, float z, float r)>();
+            foreach (var o in GooSpawner.Live)
+            {
+                if (o == null || o == this || o.isEnemyDead || !o.IsTooBig || o.AtDeck(round)) continue;
+                float r = o._hopper != null ? o._hopper.Radius : SlimeBody.BaseRadius;
+                others.Add((o.transform.position.x, o.transform.position.z, r));
+                others.Add((o._plan.Goal.x, o._plan.Goal.z, r));
+            }
+            var doorPos = door.transform.position;
+            for (int i = 0; i < 3; i++)
+            {
+                if (!TooBigRoam.PickSpot((ramp.x, ramp.z), (doorPos.x, doorPos.z), RoamRange(round), keep, keep, others, radius, _rng, out var p)) return false;
+                if (!NavMesh.SamplePosition(new Vector3(p.x, ramp.y, p.z), out var hit, 3f, NavMesh.AllAreas)) continue;
+                if (GoodForBusinessAPI.IsWanderBlocked(hit.position)) continue;
+                if (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(hit.position)) continue;
+                spot = hit.position;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>Host only. A too-big slime roams near the ship while landed. The rules are in TooBigRoam.</summary>
+        private void RunTooBig(StartOfRound round, float monster, float turnBack)
+        {
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            bool atDeck = AtDeck(round);
+            float fromRamp = 0f;
+            var door = Door;
+            if (!atDeck && door != null && door.outsideDoorPoint != null)
+            {
+                var d = transform.position - door.outsideDoorPoint.position;
+                d.y = 0f;
+                fromRamp = d.magnitude;
+            }
+            var action = TooBigRoam.Decide(new RoamInput
+            {
+                Enabled = cfg.SlimesWander.Value,
+                ShipLanded = round.shipHasLanded,
+                DoorOpen = !round.hangarDoorsClosed,
+                RecallActive = ShipRecall.Active,
+                RecallSecondsLeft = ShipRecall.SecondsLeft,
+                AtDeck = atDeck,
+                DistanceFromRamp = fromRamp,
+                Range = RoamRange(round),
+                NearestMonsterDistance = monster,
+                TurnBackDistance = turnBack,
+                CooldownActive = Time.time < _cooldownUntil,
+            });
+            switch (action)
+            {
+                case RoamAction.Stay:
+                    if (_mode != Mode.Idle) { _mode = Mode.Idle; _plan.Rest(1f); }
+                    break;
+                case RoamAction.GoOut:
+                    _mode = Mode.Out;
+                    if (TryPickRoamSpot(out var spot)) { LogWhere("leaving the deck to roam"); _plan.SetGoal((spot.x, spot.z), false); }
+                    else
+                    {
+                        _mode = Mode.Idle;
+                        _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
+                        _plan.Rest(RestSeconds());
+                    }
+                    break;
+                case RoamAction.KeepRoaming:
+                    break; // the travel plan picks the next spot when its rest ends
+                case RoamAction.ToDeck:
+                    if (_mode != Mode.Returning || _plan.Mode == TravelMode.Resting)
+                    {
+                        if (_mode != Mode.Returning) LogWhere("returning to the deck");
+                        _mode = Mode.Returning;
+                        var d = HomePoint(round);
+                        _plan.SetGoal((d.x, d.z), true);
+                    }
+                    break;
+                case RoamAction.Teleport:
+                    TeleportToShipIfOutside();
+                    break;
+            }
+        }
+
+        /// <summary>Where the deck is, in the world. The Bee Lover hive goes here when the slime is out.</summary>
+        internal Vector3 DeckPoint(StartOfRound round) => DeckWorld(round);
+
+        /// <summary>True when the slime stands on the deck. Needs a live round.</summary>
+        internal bool OnDeck(StartOfRound round) => AtDeck(round);
 
         // ---- Lantern trip (host) ----
 
@@ -1145,6 +1247,7 @@ namespace GoodForBusiness.Slimes
             if (monsterNear && !ShipRecall.Active) _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
             if (Kind == SlimeType.Scout && !IsTooBig && RunScout(round, monster, turnBack)) return;
             if (Kind == SlimeType.Lantern && !IsTooBig && RunLantern(round, monster, turnBack, inShip)) return;
+            if (IsTooBig) { RunTooBig(round, monster, turnBack); return; }
 
             bool rollDue = Time.time >= _nextRoll;
             bool noRoute = false;
@@ -1318,7 +1421,13 @@ namespace GoodForBusiness.Slimes
                 if (far.HasValue) _plan.SetGoal((far.Value.x, far.Value.z), false, fast: true);
                 return;
             }
-            if (IsTooBig || round == null || round.shipInnerRoomBounds == null || !IsAboard(round)) return;
+            if (IsTooBig)
+            {
+                // A roaming slime runs back to the deck.
+                if (round != null && !AtDeck(round)) { var home = HomePoint(round); _plan.SetGoal((home.x, home.z), true, fast: true); }
+                return;
+            }
+            if (round == null || round.shipInnerRoomBounds == null || !IsAboard(round)) return;
             var bounds = round.shipInnerRoomBounds.bounds;
             Vector3 best = bounds.center;
             float bestDist = -1f;
