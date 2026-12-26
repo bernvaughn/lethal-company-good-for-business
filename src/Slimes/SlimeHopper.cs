@@ -209,12 +209,12 @@ namespace GoodForBusiness.Slimes
         /// Runs on every peer from a grown slime's own ClientRpc. Plays one fixed arc between two ship-local points.
         /// With squeeze it first crouches deep, as when it passes through the ship door.
         /// </summary>
-        internal void PlayScripted(Vector3 fromLocal, Vector3 toLocal, bool squeeze)
+        internal void PlayScripted(Vector3 fromLocal, Vector3 toLocal, bool squeeze, float peak = 0.9f, float duration = 0f)
         {
             _from = fromLocal;
             _to = toLocal;
-            _arcDuration = squeeze ? 0.9f : 0.7f;
-            _arcPeak = 0.9f;
+            _arcDuration = duration > 0f ? duration : squeeze ? 0.9f : 0.7f;
+            _arcPeak = peak;
             _arcT = 0f;
             _takeOffT = 0f;
             _takeOffSeconds = squeeze ? SlimeSquash.SqueezeSeconds : SlimeSquash.TakeOffSeconds;
@@ -359,29 +359,30 @@ namespace GoodForBusiness.Slimes
                 // The floor this candidate should have: the start floor. A map leg limits the step to one map edge (see MaxRise),
                 // so a stair is walked one step at a time and the far next point does not bend the expected height.
                 float expected = floorY;
-                // The probe starts just above the higher of the two floors, so the ray always reaches the lower one.
-                float probeY = Mathf.Max(floorY, expected) + 0.6f;
-                float span = probeY - Mathf.Min(floorY, expected) + 1f;
-                if (!FloorY(new Vector3(c.x, probeY, c.z), expected, span, out float cFloor, out bool onShipFloor)) { Refuse(HopRefusal.NoFloor, c, expected, 0f, rules); continue; }
-                if (Mathf.Abs(cFloor - floorY) > tolerance) { Refuse(HopRefusal.FloorStep, c, expected, cFloor, rules); continue; }
-                // A ship landing must be a floor of the walk map. This keeps rails, ledges and the roof out of every hop.
-                if (mapGate && onShipFloor && !ShipWalkMap.FloorAt(new Vector3(c.x, cFloor, c.z), cFloor, 0.3f, out _)) { Refuse(HopRefusal.OffMap, c, expected, cFloor, rules); continue; }
-                var lo = worldFrom + Vector3.up * 0.3f * scale;
-                var hi = new Vector3(c.x, cFloor + 0.3f * scale, c.z);
-                if (rules.MaxRise > 0f) lo.y = hi.y = Mathf.Max(lo.y, hi.y); // level sweep, so a stair riser does not block it
-                // A step of a stair on the map: the map already checked the line between its nodes, and the stair model (Detail) sits
-                // beside the step, so the wide sweep and the full body check would refuse every step. Check a narrower body instead.
-                bool mapStep = rules.Leg && mapGate && onShipFloor && Mathf.Abs(cFloor - floorY) > 0.1f;
-                float bodyR = mapStep ? radius * 0.6f : radius;
-                if (!mapStep && BlockedPath(lo, hi, radius, scale, mask)) { Refuse(HopRefusal.PathBlocked, c, expected, cFloor, rules); continue; }
-                if (outside)
+                var surfaces = FloorSurfaces(new Vector3(c.x, HopLanding.ProbeTop(floorY, expected), c.z), HopLanding.ProbeSpan(floorY, expected));
+                var cc = c;
+                var landing = HopLanding.Decide(floorY, expected,
+                    new LandingRules { StepLimit = tolerance, MapGate = mapGate, SkipSweepOnMapStep = rules.Leg },
+                    surfaces,
+                    y => ShipWalkMap.FloorAt(new Vector3(cc.x, y, cc.z), y, 0.3f, out _),
+                    y =>
+                    {
+                        var lo = worldFrom + Vector3.up * 0.3f * scale;
+                        var hi = new Vector3(cc.x, y + 0.3f * scale, cc.z);
+                        if (rules.MaxRise > 0f) lo.y = hi.y = Mathf.Max(lo.y, hi.y); // level sweep, so a stair riser does not block it
+                        return BlockedPath(lo, hi, radius, scale, mask);
+                    },
+                    (y, factor) =>
+                    {
+                        if (outside) return SphereHitsOther(new Vector3(cc.x, y + radius + 0.05f, cc.z), radius, mask);
+                        if (ShipClearance.IsBodyClear(new Vector3(cc.x, y, cc.z), y, radius * factor, probe, transform, out var blocker)) return false;
+                        if (blocker != null) _blockers[HopRefusal.BodyBlocked] = $"{blocker.name} (layer {LayerMask.LayerToName(blocker.gameObject.layer)})";
+                        return true;
+                    },
+                    out float cFloor);
+                if (landing != Landing.Ok)
                 {
-                    if (SphereHitsOther(new Vector3(c.x, cFloor + radius + 0.05f, c.z), radius, mask)) { _tally.Add(HopRefusal.BodyBlocked); continue; }
-                }
-                else if (!ShipClearance.IsBodyClear(new Vector3(c.x, cFloor, c.z), cFloor, bodyR, probe, transform, out var blocker))
-                {
-                    if (blocker != null) _blockers[HopRefusal.BodyBlocked] = $"{blocker.name} (layer {LayerMask.LayerToName(blocker.gameObject.layer)})";
-                    Refuse(HopRefusal.BodyBlocked, c, expected, cFloor, rules);
+                    Refuse(ToRefusal(landing), c, expected, cFloor, rules);
                     continue;
                 }
                 toLocal = elevator.InverseTransformPoint(new Vector3(c.x, cFloor + lift, c.z));
@@ -389,6 +390,32 @@ namespace GoodForBusiness.Slimes
                 return true;
             }
             return false;
+        }
+
+        private static HopRefusal ToRefusal(Landing l)
+        {
+            switch (l)
+            {
+                case Landing.NoFloor: return HopRefusal.NoFloor;
+                case Landing.FloorStep: return HopRefusal.FloorStep;
+                case Landing.OffMap: return HopRefusal.OffMap;
+                case Landing.PathBlocked: return HopRefusal.PathBlocked;
+                default: return HopRefusal.BodyBlocked;
+            }
+        }
+
+        /// <summary>Every surface a ray down from the point crosses within span, except this slime's own colliders.</summary>
+        private List<(float y, bool ship)> FloorSurfaces(Vector3 from, float span)
+        {
+            var round = StartOfRound.Instance;
+            var list = new List<(float y, bool ship)>();
+            foreach (var h in Physics.RaycastAll(from, Vector3.down, span, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
+            {
+                if (IsMine(h.collider)) continue;
+                bool onShip = round.elevatorTransform != null && h.collider.transform.IsChildOf(round.elevatorTransform);
+                list.Add((WaterSurface.SupportY(from, h.point.y, Scale), onShip));
+            }
+            return list;
         }
 
         private readonly Dictionary<HopRefusal, string> _blockers = new Dictionary<HopRefusal, string>();

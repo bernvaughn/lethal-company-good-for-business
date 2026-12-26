@@ -182,6 +182,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> WanderRangePerSizeStage { get; }
         public ConfigEntry<float> CompanyMoonRangeMultiplier { get; }
         public ConfigEntry<bool> LaunchOnLanding { get; }
+        public ConfigEntry<bool> JumpBetweenFloors { get; }
         public ConfigEntry<string> HeadHomeTime { get; }
         public ConfigEntry<float> TooBigLandingMeters { get; }
         public ConfigEntry<string> TooBigRoamMetersPerSizeStage { get; }
@@ -621,6 +622,8 @@ namespace GoodForBusiness.Configuration
                 "How far from the ship ramp a slime too big for the ship roams while landed, in metres, one entry per size stage. Only the too-big stages are used. A braver slime goes a little farther.");
             LaunchOnLanding = config.Bind("Wander", "LaunchOnLanding", true,
                 "Slimes fly off the ship in an arc when it lands, so they do not need a walk route to the ground. Too-big slimes go when the descent begins. Slimes with a job away from the ship go when the door opens. When false, slimes use the walk route.");
+            JumpBetweenFloors = config.Bind("Wander", "JumpBetweenFloors", true,
+                "A grown slime on the upper floor of a two-story ship may jump down over the rail to the floor below when its route leads down, instead of using the stairs. It lands only on clear floor: never on a player, another slime or furniture. Slimes do not jump up. When false, slimes use the stairs.");
             HeadHomeTime = config.Bind("Wander", "HeadHomeTime", HeadHome.DefaultTime,
                 "The time of day when every slime outside heads back to the ship, like 9:00 PM or 21:00. Set it before the autopilot ship leaves at midnight.");
             TooBigLandingMeters = config.Bind("Grown Slime", "TooBigLandingMeters", ConfigRules.LandingMetersDefault,

@@ -585,6 +585,7 @@ namespace GoodForBusiness.Slimes
             }
             _hopInfo = $"goal ({_plan.Goal.x:0.0}, {_plan.Goal.z:0.0}), next point {hopGoal}, {Flat(pos, new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z)):0.0} m to goal, {Flat(pos, hopGoal):0.0} m to next point, " +
                 $"{(leg != null ? "map leg" : "nav mesh")}, rules box {rules.KeepInBox} door {rules.KeepFromDoor} rise {rules.MaxRise:0.00} outside {rules.Outside}, {HopTargets.CandidateCount} candidates";
+            if (leg != null && TryJumpDown(round, pos, leg)) return;
             if (_hopper != null && _hopper.TryHopToward(hopGoal, rules))
             {
                 _stuck.NoteHop(Time.time);
@@ -616,6 +617,65 @@ namespace GoodForBusiness.Slimes
                 }
             }
             _plan.HopFailed(RestSeconds());
+        }
+
+        private float _nextJumpTry;
+
+        /// <summary>
+        /// Host only. On a map leg that ends well below, the slime may jump down over the rail to clear floor, instead of the stairs.
+        /// Never onto a player, a slime or furniture. About half of the chances are taken, so the stairs stay in use.
+        /// </summary>
+        private bool TryJumpDown(StartOfRound round, Vector3 pos, System.Collections.Generic.List<Vector3> leg)
+        {
+            if (!GoodForBusinessPlugin.ModConfig.JumpBetweenFloors.Value || _hopper == null || _hopper.IsHopping || IsTooBig || leg.Count == 0) return false;
+            if (Time.time < _nextJumpTry) return false;
+            _nextJumpTry = Time.time + 3f;
+            var end = leg[leg.Count - 1];
+            if (!FloorJump.RouteLeadsDown(pos.y, end.y) || _rng.NextDouble() > 0.5) return false;
+            float r = TargetRadius;
+            var ship = round.elevatorTransform;
+            var slimes = SlimeHopper.CollectDiscs(transform);
+            var players = new System.Collections.Generic.List<(float x, float z, float r)>();
+            if (round.allPlayerScripts != null)
+                foreach (var pl in round.allPlayerScripts)
+                    if (pl != null && pl.isPlayerControlled && !pl.isPlayerDead) players.Add((pl.transform.position.x, pl.transform.position.z, 1.0f));
+            var found = ShipWalkMap.LandingsBelow(pos, FloorJump.MaxFlat, FloorJump.MinDrop);
+            var cands = new System.Collections.Generic.List<(float x, float y, float z)>();
+            foreach (var f in found) cands.Add((f.x, f.y, f.z));
+            int mask = ShipClearance.BodyMask(round);
+            int pick = FloorJump.Pick(cands, (pos.x, pos.y, pos.z), (end.x, end.z), c =>
+            {
+                var land = new Vector3(c.x, c.y, c.z);
+                if (!HopTargets.IsClear((c.x, c.z), r * 1.5f, slimes) || !HopTargets.IsClear((c.x, c.z), r, players)) return false;
+                if (!ShipClearance.IsBodyClear(land, c.y, r * 1.2f, TargetProbe, transform, out _)) return false;
+                if (!ShipWalkMap.TryPath(land, end, out _, r)) return false;
+                float peak = FloorJump.Peak(pos.y - c.y);
+                for (int k = 1; k <= 9; k++)
+                {
+                    float t = k / 10f;
+                    var p = Vector3.Lerp(pos, land, t) + Vector3.up * (FloorJump.ArcHeight(t, peak) + Mathf.Max(r, 0.15f));
+                    foreach (var col in Physics.OverlapSphere(p, Mathf.Max(r, 0.15f), mask, QueryTriggerInteraction.Ignore))
+                        if (!col.transform.IsChildOf(transform)) return false;
+                }
+                return true;
+            });
+            if (pick < 0) return false;
+            var to = cands[pick];
+            var toWorld = new Vector3(to.x, to.y, to.z);
+            float drop = pos.y - to.y, flat = Flat(pos, toWorld);
+            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime jumps down a floor: ship-local {ship.InverseTransformPoint(pos)} -> {ship.InverseTransformPoint(toWorld)}, drop {drop:0.0} m.");
+            _stuck.NoteHop(Time.time);
+            _plan.HopStarted();
+            JumpClientRpc(ship.InverseTransformPoint(pos), ship.InverseTransformPoint(toWorld), FloorJump.Peak(drop), FloorJump.Duration(flat, drop));
+            return true;
+        }
+
+        [ClientRpc]
+        private void JumpClientRpc(Vector3 fromLocal, Vector3 toLocal, float peak, float duration)
+        {
+            SlimeLaunch.Cancel(_sync);
+            if (_hopper != null) _hopper.PlayScripted(fromLocal, toLocal, false, peak, duration);
         }
 
         private void NoHop(Vector3 pos)

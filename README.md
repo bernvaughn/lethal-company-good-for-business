@@ -399,6 +399,7 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | Key | Default | Meaning |
 |---|---|---|
 | `SlimesWander` | true | Grown slimes wander near the ship on a moon. |
+| `JumpBetweenFloors` | true | A grown slime on the upper floor of a two-story ship may jump down over the rail when its route leads down. It lands on clear floor only, never on a player, a slime or furniture. Slimes do not jump up. |
 | `LaunchOnLanding` | true | Slimes fly off the ship in an arc, so they need no walk route to the ground. Too-big slimes go when the descent begins and land on walkable ground (never water, a pit or out of bounds). Kinds with a job at the ship (Distraction, Lantern, Battery, Porter, Scavenger, Cooking, Scout) walk back and stay within 6 to 12 m of the ramp. Other too-big kinds roam where they landed. Door-size Lantern, Scout, Porter, Scavenger, Bee Lover, Prospector, Rescue and Battery slimes fly out when the door opens. Medic, Equipment, Cooking, Casino and Banana slimes and the Distraction Slime stay on or near the ship, except on the Company moon, where the on-ship kinds are flung off too. When false, slimes use the walk route. |
 | `HeadHomeTime` | `9:00 PM` | When every slime outside heads back to the ship (before the midnight leave). Door-size slimes go in through the door, or fly in when no walk route exists. Too-big slimes gather beside the ship. |
 | `WanderRangePerSizeStage` | `3,12,24,40` | Metres from the ramp, per size stage. |

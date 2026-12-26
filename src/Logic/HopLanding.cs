@@ -1,0 +1,69 @@
+using System;
+using System.Collections.Generic;
+
+namespace GoodForBusiness.Logic
+{
+    public enum Landing { Ok, NoFloor, FloorStep, OffMap, PathBlocked, BodyBlocked }
+
+    /// <summary>The knobs of a landing decision. The game fills them from the hop rules.</summary>
+    public struct LandingRules
+    {
+        /// <summary>The biggest floor step from the start floor.</summary>
+        public float StepLimit;
+        /// <summary>The hop follows the walk map: a landing on the ship must be a map floor.</summary>
+        public bool MapGate;
+        /// <summary>The hop is a leg of the walk map. A step onto another map floor (a stair step) skips the wide path sweep and uses a narrower body.</summary>
+        public bool SkipSweepOnMapStep;
+    }
+
+    /// <summary>
+    /// The landing decision of one hop candidate, without Unity. The game casts the ray and hands over the heights it hit;
+    /// the checks that need physics come in as callbacks. One rule for the hop search and for the tests.
+    /// </summary>
+    public static class HopLanding
+    {
+        /// <summary>One walk-map edge (0.55 m) and a margin. A map leg climbs or drops no more than this in one hop.</summary>
+        public const float LegStep = 0.7f;
+        public const float StairBodyFactor = 0.6f;
+        public const float StairStep = 0.1f;
+
+        /// <summary>The probe starts just above the higher of the two floors, so the ray always reaches the lower one.</summary>
+        public static float ProbeTop(float startFloor, float expected) => Math.Max(startFloor, expected) + 0.6f;
+        public static float ProbeSpan(float startFloor, float expected) => ProbeTop(startFloor, expected) - Math.Min(startFloor, expected) + 1f;
+
+        /// <summary>The hit nearest the expected height among the surfaces the probe ray crosses. Null when it crosses none.</summary>
+        public static (float y, bool ship)? PickFloor(float startFloor, float expected, IReadOnlyList<(float y, bool ship)> surfaces)
+        {
+            float top = ProbeTop(startFloor, expected), bottom = top - ProbeSpan(startFloor, expected);
+            (float y, bool ship)? best = null;
+            float bestD = float.MaxValue;
+            foreach (var s in surfaces)
+            {
+                if (s.y > top || s.y < bottom) continue;
+                float d = Math.Abs(s.y - expected);
+                if (d >= bestD) continue;
+                bestD = d; best = s;
+            }
+            return best;
+        }
+
+        /// <param name="surfaces">Heights of every surface under the candidate, with whether the surface is part of the ship.</param>
+        /// <param name="onMap">True when a floor of the walk map lies at that height under the candidate.</param>
+        /// <param name="sweepBlocked">True when the wide sweep from the start to the landing floor hits something.</param>
+        /// <param name="bodyBlocked">True when the body (scaled by the factor) overlaps something at the landing floor.</param>
+        public static Landing Decide(float startFloor, float expected, LandingRules rules, IReadOnlyList<(float y, bool ship)> surfaces,
+            Func<float, bool> onMap, Func<float, bool> sweepBlocked, Func<float, float, bool> bodyBlocked, out float floor)
+        {
+            floor = 0f;
+            var pick = PickFloor(startFloor, expected, surfaces);
+            if (pick == null) return Landing.NoFloor;
+            floor = pick.Value.y;
+            if (Math.Abs(floor - startFloor) > rules.StepLimit) return Landing.FloorStep;
+            if (rules.MapGate && pick.Value.ship && !onMap(floor)) return Landing.OffMap;
+            bool mapStep = rules.SkipSweepOnMapStep && rules.MapGate && pick.Value.ship && Math.Abs(floor - startFloor) > StairStep;
+            if (!mapStep && sweepBlocked(floor)) return Landing.PathBlocked;
+            if (bodyBlocked(floor, mapStep ? StairBodyFactor : 1f)) return Landing.BodyBlocked;
+            return Landing.Ok;
+        }
+    }
+}

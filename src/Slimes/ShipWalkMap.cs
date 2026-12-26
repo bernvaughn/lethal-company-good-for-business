@@ -335,6 +335,23 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
+        /// <summary>Ship floor points of the map at least minDrop below the point and within flat radius of it. World space.</summary>
+        public static List<Vector3> LandingsBelow(Vector3 world, float radius, float minDrop)
+        {
+            var list = new List<Vector3>();
+            if (_graph == null || _ship == null) return list;
+            var l = _ship.InverseTransformPoint(world);
+            for (int i = 0; i < _graph.Count; i++)
+            {
+                var n = _graph[i];
+                if (n.Kind != FloorKind.Ship || n.Width < 1f || l.y - n.Y < minDrop) continue;
+                float dx = n.X - l.x, dz = n.Z - l.z;
+                if (dx * dx + dz * dz > radius * radius) continue;
+                list.Add(_ship.TransformPoint(new Vector3(n.X, n.Y, n.Z)));
+            }
+            return list;
+        }
+
         /// <summary>The kind of floor the point stands on, when it is on the map.</summary>
         public static bool OnMap(Vector3 world, out FloorKind kind)
         {
