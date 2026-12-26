@@ -132,5 +132,14 @@ namespace GoodForBusiness.Tests
         [InlineData(true, true, true, false)]
         public void ShipIsStillTable(bool phase, bool landed, bool leaving, bool want) =>
             Assert.Equal(want, HopTargets.ShipIsStill(phase, landed, leaving));
+
+        [Theory]
+        [InlineData(9.8f, 9.0f, 1.5f, true)]   // far point: must get closer
+        [InlineData(9.8f, 9.75f, 1.5f, false)] // far point: too little progress
+        [InlineData(1.3f, 0.4f, 1.5f, true)]   // near point: a hop that lands close counts
+        [InlineData(1.3f, 2.5f, 1.5f, true)]   // near point: a small overshoot counts
+        [InlineData(1.3f, 4.0f, 1.5f, false)]  // near point: a hop away does not
+        public void MakesProgressTable(float now, float after, float minHop, bool want) =>
+            Assert.Equal(want, HopTargets.MakesProgress(now, after, minHop));
     }
 }

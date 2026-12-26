@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: a too-big slime now gets off the deck. A hop toward a next point nearer than the shortest hop no longer fails with "not closer". The ship-room keep-out no longer blocks a slime on the deck or a slime walking back to it. A slime that cannot leave the deck waits 20 to 30 seconds before it tries again. "leaving the deck to roam" is logged once per slime per landing.
 - Fix: slimes no longer eat store tools (items that are not scrap and not keys). The tip reads "Slime won't eat this" and E does nothing, for babies and grown slimes of every kind. Worthless scrap is still eaten for 0. Battery charging and Cooking ingredients are unchanged. Equipment Slime drops (store items) are refused too.
 - Change: the Casino Slime lucky tip reads "I'm feeling lucky! (feed): [E]".
 - Fix: when the landed walk map finds ground but no walk joins it to the ship (`GroundUnreachable`, seen on Aquatis), it now bridges the nearest gap of up to 4 m (and 2 m of height) between the walkable floor and the ground, and logs the bridge or the nearest ground distance. The cause on that moon is not known: the log line tells the owner.

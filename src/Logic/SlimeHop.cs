@@ -135,6 +135,17 @@ namespace GoodForBusiness.Logic
             return res;
         }
 
+        /// <summary>
+        /// True when a hop gets closer to the next point. A point nearer than the shortest hop cannot be got closer to
+        /// without overshooting, so a hop that lands past it by less than the shortest hop counts. The path is
+        /// recomputed after each hop, so this does not let a slime wander off.
+        /// </summary>
+        public static bool MakesProgress(float distNow, float distAfter, float minHop)
+        {
+            if (distNow < minHop * 1.5f) return distAfter <= distNow + minHop;
+            return distAfter < distNow - 0.1f;
+        }
+
         /// <summary>False when the spot overlaps any disc (x, z, radius).</summary>
         public static bool IsClear((float x, float z) spot, float radius, IEnumerable<(float x, float z, float r)> others)
         {

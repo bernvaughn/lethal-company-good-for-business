@@ -544,7 +544,7 @@ namespace GoodForBusiness.Slimes
             bool onGround = ShipWalkMap.OnMap(pos, out var floorKind) && floorKind == FloorKind.Ground;
             bool outside = InFacility || !aboard || onGround;
             float maxHop = 0.9f * SizeConfig.StageScale(SizeStage.Value);
-            var rules = IsTooBig ? new HopRules { Outside = true, KeepOutOfRoom = true } : HopRules.Default(outside);
+            var rules = IsTooBig ? new HopRules { Outside = true, KeepOutOfRoom = _mode == Mode.Out } : HopRules.Default(outside);
             Vector3 hopGoal;
             var leg = MapLeg(pos, aboard, onGround, out var legRules);
             if (leg != null)
@@ -580,7 +580,13 @@ namespace GoodForBusiness.Slimes
             _stuck.NoteRefusal(why, Time.time);
             LogBlocked(round, why);
             bool givingUp = _plan.FailedHops + 1 >= SlimeTravel.MaxFailedHops;
-            if (givingUp && (_mode == Mode.Out || _mode == Mode.ToDoor) && aboard && !outside)
+            if (givingUp && IsTooBig && _mode == Mode.Out && AtDeck(round))
+            {
+                // It could not get off the deck. Rest on the deck and try again later.
+                _mode = Mode.Idle;
+                _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
+            }
+            else if (givingUp && (_mode == Mode.Out || _mode == Mode.ToDoor) && aboard && !outside)
             {
                 // It could not leave. Stay in, and do not try again at once. Never wait at the sill.
                 _mode = Mode.Idle;
@@ -715,8 +721,11 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Host only. A too-big slime roams near the ship while landed. The rules are in TooBigRoam.</summary>
+        private bool _loggedRoam;
+
         private void RunTooBig(StartOfRound round, float monster, float turnBack)
         {
+            if (!round.shipHasLanded) _loggedRoam = false; // log again after the next landing
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool atDeck = AtDeck(round);
             float fromRamp = 0f;
@@ -748,7 +757,11 @@ namespace GoodForBusiness.Slimes
                     break;
                 case RoamAction.GoOut:
                     _mode = Mode.Out;
-                    if (TryPickRoamSpot(out var spot)) { LogWhere("leaving the deck to roam"); _plan.SetGoal((spot.x, spot.z), false); }
+                    if (TryPickRoamSpot(out var spot))
+                    {
+                        if (!_loggedRoam) { _loggedRoam = true; LogWhere("leaving the deck to roam"); }
+                        _plan.SetGoal((spot.x, spot.z), false);
+                    }
                     else
                     {
                         _mode = Mode.Idle;

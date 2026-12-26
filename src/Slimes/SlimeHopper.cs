@@ -349,11 +349,11 @@ namespace GoodForBusiness.Slimes
                 if (goal.HasValue && !rules.Leg) // a map leg may turn or climb away from its point, so progress is the path's job
                 {
                     float gx = goal.Value.x - c.x, gz = goal.Value.z - c.z;
-                    if (Mathf.Sqrt(gx * gx + gz * gz) >= goalDist - 0.1f) { _tally.Add(HopRefusal.NotCloser); continue; } // every hop must get closer
+                    if (!HopTargets.MakesProgress(goalDist, Mathf.Sqrt(gx * gx + gz * gz), MinHop * scale)) { _tally.Add(HopRefusal.NotCloser); continue; } // every hop must get closer
                 }
                 if (rules.KeepInBox && !HopTargets.InBox(c, (bounds.min.x, bounds.min.z), (bounds.max.x, bounds.max.z), radius)) { _tally.Add(HopRefusal.OutsideShipBox); continue; }
                 if (rules.KeepFromDoor && hasDoor && !HopTargets.OutsideKeepOut(c, (doorPos.x, doorPos.z), DoorKeepOut * Mathf.Max(1f, scale * 0.5f))) { _tally.Add(HopRefusal.DoorKeepOut); continue; }
-                if (rules.KeepOutOfRoom && bounds.Contains(new Vector3(c.x, bounds.center.y, c.z))) { _tally.Add(HopRefusal.OutsideShipBox); continue; }
+                if (rules.KeepOutOfRoom && !bounds.Contains(worldFrom) && bounds.Contains(new Vector3(c.x, bounds.center.y, c.z))) { _tally.Add(HopRefusal.OutsideShipBox); continue; }
                 if (!HopTargets.IsClear(c, radius, slimeDiscs)) { _tally.Add(HopRefusal.OtherSlime); continue; }
                 if (!HopTargets.IsClear(c, radius, playerDiscs)) { _tally.Add(HopRefusal.Player); continue; }
                 // The floor this candidate should have: on the line from the start floor to the next map point.
