@@ -5,6 +5,8 @@ namespace GoodForBusiness.Logic
     /// <summary>Rules for the testing hotkeys. No Unity types.</summary>
     public static class TestHotkeys
     {
+        public const string NoKindMessage = "Test hotkey: no slime kind is on.";
+
         public const string ClientRefusedMessage = "Only the host can use test hotkeys.";
 
         public static bool CanAct(bool enabled, bool typingChat, bool inTerminal, bool menuOpen)

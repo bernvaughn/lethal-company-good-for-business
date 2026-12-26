@@ -17,7 +17,7 @@ namespace GoodForBusiness.Slimes
         {
             var net = NetworkManager.Singleton;
             var cfg = GoodForBusinessPlugin.ModConfig;
-            if (net == null || !net.IsServer || !cfg.EnableMod.Value || !cfg.EnableEquipmentSlime.Value) return;
+            if (net == null || !net.IsServer || !cfg.EnableMod.Value) return;
             var round = StartOfRound.Instance;
             if (round == null || round.currentLevel == null || ItemPool.IsCompanyScene(round.currentLevel.sceneName)) return;
 

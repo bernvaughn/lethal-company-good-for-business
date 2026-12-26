@@ -20,14 +20,14 @@ namespace GoodForBusiness.Logic
 
         /// <summary>
         /// Pick a kind by weight. A disabled kind, or a weight of 0 or less, is never picked.
-        /// When nothing can be picked the result is Equipment. <paramref name="roll"/> is any non-negative random number.
+        /// When nothing can be picked the result is None. <paramref name="roll"/> is any non-negative random number.
         /// </summary>
         public static SlimeType Pick(IReadOnlyList<(SlimeType Kind, bool Enabled, int Weight)> kinds, int roll)
         {
             long total = 0;
             foreach (var k in kinds)
                 if (k.Enabled && k.Weight > 0) total += k.Weight;
-            if (total <= 0) return SlimeType.Equipment;
+            if (total <= 0) return SlimeType.None;
             long point = (roll < 0 ? -(long)roll : roll) % total;
             foreach (var k in kinds)
             {
@@ -35,7 +35,7 @@ namespace GoodForBusiness.Logic
                 if (point < k.Weight) return k.Kind;
                 point -= k.Weight;
             }
-            return SlimeType.Equipment;
+            return SlimeType.None;
         }
 
         /// <summary>Kinds an egg can hatch into: enabled with a weight above 0, in table order.</summary>
@@ -47,11 +47,11 @@ namespace GoodForBusiness.Logic
             return list;
         }
 
-        /// <summary>Pick a hatchable kind with equal chance, ignoring weights. Nothing hatchable gives Equipment.</summary>
+        /// <summary>Pick a hatchable kind with equal chance, ignoring weights. Nothing hatchable gives None.</summary>
         public static SlimeType PickEqual(IReadOnlyList<(SlimeType Kind, bool Enabled, int Weight)> kinds, int roll)
         {
             var list = Hatchable(kinds);
-            if (list.Count == 0) return SlimeType.Equipment;
+            if (list.Count == 0) return SlimeType.None;
             long r = roll < 0 ? -(long)roll : roll;
             return list[(int)(r % list.Count)];
         }

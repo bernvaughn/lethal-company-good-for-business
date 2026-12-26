@@ -82,6 +82,13 @@ namespace GoodForBusiness.Egg
             foreach (var w in warnings)
                 log.LogWarning("[GoodForBusiness] " + w);
 
+            log.LogInfo("[GoodForBusiness] " + cfg.KindStatusLine());
+            if (EggKinds.Hatchable(cfg.EggKindTable()).Count == 0)
+            {
+                log.LogWarning("[GoodForBusiness] Every slime kind is off in [Slime Kinds]. Slime eggs do not spawn.");
+                return;
+            }
+
             Items.RegisterScrap(item, levelRarities, customRarities);
             log.LogInfo($"[GoodForBusiness] Registered Slime Egg as scrap, cloned from '{donorItem.itemName}' (rarity {cfg.EggRarity.Value}, {customRarities.Count + levelRarities.Count - 1} overrides).");
         }
