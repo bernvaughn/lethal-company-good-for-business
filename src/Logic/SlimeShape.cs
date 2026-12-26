@@ -165,6 +165,9 @@ namespace GoodForBusiness.Logic
                 case SlimeType.Prospector:
                     // Gold-brown, with a sparse sparkle of near-white gold texels.
                     return Sparkle(u, v) ? (1f, 0.95f, 0.7f) : (0.78f, 0.58f, 0.25f);
+                case SlimeType.Casino:
+                    // A poker chip: deep red with white bands that run round the body.
+                    return IsChipBand(v) ? (0.96f, 0.95f, 0.92f) : (0.62f, 0.06f, 0.1f);
                 case SlimeType.Scavenger:
                     return (0.78f, 0.82f, 0.72f); // dull bone-white with a grey-green tint
                 case SlimeType.Battery:
@@ -190,6 +193,13 @@ namespace GoodForBusiness.Logic
             float t = (u + v * 0.5f) * 4f;
             float f = t - (float)Math.Floor(t);
             return f < 0.16f;
+        }
+
+        /// <summary>True on a Casino Slime white band: four stripes across the height of the body, each about 6 percent tall.</summary>
+        public static bool IsChipBand(float v)
+        {
+            float f = (v * 4f) - (float)Math.Floor(v * 4f);
+            return f < 0.12f || f > 0.88f;
         }
 
         /// <summary>True on the Porter strap: a diagonal band about 7 percent wide. It wraps round the body without a seam.</summary>

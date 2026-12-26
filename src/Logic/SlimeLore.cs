@@ -28,6 +28,10 @@ namespace GoodForBusiness.Logic
     {
         public static readonly IReadOnlyList<SlimeLoreEntry> All = new[]
         {
+            new SlimeLoreEntry(SlimeType.Casino, "CASINO SLIME", "casino",
+                "A deep-red jelly with white bands round it, like a poker chip.",
+                "It loves a loser. Feed it an item worth 0, such as a busted item from the casino, or a key, and it takes a random amount of food instead. The held item shows \"(lucky)\". Needs the mod Lethal Casino.",
+                "Lucky chips. Each time the ship lands at the Company, it spits out a bag of the casino's own chips, worth a random amount. The chips sell, or play at the casino like chips from the ATM."),
             new SlimeLoreEntry(SlimeType.Scavenger, "SCAVENGER SLIME", "scavenger",
                 "A dull bone-white jelly, grey-green at the edges. A bone or two float inside it.",
                 "While the ship is landed, it hops out to a dead monster body near the ship, takes it in and carries it back to the floor by the door. The body can be sold. It turns back for live monsters.",
