@@ -63,6 +63,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> ScoutWaitSeconds { get; }
         public ConfigEntry<float> ScoutHopPauseSeconds { get; }
         public ConfigEntry<float> ScoutScanRange { get; }
+        public ConfigEntry<bool> ScoutChirpOnShip { get; }
         public ConfigEntry<float> TrailMoteSeconds { get; }
         public ConfigEntry<float> TrailSpacingMeters { get; }
 
@@ -437,6 +438,9 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Comma-separated speed per size stage, the first entry for the first grown size. The rest between route hops is HopPauseSeconds divided by this number. Each entry must be 0.01 or more. A short list uses the default for the missing stages.", null));
             ScoutScanRange = config.Bind("Scout Slime", "ScanRange", 40f,
                 new ConfigDescription("Scan range in metres of a grown Scout Slime. Other slimes keep the normal range.", new AcceptableValueRange<float>(12f, 100f)));
+
+            ScoutChirpOnShip = config.Bind("Scout Slime", "ChirpOnShip", false,
+                new ConfigDescription("When true, a grown Scout Slime chirps on every hop, also aboard the ship. When false (default), it chirps only off the ship and in the facility.", null));
 
             // Scavenger slime
             ScavengerSlimeWeight = config.Bind("Scavenger Slime", "Weight", 10,

@@ -9,6 +9,10 @@ namespace GoodForBusiness.Logic
         public const float Seconds = 0.22f;
         public const float Volume = 0.35f;
 
+        /// <summary>A grown Scout chirps off the ship and in the facility; aboard only when ChirpOnShip is on.</summary>
+        public static bool ShouldPlay(bool isScout, bool tooBig, bool inFacility, bool aboard, bool chirpOnShip)
+            => isScout && !tooBig && (inFacility || !aboard || chirpOnShip);
+
         public static float[] Samples()
         {
             int n = (int)(SampleRate * Seconds);

@@ -59,6 +59,12 @@ namespace GoodForBusiness.Tests
     {
         [Fact] public void Length_MatchesDuration() => Assert.Equal((int)(ScoutChirp.SampleRate * ScoutChirp.Seconds), ScoutChirp.Samples().Length);
         [Fact] public void Peak_AtOrBelowOne() { float m = 0; foreach (var s in ScoutChirp.Samples()) m = System.Math.Max(m, System.Math.Abs(s)); Assert.InRange(m, 0.1f, 1f); }
+        [Fact] public void Aboard_Silent() => Assert.False(ScoutChirp.ShouldPlay(true, false, false, true, false));
+        [Fact] public void Outside_Chirps() => Assert.True(ScoutChirp.ShouldPlay(true, false, false, false, false));
+        [Fact] public void InFacility_Chirps() { Assert.True(ScoutChirp.ShouldPlay(true, false, true, false, false)); Assert.True(ScoutChirp.ShouldPlay(true, false, true, true, false)); }
+        [Fact] public void Aboard_WithChirpOnShip_Chirps() => Assert.True(ScoutChirp.ShouldPlay(true, false, false, true, true));
+        [Fact] public void NotScout_Silent() => Assert.False(ScoutChirp.ShouldPlay(false, false, true, false, true));
+        [Fact] public void TooBig_Silent() => Assert.False(ScoutChirp.ShouldPlay(true, true, true, false, true));
         [Fact] public void FadesToZero() { var d = ScoutChirp.Samples(); Assert.Equal(0f, d[d.Length - 1]); Assert.Equal(0f, d[0]); }
     }
 }

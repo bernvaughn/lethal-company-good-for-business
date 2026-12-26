@@ -365,7 +365,12 @@ namespace GoodForBusiness.Slimes
 
         private void OnHopLanded()
         {
-            if (Kind == SlimeType.Scout && !IsTooBig) PlayChirp();
+            if (Kind == SlimeType.Scout && !IsTooBig)
+            {
+                var chirpRound = StartOfRound.Instance;
+                bool aboard = !InFacility && chirpRound != null && IsAboard(chirpRound);
+                if (ScoutChirp.ShouldPlay(true, false, InFacility, aboard, GoodForBusinessPlugin.ModConfig.ScoutChirpOnShip.Value)) PlayChirp();
+            }
             if (!IsServer) return;
             var p = transform.position;
             bool sameLevel = !GoalIs3() || Mathf.Abs(p.y - _goal3!.Value.y) < 1f;
@@ -396,7 +401,7 @@ namespace GoodForBusiness.Slimes
         private bool GoalIs3() =>
             _goal3.HasValue && Mathf.Abs(_goal3.Value.x - _plan.Goal.x) < 1e-3f && Mathf.Abs(_goal3.Value.z - _plan.Goal.z) < 1e-3f;
 
-        /// <summary>Every peer plays this on a hop landing, so a Scout is easy to hear.</summary>
+        /// <summary>Every peer plays this on a hop landing off the ship, so a Scout is easy to hear.</summary>
         private void PlayChirp()
         {
             if (creatureSFX == null) return;

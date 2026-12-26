@@ -196,6 +196,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `HopPauseSeconds` | 0.5 | Rest between hops on its route. |
 | `SpeedMultiplierPerSizeStage` | 1,1.4,1.4,1.4 | The rest between hops is `HopPauseSeconds` divided by this, per size stage. |
 | `ScanRange` | 40 | Scan range in metres. Other slimes use the normal range. |
+| `ChirpOnShip` | false | When true, a grown Scout chirps on every hop, also aboard the ship. Default: it chirps only off the ship and in the facility. |
 | `TrailMoteSeconds` | 20 | How long one mote of a too-big Scout's scent trail lives. Doubled above the first too-big stage. |
 | `TrailSpacingMeters` | 4 | Metres between trail motes along the route. |
 
