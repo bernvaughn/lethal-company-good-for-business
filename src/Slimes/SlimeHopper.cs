@@ -17,6 +17,8 @@ namespace GoodForBusiness.Slimes
         public bool Outside;
         /// <summary>The goal is the next point of a path. The progress check is skipped: the path is recomputed after each hop.</summary>
         public bool Leg;
+        /// <summary>Refuse a target inside the ship room. A too-big slime roams outside and never enters it.</summary>
+        public bool KeepOutOfRoom;
 
         public static HopRules Default(bool outside) => new HopRules { KeepInBox = !outside, KeepFromDoor = !outside, Outside = outside };
     }
@@ -348,6 +350,7 @@ namespace GoodForBusiness.Slimes
                 }
                 if (rules.KeepInBox && !HopTargets.InBox(c, (bounds.min.x, bounds.min.z), (bounds.max.x, bounds.max.z), radius)) { _tally.Add(HopRefusal.OutsideShipBox); continue; }
                 if (rules.KeepFromDoor && hasDoor && !HopTargets.OutsideKeepOut(c, (doorPos.x, doorPos.z), DoorKeepOut * Mathf.Max(1f, scale * 0.5f))) { _tally.Add(HopRefusal.DoorKeepOut); continue; }
+                if (rules.KeepOutOfRoom && bounds.Contains(new Vector3(c.x, bounds.center.y, c.z))) { _tally.Add(HopRefusal.OutsideShipBox); continue; }
                 if (!HopTargets.IsClear(c, radius, slimeDiscs)) { _tally.Add(HopRefusal.OtherSlime); continue; }
                 if (!HopTargets.IsClear(c, radius, playerDiscs)) { _tally.Add(HopRefusal.Player); continue; }
                 var probePoint = new Vector3(c.x, worldFrom.y + probeUp, c.z);
