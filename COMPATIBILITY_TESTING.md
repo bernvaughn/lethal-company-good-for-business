@@ -86,3 +86,4 @@ With Sell Bodies and Coroner installed (owner play test):
 4. Check a death with no body (for example eaten): only the items return. Take off during a trip and check the slime is pulled back with its load. Kill the slime on a trip and check it drops the load.
 
 Remove Sell Bodies and check that the game starts with no error, the log says the Scavenger kind needs Sell Bodies, and eggs never hatch into it.
+| Interactive Terminal API (or another terminal mod) | | Not tested yet | `slimes` and a kind keyword (for example `medic`) still open their pages; scanning a slime unlocks the entry. |

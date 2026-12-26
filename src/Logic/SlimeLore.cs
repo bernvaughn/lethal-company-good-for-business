@@ -1,4 +1,8 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 using GoodForBusiness.Core;
 
 namespace GoodForBusiness.Logic
@@ -14,43 +18,141 @@ namespace GoodForBusiness.Logic
         public string Title { get; }
         /// <summary>The word a player types at the terminal.</summary>
         public string Keyword { get; }
+        /// <summary>Text parts. A <c>{Key}</c> is a number that comes from the live config.</summary>
         public string Baby { get; }
         public string Grown { get; }
         public string TooBig { get; }
 
-        /// <summary>The terminal text. Lines are short.</summary>
-        public string Text()
-            => Title + "\n\n" + "Baby: " + Baby + "\n\n" + "Grown: " + Grown + "\n\n" + "Too big: " + TooBig + "\n\n";
+        /// <summary>The terminal text with the default numbers.</summary>
+        public string Text() => Text(SlimeLore.Defaults);
+
+        /// <summary>The terminal text. Numbers come from <paramref name="values"/>, else from the defaults.</summary>
+        public string Text(IReadOnlyDictionary<string, string> values)
+            => Title + "\n\n" + SlimeLore.Fill("Baby: " + Baby + "\n\nGrown: " + Grown + "\n\nToo big: " + TooBig, values) + "\n\n";
     }
 
-    /// <summary>One data row per kind. One data row per kind that has lore. Other kinds add a row.</summary>
+    /// <summary>One data row per kind. A new kind adds one row and, for a new number, one default.</summary>
     public static class SlimeLore
     {
+        public const string ListKeyword = "slimes";
+        public const int MaxWords = 120;
+
+        /// <summary>Every <c>{Key}</c> a row may use, with its default text.</summary>
+        public static readonly IReadOnlyDictionary<string, string> Defaults = new Dictionary<string, string>
+        {
+            ["EquipmentCost"] = "300", ["BeeLoverCost"] = "400", ["LanternCost"] = "300", ["ScoutCost"] = "300",
+            ["MedicCost"] = "300", ["BananaCost"] = "300", ["ProspectorCost"] = "300", ["BatteryCost"] = "300",
+            ["RescueCost"] = "300", ["PorterCost"] = "300", ["ScavengerCost"] = "300", ["CasinoCost"] = "300",
+            ["DoorLimitStage"] = "2", ["TripSeconds"] = "60", ["BeehiveValue"] = "175",
+            ["GrownLightMeters"] = "30", ["LighthouseMeters"] = "60", ["ScoutWaitSeconds"] = "30",
+            ["BiteHeal"] = "20", ["BananaCalmSeconds"] = "90", ["BananaPeaceMeters"] = "30",
+            ["RescueSeconds"] = "8", ["DigestSeconds"] = "120", ["HaulRangeMeters"] = "60",
+            ["ReachSeconds"] = "20", ["RodRangeMeters"] = "25", ["PickupMeters"] = "8",
+        };
+
         public static readonly IReadOnlyList<SlimeLoreEntry> All = new[]
         {
-            new SlimeLoreEntry(SlimeType.Casino, "CASINO SLIME", "casino",
-                "A deep-red jelly with white bands round it, like a poker chip.",
-                "It loves a loser. Feed it an item worth 0, such as a busted item from the casino, or a key, and it takes a random amount of food instead. The held item shows \"(lucky)\". Needs the mod Lethal Casino.",
-                "Lucky chips. Each time the ship lands at the Company, it spits out a bag of the casino's own chips, worth a random amount. The chips sell, or play at the casino like chips from the ATM."),
-            new SlimeLoreEntry(SlimeType.Scavenger, "SCAVENGER SLIME", "scavenger",
-                "A dull bone-white jelly, grey-green at the edges. A bone or two float inside it.",
-                "While the ship is landed, it hops out to a dead monster body near the ship, takes it in and carries it back to the floor by the door. The body can be sold. It turns back for live monsters.",
-                "It brings back the fallen. When a crewmate dies it fetches the body and the items they held, and sets them on the deck. For a death inside the facility it waits at the main entrance and reaches in with a long tendril. Needs the mod Sell Bodies."),
+            new SlimeLoreEntry(SlimeType.Equipment, "EQUIPMENT SLIME", "equipment",
+                "Blue, and hungry. It eats scrap and gives nothing back until it has had {EquipmentCost}.",
+                "Each day we land on a moon it spits out one item from the store. Feed it more and the items get pricier.",
+                "Past size {DoorLimitStage} it does not fit the door. It keeps its daily gift and drops it beside itself on the deck. It looks sad about the door."),
+            new SlimeLoreEntry(SlimeType.BeeLover, "BEE LOVER SLIME", "beelover",
+                "Yellow and black, smells of honey. Feed it {BeeLoverCost} and it grows.",
+                "Once a day it leaves for {TripSeconds} seconds. If a hive is still on the moon, it brings it back as a Slimed Beehive worth {BeehiveValue}. Do not ask how. A bigger one makes a pricier hive.",
+                "One trip takes every free hive on the moon, one Slimed Beehive each. No hives, no work, and it sulks."),
+            new SlimeLoreEntry(SlimeType.Lantern, "LANTERN SLIME", "lantern",
+                "Amber, with a faint glow. Grows with {LanternCost}.",
+                "It walks into the facility and lights about {GrownLightMeters} m around it. Bigger means brighter.",
+                "Too big for the door, so it stays on the deck as a lighthouse. While we are landed it lights {LighthouseMeters} m around the ship and sweeps a beam you can see through fog."),
+            new SlimeLoreEntry(SlimeType.Scout, "SCOUT SLIME", "scout",
+                "Mint green and nosy. Grows with {ScoutCost}.",
+                "It walks the facility to the main entrance and waits {ScoutWaitSeconds} seconds. Follow it out. Bigger means faster.",
+                "It cannot go in. It sheds mint-green motes from the deck toward the facility, and a trail inside runs to the main entrance. Follow the motes home."),
+            new SlimeLoreEntry(SlimeType.Medic, "MEDIC SLIME", "medic",
+                "It looks like a cake. It is not a cake. Grows with {MedicCost}.",
+                "Hurt? Press E on it with empty hands. One bite heals {BiteHeal} health and the Medic shrinks a little. It regrows on a moon. Bigger means more bites.",
+                "Same bites, more of them. It will not fit the door."),
+            new SlimeLoreEntry(SlimeType.Banana, "BANANA SLIME", "banana",
+                "A small yellow slime with a stem on its head. It smells of ripe fruit. Grows with {BananaCost}.",
+                "It spits out bananas each time the ship lands. Hand one to a gorilla and it eats it and stays calm for {BananaCalmSeconds} seconds. A calm gorilla does not chase or hit.",
+                "Too big for the door. Gorillas within {BananaPeaceMeters} m stay calm without a banana, even a whole pack. Needs Lethal Gorilla."),
+            new SlimeLoreEntry(SlimeType.Prospector, "PROSPECTOR SLIME", "prospector",
+                "A pup that sniffs at everything. Feed it {ProspectorCost} and it learns to find more scrap.",
+                "It follows its nose into the facility. It stops in the nearest room that still holds scrap nobody has touched, and waits for you to follow.",
+                "Too big for the ship, and good at the Company desk. Sell enough, and it will give one thing back."),
             new SlimeLoreEntry(SlimeType.Battery, "BATTERY SLIME", "battery",
-                "A yellow-green jelly with a bright core. The core dims as the charge drops.",
-                "Hold a flashlight or other battery item and press the interact key on it. The slime gives the item its charge. The charge grows back over a day on a moon. It walks into the facility and waits there, so the crew can charge deep in a run.",
-                "A lightning rod. In a storm, strikes that would land near it hit the slime. It takes no damage and its charge becomes full."),
+                "A yellow-green jelly with a bright core. The core dims as the charge drops. Grows with {BatteryCost}.",
+                "Hold a flashlight or other battery item and press E on it. The slime gives the item its charge. The charge grows back over a day on a moon. It waits inside the facility.",
+                "A lightning rod. In a storm, strikes that would land within {RodRangeMeters} m of it hit the slime. It takes no damage and its charge becomes full."),
             new SlimeLoreEntry(SlimeType.Rescue, "RESCUE SLIME", "rescue",
-                "A pale jelly with a dark stripe, like a thread of silk. It needs the mod Hung to Dry.",
-                "It hops to a teammate who is wrapped in web or hung up, waits beside them, and cuts them down. It will not walk toward a spider that is too close.",
-                "Too big for the ship, and no friend of spiders. It eats a spider that attacks it or comes close, digests for a while, then spits out a Silk Bundle to sell."),
+                "A pale jelly with a dark stripe, like a thread of silk. Grows with {RescueCost}. Needs Hung to Dry.",
+                "It hops to a teammate who is wrapped in web or hung up, waits beside them, and cuts them down after {RescueSeconds} seconds. It will not walk toward a spider that is too close.",
+                "No friend of spiders. It eats a spider that attacks it or comes close, digests for {DigestSeconds} seconds, then spits out a Silk Bundle to sell."),
+            new SlimeLoreEntry(SlimeType.Porter, "PORTER SLIME", "porter",
+                "Tan, with a dark strap and a handle on top. Grows with {PorterCost}.",
+                "It carries items to the ship: scrap lying within {PickupMeters} m of the main entrance, and the dropship delivery. Bigger means more items per trip.",
+                "It carries more, and drops it beside the ship door because it cannot enter. It eats a trap safely. A grown one refuses a trapped delivery."),
+            new SlimeLoreEntry(SlimeType.Scavenger, "SCAVENGER SLIME", "scavenger",
+                "A dull bone-white jelly, with a bone or two inside. Grows with {ScavengerCost}. Needs Sell Bodies.",
+                "While the ship is landed, it hauls dead monster bodies within {HaulRangeMeters} m to the floor by the door. The body can be sold. It turns back for live monsters.",
+                "It brings back the fallen: the body and the items a dead crewmate held. For a death inside it waits at the main entrance and reaches in for {ReachSeconds} seconds."),
+            new SlimeLoreEntry(SlimeType.Casino, "CASINO SLIME", "casino",
+                "A deep-red jelly with white bands round it, like a poker chip. Grows with {CasinoCost}. Needs Lethal Casino.",
+                "It loves a loser. Feed it an item worth 0, such as a busted casino item, or a key, and it takes a random amount of food instead. The held item shows \"(lucky)\".",
+                "Lucky chips. Each time the ship lands at the Company, it spits out a bag of the casino's own chips, worth a random amount. The chips sell, or play at the casino like chips from the ATM."),
         };
 
         public static SlimeLoreEntry? Find(string keyword)
         {
             foreach (var e in All)
-                if (string.Equals(e.Keyword, keyword, System.StringComparison.OrdinalIgnoreCase)) return e;
+                if (string.Equals(e.Keyword, keyword, StringComparison.OrdinalIgnoreCase)) return e;
             return null;
+        }
+
+        public static SlimeLoreEntry? ForKind(SlimeType kind) => All.FirstOrDefault(e => e.Kind == kind);
+
+        private static readonly Regex Slot = new Regex(@"\{(\w+)\}", RegexOptions.Compiled);
+
+        /// <summary>The <c>{Key}</c> names a text uses.</summary>
+        public static IEnumerable<string> KeysIn(string text) => Slot.Matches(text).Cast<Match>().Select(m => m.Groups[1].Value);
+
+        /// <summary>Replace each <c>{Key}</c> with its live value, else its default. An unknown key stays as written.</summary>
+        public static string Fill(string text, IReadOnlyDictionary<string, string>? values)
+            => Slot.Replace(text, m =>
+            {
+                var key = m.Groups[1].Value;
+                if (values != null && values.TryGetValue(key, out var v)) return v;
+                return Defaults.TryGetValue(key, out var d) ? d : m.Value;
+            });
+
+        public static string LockedText(SlimeLoreEntry entry)
+            => entry.Title + "\n\nNo data on this slime yet. Scan one, baby or grown.\n\n";
+
+        /// <summary>The page for the <c>slimes</c> command.</summary>
+        public static string ListText(IEnumerable<SlimeLoreEntry> rows, Func<SlimeLoreEntry, bool> isScanned, Func<SlimeLoreEntry, string>? keywordOf = null)
+        {
+            var sb = new StringBuilder("SLIME FIELD NOTES\n\nScan a slime, baby or grown, to open its entry. Type a word below, or info <word>.\n\n");
+            foreach (var e in rows)
+                sb.Append("> ").Append((keywordOf != null ? keywordOf(e) : e.Keyword).ToUpperInvariant()).Append(isScanned(e) ? "" : "  [no data]").Append('\n');
+            return sb.Append('\n').ToString();
+        }
+
+        /// <summary>The keyword, or the keyword plus "slime" when another mod or the game already owns the word.</summary>
+        public static string KeywordFor(SlimeLoreEntry entry, Func<string, bool> taken)
+            => taken(entry.Keyword) ? entry.Keyword + "slime" : entry.Keyword;
+
+        public static int WordCount(string text) => text.Split(new[] { ' ', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries).Length;
+
+        /// <summary>The saved scans: kind names, comma separated.</summary>
+        public static string WriteScans(IEnumerable<SlimeType> kinds) => string.Join(",", kinds.Distinct().Select(k => k.ToString()));
+
+        public static List<SlimeType> ReadScans(string? text)
+        {
+            var list = new List<SlimeType>();
+            if (string.IsNullOrWhiteSpace(text)) return list;
+            foreach (var part in text!.Split(','))
+                if (Enum.TryParse<SlimeType>(part.Trim(), true, out var k) && Enum.IsDefined(typeof(SlimeType), k) && !list.Contains(k)) list.Add(k);
+            return list;
         }
     }
 }

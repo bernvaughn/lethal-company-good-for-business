@@ -1,12 +1,16 @@
-using GoodForBusiness.Logic;
-using HarmonyLib;
+using System.Collections.Generic;
 using System.Linq;
+using GoodForBusiness.Logic;
+using GoodForBusiness.Slimes;
+using HarmonyLib;
+using Unity.Netcode;
+using UnityEngine;
 
 namespace GoodForBusiness.Patches
 {
     /// <summary>
-    /// Adds one terminal keyword per slime lore row. A minimal version: the "Terminal lore entries" task
-    /// replaces it with scan unlocks and a list of slimes.
+    /// One real bestiary file per slime lore row. The scan node of a slime gets that file id (see BabySlime),
+    /// so the game does the popup, the sync to every client and the save. The text is written when the page opens.
     /// </summary>
     [HarmonyPatch(typeof(Terminal), "Awake")]
     internal static class TerminalLorePatch
@@ -16,28 +20,160 @@ namespace GoodForBusiness.Patches
         {
             try
             {
+                SlimeBestiary.Reset();
                 var nodes = __instance.terminalNodes;
                 if (nodes == null || nodes.allKeywords == null) return;
-                var list = nodes.allKeywords.ToList();
+                var keywords = nodes.allKeywords.Where(k => k != null && (k.name == null || !k.name.StartsWith(SlimeBestiary.NodePrefix))).ToList();
+                var info = keywords.FirstOrDefault(k => k.isVerb && k.word == "info");
+                if (info != null && info.compatibleNouns != null)
+                    info.compatibleNouns = info.compatibleNouns.Where(n => n == null || n.noun == null || n.noun.name == null || !n.noun.name.StartsWith(SlimeBestiary.NodePrefix)).ToArray();
+                if (__instance.enemyFiles == null) __instance.enemyFiles = new List<TerminalNode>();
+                __instance.enemyFiles.RemoveAll(n => n != null && n.name != null && n.name.StartsWith(SlimeBestiary.NodePrefix));
+                var nouns = new List<CompatibleNoun>();
+                if (info != null && info.compatibleNouns != null) nouns.AddRange(info.compatibleNouns);
+
+                bool Taken(string w) => keywords.Any(k => k != null && k.word == w);
+                var shown = new List<SlimeLoreEntry>();
                 foreach (var entry in SlimeLore.All)
                 {
-                    if (list.Any(k => k != null && k.word == entry.Keyword)) continue;
-                    var node = UnityEngine.ScriptableObject.CreateInstance<TerminalNode>();
-                    node.name = "GfbLore_" + entry.Keyword;
-                    node.displayText = entry.Text();
+                    var def = SlimeKindTable.All.FirstOrDefault(d => d.Kind == entry.Kind);
+                    if (def != null && def.RequiredModGuid != null && !BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(def.RequiredModGuid)) continue;
+                    var word = SlimeLore.KeywordFor(entry, Taken);
+                    var node = ScriptableObject.CreateInstance<TerminalNode>();
+                    node.name = SlimeBestiary.NodePrefix + entry.Keyword;
+                    node.displayText = SlimeLore.LockedText(entry);
                     node.clearPreviousText = true;
                     node.maxCharactersToType = 25;
-                    var keyword = UnityEngine.ScriptableObject.CreateInstance<TerminalKeyword>();
-                    keyword.name = "GfbLoreKeyword_" + entry.Keyword;
-                    keyword.word = entry.Keyword;
-                    keyword.specialKeywordResult = node;
-                    list.Add(keyword);
+                    node.creatureName = entry.Title;
+                    node.creatureFileID = __instance.enemyFiles.Count;
+                    __instance.enemyFiles.Add(node);
+                    SlimeBestiary.Set(entry.Kind, node.creatureFileID);
+                    SlimeBestiary.Nodes[node] = entry;
+                    SlimeBestiary.Keywords[entry.Kind] = word;
+                    var keyword = ScriptableObject.CreateInstance<TerminalKeyword>();
+                    keyword.name = SlimeBestiary.NodePrefix + "Keyword_" + entry.Keyword;
+                    keyword.word = word;
+                    if (info != null)
+                    {
+                        keyword.defaultVerb = info;
+                        nouns.Add(new CompatibleNoun(keyword, node));
+                    }
+                    else keyword.specialKeywordResult = node;
+                    keywords.Add(keyword);
+                    shown.Add(entry);
                 }
-                nodes.allKeywords = list.ToArray();
+
+                var list = ScriptableObject.CreateInstance<TerminalNode>();
+                list.name = SlimeBestiary.NodePrefix + "List";
+                list.clearPreviousText = true;
+                list.maxCharactersToType = 25;
+                list.displayText = SlimeLore.ListText(shown, _ => false, SlimeBestiary.KeywordOf);
+                SlimeBestiary.ListNode = list;
+                var listWord = ScriptableObject.CreateInstance<TerminalKeyword>();
+                listWord.name = SlimeBestiary.NodePrefix + "Keyword_" + SlimeLore.ListKeyword;
+                listWord.word = SlimeLore.ListKeyword;
+                listWord.specialKeywordResult = list;
+                keywords.Add(listWord);
+
+                if (info != null) info.compatibleNouns = nouns.ToArray();
+                nodes.allKeywords = keywords.ToArray();
             }
             catch (System.Exception e)
             {
                 GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Could not add the slime lore keywords: " + e.Message);
+            }
+        }
+    }
+
+    /// <summary>Writes the page text from the live config when it opens. A terminal mod that skips TextPostProcess still works.</summary>
+    [HarmonyPatch(typeof(Terminal), "LoadNewNode")]
+    internal static class TerminalLoreLoadPatch
+    {
+        [HarmonyPrefix]
+        private static void Prefix(Terminal __instance, TerminalNode node)
+        {
+            try
+            {
+                if (node == null) return;
+                if (node == SlimeBestiary.ListNode)
+                {
+                    var rows = SlimeBestiary.Nodes.Values.OrderBy(e => SlimeBestiary.FileId(e.Kind)).ToList();
+                    node.displayText = SlimeLore.ListText(rows, e => SlimeBestiary.IsScanned(__instance, e.Kind), SlimeBestiary.KeywordOf);
+                    return;
+                }
+                if (!SlimeBestiary.Nodes.TryGetValue(node, out var entry)) return;
+                node.displayText = SlimeBestiary.IsScanned(__instance, entry.Kind)
+                    ? entry.Text(SlimeBestiary.Values(GoodForBusinessPlugin.ModConfig))
+                    : SlimeLore.LockedText(entry);
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Could not fill a slime lore page: " + e.Message);
+            }
+        }
+    }
+
+    /// <summary>The host keeps the scanned kinds by name, so a shifted bestiary index cannot lose them.</summary>
+    [HarmonyPatch(typeof(Terminal), "Start")]
+    internal static class TerminalLoreStartPatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(Terminal __instance)
+        {
+            try
+            {
+                var net = GameNetworkManager.Instance;
+                if (net == null || !net.isHostingGame || __instance.scannedEnemyIDs == null) return;
+                var file = net.currentSaveFileName;
+                if (!ES3.KeyExists(SlimeBestiary.SaveKey, file)) return;
+                foreach (var kind in SlimeLore.ReadScans(ES3.Load<string>(SlimeBestiary.SaveKey, file, "")))
+                {
+                    int id = SlimeBestiary.FileId(kind);
+                    if (id >= 0 && !__instance.scannedEnemyIDs.Contains(id)) __instance.scannedEnemyIDs.Add(id);
+                }
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Could not load the slime lore scans: " + e.Message);
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(GameNetworkManager), "SaveGameValues")]
+    internal static class TerminalLoreSavePatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(GameNetworkManager __instance)
+        {
+            try
+            {
+                if (!__instance.isHostingGame) return;
+                var terminal = Object.FindObjectOfType<Terminal>();
+                if (terminal == null || terminal.scannedEnemyIDs == null) return;
+                var kinds = SlimeBestiary.Nodes.Values.Select(e => e.Kind).Where(k => SlimeBestiary.IsScanned(terminal, k));
+                ES3.Save<string>(SlimeBestiary.SaveKey, SlimeLore.WriteScans(kinds), __instance.currentSaveFileName);
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Could not save the slime lore scans: " + e.Message);
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(GameNetworkManager), "ResetSavedGameValues")]
+    internal static class TerminalLoreResetPatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(GameNetworkManager __instance)
+        {
+            try
+            {
+                var file = __instance.currentSaveFileName;
+                if (ES3.KeyExists(SlimeBestiary.SaveKey, file)) ES3.DeleteKey(SlimeBestiary.SaveKey, file);
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Could not clear the slime lore scans: " + e.Message);
             }
         }
     }
