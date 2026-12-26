@@ -6,12 +6,6 @@ using UnityEngine;
 
 namespace GoodForBusiness.Slimes
 {
-    /// <summary>
-    /// Makes a slime hop around the ship. One component serves baby and grown slimes.
-    /// The host runs the idle and hop loop, picks each target with physics checks and sends it in one ClientRpc.
-    /// Every peer then plays the same arc. The arc player only needs an apply hook, so the grown creature story
-    /// can drive an EnemyAI transform with it later.
-    /// </summary>
     /// <summary>Which checks a hop keeps. The default is today's rules. A leg of the ship walk map relaxes some.</summary>
     internal struct HopRules
     {
@@ -21,12 +15,18 @@ namespace GoodForBusiness.Slimes
         public float MaxRise;
         /// <summary>Use the open-ground body check, as outside the ship.</summary>
         public bool Outside;
-        /// <summary>The goal is the next point of a path: any hop that does not move away from it is fine.</summary>
+        /// <summary>The goal is the next point of a path. The progress check is skipped: the path is recomputed after each hop.</summary>
         public bool Leg;
 
         public static HopRules Default(bool outside) => new HopRules { KeepInBox = !outside, KeepFromDoor = !outside, Outside = outside };
     }
 
+    /// <summary>
+    /// Makes a slime hop around the ship. One component serves baby and grown slimes.
+    /// The host runs the idle and hop loop, picks each target with physics checks and sends it in one ClientRpc.
+    /// Every peer then plays the same arc. The arc player only needs an apply hook, so the grown creature story
+    /// can drive an EnemyAI transform with it later.
+    /// </summary>
     public class SlimeHopper : NetworkBehaviour
     {
         private static readonly List<SlimeHopper> All = new List<SlimeHopper>();
@@ -341,10 +341,10 @@ namespace GoodForBusiness.Slimes
             int mask = ShipClearance.BodyMask(StartOfRound.Instance);
             foreach (var c in cands)
             {
-                if (goal.HasValue)
+                if (goal.HasValue && !rules.Leg) // a map leg may turn or climb away from its point, so progress is the path's job
                 {
                     float gx = goal.Value.x - c.x, gz = goal.Value.z - c.z;
-                    if (Mathf.Sqrt(gx * gx + gz * gz) >= (rules.Leg ? goalDist : goalDist - 0.1f)) { _tally.Add(HopRefusal.NotCloser); continue; } // every hop must get closer
+                    if (Mathf.Sqrt(gx * gx + gz * gz) >= goalDist - 0.1f) { _tally.Add(HopRefusal.NotCloser); continue; } // every hop must get closer
                 }
                 if (rules.KeepInBox && !HopTargets.InBox(c, (bounds.min.x, bounds.min.z), (bounds.max.x, bounds.max.z), radius)) { _tally.Add(HopRefusal.OutsideShipBox); continue; }
                 if (rules.KeepFromDoor && hasDoor && !HopTargets.OutsideKeepOut(c, (doorPos.x, doorPos.z), DoorKeepOut * Mathf.Max(1f, scale * 0.5f))) { _tally.Add(HopRefusal.DoorKeepOut); continue; }

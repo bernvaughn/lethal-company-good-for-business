@@ -113,6 +113,38 @@ namespace GoodForBusiness.Slimes
             if (clip != null) _audio.PlayOneShot(clip);
         }
 
+        /// <summary>A short alarm when a hoarding bug takes the slime. A local sound only, so it draws no monsters.</summary>
+        internal void PlayAlarm()
+        {
+            if (_audio == null) return;
+            var round = StartOfRound.Instance;
+            if (round != null && round.ship3DAudio != null)
+                _audio.outputAudioMixerGroup = round.ship3DAudio.outputAudioMixerGroup;
+            var clip = FindAlarmClip();
+            if (clip == null) return;
+            _audio.pitch = Logic.BugLoot.AlarmPitch;
+            _audio.PlayOneShot(clip, Logic.BugLoot.AlarmVolume);
+        }
+
+        private static AudioClip? _alarmClip;
+
+        private static AudioClip? FindAlarmClip()
+        {
+            if (_alarmClip != null) return _alarmClip;
+            var round = StartOfRound.Instance;
+            if (round?.allItemsList?.itemsList != null)
+            {
+                foreach (var item in round.allItemsList.itemsList)
+                {
+                    if (item == null || item.itemName != "Rubber Ducky" || item.spawnPrefab == null) continue;
+                    var noise = item.spawnPrefab.GetComponent<NoisemakerProp>();
+                    if (noise != null && noise.noiseSFX != null && noise.noiseSFX.Length > 0 && noise.noiseSFX[0] != null)
+                        return _alarmClip = noise.noiseSFX[0];
+                }
+            }
+            return HUDManager.Instance?.levelDecreaseSFX;
+        }
+
         internal static AudioClip? FindEatClip()
         {
             if (_eatClip != null) return _eatClip;

@@ -14,20 +14,43 @@ namespace GoodForBusiness.Tests
         public void Aboard_Table(bool bounds, bool floor, bool expected) =>
             Assert.Equal(expected, ShipPresence.IsAboard(bounds, floor));
 
-        [Fact] public void NextHopPoint3_StairCorners_MergeWhenStraight()
+        [Fact] public void NextHopPoint3_CloseCorners_StillGiveAFullHop()
         {
+            // The corners are 0.3 m apart on a straight stair. The hop point is a full hop ahead, with the height of the path there.
             var corners = new[] { (0.3f, 0.2f, 0f), (0.6f, 0.4f, 0f), (0.9f, 0.6f, 0f), (3f, 0.6f, 0f) };
             Assert.True(SlimeTravel.NextHopPoint3((0f, 0f, 0f), corners, 0.8f, out var p));
-            Assert.Equal(0.6f, p.x, 3);
-            Assert.Equal(0.4f, p.y, 3);
+            Assert.Equal(0.8f, p.x, 3);
+            Assert.Equal(0.533f, p.y, 2);
         }
 
-        [Fact] public void NextHopPoint3_StopsAtATurn()
+        [Fact] public void NextHopPoint3_NearGoal_NeverReturnsTheSlimesOwnSpot()
         {
-            var corners = new[] { (0.3f, 0f, 0f), (0.3f, 0f, 3f) };
-            Assert.True(SlimeTravel.NextHopPoint3((0f, 0f, 0f), corners, 0.8f, out var p));
-            Assert.Equal(0.3f, p.x, 3);
+            // The first node is under the slime. The point must be ahead, not at that node.
+            var corners = new[] { (0.1f, 0f, 0f), (0.6f, 0f, 0f), (1.1f, 0f, 0f) };
+            Assert.True(SlimeTravel.NextHopPoint3((0f, 0f, 0f), corners, 0.9f, out var p));
+            Assert.Equal(0.9f, p.x, 3);
+        }
+
+        [Fact] public void NextHopPoint3_FirstCornerBehind_IsSkipped()
+        {
+            var corners = new[] { (-0.2f, 0f, 0f), (0.5f, 0f, 0f), (1.5f, 0f, 0f) };
+            Assert.True(SlimeTravel.NextHopPoint3((0f, 0f, 0f), corners, 0.9f, out var p));
+            Assert.True(p.x > 0.5f);
+        }
+
+        [Fact] public void NextHopPoint3_StopsAtASharpTurn_AfterAMinimumHop()
+        {
+            var corners = new[] { (0.6f, 0f, 0f), (0.6f, 0f, 3f) };
+            Assert.True(SlimeTravel.NextHopPoint3((0f, 0f, 0f), corners, 0.9f, out var p));
+            Assert.Equal(0.6f, p.x, 3);
             Assert.Equal(0f, p.z, 3);
+        }
+
+        [Fact] public void NextHopPoint3_PathEnd_IsTheLastCorner()
+        {
+            Assert.True(SlimeTravel.NextHopPoint3((0f, 0f, 0f), new[] { (0.6f, 1f, 0f) }, 0.9f, out var p));
+            Assert.Equal(0.6f, p.x, 3);
+            Assert.Equal(1f, p.y, 3);
         }
 
         [Fact] public void NextHopPoint3_FarCorner_CutsToMaxHop_WithHeight()
