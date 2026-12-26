@@ -75,30 +75,9 @@ namespace GoodForBusiness.Slimes
             foreach (var r in prefab.GetComponentsInChildren<Renderer>(true)) Object.DestroyImmediate(r);
             foreach (var f in prefab.GetComponentsInChildren<MeshFilter>(true)) Object.DestroyImmediate(f);
 
-            var col = prefab.GetComponent<Collider>();
-            BoxCollider box;
-            if (col is BoxCollider b) box = b;
-            else
-            {
-                bool wasTrigger = col != null && col.isTrigger;
-                if (col != null) Object.DestroyImmediate(col);
-                box = prefab.AddComponent<BoxCollider>();
-                box.isTrigger = wasTrigger;
-            }
-            box.size = GrabSize;
-            box.center = GrabCenter;
+            DonorClone.FitProp(prefab, item, GrabSize, GrabCenter, 0.3f);
 
-            var scans = prefab.GetComponentsInChildren<ScanNodeProperties>(true);
-            ScanNodeProperties scan;
-            if (scans.Length > 0) scan = scans[0];
-            else
-            {
-                var scanGo = new GameObject("ScanNode");
-                scanGo.transform.SetParent(prefab.transform, false);
-                scan = scanGo.AddComponent<ScanNodeProperties>();
-            }
-            int scanLayer = LayerMask.NameToLayer("ScanNode");
-            if (scanLayer >= 0) scan.gameObject.layer = scanLayer;
+            var scan = prefab.GetComponentsInChildren<ScanNodeProperties>(true)[0];
             scan.headerText = BananaRules.SlimeBananaName;
             scan.subText = "";
             scan.nodeType = 2; // scrap: the game shows "Value: $N"
@@ -106,11 +85,6 @@ namespace GoodForBusiness.Slimes
             scan.minRange = 1;
             scan.maxRange = 10;
             scan.scrapValue = 0;
-            foreach (var c in scan.GetComponents<Collider>()) Object.DestroyImmediate(c);
-            scan.transform.localPosition = GrabCenter;
-            var scanCol = scan.gameObject.AddComponent<SphereCollider>();
-            scanCol.isTrigger = true;
-            scanCol.radius = 0.3f;
         }
     }
 }

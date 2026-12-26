@@ -8,8 +8,8 @@ namespace GoodForBusiness.Slimes
     /// <summary>Builds the baby slime mesh, texture and material in code.</summary>
     public static class SlimeVisualFactory
     {
-        public const float Diameter = 0.22f; // soccer ball
-        private const float FloorY = -0.35f; // in unit-sphere space, where the bottom is cut flat
+        public const float Diameter = DeadSlimeBox.Diameter; // soccer ball
+        private const float FloorY = DeadSlimeBox.FloorY; // in unit-sphere space, where the bottom is cut flat
         private const int TexW = 1024, TexH = 512;
 
         private static Mesh? _mesh;

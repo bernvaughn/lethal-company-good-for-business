@@ -20,7 +20,7 @@ Every player in the lobby needs the mod.
 3. **Carry the baby.** It is a one-hand item. It does not fit in a pocket and the Company desk does not take it.
 4. **Feed it.** Hold an item, look at the slime and press E. It eats the scrap value. Scrap with no value gives 0, so a slime also works as trash disposal (hold E for a moment). A store tool (not scrap, not a key) is refused with "Slime won't eat this". A grown Battery Slime still charges battery items. Food counts double. It never eats eggs, bodies, or items in `Feeding.NeverEatNames` (Apparatus, Shopping Cart, Belt bag, Utility Belt, Key).
 5. **It grows** when it has eaten its growth cost. A grown slime walks, can wander near the ship, and can be killed.
-6. **A dead slime is not a total loss.** A grown slime that dies shrinks away over 1.5 seconds with the hurt face. It leaves a **Dead Slime** scrap item where it died, worth `DeadSlimeValueShare` (default 80%) of everything it was fed, rounded down. Sell it at the Company desk, or feed it to another slime (it feeds for its value, with no food bonus). A baby slime that dies leaves nothing, and the fired reset removes slimes without an item.
+6. **A dead slime is not a total loss.** A grown slime that dies shrinks away over 1.5 seconds with the hurt face. It leaves a **Dead Slime** scrap item where it died, worth `DeadSlimeValueShare` (default 80%) of everything it was fed, rounded down. It lies flat like a puddle. Sell it at the Company desk, or feed it to another slime (it feeds for its value, with no food bonus). A baby slime that dies leaves nothing, and the fired reset removes slimes without an item.
 
 ## Slime kinds
 

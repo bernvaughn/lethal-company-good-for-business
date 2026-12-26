@@ -20,8 +20,8 @@ namespace GoodForBusiness.Slimes
             _built = true;
             var pivot = new GameObject("Visual");
             pivot.transform.SetParent(transform, false);
-            float w = transform.lossyScale.x;
-            pivot.transform.localScale = Vector3.one * (w > 0.001f ? 1f / w : 1f);
+            var ls = transform.lossyScale;
+            pivot.transform.localScale = new Vector3(PropFit.InverseScale(ls.x), PropFit.InverseScale(ls.y), PropFit.InverseScale(ls.z));
             var banana = BananaLook.Build(pivot.transform);
             banana.transform.localPosition = new Vector3(0f, 0.04f, 0f);
             mainObjectRenderer = banana.GetComponent<MeshRenderer>();

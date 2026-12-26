@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: the Dead Slime can be grabbed and lies flat. The grab box and scan sphere were sized in the cloned egg's small root scale, so the box shrank to a speck and the crosshair missed it; they are now sized in world metres through one shared helper. The item kept the egg's resting rotation, so every drop stood the puddle on its edge; the rest rotation is now zero (a flat item after a spawn, a drop and a load). The Silk Bundle, Lucky Chip and Slime Banana had the same copied code and the same two faults, and use the same fix. The root is also set to the prop layer and tag the game uses for grab.
 - Fix: a too-big slime now gets off the deck. A hop toward a next point nearer than the shortest hop no longer fails with "not closer". The ship-room keep-out no longer blocks a slime on the deck or a slime walking back to it. A slime that cannot leave the deck waits 20 to 30 seconds before it tries again. "leaving the deck to roam" is logged once per slime per landing.
 - Fix: slimes no longer eat store tools (items that are not scrap and not keys). The tip reads "Slime won't eat this" and E does nothing, for babies and grown slimes of every kind. Worthless scrap is still eaten for 0. Battery charging and Cooking ingredients are unchanged. Equipment Slime drops (store items) are refused too.
 - Change: the Casino Slime lucky tip reads "I'm feeling lucky! (feed): [E]".

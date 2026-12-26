@@ -49,8 +49,8 @@ namespace GoodForBusiness.Slimes
             var pivot = new GameObject("Visual");
             pivot.transform.SetParent(transform, false);
             // The cloned donor prefab may have a small root scale. Undo it so the body has its world size.
-            float w = transform.lossyScale.x;
-            pivot.transform.localScale = Vector3.one * (w > 0.001f ? 1f / w : 1f);
+            var ls = transform.lossyScale;
+            pivot.transform.localScale = new Vector3(PropFit.InverseScale(ls.x), PropFit.InverseScale(ls.y), PropFit.InverseScale(ls.z));
             pivot.transform.localRotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
             var body = SlimeVisualFactory.Build(pivot.transform, kind, BabySlimeRegistration.DonorMaterial, SlimeEmotion.Dead);
             // Flat and a little wide: a limp puddle of a slime.
@@ -84,6 +84,7 @@ namespace GoodForBusiness.Slimes
             var parent = inShip ? round.elevatorTransform : round.propsContainer;
             if (parent != null) transform.SetParent(parent, true);
             transform.position = position; // a world point
+            transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f); // flat: this path skips the vanilla fall
             isInElevator = inShip;
             isInShipRoom = inShip;
             fallTime = 1f;
