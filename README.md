@@ -29,7 +29,7 @@ Every player in the lobby needs the mod.
 | Bee Lover | Yellow and black | 400 | Once a day it leaves the ship for 60 seconds. If a free hive is still on the moon, the hive goes and the slime spits out a Slimed Beehive (value 175). |
 | Lantern | Amber, glows | 300 | A grown one goes into the facility and lights it. |
 | Scout | Mint green | 300 | A grown one walks through the facility to the main entrance. Follow it out. |
-| Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and the slime shrinks one step. |
+| Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and the slime shrinks one step. It regrows about half a day (`RegrowPerDay`) while the ship is landed. |
 
 An egg picks its kind by `Weight` (the same for all three by default).
 
@@ -104,6 +104,7 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 | `GrowthCost` | 300 | Scrap value to feed before it grows. |
 | `BiteHeal` | 20 | Health one bite heals. |
 | `BiteSteps` | 3 | Bites that take a full-grown Medic to baby size. |
+| `RegrowPerDay` | 0.5 | Part of its cost a bitten Medic regrows over one full day on a moon (0 to 1). 0 turns it off. Nothing regrows in orbit. A bite needs at least the last bite step of fed total. |
 
 ### Lantern Slime
 
