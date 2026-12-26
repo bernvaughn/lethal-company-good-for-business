@@ -12,7 +12,7 @@ namespace GoodForBusiness.Slimes
     public static class BabySlimeRegistration
     {
         public const string PrefabName = "GoodForBusiness_BabySlime";
-        private static readonly string[] DonorNames = { "Easter egg", "Egg", "Toy cube", "Rubber Ducky", "Pill bottle" };
+        internal static readonly string[] DonorNames = { "Easter egg", "Egg", "Toy cube", "Rubber Ducky", "Pill bottle" };
         public static GameObject? Prefab { get; private set; }
         public static Material? DonorMaterial { get; private set; }
 

@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using GameNetcodeStuff;
 using GoodForBusiness.Core;
@@ -29,6 +30,10 @@ namespace GoodForBusiness.Slimes
         private float _fleeUntil;
         private float _nextFightBack;
         private EnemyAI? _pendingAttacker;
+        private bool _apiHitting;
+        private string _lastCause = "unknown";
+        /// <summary>Seconds a dying slime shrinks before the Dead Slime appears.</summary>
+        public const float DeathSeconds = 1.5f;
         private SlimeHopper? _hopper;
         private HangarShipDoor? _door;
         private readonly System.Random _rng = new System.Random();
@@ -187,7 +192,9 @@ namespace GoodForBusiness.Slimes
         internal void ApiHit(int damage)
         {
             if (!IsServer || isEnemyDead) return;
-            HitEnemyOnLocalClient(damage);
+            _apiHitting = true;
+            try { HitEnemyOnLocalClient(damage); }
+            finally { _apiHitting = false; }
         }
 
         public override void Update()
@@ -195,6 +202,7 @@ namespace GoodForBusiness.Slimes
             if (Captured) return; // the captor moves this slime
             if (SlimeEjection.IsEjecting(_sync)) return; // flying out of the ship
             if (!IsServer) return; // clients only play the hop arcs the host sends
+            if (isEnemyDead) return; // shrinking away
             var round = StartOfRound.Instance;
             if (round == null) return;
             WatchShip(round);
@@ -1217,12 +1225,13 @@ namespace GoodForBusiness.Slimes
         {
             if (isEnemyDead) return;
             enemyHP -= force;
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+            if (IsServer)
             {
-                var by = playerWhoHit != null ? "player " + playerWhoHit.playerUsername : _pendingAttacker != null && _pendingAttacker.enemyType != null ? "'" + _pendingAttacker.enemyType.enemyName + "'" : "unknown";
-                var who = $"{(_sync != null ? _sync.SlimeKind : SlimeType.Equipment)} slime, size stage {SizeStage.Value}";
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime hit ({who}) by {by}: -{force}, health left {enemyHP}.");
-                if (enemyHP <= 0) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime dies ({who}), cause: {by}.");
+                _lastCause = playerWhoHit != null ? playerWhoHit.playerUsername
+                    : _pendingAttacker != null && _pendingAttacker.enemyType != null ? _pendingAttacker.enemyType.enemyName
+                    : _apiHitting ? "API" : "unknown";
+                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime hit ({(_sync != null ? _sync.SlimeKind : SlimeType.Equipment)} slime, size stage {SizeStage.Value}) by {_lastCause}: {force} damage, {enemyHP} health left.");
             }
             GoodForBusinessAPI.RaiseHurt(gameObject, force);
             if (IsServer && _sync != null) _sync.SetEmotion(SlimeEmotion.Hurt, SlimeEmotions.HurtSeconds);
@@ -1324,11 +1333,64 @@ namespace GoodForBusiness.Slimes
             isEnemyDead = true;
             if (!IsServer) return;
             var kind = _sync != null ? _sync.SlimeKind : SlimeType.Equipment;
-            DiedClientRpc((int)kind);
+            if (_lastCause == "unknown") _lastCause = "killed";
+            // Unregister first, so the slime is never saved again while it shrinks.
             GrownSlimeStore.Unregister(this);
             GooSpawner.Live.Remove(this);
             GrownSlimeStore.Save();
+            _sync?.SetEmotion(SlimeEmotion.Hurt, DeathSeconds + 1f);
+            DiedClientRpc((int)kind);
+            StartCoroutine(FinishDeath(kind));
+        }
+
+        /// <summary>Host only. After the shrink, leave a Dead Slime where the slime died, then remove the slime.</summary>
+        private IEnumerator FinishDeath(SlimeType kind)
+        {
+            yield return new WaitForSeconds(DeathSeconds);
+            if (!NetworkObject.IsSpawned) yield break;
+            int lifetime = _sync != null ? _sync.LifetimeFed : 0;
+            int value = DeadSlimeRules.Value(lifetime, GoodForBusinessPlugin.ModConfig.DeadSlimeValueShare.Value);
+            DeadSlimeItem? item = null;
+            if (DeadSlimeRules.LeavesItem(true, value))
+            {
+                try { item = SpawnDeadSlime(kind, value); }
+                catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Could not spawn the Dead Slime: {e.Message}"); }
+            }
+            string itemText = item != null ? $"Dead Slime worth {value}" : "no item";
+            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime died: {kind}, cause {_lastCause}, total fed {lifetime}, item value {value} ({itemText}).");
+            else
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] A {Growth.KindName(kind)} slime died ({itemText}).");
+            DeathDoneClientRpc(item != null ? new NetworkObjectReference(item.NetworkObject) : default, item != null, (int)kind);
             if (NetworkObject.IsSpawned) NetworkObject.Despawn();
+        }
+
+        private DeadSlimeItem? SpawnDeadSlime(SlimeType kind, int value)
+        {
+            var prefab = DeadSlimeRegistration.Prefab;
+            if (prefab == null) return null;
+            var pos = transform.position;
+            if (Physics.Raycast(pos + Vector3.up * 0.5f, Vector3.down, out var hit, 4f, StartOfRound.Instance.collidersAndRoomMaskAndDefault))
+                pos = hit.point + Vector3.up * 0.05f;
+            bool aboard = ShipClearance.InShip(pos);
+            var go = Instantiate(prefab, pos, Quaternion.identity);
+            var item = go.GetComponent<DeadSlimeItem>();
+            var no = go.GetComponent<NetworkObject>();
+            no.Spawn();
+            item.SetKind(kind);
+            item.PlaceClientRpc(pos, aboard);
+            item.SetScrapValue(value);
+            if (RoundManager.Instance != null)
+                RoundManager.Instance.SyncScrapValuesClientRpc(new[] { new NetworkObjectReference(no) }, new[] { value });
+            return item;
+        }
+
+        [ClientRpc]
+        private void DeathDoneClientRpc(NetworkObjectReference itemRef, bool hasItem, int kind)
+        {
+            GameObject? item = null;
+            if (hasItem && itemRef.TryGet(out var no)) item = no.gameObject;
+            GoodForBusinessAPI.RaiseDeathFinished(gameObject, GoodForBusinessAPI.ToApi((SlimeType)kind), item);
         }
 
         [ClientRpc]
@@ -1336,6 +1398,7 @@ namespace GoodForBusiness.Slimes
         {
             if (HUDManager.Instance != null)
                 HUDManager.Instance.DisplayTip("Slime died", Growth.DeathMessage((SlimeType)kind), true);
+            GetComponent<BabySlime>()?.BeginDeath(DeathSeconds);
             GoodForBusinessAPI.RaiseDied(gameObject, GoodForBusinessAPI.ToApi((SlimeType)kind));
         }
 
@@ -1350,6 +1413,7 @@ namespace GoodForBusiness.Slimes
                 Kind = SlimeKinds.Name(_sync != null ? _sync.SlimeKind : SlimeType.Equipment),
                 X = local.x, Y = local.y, Z = local.z,
                 Fed = _sync != null ? _sync.Fed.Value : 0,
+                LifetimeFed = _sync != null ? _sync.LifetimeFed : 0,
                 Health = enemyHP,
                 SizeStage = SizeStage.Value,
                 SizeFactor = _sync != null ? _sync.PersonalSize : 1f,

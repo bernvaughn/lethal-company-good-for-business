@@ -15,6 +15,8 @@ namespace GoodForBusiness.Logic
         [JsonProperty("y")] public float Y { get; set; }
         [JsonProperty("z")] public float Z { get; set; }
         [JsonProperty("fed")] public int Fed { get; set; }
+        /// <summary>Everything the slime was fed in its life. Missing means 0 (old saves).</summary>
+        [JsonProperty("lifetimeFed")] public int LifetimeFed { get; set; }
         /// <summary>0 or less means full health for the size stage.</summary>
         [JsonProperty("health")] public int Health { get; set; }
         [JsonProperty("sizeStage")] public int SizeStage { get; set; }
@@ -96,6 +98,7 @@ namespace GoodForBusiness.Logic
                     catch (Exception) { }
                     if (rec == null || !SlimeKinds.TryParse(rec.Kind, out _)) { dropped++; continue; }
                     if (rec.SizeStage < 0) rec.SizeStage = 0;
+                    if (rec.LifetimeFed < 0) rec.LifetimeFed = 0;
                     rec.SizeFactor = SlimeSize.Sanitize(rec.SizeFactor);
                     records.Add(rec);
                 }

@@ -13,6 +13,7 @@ namespace GoodForBusiness.Slimes
 
         public static bool IsFood(GrabbableObject? item)
         {
+            if (item is DeadSlimeItem) return false; // scrap to feed, but never a food item
             var props = item != null ? item.itemProperties : null;
             if (props == null) return false;
             Hook();

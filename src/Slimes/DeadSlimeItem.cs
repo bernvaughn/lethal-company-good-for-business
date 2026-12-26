@@ -1,0 +1,96 @@
+using GoodForBusiness.Core;
+using GoodForBusiness.Logic;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace GoodForBusiness.Slimes
+{
+    /// <summary>
+    /// The Dead Slime: scrap left where a grown slime died. Vanilla does the grab, sale and ship save.
+    /// The host sets the scrap value. The kind is a network variable so every peer draws the right colour.
+    /// </summary>
+    public class DeadSlimeItem : PhysicsProp
+    {
+        public readonly NetworkVariable<int> Kind = new NetworkVariable<int>((int)SlimeType.Equipment);
+        private bool _built;
+        private SlimeType _builtKind;
+        private GameObject? _body;
+
+        public SlimeType SlimeKind => (SlimeType)Kind.Value;
+
+        public override void OnNetworkSpawn()
+        {
+            base.OnNetworkSpawn();
+            Kind.OnValueChanged += OnKindChanged;
+            BuildLook();
+        }
+
+        public override void OnNetworkDespawn()
+        {
+            Kind.OnValueChanged -= OnKindChanged;
+            base.OnNetworkDespawn();
+        }
+
+        private void OnKindChanged(int previous, int current) => BuildLook();
+
+        /// <summary>Host only. Call after Spawn().</summary>
+        public void SetKind(SlimeType kind)
+        {
+            if (!IsServer) return;
+            Kind.Value = (int)(kind == SlimeType.None ? SlimeType.Equipment : kind);
+            BuildLook();
+        }
+
+        private void BuildLook()
+        {
+            var kind = SlimeKind == SlimeType.None ? SlimeType.Equipment : SlimeKind;
+            if (_built && _builtKind == kind) return;
+            if (_body != null) Destroy(_body);
+            var pivot = new GameObject("Visual");
+            pivot.transform.SetParent(transform, false);
+            // The cloned donor prefab may have a small root scale. Undo it so the body has its world size.
+            float w = transform.lossyScale.x;
+            pivot.transform.localScale = Vector3.one * (w > 0.001f ? 1f / w : 1f);
+            pivot.transform.localRotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+            var body = SlimeVisualFactory.Build(pivot.transform, kind, BabySlimeRegistration.DonorMaterial, SlimeEmotion.Dead);
+            // Flat and a little wide: a limp puddle of a slime.
+            var local = body.transform.localScale;
+            body.transform.localScale = new Vector3(local.x * 1.3f, local.y * 0.4f, local.z * 1.3f);
+            body.transform.localPosition = new Vector3(0f, -SlimeVisualFactory.BottomOffset * 0.4f, 0f);
+            mainObjectRenderer = body.GetComponent<MeshRenderer>();
+            _body = pivot;
+            _built = true;
+            _builtKind = kind;
+        }
+
+        public override int GetItemDataToSave() => (int)(SlimeKind == SlimeType.None ? SlimeType.Equipment : SlimeKind);
+
+        public override void LoadItemSaveData(int saveData)
+        {
+            base.LoadItemSaveData(saveData);
+            var manager = NetworkManager.Singleton;
+            if (manager == null || !manager.IsServer) return;
+            var kind = EggKinds.FromSave(saveData);
+            if (kind == SlimeType.None) kind = SlimeType.Equipment;
+            Kind.Value = (int)kind;
+        }
+
+        /// <summary>Runs on every peer after the slime died. Sets the item down where it died, as a dropped item lands.</summary>
+        [ClientRpc]
+        public void PlaceClientRpc(Vector3 position, bool inShip)
+        {
+            var round = StartOfRound.Instance;
+            if (round == null) return;
+            var parent = inShip ? round.elevatorTransform : round.propsContainer;
+            if (parent != null) transform.SetParent(parent, true);
+            transform.position = position; // a world point
+            isInElevator = inShip;
+            isInShipRoom = inShip;
+            fallTime = 1f;
+            hasHitGround = true;
+            reachedFloorTarget = true;
+            startFallingPosition = transform.localPosition;
+            targetFloorPosition = transform.localPosition;
+        }
+    }
+}

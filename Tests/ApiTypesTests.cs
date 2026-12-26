@@ -54,6 +54,7 @@ namespace GoodForBusiness.Tests
         {
             foreach (LogicEmotion e in Enum.GetValues(typeof(LogicEmotion)))
             {
+                if (e == LogicEmotion.Dead) { Assert.Equal(Api.SlimeEmotion.Happy, Api.ToApi(e)); continue; } // internal only
                 Assert.Equal(e.ToString(), Api.ToApi(e).ToString());
                 Assert.Equal(e, Api.FromApi(Api.ToApi(e)));
             }

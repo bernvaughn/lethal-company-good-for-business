@@ -211,7 +211,10 @@ namespace GoodForBusiness
         public static event Action<GameObject, string, int>? OnFed;
         public static event Action<GameObject, int>? OnGrew;
         public static event Action<GameObject, int>? OnHurt;
+        /// <summary>Fires when a slime starts to die. It then shrinks away for 1.5 seconds.</summary>
         public static event Action<GameObject, SlimeKind>? OnDied;
+        /// <summary>Fires when the shrink ends. The arguments are the slime, its kind and the Dead Slime item (null when none).</summary>
+        public static event Action<GameObject, SlimeKind, GameObject?>? OnDeathFinished;
         public static event Action<GameObject, SlimeEmotion>? OnEmotionChanged;
         public static event Action<GameObject, string>? OnCaptured;
         public static event Action<GameObject, string>? OnReleased;
@@ -222,6 +225,7 @@ namespace GoodForBusiness
         internal static void RaiseFed(GameObject o, string item, int amount) => SafeInvoke.Raise(OnFed, o, item, amount, LogError);
         internal static void RaiseGrew(GameObject o, int stage) => SafeInvoke.Raise(OnGrew, o, stage, LogError);
         internal static void RaiseHurt(GameObject o, int damage) => SafeInvoke.Raise(OnHurt, o, damage, LogError);
+        internal static void RaiseDeathFinished(GameObject o, SlimeKind kind, GameObject? item) => SafeInvoke.Raise(OnDeathFinished, o, kind, item, LogError);
         internal static void RaiseDied(GameObject o, SlimeKind kind) => SafeInvoke.Raise(OnDied, o, kind, LogError);
         internal static void RaiseEmotionChanged(GameObject o, SlimeEmotion e) => SafeInvoke.Raise(OnEmotionChanged, o, e, LogError);
         internal static void RaiseCaptured(GameObject o, string captor) => SafeInvoke.Raise(OnCaptured, o, captor, LogError);

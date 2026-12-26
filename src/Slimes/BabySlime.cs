@@ -33,6 +33,9 @@ namespace GoodForBusiness.Slimes
         private AudioSource? _audio;
         private bool _iconTried;
         private float _scale = 1f;
+        private bool _dying;
+        private float _deathStart;
+        private float _deathSeconds = 1f;
         private static AudioClip? _eatClip;
         internal const float GrownScale = 4f;
         /// <summary>A baby slime item is drawn and grabbed this much bigger than the base body, so a player can see it.</summary>
@@ -166,9 +169,28 @@ namespace GoodForBusiness.Slimes
             return HUDManager.Instance?.addToScrapTotalSFX;
         }
 
+        /// <summary>Runs on every peer when the slime dies. The body shrinks to nothing over the given seconds.</summary>
+        internal void BeginDeath(float seconds)
+        {
+            _dying = true;
+            _deathStart = Time.time;
+            _deathSeconds = Mathf.Max(0.1f, seconds);
+            if (_feedCol != null) _feedCol.enabled = false;
+            if (_scan != null) foreach (var c in _scan.GetComponents<Collider>()) c.enabled = false;
+        }
+
         private void UpdateFeedState()
         {
             if (_sync == null) return;
+            if (_dying)
+            {
+                // No feeding or scanning a dying slime. Keep the colliders off, then shrink.
+                if (_feedCol != null) _feedCol.enabled = false;
+                if (_scan != null) foreach (var c in _scan.GetComponents<Collider>()) if (c.enabled) c.enabled = false;
+                _scale = Mathf.MoveTowards(_scale, TargetScale(), 100f * Time.deltaTime);
+                ApplyScale();
+                return;
+            }
             bool grown = _sync.Grown.Value;
             var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
             var heldNow = local != null ? local.currentlyHeldObjectServer : null;
@@ -242,6 +264,7 @@ namespace GoodForBusiness.Slimes
         {
             // The cloned donor prefab may have a small root scale. Undo it so _scale is the size in the world.
             float k = _scale * RootScaleFix();
+            if (_dying) k *= Mathf.Clamp01(1f - (Time.time - _deathStart) / _deathSeconds);
             if (_pivot != null) _pivot.localScale = Vector3.one * k;
             if (_grab != null)
             {
@@ -303,7 +326,7 @@ namespace GoodForBusiness.Slimes
                 return;
             }
             _pivot.localPosition = Vector3.zero;
-            EnableScanCollider();
+            if (!_dying) EnableScanCollider();
 
             if (SlimeEjection.IsEjecting(_sync)) return; // the tumble owns the pose
             bool hopping = _hopper != null && _hopper.IsHopping;

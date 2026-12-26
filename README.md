@@ -20,6 +20,7 @@ Every player in the lobby needs the mod.
 3. **Carry the baby.** It is a one-hand item. It does not fit in a pocket and the Company desk does not take it.
 4. **Feed it.** Hold an item, look at the slime and press E. It eats the scrap value. An item with no value gives 0, so a slime also works as trash disposal (hold E for a moment). Food counts double. It never eats eggs, bodies, or items in `Feeding.NeverEatNames` (Apparatus, Shopping Cart, Belt bag, Utility Belt, Key).
 5. **It grows** when it has eaten its growth cost. A grown slime walks, can wander near the ship, and can be killed.
+6. **A dead slime is not a total loss.** A grown slime that dies shrinks away over 1.5 seconds with the hurt face. It leaves a **Dead Slime** scrap item where it died, worth `DeadSlimeValueShare` (default 80%) of everything it was fed, rounded down. Sell it at the Company desk, or feed it to another slime (it feeds for its value, with no food bonus). A baby slime that dies leaves nothing, and the fired reset removes slimes without an item.
 
 ## Slime kinds
 
@@ -184,6 +185,7 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 | `FightBackMinStage` | 2 | Smallest size stage that hits back. |
 | `FightBackDamage` | 1 | Damage of a slime hit. 0 means never. |
 | `FightBackKinds` | `Equipment,BeeLover` | Kinds that may hit back. |
+| `DeadSlimeValueShare` | 0.8 | Share of everything a grown slime was fed that its Dead Slime is worth (0 to 1). 0 leaves no item. |
 
 ### Wander
 
@@ -212,6 +214,7 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 - Every player needs the mod and the host's config.
 - Compatibility with LethalLevelLoader, MoreCompany and LethalConfig is not tested.
 - Test hotkeys work for the host only.
+- A baby slime does not save its lifetime total of food. After a reload it counts from what it holds now. A baby never leaves a Dead Slime, so this only matters once it grows.
 
 ## For other mod authors
 
@@ -232,7 +235,7 @@ A slime never starts a fight and never draws a monster. It does take damage:
 
 - Hoarding bugs take a baby slime as loot, like scrap (`HoardingBugsStealBabies`). The slime squeaks an alarm when taken. Take it back from the nest, as with other loot, and the bug gets angry. A baby on the ship is safe. A grown slime is never taken.
 
-Config section `Danger`: `MonstersThatAttackSlimes`, `HungToDrySpidersAttackSlimes` (default true), `HoardingBugsStealBabies` (default true), `MonsterHitDamage` (default 3), `FightBackMinStage` (default 2), `FightBackDamage` (default 1, 0 means never), `FightBackKinds` (default `Equipment,BeeLover`).
+Config section `Danger`: `MonstersThatAttackSlimes`, `HungToDrySpidersAttackSlimes` (default true), `HoardingBugsStealBabies` (default true), `MonsterHitDamage` (default 3), `FightBackMinStage` (default 2), `FightBackDamage` (default 1, 0 means never), `FightBackKinds` (default `Equipment,BeeLover`), `DeadSlimeValueShare` (default 0.8, 0 leaves no item).
 
 Turn on `DebugLogging` to log each monster name once, so you can check the names for the list.
 

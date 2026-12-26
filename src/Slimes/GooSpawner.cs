@@ -20,6 +20,7 @@ namespace GoodForBusiness.Slimes
             GrownSlimeStore.Cleared += DespawnAll;
         }
 
+        // The fired reset despawns directly and never calls KillEnemy, so it leaves no Dead Slime.
         private static void DespawnAll()
         {
             foreach (var goo in Live.ToArray())
@@ -76,7 +77,7 @@ namespace GoodForBusiness.Slimes
             var sync = go.GetComponent<SlimeNetworkSync>();
             var ai = go.GetComponent<BusinessGooAI>();
             // Network variables may not be written before Spawn(). SetPendingSave applies them right after it.
-            sync.SetPendingSave(kind, record.Fed, true, record.SizeFactor);
+            sync.SetPendingSave(kind, record.Fed, true, record.SizeFactor, record.LifetimeFed);
             ai.Prepare(record.SizeStage, record.Health, record.AbilityUsedToday);
             go.GetComponent<NetworkObject>().Spawn(true);
             return go;
@@ -93,6 +94,7 @@ namespace GoodForBusiness.Slimes
                 Kind = SlimeKinds.Name(baby.SlimeKind),
                 X = local.x, Y = local.y, Z = local.z,
                 Fed = baby.Fed.Value,
+                LifetimeFed = baby.LifetimeFed,
                 SizeStage = SizeStages.StageFor(baby.Fed.Value, baby.Cost.Value, SizeConfig.Costs),
                 SizeFactor = baby.PersonalSize,
             };
