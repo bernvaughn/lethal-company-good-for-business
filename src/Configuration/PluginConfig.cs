@@ -62,6 +62,14 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> ScoutHopPauseSeconds { get; }
         public ConfigEntry<float> ScoutScanRange { get; }
 
+        // Battery slime
+        public ConfigEntry<int> BatterySlimeWeight { get; }
+        public ConfigEntry<int> BatterySlimeGrowthCost { get; }
+        public ConfigEntry<bool> BatteryGoesInside { get; }
+        public ConfigEntry<float> BatteryRechargePerDay { get; }
+        public ConfigEntry<string> BatteryChargePerSizeStage { get; }
+        public ConfigEntry<float> BatteryRodRangeMeters { get; }
+
         // Banana slime (needs Lethal Gorilla)
         public ConfigEntry<int> BananaSlimeWeight { get; }
         public ConfigEntry<int> BananaSlimeGrowthCost { get; }
@@ -85,7 +93,7 @@ namespace GoodForBusiness.Configuration
 
         /// <summary>Growth cost for a slime kind, from config.</summary>
         public int GrowthCostFor(Core.SlimeType kind)
-            => kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
+            => kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
@@ -183,6 +191,7 @@ namespace GoodForBusiness.Configuration
             (SlimeType.Scout, IsKindOn(SlimeType.Scout), ScoutSlimeWeight.Value),
             (SlimeType.Banana, IsKindOn(SlimeType.Banana), BananaSlimeWeight.Value),
             (SlimeType.Prospector, IsKindOn(SlimeType.Prospector), ProspectorSlimeWeight.Value),
+            (SlimeType.Battery, IsKindOn(SlimeType.Battery), BatterySlimeWeight.Value),
             (SlimeType.Porter, IsKindOn(SlimeType.Porter), PorterSlimeWeight.Value),
         };
 
@@ -378,6 +387,23 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Percent chance per sold item that a too-big Prospector Slime returns one, for a sale smaller than ReturnMinItems. 4 items at 15 percent give 60 percent.", new AcceptableValueRange<int>(0, 100)));
             ProspectorReturnTopShare = config.Bind("Prospector Slime", "ReturnTopShare", 0.25f,
                 new ConfigDescription("The returned item is picked at random from this share of the sold items, the most valuable first. The count is rounded up and is at least 1.", new AcceptableValueRange<float>(0.01f, 1f)));
+            // Battery slime
+            BatterySlimeWeight = config.Bind("Battery Slime", "Weight", 10,
+                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
+                    new AcceptableValueRange<int>(0, 1000000)));
+            BatterySlimeGrowthCost = config.Bind("Battery Slime", "GrowthCost", 300,
+                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
+                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            BatteryGoesInside = config.Bind("Battery Slime", "GoesInside", true,
+                "When true, a grown Battery Slime walks to the main entrance after the ship lands, goes into the facility and waits there, so the crew can charge items deep in a run. It never goes in on the Company moon.");
+            BatteryRechargePerDay = config.Bind("Battery Slime", "RechargePerDay", 1f,
+                new ConfigDescription("Part of its full charge a Battery Slime regains over one full day on a moon. 1 is a full charge. 0 turns it off.",
+                    new AcceptableValueRange<float>(0f, 10f)));
+            BatteryChargePerSizeStage = config.Bind("Battery Slime", "ChargePerSizeStage", StageBonus.DefaultBatteryCharge,
+                new ConfigDescription("Comma-separated charge per size stage, the first entry for the first grown size, in percent of one full item charge. 150 fills one item and half of another. Each entry must be 1 or more. A short list uses the default for the missing stages.", null));
+            BatteryRodRangeMeters = config.Bind("Battery Slime", "RodRangeMeters", 25f,
+                new ConfigDescription("A too-big Battery Slime outside is a lightning rod. In stormy weather a lightning strike within this many metres of it hits the slime instead. The slime takes no damage and its charge becomes full. 0 turns the rod off.",
+                    new AcceptableValueRange<float>(0f, 200f)));
 
             // Porter slime
             PorterSlimeWeight = config.Bind("Porter Slime", "Weight", 10,
@@ -490,6 +516,7 @@ namespace GoodForBusiness.Configuration
             HookStageBonus(ScoutSpeedMultiplierPerSizeStage, StageBonus.DefaultScoutSpeedMultipliers, StageBonus.ScoutSpeedMin, float.MaxValue, false);
             HookStageBonus(PorterCarryCountPerSizeStage, PorterRules.DefaultCarryCounts, 1f, PorterRules.MaxCarry, false);
             HookStageBonus(BananasPerSizeStage, BananaRules.DefaultBananasPerStage, 0f, BananaRules.MaxBananas, false);
+            HookStageBonus(BatteryChargePerSizeStage, StageBonus.DefaultBatteryCharge, 1f, float.MaxValue, false);
             OnHealthChanged(GrownSlimeHealthPerSizeStage);
             GrownSlimeHealthPerSizeStage.SettingChanged += (_, __) => OnHealthChanged(GrownSlimeHealthPerSizeStage);
             OnStageCostsChanged(StageGrowthCosts);

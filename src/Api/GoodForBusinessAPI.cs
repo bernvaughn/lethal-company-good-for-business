@@ -220,6 +220,8 @@ namespace GoodForBusiness
         public static event Action<GameObject, string>? OnReleased;
         /// <summary>A grown baby item is replaced by a new creature object. The arguments are the old and the new GameObject.</summary>
         public static event Action<GameObject, GameObject>? OnBecameCreature;
+        /// <summary>A slime starts the happy dance. The arguments are the slime, its kind and the reason.</summary>
+        public static event Action<GameObject, SlimeKind, DanceReason>? OnHappyDance;
 
         internal static void RaiseHatched(GameObject o) => SafeInvoke.Raise(OnHatched, o, LogError);
         internal static void RaiseFed(GameObject o, string item, int amount) => SafeInvoke.Raise(OnFed, o, item, amount, LogError);
@@ -230,6 +232,7 @@ namespace GoodForBusiness
         internal static void RaiseEmotionChanged(GameObject o, SlimeEmotion e) => SafeInvoke.Raise(OnEmotionChanged, o, e, LogError);
         internal static void RaiseCaptured(GameObject o, string captor) => SafeInvoke.Raise(OnCaptured, o, captor, LogError);
         internal static void RaiseReleased(GameObject o, string captor) => SafeInvoke.Raise(OnReleased, o, captor, LogError);
+        internal static void RaiseHappyDance(GameObject o, SlimeKind kind, DanceReason reason) => SafeInvoke.Raise(OnHappyDance, o, kind, reason, LogError);
         internal static void RaiseBecameCreature(GameObject baby, GameObject creature) => SafeInvoke.Raise(OnBecameCreature, baby, creature, LogError);
     }
 }

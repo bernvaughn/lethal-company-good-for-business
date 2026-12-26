@@ -23,6 +23,8 @@ namespace GoodForBusiness.Logic
         /// <summary>Personal size factor. 0 or missing means 1.</summary>
         [JsonProperty("sizeFactor")] public float SizeFactor { get; set; }
         [JsonProperty("abilityUsedToday")] public bool AbilityUsedToday { get; set; }
+        /// <summary>Battery Slime charge, 0 to 100 percent. Missing means full (old saves).</summary>
+        [JsonProperty("charge")] public float? Charge { get; set; }
     }
 
     public sealed class GrownSlimeLoad
@@ -100,6 +102,7 @@ namespace GoodForBusiness.Logic
                     if (rec.SizeStage < 0) rec.SizeStage = 0;
                     if (rec.LifetimeFed < 0) rec.LifetimeFed = 0;
                     rec.SizeFactor = SlimeSize.Sanitize(rec.SizeFactor);
+                    rec.Charge = BatteryCharge.Sanitize(rec.Charge);
                     records.Add(rec);
                 }
                 var warning = dropped > 0

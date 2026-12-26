@@ -179,12 +179,12 @@ namespace GoodForBusiness.Slimes
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.35f);
             if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.35f);
             if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
-            if (kind == SlimeType.Lantern)
+            if (kind == SlimeType.Lantern || kind == SlimeType.Battery)
             {
                 // The body is the light source: emit its own texture, so the face stays dark.
                 if (mat.HasProperty("_EmissiveColorMap")) mat.SetTexture("_EmissiveColorMap", tex);
                 if (mat.HasProperty("_UseEmissiveIntensity")) mat.SetFloat("_UseEmissiveIntensity", 0f);
-                if (mat.HasProperty("_EmissiveColor")) mat.SetColor("_EmissiveColor", new Color(3f, 2.8f, 2f));
+                if (mat.HasProperty("_EmissiveColor")) mat.SetColor("_EmissiveColor", kind == SlimeType.Battery ? new Color(1.6f, 2.4f, 0.3f) : new Color(3f, 2.8f, 2f));
                 mat.EnableKeyword("_EMISSIVE_COLOR_MAP");
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }

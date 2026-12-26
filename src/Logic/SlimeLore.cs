@@ -1,0 +1,44 @@
+using System.Collections.Generic;
+using GoodForBusiness.Core;
+
+namespace GoodForBusiness.Logic
+{
+    public sealed class SlimeLoreEntry
+    {
+        public SlimeLoreEntry(SlimeType kind, string title, string keyword, string baby, string grown, string tooBig)
+        {
+            Kind = kind; Title = title; Keyword = keyword; Baby = baby; Grown = grown; TooBig = tooBig;
+        }
+
+        public SlimeType Kind { get; }
+        public string Title { get; }
+        /// <summary>The word a player types at the terminal.</summary>
+        public string Keyword { get; }
+        public string Baby { get; }
+        public string Grown { get; }
+        public string TooBig { get; }
+
+        /// <summary>The terminal text. Lines are short.</summary>
+        public string Text()
+            => Title + "\n\n" + "Baby: " + Baby + "\n\n" + "Grown: " + Grown + "\n\n" + "Too big: " + TooBig + "\n\n";
+    }
+
+    /// <summary>One data row per kind. Only the Battery row is here now. Other kinds add a row.</summary>
+    public static class SlimeLore
+    {
+        public static readonly IReadOnlyList<SlimeLoreEntry> All = new[]
+        {
+            new SlimeLoreEntry(SlimeType.Battery, "BATTERY SLIME", "battery",
+                "A yellow-green jelly with a bright core. The core dims as the charge drops.",
+                "Hold a flashlight or other battery item and press the interact key on it. The slime gives the item its charge. The charge grows back over a day on a moon. It walks into the facility and waits there, so the crew can charge deep in a run.",
+                "A lightning rod. In a storm, strikes that would land near it hit the slime. It takes no damage and its charge becomes full."),
+        };
+
+        public static SlimeLoreEntry? Find(string keyword)
+        {
+            foreach (var e in All)
+                if (string.Equals(e.Keyword, keyword, System.StringComparison.OrdinalIgnoreCase)) return e;
+            return null;
+        }
+    }
+}

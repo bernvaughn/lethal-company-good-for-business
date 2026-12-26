@@ -23,6 +23,10 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<int> Fed = new NetworkVariable<int>(
             0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        /// <summary>Battery Slime charge, 0 to 100 percent of its capacity. Unused by other kinds.</summary>
+        public readonly NetworkVariable<float> Charge = new NetworkVariable<float>(
+            100f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
         /// <summary>The host's growth cost. Every screen shows the host's number.</summary>
         public readonly NetworkVariable<int> Cost = new NetworkVariable<int>(
             1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
@@ -102,6 +106,14 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Everything this slime was fed in its life. Medic bites and drops never lower it.</summary>
         public int LifetimeFed { get; private set; }
         private bool _pendingGrown;
+        private float _pendingCharge = 100f;
+
+        /// <summary>Host only. The charge to start with. Call before Spawn().</summary>
+        public void SetPendingCharge(float pct)
+        {
+            _pendingCharge = BatteryCharge.Sanitize(pct);
+            if (IsSpawned && IsServer) Charge.Value = _pendingCharge;
+        }
         private float _pendingSize = 1f;
 
         /// <summary>Host only. Call before Spawn().</summary>
@@ -313,6 +325,7 @@ namespace GoodForBusiness.Slimes
             Cost.Value = ConfiguredCost();
             SizeFactor.Value = SlimeSize.Sanitize(_pendingSize);
             Fed.Value = _pendingFed;
+            Charge.Value = _pendingCharge;
             LifetimeFed = DeadSlimeRules.LifetimeFromSave(_pendingLifetime, _pendingFed);
             Grown.Value = _pendingGrown || Growth.IsGrown(_pendingFed, Cost.Value);
         }
@@ -480,6 +493,167 @@ namespace GoodForBusiness.Slimes
                 Grown.Value = true;
             TryBecomeCreature();
             TickRegrow();
+            TickBatteryRecharge();
+        }
+
+        private float _chargeLastNorm;
+        private float _chargeLastTime;
+        private bool _chargeHasBase;
+
+        /// <summary>Host only. A Battery Slime regains charge with the day clock, only while the ship is landed.</summary>
+        private void TickBatteryRecharge()
+        {
+            try
+            {
+                float perDay = GoodForBusinessPlugin.ModConfig.BatteryRechargePerDay.Value;
+                bool eligible = SlimeKind == SlimeType.Battery && Charge.Value < BatteryCharge.Full && perDay > 0f
+                    && !(Goo != null && Goo.isEnemyDead);
+                var tod = TimeOfDay.Instance;
+                var round = StartOfRound.Instance;
+                if (!eligible || tod == null || round == null) { _chargeHasBase = false; return; }
+                float now = Time.time;
+                float norm = tod.normalizedTimeOfDay;
+                if (!_chargeHasBase)
+                {
+                    _chargeHasBase = true;
+                    _chargeLastNorm = norm;
+                    _chargeLastTime = now;
+                    return;
+                }
+                float dt = now - _chargeLastTime;
+                bool landed = round.shipHasLanded && !round.inShipPhase && !round.shipIsLeaving;
+                bool clockRuns = tod.currentLevel != null && tod.currentLevel.planetHasTime && tod.currentDayTimeStarted;
+                float frac = MedicRegrow.DayFraction(landed, clockRuns, _chargeLastNorm, norm, dt,
+                    tod.globalTimeSpeedMultiplier, tod.totalTime);
+                _chargeLastNorm = norm;
+                _chargeLastTime = now;
+                float after = BatteryCharge.Recharge(Charge.Value, perDay, frac);
+                if (after > Charge.Value) Charge.Value = after;
+            }
+            catch (System.Exception e)
+            {
+                _chargeHasBase = false;
+                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                    GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Battery recharge failed: " + e.Message);
+            }
+        }
+
+        /// <summary>A player asks to charge the battery item in their hand.</summary>
+        [ServerRpc(RequireOwnership = false)]
+        public void ChargeServerRpc(NetworkObjectReference itemRef, ServerRpcParams rpcParams = default)
+        {
+            var round = StartOfRound.Instance;
+            if (round == null || IsCaptured || !itemRef.TryGet(out var itemObj)) return;
+            var item = itemObj.GetComponent<GrabbableObject>();
+            if (item == null) return;
+            PlayerControllerB? sender = null;
+            foreach (var p in round.allPlayerScripts)
+            {
+                if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
+            }
+            if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) return;
+            if (sender.currentlyHeldObjectServer != item) return;
+            if ((sender.transform.position - transform.position).sqrMagnitude > ChargeRange * ChargeRange) return;
+            var battery = item.insertedBattery;
+            var props = item.itemProperties;
+            var verdict = BatteryCharge.Check(SlimeKind, Grown.Value, Goo != null, props != null && props.requiresBattery,
+                battery != null, battery != null ? battery.charge : 1f, Charge.Value);
+            if (verdict != ChargeVerdict.Ok) return;
+
+            int stage = Goo != null ? Goo.SizeStage.Value : 0;
+            float capacity = StageBonusConfig.BatteryCapacity(stage);
+            var (slimeNow, itemNow, given) = BatteryCharge.Transfer(Charge.Value, capacity, battery!.charge);
+            if (given <= 0f) return;
+            Charge.Value = slimeNow;
+            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Battery Slime charged {(props != null ? props.itemName : "item")} by {given * 100f:0}%, slime charge left {slimeNow:0.#}%.");
+            ChargedClientRpc((int)sender.playerClientId, itemRef, itemNow);
+        }
+
+        /// <summary>Distance in metres within which a player may charge from the slime.</summary>
+        private const float ChargeRange = 6f;
+
+        /// <summary>Runs on every peer. Sets the item charge and plays the zap. The host does not own the item, so no battery sync RPC is used.</summary>
+        [ClientRpc]
+        public void ChargedClientRpc(int playerIndex, NetworkObjectReference itemRef, float itemCharge)
+        {
+            try
+            {
+                if (itemRef.TryGet(out var obj))
+                {
+                    var item = obj.GetComponent<GrabbableObject>();
+                    if (item != null && item.insertedBattery != null)
+                    {
+                        item.insertedBattery.charge = itemCharge;
+                        item.insertedBattery.empty = itemCharge <= 0f;
+                        item.ChargeBatteries();
+                    }
+                }
+                PlayBatterySound(false);
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Charge update failed: {e.Message}");
+            }
+        }
+
+        /// <summary>Runs on every peer. The strike hits this slime: bolt at its top, then the sizzle. The host fills the charge.</summary>
+        [ClientRpc]
+        public void RodStrikeClientRpc()
+        {
+            try
+            {
+                if (IsServer) Charge.Value = BatteryCharge.Full;
+                RodStrike.Replay(this);
+                PlayBatterySound(true);
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Rod strike failed: {e.Message}");
+            }
+        }
+
+        private static AudioClip? _zap, _crackle;
+        private AudioSource? _batteryAudio;
+
+        private void PlayBatterySound(bool strike)
+        {
+            if (_batteryAudio == null)
+            {
+                var go = new GameObject("BatterySFX");
+                go.transform.SetParent(transform, false);
+                _batteryAudio = go.AddComponent<AudioSource>();
+                _batteryAudio.playOnAwake = false;
+                _batteryAudio.spatialBlend = 1f;
+                _batteryAudio.rolloffMode = AudioRolloffMode.Linear;
+                _batteryAudio.minDistance = 2f;
+                _batteryAudio.maxDistance = BatterySounds.ZapRange;
+                var round = StartOfRound.Instance;
+                if (round != null && round.ship3DAudio != null)
+                    _batteryAudio.outputAudioMixerGroup = round.ship3DAudio.outputAudioMixerGroup;
+            }
+            if (strike)
+            {
+                _batteryAudio.maxDistance = 60f;
+                if (_crackle == null)
+                {
+                    var d = BatterySounds.CrackleSamples();
+                    _crackle = AudioClip.Create("GfbBatteryCrackle", d.Length, 1, BatterySounds.SampleRate, false);
+                    _crackle.SetData(d, 0);
+                }
+                _batteryAudio.PlayOneShot(_crackle, BatterySounds.StrikeVolume);
+            }
+            else
+            {
+                _batteryAudio.maxDistance = BatterySounds.ZapRange;
+                if (_zap == null)
+                {
+                    var d = BatterySounds.ZapSamples();
+                    _zap = AudioClip.Create("GfbBatteryZap", d.Length, 1, BatterySounds.SampleRate, false);
+                    _zap.SetData(d, 0);
+                }
+                _batteryAudio.PlayOneShot(_zap, BatterySounds.ZapVolume);
+            }
         }
 
         private float _regrowCarry;
@@ -609,6 +783,7 @@ namespace GoodForBusiness.Slimes
             int heal = cfg.MedicBiteHeal.Value;
             GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Medic bite heals {heal}, slime now {Fed.Value} / {Cost.Value}.");
             BitClientRpc((int)sender.playerClientId, heal);
+            Goo?.Celebrate(DanceReason.MedicBite);
         }
 
         /// <summary>Runs on every peer. Heals the player and plays the bite sound.</summary>
@@ -707,8 +882,20 @@ namespace GoodForBusiness.Slimes
         private AudioSource? _spitAudio;
 
         /// <summary>Every peer: a short bloop plus the Hygrodere jiggle, in 3D from the slime.</summary>
+        private float _lastSpitSound = float.NegativeInfinity;
+
+        /// <summary>The host's current emotion for this slime.</summary>
+        internal SlimeEmotion HostEmotion => _emotions.Current(Time.time);
+
+        /// <summary>The slime sound for a happy dance. At most once every 10 seconds per slime.</summary>
+        internal void PlayCelebrateSound()
+        {
+            if (Celebration.SoundDue(Time.time, _lastSpitSound)) PlaySpitSound();
+        }
+
         private void PlaySpitSound()
         {
+            _lastSpitSound = Time.time;
             try
             {
                 if (_spitAudio == null)
@@ -830,7 +1017,11 @@ namespace GoodForBusiness.Slimes
             {
                 GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Spit drop sound failed: {e.Message}");
             }
-            if (dancer != null) dancer.StartDance(SlimeDance.Seconds);
+            if (dancer != null)
+            {
+                dancer.StartDance(SlimeDance.Seconds);
+                GoodForBusinessAPI.RaiseHappyDance(dancer.gameObject, GoodForBusinessAPI.ToApi(dancer.GetComponent<SlimeNetworkSync>().SlimeKind), GoodForBusinessAPI.DanceReason.ItemMade);
+            }
         }
     }
 }

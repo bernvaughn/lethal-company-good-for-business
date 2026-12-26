@@ -10,6 +10,7 @@ namespace GoodForBusiness.Core
         Scout,
         Banana,
         Prospector,
+        Battery,
         Porter
     }
 }
