@@ -15,6 +15,9 @@ namespace GoodForBusiness.Tests
         [Fact] public void AtDoor_Enters() { var i = Base(); i.DistanceToDoor = 1f; Assert.Equal(LanternAction.Enter, LanternTrip.Decide(i)); }
         [Fact] public void StuckTooLong_Unwatched_JumpsToDoor() { var i = Base(); i.SecondsGoingToDoor = 91f; Assert.Equal(LanternAction.TeleportToDoor, LanternTrip.Decide(i)); }
         [Fact] public void StuckTooLong_AboardWithRoute_NeverJumps() { var i = Base(); i.SecondsGoingToDoor = 500f; i.AboardWithRoute = true; Assert.Equal(LanternAction.GoToDoor, LanternTrip.Decide(i)); }
+        [Fact] public void AboardWithRoute_NoProgress_Unwatched_JumpsAsFallback() { var i = Base(); i.SecondsGoingToDoor = 100f; i.AboardWithRoute = true; i.NoProgressSeconds = 95f; Assert.Equal(LanternAction.TeleportToDoor, LanternTrip.Decide(i)); }
+        [Fact] public void AboardWithRoute_NoProgress_Watched_KeepsTrying() { var i = Base(); i.SecondsGoingToDoor = 100f; i.AboardWithRoute = true; i.NoProgressSeconds = 95f; i.PlayerNearby = true; Assert.Equal(LanternAction.GoToDoor, LanternTrip.Decide(i)); }
+        [Fact] public void AboardWithRoute_Progressing_NeverJumps() { var i = Base(); i.SecondsGoingToDoor = 500f; i.AboardWithRoute = true; i.NoProgressSeconds = 10f; Assert.Equal(LanternAction.GoToDoor, LanternTrip.Decide(i)); }
         [Fact] public void StuckTooLong_Watched_KeepsTrying() { var i = Base(); i.SecondsGoingToDoor = 91f; i.PlayerNearby = true; Assert.Equal(LanternAction.GoToDoor, LanternTrip.Decide(i)); }
         [Fact] public void NotStuck_NeverJumps() { var i = Base(); i.SecondsGoingToDoor = 30f; Assert.Equal(LanternAction.GoToDoor, LanternTrip.Decide(i)); }
         [Fact] public void NotLantern_None() { var i = Base(); i.IsLantern = false; Assert.Equal(LanternAction.None, LanternTrip.Decide(i)); }
