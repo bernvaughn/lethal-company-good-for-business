@@ -205,9 +205,13 @@ namespace GoodForBusiness.Bees
             return true;
         }
 
+        /// <summary>True on every peer while this slime is away on a trip. The terminal roster reads it.</summary>
+        public bool Away { get; private set; }
+
         [ClientRpc]
         private void LeaveClientRpc()
         {
+            Away = true;
             PlaySound(false);
             _hopTimer = 0f;
             StartCoroutine(HideAfterHop());
@@ -216,6 +220,7 @@ namespace GoodForBusiness.Bees
         [ClientRpc]
         private void ReturnClientRpc(bool spit)
         {
+            Away = false;
             SetShown(true);
             _hopTimer = 0f;
             PlaySound(spit);

@@ -12,6 +12,7 @@ namespace GoodForBusiness
     [BepInDependency("FlipMods.TooManyEmotes", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.LethalGorilla.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("zigzag.SelfSortingStorage", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(Compat.InteractiveTerminalBridge.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("imabatby.lethallevelloader", BepInDependency.DependencyFlags.SoftDependency)]
     public class GoodForBusinessPlugin : BaseUnityPlugin
     {
@@ -44,9 +45,30 @@ namespace GoodForBusiness
             harmony.PatchAll();
             Compat.FairAiQuicksand.TryPatch(harmony);
             Compat.LethalGorilla.TryPatch(harmony);
+            TryRegisterInteractiveTerminal();
 
             var lethalLibVersion = typeof(LethalLib.Plugin).Assembly.GetName().Version;
             Log.LogInfo($"[GoodForBusiness] {PluginInfo.Name} v{PluginInfo.Version} loaded (LethalLib {lethalLibVersion}).");
         }
+
+        private static void TryRegisterInteractiveTerminal()
+        {
+#if GFB_ITAPI
+            try
+            {
+                if (BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(Compat.InteractiveTerminalBridge.Guid)) RegisterInteractiveTerminal();
+            }
+            catch (System.Exception e)
+            {
+                Log.LogWarning("[GoodForBusiness] Could not add the interactive slime list. The plain page still works: " + e.Message);
+            }
+#endif
+        }
+
+#if GFB_ITAPI
+        // A separate method, so the runtime loads the other mod's types only when it is installed.
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void RegisterInteractiveTerminal() => Compat.InteractiveTerminal.InteractiveTerminalRegistration.Register();
+#endif
     }
 }

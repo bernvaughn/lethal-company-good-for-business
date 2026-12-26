@@ -115,3 +115,7 @@ With two players: one player stands within 12 m of a slime and does an emote. Ch
 ## Happy dance on abilities
 
 With two players: check that every screen shows the same happy dance (6 seconds) when a Medic slime is bitten, a Scout reaches the main entrance, a Bee Lover slimes a hive, a Lantern arrives inside, a slime grows a size stage, and a baby becomes a grown slime. Check that a scared or hurt slime does not dance, and that two bites 0.5 s apart restart the dance.
+
+## Slimes list
+
+With a host and one client: type `slimes list` on both. Check that both see the same rows (kind, stage, size, health, fed, place). Feed a slime, hurt one, send one into the facility, and check that the client's list matches the host's after a refresh. Repeat with Interactive Terminal API installed on both and removed from both.

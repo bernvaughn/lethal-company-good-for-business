@@ -75,12 +75,44 @@ namespace GoodForBusiness.Patches
                 listWord.specialKeywordResult = list;
                 keywords.Add(listWord);
 
+                var roster = ScriptableObject.CreateInstance<TerminalNode>();
+                roster.name = SlimeBestiary.NodePrefix + "Roster";
+                roster.clearPreviousText = true;
+                roster.maxCharactersToType = 25;
+                roster.displayText = SlimeRoster.ListText(new SlimeRow[0]);
+                SlimeBestiary.RosterNode = roster;
+
                 if (info != null) info.compatibleNouns = nouns.ToArray();
                 nodes.allKeywords = keywords.ToArray();
             }
             catch (System.Exception e)
             {
                 GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Could not add the slime lore keywords: " + e.Message);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Vanilla reads "slimes list" as the word "slimes", so this postfix catches the whole line first.
+    /// With Interactive Terminal API installed that mod opens the list instead, so this stays out of its way.
+    /// </summary>
+    [HarmonyPatch(typeof(Terminal), "ParsePlayerSentence")]
+    internal static class TerminalRosterParsePatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(Terminal __instance, ref TerminalNode __result)
+        {
+            try
+            {
+                if (Compat.InteractiveTerminalBridge.AppRegistered || SlimeBestiary.RosterNode == null) return;
+                var text = __instance.screenText != null ? __instance.screenText.text : null;
+                if (text == null || __instance.textAdded < 0 || __instance.textAdded > text.Length) return;
+                var typed = text.Substring(text.Length - __instance.textAdded);
+                if (SlimeLore.IsRosterCommand(typed)) __result = SlimeBestiary.RosterNode;
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Could not read the slimes list command: " + e.Message);
             }
         }
     }
@@ -99,6 +131,11 @@ namespace GoodForBusiness.Patches
                 {
                     var rows = SlimeBestiary.Nodes.Values.OrderBy(e => SlimeBestiary.FileId(e.Kind)).ToList();
                     node.displayText = SlimeLore.ListText(rows, e => SlimeBestiary.IsScanned(__instance, e.Kind), SlimeBestiary.KeywordOf);
+                    return;
+                }
+                if (node == SlimeBestiary.RosterNode)
+                {
+                    node.displayText = SlimeRoster.ListText(SlimeRosterReader.Read());
                     return;
                 }
                 if (!SlimeBestiary.Nodes.TryGetValue(node, out var entry)) return;
