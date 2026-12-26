@@ -5,6 +5,19 @@ namespace GoodForBusiness.Logic
     /// <summary>Growth maths. A slime keeps a whole total of scrap fed, so a config change never loses progress.</summary>
     public static class Growth
     {
+        /// <summary>What a grown baby item does on a host tick.</summary>
+        public enum BecomeVerdict { Wait, Become, DropFirst }
+
+        /// <summary>
+        /// A grown baby becomes a creature wherever it is: ship, ground or water. It waits while captured or ejecting.
+        /// A held baby leaves the hand first. There is no ship input by design.
+        /// </summary>
+        public static BecomeVerdict CheckBecome(bool grown, bool captured, bool ejecting, bool heldByPlayer, bool heldByEnemy)
+        {
+            if (!grown || captured || ejecting) return BecomeVerdict.Wait;
+            return heldByPlayer || heldByEnemy ? BecomeVerdict.DropFirst : BecomeVerdict.Become;
+        }
+
         /// <summary>Adds scrap value to the total fed. Ignores zero and negative scrap. Clamps at int.MaxValue.</summary>
         public static int AddFed(int fed, int scrapValue)
         {

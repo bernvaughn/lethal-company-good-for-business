@@ -7,7 +7,7 @@ Other mods can ask about slimes, react to what happens to them and make a few re
 - Names are a promise. Later versions only add to them. `ApiVersion` goes up by one when they do.
 - Every call is safe with `null`, with a non-slime object and before a round starts. Queries then give `false`, `null`, `0` or an empty list. No call throws.
 - A slime is identified by its `GameObject`. A baby is a held item (`GrabbableObject`). A grown slime is an `EnemyAI` (`Business Goo`). Most members also take a `GrabbableObject` or an `EnemyAI`.
-- A baby that grows is **replaced** by a new `GameObject`. Listen to `OnBecameCreature` to follow it.
+- A baby that grows is **replaced** by a new `GameObject`. Listen to `OnBecameCreature` to follow it. It fires off the ship too.
 
 ## Version
 

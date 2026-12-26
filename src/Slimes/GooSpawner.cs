@@ -41,7 +41,11 @@ namespace GoodForBusiness.Slimes
 
         public static bool Spawn(GrownSlimeRecord record) => SpawnObject(record) != null;
 
-        internal static GameObject? SpawnObject(GrownSlimeRecord record, Transform? replacing = null)
+        /// <summary>The nearest walkable ground within 5 m. When there is none, the same point.</summary>
+        internal static Vector3 SnapToWalkable(Vector3 pos)
+            => UnityEngine.AI.NavMesh.SamplePosition(pos, out var hit, 5f, UnityEngine.AI.NavMesh.AllAreas) ? hit.position : pos;
+
+        internal static GameObject? SpawnObject(GrownSlimeRecord record, Transform? replacing = null, bool keepSpot = false)
         {
             var prefab = GooRegistration.Prefab;
             var round = StartOfRound.Instance;
@@ -51,7 +55,12 @@ namespace GoodForBusiness.Slimes
             var ship = round.elevatorTransform;
             var pos = ship.TransformPoint(new Vector3(record.X, record.Y, record.Z));
             var bounds = round.shipInnerRoomBounds;
-            if (SizeConfig.IsTooBig(record.SizeStage))
+            if (keepSpot)
+            {
+                // Grew off the ship: stay near where it grew, on walkable ground when there is some.
+                pos = SnapToWalkable(pos);
+            }
+            else if (SizeConfig.IsTooBig(record.SizeStage))
             {
                 // A too-big slime lives on the deck. Never pull it into the room.
                 var door = Object.FindObjectOfType<HangarShipDoor>();
@@ -65,7 +74,7 @@ namespace GoodForBusiness.Slimes
                 if (Physics.Raycast(c, Vector3.down, out var hit, 10f)) pos = hit.point + Vector3.up * 0.05f;
             }
 
-            if (!SizeConfig.IsTooBig(record.SizeStage))
+            if (!keepSpot && !SizeConfig.IsTooBig(record.SizeStage))
             {
                 // Room for the whole body at its full size. Covers a loaded slime and one that grew from a baby.
                 float scale = SlimeBody.Scale(SizeConfig.StageScale(record.SizeStage), record.SizeFactor, 1f, false, ShipDoorGauge.Width, true);
@@ -101,8 +110,16 @@ namespace GoodForBusiness.Slimes
                 SizeFactor = baby.PersonalSize,
                 Charge = baby.Charge.Value,
             };
-            var created = SpawnObject(record, baby.transform);
+            var bounds = round.shipInnerRoomBounds;
+            var here = baby.transform.position;
+            bool aboard = bounds != null && ShipPresence.IsAboard(bounds.bounds.Contains(here), StandsOnShip(here, round.elevatorTransform));
+            var created = SpawnObject(record, baby.transform, !aboard);
             if (created == null) return;
+            if (!aboard)
+            {
+                var babyItem = baby.GetComponent<GrabbableObject>();
+                created.GetComponent<BusinessGooAI>()?.PlaceAtSpawn(created.transform.position, babyItem != null && babyItem.isInFactory);
+            }
             var no = baby.NetworkObject;
             if (no != null && no.IsSpawned)
                 created.GetComponent<SlimeNetworkSync>().ReplacedClientRpc(new NetworkObjectReference(no));

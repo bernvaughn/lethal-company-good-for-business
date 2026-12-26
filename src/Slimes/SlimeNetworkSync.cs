@@ -164,7 +164,8 @@ namespace GoodForBusiness.Slimes
             if (!All.Contains(this)) All.Add(this);
             Captor.OnValueChanged += OnCaptorChanged;
             Emotion.OnValueChanged += OnEmotionValueChanged;
-            if (IsCaptured) SetGrabbable(false);
+            Grown.OnValueChanged += OnGrownChanged;
+            SetGrabbable(!Grown.Value && !IsCaptured);
             if (IsServer && _hasPending) ApplyPending();
         }
 
@@ -172,6 +173,7 @@ namespace GoodForBusiness.Slimes
         {
             All.Remove(this);
             Captor.OnValueChanged -= OnCaptorChanged;
+            Grown.OnValueChanged -= OnGrownChanged;
             Emotion.OnValueChanged -= OnEmotionValueChanged;
             base.OnNetworkDespawn();
         }
@@ -183,10 +185,13 @@ namespace GoodForBusiness.Slimes
 
         private void OnCaptorChanged(FixedString128Bytes previous, FixedString128Bytes current)
         {
-            SetGrabbable(current.Length == 0);
+            SetGrabbable(current.Length == 0 && !Grown.Value);
             if (current.Length > 0) GoodForBusinessAPI.RaiseCaptured(gameObject, current.ToString());
             else if (previous.Length > 0) GoodForBusinessAPI.RaiseReleased(gameObject, previous.ToString());
         }
+
+        /// <summary>A grown slime is never grabbable, even in the gap before it becomes a creature.</summary>
+        private void OnGrownChanged(bool previous, bool current) => SetGrabbable(!current && !IsCaptured);
 
         private void OnEmotionValueChanged(int previous, int current) =>
             GoodForBusinessAPI.RaiseEmotionChanged(gameObject, GoodForBusinessAPI.ToApi((SlimeEmotion)current));
@@ -265,8 +270,7 @@ namespace GoodForBusiness.Slimes
             var pos = transform.position;
             if (creature)
             {
-                if (NavMesh.SamplePosition(pos, out var hit, 5f, NavMesh.AllAreas)) return hit.position;
-                return pos;
+                return GooSpawner.SnapToWalkable(pos);
             }
             var round = StartOfRound.Instance;
             int mask = round != null ? round.collidersAndRoomMaskAndDefault : ~0;
@@ -671,15 +675,34 @@ namespace GoodForBusiness.Slimes
             }
         }
 
-        /// <summary>Host only. A grown baby item in the ship, not held, turns into a creature.</summary>
+        /// <summary>Host only. A grown baby item becomes a creature where it is. A held one leaves the hand first.</summary>
         private void TryBecomeCreature()
         {
             var item = GetComponent<BabySlimeItem>();
-            if (item == null || !Grown.Value || item.isHeld || item.isHeldByEnemy || IsCaptured) return;
+            if (item == null) return;
             var round = StartOfRound.Instance;
-            if (round == null || round.shipInnerRoomBounds == null) return;
-            if (!ShipClearance.InShip(transform.position)) return;
+            if (round == null || round.elevatorTransform == null) return;
+            var verdict = Growth.CheckBecome(Grown.Value, IsCaptured, SlimeEjection.IsEjecting(this), item.isHeld, item.isHeldByEnemy);
+            if (verdict == Growth.BecomeVerdict.Wait) return;
+            if (verdict == Growth.BecomeVerdict.DropFirst) DropHeldClientRpc();
             GooSpawner.FromBaby(this);
+        }
+
+        /// <summary>Runs on every peer. Takes a grown baby out of a player's hand or a hoarding bug's grip before it despawns.</summary>
+        [ClientRpc]
+        private void DropHeldClientRpc()
+        {
+            var item = GetComponent<GrabbableObject>();
+            if (item == null) return;
+            if (item.isHeld) HeldItems.RemoveFromHolder(item.playerHeldBy, item);
+            if (item.isHeldByEnemy)
+            {
+                foreach (var bug in FindObjectsOfType<HoarderBugAI>())
+                {
+                    if (bug.heldItem != null && bug.heldItem.itemGrabbableObject == item) bug.heldItem = null;
+                }
+                item.isHeldByEnemy = false;
+            }
         }
 
         /// <summary>

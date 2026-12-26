@@ -6,6 +6,25 @@ namespace GoodForBusiness.Tests
 {
     public class GrowthTests
     {
+        [Fact] public void Become_BabyWaits() => Assert.Equal(Growth.BecomeVerdict.Wait, Growth.CheckBecome(false, false, false, false, false));
+        [Fact] public void Become_GrownBecomes() => Assert.Equal(Growth.BecomeVerdict.Become, Growth.CheckBecome(true, false, false, false, false));
+        [Fact] public void Become_HeldDropsFirst()
+        {
+            Assert.Equal(Growth.BecomeVerdict.DropFirst, Growth.CheckBecome(true, false, false, true, false));
+            Assert.Equal(Growth.BecomeVerdict.DropFirst, Growth.CheckBecome(true, false, false, false, true));
+        }
+        [Fact] public void Become_CapturedOrEjectingWaits()
+        {
+            Assert.Equal(Growth.BecomeVerdict.Wait, Growth.CheckBecome(true, true, false, false, false));
+            Assert.Equal(Growth.BecomeVerdict.Wait, Growth.CheckBecome(true, false, true, false, false));
+            Assert.Equal(Growth.BecomeVerdict.Wait, Growth.CheckBecome(true, true, false, true, true));
+        }
+        [Fact] public void Become_GrownItemFromSaveBecomes()
+        {
+            Assert.True(BabySlimeSave.TryUnpack(BabySlimeSave.Pack(SlimeType.Equipment, 300, true), out _, out _, out var grown));
+            Assert.Equal(Growth.BecomeVerdict.Become, Growth.CheckBecome(grown, false, false, false, false));
+        }
+
         [Fact] public void ExactCost_IsGrown() { Assert.True(Growth.IsGrown(Growth.AddFed(0, 300), 300)); Assert.False(Growth.IsGrown(299, 300)); }
         [Fact] public void Overfeed_IsGrownAndKeepsTotal()
         {
