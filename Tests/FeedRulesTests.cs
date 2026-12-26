@@ -15,6 +15,16 @@ namespace GoodForBusiness.Tests
         [Fact] public void BeehiveOff() => Assert.Equal(FeedVerdict.SlimedBeehive, Check(name: FeedRules.SlimedBeehiveName));
         [Fact] public void BeehiveOn() => Assert.Equal(FeedVerdict.Ok, Check(name: FeedRules.SlimedBeehiveName, allowHive: true));
         [Fact] public void NeverEat_Refused() => Assert.Equal(FeedVerdict.NeverEat, Check(name: "Apparatus", never: true));
+        [Fact] public void StoreTool_Refused() => Assert.Equal(FeedVerdict.StoreTool, FeedRules.Check(false, false, false, "Flashlight", false, false, true));
+        [Fact] public void StoreTool_Grown_StillFull() => Assert.Equal(FeedVerdict.AlreadyGrown, FeedRules.Check(true, false, false, "Flashlight", false, false, true));
+        [Fact] public void StoreTool_Tip() => Assert.Equal("Slime won't eat this", FeedRules.TipFor(FeedVerdict.StoreTool, 0, false, 1));
+        [Fact] public void WorthlessScrap_StillEaten() => Assert.Equal("Eat worthless item: [E]", FeedRules.TipFor(FeedVerdict.Ok, 0, false, 1));
+        [Theory]
+        [InlineData(false, false, true)]
+        [InlineData(true, false, false)]
+        [InlineData(false, true, false)]
+        [InlineData(true, true, false)]
+        public void IsStoreTool(bool scrap, bool key, bool expected) => Assert.Equal(expected, FeedRules.IsStoreTool(scrap, key));
         [Fact] public void Grown_CannotFeed() => Assert.Equal(FeedVerdict.AlreadyGrown, Check(grown: true));
 
         [Fact] public void FeedValue()

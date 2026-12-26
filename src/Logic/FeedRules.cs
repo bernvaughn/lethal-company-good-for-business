@@ -1,6 +1,6 @@
 namespace GoodForBusiness.Logic
 {
-    public enum FeedVerdict { Ok, NothingHeld, Egg, Body, SlimedBeehive, NeverEat, AlreadyGrown }
+    public enum FeedVerdict { Ok, NothingHeld, Egg, Body, SlimedBeehive, NeverEat, AlreadyGrown, StoreTool }
 
     /// <summary>Which held items a slime may eat. Pure logic. The game code fills in the flags.</summary>
     public static class FeedRules
@@ -9,23 +9,28 @@ namespace GoodForBusiness.Logic
         public const string TooBigWarning = " - it will be too big for the ship";
         public const string EmptyHandsText = "Hold an item to feed";
 
-        /// <summary>Any held item is food unless a hard rule refuses it. A worthless item feeds 0.</summary>
+        /// <summary>Any held item is food unless a hard rule refuses it (egg, body, never-eat, store tool). Worthless scrap feeds 0.</summary>
         public static FeedVerdict Check(
             bool slimeGrown,
             bool isEgg,
             bool isBody,
             string? itemName,
             bool allowSlimedBeehive,
-            bool neverEat = false)
+            bool neverEat = false,
+            bool storeTool = false)
         {
             if (slimeGrown) return FeedVerdict.AlreadyGrown;
             if (isEgg) return FeedVerdict.Egg;
             if (isBody) return FeedVerdict.Body;
             if (neverEat) return FeedVerdict.NeverEat;
+            if (storeTool) return FeedVerdict.StoreTool;
             if (itemName == SlimedBeehiveName)
                 return allowSlimedBeehive ? FeedVerdict.Ok : FeedVerdict.SlimedBeehive;
             return FeedVerdict.Ok;
         }
+
+        /// <summary>A store tool is an item that is not scrap and not a key. Slimes refuse it.</summary>
+        public static bool IsStoreTool(bool isScrap, bool isKey) => !isScrap && !isKey;
 
         /// <summary>Growth value of a held item before the food bonus. 0 for non-scrap, deactivated or worthless items.</summary>
         public static int FeedValue(bool isScrap, int scrapValue, bool deactivated)

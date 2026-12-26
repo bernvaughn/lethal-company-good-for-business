@@ -70,7 +70,7 @@ Remove Hung to Dry and check that the game starts with no error, the log says th
 
 With Lethal Casino installed (owner play test):
 
-1. Hatch a Casino Slime and grow it. Lose a bet at a casino game so the item is worth 0. Feed the item to the slime. Check that the tip shows "Feed: [E] (lucky)", the slime gains a random amount from `WorthlessFeedRangePerSizeStage`, and every player sees the feed. Feed it a key and check that it eats the key. Check that another kind still refuses a key, and that `EatsKeys` off makes the Casino Slime refuse it.
+1. Hatch a Casino Slime and grow it. Lose a bet at a casino game so the item is worth 0. Feed the item to the slime. Check that the tip shows "I'm feeling lucky! (feed): [E]", the slime gains a random amount from `WorthlessFeedRangePerSizeStage`, and every player sees the feed. Hold a flashlight and check that the tip shows "Slime won't eat this" and E does nothing, on a baby and a grown slime. Feed it a key and check that it eats the key. Check that another kind still refuses a key, and that `EatsKeys` off makes the Casino Slime refuse it.
 2. Grow it to a too-big stage. Land at the Company. Check that the slime spits one Chips bag beside it, with a value in `ChipValueRangePerSizeStage`, and the happy dance, on every screen. Check that the desk buys the bag, and that the casino takes it as a bet like chips from the ATM. Check that a lost bet at 0 value makes the bag vanish.
 3. Turn on `DebugLogging` and check that each lucky feed and each chip writes one log line with its value.
 

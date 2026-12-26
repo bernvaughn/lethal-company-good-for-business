@@ -24,7 +24,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Applies the feed rules to a game item. A null item means nothing held. "Full" means the slime takes no food.</summary>
-        public static FeedVerdict CheckFeed(GrabbableObject? item, bool slimeFull, SlimeType kind = SlimeType.None)
+        public static FeedVerdict CheckFeed(GrabbableObject? item, bool slimeFull, SlimeType kind = SlimeType.None, bool allowStoreTool = false)
         {
             if (item == null)
                 return slimeFull ? FeedVerdict.AlreadyGrown : FeedVerdict.NothingHeld;
@@ -35,7 +35,8 @@ namespace GoodForBusiness.Slimes
                 item is RagdollGrabbableObject,
                 props != null ? props.itemName : null,
                 GoodForBusinessPlugin.ModConfig.AllowSlimedBeehive.Value,
-                IsNeverEat(item, kind));
+                IsNeverEat(item, kind),
+                !allowStoreTool && props != null && FeedRules.IsStoreTool(props.isScrap, item is KeyItem));
         }
 
         /// <summary>Growth value of a held item before the food bonus. 0 when it has no scrap value.</summary>

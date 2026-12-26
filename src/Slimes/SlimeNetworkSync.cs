@@ -686,7 +686,7 @@ namespace GoodForBusiness.Slimes
         {
             if (item == null || SlimeKind != SlimeType.Cooking || Goo == null || !Grown.Value) return false;
             if (!ignoreBusy && CookBusy.Value) return false;
-            if (HeldItems.CheckFeed(item, false, SlimeKind) != FeedVerdict.Ok) return false;
+            if (HeldItems.CheckFeed(item, false, SlimeKind, allowStoreTool: true) != FeedVerdict.Ok) return false;
             return FarmAndCook.IsIngredient(item);
         }
 
