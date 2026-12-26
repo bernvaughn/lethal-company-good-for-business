@@ -20,6 +20,23 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<int> SizeStage = new NetworkVariable<int>(
             0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        /// <summary>Health with its regrow carry, so the body grows smoothly. Every peer draws the size from it.</summary>
+        public readonly NetworkVariable<float> Health = new NetworkVariable<float>(
+            1f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        /// <summary>Full health at the current size stage.</summary>
+        public readonly NetworkVariable<int> MaxHealth = new NetworkVariable<int>(
+            1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        /// <summary>True when health is below full. Works on every peer.</summary>
+        public bool IsHurt => Health.Value + 0.001f < MaxHealth.Value;
+
+        private float _hpCarry;
+        private float _regrowLastNorm;
+        private float _regrowLastTime;
+        private bool _regrowHasBase;
+        private float _nextRegrowLog;
+
         private SlimeNetworkSync? _sync;
         public SlimeType Kind => _sync != null ? _sync.SlimeKind : SlimeType.Equipment;
         public SlimeNetworkSync? Sync => _sync;
@@ -83,25 +100,93 @@ namespace GoodForBusiness.Slimes
         private float _squeezeUntil;
 
         /// <summary>
-        /// Host only. Sets the size stage from the fed total. The stage only goes up, unless a bite allows a drop.
+        /// Host only. Sets the size stage from the fed total. The stage only goes up.
         /// A rise lifts health to the new stage's value. Returns how many stages the slime gained.
         /// </summary>
-        internal int SetStageFromFed(bool allowDrop)
+        internal int SetStageFromFed()
         {
             if (!IsServer || _sync == null || !_sync.Grown.Value) return 0;
             int want = SizeStages.StageFor(_sync.Fed.Value, _sync.Cost.Value, SizeConfig.Costs);
             int now = SizeStage.Value;
-            if (!allowDrop && want <= now) return 0;
-            if (want == now) return 0;
+            if (want <= now) return 0;
             SizeStage.Value = want;
-            if (want > now)
-            {
-                _nextRoomCheck = 0f; // check at once that the bigger body fits
-                var table = SlimeHealth.Parse(GoodForBusinessPlugin.ModConfig.GrownSlimeHealthPerSizeStage.Value);
-                enemyHP = Math.Max(enemyHP, SlimeHealth.ForStage(table, want));
-                Celebrate(DanceReason.GrewStage);
-            }
+            _nextRoomCheck = 0f; // check at once that the bigger body fits
+            SetHealth(FullHealth(want), "grew");
+            Celebrate(DanceReason.GrewStage);
             return want - now;
+        }
+
+        private static int FullHealth(int stage)
+            => SlimeHealth.ForStage(SlimeHealth.Parse(GoodForBusinessPlugin.ModConfig.GrownSlimeHealthPerSizeStage.Value), stage);
+
+        /// <summary>Full health at the current size stage.</summary>
+        internal int FullHealthNow => FullHealth(SizeStage.Value);
+
+        /// <summary>Host only. Sets health, keeps it in range and tells every peer. Drops the regrow carry when it is full.</summary>
+        internal void SetHealth(int hp, string why)
+        {
+            if (!IsServer) return;
+            int max = FullHealthNow;
+            enemyHP = SlimeHealth.Clamp(hp, max);
+            if (enemyHP >= max) _hpCarry = 0f;
+            PublishHealth();
+        }
+
+        private void PublishHealth()
+        {
+            if (!IsServer || !IsSpawned) return;
+            int max = FullHealthNow;
+            if (MaxHealth.Value != max) MaxHealth.Value = max;
+            float hp = Math.Max(0, enemyHP) + (enemyHP >= max ? 0f : _hpCarry);
+            if (Math.Abs(Health.Value - hp) > 0.0001f) Health.Value = hp;
+        }
+
+        /// <summary>Host only. A hurt slime regains health with the day clock. Nothing regrows in orbit.</summary>
+        internal void TickRegrow()
+        {
+            if (!IsServer || !IsSpawned) return;
+            try
+            {
+                var cfg = GoodForBusinessPlugin.ModConfig;
+                int max = FullHealthNow;
+                if (MaxHealth.Value != max) { enemyHP = SlimeHealth.Clamp(enemyHP, max); PublishHealth(); }
+                float perDay = cfg.GrownSlimeRegrowPerDay.Value;
+                bool eligible = _sync != null && _sync.Grown.Value && !isEnemyDead && enemyHP > 0 && enemyHP < max && perDay > 0f;
+                var tod = TimeOfDay.Instance;
+                var round = StartOfRound.Instance;
+                if (!eligible || tod == null || round == null) { _regrowHasBase = false; _hpCarry = 0f; return; }
+                float now = Time.time;
+                float norm = tod.normalizedTimeOfDay;
+                if (!_regrowHasBase)
+                {
+                    _regrowHasBase = true;
+                    _regrowLastNorm = norm;
+                    _regrowLastTime = now;
+                    return;
+                }
+                float dt = now - _regrowLastTime;
+                bool landed = round.shipHasLanded && !round.inShipPhase && !round.shipIsLeaving;
+                bool clockRuns = tod.currentLevel != null && tod.currentLevel.planetHasTime && tod.currentDayTimeStarted;
+                float frac = SlimeRegrow.DayFraction(landed, clockRuns, _regrowLastNorm, norm, dt,
+                    tod.globalTimeSpeedMultiplier, tod.totalTime);
+                _regrowLastNorm = norm;
+                _regrowLastTime = now;
+                int before = enemyHP;
+                int after = SlimeRegrow.Step(before, max, perDay, frac, ref _hpCarry);
+                enemyHP = after;
+                PublishHealth();
+                if (after != before && cfg.DebugLogging.Value && now >= _nextRegrowLog)
+                {
+                    _nextRegrowLog = now + 60f;
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {Kind} slime regrows, health {before} -> {after} / {max}.");
+                }
+            }
+            catch (Exception e)
+            {
+                _regrowHasBase = false;
+                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                    GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Slime regrow failed: " + e.Message);
+            }
         }
 
         /// <summary>Host only. Call before Spawn().</summary>
@@ -134,8 +219,9 @@ namespace GoodForBusiness.Slimes
             _nextRoll = Time.time + UnityEngine.Random.Range(10f, 30f);
             SizeStage.Value = _pendingStage;
             AbilityUsedToday = _pendingUsed;
-            var table = SlimeHealth.Parse(GoodForBusinessPlugin.ModConfig.GrownSlimeHealthPerSizeStage.Value);
-            enemyHP = _pendingHealth > 0 ? _pendingHealth : SlimeHealth.ForStage(table, _pendingStage);
+            int full = FullHealth(_pendingStage);
+            enemyHP = SlimeHealth.Clamp(_pendingHealth > 0 ? _pendingHealth : full, full);
+            PublishHealth();
             GooSpawner.Live.Add(this);
             GrownSlimeStore.Register(this);
         }
@@ -1582,6 +1668,7 @@ namespace GoodForBusiness.Slimes
             enemyHP -= force;
             if (IsServer)
             {
+                PublishHealth();
                 _lastCause = playerWhoHit != null ? playerWhoHit.playerUsername
                     : _pendingAttacker != null && _pendingAttacker.enemyType != null ? _pendingAttacker.enemyType.enemyName
                     : _apiHitting ? "API" : "unknown";

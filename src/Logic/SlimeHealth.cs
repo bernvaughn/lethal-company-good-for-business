@@ -42,5 +42,30 @@ namespace GoodForBusiness.Logic
             if (table == null || table.Length == 0) table = Parse(DefaultHealthPerSizeStage);
             return table[Math.Max(0, Math.Min(stage, table.Length - 1))];
         }
+
+        /// <summary>How big a slime looks, 0 (baby size) to 1 (full health).</summary>
+        public static float Fill(float health, int max)
+        {
+            if (max < 1) max = 1;
+            if (float.IsNaN(health) || health <= 0f) return 0f;
+            return health >= max ? 1f : health / max;
+        }
+
+        /// <summary>Health kept between 0 and the maximum.</summary>
+        public static int Clamp(int health, int max)
+        {
+            if (max < 1) max = 1;
+            return health < 0 ? 0 : health > max ? max : health;
+        }
+
+        /// <summary>Splits a feed value. Health comes first, up to full. The rest counts toward growth.</summary>
+        public static (int heal, int rest) FeedSplit(int health, int max, int value)
+        {
+            if (value <= 0) return (0, 0);
+            int missing = max - (health < 0 ? 0 : health);
+            if (missing <= 0) return (0, value);
+            int heal = value < missing ? value : missing;
+            return (heal, value - heal);
+        }
     }
 }

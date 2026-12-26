@@ -48,8 +48,8 @@ int v = GoodForBusinessAPI.ApiVersion; // 1
 
 | Member | Result |
 |---|---|
-| `Feed(slime, amount)` | Adds growth as if scrap of that value was fed. Refused for a full, dead or captured slime, or when `amount` is 0 or less. |
-| `Hurt(slime, damage)` | Hits a grown slime through the normal damage path. A baby has no health, so it is refused. |
+| `Feed(slime, amount)` | Adds growth as if scrap of that value was fed. A hurt grown slime heals first, and only the rest counts toward growth. Refused for a full, dead or captured slime, or when `amount` is 0 or less. |
+| `Hurt(slime, damage)` | Hits a grown slime through the normal damage path. A baby has no health, so it is refused. A hurt slime looks smaller and regrows over time. |
 | `Kill(slime)` | Kills a grown slime. The normal death message shows. |
 | `SetEmotion(slime, emotion, seconds)` | Shows a face for 0 to 600 seconds, then goes back to the mod's own choice. `Happy` is refused. |
 | `Capture(slime, captorId)` | Takes hold of the slime. See below. |
