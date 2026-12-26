@@ -27,10 +27,23 @@ Every player in the lobby needs the mod.
 | Kind | Look | Growth cost | What it gives |
 |---|---|---|---|
 | Equipment | Blue | 300 | One random store item on each day the ship lands on a moon. It has value 0. |
-| Bee Lover | Yellow and black | 400 | Once a day it leaves the ship for 60 seconds. If a free hive is still on the moon, the hive goes and the slime spits out a Slimed Beehive (value 175). |
+| Bee Lover | Yellow and black | 400 | Once a day it leaves the ship for 60 seconds. If a free hive is still on the moon, the hive goes and the slime spits out a Slimed Beehive (value 175 at the smallest size). |
 | Lantern | Amber, glows | 300 | A grown one goes into the facility and lights it. |
 | Scout | Mint green | 300 | A grown one walks through the facility to the main entrance. Follow it out. |
 | Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and the slime shrinks one step. It regrows about half a day (`RegrowPerDay`) while the ship is landed. |
+
+### Size stages
+
+A grown slime has four size stages (0 to 3). Feeding it up a stage makes its ability better. With the default `DoorLimitStage = 2`, stages 0 and 1 fit the ship door and stages 2 and 3 are too big. The feed tip says "it will be too big for the ship" when an item would take a slime to a too-big stage. The scan text of a slime one stage below the limit says "next size: too big for the ship".
+
+| Stage | Door | Health | Equipment item price factor | Beehive value | Lantern light | Scout speed | Medic |
+|---|---|---|---|---|---|---|---|
+| 0 | fits | 4 | 1 | 175 | x1 | x1 | no change |
+| 1 | fits | 6 | 0.7 | 225 | x1.4 | x1.4 | one more bite |
+| 2 | too big | 9 | 0.4 | 275 | x1.4 | x1.4 | one more bite |
+| 3 | too big | 12 | 0.1 | 325 | x1.4 | x1.4 | one more bite |
+
+All values are the defaults and can be changed in the config. A short list uses the default for the missing stages.
 
 An egg picks its kind by `Weight` (the same for all three by default).
 
@@ -84,7 +97,8 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 | `AllowedItems` | empty | If set, only these store items drop. |
 | `BlockedItems` | `Clipboard, ToyCube` | Items that never drop. Ignored when AllowedItems is set. |
 | `SelectionMode` | PriceWeighted | `Random` or `PriceWeighted` (cheap items more likely). |
-| `PriceWeightFactor` | 1 | PriceWeighted only. 0 acts like Random. |
+| `PriceWeightFactor` | 1 | PriceWeighted only. 0 acts like Random. Used only when the per-stage list is empty. |
+| `PriceWeightFactorPerSizeStage` | 1,0.7,0.4,0.1 | One factor per size stage. A lower factor makes costly items more likely. Empty uses `PriceWeightFactor`. |
 
 ### Bee Lover Slime
 
@@ -93,7 +107,8 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 | `Enable` | true | Turns this kind on. |
 | `Weight` | 10 | Chance weight when an egg picks its kind. |
 | `GrowthCost` | 400 | Scrap value to feed before it grows. |
-| `SlimedBeehiveValue` | 175 | Sell value of a Slimed Beehive. |
+| `SlimedBeehiveValue` | 175 | Sell value of a Slimed Beehive. Used only when the per-stage list is empty. |
+| `SlimedBeehiveValuePerSizeStage` | 175,225,275,325 | Value per size stage. Empty uses `SlimedBeehiveValue`. |
 | `TripSeconds` | 60 | Seconds the slime is away. |
 
 ### Medic Slime
@@ -117,6 +132,7 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 | `GoesInside` | true | A grown one goes into the facility. Never on the Company moon. |
 | `BabyLightLumen` / `GrownLightLumen` | 300 / 12000 | Light strength (lumen) at baby and grown size. |
 | `BabyLightMeters` / `GrownLightMeters` | 6 / 30 | Light range in metres at baby and grown size. |
+| `LightMultiplierPerSizeStage` | 1,1.4,1.4,1.4 | Scales the grown lumen and range per size stage. |
 
 ### Scout Slime
 
@@ -128,6 +144,7 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 | `GoesInside` | true | A grown one goes in by a fire exit (the main entrance when the moon has none). Never on the Company moon. |
 | `WaitSeconds` | 30 | Seconds it waits at the main entrance before it walks the route again. |
 | `HopPauseSeconds` | 0.5 | Rest between hops on its route. |
+| `SpeedMultiplierPerSizeStage` | 1,1.4,1.4,1.4 | The rest between hops is `HopPauseSeconds` divided by this, per size stage. |
 | `ScanRange` | 40 | Scan range in metres. Other slimes use the normal range. |
 
 ### Grown Slime

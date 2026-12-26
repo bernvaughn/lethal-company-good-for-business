@@ -18,6 +18,19 @@ namespace GoodForBusiness.Tests
         private static string[] Names(PoolResult r) => r.Items.Select(i => i.ItemName).ToArray();
 
         [Fact]
+        public void LowerFactorAtHigherStage_FavoursCostlyItem()
+        {
+            var pool = new[] { new PoolCandidate("Cheap", "Cheap", 10, 0), new PoolCandidate("Costly", "Costly", 1000, 1) };
+            float f0 = StageBonus.PriceFactorFor(StageBonus.DefaultPriceWeightFactors, 1f, 0);
+            float f3 = StageBonus.PriceFactorFor(StageBonus.DefaultPriceWeightFactors, 1f, 3);
+            double Share(float f) => ItemPool.Weight(1000, SelectionMode.PriceWeighted, f)
+                / (ItemPool.Weight(1000, SelectionMode.PriceWeighted, f) + ItemPool.Weight(10, SelectionMode.PriceWeighted, f));
+            Assert.True(Share(f3) > Share(f0));
+            Assert.Equal(0, ItemPool.Pick(pool, SelectionMode.PriceWeighted, f0, 0.7));
+            Assert.Equal(1, ItemPool.Pick(pool, SelectionMode.PriceWeighted, f3, 0.7));
+        }
+
+        [Fact]
         public void Normalize_IgnoresCaseSpacesAndPunctuation()
         {
             Assert.Equal("proflashlight", ItemPool.Normalize("Pro-flashlight"));

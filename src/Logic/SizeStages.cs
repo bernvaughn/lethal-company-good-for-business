@@ -115,9 +115,28 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>Scan text of a grown creature above its first stage, or at it.</summary>
-        public static string ScanText(int fed, int stage, int growCost, int[] extra)
-            => IsMaxStage(stage, extra)
-                ? "fully grown"
-                : $"size {stage + 1} of {MaxStage(extra) + 1}, fed {fed} / {NextThreshold(stage, growCost, extra)}";
+        public static string ScanText(int fed, int stage, int growCost, int[] extra, int limitStage = -1)
+        {
+            if (IsMaxStage(stage, extra)) return "fully grown";
+            string text = $"size {stage + 1} of {MaxStage(extra) + 1}, fed {fed} / {NextThreshold(stage, growCost, extra)}";
+            int max = MaxStage(extra);
+            if (!IsTooBig(stage, limitStage, max) && IsTooBig(stage + 1, limitStage, max)) text += ", next size: too big for the ship";
+            return text;
+        }
+
+        /// <summary>
+        /// True when this feed takes a slime that fits the ship to a too-big stage. A baby counts as fitting
+        /// and only grows once the fed total reaches the growth cost.
+        /// </summary>
+        public static bool BecomesTooBig(int currentStage, bool grown, int fed, int add, int growCost, int[] extra, int limitStage)
+        {
+            int max = MaxStage(extra);
+            if (add <= 0) return false;
+            if (grown && IsTooBig(currentStage, limitStage, max)) return false;
+            long total = (long)fed + add;
+            if (!grown && total < Math.Max(1, growCost)) return false;
+            int after = StageFor((int)Math.Min(total, int.MaxValue), growCost, extra);
+            return IsTooBig(after, limitStage, max);
+        }
     }
 }

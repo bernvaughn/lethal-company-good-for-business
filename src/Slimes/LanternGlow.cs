@@ -36,9 +36,10 @@ namespace GoodForBusiness.Slimes
         {
             if (_light == null || _sync == null) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
+            float mult = _sync.Grown.Value && _sync.Goo != null ? StageBonusConfig.Lantern(_sync.Goo.SizeStage.Value) : 1f;
             var (intensity, range) = LanternLight.For(_sync.SizeFill, _sync.PersonalSize,
                 cfg.LanternBabyLightIntensity.Value, cfg.LanternGrownLightIntensity.Value,
-                cfg.LanternBabyLightRange.Value, cfg.LanternGrownLightRange.Value);
+                cfg.LanternBabyLightRange.Value, cfg.LanternGrownLightRange.Value, mult);
             bool on = _sync.SlimeKind == SlimeType.Lantern && intensity > 0f && range > 0f;
             _light.enabled = on;
             if (!on) return;

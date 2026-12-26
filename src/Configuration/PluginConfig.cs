@@ -27,6 +27,10 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> BlockedItems { get; }
         public ConfigEntry<SelectionMode> SelectionMode { get; }
         public ConfigEntry<float> PriceWeightFactor { get; }
+        public ConfigEntry<string> PriceWeightFactorPerSizeStage { get; }
+        public ConfigEntry<string> SlimedBeehiveValuePerSizeStage { get; }
+        public ConfigEntry<string> LanternLightMultiplierPerSizeStage { get; }
+        public ConfigEntry<string> ScoutSpeedMultiplierPerSizeStage { get; }
 
         // Bee lover slime
         public ConfigEntry<bool> EnableBeeLoverSlime { get; }
@@ -163,8 +167,10 @@ namespace GoodForBusiness.Configuration
             SelectionMode = config.Bind("Equipment Slime", "SelectionMode", Logic.SelectionMode.PriceWeighted,
                 "Random gives every item the same chance. PriceWeighted makes cheap items more likely.");
             PriceWeightFactor = config.Bind("Equipment Slime", "PriceWeightFactor", ItemPool.DefaultPriceWeightFactor,
-                new ConfigDescription("PriceWeighted only. Chance of an item is 1 / price ^ this number. 0 acts like Random. Higher favours cheap items more.",
+                new ConfigDescription("PriceWeighted only. Chance of an item is 1 / price ^ this number. 0 acts like Random. Higher favours cheap items more. Used only when PriceWeightFactorPerSizeStage is empty.",
                     new AcceptableValueRange<float>(0f, 10f)));
+            PriceWeightFactorPerSizeStage = config.Bind("Equipment Slime", "PriceWeightFactorPerSizeStage", StageBonus.DefaultPriceWeightFactors,
+                new ConfigDescription("PriceWeighted only. Comma-separated PriceWeightFactor per size stage, the first entry for the first grown size. A lower factor makes costly items more likely. 0 acts like Random. Each entry is 0 to 10. A short list uses the default for the missing stages. Empty means use PriceWeightFactor for every stage.", null));
 
             // Grown slime
             GrownSlimeHealthPerSizeStage = config.Bind("Grown Slime", "HealthPerSizeStage",
@@ -188,8 +194,10 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
                     new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
             SlimedBeehiveValue = config.Bind("Bee Lover Slime", "SlimedBeehiveValue", 175,
-                new ConfigDescription("Sell value of a Slimed Beehive. The host value is used for every player. Must be positive.",
+                new ConfigDescription("Sell value of a Slimed Beehive. The host value is used for every player. Must be positive. Used only when SlimedBeehiveValuePerSizeStage is empty.",
                     new AcceptableValueRange<int>(ConfigRules.BeehiveValueMin, int.MaxValue)));
+            SlimedBeehiveValuePerSizeStage = config.Bind("Bee Lover Slime", "SlimedBeehiveValuePerSizeStage", StageBonus.DefaultBeehiveValues,
+                new ConfigDescription("Comma-separated Slimed Beehive value per size stage, the first entry for the first grown size. Each entry must be 1 or more. A short list uses the default for the missing stages. Empty means use SlimedBeehiveValue for every stage.", null));
             BeeLoverTripSeconds = config.Bind("Bee Lover Slime", "TripSeconds", 60f,
                 new ConfigDescription("Seconds a grown Bee Lover slime is away when it takes a bee hive. Must be at least 1.",
                     new AcceptableValueRange<float>(ConfigRules.TripSecondsMin, ConfigRules.TripSecondsMax)));
@@ -230,6 +238,8 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Light range in metres of a baby Lantern Slime.", new AcceptableValueRange<float>(0f, 200f)));
             LanternGrownLightRange = config.Bind("Lantern Slime", "GrownLightMeters", 30f,
                 new ConfigDescription("Light range in metres of a grown Lantern Slime.", new AcceptableValueRange<float>(0f, 200f)));
+            LanternLightMultiplierPerSizeStage = config.Bind("Lantern Slime", "LightMultiplierPerSizeStage", StageBonus.DefaultLanternMultipliers,
+                new ConfigDescription("Comma-separated multiplier per size stage, the first entry for the first grown size. It scales the grown lumen and range. Each entry must be 0 or more. A short list uses the default for the missing stages.", null));
 
             // Scout slime
             EnableScoutSlime = config.Bind("Scout Slime", "Enable", true, "Enable the scout slime variant. A grown one walks through the facility to the main entrance, so players can follow it out.");
@@ -245,6 +255,8 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Seconds a Scout Slime waits at the main entrance before it walks the route again.", new AcceptableValueRange<float>(5f, 600f)));
             ScoutHopPauseSeconds = config.Bind("Scout Slime", "HopPauseSeconds", 0.5f,
                 new ConfigDescription("Seconds a Scout Slime rests between hops on its route. A higher value is slower.", new AcceptableValueRange<float>(0f, 3f)));
+            ScoutSpeedMultiplierPerSizeStage = config.Bind("Scout Slime", "SpeedMultiplierPerSizeStage", StageBonus.DefaultScoutSpeedMultipliers,
+                new ConfigDescription("Comma-separated speed per size stage, the first entry for the first grown size. The rest between route hops is HopPauseSeconds divided by this number. Each entry must be 0.01 or more. A short list uses the default for the missing stages.", null));
             ScoutScanRange = config.Bind("Scout Slime", "ScanRange", 40f,
                 new ConfigDescription("Scan range in metres of a grown Scout Slime. Other slimes keep the normal range.", new AcceptableValueRange<float>(12f, 100f)));
 
@@ -339,6 +351,10 @@ namespace GoodForBusiness.Configuration
             SpawnBabyKey = config.Bind("Testing", "SpawnBabyKey", UnityEngine.InputSystem.Key.F8,
                 "For testing only. Key that spawns one baby slime of a random kind in front of you. Host only.");
 
+            HookStageBonus(PriceWeightFactorPerSizeStage, StageBonus.DefaultPriceWeightFactors, 0f, 10f, true);
+            HookStageBonus(SlimedBeehiveValuePerSizeStage, StageBonus.DefaultBeehiveValues, ConfigRules.BeehiveValueMin, float.MaxValue, true);
+            HookStageBonus(LanternLightMultiplierPerSizeStage, StageBonus.DefaultLanternMultipliers, 0f, float.MaxValue, false);
+            HookStageBonus(ScoutSpeedMultiplierPerSizeStage, StageBonus.DefaultScoutSpeedMultipliers, StageBonus.ScoutSpeedMin, float.MaxValue, false);
             OnHealthChanged(GrownSlimeHealthPerSizeStage);
             GrownSlimeHealthPerSizeStage.SettingChanged += (_, __) => OnHealthChanged(GrownSlimeHealthPerSizeStage);
             OnStageCostsChanged(StageGrowthCosts);
@@ -349,6 +365,26 @@ namespace GoodForBusiness.Configuration
             OnWanderChanged(TurnBackDistancePerSizeStage);
             WanderRangePerSizeStage.SettingChanged += (_, __) => OnWanderChanged(WanderRangePerSizeStage);
             TurnBackDistancePerSizeStage.SettingChanged += (_, __) => OnWanderChanged(TurnBackDistancePerSizeStage);
+        }
+
+        private static void OnStageBonusChanged(ConfigEntry<string> entry, string defaultText, float min, float max, bool allowEmpty)
+        {
+            var v = entry.Value;
+            if (allowEmpty && string.IsNullOrWhiteSpace(v)) return;
+            if (!StageBonus.IsValid(v, min, max))
+            {
+                LogValidationError(entry, entry.DefaultValue, $"Expected comma-separated numbers from {min} to {max}");
+                entry.Value = (string)entry.DefaultValue;
+                return;
+            }
+            if (StageBonus.IsShort(v, defaultText))
+                Debug.LogWarning($"[GoodForBusiness] {entry.Definition.Section}.{entry.Definition.Key} has fewer entries than size stages. The missing stages use the default values.");
+        }
+
+        private void HookStageBonus(ConfigEntry<string> entry, string defaultText, float min, float max, bool allowEmpty)
+        {
+            OnStageBonusChanged(entry, defaultText, min, max, allowEmpty);
+            entry.SettingChanged += (_, __) => OnStageBonusChanged(entry, defaultText, min, max, allowEmpty);
         }
 
         private static void OnHealthChanged(ConfigEntry<string> entry)
