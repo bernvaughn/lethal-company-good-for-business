@@ -76,10 +76,21 @@ namespace GoodForBusiness.Tests
             i.RecallSecondsLeft = 0f;
             Assert.Equal(WanderAction.Teleport, SlimeWander.Decide(i));
         }
-        [Fact] public void Company_NeverGoesOut()
+        [Fact] public void Company_GoesOut() => Assert.Equal(WanderAction.GoOut, SlimeWander.Decide(Aboard()));
+        [Fact] public void EffectiveRange_OffCompany_Keeps() => Assert.Equal(12f, SlimeWander.EffectiveRange(12f, false, 2f));
+        [Fact] public void EffectiveRange_Company_Doubles() => Assert.Equal(24f, SlimeWander.EffectiveRange(12f, true, 2f));
+        [Fact] public void EffectiveRange_Company_ClampsLow()
         {
-            var i = Aboard(); i.OnCompanyMoon = true;
-            Assert.Equal(WanderAction.Stay, SlimeWander.Decide(i));
+            Assert.Equal(12f, SlimeWander.EffectiveRange(12f, true, 0.2f));
+            Assert.Equal(12f, SlimeWander.EffectiveRange(12f, true, float.NaN));
+        }
+        [Fact] public void EffectiveRange_Company_ClampsHigh() => Assert.Equal(120f, SlimeWander.EffectiveRange(12f, true, 99f));
+        [Fact] public void Company_FarSlimeKeepsWandering()
+        {
+            var i = Outside(); i.DistanceFromRamp = 20f; i.Range = 12f;
+            Assert.Equal(WanderAction.Return, SlimeWander.Decide(i));
+            i.Range = SlimeWander.EffectiveRange(12f, true, 2f);
+            Assert.Equal(WanderAction.KeepWandering, SlimeWander.Decide(i));
         }
         [Fact] public void DoorClosed_Stays_OrReturns()
         {

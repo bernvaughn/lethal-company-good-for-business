@@ -78,5 +78,34 @@ namespace GoodForBusiness.Tests
         {
             Assert.Equal(want, SlimeEmotions.ExcitedBy(scrap, value, egg, body));
         }
+
+        [Theory]
+        [InlineData(false, false, 99f, false)]
+        [InlineData(true, false, 4.9f, false)]
+        [InlineData(true, false, 5f, true)]
+        [InlineData(true, false, 8f, true)]
+        [InlineData(true, true, 0f, true)]
+        [InlineData(false, true, 0f, true)]
+        public void FiredScaredRule(bool running, bool sucking, float t, bool want)
+        {
+            Assert.Equal(want, SlimeEmotions.FiredScared(running, sucking, t));
+        }
+
+        [Fact]
+        public void RefreshedScaredStaysAndReturnsAfterClear()
+        {
+            var s = new SlimeEmotionState();
+            float r = SlimeEmotions.FiredScaredRefreshSeconds;
+            for (int i = 0; i < 6; i++)
+            {
+                float now = i * 0.25f;
+                s.Set(SlimeEmotion.Scared, now, r);
+                Assert.Equal(SlimeEmotion.Scared, s.Current(now));
+            }
+            s.Clear(SlimeEmotion.Scared);
+            Assert.Equal(SlimeEmotion.Happy, s.Current(1.6f));
+            s.Set(SlimeEmotion.Scared, 1.75f, r);
+            Assert.Equal(SlimeEmotion.Scared, s.Current(1.75f));
+        }
     }
 }

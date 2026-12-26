@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using GameNetcodeStuff;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
@@ -480,6 +481,12 @@ namespace GoodForBusiness.Slimes
             return list;
         }
 
+        private static float WanderRange(StartOfRound round, IReadOnlyList<float> table, int stage, float factor)
+        {
+            bool company = round.currentLevel != null && round.currentLevel.sceneName == SlimeWander.CompanySceneName;
+            return SlimeWander.EffectiveRange(SlimeWander.RangeFor(table, stage, factor), company, GoodForBusinessPlugin.ModConfig.CompanyMoonRangeMultiplier.Value);
+        }
+
         private bool TryPickMoonSpot(out Vector3 spot)
         {
             spot = default;
@@ -487,7 +494,7 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (door == null || door.outsideDoorPoint == null || round == null) return false;
             var cfg = GoodForBusinessPlugin.ModConfig;
-            float range = SlimeWander.RangeFor(WanderTable.ParseRange(cfg.WanderRangePerSizeStage.Value), SizeStage.Value, _sync != null ? _sync.PersonalSize : 1f);
+            float range = WanderRange(round, WanderTable.ParseRange(cfg.WanderRangePerSizeStage.Value), SizeStage.Value, _sync != null ? _sync.PersonalSize : 1f);
             var ramp = door.outsideDoorPoint.position;
             for (int i = 0; i < 3; i++)
             {
@@ -823,9 +830,17 @@ namespace GoodForBusiness.Slimes
             return ShipPresence.IsAboard(inBounds, floorIsShip);
         }
 
+        private float _showUntil;
+
+        /// <summary>Host only. No new hops for this long, so the slime dances in place. Fleeing still works.</summary>
+        internal void BeginSpitShow(float seconds) => _showUntil = Time.time + seconds;
+
         private bool CanHopNow()
         {
             var round = StartOfRound.Instance;
+            if (Time.time < _showUntil && _sync != null
+                && _sync.Emotion.Value != (int)SlimeEmotion.Scared && _sync.Emotion.Value != (int)SlimeEmotion.Hurt)
+                return false;
             return !Captured && round != null && transform.parent == round.elevatorTransform;
         }
 
@@ -1142,14 +1157,13 @@ namespace GoodForBusiness.Slimes
             var action = SlimeWander.Decide(new WanderInput
             {
                 Enabled = cfg.SlimesWander.Value,
-                OnCompanyMoon = round.currentLevel.sceneName == SlimeWander.CompanySceneName,
                 ShipLanded = round.shipHasLanded,
                 DoorOpen = !round.hangarDoorsClosed,
                 RecallActive = ShipRecall.Active,
                 RecallSecondsLeft = ShipRecall.SecondsLeft,
                 IsAboard = inShip && _mode != Mode.Out,
                 DistanceFromRamp = fromRamp,
-                Range = SlimeWander.RangeFor(rangeTable, stage, factor),
+                Range = WanderRange(round, rangeTable, stage, factor),
                 NearestMonsterDistance = monster,
                 TurnBackDistance = turnBack,
                 OutsideSecondsLeft = _outsideUntil - Time.time,
