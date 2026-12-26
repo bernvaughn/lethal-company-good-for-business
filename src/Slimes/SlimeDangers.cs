@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using UnityEngine;
 
@@ -22,6 +23,7 @@ namespace GoodForBusiness.Slimes
             var list = SlimeCombat.AttackerNames(cfg.MonstersThatAttackSlimes.Value, Compat.HungToDry.Loaded, cfg.HungToDrySpidersAttackSlimes.Value);
             var pos = goo.transform.position;
             bool eater = goo.Kind == Core.SlimeType.Rescue && goo.IsTooBig && !RescueRules.IsDigesting(goo.DigestUntil, Time.time);
+            var distracts = goo.Kind == SlimeType.Distraction ? SlimeCombat.ParseNames(cfg.DistractionDistracts.Value) : null;
 
             foreach (var monster in round.SpawnedEnemies.ToArray())
             {
@@ -30,7 +32,9 @@ namespace GoodForBusiness.Slimes
                 if (cfg.DebugLogging.Value && name != null && Seen.Add(name))
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Monster seen: '{name}'");
                 if (eater && TryEatSpider(goo, monster, name, list, pos)) continue;
-                if (!SlimeCombat.CanAttack(name, list)) continue;
+                bool lured = distracts != null && SlimeCombat.CanAttack(name, distracts);
+                bool attacks = SlimeCombat.CanAttack(name, list);
+                if (!lured && !attacks) continue;
 
                 var flat = monster.transform.position - pos;
                 flat.y = 0f;
@@ -38,9 +42,19 @@ namespace GoodForBusiness.Slimes
                 if (dist > SlimeCombat.MeetRange) continue;
                 if (!CanSee(monster, pos)) continue;
 
-                goo.ShowScared();
-                try { Steer(monster, pos); }
-                catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Monster steer problem: {e.Message}"); }
+                // A too-big Distraction Slime is held, never hurt, by the monsters it distracts.
+                if (lured && goo.IsTooBig)
+                {
+                    if (dist <= SlimeCombat.Reach(name)) goo.BeginHold(monster);
+                    continue;
+                }
+                if (!attacks) continue;
+                if (!goo.DistractActive) // the job steers the monster itself
+                {
+                    goo.ShowScared();
+                    try { Steer(monster, pos); }
+                    catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Monster steer problem: {e.Message}"); }
+                }
 
                 if (dist > SlimeCombat.Reach(name)) continue;
                 if (NextHit.TryGetValue(monster, out var next) && Time.time < next) continue;

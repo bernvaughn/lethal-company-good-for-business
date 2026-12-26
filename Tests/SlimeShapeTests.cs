@@ -200,6 +200,18 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void DistractionIsOrangeWithACyanBandBelowTheFace()
+        {
+            Assert.Equal((1f, 0.45f, 0.05f), SlimeShape.BodyColor(SlimeType.Distraction, 0.7f, 0.3f));
+            Assert.Equal((0.2f, 0.95f, 1f), SlimeShape.BodyColor(SlimeType.Distraction, 0.33f, 0.3f));
+            // the face rows (eyes about 0.66 to 0.7, mouth about 0.58) stay orange
+            foreach (var v in new[] { 0.5f, 0.58f, 0.66f, 0.7f })
+                Assert.Equal((1f, 0.45f, 0.05f), SlimeShape.BodyColor(SlimeType.Distraction, v, 0.5f));
+            foreach (var k in new[] { SlimeType.Equipment, SlimeType.BeeLover, SlimeType.Lantern, SlimeType.Scout, SlimeType.Prospector })
+                Assert.NotEqual(SlimeShape.BodyColor(SlimeType.Distraction, 0.7f, 0.3f), SlimeShape.BodyColor(k, 0.7f, 0.3f));
+        }
+
+        [Fact]
         public void EquipmentIsBlueAndBeeLoverStripes()
         {
             var blue = SlimeShape.BodyColor(SlimeType.Equipment, 0.3f);

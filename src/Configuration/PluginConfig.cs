@@ -119,9 +119,15 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> PorterPickupMeters { get; }
         public ConfigEntry<string> PorterCarryCountPerSizeStage { get; }
 
+        // Distraction slime
+        public ConfigEntry<int> DistractionSlimeWeight { get; }
+        public ConfigEntry<int> DistractionSlimeGrowthCost { get; }
+        public ConfigEntry<float> DistractionNoticeMeters { get; }
+        public ConfigEntry<string> DistractionDistracts { get; }
+
         /// <summary>Growth cost for a slime kind, from config.</summary>
         public int GrowthCostFor(Core.SlimeType kind)
-            => kind == Core.SlimeType.Casino ? CasinoSlimeGrowthCost.Value : kind == Core.SlimeType.Scavenger ? ScavengerSlimeGrowthCost.Value : kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value, RescueSlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
+            => kind == Core.SlimeType.Distraction ? DistractionSlimeGrowthCost.Value : kind == Core.SlimeType.Casino ? CasinoSlimeGrowthCost.Value : kind == Core.SlimeType.Scavenger ? ScavengerSlimeGrowthCost.Value : kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value, RescueSlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
@@ -224,6 +230,7 @@ namespace GoodForBusiness.Configuration
             (SlimeType.Battery, IsKindOn(SlimeType.Battery), BatterySlimeWeight.Value),
             (SlimeType.Rescue, IsKindOn(SlimeType.Rescue), RescueSlimeWeight.Value),
             (SlimeType.Porter, IsKindOn(SlimeType.Porter), PorterSlimeWeight.Value),
+            (SlimeType.Distraction, IsKindOn(SlimeType.Distraction), DistractionSlimeWeight.Value),
         };
 
         private void BindKinds(ConfigFile config)
@@ -526,6 +533,17 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("A Porter Slime goes for scrap that a player has held before, when it lies within this many metres of the main entrance outside.", new AcceptableValueRange<float>(2f, 30f)));
             PorterCarryCountPerSizeStage = config.Bind("Porter Slime", "CarryCountPerSizeStage", PorterRules.DefaultCarryCounts,
                 new ConfigDescription("How many items a Porter Slime carries in one trip, one number per size stage. The last stage is the too-big slime."));
+            // Distraction slime
+            DistractionSlimeWeight = config.Bind("Distraction Slime", "Weight", 10,
+                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
+                    new AcceptableValueRange<int>(0, 1000000)));
+            DistractionSlimeGrowthCost = config.Bind("Distraction Slime", "GrowthCost", 300,
+                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
+                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            DistractionNoticeMeters = config.Bind("Distraction Slime", "NoticeMeters", 40f,
+                new ConfigDescription("While the ship is landed, a Distraction Slime goes out when a listed outdoor monster is this close to a player or the ship. It then draws the monster away from the crew.", new AcceptableValueRange<float>(5f, 150f)));
+            DistractionDistracts = config.Bind("Distraction Slime", "Distracts", "MouthDog,ForestGiant",
+                "Comma-separated monster names that a Distraction Slime draws away. A too-big one cannot be killed by these monsters: they grab it and let it go. Same name matching as MonstersThatAttackSlimes. Other monsters hurt it as normal.");
 
             // Feeding
             AllowSlimedBeehive = config.Bind("Feeding", "AllowSlimedBeehive", false,
