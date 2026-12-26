@@ -83,7 +83,7 @@ namespace GoodForBusiness.Slimes
             DonorClone.CopyGrabbableFields(old, baby);
             Object.DestroyImmediate(old);
             baby.grabbable = true;
-            baby.grabbableToEnemies = false; // so a hoarding bug cannot take a slime off the ship
+            baby.grabbableToEnemies = false; // BabySlimeItem turns this on while a hoarding bug may take the slime
             baby.itemProperties = item;
             baby.mainObjectRenderer = null; // BabySlime sets it when it builds the body
 
