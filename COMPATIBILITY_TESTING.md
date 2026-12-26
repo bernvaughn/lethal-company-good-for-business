@@ -53,3 +53,16 @@ With the mod installed (owner play test):
 Remove Lethal Gorilla and check that the game starts with no error, the log says the Banana kind needs Lethal Gorilla, and eggs never hatch into it.
 
 Self Sorting Storage: with the mod installed and a storage unit on the ship, land and check that the Equipment Slime hops to the storage and spits the item into it, and that the item can be taken out. Fill the storage and check that the item drops beside the slime. Set `UseSelfSortingStorage` to false and check the item drops beside the slime. Remove the mod and check that the game starts with no error and the item drops beside the slime.
+
+## Hung to Dry (Rescue Slime)
+
+With the mod installed (owner play test):
+
+1. Hatch a Rescue Slime (it must be on in `[Slime Kinds]`) and grow it. Get wrapped by a spider within `RescueRangeMeters` of it. Check that it hops to you and, after `RescueSeconds` beside you, cuts you down, and that you can move again. Check this outside, on the ship deck, and in the facility with `GoesInside` on.
+2. Check that it does not walk toward a spider closer than its turn-back distance, and that a player carried by a live spider is left alone.
+3. Grow it to a too-big stage. Spawn a Bunker Spider (or a Hung to Dry spider) by it, and check that every player sees the spider pulled in and shrink. Check that a second spider is not eaten for `DigestSeconds`, and that the slime can be hurt while it digests.
+4. After the digest, check that it spits a Silk Bundle, and that the bundle sells at the Company desk for a value in `SilkBundleValueRange`.
+5. Edit `EatsMonsters` and check that only the listed names are eaten.
+6. Turn on `DebugLogging` and check that each rescue and each spider eaten writes one log line.
+
+Remove Hung to Dry and check that the game starts with no error, the log says the Rescue kind needs Hung to Dry, and eggs never hatch into it.

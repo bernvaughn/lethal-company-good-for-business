@@ -21,6 +21,13 @@ namespace GoodForBusiness.Tests
 
     public class SlimeLoreTests
     {
+        [Fact] public void RescueRow_HasKeywordAndText()
+        {
+            var e = SlimeLore.Find("rescue");
+            Assert.NotNull(e);
+            Assert.Contains("Too big:", e!.Text());
+        }
+
         [Fact] public void BatteryRow_HasKeywordAndText()
         {
             var e = SlimeLore.Find("Battery");

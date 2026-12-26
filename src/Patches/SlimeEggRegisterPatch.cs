@@ -15,6 +15,7 @@ namespace GoodForBusiness.Patches
             GoodForBusiness.Slimes.BabySlimeRegistration.Register();
             GoodForBusiness.Slimes.DeadSlimeRegistration.Register();
             if (GoodForBusiness.Compat.LethalGorilla.Loaded) GoodForBusiness.Slimes.SlimeBananaRegistration.Register();
+            if (GoodForBusiness.Compat.HungToDry.Loaded) GoodForBusiness.Slimes.SilkBundleRegistration.Register();
             GoodForBusiness.Slimes.GooRegistration.Register();
             GoodForBusiness.Bees.SlimedBeehiveRegistration.Register();
         }

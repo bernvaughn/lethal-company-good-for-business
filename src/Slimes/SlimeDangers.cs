@@ -21,6 +21,7 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             var list = SlimeCombat.AttackerNames(cfg.MonstersThatAttackSlimes.Value, Compat.HungToDry.Loaded, cfg.HungToDrySpidersAttackSlimes.Value);
             var pos = goo.transform.position;
+            bool eater = goo.Kind == Core.SlimeType.Rescue && goo.IsTooBig && !RescueRules.IsDigesting(goo.DigestUntil, Time.time);
 
             foreach (var monster in round.SpawnedEnemies.ToArray())
             {
@@ -28,6 +29,7 @@ namespace GoodForBusiness.Slimes
                 var name = monster.enemyType != null ? monster.enemyType.enemyName : null;
                 if (cfg.DebugLogging.Value && name != null && Seen.Add(name))
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Monster seen: '{name}'");
+                if (eater && TryEatSpider(goo, monster, name, list, pos)) continue;
                 if (!SlimeCombat.CanAttack(name, list)) continue;
 
                 var flat = monster.transform.position - pos;
@@ -46,6 +48,18 @@ namespace GoodForBusiness.Slimes
                 goo.TakeHit(cfg.MonsterHitDamage.Value, monster);
                 if (goo.isEnemyDead) return;
             }
+        }
+
+        /// <summary>A too-big Rescue Slime eats a listed spider that attacks it or comes close. An eaten spider deals no hit.</summary>
+        private static bool TryEatSpider(BusinessGooAI goo, EnemyAI monster, string? name, ISet<string> attackers, Vector3 pos)
+        {
+            if (RescueRules.IsDigesting(goo.DigestUntil, Time.time)) return false;
+            var flat = monster.transform.position - pos;
+            flat.y = 0f;
+            float dist = flat.magnitude;
+            bool attacking = SlimeCombat.CanAttack(name, attackers) && dist <= SlimeCombat.Reach(name);
+            if (!attacking && !CanSee(monster, pos)) return false;
+            return RescueEater.TryEat(goo, monster, name, dist, attacking);
         }
 
         private static bool CanSee(EnemyAI monster, Vector3 slimePos)

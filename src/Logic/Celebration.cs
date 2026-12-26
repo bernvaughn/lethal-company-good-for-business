@@ -10,7 +10,8 @@ namespace GoodForBusiness.Logic
         BeehiveFound = 4,
         LanternInside = 5,
         GrewStage = 6,
-        BecameGrown = 7
+        BecameGrown = 7,
+        Rescued = 8
     }
 
     /// <summary>Rules for the happy dance on an ability. Pure logic, no Unity types.</summary>

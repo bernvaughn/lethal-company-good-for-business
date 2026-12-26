@@ -79,8 +79,9 @@ namespace GoodForBusiness.Tests
         [InlineData(6, SlimeType.Banana)]
         [InlineData(7, SlimeType.Prospector)]
         [InlineData(8, SlimeType.Battery)]
-        [InlineData(9, SlimeType.Porter)]
-        [InlineData(10, SlimeType.None)]
+        [InlineData(9, SlimeType.Rescue)]
+        [InlineData(10, SlimeType.Porter)]
+        [InlineData(11, SlimeType.None)]
         [InlineData(-5, SlimeType.None)]
         public void FromSave(int data, SlimeType expected)
         {

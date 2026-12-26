@@ -42,6 +42,7 @@ namespace GoodForBusiness.Logic
             new SlimeKindDef(SlimeType.Banana, "Banana", "EnableBanana", "bcs4313_Gorilla", "Lethal Gorilla"),
             new SlimeKindDef(SlimeType.Prospector, "Prospector", "EnableProspector"),
             new SlimeKindDef(SlimeType.Battery, "Battery", "EnableBattery"),
+            new SlimeKindDef(SlimeType.Rescue, "Rescue", "EnableRescue", "Militus.HungToDry", "Hung to Dry"),
             new SlimeKindDef(SlimeType.Porter, "Porter", "EnablePorter"),
         };
 

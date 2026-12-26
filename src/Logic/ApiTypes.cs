@@ -24,7 +24,8 @@ namespace GoodForBusiness
             Banana = 6,
             Prospector = 7,
             Battery = 8,
-            Porter = 9
+            Rescue = 9,
+            Porter = 10
         }
 
         /// <summary>Why a slime did the happy dance. The numbers are a promise.</summary>
@@ -37,7 +38,8 @@ namespace GoodForBusiness
             BeehiveFound = 4,
             LanternInside = 5,
             GrewStage = 6,
-            BecameGrown = 7
+            BecameGrown = 7,
+            Rescued = 8
         }
 
         internal static DanceReason ToApi(Logic.DanceReason reason) => (DanceReason)(int)reason;
@@ -64,6 +66,7 @@ namespace GoodForBusiness
                 case SlimeType.Banana: return SlimeKind.Banana;
                 case SlimeType.Prospector: return SlimeKind.Prospector;
                 case SlimeType.Battery: return SlimeKind.Battery;
+                case SlimeType.Rescue: return SlimeKind.Rescue;
                 case SlimeType.Porter: return SlimeKind.Porter;
                 default: return SlimeKind.None;
             }
