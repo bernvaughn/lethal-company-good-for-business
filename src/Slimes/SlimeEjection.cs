@@ -19,6 +19,8 @@ namespace GoodForBusiness.Slimes
             public Vector3 Start;
             public bool Inside;
             public int Seed;
+            public float Radius;
+            public EjectionPath.Lane Lane;
         }
 
         private static readonly List<Entry> Active = new List<Entry>();
@@ -60,7 +62,7 @@ namespace GoodForBusiness.Slimes
             bool fear = SlimeEmotions.FiredScared(firing, sucking, Time.time - _firingStart);
             if (fear && !FiredFearActive && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Fired: slimes scared");
-            FiredFearActive = fear;
+            FiredFearActive = fear || Active.Count > 0;
             if (sucking && !_wasSucking) Begin(round);
             _wasSucking = sucking;
         }
@@ -80,14 +82,21 @@ namespace GoodForBusiness.Slimes
                 var goo = sync.Goo;
                 var pos = sync.transform.position;
                 bool inside = round.shipInnerRoomBounds != null && ShipClearance.InShip(pos);
-                Active.Add(new Entry { Sync = sync, Goo = goo, Start = pos, Inside = inside, Seed = (int)sync.NetworkObjectId });
+                int stage = goo != null ? goo.SizeStage.Value : 0;
+                float radius = SlimeBody.Radius(SizeConfig.StageScale(stage) * sync.PersonalSize);
+                Active.Add(new Entry { Sync = sync, Goo = goo, Start = pos, Inside = inside, Seed = (int)sync.NetworkObjectId, Radius = radius });
                 Members.Add(sync);
                 if (item != null) { item.grabbable = false; baby++; }
                 else if (goo != null && goo.IsTooBig) tooBig++;
                 else grown++;
             }
+            Active.Sort((a, b) => a.Sync.NetworkObjectId.CompareTo(b.Sync.NetworkObjectId));
+            float maxRadius = 0f;
+            foreach (var e in Active) maxRadius = Mathf.Max(maxRadius, e.Radius);
+            for (int i = 0; i < Active.Count; i++)
+                Active[i].Lane = EjectionPath.Plan(i, Active.Count, Active[i].Seed, maxRadius, !Active[i].Inside);
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ejecting {Active.Count} slimes ({baby} baby, {grown} grown, {tooBig} too-big)");
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ejecting {Active.Count} slimes ({baby} baby, {grown} grown, {tooBig} too-big), stagger {EjectionPath.Step(Active.Count) * Active.Count:0.0}s, cone {EjectionPath.ConeDegrees:0} deg");
         }
 
         private void LateUpdate()
@@ -107,8 +116,8 @@ namespace GoodForBusiness.Slimes
                     Active.RemoveAt(i);
                     continue;
                 }
-                var p = EjectionPath.Position(ToTuple(e.Start), door, space, e.Inside, t, e.Seed);
-                var r = EjectionPath.Tumble(t, e.Seed);
+                var p = EjectionPath.Position(ToTuple(e.Start), door, space, e.Inside, t, e.Lane);
+                var r = EjectionPath.Tumble(t, e.Lane);
                 var tr = e.Sync.transform;
                 tr.position = new Vector3(p.x, p.y, p.z);
                 tr.rotation = Quaternion.Euler(r.x, r.y, r.z);
