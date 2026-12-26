@@ -15,7 +15,7 @@ namespace GoodForBusiness.Compat
         private static bool _resolved, _broken;
         private static IDictionary? _controllers;
         private static FieldInfo? _controllersField;
-        private static PropertyInfo? _isEmoting;
+        private static MemberInfo? _isEmoting;
 
         public static bool Loaded => _loaded ??= Chainloader.PluginInfos.ContainsKey(Guid);
 
@@ -29,7 +29,7 @@ namespace GoodForBusiness.Compat
                 var dict = _controllersField.GetValue(null) as IDictionary;
                 if (dict == null || !dict.Contains(player)) return false;
                 var controller = dict[player];
-                return controller != null && _isEmoting.GetValue(controller) is true;
+                return controller != null && ReadBool(_isEmoting, controller);
             }
             catch (Exception e)
             {
@@ -43,10 +43,29 @@ namespace GoodForBusiness.Compat
             _resolved = true;
             var asm = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "TooManyEmotes");
             var type = asm?.GetTypes().FirstOrDefault(t => t.Name == "EmoteControllerPlayer");
-            _controllersField = type?.GetField("allPlayerEmoteControllers", Reflect.All);
-            _isEmoting = type?.GetProperty("isPerformingEmote", Reflect.All);
+            _controllersField = FindMember(type, "allPlayerEmoteControllers") as FieldInfo;
+            _isEmoting = FindMember(type, "isPerformingEmote");
             if (type == null || _controllersField == null || _isEmoting == null)
                 Break("EmoteControllerPlayer.allPlayerEmoteControllers / isPerformingEmote not found");
+        }
+
+        /// <summary>Find a field or property by name on the type or any base type (isPerformingEmote lives on EmoteController, as a field).</summary>
+        private static MemberInfo? FindMember(Type? type, string name)
+        {
+            for (var t = type; t != null; t = t.BaseType)
+            {
+                var f = t.GetField(name, Reflect.All | BindingFlags.DeclaredOnly);
+                if (f != null) return f;
+                var p = t.GetProperty(name, Reflect.All | BindingFlags.DeclaredOnly);
+                if (p != null) return p;
+            }
+            return null;
+        }
+
+        private static bool ReadBool(MemberInfo member, object target)
+        {
+            object? v = member is FieldInfo f ? f.GetValue(target) : ((PropertyInfo)member).GetValue(target);
+            return v is true;
         }
 
         private static void Break(string why)

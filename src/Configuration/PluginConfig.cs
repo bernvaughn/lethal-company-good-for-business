@@ -22,6 +22,7 @@ namespace GoodForBusiness.Configuration
         // Equipment slime
         public ConfigEntry<int> EquipmentSlimeWeight { get; }
         public ConfigEntry<int> EquipmentSlimeGrowthCost { get; }
+        public ConfigEntry<bool> UseSelfSortingStorage { get; }
         public ConfigEntry<string> AllowedItems { get; }
         public ConfigEntry<string> BlockedItems { get; }
         public ConfigEntry<SelectionMode> SelectionMode { get; }
@@ -231,6 +232,8 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Only these items can drop. " + NameRules + " Empty means every store item, minus BlockedItems.", null));
             BlockedItems = config.Bind("Equipment Slime", "BlockedItems", ItemPool.DefaultBlockedItems,
                 new ConfigDescription("These items never drop. Ignored when AllowedItems is not empty. " + NameRules, null));
+            UseSelfSortingStorage = config.Bind("Equipment Slime", "UseSelfSortingStorage", true,
+                "Put the daily item into Self Sorting Storage when it is on the ship.");
             SelectionMode = config.Bind("Equipment Slime", "SelectionMode", Logic.SelectionMode.PriceWeighted,
                 "Random gives every item the same chance. PriceWeighted makes cheap items more likely.");
             PriceWeightFactor = config.Bind("Equipment Slime", "PriceWeightFactor", ItemPool.DefaultPriceWeightFactor,
