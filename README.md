@@ -32,18 +32,19 @@ Every player in the lobby needs the mod.
 | Scout | Mint green | 300 | A grown one walks through the facility to the main entrance. Follow it out. |
 | Banana | Banana yellow, brown stem | 300 | Needs the mod Lethal Gorilla. Each landing on a moon a grown one spits out bananas. A gorilla given one is calm for 90 seconds. A too-big one keeps every gorilla within 30 m calm. |
 | Prospector | Gold-brown, with a sparkle and a nose bump | 300 | A grown one leads the crew to loot: it goes into the facility, walks to the nearest room that still holds scrap no player has held, and waits there. Then it picks the next nearest room. A too-big one sometimes returns an item the crew sold at the Company desk. |
+| Battery | Yellow-green, bright core | 300 | Charges battery items. Hold a flashlight and press E. A grown one waits in the facility. A too-big one is a lightning rod in a storm. |
 | Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and costs the Medic health, so it looks smaller. It never kills the Medic. |
 
 ### Size stages
 
 A grown slime has four size stages (0 to 3). Feeding it up a stage makes its ability better. With the default `DoorLimitStage = 2`, stages 0 and 1 fit the ship door and stages 2 and 3 are too big. The feed tip says "it will be too big for the ship" when an item would take a slime to a too-big stage. The scan text of a slime one stage below the limit says "next size: too big for the ship".
 
-| Stage | Door | Health | Equipment item price factor | Beehive value | Lantern light | Scout speed | Medic |
-|---|---|---|---|---|---|---|---|
-| 0 | fits | 4 | 1 | 175 | x1 | x1 | 3 bites from full health |
-| 1 | fits | 6 | 0.7 | 225 | x1.4 | x1.4 | 5 bites |
-| 2 | too big | 9 | 0.4 | 275 | x1.4 | x1.4 | 8 bites |
-| 3 | too big | 12 | 0.1 | 325 | x1.4 | x1.4 | 11 bites |
+| Stage | Door | Health | Equipment item price factor | Beehive value | Lantern light | Scout speed | Medic | Battery charge |
+|---|---|---|---|---|---|---|---|---|
+| 0 | fits | 4 | 1 | 175 | x1 | x1 | 3 bites from full health | 100% |
+| 1 | fits | 6 | 0.7 | 225 | x1.4 | x1.4 | 5 bites | 150% |
+| 2 | too big | 9 | 0.4 | 275 | x1.4 | x1.4 | 8 bites | 200% |
+| 3 | too big | 12 | 0.1 | 325 | x1.4 | x1.4 | 11 bites | 250% |
 
 All values are the defaults and can be changed in the config. A short list uses the default for the missing stages.
 
@@ -98,6 +99,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `EnableMedic` | true | Medic slimes can hatch. |
 | `EnableBanana` | true | Banana slimes can hatch. Needs Lethal Gorilla. Without it this kind is off. |
 | `EnableProspector` | true | Prospector slimes can hatch. |
+| `EnableBattery` | true | Battery slimes can hatch. |
 
 ### Slime Egg
 
@@ -167,6 +169,11 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 Needs [Lethal Gorilla](https://thunderstore.io/c/lethal-company/p/bcs4313/Lethal_Gorilla/). Without it the kind is off, eggs never make it and nothing fails.
 
 A grown one spits out bananas each time the ship lands on a moon (not the Company moon), as many as `BananasPerSizeStage` says. They are the Lethal Gorilla banana, or a "Slime Banana" scrap (value 0) if that banana cannot be found. A player picks one up and drops or throws it within 3 m of a gorilla: the gorilla eats it and is calm for `CalmSeconds`. A calm gorilla stops chasing and attacking, and a banana floats over its head on every screen. A hit on a calm gorilla ends the calm, and the aura skips that gorilla for `CalmSeconds`. A too-big Banana Slime also keeps every gorilla within `PeaceMeters` calm, a whole pack too, while it is in range. The host decides. Gorillas that Lethal Gorilla tamed are left alone. Only bananas made by a Banana Slime count, and the mod forgets which ones they are when the game is reloaded.
+### Battery Slime
+
+A Battery Slime has a charge from 0 to 100 percent. The size stage sets how many full item charges that is. A grown one charges the battery item in your hand: look at it and press E ("Charge: [E]"). The item fills as far as the slime's charge allows and the slime loses that much. The charge regrows over a landed day. Like the Lantern, a grown one walks into the facility by the main entrance and waits there. Its body is yellow-green and the bright core dims as the charge drops.
+
+A too-big Battery Slime outside is a lightning rod. In stormy weather a strike that would land within `RodRangeMeters` of it hits the slime instead. The slime takes no damage, there is no explosion, and its charge becomes full. Players near the ship who hold metal are not struck while it is in range. You can still charge items from it by the ship. Type `battery` at the ship terminal to read its lore.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -190,6 +197,10 @@ A too-big Prospector returns an item. When the crew sells items at the Company d
 | `ReturnMinItems` | 5 | A sale of this many items or more always returns one. |
 | `ReturnChancePerItem` | 15 | Percent per sold item for a smaller sale. 4 items give 60 percent. |
 | `ReturnTopShare` | 0.25 | The returned item comes from this share of the sold items, the most valuable first. 8 items give a pick from the top 2. |
+| `GoesInside` | true | A grown one goes into the facility and waits there. Never on the Company moon. |
+| `RechargePerDay` | 1.0 | Part of a full charge it regains over a landed day. 0 turns it off. |
+| `ChargePerSizeStage` | 100,150,200,250 | Charge per size stage, in percent of one full item charge. |
+| `RodRangeMeters` | 25 | Range of the lightning rod. 0 turns it off. |
 
 ### Grown Slime
 
@@ -285,6 +296,8 @@ A too-big Prospector returns an item. When the crew sells items at the Company d
 - Compatibility with LethalLevelLoader, MoreCompany and LethalConfig is not tested.
 - Test hotkeys work for the host only.
 - A baby slime does not save its lifetime total of food. After a reload it counts from what it holds now. A baby never leaves a Dead Slime, so this only matters once it grows.
+
+- A strike that lands within `RodRangeMeters` of a too-big Battery Slime goes to the slime on every screen. A random strike is worked out on each screen from that screen's copy of the slime position, so at the exact edge of the range one screen can show an extra or a missing bolt. Charge and damage follow the host.
 
 ## For other mod authors
 

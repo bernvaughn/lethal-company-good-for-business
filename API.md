@@ -34,7 +34,7 @@ int v = GoodForBusinessAPI.ApiVersion; // 1
 | `IsSlime(obj)` | True for a living, spawned slime (baby or grown). |
 | `IsSlimeEgg(obj)` | True for a spawned slime egg that is not hatching. |
 | `GetAllSlimes()` | A new `List<GameObject>` of every living slime. Never null. |
-| `GetKind(slime)` | `SlimeKind`: `None` (0), `Equipment` (1), `BeeLover` (2), `Medic` (3), `Lantern` (4), `Scout` (5), `Banana` (6), `Prospector` (7). New values go at the end. |
+| `GetKind(slime)` | `SlimeKind`: `None` (0), `Equipment` (1), `BeeLover` (2), `Medic` (3), `Lantern` (4), `Scout` (5), `Banana` (6), `Prospector` (7), `Battery` (8). New values go at the end. |
 | `GetSizeStage(slime)` | 0 for a baby. 1 for a grown baby item. A grown creature is 1 plus its size stage. The stage can go above 3 when `StageGrowthCosts` has more entries. Capture refuses a slime that is too big for the ship door. |
 | `GetSizeFactor(slime)` | The slime's own size, 0.5 to 1.5. 0 for a non-slime. |
 | `IsTooBigForShip(slime)` | Always `false` in version 1. There is no too-big stage yet. |
@@ -95,6 +95,7 @@ All events run on the Unity main thread on every player's game. If a listener th
 | `OnCaptured` | `GameObject slime, string captorId` |
 | `OnReleased` | `GameObject slime, string captorId` |
 | `OnBecameCreature` | `GameObject baby, GameObject creature` |
+| `OnHappyDance` | `GameObject slime, SlimeKind kind, DanceReason reason`. Fires on every player's game when a slime starts the 6 second happy dance. `DanceReason`: `ItemMade` (0, Equipment or Banana), `ProspectorDone` (1), `MedicBite` (2), `ScoutReachedMain` (3), `BeehiveFound` (4, the Bee Lover slimed a hive), `LanternInside` (5), `GrewStage` (6), `BecameGrown` (7). New values go at the end. |
 
 ## Soft dependency example
 

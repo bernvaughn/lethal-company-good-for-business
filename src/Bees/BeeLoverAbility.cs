@@ -128,6 +128,7 @@ namespace GoodForBusiness.Bees
             _goo.IsAway = false;
             _trip = null;
             ReturnClientRpc(spit);
+            if (spit) _goo.Celebrate(DanceReason.BeehiveFound);
         }
 
         /// <summary>Despawns the hive and the bees the way the game removes them, then spawns the Slimed Beehive.</summary>

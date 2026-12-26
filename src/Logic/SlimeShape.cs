@@ -162,6 +162,8 @@ namespace GoodForBusiness.Logic
                 case SlimeType.Prospector:
                     // Gold-brown, with a sparse sparkle of near-white gold texels.
                     return Sparkle(u, v) ? (1f, 0.95f, 0.7f) : (0.78f, 0.58f, 0.25f);
+                case SlimeType.Battery:
+                    return (0.62f, 0.95f, 0.15f); // yellow-green, bright
                 case SlimeType.Scout:
                     return (0.3f, 0.95f, 0.55f); // mint green, no other kind is green
                 case SlimeType.Lantern:

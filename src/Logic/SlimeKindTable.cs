@@ -41,6 +41,7 @@ namespace GoodForBusiness.Logic
             new SlimeKindDef(SlimeType.Medic, "Medic", "EnableMedic"),
             new SlimeKindDef(SlimeType.Banana, "Banana", "EnableBanana", "bcs4313_Gorilla", "Lethal Gorilla"),
             new SlimeKindDef(SlimeType.Prospector, "Prospector", "EnableProspector"),
+            new SlimeKindDef(SlimeType.Battery, "Battery", "EnableBattery"),
         };
 
         /// <summary>A missing required mod wins over the setting.</summary>

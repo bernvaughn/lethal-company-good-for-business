@@ -29,6 +29,7 @@ namespace GoodForBusiness.Tests
             Assert.Equal(5, (int)Api.SlimeKind.Scout);
             Assert.Equal(7, (int)Api.SlimeKind.Prospector);
             Assert.Equal(Api.SlimeKind.Prospector, Api.ToApi(SlimeType.Prospector));
+            Assert.Equal(8, (int)Api.SlimeKind.Battery);
         }
 
         [Fact]

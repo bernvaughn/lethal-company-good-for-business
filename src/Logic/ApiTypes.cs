@@ -22,8 +22,24 @@ namespace GoodForBusiness
             Lantern = 4,
             Scout = 5,
             Banana = 6,
-            Prospector = 7
+            Prospector = 7,
+            Battery = 8
         }
+
+        /// <summary>Why a slime did the happy dance. The numbers are a promise.</summary>
+        public enum DanceReason
+        {
+            ItemMade = 0,
+            ProspectorDone = 1,
+            MedicBite = 2,
+            ScoutReachedMain = 3,
+            BeehiveFound = 4,
+            LanternInside = 5,
+            GrewStage = 6,
+            BecameGrown = 7
+        }
+
+        internal static DanceReason ToApi(Logic.DanceReason reason) => (DanceReason)(int)reason;
 
         /// <summary>The face a slime shows.</summary>
         public enum SlimeEmotion
@@ -46,6 +62,7 @@ namespace GoodForBusiness
                 case SlimeType.Scout: return SlimeKind.Scout;
                 case SlimeType.Banana: return SlimeKind.Banana;
                 case SlimeType.Prospector: return SlimeKind.Prospector;
+                case SlimeType.Battery: return SlimeKind.Battery;
                 default: return SlimeKind.None;
             }
         }

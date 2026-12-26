@@ -7,6 +7,8 @@ namespace GoodForBusiness.Tests
     {
         private static readonly float[] Lantern = StageBonus.Parse(StageBonus.DefaultLanternMultipliers, StageBonus.DefaultLanternMultipliers, 0f);
 
+        [Fact] public void BatteryDefault_IsPerStagePercent() => Assert.Equal(new[] { 100f, 150f, 200f, 250f }, StageBonus.Parse(StageBonus.DefaultBatteryCharge, StageBonus.DefaultBatteryCharge, 1f));
+        [Fact] public void BatteryEntryBelowOne_IsInvalid() => Assert.False(StageBonus.IsValid("100,0.5", 1f));
         [Fact] public void ParsesDefaults() => Assert.Equal(new[] { 1f, 0.7f, 0.4f, 0.1f }, StageBonus.Parse(StageBonus.DefaultPriceWeightFactors, StageBonus.DefaultPriceWeightFactors, 0f, 10f));
         [Fact] public void SkipsBadEntry() => Assert.Equal(new[] { 1f, 2f }, StageBonus.Parse("1,x,2,-3", StageBonus.DefaultLanternMultipliers, 0f));
         [Fact] public void AllBad_GivesDefault() => Assert.Equal(Lantern, StageBonus.Parse("a,b", StageBonus.DefaultLanternMultipliers, 0f));
