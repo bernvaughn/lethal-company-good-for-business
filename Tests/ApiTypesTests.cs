@@ -34,6 +34,8 @@ namespace GoodForBusiness.Tests
             Assert.Equal(Api.SlimeKind.Rescue, Api.ToApi(SlimeType.Rescue));
             Assert.Equal(10, (int)Api.SlimeKind.Porter);
             Assert.Equal(Api.SlimeKind.Porter, Api.ToApi(SlimeType.Porter));
+            Assert.Equal(11, (int)Api.SlimeKind.Scavenger);
+            Assert.Equal(Api.SlimeKind.Scavenger, Api.ToApi(SlimeType.Scavenger));
         }
 
         [Fact]

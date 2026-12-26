@@ -33,6 +33,7 @@ Every player in the lobby needs the mod.
 | Banana | Banana yellow, brown stem | 300 | Needs the mod Lethal Gorilla. Each landing on a moon a grown one spits out bananas. A gorilla given one is calm for 90 seconds. A too-big one keeps every gorilla within 30 m calm. |
 | Porter | Tan, with a dark-brown strap and a handle; its body is see-through | 300 | A grown one carries scrap that a player has held before, from the main entrance, and the dropship's deliveries, to the ship. A too-big one carries more and drops it beside the ship door. |
 | Prospector | Gold-brown, with a sparkle and a nose bump | 300 | A grown one leads the crew to loot: it goes into the facility, walks to the nearest room that still holds scrap no player has held, and waits there. Then it picks the next nearest room. A too-big one sometimes returns an item the crew sold at the Company desk. |
+| Scavenger | Dull bone-white, a bone or two inside | 300 | Needs the mod Sell Bodies. A grown one hauls dead monster bodies from outside to the ship. A too-big one brings back dead crewmates and the items they held. |
 | Battery | Yellow-green, bright core | 300 | Charges battery items. Hold a flashlight and press E. A grown one waits in the facility. A too-big one is a lightning rod in a storm. |
 | Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and costs the Medic health, so it looks smaller. It never kills the Medic. |
 | Rescue | Pale silver-white, with a darker silk stripe | 300 | Needs the mod Hung to Dry. A grown one hops to a wrapped or hanging teammate within 40 m and cuts them down after 8 seconds beside them. A too-big one eats a spider that attacks it or comes within 4 m, digests for 120 seconds, then spits out a Silk Bundle (scrap, 40 to 90). |
@@ -104,6 +105,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `EnableBattery` | true | Battery slimes can hatch. |
 | `EnableRescue` | true | Rescue slimes can hatch. Needs Hung to Dry. Without it this kind is off. |
 | `EnablePorter` | true | Porter slimes can hatch. |
+| `EnableScavenger` | true | Scavenger slimes can hatch. Needs Sell Bodies. Without it this kind is off. |
 
 ### Slime Egg
 
@@ -199,6 +201,22 @@ A grown Porter carries the crew's things to the ship. It carries only items a pl
 - It turns back for monsters like other slimes. It drops what it carries when it flees, dies, is captured or despawns.
 
 Both other mods are soft dependencies. This mod loads and works without them.
+### Scavenger Slime
+
+Needs the mod Sell Bodies (soft dependency: without it the kind is off and nothing fails). Its body is see-through, so you can see a bone or two inside it, and the load it carries.
+
+A grown Scavenger hauls. While the ship is landed, when a Sell Bodies monster body lies outside within `HaulRangeMeters` of the ship, the slime hops to it, takes it in and carries it back to the ship floor by the door. It carries one body at a time and does not enter the facility. It turns back for live monsters, as other slimes do. If it flees or dies it drops the body where it is. The body stays a normal body: players can grab it and sell it.
+
+A too-big Scavenger brings back the fallen. When a crewmate dies outside, the slime leaves the deck, takes the body and carries it to the deck. When a crewmate dies inside the facility, it hops to the main entrance and waits at the door. It reaches in with a long tendril for `ReachSeconds`, then carries the body and the items back. It sets the body on the deck and the items the crewmate held beside it. If the game has no body (for example it was eaten), it still makes the trip and brings back only the items. It works on one crewmate at a time, the oldest death first. If the ship takes off, the slime is pulled back with its load. If it is killed on the way, it drops the load. With no route to the main entrance it stays on the deck. The host decides. With `DebugLogging` on, each trip is logged.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Weight` | 10 | Chance weight when an egg picks its kind. |
+| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `HaulRangeMeters` | 60 | A grown one hauls bodies that lie within this many metres of the ship. |
+| `ReachSeconds` | 20 | How long a too-big one reaches into the facility for a body. |
+
+Lore (terminal word `scavenger`): "A dull bone-white jelly, grey-green at the edges. A bone or two float inside it."
 
 ### Prospector Slime
 

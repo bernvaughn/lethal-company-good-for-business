@@ -52,6 +52,13 @@
 
   <ItemGroup>
     <Compile Include="src/GoodForBusinessPlugin.cs" />
+    <Compile Include="src/Compat/SellBodies.cs" />
+    <Compile Include="src/Logic/ScavengerTrip.cs" />
+    <Compile Include="src/Logic/BoneMesh.cs" />
+    <Compile Include="src/Slimes/SlimeCarry.cs" />
+    <Compile Include="src/Slimes/ScavengerTendril.cs" />
+    <Compile Include="src/Slimes/ScavengerDeaths.cs" />
+    <Compile Include="src/Slimes/ScavengerRunner.cs" />
     <Compile Include="src/PluginInfo.cs" />
     <Compile Include="src/Configuration/PluginConfig.cs" />
     <Compile Include="src/Patches/ShipStartLogPatch.cs" />

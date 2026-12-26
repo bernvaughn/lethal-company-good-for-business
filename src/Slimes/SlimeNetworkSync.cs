@@ -828,6 +828,47 @@ namespace GoodForBusiness.Slimes
             StartCoroutine(TossItem(item, startLocal, landingLocal, aboard, scrapValue, GetComponent<BabySlime>()));
         }
 
+        /// <summary>Runs on every peer. A Scavenger Slime takes or puts down an item. A take may first pull the item to a point.</summary>
+        [ClientRpc]
+        public void CarryItemClientRpc(NetworkObjectReference itemRef, bool take, Vector3 spot, bool aboardOrPull)
+        {
+            try
+            {
+                if (!itemRef.TryGet(out var obj)) return;
+                var item = obj.GetComponent<GrabbableObject>();
+                if (item == null) return;
+                if (take) SlimeCarry.TakeItem(transform, item, aboardOrPull, spot);
+                else SlimeCarry.DropItem(item, spot, aboardOrPull);
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Carry item failed: {e.Message}");
+            }
+        }
+
+        /// <summary>Runs on every peer. A Scavenger Slime takes or puts down a player body.</summary>
+        [ClientRpc]
+        public void CarryBodyClientRpc(int playerId, bool take, Vector3 spot, bool aboardOrPull)
+        {
+            try
+            {
+                if (take) SlimeCarry.TakeBody(transform, playerId, aboardOrPull, spot);
+                else SlimeCarry.DropBody(playerId, spot, aboardOrPull);
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Carry body failed: {e.Message}");
+            }
+        }
+
+        /// <summary>Runs on every peer. Shows or pulls back the Scavenger tendril toward a point.</summary>
+        [ClientRpc]
+        public void TendrilClientRpc(Vector3 worldTarget, bool on)
+        {
+            try { ScavengerTendril.Show(transform, worldTarget, on); }
+            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Tendril failed: {e.Message}"); }
+        }
+
         /// <summary>Runs on every peer. Shows or hides the calm mark on a Lethal Gorilla gorilla. The host decides who is calm.</summary>
         [ClientRpc]
         public void GorillaCalmClientRpc(NetworkObjectReference gorilla, bool calm, bool ate)

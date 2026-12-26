@@ -28,6 +28,10 @@ namespace GoodForBusiness.Logic
     {
         public static readonly IReadOnlyList<SlimeLoreEntry> All = new[]
         {
+            new SlimeLoreEntry(SlimeType.Scavenger, "SCAVENGER SLIME", "scavenger",
+                "A dull bone-white jelly, grey-green at the edges. A bone or two float inside it.",
+                "While the ship is landed, it hops out to a dead monster body near the ship, takes it in and carries it back to the floor by the door. The body can be sold. It turns back for live monsters.",
+                "It brings back the fallen. When a crewmate dies it fetches the body and the items they held, and sets them on the deck. For a death inside the facility it waits at the main entrance and reaches in with a long tendril. Needs the mod Sell Bodies."),
             new SlimeLoreEntry(SlimeType.Battery, "BATTERY SLIME", "battery",
                 "A yellow-green jelly with a bright core. The core dims as the charge drops.",
                 "Hold a flashlight or other battery item and press the interact key on it. The slime gives the item its charge. The charge grows back over a day on a moon. It walks into the facility and waits there, so the crew can charge deep in a run.",

@@ -32,6 +32,7 @@ namespace GoodForBusiness.Slimes
             if (kind == SlimeType.Banana) BananaLook.AddStem(go.transform);
             if (kind == SlimeType.Prospector) AddNose(go.transform);
             if (kind == SlimeType.Porter) AddHandle(go.transform);
+            if (kind == SlimeType.Scavenger) AddBones(go.transform);
             return go;
         }
 
@@ -49,7 +50,48 @@ namespace GoodForBusiness.Slimes
             {
                 if (_seeThroughLogged) return;
                 _seeThroughLogged = true;
-                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Porter Slime body stays solid: " + e.Message);
+                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] See-through slime body stays solid: " + e.Message);
+            }
+        }
+
+        private static Material? _boneMaterial;
+
+        /// <summary>A bone or two floating inside the see-through Scavenger body. The body mesh has radius 1 in its own space.</summary>
+        private static void AddBones(Transform body)
+        {
+            if (_boneMaterial == null)
+            {
+                var shader = Shader.Find("HDRP/Lit");
+                _boneMaterial = shader != null ? new Material(shader) : new Material(Shader.Find("Standard"));
+                var c = new Color(0.93f, 0.9f, 0.8f, 1f);
+                foreach (var n in new[] { "_BaseColor", "_Color" })
+                    if (_boneMaterial.HasProperty(n)) _boneMaterial.SetColor(n, c);
+                if (_boneMaterial.HasProperty("_Smoothness")) _boneMaterial.SetFloat("_Smoothness", 0.3f);
+                if (_boneMaterial.HasProperty("_Metallic")) _boneMaterial.SetFloat("_Metallic", 0f);
+                _boneMaterial.name = "GoodForBusiness_Bone";
+            }
+            foreach (var spec in BoneMesh.Bones)
+            {
+                var bone = new GameObject("Bone");
+                bone.transform.SetParent(body, false);
+                bone.transform.localPosition = new Vector3(spec.X, spec.Y, spec.Z);
+                bone.transform.localRotation = Quaternion.Euler(0f, 0f, spec.TiltDegrees);
+                var shaft = GameObject.CreatePrimitive(PrimitiveType.Capsule);
+                var col = shaft.GetComponent<Collider>();
+                if (col != null) UnityEngine.Object.Destroy(col);
+                shaft.transform.SetParent(bone.transform, false);
+                shaft.transform.localScale = new Vector3(spec.Radius * 2f, spec.Length * 0.5f, spec.Radius * 2f);
+                shaft.GetComponent<Renderer>().sharedMaterial = _boneMaterial;
+                for (int e = -1; e <= 1; e += 2)
+                {
+                    var knob = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                    var kc = knob.GetComponent<Collider>();
+                    if (kc != null) UnityEngine.Object.Destroy(kc);
+                    knob.transform.SetParent(bone.transform, false);
+                    knob.transform.localPosition = new Vector3(0f, e * spec.Length * 0.5f, 0f);
+                    knob.transform.localScale = Vector3.one * (spec.Radius * BoneMesh.KnobScale);
+                    knob.GetComponent<Renderer>().sharedMaterial = _boneMaterial;
+                }
             }
         }
 
@@ -188,7 +230,7 @@ namespace GoodForBusiness.Slimes
                 mat.EnableKeyword("_EMISSIVE_COLOR_MAP");
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
-            if (kind == SlimeType.Porter) MakeSeeThrough(mat);
+            if (kind == SlimeType.Porter || kind == SlimeType.Scavenger) MakeSeeThrough(mat);
             mat.name = "GoodForBusiness_Slime_" + kind + "_" + emotion;
             Materials[(kind, emotion)] = mat;
             return mat;

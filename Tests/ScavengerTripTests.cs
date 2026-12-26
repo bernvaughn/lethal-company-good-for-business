@@ -1,0 +1,180 @@
+using System.Collections.Generic;
+using GoodForBusiness.Logic;
+using Xunit;
+
+namespace GoodForBusiness.Tests
+{
+    public class ScavengerTripTests
+    {
+        private static ScavengerInput Base(ScavPhase phase) => new ScavengerInput
+        {
+            Phase = phase, ShipLanded = true, HasCandidate = true, TargetAvailable = true, RouteOk = true, ReachSeconds = 20f
+        };
+
+        [Fact]
+        public void Idle_StartsWhenLandedWithRoute()
+        {
+            Assert.Equal(ScavAction.GoToTarget, ScavengerTrip.Decide(Base(ScavPhase.Idle)));
+        }
+
+        [Fact]
+        public void Idle_NoRouteStaysAndSaysSo()
+        {
+            var i = Base(ScavPhase.Idle); i.RouteOk = false;
+            Assert.Equal(ScavAction.NoRoute, ScavengerTrip.Decide(i));
+        }
+
+        [Fact]
+        public void Idle_StaysWhenNothingQueuedShipGoneOrMonsterNear()
+        {
+            var a = Base(ScavPhase.Idle); a.HasCandidate = false;
+            var b = Base(ScavPhase.Idle); b.ShipLanded = false;
+            var c = Base(ScavPhase.Idle); c.MonsterNear = true;
+            var d = Base(ScavPhase.Idle); d.RecallActive = true;
+            foreach (var i in new[] { a, b, c, d }) Assert.Equal(ScavAction.Stay, ScavengerTrip.Decide(i));
+        }
+
+        [Fact]
+        public void Outside_WalksThenTakes()
+        {
+            var i = Base(ScavPhase.ToTarget);
+            Assert.Equal(ScavAction.GoToTarget, ScavengerTrip.Decide(i));
+            i.AtTarget = true;
+            Assert.Equal(ScavAction.Take, ScavengerTrip.Decide(i));
+        }
+
+        [Fact]
+        public void Inside_WaitsAtDoorThenReachesThenTakes()
+        {
+            var i = Base(ScavPhase.ToTarget); i.TargetInside = true;
+            Assert.Equal(ScavAction.GoToTarget, ScavengerTrip.Decide(i));
+            i.AtTarget = true;
+            Assert.Equal(ScavAction.StartReach, ScavengerTrip.Decide(i));
+            i.Phase = ScavPhase.Reach; i.ReachElapsed = 5f;
+            Assert.Equal(ScavAction.KeepReaching, ScavengerTrip.Decide(i));
+            i.ReachElapsed = 20f;
+            Assert.Equal(ScavAction.Take, ScavengerTrip.Decide(i));
+        }
+
+        [Fact]
+        public void NoBody_StillMakesTheTripForItems()
+        {
+            Assert.False(ScavengerLoad.FetchBody(false, false));
+            Assert.False(ScavengerLoad.FetchBody(true, true));
+            Assert.True(ScavengerLoad.FetchBody(true, false));
+            // The trip itself is the same as with a body: the target is the place of death.
+            var i = Base(ScavPhase.ToTarget); i.AtTarget = true;
+            Assert.Equal(ScavAction.Take, ScavengerTrip.Decide(i));
+            Assert.Equal("no body and 2 items", ScavengerLoad.Describe(false, 2));
+        }
+
+        [Fact]
+        public void TakeOff_DuringTripAbortsOrDeliversTheLoad()
+        {
+            foreach (var p in new[] { ScavPhase.ToTarget, ScavPhase.Reach })
+            {
+                var i = Base(p); i.RecallActive = true;
+                Assert.Equal(ScavAction.Abort, ScavengerTrip.Decide(i));
+                i = Base(p); i.ShipLanded = false;
+                Assert.Equal(ScavAction.Abort, ScavengerTrip.Decide(i));
+            }
+            var carry = Base(ScavPhase.Carry); carry.RecallActive = true;
+            Assert.Equal(ScavAction.Deliver, ScavengerTrip.Decide(carry));
+        }
+
+        [Fact]
+        public void SlimeDies_DuringTripDropsLoadOrAborts()
+        {
+            var carry = Base(ScavPhase.Carry); carry.SlimeDead = true;
+            Assert.Equal(ScavAction.Drop, ScavengerTrip.Decide(carry));
+            var reach = Base(ScavPhase.Reach); reach.SlimeDead = true;
+            Assert.Equal(ScavAction.Abort, ScavengerTrip.Decide(reach));
+            var idle = Base(ScavPhase.Idle); idle.SlimeDead = true;
+            Assert.Equal(ScavAction.Stay, ScavengerTrip.Decide(idle));
+        }
+
+        [Fact]
+        public void Flee_DropsTheBody()
+        {
+            var carry = Base(ScavPhase.Carry); carry.Fleeing = true;
+            Assert.Equal(ScavAction.Drop, ScavengerTrip.Decide(carry));
+        }
+
+        [Fact]
+        public void Carry_HopsToShipThenDelivers()
+        {
+            var carry = Base(ScavPhase.Carry); carry.MonsterNear = true;
+            Assert.Equal(ScavAction.CarryOn, ScavengerTrip.Decide(carry));
+            carry.AtDeliver = true;
+            Assert.Equal(ScavAction.Deliver, ScavengerTrip.Decide(carry));
+        }
+
+        [Fact]
+        public void Trip_TurnsBackForMonstersOrLostTarget()
+        {
+            var a = Base(ScavPhase.ToTarget); a.MonsterNear = true;
+            var b = Base(ScavPhase.ToTarget); b.TargetAvailable = false;
+            Assert.Equal(ScavAction.Abort, ScavengerTrip.Decide(a));
+            Assert.Equal(ScavAction.Abort, ScavengerTrip.Decide(b));
+        }
+
+        [Fact]
+        public void PickBody_NearestFreeOutsideInRange()
+        {
+            var bodies = new List<ScavengerTrip.Body>
+            {
+                new ScavengerTrip.Body { Id = 1, X = 10 },
+                new ScavengerTrip.Body { Id = 2, X = 5, Held = true },
+                new ScavengerTrip.Body { Id = 3, X = 4, InShip = true },
+                new ScavengerTrip.Body { Id = 4, X = 100 },
+                new ScavengerTrip.Body { Id = 5, X = 20 },
+            };
+            Assert.Equal(1, ScavengerTrip.PickBody(bodies, 0, 0, 0, 60f, 0, 0, 0));
+            Assert.Equal(5, ScavengerTrip.PickBody(bodies, 0, 0, 0, 60f, 25, 0, 0));
+            Assert.Equal(-1, ScavengerTrip.PickBody(bodies, 0, 0, 0, 5f, 0, 0, 0));
+            Assert.Equal(-1, ScavengerTrip.PickBody(new List<ScavengerTrip.Body>(), 0, 0, 0, 60f, 0, 0, 0));
+        }
+
+        [Fact]
+        public void DeathQueue_OldestFirstOneAtATimeNoDuplicates()
+        {
+            var q = new DeathQueue();
+            q.Add(2, 30f); q.Add(1, 10f); q.Add(1, 50f); q.Add(3, 20f);
+            Assert.Equal(3, q.Count);
+            Assert.Equal(1, q.Next());
+            q.Remove(1);
+            Assert.Equal(3, q.Next());
+            q.DropAlive(p => p == 3);
+            Assert.Equal(2, q.Next());
+            q.Clear();
+            Assert.Equal(-1, q.Next());
+        }
+    }
+}
+
+namespace GoodForBusiness.Tests
+{
+    public class BoneMeshTests
+    {
+        [Fact]
+        public void Bones_StayInsideTheBody()
+        {
+            Assert.NotEmpty(BoneMesh.Bones);
+            foreach (var b in BoneMesh.Bones)
+            {
+                Assert.True(b.Length > 0f && b.Radius > 0f);
+                Assert.True(BoneMesh.Reach(b) < 0.8f, "bone pokes out of the body");
+            }
+        }
+
+        [Fact]
+        public void Scavenger_IsBoneWhiteGreyGreen()
+        {
+            var c = SlimeShape.BodyColor(GoodForBusiness.Core.SlimeType.Scavenger, 0.3f, 0.3f);
+            Assert.True(c.R > 0.6f && c.G > 0.6f && c.B > 0.55f);
+            Assert.True(c.G >= c.R && c.G > c.B, "grey-green tint");
+            foreach (var k in new[] { GoodForBusiness.Core.SlimeType.Banana, GoodForBusiness.Core.SlimeType.Medic, GoodForBusiness.Core.SlimeType.Scout })
+                Assert.NotEqual(c, SlimeShape.BodyColor(k, 0.3f, 0.3f));
+        }
+    }
+}

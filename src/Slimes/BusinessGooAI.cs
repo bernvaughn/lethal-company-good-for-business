@@ -270,7 +270,7 @@ namespace GoodForBusiness.Slimes
             return (!round.shipHasLanded && !round.inShipPhase) || round.shipIsLeaving;
         }
 
-        private bool Captured => _sync != null && _sync.IsCaptured;
+        internal bool Captured => _sync != null && _sync.IsCaptured;
 
         /// <summary>Host only. The API took hold of this slime. Stop walking and forget any plan.</summary>
         internal void HoldForCapture()
@@ -454,6 +454,12 @@ namespace GoodForBusiness.Slimes
             if (Porter != null && Porter.Active && Porter.GoalPoint.HasValue)
             {
                 SetGoal3(Porter.GoalPoint.Value, Porter.Returning);
+                return;
+            }
+            if (Scav != null && Scav.Active)
+            {
+                if (Scav.Waiting) { _plan.Rest(1f); return; }
+                SetGoal3(Scav.Carrying ? HomePoint(round) : Scav.Goal, Scav.Carrying);
                 return;
             }
             if (_mode == Mode.Out)
@@ -764,6 +770,62 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>True when the slime stands on the deck. Needs a live round.</summary>
         internal bool OnDeck(StartOfRound round) => AtDeck(round);
+
+        // ---- Scavenger hooks (host) ----
+
+        /// <summary>The Scavenger trip runner, made on first use.</summary>
+        internal ScavengerRunner? Scav;
+
+        private bool RunScavenger(StartOfRound round, float monster, float turnBack)
+        {
+            if (!IsServer) return false;
+            Scav ??= new ScavengerRunner(this);
+            return Scav.Tick(round, monster, turnBack);
+        }
+
+        internal float BodyReach => EquipmentDrop.BodyRadius(this);
+        internal bool ScavAboard(StartOfRound round) => IsAboard(round);
+        internal Vector3 ScavHome(StartOfRound round) => HomePoint(round);
+        internal bool ScavAtHome(StartOfRound round) =>
+            IsTooBig ? AtDeck(round) : (IsAboard(round) && Flat(transform.position, HomePoint(round)) <= 2.5f);
+
+        /// <summary>The main entrance outside point, or null when the moon has none.</summary>
+        internal Vector3? ScavMainDoor(StartOfRound round)
+        {
+            RefreshDoors(round, true);
+            return _doorOut;
+        }
+
+        /// <summary>Where the ship ramp meets the ground, for route checks.</summary>
+        internal Vector3? ScavRamp()
+        {
+            var d = Door;
+            return d != null && d.outsideDoorPoint != null ? d.outsideDoorPoint.position : (Vector3?)null;
+        }
+
+        /// <summary>Sets the travel goal for a trip. Heading out uses the out mode. Carrying uses the return mode.</summary>
+        internal void ScavGoal(Vector3 world, bool carrying)
+        {
+            var m = carrying ? Mode.Returning : Mode.Out;
+            if (_mode == m && _goal3.HasValue && Flat(_goal3.Value, world) < 1.5f) return; // same goal: the plan goes on
+            _mode = m;
+            SetGoal3(world, carrying);
+        }
+
+        internal void ScavHalt()
+        {
+            _mode = Mode.Idle;
+            _plan.Rest(1f);
+        }
+
+        /// <summary>The trip ended. A slime that is out walks home. One that is aboard just stops.</summary>
+        internal void ScavHeadHome(StartOfRound round)
+        {
+            if (isEnemyDead || IsAboard(round)) { ScavHalt(); return; }
+            _mode = Mode.Returning;
+            var h = HomePoint(round);
+            _plan.SetGoal((h.x, h.z), true);
+        }
 
         // ---- Lantern trip (host) ----
 
@@ -1841,6 +1903,7 @@ namespace GoodForBusiness.Slimes
         {
             var round = StartOfRound.Instance;
             if (!IsServer || isEnemyDead || Captured || round == null || round.elevatorTransform == null) return;
+            if (Scav != null && Scav.Active) Scav.OnRecall(round);
             if (IsAboard(round)) return;
             if (ShipRecall.Active && _recallGen == ShipRecall.Generation) return; // moved once in this recall
             LogWhere("leaving the ship (teleport)");
@@ -1986,6 +2049,7 @@ namespace GoodForBusiness.Slimes
             bool monsterNear = monster < turnBack;
             if (monsterNear && !ShipRecall.Active) _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
             if (Kind == SlimeType.Porter && RunPorter(round, monster, turnBack)) return;
+            if (Kind == SlimeType.Scavenger && RunScavenger(round, monster, turnBack)) return;
             if (Kind == SlimeType.Scout && !IsTooBig && RunScout(round, monster, turnBack)) return;
             if (Kind == SlimeType.Prospector && !IsTooBig && !AbilityUsedToday && RunProspector(round, monster, turnBack)) return;
             if (UsesLanternTrip(Kind) && !IsTooBig && RunLantern(round, monster, turnBack, inShip)) return;
@@ -2145,6 +2209,7 @@ namespace GoodForBusiness.Slimes
         private void Flee(Vector3 from)
         {
             Porter?.End("the slime fled");
+            Scav?.OnFlee();
             _fleeUntil = Time.time + SlimeCombat.FleeSeconds;
             _mode = InFacility ? Mode.Inside : Mode.Idle;
             _nextRoll = Mathf.Max(_nextRoll, _fleeUntil);
@@ -2192,6 +2257,7 @@ namespace GoodForBusiness.Slimes
             if (isEnemyDead) return;
             isEnemyDead = true;
             if (!IsServer) return;
+            Scav?.OnDeath();
             Errand?.Abort("slime died");
             Porter?.End("slime died");
             var kind = _sync != null ? _sync.SlimeKind : SlimeType.Equipment;

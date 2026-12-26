@@ -70,6 +70,12 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> BatteryChargePerSizeStage { get; }
         public ConfigEntry<float> BatteryRodRangeMeters { get; }
 
+        // Scavenger slime (needs Sell Bodies)
+        public ConfigEntry<int> ScavengerSlimeWeight { get; }
+        public ConfigEntry<int> ScavengerSlimeGrowthCost { get; }
+        public ConfigEntry<float> ScavengerHaulRangeMeters { get; }
+        public ConfigEntry<float> ScavengerReachSeconds { get; }
+
         // Banana slime (needs Lethal Gorilla)
         public ConfigEntry<int> BananaSlimeWeight { get; }
         public ConfigEntry<int> BananaSlimeGrowthCost { get; }
@@ -96,9 +102,6 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> SilkBundleValueRange { get; }
         public ConfigEntry<string> RescueEatsMonsters { get; }
 
-        /// <summary>Growth cost for a slime kind, from config.</summary>
-        public int GrowthCostFor(Core.SlimeType kind)
-            => kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value, RescueSlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
         // Porter slime
         public ConfigEntry<int> PorterSlimeWeight { get; }
         public ConfigEntry<int> PorterSlimeGrowthCost { get; }
@@ -106,6 +109,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> PorterCarryCountPerSizeStage { get; }
 
         /// <summary>Growth cost for a slime kind, from config.</summary>
+        public int GrowthCostFor(Core.SlimeType kind)
+            => kind == Core.SlimeType.Scavenger ? ScavengerSlimeGrowthCost.Value : kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value, RescueSlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
@@ -202,6 +207,7 @@ namespace GoodForBusiness.Configuration
             (SlimeType.Lantern, IsKindOn(SlimeType.Lantern), LanternSlimeWeight.Value),
             (SlimeType.Scout, IsKindOn(SlimeType.Scout), ScoutSlimeWeight.Value),
             (SlimeType.Banana, IsKindOn(SlimeType.Banana), BananaSlimeWeight.Value),
+            (SlimeType.Scavenger, IsKindOn(SlimeType.Scavenger), ScavengerSlimeWeight.Value),
             (SlimeType.Prospector, IsKindOn(SlimeType.Prospector), ProspectorSlimeWeight.Value),
             (SlimeType.Battery, IsKindOn(SlimeType.Battery), BatterySlimeWeight.Value),
             (SlimeType.Rescue, IsKindOn(SlimeType.Rescue), RescueSlimeWeight.Value),
@@ -398,6 +404,17 @@ namespace GoodForBusiness.Configuration
             ScoutScanRange = config.Bind("Scout Slime", "ScanRange", 40f,
                 new ConfigDescription("Scan range in metres of a grown Scout Slime. Other slimes keep the normal range.", new AcceptableValueRange<float>(12f, 100f)));
 
+            // Scavenger slime
+            ScavengerSlimeWeight = config.Bind("Scavenger Slime", "Weight", 10,
+                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
+                    new AcceptableValueRange<int>(0, 1000000)));
+            ScavengerSlimeGrowthCost = config.Bind("Scavenger Slime", "GrowthCost", 300,
+                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
+                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            ScavengerHaulRangeMeters = config.Bind("Scavenger Slime", "HaulRangeMeters", 60f,
+                new ConfigDescription("A grown Scavenger Slime hauls a dead monster body to the ship when the body lies within this many metres of the ship.", new AcceptableValueRange<float>(5f, 300f)));
+            ScavengerReachSeconds = config.Bind("Scavenger Slime", "ReachSeconds", 20f,
+                new ConfigDescription("A too-big Scavenger Slime reaches into the facility for this many seconds to pull back a crewmate who died inside.", new AcceptableValueRange<float>(1f, 120f)));
             // Banana slime
             BananaSlimeWeight = config.Bind("Banana Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind exists only when Lethal Gorilla is installed.",

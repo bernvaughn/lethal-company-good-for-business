@@ -66,3 +66,13 @@ With the mod installed (owner play test):
 6. Turn on `DebugLogging` and check that each rescue and each spider eaten writes one log line.
 
 Remove Hung to Dry and check that the game starts with no error, the log says the Rescue kind needs Hung to Dry, and eggs never hatch into it.
+## Sell Bodies (Scavenger Slime)
+
+With Sell Bodies and Coroner installed (owner play test):
+
+1. Hatch a Scavenger Slime and grow it. Kill a monster outside within `HaulRangeMeters` of the ship. Check that the slime hops to the body, shows it inside its body, carries it to the floor by the door, and that the body can be grabbed and sold.
+2. Grow it to a too-big stage. Let a crewmate die outside, holding items. Check that the slime brings the body to the deck and the items beside it, and that Coroner counts the body as recovered with no fine. Turn on `DebugLogging` and compare the "Bodies in ship before/after" log line.
+3. Let a crewmate die inside the facility while a second player watches the slime. Check that the slime waits at the main entrance, a tendril shows on both screens for `ReachSeconds`, and the body and items come back.
+4. Check a death with no body (for example eaten): only the items return. Take off during a trip and check the slime is pulled back with its load. Kill the slime on a trip and check it drops the load.
+
+Remove Sell Bodies and check that the game starts with no error, the log says the Scavenger kind needs Sell Bodies, and eggs never hatch into it.
