@@ -136,6 +136,7 @@ namespace GoodForBusiness.Slimes
 
         public override void OnNetworkDespawn()
         {
+            if (IsServer && Errand != null) Errand.Abort("slime despawned");
             GooSpawner.Live.Remove(this);
             GrownSlimeStore.Unregister(this);
             base.OnNetworkDespawn();
@@ -199,7 +200,11 @@ namespace GoodForBusiness.Slimes
 
         public override void Update()
         {
-            if (Captured) return; // the captor moves this slime
+            if (Captured)
+            {
+                if (IsServer && Errand != null) Errand.Abort("slime captured");
+                return; // the captor moves this slime
+            }
             if (SlimeEjection.IsEjecting(_sync)) return; // flying out of the ship
             if (!IsServer) return; // clients only play the hop arcs the host sends
             if (isEnemyDead) return; // shrinking away
@@ -312,9 +317,28 @@ namespace GoodForBusiness.Slimes
             else TryNextHop(round);
         }
 
+        /// <summary>Host only. The Equipment Slime errand to Self Sorting Storage, or null.</summary>
+        internal StorageErrand? Errand;
+
+        internal bool Hopping => _hopper != null && _hopper.IsHopping;
+        internal float ProbeHeight => TargetProbe;
+        internal bool AboardNow(StartOfRound round) => IsAboard(round);
+
+        /// <summary>Host only. Starts hopping toward the errand goal now.</summary>
+        internal void BeginErrand(StorageErrand errand)
+        {
+            Errand = errand;
+            SetGoal3(errand.Goal, false);
+        }
+
         private void PickDestination(StartOfRound round)
         {
             var pos = transform.position;
+            if (Errand != null)
+            {
+                SetGoal3(Errand.Goal, false);
+                return;
+            }
             if (_mode == Mode.Out)
             {
                 if (TryPickMoonSpot(out var spot)) _plan.SetGoal((spot.x, spot.z), false);
@@ -836,7 +860,7 @@ namespace GoodForBusiness.Slimes
         internal void BeginSpitShow(float seconds) => _showUntil = Time.time + seconds;
 
         /// <summary>True while the slime is on a trip that an emote must not stop. A future hauling kind adds its state here.</summary>
-        internal bool OnTrip => IsAway || InFacility || _mode == Mode.ToDoor || _mode == Mode.Inside
+        internal bool OnTrip => Errand != null || IsAway || InFacility || _mode == Mode.ToDoor || _mode == Mode.Inside
             || (Kind == SlimeType.Scout && _leg != ScoutLeg.None);
 
         private bool CanHopNow()
@@ -1119,6 +1143,11 @@ namespace GoodForBusiness.Slimes
                 _fleeUntil = 0f;
                 _sync?.ClearEmotion(SlimeEmotion.Scared);
             }
+            if (Errand != null)
+            {
+                Errand.Tick();
+                if (Errand != null) return; // no wander roll while it runs, so the slime keeps to the errand
+            }
             if (IsAway) return;
             var round = StartOfRound.Instance;
             if (round == null || round.currentLevel == null) return;
@@ -1337,6 +1366,7 @@ namespace GoodForBusiness.Slimes
             if (isEnemyDead) return;
             isEnemyDead = true;
             if (!IsServer) return;
+            Errand?.Abort("slime died");
             var kind = _sync != null ? _sync.SlimeKind : SlimeType.Equipment;
             if (_lastCause == "unknown") _lastCause = "killed";
             // Unregister first, so the slime is never saved again while it shrinks.
