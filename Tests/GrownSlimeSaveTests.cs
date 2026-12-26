@@ -33,6 +33,30 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void Charge_RoundTrips()
+        {
+            var rec = new GrownSlimeRecord { Kind = "Battery", Charge = 37.5f };
+            var load = GrownSlimeSave.Read(GrownSlimeSave.Write(new[] { rec }));
+            Assert.Equal(37.5f, load.Records[0].Charge);
+        }
+
+        [Fact]
+        public void MissingCharge_LoadsAsFull()
+        {
+            var load = GrownSlimeSave.Read("{\"v\":1,\"slimes\":[{\"kind\":\"Battery\",\"fed\":3}]}");
+            Assert.Equal(100f, load.Records[0].Charge);
+        }
+
+        [Theory]
+        [InlineData(-5f, 0f)]
+        [InlineData(250f, 100f)]
+        public void Charge_IsClamped(float saved, float expected)
+        {
+            var load = GrownSlimeSave.Read(GrownSlimeSave.Write(new[] { new GrownSlimeRecord { Kind = "Battery", Charge = saved } }));
+            Assert.Equal(expected, load.Records[0].Charge);
+        }
+
+        [Fact]
         public void EmptyList_RoundTrips()
         {
             var load = GrownSlimeSave.Read(GrownSlimeSave.Write(Array.Empty<GrownSlimeRecord>()));
