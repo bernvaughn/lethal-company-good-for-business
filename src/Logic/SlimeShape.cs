@@ -164,6 +164,9 @@ namespace GoodForBusiness.Logic
                     return Sparkle(u, v) ? (1f, 0.95f, 0.7f) : (0.78f, 0.58f, 0.25f);
                 case SlimeType.Battery:
                     return (0.62f, 0.95f, 0.15f); // yellow-green, bright
+                case SlimeType.Rescue:
+                    // Pale silver-white, with a darker diagonal stripe like silk thread.
+                    return SilkStripe(u, v) ? (0.55f, 0.57f, 0.62f) : (0.9f, 0.9f, 0.93f);
                 case SlimeType.Scout:
                     return (0.3f, 0.95f, 0.55f); // mint green, no other kind is green
                 case SlimeType.Lantern:
@@ -174,6 +177,14 @@ namespace GoodForBusiness.Logic
                 default:
                     return (0.25f, 0.5f, 1f);
             }
+        }
+
+        /// <summary>True on a diagonal band about a tenth of the texture wide.</summary>
+        public static bool SilkStripe(float u, float v)
+        {
+            float t = (u + v * 0.5f) * 4f;
+            float f = t - (float)Math.Floor(t);
+            return f < 0.16f;
         }
 
         /// <summary>True for about 2 percent of texels. A fixed hash of the 128 x 128 texel, so the result never changes.</summary>

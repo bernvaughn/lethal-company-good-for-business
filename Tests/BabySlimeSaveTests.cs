@@ -40,7 +40,7 @@ namespace GoodForBusiness.Tests
 
         [Theory]
         [InlineData(0)]
-        [InlineData(9)]
+        [InlineData(10)]
         [InlineData(15)]
         [InlineData(-1)]
         [InlineData(int.MinValue)]

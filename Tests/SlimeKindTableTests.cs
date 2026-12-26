@@ -14,10 +14,19 @@ namespace GoodForBusiness.Tests
         public void TableHasEightUniqueKindsAndKeys()
         {
             var all = SlimeKindTable.All;
-            Assert.Equal(8, all.Count);
-            Assert.Equal(8, all.Select(d => d.Kind).Distinct().Count());
-            Assert.Equal(new[] { "EnableEquipment", "EnableBeeLover", "EnableLantern", "EnableScout", "EnableMedic", "EnableBanana", "EnableProspector", "EnableBattery" }, all.Select(d => d.ConfigKey).ToArray());
-            Assert.All(all.Where(d => d.Kind != SlimeType.Banana), d => Assert.Null(d.RequiredModGuid));
+            Assert.Equal(9, all.Count);
+            Assert.Equal(9, all.Select(d => d.Kind).Distinct().Count());
+            Assert.Equal(new[] { "EnableEquipment", "EnableBeeLover", "EnableLantern", "EnableScout", "EnableMedic", "EnableBanana", "EnableProspector", "EnableBattery", "EnableRescue" }, all.Select(d => d.ConfigKey).ToArray());
+            Assert.All(all.Where(d => d.Kind != SlimeType.Banana && d.Kind != SlimeType.Rescue), d => Assert.Null(d.RequiredModGuid));
+        }
+
+        [Fact]
+        public void RescueNeedsHungToDryAndIsOffWithoutIt()
+        {
+            var rescue = SlimeKindTable.All.Single(d => d.Kind == SlimeType.Rescue);
+            Assert.Equal("Militus.HungToDry", rescue.RequiredModGuid);
+            Assert.Equal(KindState.OffMissingMod, SlimeKindTable.State(rescue, true, _ => false));
+            Assert.Equal(KindState.On, SlimeKindTable.State(rescue, true, g => g == "Militus.HungToDry"));
         }
 
         [Fact]
