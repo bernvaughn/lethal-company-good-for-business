@@ -73,6 +73,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> BatteryRechargePerDay { get; }
         public ConfigEntry<string> BatteryChargePerSizeStage { get; }
         public ConfigEntry<float> BatteryRodRangeMeters { get; }
+        public ConfigEntry<float> BatteryGlowStrength { get; }
 
         // Scavenger slime (needs Sell Bodies)
         public ConfigEntry<int> ScavengerSlimeWeight { get; }
@@ -506,6 +507,9 @@ namespace GoodForBusiness.Configuration
             BatteryRodRangeMeters = config.Bind("Battery Slime", "RodRangeMeters", 25f,
                 new ConfigDescription("A too-big Battery Slime outside is a lightning rod. In stormy weather a lightning strike within this many metres of it hits the slime instead. The slime takes no damage and its charge becomes full. 0 turns the rod off.",
                     new AcceptableValueRange<float>(0f, 200f)));
+            BatteryGlowStrength = config.Bind("Battery Slime", "GlowStrength", Logic.BatteryCharge.DefaultGlowStrength,
+                new ConfigDescription("Strength of the body and core glow at full charge. 0 turns the glow off. The old look was about 2.5.",
+                    new AcceptableValueRange<float>(0f, Logic.BatteryCharge.MaxGlowStrength)));
 
             // Rescue slime
             RescueSlimeWeight = config.Bind("Rescue Slime", "Weight", 10,

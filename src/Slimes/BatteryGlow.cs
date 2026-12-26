@@ -12,14 +12,13 @@ namespace GoodForBusiness.Slimes
     public class BatteryGlow : MonoBehaviour
     {
         private static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
-        private static readonly Color BodyEmissive = new Color(1.6f, 2.4f, 0.3f);
-        private static readonly Color CoreEmissive = new Color(4f, 5f, 0.8f);
 
         private SlimeNetworkSync? _sync;
         private Renderer? _body;
         private Renderer? _core;
         private readonly MaterialPropertyBlock _block = new MaterialPropertyBlock();
         private float _shown = -1f;
+        private float _shownStrength = -1f;
 
         private void Awake()
         {
@@ -28,7 +27,7 @@ namespace GoodForBusiness.Slimes
 
         private void Build()
         {
-            _body = GetComponentInChildren<MeshRenderer>();
+            _body = GetComponentInParent<BabySlime>()?.BodyRenderer ?? GetComponentInChildren<MeshRenderer>();
             if (_body == null) return;
             var filter = _body.GetComponent<MeshFilter>();
             var bounds = filter != null && filter.sharedMesh != null ? filter.sharedMesh.bounds : new Bounds(Vector3.up * 0.5f, Vector3.one);
@@ -53,20 +52,25 @@ namespace GoodForBusiness.Slimes
             if (_core != null) _core.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
+        private static Color ToColor((float R, float G, float B) c) => new Color(c.R, c.G, c.B);
+
         private void Update()
         {
             if (_sync == null || _sync.SlimeKind != SlimeType.Battery) return;
             if (_body == null) { Build(); if (_body == null) return; }
             float glow = BatteryCharge.Glow(_sync.Charge.Value);
-            if (Mathf.Abs(glow - _shown) < 0.005f) return;
+            float strength = GoodForBusinessPlugin.ModConfig.BatteryGlowStrength.Value;
+            float charge = _sync.Charge.Value;
+            if (Mathf.Abs(glow - _shown) < 0.005f && Mathf.Approximately(strength, _shownStrength)) return;
             _shown = glow;
+            _shownStrength = strength;
             _body.GetPropertyBlock(_block);
-            _block.SetColor(EmissiveId, BodyEmissive * glow);
+            _block.SetColor(EmissiveId, ToColor(BatteryCharge.BodyEmissive(charge, strength)));
             _body.SetPropertyBlock(_block);
             if (_core != null)
             {
                 _core.GetPropertyBlock(_block);
-                _block.SetColor(EmissiveId, CoreEmissive * glow * glow);
+                _block.SetColor(EmissiveId, ToColor(BatteryCharge.CoreEmissive(charge, strength)));
                 _core.SetPropertyBlock(_block);
             }
         }

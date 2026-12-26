@@ -67,5 +67,53 @@ namespace GoodForBusiness.Logic
         /// <summary>Brightness of the body glow, 0.15 when empty to 1 when full. A slime that is out of charge still shows a faint glow.</summary>
         public static float Glow(float slimePct)
             => 0.15f + 0.85f * Math.Max(0f, Math.Min(Full, slimePct)) / Full;
+
+        public const float DefaultGlowStrength = 0.5f;
+        public const float MaxGlowStrength = 4f;
+
+        private static float SafeStrength(float strength)
+            => float.IsNaN(strength) ? DefaultGlowStrength : Math.Max(0f, Math.Min(MaxGlowStrength, strength));
+
+        /// <summary>
+        /// Emissive tint of the body (r, g, b). The emissive map holds the colour, so the tint is grey:
+        /// strength times <see cref="Glow"/>. The body keeps its lit shading and stays yellow-green.
+        /// </summary>
+        public static (float R, float G, float B) BodyEmissive(float slimePct, float strength)
+        {
+            float v = SafeStrength(strength) * Glow(slimePct);
+            return (v, v, v);
+        }
+
+        /// <summary>Emissive colour of the crown core: a warm yellow-green, scaled by strength and by glow squared.</summary>
+        public static (float R, float G, float B) CoreEmissive(float slimePct, float strength)
+        {
+            float g = Glow(slimePct);
+            float k = 2.5f * SafeStrength(strength) * g * g;
+            return (0.8f * k, 1f * k, 0.3f * k);
+        }
+
+        /// <summary>
+        /// Emissive face mask for a texture of w by h texels: 1 on the body, 0 on the face and within
+        /// <paramref name="margin"/> texels of it, so far mip levels keep the face dark. U wraps, V clamps.
+        /// </summary>
+        public static float[] EmissiveFaceMask(float[] coverage, int w, int h, int margin)
+        {
+            var mask = new float[w * h];
+            for (int i = 0; i < mask.Length; i++) mask[i] = 1f;
+            margin = Math.Max(0, margin);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    if (coverage[y * w + x] <= 0.01f) continue;
+                    for (int dy = -margin; dy <= margin; dy++)
+                    {
+                        int yy = y + dy;
+                        if (yy < 0 || yy >= h) continue;
+                        for (int dx = -margin; dx <= margin; dx++)
+                            mask[yy * w + ((x + dx) % w + w) % w] = 0f;
+                    }
+                }
+            return mask;
+        }
     }
 }

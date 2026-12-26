@@ -206,7 +206,7 @@ Needs [Lethal Gorilla](https://thunderstore.io/c/lethal-company/p/bcs4313/Lethal
 A grown one spits out bananas each time the ship lands on a moon (not the Company moon), as many as `BananasPerSizeStage` says. They are the Lethal Gorilla banana, or a "Slime Banana" scrap (value 0) if that banana cannot be found. A player picks one up and drops or throws it within 3 m of a gorilla: the gorilla eats it and is calm for `CalmSeconds`. A calm gorilla stops chasing and attacking, and a banana floats over its head on every screen. A hit on a calm gorilla ends the calm, and the aura skips that gorilla for `CalmSeconds`. A too-big Banana Slime also keeps every gorilla within `PeaceMeters` calm, a whole pack too, while it is in range. The host decides. Gorillas that Lethal Gorilla tamed are left alone. Only bananas made by a Banana Slime count, and the mod forgets which ones they are when the game is reloaded.
 ### Battery Slime
 
-A Battery Slime has a charge from 0 to 100 percent. The size stage sets how many full item charges that is. A grown one charges the battery item in your hand: look at it and press E ("Charge: [E]"). The item fills as far as the slime's charge allows and the slime loses that much. The charge regrows over a landed day. Like the Lantern, a grown one walks into the facility by the main entrance and waits there. Its body is yellow-green and the bright core dims as the charge drops.
+A Battery Slime has a charge from 0 to 100 percent. The size stage sets how many full item charges that is. A grown one charges the battery item in your hand: look at it and press E ("Charge: [E]"). The item fills as far as the slime's charge allows and the slime loses that much. The charge regrows over a landed day. Like the Lantern, a grown one walks into the facility by the main entrance and waits there. Its body is yellow-green and the bright core dims as the charge drops. The glow never covers the face: the eyes and mouth stay dark at every charge, and the body keeps its shading and outline.
 
 A too-big Battery Slime outside is a lightning rod. In stormy weather a strike that would land within `RodRangeMeters` of it hits the slime instead. The slime takes no damage, there is no explosion, and its charge becomes full. Players near the ship who hold metal are not struck while it is in range. You can still charge items from it by the ship. Its lore entry opens at the ship terminal once you scan one (see Terminal).
 
@@ -290,6 +290,7 @@ A too-big Prospector returns an item. When the crew sells items at the Company d
 | `RechargePerDay` | 1.0 | Part of a full charge it regains over a landed day. 0 turns it off. |
 | `ChargePerSizeStage` | 100,150,200,250 | Charge per size stage, in percent of one full item charge. |
 | `RodRangeMeters` | 25 | Range of the lightning rod. 0 turns it off. |
+| `GlowStrength` | 0.5 | Strength of the body and core glow at full charge. 0 turns the glow off. The old look was about 2.5. |
 
 ### Rescue Slime
 
