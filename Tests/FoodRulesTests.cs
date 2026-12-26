@@ -16,7 +16,7 @@ namespace GoodForBusiness.Tests
             "Egg Carton", "Cheese Wedge", "Cooking Oil", "Carrots", "Potato", "Wheat Bundle", "Garlic", "Yellow Onion", "Tomato", "Golden Tomato",
             "Red Grapes", "Green Grapes", "Burstberry", "Burstberry Chunk", "Anglowberry", "Mandrake", "Meat Scraps", "Imitation Meat Scraps",
             "Fish Meat", "Mossy Squirt", "Muddy Pleader", "Twilight Scribbler", "Big Bibbler", "Lockjaw", "Mauler", "Red Grape Juice",
-            "Green Grape Juice", "Apple Juice", "Fruit Smoothie", "Cherry Popsicle", "Banana", "Red Wine", "White Wine", "Apple Cider", "Beer", "Vodka", "Mead",
+            "Green Grape Juice", "Apple Juice", "Fruit Smoothie", "Cherry Popsicle", "Banana", "Slime Banana", "Red Wine", "White Wine", "Apple Cider", "Beer", "Vodka", "Mead",
         };
 
         public static readonly string[] AreNotFood =

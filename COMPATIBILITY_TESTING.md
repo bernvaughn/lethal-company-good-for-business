@@ -40,3 +40,14 @@ Setup: host plus one client, same modpack and same config file. Turn on `DebugLo
 ## Slime dance with emotes
 
 TooManyEmotes: with the mod installed, do one of its emotes near a slime and check that the slime dances and stops when the emote ends. Remove the mod and check that the game starts with no error.
+
+## Lethal Gorilla (Banana Slime)
+
+With the mod installed (owner play test):
+
+1. Hatch a Banana Slime (it must be on in `[Slime Kinds]`) and grow it. Land on a moon and check that it spits out bananas as `BananasPerSizeStage` says.
+2. Pick one up, drop it within 3 m of a gorilla and check that the gorilla eats it, stops chasing and attacking, and shows a banana over its head for `CalmSeconds`. Check that a second player sees the same.
+3. Grow it to a too-big stage and check that gorillas within `PeaceMeters` stay calm, a pack too. Hit a calm gorilla and check that it gets angry.
+4. Turn on `DebugLogging` and check that each banana and each calm writes one log line.
+
+Remove Lethal Gorilla and check that the game starts with no error, the log says the Banana kind needs Lethal Gorilla, and eggs never hatch into it.
