@@ -61,9 +61,17 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> ScoutHopPauseSeconds { get; }
         public ConfigEntry<float> ScoutScanRange { get; }
 
+        // Prospector slime
+        public ConfigEntry<int> ProspectorSlimeWeight { get; }
+        public ConfigEntry<int> ProspectorSlimeGrowthCost { get; }
+        public ConfigEntry<bool> ProspectorGoesInside { get; }
+        public ConfigEntry<int> ProspectorReturnMinItems { get; }
+        public ConfigEntry<int> ProspectorReturnChancePerItem { get; }
+        public ConfigEntry<float> ProspectorReturnTopShare { get; }
+
         /// <summary>Growth cost for a slime kind, from config.</summary>
         public int GrowthCostFor(Core.SlimeType kind)
-            => Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value);
+            => Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value);
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
@@ -158,6 +166,7 @@ namespace GoodForBusiness.Configuration
             (SlimeType.Medic, IsKindOn(SlimeType.Medic), MedicSlimeWeight.Value),
             (SlimeType.Lantern, IsKindOn(SlimeType.Lantern), LanternSlimeWeight.Value),
             (SlimeType.Scout, IsKindOn(SlimeType.Scout), ScoutSlimeWeight.Value),
+            (SlimeType.Prospector, IsKindOn(SlimeType.Prospector), ProspectorSlimeWeight.Value),
         };
 
         private void BindKinds(ConfigFile config)
@@ -321,6 +330,22 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Comma-separated speed per size stage, the first entry for the first grown size. The rest between route hops is HopPauseSeconds divided by this number. Each entry must be 0.01 or more. A short list uses the default for the missing stages.", null));
             ScoutScanRange = config.Bind("Scout Slime", "ScanRange", 40f,
                 new ConfigDescription("Scan range in metres of a grown Scout Slime. Other slimes keep the normal range.", new AcceptableValueRange<float>(12f, 100f)));
+
+            // Prospector slime
+            ProspectorSlimeWeight = config.Bind("Prospector Slime", "Weight", 10,
+                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
+                    new AcceptableValueRange<int>(0, 1000000)));
+            ProspectorSlimeGrowthCost = config.Bind("Prospector Slime", "GrowthCost", 300,
+                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
+                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            ProspectorGoesInside = config.Bind("Prospector Slime", "GoesInside", true,
+                "When true, a grown Prospector Slime goes into the facility by the main entrance and walks to the nearest room that still holds scrap no player has held. It never goes in on the Company moon.");
+            ProspectorReturnMinItems = config.Bind("Prospector Slime", "ReturnMinItems", 5,
+                new ConfigDescription("A too-big Prospector Slime always returns one sold item when the crew sells this many items at the Company desk, or more.", new AcceptableValueRange<int>(1, 50)));
+            ProspectorReturnChancePerItem = config.Bind("Prospector Slime", "ReturnChancePerItem", 15,
+                new ConfigDescription("Percent chance per sold item that a too-big Prospector Slime returns one, for a sale smaller than ReturnMinItems. 4 items at 15 percent give 60 percent.", new AcceptableValueRange<int>(0, 100)));
+            ProspectorReturnTopShare = config.Bind("Prospector Slime", "ReturnTopShare", 0.25f,
+                new ConfigDescription("The returned item is picked at random from this share of the sold items, the most valuable first. The count is rounded up and is at least 1.", new AcceptableValueRange<float>(0.01f, 1f)));
 
             // Feeding
             AllowSlimedBeehive = config.Bind("Feeding", "AllowSlimedBeehive", false,

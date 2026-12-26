@@ -7,6 +7,7 @@ namespace GoodForBusiness.Core
         BeeLover,
         Medic,
         Lantern,
-        Scout
+        Scout,
+        Prospector
     }
 }
