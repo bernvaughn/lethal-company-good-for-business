@@ -165,6 +165,8 @@ namespace GoodForBusiness.Logic
                 case SlimeType.Prospector:
                     // Gold-brown, with a sparse sparkle of near-white gold texels.
                     return Sparkle(u, v) ? (1f, 0.95f, 0.7f) : (0.78f, 0.58f, 0.25f);
+                case SlimeType.Scavenger:
+                    return (0.78f, 0.82f, 0.72f); // dull bone-white with a grey-green tint
                 case SlimeType.Battery:
                     return (0.62f, 0.95f, 0.15f); // yellow-green, bright
                 case SlimeType.Rescue:
@@ -202,7 +204,7 @@ namespace GoodForBusiness.Logic
 
         /// <summary>Texel opacity. A Porter body is see-through, so the carried items show. The strap and the face stay solid. Other kinds are solid.</summary>
         public static float Opacity(SlimeType kind, float u, float v, float faceCoverage)
-            => kind != SlimeType.Porter || faceCoverage > 0f || IsStrap(u, v) ? 1f : PorterBodyAlpha;
+            => kind == SlimeType.Scavenger ? (faceCoverage > 0f ? 1f : PorterBodyAlpha) : kind != SlimeType.Porter || faceCoverage > 0f || IsStrap(u, v) ? 1f : PorterBodyAlpha;
 
         /// <summary>True for about 2 percent of texels. A fixed hash of the 128 x 128 texel, so the result never changes.</summary>
         public static bool Sparkle(float u, float v)

@@ -49,6 +49,7 @@ namespace GoodForBusiness.Logic
                 case SlimeType.Battery: return "Battery Slime";
                 case SlimeType.Rescue: return "Rescue Slime";
                 case SlimeType.Porter: return "Porter Slime";
+                case SlimeType.Scavenger: return "Scavenger Slime";
                 default: return "Slime";
             }
         }

@@ -12,6 +12,7 @@ namespace GoodForBusiness.Core
         Prospector,
         Battery,
         Rescue,
-        Porter
+        Porter,
+        Scavenger
     }
 }
