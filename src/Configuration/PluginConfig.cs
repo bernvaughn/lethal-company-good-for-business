@@ -61,9 +61,17 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> ScoutHopPauseSeconds { get; }
         public ConfigEntry<float> ScoutScanRange { get; }
 
+        // Battery slime
+        public ConfigEntry<int> BatterySlimeWeight { get; }
+        public ConfigEntry<int> BatterySlimeGrowthCost { get; }
+        public ConfigEntry<bool> BatteryGoesInside { get; }
+        public ConfigEntry<float> BatteryRechargePerDay { get; }
+        public ConfigEntry<string> BatteryChargePerSizeStage { get; }
+        public ConfigEntry<float> BatteryRodRangeMeters { get; }
+
         /// <summary>Growth cost for a slime kind, from config.</summary>
         public int GrowthCostFor(Core.SlimeType kind)
-            => Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value);
+            => Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value);
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
@@ -158,6 +166,7 @@ namespace GoodForBusiness.Configuration
             (SlimeType.Medic, IsKindOn(SlimeType.Medic), MedicSlimeWeight.Value),
             (SlimeType.Lantern, IsKindOn(SlimeType.Lantern), LanternSlimeWeight.Value),
             (SlimeType.Scout, IsKindOn(SlimeType.Scout), ScoutSlimeWeight.Value),
+            (SlimeType.Battery, IsKindOn(SlimeType.Battery), BatterySlimeWeight.Value),
         };
 
         private void BindKinds(ConfigFile config)
@@ -322,6 +331,24 @@ namespace GoodForBusiness.Configuration
             ScoutScanRange = config.Bind("Scout Slime", "ScanRange", 40f,
                 new ConfigDescription("Scan range in metres of a grown Scout Slime. Other slimes keep the normal range.", new AcceptableValueRange<float>(12f, 100f)));
 
+            // Battery slime
+            BatterySlimeWeight = config.Bind("Battery Slime", "Weight", 10,
+                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
+                    new AcceptableValueRange<int>(0, 1000000)));
+            BatterySlimeGrowthCost = config.Bind("Battery Slime", "GrowthCost", 300,
+                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
+                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            BatteryGoesInside = config.Bind("Battery Slime", "GoesInside", true,
+                "When true, a grown Battery Slime walks to the main entrance after the ship lands, goes into the facility and waits there, so the crew can charge items deep in a run. It never goes in on the Company moon.");
+            BatteryRechargePerDay = config.Bind("Battery Slime", "RechargePerDay", 1f,
+                new ConfigDescription("Part of its full charge a Battery Slime regains over one full day on a moon. 1 is a full charge. 0 turns it off.",
+                    new AcceptableValueRange<float>(0f, 10f)));
+            BatteryChargePerSizeStage = config.Bind("Battery Slime", "ChargePerSizeStage", StageBonus.DefaultBatteryCharge,
+                new ConfigDescription("Comma-separated charge per size stage, the first entry for the first grown size, in percent of one full item charge. 150 fills one item and half of another. Each entry must be 1 or more. A short list uses the default for the missing stages.", null));
+            BatteryRodRangeMeters = config.Bind("Battery Slime", "RodRangeMeters", 25f,
+                new ConfigDescription("A too-big Battery Slime outside is a lightning rod. In stormy weather a lightning strike within this many metres of it hits the slime instead. The slime takes no damage and its charge becomes full. 0 turns the rod off.",
+                    new AcceptableValueRange<float>(0f, 200f)));
+
             // Feeding
             AllowSlimedBeehive = config.Bind("Feeding", "AllowSlimedBeehive", false,
                 "When true, slimes may eat the Slimed Beehive. Slimes never eat eggs or bodies. Scrap from other mods can be fed, whatever its item class.");
@@ -417,6 +444,7 @@ namespace GoodForBusiness.Configuration
             HookStageBonus(SlimedBeehiveValuePerSizeStage, StageBonus.DefaultBeehiveValues, ConfigRules.BeehiveValueMin, float.MaxValue, true);
             HookStageBonus(LanternLightMultiplierPerSizeStage, StageBonus.DefaultLanternMultipliers, 0f, float.MaxValue, false);
             HookStageBonus(ScoutSpeedMultiplierPerSizeStage, StageBonus.DefaultScoutSpeedMultipliers, StageBonus.ScoutSpeedMin, float.MaxValue, false);
+            HookStageBonus(BatteryChargePerSizeStage, StageBonus.DefaultBatteryCharge, 1f, float.MaxValue, false);
             OnHealthChanged(GrownSlimeHealthPerSizeStage);
             GrownSlimeHealthPerSizeStage.SettingChanged += (_, __) => OnHealthChanged(GrownSlimeHealthPerSizeStage);
             OnStageCostsChanged(StageGrowthCosts);

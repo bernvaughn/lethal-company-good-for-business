@@ -39,6 +39,7 @@ namespace GoodForBusiness.Logic
             new SlimeKindDef(SlimeType.Lantern, "Lantern", "EnableLantern"),
             new SlimeKindDef(SlimeType.Scout, "Scout", "EnableScout"),
             new SlimeKindDef(SlimeType.Medic, "Medic", "EnableMedic"),
+            new SlimeKindDef(SlimeType.Battery, "Battery", "EnableBattery"),
         };
 
         /// <summary>A missing required mod wins over the setting.</summary>

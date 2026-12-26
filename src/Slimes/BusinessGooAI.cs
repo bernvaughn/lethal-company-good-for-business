@@ -581,12 +581,22 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
-        /// <summary>Host only. Returns true when the Lantern rules took over this tick.</summary>
+        /// <summary>The kinds that walk into the facility by the main entrance and wait there: Lantern and Battery.</summary>
+        internal static bool UsesLanternTrip(SlimeType kind) => kind == SlimeType.Lantern || kind == SlimeType.Battery;
+
+        private static bool GoesInsideFor(SlimeType kind)
+        {
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            return kind == SlimeType.Battery ? cfg.BatteryGoesInside.Value : cfg.LanternGoesInside.Value;
+        }
+
+        /// <summary>Host only. Returns true when the Lantern rules took over this tick. Used by the Lantern and Battery kinds.</summary>
         private bool RunLantern(StartOfRound round, float monster, float turnBack, bool inShip)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool company = round.currentLevel.sceneName == SlimeWander.CompanySceneName;
-            RefreshDoors(round, cfg.LanternGoesInside.Value && cfg.SlimesWander.Value && !company);
+            bool goesInside = GoesInsideFor(Kind);
+            RefreshDoors(round, goesInside && cfg.SlimesWander.Value && !company);
             var outDoor = MainDoor(true);
             var inDoor = MainDoor(false);
             float toDoor = 0f;
@@ -599,7 +609,7 @@ namespace GoodForBusiness.Slimes
             var action = LanternTrip.Decide(new LanternInput
             {
                 IsLantern = true,
-                GoesInside = cfg.LanternGoesInside.Value,
+                GoesInside = goesInside,
                 SlimesWander = cfg.SlimesWander.Value,
                 OnCompanyMoon = company,
                 ShipLanded = round.shipHasLanded,
@@ -1144,7 +1154,7 @@ namespace GoodForBusiness.Slimes
             bool monsterNear = monster < turnBack;
             if (monsterNear && !ShipRecall.Active) _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
             if (Kind == SlimeType.Scout && !IsTooBig && RunScout(round, monster, turnBack)) return;
-            if (Kind == SlimeType.Lantern && !IsTooBig && RunLantern(round, monster, turnBack, inShip)) return;
+            if (UsesLanternTrip(Kind) && !IsTooBig && RunLantern(round, monster, turnBack, inShip)) return;
 
             bool rollDue = Time.time >= _nextRoll;
             bool noRoute = false;
@@ -1423,6 +1433,7 @@ namespace GoodForBusiness.Slimes
                 SizeStage = SizeStage.Value,
                 SizeFactor = _sync != null ? _sync.PersonalSize : 1f,
                 AbilityUsedToday = AbilityUsedToday,
+                Charge = _sync != null ? _sync.Charge.Value : 100f,
             };
         }
     }

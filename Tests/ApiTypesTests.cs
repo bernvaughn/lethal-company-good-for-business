@@ -27,6 +27,7 @@ namespace GoodForBusiness.Tests
             Assert.Equal(3, (int)Api.SlimeKind.Medic);
             Assert.Equal(4, (int)Api.SlimeKind.Lantern);
             Assert.Equal(5, (int)Api.SlimeKind.Scout);
+            Assert.Equal(6, (int)Api.SlimeKind.Battery);
         }
 
         [Fact]

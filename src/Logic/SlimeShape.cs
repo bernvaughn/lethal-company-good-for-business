@@ -156,6 +156,8 @@ namespace GoodForBusiness.Logic
                 case SlimeType.Medic:
                     // Cake: sponge below a wavy frosting edge, light frosting on top. Texture v is up.
                     return v >= FrostingEdge(u) ? (1f, 0.93f, 0.95f) : (0.85f, 0.6f, 0.35f);
+                case SlimeType.Battery:
+                    return (0.62f, 0.95f, 0.15f); // yellow-green, bright
                 case SlimeType.Scout:
                     return (0.3f, 0.95f, 0.55f); // mint green, no other kind is green
                 case SlimeType.Lantern:

@@ -83,12 +83,31 @@ namespace GoodForBusiness.Slimes
             var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
             if (player != local || local == null) return;
             var held = local.currentlyHeldObjectServer;
+            if (IsChargeable(held))
+            {
+                if (ChargeVerdictFor(held) == ChargeVerdict.Ok) _sync.ChargeServerRpc(held!.NetworkObject);
+                return;
+            }
             if (HoldingItem(held))
             {
                 if (HeldItems.CheckFeed(held, _sync.IsFull) == FeedVerdict.Ok) _sync.FeedServerRpc(held.NetworkObject);
                 return;
             }
             if (BiteVerdictFor(local) == BiteVerdict.Ok) _sync.BiteServerRpc();
+        }
+
+        /// <summary>True when this is a grown Battery creature and the item is one it charges, so it is never fed.</summary>
+        private bool IsChargeable(GrabbableObject? held)
+            => _sync != null && _item == null && _sync.SlimeKind == SlimeType.Battery && _sync.Grown.Value
+               && held != null && held.itemProperties != null && held.itemProperties.requiresBattery && held.insertedBattery != null;
+
+        private ChargeVerdict ChargeVerdictFor(GrabbableObject? held)
+        {
+            if (_sync == null) return ChargeVerdict.NotBattery;
+            var props = held != null ? held.itemProperties : null;
+            var battery = held != null ? held.insertedBattery : null;
+            return BatteryCharge.Check(_sync.SlimeKind, _sync.Grown.Value, _item == null, props != null && props.requiresBattery,
+                battery != null, battery != null ? battery.charge : 1f, _sync.Charge.Value);
         }
 
         private static bool HoldingItem(GrabbableObject? held)
@@ -201,13 +220,23 @@ namespace GoodForBusiness.Slimes
             bool holdingItem = HoldingItem(heldNow);
             // A grown Medic is a creature with no grab collider, so its trigger stays on and offers a bite to empty hands.
             bool medicCreature = _item == null && _sync.SlimeKind == SlimeType.Medic && grown;
+            bool charging = IsChargeable(heldNow);
+            if (charging) holdingItem = true;
             bool biting = medicCreature && !holdingItem;
             var bite = biting ? BiteVerdictFor(local) : BiteVerdict.NotMedic;
             bool creature = _item == null;
             if (_feedCol != null) _feedCol.enabled = FeedRules.TriggerOn(creature, holdingItem, isHeld, _sync.IsCaptured);
             if (_trigger != null)
             {
-                if (biting)
+                if (charging)
+                {
+                    var cv = ChargeVerdictFor(heldNow);
+                    _trigger.holdInteraction = false;
+                    _trigger.interactable = cv == ChargeVerdict.Ok;
+                    _trigger.hoverTip = BatteryCharge.TipFor(ChargeVerdict.Ok);
+                    _trigger.disabledHoverTip = BatteryCharge.TipFor(cv);
+                }
+                else if (biting)
                 {
                     _trigger.holdInteraction = false;
                     _trigger.interactable = bite == BiteVerdict.Ok;
@@ -473,6 +502,7 @@ namespace GoodForBusiness.Slimes
             _bodyScaleBase = _body.localScale;
             if (_item != null) _item.mainObjectRenderer = body.GetComponent<MeshRenderer>();
             if (_sync.SlimeKind == SlimeType.Lantern && GetComponent<LanternGlow>() == null) gameObject.AddComponent<LanternGlow>();
+            if (_sync.SlimeKind == SlimeType.Battery && GetComponent<BatteryGlow>() == null) gameObject.AddComponent<BatteryGlow>();
             _scale = TargetScale();
             _built = true;
         }

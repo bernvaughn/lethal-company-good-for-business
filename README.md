@@ -30,22 +30,23 @@ Every player in the lobby needs the mod.
 | Bee Lover | Yellow and black | 400 | Once a day it leaves the ship for 60 seconds. If a free hive is still on the moon, the hive goes and the slime spits out a Slimed Beehive (value 175 at the smallest size). |
 | Lantern | Amber, glows | 300 | A grown one goes into the facility and lights it. |
 | Scout | Mint green | 300 | A grown one walks through the facility to the main entrance. Follow it out. |
+| Battery | Yellow-green, bright core | 300 | Charges battery items. Hold a flashlight and press E. A grown one waits in the facility. A too-big one is a lightning rod in a storm. |
 | Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and the slime shrinks one step. It regrows about half a day (`RegrowPerDay`) while the ship is landed. |
 
 ### Size stages
 
 A grown slime has four size stages (0 to 3). Feeding it up a stage makes its ability better. With the default `DoorLimitStage = 2`, stages 0 and 1 fit the ship door and stages 2 and 3 are too big. The feed tip says "it will be too big for the ship" when an item would take a slime to a too-big stage. The scan text of a slime one stage below the limit says "next size: too big for the ship".
 
-| Stage | Door | Health | Equipment item price factor | Beehive value | Lantern light | Scout speed | Medic |
-|---|---|---|---|---|---|---|---|
-| 0 | fits | 4 | 1 | 175 | x1 | x1 | no change |
-| 1 | fits | 6 | 0.7 | 225 | x1.4 | x1.4 | one more bite |
-| 2 | too big | 9 | 0.4 | 275 | x1.4 | x1.4 | one more bite |
-| 3 | too big | 12 | 0.1 | 325 | x1.4 | x1.4 | one more bite |
+| Stage | Door | Health | Equipment item price factor | Beehive value | Lantern light | Scout speed | Medic | Battery charge |
+|---|---|---|---|---|---|---|---|---|
+| 0 | fits | 4 | 1 | 175 | x1 | x1 | no change | 100% |
+| 1 | fits | 6 | 0.7 | 225 | x1.4 | x1.4 | one more bite | 150% |
+| 2 | too big | 9 | 0.4 | 275 | x1.4 | x1.4 | one more bite | 200% |
+| 3 | too big | 12 | 0.1 | 325 | x1.4 | x1.4 | one more bite | 250% |
 
 All values are the defaults and can be changed in the config. A short list uses the default for the missing stages.
 
-An egg picks its kind by `Weight` (the same for all five by default). The host can turn kinds off in `[Slime Kinds]`.
+An egg picks its kind by `Weight` (the same for all six by default). The host can turn kinds off in `[Slime Kinds]`.
 
 ## Releasing
 
@@ -90,6 +91,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `EnableLantern` | true | Lantern slimes can hatch. |
 | `EnableScout` | true | Scout slimes can hatch. |
 | `EnableMedic` | true | Medic slimes can hatch. |
+| `EnableBattery` | true | Battery slimes can hatch. |
 
 ### Slime Egg
 
@@ -153,6 +155,21 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `HopPauseSeconds` | 0.5 | Rest between hops on its route. |
 | `SpeedMultiplierPerSizeStage` | 1,1.4,1.4,1.4 | The rest between hops is `HopPauseSeconds` divided by this, per size stage. |
 | `ScanRange` | 40 | Scan range in metres. Other slimes use the normal range. |
+
+### Battery Slime
+
+A Battery Slime has a charge from 0 to 100 percent. The size stage sets how many full item charges that is. A grown one charges the battery item in your hand: look at it and press E ("Charge: [E]"). The item fills as far as the slime's charge allows and the slime loses that much. The charge regrows over a landed day. Like the Lantern, a grown one walks into the facility by the main entrance and waits there. Its body is yellow-green and the bright core dims as the charge drops.
+
+A too-big Battery Slime outside is a lightning rod. In stormy weather a strike that would land within `RodRangeMeters` of it hits the slime instead. The slime takes no damage, there is no explosion, and its charge becomes full. Players near the ship who hold metal are not struck while it is in range. You can still charge items from it by the ship. Type `battery` at the ship terminal to read its lore.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `Weight` | 10 | Chance weight when an egg picks its kind. |
+| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `GoesInside` | true | A grown one goes into the facility and waits there. Never on the Company moon. |
+| `RechargePerDay` | 1.0 | Part of a full charge it regains over a landed day. 0 turns it off. |
+| `ChargePerSizeStage` | 100,150,200,250 | Charge per size stage, in percent of one full item charge. |
+| `RodRangeMeters` | 25 | Range of the lightning rod. 0 turns it off. |
 
 ### Grown Slime
 
@@ -245,6 +262,8 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 - Compatibility with LethalLevelLoader, MoreCompany and LethalConfig is not tested.
 - Test hotkeys work for the host only.
 - A baby slime does not save its lifetime total of food. After a reload it counts from what it holds now. A baby never leaves a Dead Slime, so this only matters once it grows.
+
+- A strike that lands within `RodRangeMeters` of a too-big Battery Slime goes to the slime on every screen. A random strike is worked out on each screen from that screen's copy of the slime position, so at the exact edge of the range one screen can show an extra or a missing bolt. Charge and damage follow the host.
 
 ## For other mod authors
 
