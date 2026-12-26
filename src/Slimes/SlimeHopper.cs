@@ -19,9 +19,6 @@ namespace GoodForBusiness.Slimes
         public bool Leg;
         /// <summary>Refuse a target inside the ship room. A too-big slime roams outside and never enters it.</summary>
         public bool KeepOutOfRoom;
-        /// <summary>The world height of the next map point. Each candidate expects a floor on the line from the start floor to it.</summary>
-        public float ExpectY;
-        public bool HasExpect;
 
         public static HopRules Default(bool outside) => new HopRules { KeepInBox = !outside, KeepFromDoor = !outside, Outside = outside };
     }
@@ -311,9 +308,12 @@ namespace GoodForBusiness.Slimes
             var worldFrom = transform.position;
             float scale = Scale, radius = Radius, probe = ProbeHeight;
             _tally.Reset();
+            _blockers.Clear();
             LastBlocker = "";
             bool found = SearchTarget(round, heading, goal, rules, scale, radius, probe, worldFrom, ref fromLocal, ref toLocal);
             LastRefusal = found ? HopRefusal.None : _tally.Top;
+            // The blocker belongs to the refusal that is named, not to whichever candidate failed first.
+            LastBlocker = !found && _blockers.TryGetValue(LastRefusal, out var named) ? named : "";
             return found;
         }
 
@@ -356,33 +356,32 @@ namespace GoodForBusiness.Slimes
                 if (rules.KeepOutOfRoom && !bounds.Contains(worldFrom) && bounds.Contains(new Vector3(c.x, bounds.center.y, c.z))) { _tally.Add(HopRefusal.OutsideShipBox); continue; }
                 if (!HopTargets.IsClear(c, radius, slimeDiscs)) { _tally.Add(HopRefusal.OtherSlime); continue; }
                 if (!HopTargets.IsClear(c, radius, playerDiscs)) { _tally.Add(HopRefusal.Player); continue; }
-                // The floor this candidate should have: on the line from the start floor to the next map point.
+                // The floor this candidate should have: the start floor. A map leg limits the step to one map edge (see MaxRise),
+                // so a stair is walked one step at a time and the far next point does not bend the expected height.
                 float expected = floorY;
-                if (rules.HasExpect && goal.HasValue)
-                {
-                    float dx = c.x - worldFrom.x, dz = c.z - worldFrom.z;
-                    float frac = goalDist > 0.01f ? Mathf.Clamp01(Mathf.Sqrt(dx * dx + dz * dz) / goalDist) : 1f;
-                    expected = floorY + (rules.ExpectY - floorY) * frac;
-                }
                 // The probe starts just above the higher of the two floors, so the ray always reaches the lower one.
                 float probeY = Mathf.Max(floorY, expected) + 0.6f;
                 float span = probeY - Mathf.Min(floorY, expected) + 1f;
-                if (!FloorY(new Vector3(c.x, probeY, c.z), expected, span, out float cFloor, out bool onShipFloor)) { _tally.Add(HopRefusal.NoFloor); continue; }
-                if (Mathf.Abs(cFloor - floorY) > tolerance) { _tally.Add(HopRefusal.FloorStep); continue; }
+                if (!FloorY(new Vector3(c.x, probeY, c.z), expected, span, out float cFloor, out bool onShipFloor)) { Refuse(HopRefusal.NoFloor, c, expected, 0f, rules); continue; }
+                if (Mathf.Abs(cFloor - floorY) > tolerance) { Refuse(HopRefusal.FloorStep, c, expected, cFloor, rules); continue; }
                 // A ship landing must be a floor of the walk map. This keeps rails, ledges and the roof out of every hop.
-                if (mapGate && onShipFloor && !ShipWalkMap.FloorAt(new Vector3(c.x, cFloor, c.z), cFloor, 0.3f, out _)) { _tally.Add(HopRefusal.OffMap); continue; }
+                if (mapGate && onShipFloor && !ShipWalkMap.FloorAt(new Vector3(c.x, cFloor, c.z), cFloor, 0.3f, out _)) { Refuse(HopRefusal.OffMap, c, expected, cFloor, rules); continue; }
                 var lo = worldFrom + Vector3.up * 0.3f * scale;
                 var hi = new Vector3(c.x, cFloor + 0.3f * scale, c.z);
                 if (rules.MaxRise > 0f) lo.y = hi.y = Mathf.Max(lo.y, hi.y); // level sweep, so a stair riser does not block it
-                if (BlockedPath(lo, hi, radius, scale, mask)) { _tally.Add(HopRefusal.PathBlocked); continue; }
+                // A step of a stair on the map: the map already checked the line between its nodes, and the stair model (Detail) sits
+                // beside the step, so the wide sweep and the full body check would refuse every step. Check a narrower body instead.
+                bool mapStep = rules.Leg && mapGate && onShipFloor && Mathf.Abs(cFloor - floorY) > 0.1f;
+                float bodyR = mapStep ? radius * 0.6f : radius;
+                if (!mapStep && BlockedPath(lo, hi, radius, scale, mask)) { Refuse(HopRefusal.PathBlocked, c, expected, cFloor, rules); continue; }
                 if (outside)
                 {
                     if (SphereHitsOther(new Vector3(c.x, cFloor + radius + 0.05f, c.z), radius, mask)) { _tally.Add(HopRefusal.BodyBlocked); continue; }
                 }
-                else if (!ShipClearance.IsBodyClear(new Vector3(c.x, cFloor, c.z), cFloor, radius, probe, transform, out var blocker))
+                else if (!ShipClearance.IsBodyClear(new Vector3(c.x, cFloor, c.z), cFloor, bodyR, probe, transform, out var blocker))
                 {
-                    _tally.Add(HopRefusal.BodyBlocked);
-                    if (blocker != null) LastBlocker = $"{blocker.name} (layer {LayerMask.LayerToName(blocker.gameObject.layer)})";
+                    if (blocker != null) _blockers[HopRefusal.BodyBlocked] = $"{blocker.name} (layer {LayerMask.LayerToName(blocker.gameObject.layer)})";
+                    Refuse(HopRefusal.BodyBlocked, c, expected, cFloor, rules);
                     continue;
                 }
                 toLocal = elevator.InverseTransformPoint(new Vector3(c.x, cFloor + lift, c.z));
@@ -390,6 +389,20 @@ namespace GoodForBusiness.Slimes
                 return true;
             }
             return false;
+        }
+
+        private readonly Dictionary<HopRefusal, string> _blockers = new Dictionary<HopRefusal, string>();
+        private int _candidateLogs;
+
+        /// <summary>Counts a refusal. With DebugLogging on, the first few refusals of a map leg are logged with the numbers that decided them.</summary>
+        private void Refuse(HopRefusal why, (float x, float z) c, float expected, float floor, HopRules rules)
+        {
+            _tally.Add(why);
+            if (!rules.Leg || _candidateLogs >= 12 || !GoodForBusinessPlugin.ModConfig.DebugLogging.Value) return;
+            _candidateLogs++;
+            var p = transform.position;
+            _blockers.TryGetValue(why, out var by);
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Hop candidate refused ({why}): from ({p.x:0.00}, {p.y:0.00}, {p.z:0.00}) to ({c.x:0.00}, {c.z:0.00}), expected floor {expected:0.00}, floor found {floor:0.00}, step limit {Mathf.Max(rules.MaxRise, FloorTolerance):0.00}{(by != null ? ", blocker " + by : "")}.");
         }
 
         private bool IsMine(Collider col) => col.transform.IsChildOf(transform);
@@ -429,7 +442,7 @@ namespace GoodForBusiness.Slimes
             foreach (var h in Physics.BoxCastAll(a, half, d / len, Quaternion.LookRotation(d / len), len, mask, QueryTriggerInteraction.Ignore))
             {
                 if (IsMine(h.collider)) continue;
-                if (LastBlocker.Length == 0) LastBlocker = $"{h.collider.name} (layer {LayerMask.LayerToName(h.collider.gameObject.layer)})";
+                if (!_blockers.ContainsKey(HopRefusal.PathBlocked)) _blockers[HopRefusal.PathBlocked] = $"{h.collider.name} (layer {LayerMask.LayerToName(h.collider.gameObject.layer)})";
                 return true;
             }
             return false;

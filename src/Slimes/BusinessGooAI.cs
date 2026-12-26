@@ -571,9 +571,8 @@ namespace GoodForBusiness.Slimes
                 if (!SlimeTravel.NextHopPoint3((pos.x, pos.y, pos.z), c3, maxHop, out var n3)) { NoHop(pos); return; }
                 hopGoal = new Vector3(n3.x, n3.y, n3.z);
                 rules = legRules;
-                rules.ExpectY = n3.y;
-                rules.HasExpect = true;
-                if (Mathf.Abs(n3.y - pos.y) > 0.12f) rules.MaxRise = Mathf.Abs(n3.y - pos.y) + 0.2f; // the real rise of this leg, not a flat allowance
+                // One hop climbs or drops one map edge at most (the map joins nodes within 0.55 m), whatever the rise to the far point.
+                if (Mathf.Abs(n3.y - pos.y) > 0.12f) rules.MaxRise = 0.7f;
             }
             else
             {

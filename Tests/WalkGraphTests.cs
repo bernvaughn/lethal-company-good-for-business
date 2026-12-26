@@ -300,5 +300,32 @@ namespace GoodForBusiness.Tests
             Assert.NotNull(g.RouteOut(lower, out _));
             Assert.NotNull(g.RouteOut(upper, out _)); // the stair joins the upper deck to the same bridge
         }
+
+        [Fact] public void Stair_EveryStepIsAMapFloorWithinOneEdge_DownAndUp()
+        {
+            var (raw, _, _) = TwoStory();
+            var g = Build(Filter(raw, out _));
+            // Down: from the upper deck edge (y 5) the first stair cell is within one edge, then each step is.
+            float y = 5f;
+            for (int iz = 26; iz >= 16; iz--)
+            {
+                Assert.True(g.FloorNear(0f, iz * Cell, y, 0.7f, out float step), $"no floor at z cell {iz} from y {y}");
+                Assert.True(Math.Abs(step - y) <= 0.55f);
+                y = step;
+            }
+            Assert.True(g.FloorNear(0f, 15 * Cell, y, 0.7f, out float low));
+            Assert.Equal(0f, low, 3);
+            // Up: the same steps in the other direction.
+            y = 0f;
+            for (int iz = 16; iz <= 26; iz++)
+            {
+                Assert.True(g.FloorNear(0f, iz * Cell, y, 0.7f, out float step));
+                y = step;
+            }
+            Assert.True(g.FloorNear(0f, 27 * Cell, y, 0.7f, out float top));
+            Assert.Equal(5f, top, 3);
+            // The stairwell next to the stair has no floor: a candidate there is refused.
+            Assert.False(g.FloorNear(2f, 20 * Cell, 2.25f, 0.7f, out _));
+        }
     }
 }
