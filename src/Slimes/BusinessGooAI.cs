@@ -2024,6 +2024,8 @@ namespace GoodForBusiness.Slimes
 
         private Vector3 DeckWorld(StartOfRound round) => ShipDeck.World(round, Door, InsideDoorPoint(round).y);
 
+        private bool _everTooBig;
+
         private bool AtDeck(StartOfRound round)
         {
             var d = transform.position - DeckWorld(round);
@@ -2053,7 +2055,7 @@ namespace GoodForBusiness.Slimes
             if (AtDeck(round) && (bounds == null || !bounds.bounds.Contains(transform.position)))
             {
                 var ship = round.elevatorTransform;
-                LogWhere("no longer too big, going back inside");
+                LogWhere(_everTooBig ? "no longer too big, going back inside" : "on the deck, going back inside");
                 _squeezeUntil = Time.time + 2f;
                 SqueezeClientRpc(ship.InverseTransformPoint(transform.position), ship.InverseTransformPoint(InsideDoorPoint(round)), false, false);
                 return true;
@@ -2184,6 +2186,14 @@ namespace GoodForBusiness.Slimes
             }
             bool monsterNear = monster < turnBack;
             if (monsterNear && !ShipRecall.Active) _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
+            if (IsTooBig) _everTooBig = true;
+            if (inShip && DoorLaunchPending(round))
+            {
+                // A launch is due: no walk route and no job route starts until the slime launched or was skipped.
+                if (_mode == Mode.Out || _mode == Mode.ToDoor) _mode = Mode.Idle;
+                _plan.Rest(1f);
+                return;
+            }
             bool homeNow = !IsTooBig && SkipJobsForHome(round);
             if (!homeNow && Kind == SlimeType.Porter && RunPorter(round, monster, turnBack)) return;
             if (!homeNow && Kind == SlimeType.Scavenger && RunScavenger(round, monster, turnBack)) return;
