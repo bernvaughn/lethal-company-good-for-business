@@ -108,6 +108,7 @@ namespace GoodForBusiness.Configuration
         // Wander
         public ConfigEntry<bool> SlimesWander { get; }
         public ConfigEntry<string> WanderRangePerSizeStage { get; }
+        public ConfigEntry<float> CompanyMoonRangeMultiplier { get; }
         public ConfigEntry<string> TurnBackDistancePerSizeStage { get; }
 
         // Testing
@@ -288,9 +289,12 @@ namespace GoodForBusiness.Configuration
 
             // Wander
             SlimesWander = config.Bind("Wander", "SlimesWander", true,
-                "Grown slimes leave the ship and wander near it on a moon. They never wander on the Company moon.");
+                "Grown slimes leave the ship and wander near it on a moon.");
             WanderRangePerSizeStage = config.Bind("Wander", "WanderRangePerSizeStage", WanderTable.DefaultRange,
                 "How far from the ship ramp a grown slime may wander, in metres, one entry per size stage. The first entry is the smallest grown size. It stays at the ramp, so keep it small. Baby slimes never wander outside.");
+            CompanyMoonRangeMultiplier = config.Bind("Wander", "CompanyMoonRangeMultiplier", SlimeWander.CompanyRangeMultiplierDefault,
+                new ConfigDescription("On the Company moon a grown slime's wander range is multiplied by this. The Company moon is safe.",
+                    new AcceptableValueRange<float>(ConfigRules.CompanyRangeMultiplierMin, ConfigRules.CompanyRangeMultiplierMax)));
             TurnBackDistancePerSizeStage = config.Bind("Wander", "TurnBackDistancePerSizeStage", WanderTable.DefaultTurnBack,
                 "How close a monster may come before a wandering slime turns back to the ship, in metres, one entry per size stage. A bigger slime is braver, so it lets a monster come closer.");
 
