@@ -93,7 +93,8 @@ namespace GoodForBusiness.Slimes
         private BiteVerdict BiteVerdictFor(PlayerControllerB? local)
         {
             if (_sync == null || local == null) return BiteVerdict.Dead;
-            return MedicBites.Check(_sync.SlimeKind, _sync.Grown.Value, _sync.Fed.Value, local.health, MedicBites.MaxPlayerHealth, local.isPlayerDead);
+            return MedicBites.Check(_sync.SlimeKind, _sync.Grown.Value, _sync.Fed.Value, local.health, MedicBites.MaxPlayerHealth, local.isPlayerDead,
+                MedicBites.MinBiteFed(_sync.Cost.Value, GoodForBusinessPlugin.ModConfig.MedicBiteSteps.Value));
         }
 
         private void OnBitten()

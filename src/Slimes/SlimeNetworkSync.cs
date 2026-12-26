@@ -372,6 +372,59 @@ namespace GoodForBusiness.Slimes
             if (!Grown.Value && Growth.IsGrown(Fed.Value, Cost.Value))
                 Grown.Value = true;
             TryBecomeCreature();
+            TickRegrow();
+        }
+
+        private float _regrowCarry;
+        private float _regrowLastNorm;
+        private float _regrowLastTime;
+        private bool _regrowHasBase;
+        private float _nextRegrowLog;
+
+        /// <summary>Host only. A bitten grown Medic regains fed total with the day clock. Not feeding: no stage, no lifetime total.</summary>
+        private void TickRegrow()
+        {
+            try
+            {
+                var cfg = GoodForBusinessPlugin.ModConfig;
+                float perDay = cfg.MedicRegrowPerDay.Value;
+                bool eligible = SlimeKind == SlimeType.Medic && Grown.Value && Goo != null && !Goo.isEnemyDead
+                    && Fed.Value < Cost.Value && perDay > 0f;
+                var tod = TimeOfDay.Instance;
+                var round = StartOfRound.Instance;
+                if (!eligible || tod == null || round == null) { _regrowHasBase = false; _regrowCarry = 0f; return; }
+                float now = Time.time;
+                float norm = tod.normalizedTimeOfDay;
+                if (!_regrowHasBase)
+                {
+                    _regrowHasBase = true;
+                    _regrowLastNorm = norm;
+                    _regrowLastTime = now;
+                    return;
+                }
+                float dt = now - _regrowLastTime;
+                bool landed = round.shipHasLanded && !round.inShipPhase && !round.shipIsLeaving;
+                bool clockRuns = tod.currentLevel != null && tod.currentLevel.planetHasTime && tod.currentDayTimeStarted;
+                float frac = MedicRegrow.DayFraction(landed, clockRuns, _regrowLastNorm, norm, dt,
+                    tod.globalTimeSpeedMultiplier, tod.totalTime);
+                _regrowLastNorm = norm;
+                _regrowLastTime = now;
+                int before = Fed.Value;
+                int after = MedicRegrow.Step(before, Cost.Value, perDay, frac, ref _regrowCarry);
+                if (after == before) return;
+                Fed.Value = after;
+                if (cfg.DebugLogging.Value && now >= _nextRegrowLog)
+                {
+                    _nextRegrowLog = now + 60f;
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Medic regrows, now {after} / {Cost.Value}.");
+                }
+            }
+            catch (System.Exception e)
+            {
+                _regrowHasBase = false;
+                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                    GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Medic regrow failed: " + e.Message);
+            }
         }
 
         /// <summary>Host only. A grown baby item in the ship, not held, turns into a creature.</summary>
@@ -435,7 +488,8 @@ namespace GoodForBusiness.Slimes
             }
             if (sender == null || !sender.isPlayerControlled) return;
             if ((sender.transform.position - transform.position).sqrMagnitude > FeedRange * FeedRange) return;
-            var verdict = MedicBites.Check(SlimeKind, Grown.Value, Fed.Value, sender.health, MedicBites.MaxPlayerHealth, sender.isPlayerDead);
+            var verdict = MedicBites.Check(SlimeKind, Grown.Value, Fed.Value, sender.health, MedicBites.MaxPlayerHealth, sender.isPlayerDead,
+                MedicBites.MinBiteFed(Cost.Value, GoodForBusinessPlugin.ModConfig.MedicBiteSteps.Value));
             if (verdict != BiteVerdict.Ok) return;
 
             var cfg = GoodForBusinessPlugin.ModConfig;
