@@ -108,7 +108,12 @@ namespace GoodForBusiness.Patches
                 var text = __instance.screenText != null ? __instance.screenText.text : null;
                 if (text == null || __instance.textAdded < 0 || __instance.textAdded > text.Length) return;
                 var typed = text.Substring(text.Length - __instance.textAdded);
-                if (SlimeLore.IsRosterCommand(typed)) __result = SlimeBestiary.RosterNode;
+                var page = SlimeRoster.ParsePage(typed);
+                if (page != null)
+                {
+                    SlimeBestiary.RosterPage = page.Value;
+                    __result = SlimeBestiary.RosterNode;
+                }
             }
             catch (System.Exception e)
             {
@@ -135,7 +140,8 @@ namespace GoodForBusiness.Patches
                 }
                 if (node == SlimeBestiary.RosterNode)
                 {
-                    node.displayText = SlimeRoster.ListText(SlimeRosterReader.Read());
+                    var rosterRows = SlimeRosterReader.Read();
+                    node.displayText = SlimeRoster.ListText(rosterRows, SlimeRoster.ClampPage(SlimeBestiary.RosterPage, rosterRows.Count));
                     return;
                 }
                 if (!SlimeBestiary.Nodes.TryGetValue(node, out var entry)) return;

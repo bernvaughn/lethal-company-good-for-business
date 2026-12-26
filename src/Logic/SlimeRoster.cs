@@ -86,12 +86,59 @@ namespace GoodForBusiness.Logic
 
         public static string RowText(SlimeRow r) => string.Join("\n", RowLines(r));
 
-        public static string ListText(IEnumerable<SlimeRow> rows)
+        /// <summary>Slimes per page. Each row is 3 lines, so 4 rows plus the header fit the terminal.</summary>
+        public const int PageSize = 4;
+
+        public static int PageCount(int count) => Math.Max(1, (count + PageSize - 1) / PageSize);
+
+        /// <summary>Puts a 1-based page number into 1..PageCount.</summary>
+        public static int ClampPage(int page, int count) => Math.Max(1, Math.Min(page, PageCount(count)));
+
+        /// <summary>Splits rows into pages of <see cref="PageSize"/>, in the input order. No rows gives one empty page.</summary>
+        public static List<T[]> Paginate<T>(IReadOnlyList<T> rows)
+        {
+            var pages = new List<T[]>();
+            int n = PageCount(rows.Count);
+            for (int i = 0; i < n; i++)
+            {
+                int start = i * PageSize;
+                int len = Math.Max(0, Math.Min(PageSize, rows.Count - start));
+                var page = new T[len];
+                for (int j = 0; j < len; j++) page[j] = rows[start + j];
+                pages.Add(page);
+            }
+            return pages;
+        }
+
+        public static string PageHeader(int page, int count)
+        {
+            if (count <= 0) return "No slimes yet.";
+            return count.ToString(CultureInfo.InvariantCulture) + (count == 1 ? " slime" : " slimes")
+                   + " - page " + ClampPage(page, count).ToString(CultureInfo.InvariantCulture)
+                   + " of " + PageCount(count).ToString(CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>Reads "slimes list" (page 1) or "slimes list N". Anything else gives null.</summary>
+        public static int? ParsePage(string? typed)
+        {
+            if (typed == null) return null;
+            var words = typed.Split(new[] { ' ', '\t', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length < 2 || words.Length > 3) return null;
+            if (!words[0].Equals("slimes", StringComparison.OrdinalIgnoreCase) || !words[1].Equals("list", StringComparison.OrdinalIgnoreCase)) return null;
+            if (words.Length == 2) return 1;
+            if (int.TryParse(words[2], NumberStyles.None, CultureInfo.InvariantCulture, out int n) && n >= 1) return n;
+            return null;
+        }
+
+        public static string ListText(IEnumerable<SlimeRow> rows, int page = 1)
         {
             var list = rows.ToList();
-            var sb = new StringBuilder("YOUR SLIMES\n\n");
-            if (list.Count == 0) sb.Append("No slimes yet.\n\n");
-            foreach (var r in list) sb.Append(RowText(r)).Append("\n\n");
+            page = ClampPage(page, list.Count);
+            var sb = new StringBuilder("YOUR SLIMES\n").Append(PageHeader(page, list.Count)).Append("\n\n");
+            foreach (var r in list.Skip((page - 1) * PageSize).Take(PageSize)) sb.Append(RowText(r)).Append("\n\n");
+            int pages = PageCount(list.Count);
+            if (page < pages) sb.Append("Type slimes list ").Append(page + 1).Append(" for the next page.\n");
+            if (page > 1) sb.Append("Type slimes list ").Append(page - 1).Append(" for the previous page.\n");
             return sb.Append("Type slimes to read the field notes.\n\n").ToString();
         }
 

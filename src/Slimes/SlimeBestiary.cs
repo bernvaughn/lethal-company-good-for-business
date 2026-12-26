@@ -15,10 +15,12 @@ namespace GoodForBusiness.Slimes
         private static readonly Dictionary<SlimeType, int> FileIds = new Dictionary<SlimeType, int>();
         public static TerminalNode? ListNode { get; set; }
         public static TerminalNode? RosterNode { get; set; }
+        /// <summary>The page the last <c>slimes list N</c> asked for (plain terminal).</summary>
+        public static int RosterPage { get; set; } = 1;
         public static readonly Dictionary<TerminalNode, SlimeLoreEntry> Nodes = new Dictionary<TerminalNode, SlimeLoreEntry>();
         public static readonly Dictionary<SlimeType, string> Keywords = new Dictionary<SlimeType, string>();
 
-        public static void Reset() { FileIds.Clear(); Nodes.Clear(); Keywords.Clear(); ListNode = null; RosterNode = null; }
+        public static void Reset() { FileIds.Clear(); Nodes.Clear(); Keywords.Clear(); ListNode = null; RosterNode = null; RosterPage = 1; }
         public static void Set(SlimeType kind, int fileId) => FileIds[kind] = fileId;
 
         /// <summary>The file id, or -1 when the kind has no entry.</summary>

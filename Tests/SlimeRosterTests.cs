@@ -93,5 +93,65 @@ namespace GoodForBusiness.Tests
 
         [Fact]
         public void LoreListHasTheMenuEntry() => Assert.Contains("> SLIMES LIST", SlimeLore.ListText(SlimeLore.All, _ => true));
+
+        private static System.Collections.Generic.List<SlimeRow> Many(int n)
+        {
+            var l = new System.Collections.Generic.List<SlimeRow>();
+            for (int i = 0; i < n; i++) l.Add(new SlimeRow { Kind = SlimeType.Equipment, Fed = i, FedGoal = 300 });
+            return l;
+        }
+
+        [Theory]
+        [InlineData(0, 1, 0)]
+        [InlineData(1, 1, 1)]
+        [InlineData(SlimeRoster.PageSize, 1, SlimeRoster.PageSize)]
+        [InlineData(SlimeRoster.PageSize + 1, 2, 1)]
+        [InlineData(60, 60 / SlimeRoster.PageSize, SlimeRoster.PageSize)]
+        public void PaginateSplitsAndKeepsOrder(int count, int pages, int lastSize)
+        {
+            var rows = Many(count);
+            var result = SlimeRoster.Paginate(rows);
+            Assert.Equal(pages, result.Count);
+            Assert.Equal(pages, SlimeRoster.PageCount(count));
+            Assert.Equal(lastSize, result[result.Count - 1].Length);
+            Assert.Equal(rows, System.Linq.Enumerable.SelectMany(result, x => x));
+        }
+
+        [Fact]
+        public void HeaderAndClamp()
+        {
+            Assert.Equal("No slimes yet.", SlimeRoster.PageHeader(1, 0));
+            Assert.Equal("1 slime - page 1 of 1", SlimeRoster.PageHeader(1, 1));
+            Assert.Equal("63 slimes - page 2 of 16", SlimeRoster.PageHeader(2, 63));
+            Assert.Equal(1, SlimeRoster.ClampPage(0, 63));
+            Assert.Equal(16, SlimeRoster.ClampPage(99, 63));
+            Assert.Equal(1, SlimeRoster.ClampPage(5, 0));
+        }
+
+        [Theory]
+        [InlineData("slimes list", 1)]
+        [InlineData("slimes list 2", 2)]
+        [InlineData(" SLIMES  LIST 3 ", 3)]
+        [InlineData("slimes list 0", null)]
+        [InlineData("slimes list x", null)]
+        [InlineData("slimes list -1", null)]
+        [InlineData("slimes lists", null)]
+        [InlineData("slimes", null)]
+        [InlineData(null, null)]
+        public void ParsePage(string? typed, int? expected) => Assert.Equal(expected, SlimeRoster.ParsePage(typed));
+
+        [Fact]
+        public void ListTextShowsOnlyThePage()
+        {
+            var rows = Many(10);
+            string text = SlimeRoster.ListText(rows, 2);
+            Assert.Contains("10 slimes - page 2 of 3", text);
+            Assert.Contains("fed 4 /", text);
+            Assert.Contains("fed 7 /", text);
+            Assert.DoesNotContain("fed 3 /", text);
+            Assert.DoesNotContain("fed 8 /", text);
+            Assert.Contains("slimes list 3 for the next page", text);
+            Assert.Contains("slimes list 1 for the previous page", text);
+        }
     }
 }

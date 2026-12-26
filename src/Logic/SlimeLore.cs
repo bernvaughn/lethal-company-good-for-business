@@ -134,8 +134,7 @@ namespace GoodForBusiness.Logic
             });
 
         /// <summary>True when the typed line is the roster command. Case and extra spaces do not matter.</summary>
-        public static bool IsRosterCommand(string? typed)
-            => typed != null && string.Join(" ", typed.Split(new[] { ' ', '\t', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries)).Equals(SlimeRoster.Command, StringComparison.OrdinalIgnoreCase);
+        public static bool IsRosterCommand(string? typed) => SlimeRoster.ParsePage(typed) != null;
 
         public static string LockedText(SlimeLoreEntry entry)
             => entry.Title + "\n\nNo data on this slime yet. Scan one, baby or grown.\n\n";
