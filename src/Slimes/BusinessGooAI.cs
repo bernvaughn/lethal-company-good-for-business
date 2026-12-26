@@ -394,7 +394,7 @@ namespace GoodForBusiness.Slimes
             {
                 var to = new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z);
                 // Coming home from afar: walk to the foot of the way in, then follow the map.
-                if (_mode == Mode.Returning && !aboard && ShipWalkMap.HasRoute) to = ShipWalkMap.GroundEnd;
+                if (_mode == Mode.Returning && !aboard && ShipWalkMap.HasRoute && !(IsTooBig && ShipWalkMap.OnMap(pos, out _))) to = ShipWalkMap.GroundEnd;
                 var corners = PathCorners(pos, to);
                 if (!SlimeTravel.NextHopPoint((pos.x, pos.z), corners, maxHop, out var next)) { NoHop(pos); return; }
                 hopGoal = new Vector3(next.x, pos.y, next.z);
@@ -440,7 +440,8 @@ namespace GoodForBusiness.Slimes
         private System.Collections.Generic.List<Vector3>? MapLeg(Vector3 pos, bool aboard, bool onGround, out HopRules rules)
         {
             rules = default;
-            if (!ShipWalkMap.Ready || InFacility || IsTooBig) return null;
+            // A too-big slime uses the map only to walk down or up the ramp (going out, or returning to the deck).
+            if (!ShipWalkMap.Ready || InFacility || (IsTooBig && _mode != Mode.Out && _mode != Mode.Returning)) return null;
             System.Collections.Generic.List<Vector3> corners;
             if (_mode == Mode.Out || _mode == Mode.ToDoor)
             {
