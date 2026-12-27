@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using GoodForBusiness.Core;
 
 namespace GoodForBusiness.Logic
 {
@@ -13,11 +15,15 @@ namespace GoodForBusiness.Logic
     }
 
     /// <summary>What a Porter Slime does next.</summary>
-    public enum PorterAction { None, GoToPile, Load, GoToShip, Drop, DropAll, Eat, Refuse }
+    public enum PorterAction { None, GoToPile, Load, GoToShip, Drop, DropAll, Eat, Refuse, HoldBack }
 
     public struct PorterInput
     {
         public bool Enabled, ShipOpen, RecallActive, MonsterNear, Fleeing, TooBig;
+        /// <summary>The slime was hit since the last step. It drops the load.</summary>
+        public bool Hit;
+        /// <summary>The slime is inside the ship, or the hold gave up. Neither holds back again.</summary>
+        public bool Aboard, GaveUp;
         public int CarriedCount, CarryLimit, PileCount;
         public bool AtPile, AtShip, TrapAtPile, TrapNear;
         public bool PileGone;
@@ -90,16 +96,54 @@ namespace GoodForBusiness.Logic
             return ((float)(Math.Sin(a) * 0.4), 0.5f + 0.05f * (index % 2), (float)(Math.Cos(a) * 0.4));
         }
 
-        /// <summary>The next step. A monster, a flee, a recall or a closed door ends the run at once.</summary>
+        public const float TimeoutBase = 30f, TimeoutPerMeter = 4f, TimeoutMin = 150f, TimeoutMax = 600f;
+
+        /// <summary>
+        /// True when this monster interrupts a run: alive, inside the turn-back distance, and able to hurt the Porter at its size
+        /// (not harmless, not ignoring it). The Stegosaurus is always feared.
+        /// </summary>
+        public static bool Interrupts(string? name, bool dead, float distance, float turnBack, bool tooBig, ISet<string> ignored, ISet<string> ignoredTooBig, ISet<string> harmless)
+            => !dead && distance < turnBack && SlimeCombat.Threatens(name, SlimeType.Porter, tooBig, ignored, ignoredTooBig, harmless);
+
+        /// <summary>Seconds a run may take. It grows with the route (pile and home) and is clamped.</summary>
+        public static float RunTimeoutSeconds(float routeMeters)
+            => Math.Max(TimeoutMin, Math.Min(TimeoutMax, TimeoutBase + TimeoutPerMeter * Math.Max(0f, routeMeters)));
+
+        /// <summary>Why a run is stuck, for the time-out log.</summary>
+        public static string TimeoutBlocker(bool pathComplete, float movedLast10s, bool hopping)
+        {
+            if (hopping) return "hopping";
+            if (!pathComplete) return "no nav path to the goal";
+            if (movedLast10s < 1f) return "stuck (moved " + F(movedLast10s) + " m in 10 s)";
+            return "slow route";
+        }
+
+        private static string F(float v) => v.ToString("0.0", CultureInfo.InvariantCulture);
+
+        public static string HoldLine(string monster, float distance, float turnBack, int carried)
+            => "holds back for " + monster + " " + F(distance) + " m away (turn-back " + F(turnBack) + " m), keeps " + carried + " item(s).";
+
+        public static string HitLine(string attacker, int count)
+            => "was hit by " + attacker + ", dropped " + count + " item(s); they go back on the pile.";
+
+        public static string TimeoutLine(float elapsed, float limit, float route, float x, float z, string phase, float goalX, float goalZ, float goalDist, string blocker)
+            => "run ended (run timed out after " + F(elapsed) + " s, limit " + F(limit) + " s, route " + F(route) + " m): at (" + F(x) + ", " + F(z) + "), " + phase
+               + ", goal (" + F(goalX) + ", " + F(goalZ) + ") " + F(goalDist) + " m away, blocker: " + blocker + ".";
+
+        public static string DeliveredLine(int count) => "delivered " + count + " item(s) to the ship.";
+
+        /// <summary>The next step. A hit drops the load. A monster holds the run back and keeps the load. A recall or a closed door ends it.</summary>
         public static PorterAction Decide(PorterInput i)
         {
-            if (i.Fleeing || (i.CarriedCount > 0 && (i.MonsterNear || i.RecallActive || !i.ShipOpen))) return i.CarriedCount > 0 ? PorterAction.DropAll : PorterAction.None;
-            if (!i.Enabled || i.MonsterNear || i.RecallActive || !i.ShipOpen) return PorterAction.None;
+            if (i.Hit && i.CarriedCount > 0) return PorterAction.DropAll;
+            if (i.CarriedCount > 0 && (i.RecallActive || !i.ShipOpen)) return PorterAction.DropAll;
+            if (!i.Enabled || i.RecallActive || !i.ShipOpen) return PorterAction.None;
+            if (i.MonsterNear && !i.Aboard && !i.GaveUp) return PorterAction.HoldBack;
             if (i.CarriedCount > 0 && i.AtShip && !i.AtPile) return PorterAction.Drop;
             if (i.TrapNear)
                 return i.TooBig ? PorterAction.Eat : PorterAction.Refuse;
             bool full = i.CarriedCount >= i.CarryLimit;
-            if (i.CarriedCount > 0 && (full || i.PileCount == 0 || i.PileGone)) return PorterAction.GoToShip;
+            if (i.CarriedCount > 0 && (full || i.PileCount == 0 || i.PileGone || i.GaveUp)) return PorterAction.GoToShip;
             if (i.PileCount == 0) return PorterAction.None;
             if (i.AtPile) return PorterAction.Load;
             return PorterAction.GoToPile;

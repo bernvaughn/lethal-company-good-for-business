@@ -1328,8 +1328,34 @@ namespace GoodForBusiness.Slimes
         internal void PorterGoTo(Vector3 world, bool returning)
         {
             _mode = returning ? Mode.Returning : Mode.Out;
-            if (GoalIs3() && Flat(_goal3!.Value, world) < 0.4f) return;
+            if (GoalIs3() && Flat(_goal3!.Value, world) < 0.4f && _plan.Mode != TravelMode.Resting) return;
             SetGoal3(world, returning);
+        }
+
+        /// <summary>Host only. The nearest monster that can hurt this Porter, and its distance. Same rule as the turn-back.</summary>
+        internal float PorterThreat(out string name)
+        {
+            float d = NearestMonster(out var who);
+            name = who != null && who.enemyType != null ? who.enemyType.enemyName : "monster";
+            return d;
+        }
+
+        /// <summary>Host only. The Porter delivered, or reached home: the give-up mark goes, also for a too-big slime that is never aboard.</summary>
+        internal void PorterClearGaveUp() => ClearTripHold(true);
+
+        /// <summary>
+        /// Host only. An aboard Porter with no walk route leaves the ship by launch to start a run.
+        /// Returns null when it launched, or the reason it cannot.
+        /// </summary>
+        internal string? PorterLaunchOut(StartOfRound round)
+        {
+            if (!LaunchEnabled) return "aboard with no way out and launch is off";
+            if (_sync == null || round.elevatorTransform == null) return "aboard with no way out and no launch";
+            if (IsFloating || Captured || InFacility || Errand != null || SlimeLaunch.IsLaunching(_sync) || Hopping) return ""; // already launching or busy: try again at the next scan
+            var (min, max) = LaunchBandNow(false);
+            var spot = FindLaunchSpot(round, min, max, false, out bool ok);
+            BeginLaunch(round, spot, !ok, false);
+            return null;
         }
 
         internal void PorterRunEnded()
@@ -2572,6 +2598,7 @@ namespace GoodForBusiness.Slimes
                     : _pendingAttacker != null && _pendingAttacker.enemyType != null ? _pendingAttacker.enemyType.enemyName
                     : _apiHitting ? "API" : "unknown";
                 RecordBlast(playerWhoHit);
+                _porter?.OnHit(_lastCause);
                 if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime hit ({(_sync != null ? _sync.SlimeKind : SlimeType.Equipment)} slime, size stage {SizeStage.Value}) by {_lastCause}: {force} damage, {enemyHP} health left.");
             }
@@ -2658,7 +2685,6 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Run away from a point, toward the ship. Shows the scared face until it stops.</summary>
         private void Flee(Vector3 from)
         {
-            Porter?.End("the slime fled");
             Scav?.OnFlee();
             Casino?.OnFlee();
             _fleeUntil = Time.time + SlimeCombat.FleeSeconds;

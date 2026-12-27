@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using GoodForBusiness.Logic;
 using Xunit;
 
@@ -108,15 +110,109 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void AMonsterOrFleeingDropsEverything()
+        public void AMonsterHoldsTheRunBackAndKeepsTheLoad()
         {
             var i = Base();
             i.CarriedCount = 1; i.MonsterNear = true;
+            Assert.Equal(PorterAction.HoldBack, PorterRules.Decide(i));
+            i.CarriedCount = 0;
+            Assert.Equal(PorterAction.HoldBack, PorterRules.Decide(i));
+        }
+
+        [Fact]
+        public void OnlyAHitDropsTheLoad()
+        {
+            var i = Base();
+            i.CarriedCount = 1; i.Hit = true;
+            Assert.Equal(PorterAction.DropAll, PorterRules.Decide(i));
+            i = Base(); i.CarriedCount = 1; i.Hit = true; i.MonsterNear = true;
             Assert.Equal(PorterAction.DropAll, PorterRules.Decide(i));
             i = Base(); i.CarriedCount = 1; i.Fleeing = true;
+            Assert.NotEqual(PorterAction.DropAll, PorterRules.Decide(i));
+        }
+
+        [Fact]
+        public void RecallOrAShutDoorDropsTheLoad()
+        {
+            var i = Base(); i.CarriedCount = 1; i.RecallActive = true;
             Assert.Equal(PorterAction.DropAll, PorterRules.Decide(i));
-            i = Base(); i.MonsterNear = true;
-            Assert.Equal(PorterAction.None, PorterRules.Decide(i));
+            i = Base(); i.CarriedCount = 1; i.ShipOpen = false;
+            Assert.Equal(PorterAction.DropAll, PorterRules.Decide(i));
+        }
+
+        [Fact]
+        public void AboardOrGaveUpDoesNotHoldBack()
+        {
+            var i = Base(); i.CarriedCount = 1; i.MonsterNear = true; i.Aboard = true;
+            Assert.NotEqual(PorterAction.HoldBack, PorterRules.Decide(i));
+            i = Base(); i.CarriedCount = 1; i.MonsterNear = true; i.GaveUp = true;
+            Assert.Equal(PorterAction.GoToShip, PorterRules.Decide(i));
+        }
+
+        private static readonly HashSet<string> None = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> Ignoring = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Flowerman", "Puffer", "Stegosaurus" };
+        private static readonly HashSet<string> IgnoringTooBig = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Baboon hawk" };
+        private static readonly HashSet<string> Harmless = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Manticoil" };
+
+        private static bool Hits(string name, bool dead = false, float d = 10f, float turn = 20f, bool tooBig = false)
+            => PorterRules.Interrupts(name, dead, d, turn, tooBig, Ignoring, IgnoringTooBig, Harmless);
+
+        [Fact]
+        public void ARealThreatInsideTheDistanceInterrupts() => Assert.True(Hits("Baboon hawk"));
+
+        [Fact]
+        public void AHarmlessCreatureDoesNotInterrupt() => Assert.False(Hits("Manticoil"));
+
+        [Theory]
+        [InlineData("Flowerman")]
+        [InlineData("Puffer")]
+        public void AMonsterThatIgnoresSlimesDoesNotInterrupt(string name) => Assert.False(Hits(name));
+
+        [Fact]
+        public void ATooBigPorterIgnoresWhatIgnoresTooBigSlimes()
+        {
+            Assert.False(Hits("Baboon hawk", tooBig: true));
+            Assert.True(Hits("Baboon hawk", tooBig: false));
+        }
+
+        [Fact]
+        public void ATooFarOrDeadMonsterDoesNotInterrupt()
+        {
+            Assert.False(Hits("Baboon hawk", d: 20f));
+            Assert.False(Hits("Baboon hawk", d: 35f));
+            Assert.False(Hits("Baboon hawk", dead: true));
+        }
+
+        [Fact]
+        public void TheStegosaurusAlwaysInterrupts() => Assert.True(Hits("Stegosaurus"));
+
+        [Fact]
+        public void TheTimeLimitGrowsWithTheRouteAndIsClamped()
+        {
+            Assert.Equal(150f, PorterRules.RunTimeoutSeconds(0f));
+            Assert.Equal(150f, PorterRules.RunTimeoutSeconds(30f));
+            Assert.Equal(230f, PorterRules.RunTimeoutSeconds(50f));
+            Assert.True(PorterRules.RunTimeoutSeconds(80f) > PorterRules.RunTimeoutSeconds(50f));
+            Assert.Equal(600f, PorterRules.RunTimeoutSeconds(5000f));
+        }
+
+        [Fact]
+        public void TheBlockerNamesTheCause()
+        {
+            Assert.Equal("no nav path to the goal", PorterRules.TimeoutBlocker(false, 5f, false));
+            Assert.Equal("stuck (moved 0.4 m in 10 s)", PorterRules.TimeoutBlocker(true, 0.4f, false));
+            Assert.Equal("slow route", PorterRules.TimeoutBlocker(true, 12f, false));
+            Assert.Equal("hopping", PorterRules.TimeoutBlocker(true, 0f, true));
+        }
+
+        [Fact]
+        public void TheLogLinesAreStable()
+        {
+            Assert.Equal("holds back for Baboon hawk 12.5 m away (turn-back 20.0 m), keeps 2 item(s).", PorterRules.HoldLine("Baboon hawk", 12.5f, 20f, 2));
+            Assert.Equal("was hit by Baboon hawk, dropped 2 item(s); they go back on the pile.", PorterRules.HitLine("Baboon hawk", 2));
+            Assert.Equal("delivered 3 item(s) to the ship.", PorterRules.DeliveredLine(3));
+            Assert.Equal("run ended (run timed out after 151.0 s, limit 150.0 s, route 40.0 m): at (1.0, 2.0), to the pile, goal (3.0, 4.0) 5.0 m away, blocker: slow route.",
+                PorterRules.TimeoutLine(151f, 150f, 40f, 1f, 2f, "to the pile", 3f, 4f, 5f, "slow route"));
         }
 
         [Fact]

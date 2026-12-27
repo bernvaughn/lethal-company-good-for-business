@@ -233,7 +233,8 @@ A grown Porter carries the crew's things to the ship. It carries only items a pl
 - **Too big.** It carries more and drops the items on the ground beside the ship door, since it cannot enter.
 - **RandomDelivery (Solon).** A trap there is a Turret or Landmine that comes with a delivery. A too-big Porter eats it safely, with a muffled bang and the hurt face, and takes no damage. A trap holds no item, so nothing is spat out. A grown Porter refuses a trapped delivery and shows the scared face next to it, which warns the crew.
 - **Shopping Cart (WhiteSpike).** If a cart lies within `PickupMeters` of the pile, the slime loads items into it, up to the cart's own limits (and 30 items), then pushes the cart to the ship.
-- It turns back for monsters like other slimes. It drops what it carries when it flees, dies, is captured or despawns.
+- **Monsters.** Only a monster that can hurt this Porter at its size interrupts a run, and only inside the turn-back distance. A harmless creature, a monster on `MonstersThatIgnoreSlimes` (or, for a too-big Porter, `MonstersThatIgnoreTooBigSlimes`) and a dead monster do not. An interrupted Porter keeps its load, backs off, waits and goes on when the route is clear, like the other trip slimes (`RetryAfterSeconds`, `RetryMax`). If it gives up, it carries the load home. It drops the load only when it is hit (the items go back on the pile and it takes them again), on a recall, a shut door, a time-out, death, capture or despawn.
+- **Two Porters.** Each Porter claims only what it can carry, so two Porters share a pile. An aboard Porter with no walk route leaves the ship by launch to start a run. The time limit of a run grows with the route (30 s plus 4 s per metre, 150 to 600 s).
 
 Both other mods are soft dependencies. This mod loads and works without them.
 ### Scavenger Slime

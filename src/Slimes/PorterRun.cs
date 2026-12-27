@@ -17,12 +17,13 @@ namespace GoodForBusiness.Slimes
     {
         private enum Phase { Idle, ToPile, ToCart, ToShip }
 
-        private const float RunTimeoutSeconds = 150f;
         private const float ScanSeconds = 3f;
         private const float CartReachMeters = 1.8f;
 
         private static readonly HashSet<GrabbableObject> Claimed = new HashSet<GrabbableObject>();
         private static readonly HashSet<GrabbableObject> Refused = new HashSet<GrabbableObject>();
+        /// <summary>Items a Porter dropped on a hit or a time-out. Any later run takes them, like a delivered item.</summary>
+        internal static readonly HashSet<GrabbableObject> Dropped = new HashSet<GrabbableObject>();
 
         private readonly BusinessGooAI _goo;
         private readonly System.Random _rng = new System.Random();
@@ -31,7 +32,10 @@ namespace GoodForBusiness.Slimes
         private Phase _phase = Phase.Idle;
         private GrabbableObject? _cart;
         private bool _pushing;
-        private float _nextScan, _since, _nextTrapScan;
+        private float _nextScan, _since, _nextTrapScan, _nextRefill, _lastTick, _limit = PorterRules.TimeoutMin, _routeMeters;
+        private readonly List<(float t, Vector3 p)> _samples = new List<(float t, Vector3 p)>();
+        private readonly HashSet<string> _diag = new HashSet<string>();
+        private int _diagLanding = -1;
         private List<NetworkObject> _traps = new List<NetworkObject>();
 
         public PorterRun(BusinessGooAI goo) { _goo = goo; }
@@ -81,21 +85,54 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool monsterNear = monster < turnBack;
             bool open = round.shipHasLanded && !round.hangarDoorsClosed && !round.inShipPhase && !round.shipIsLeaving;
+            bool aboard = !_goo.IsTooBig && _goo.AboardNow(round);
             if (_phase == Phase.Idle)
             {
-                if (!cfg.SlimesWander.Value || monsterNear || ShipRecall.Active || !open || Time.time < _nextScan) return false;
+                if (!cfg.SlimesWander.Value || ShipRecall.Active || !open || Time.time < _nextScan) return false;
                 _nextScan = Time.time + ScanSeconds;
-                if (!_goo.PorterCanStart(round)) return false;
+                string? blocker = StartBlocker(monsterNear, monster, aboard);
+                if (blocker != null && _diag.Contains(DiagKey(blocker))) return false;
                 BuildPile(round, company);
                 if (_pile.Count == 0) return false;
+                if (blocker != null) { Diag(blocker); return false; }
+                if (!_goo.PorterCanStart(round))
+                {
+                    var why = _goo.PorterLaunchOut(round);
+                    if (why == null) Log("leaves the ship by launch for a run.");
+                    else if (why.Length > 0) Diag(why);
+                    return false;
+                }
                 Begin();
             }
-            if (monsterNear || ShipRecall.Active || !open || Time.time - _since > RunTimeoutSeconds)
+            float now = Time.time;
+            if (_lastTick > 0f && now - _lastTick > 1.5f) _since += now - _lastTick; // a hold, a flee or a hop does not count
+            _lastTick = now;
+            _samples.Add((now, _goo.transform.position));
+            while (_samples.Count > 1 && now - _samples[0].t > 12f) _samples.RemoveAt(0);
+            if (ShipRecall.Active || !open)
             {
-                End(monsterNear ? "a monster is near" : !open ? "the ship door is shut or the ship leaves" : ShipRecall.Active ? "recall" : "run timed out");
+                End(!open ? "the ship door is shut or the ship leaves" : "recall");
                 return false;
             }
+            if (now - _since > _limit) { TimeOut(now); return false; }
             if (_goo.Hopping) return true;
+            if (_goo.TripGaveUp)
+            {
+                if (_carried.Count == 0 && !_pushing && _phase != Phase.ToCart) { End("gave up"); return false; }
+                if (_phase == Phase.ToPile) Leave();
+                if (_phase == Phase.Idle) return false;
+            }
+            else if (monsterNear)
+            {
+                if (!aboard)
+                {
+                    float d = _goo.PorterThreat(out var who);
+                    Log(PorterRules.HoldLine(who, d, turnBack, CarriedCount));
+                    _goo.BeginTripHold(turnBack, GoalPoint);
+                    return true;
+                }
+                if (_phase == Phase.ToPile && CarriedCount == 0) { End("a monster is near"); return false; }
+            }
             switch (_phase)
             {
                 case Phase.ToPile: TickPile(round); break;
@@ -105,12 +142,48 @@ namespace GoodForBusiness.Slimes
             return _phase != Phase.Idle;
         }
 
+        /// <summary>Why a run cannot start now, or null.</summary>
+        private string? StartBlocker(bool monsterNear, float monster, bool aboard)
+        {
+            if (_goo.TripGaveUp) return "gave up a trip, it waits until it is home";
+            if (monsterNear)
+            {
+                _goo.PorterThreat(out var who);
+                return $"{who} {monster:0.0} m away";
+            }
+            return null;
+        }
+
+        private static string DiagKey(string reason) => SlimeLaunch.LandingId + ":" + reason;
+
+        /// <summary>One line per reason per landing, so a stuck start shows in the log without a flood.</summary>
+        private void Diag(string reason)
+        {
+            if (_diagLanding != SlimeLaunch.LandingId) { _diag.Clear(); _diagLanding = SlimeLaunch.LandingId; }
+            if (!_diag.Add(DiagKey(reason))) return;
+            Log($"cannot start a run ({_pile.Count} item(s) in the pile): {reason}.");
+        }
+
+        private void TimeOut(float now)
+        {
+            var here = _goo.transform.position;
+            var goal = GoalPoint ?? here;
+            var path = new UnityEngine.AI.NavMeshPath();
+            bool complete = UnityEngine.AI.NavMesh.CalculatePath(here, goal, UnityEngine.AI.NavMesh.AllAreas, path) && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete;
+            float moved = _samples.Count > 0 ? Flat(here, _samples[0].p) : 0f;
+            string blocker = PorterRules.TimeoutBlocker(complete, moved, _goo.Hopping);
+            string phase = _phase == Phase.ToPile ? "to the pile" : _phase == Phase.ToCart ? "to the cart" : "to the ship";
+            string line = PorterRules.TimeoutLine(now - _since, _limit, _routeMeters, here.x, here.z, phase, goal.x, goal.z, Flat(here, goal), blocker);
+            End("run timed out", line);
+        }
+
         private void Begin()
         {
             _phase = Phase.ToPile;
             _since = Time.time;
+            _lastTick = 0f;
+            _samples.Clear();
             _cart = null;
-            foreach (var g in _pile) Claimed.Add(g);
             if (ShoppingCart.Usable)
             {
                 float reach = GoodForBusinessPlugin.ModConfig.PorterPickupMeters.Value;
@@ -124,22 +197,30 @@ namespace GoodForBusiness.Slimes
                     break;
                 }
             }
-            Log($"starts a run, {_pile.Count} item(s) in the pile{(_cart != null ? ", with a cart" : "")}.");
+            // Claim only what one Porter can carry, so a second Porter takes the rest of the pile.
+            int take = _cart != null ? PorterRules.MaxCarry : Limit();
+            if (_pile.Count > take) _pile.RemoveRange(take, _pile.Count - take);
+            foreach (var g in _pile) Claimed.Add(g);
+            var here = _goo.transform.position;
+            _routeMeters = Flat(here, _pile[0].transform.position) + Flat(_pile[0].transform.position, _goo.PorterHome(StartOfRound.Instance));
+            _limit = PorterRules.RunTimeoutSeconds(_routeMeters);
+            Log($"starts a run, {_pile.Count} item(s) in the pile{(_cart != null ? ", with a cart" : "")}, time limit {_limit:0} s.");
         }
 
-        private void BuildPile(StartOfRound round, bool company)
+        private void BuildPile(StartOfRound round, bool company, List<GrabbableObject>? keep = null)
         {
-            ReleaseClaims();
+            if (keep == null) ReleaseClaims();
             _pile.Clear();
             var cfg = GoodForBusinessPlugin.ModConfig;
             Vector3? door = company ? null : _goo.PorterEntrance(round);
             float pick = cfg.PorterPickupMeters.Value;
             var delivered = DropshipOpenPatch.Delivered;
             delivered.RemoveWhere(d => d == null);
+            Dropped.RemoveWhere(d => d == null);
             foreach (var g in UnityEngine.Object.FindObjectsOfType<GrabbableObject>())
             {
-                if (g == null || Claimed.Contains(g) || Refused.Contains(g) || g.NetworkObject == null || !g.NetworkObject.IsSpawned) continue;
-                bool fromShip = delivered.Contains(g);
+                if (g == null || Claimed.Contains(g) || (keep != null && keep.Contains(g)) || Refused.Contains(g) || g.NetworkObject == null || !g.NetworkObject.IsSpawned) continue;
+                bool fromShip = delivered.Contains(g) || Dropped.Contains(g);
                 bool atDoor = door.HasValue && Flat(g.transform.position, door.Value) <= pick;
                 if (!fromShip && !atDoor) continue;
                 if (!PorterRules.MayCarry(Facts(g, fromShip))) continue;
@@ -161,8 +242,13 @@ namespace GoodForBusiness.Slimes
 
         private void TickPile(StartOfRound round)
         {
-            _pile.RemoveAll(g => g == null || !g.NetworkObject.IsSpawned || g.isHeld || g.isHeldByEnemy || g.parentObject != null || g.isInShipRoom);
+            foreach (var gone in _pile.FindAll(g => g == null || !g.NetworkObject.IsSpawned || g.isHeld || g.isHeldByEnemy || g.parentObject != null || g.isInShipRoom))
+            {
+                if (gone != null) Claimed.Remove(gone);
+                _pile.Remove(gone!);
+            }
             bool cartMode = _cart != null;
+            if (!cartMode && _carried.Count + _pile.Count < Limit() && Time.time >= _nextRefill) Refill(round);
             if (cartMode && (_cart!.isHeld || _cart.isHeldByEnemy)) { _cart = null; cartMode = false; }
             bool full = cartMode ? false : _carried.Count >= Limit();
             if (_pile.Count == 0 || full) { Leave(); return; }
@@ -197,7 +283,26 @@ namespace GoodForBusiness.Slimes
                 Log($"picked up {target.itemProperties.itemName} ({_carried.Count} of {Limit()}).");
             }
             Claimed.Remove(target);
+            Dropped.Remove(target);
             _pile.RemoveAt(0);
+        }
+
+        /// <summary>Adds unclaimed items to the pile while this Porter has room. The nearest come first.</summary>
+        private void Refill(StartOfRound round)
+        {
+            _nextRefill = Time.time + ScanSeconds;
+            var held = new List<GrabbableObject>(_pile);
+            bool company = round.currentLevel != null && round.currentLevel.sceneName == SlimeWander.CompanySceneName;
+            BuildPile(round, company, held);
+            int room = Limit() - _carried.Count - held.Count;
+            for (int i = 0; i < _pile.Count && room > 0; i++)
+            {
+                held.Add(_pile[i]);
+                room--;
+            }
+            _pile.Clear();
+            _pile.AddRange(held);
+            foreach (var g in _pile) Claimed.Add(g);
         }
 
         /// <summary>Handles a trap near the slime. Returns true when it used this tick.</summary>
@@ -273,7 +378,11 @@ namespace GoodForBusiness.Slimes
                 SetGoal(home, true);
                 return;
             }
+            int count = _carried.Count;
+            if (_pushing && _cart != null) count += Math.Max(0, _cart.GetComponentsInChildren<GrabbableObject>().Length - 1);
+            foreach (var g in _carried) Dropped.Remove(g);
             DropAll("delivered");
+            Log(PorterRules.DeliveredLine(count));
             End("delivered");
         }
 
@@ -302,24 +411,51 @@ namespace GoodForBusiness.Slimes
             catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Porter drop failed: " + e.Message); }
             finally
             {
-                foreach (var g in _carried) Claimed.Remove(g);
+                foreach (var g in _carried)
+                {
+                    Claimed.Remove(g);
+                    if (g != null && reason != "delivered") Dropped.Add(g);
+                }
                 _carried.Clear();
                 if (_pushing && _cart != null) Claimed.Remove(_cart);
                 _pushing = false;
             }
         }
 
+        /// <summary>
+        /// Host only. A monster hit this slime. It drops what it carries and picks it up again on its next try.
+        /// Nothing else makes a run drop its load, except a recall, a shut door or a time-out.
+        /// </summary>
+        public void OnHit(string attacker)
+        {
+            if (_phase == Phase.Idle || (_carried.Count == 0 && !_pushing)) return;
+            var items = new List<GrabbableObject>(_carried);
+            Log(PorterRules.HitLine(attacker, items.Count));
+            DropAll("hit by " + attacker);
+            _cart = null;
+            for (int i = items.Count - 1; i >= 0; i--)
+            {
+                if (items[i] == null) continue;
+                _pile.Insert(0, items[i]);
+                Claimed.Add(items[i]);
+            }
+            _phase = _pile.Count > 0 ? Phase.ToPile : Phase.Idle;
+            if (_phase == Phase.Idle) End("hit with nothing left to carry");
+        }
+
         /// <summary>Ends the run. What is carried is dropped first.</summary>
-        public void End(string reason)
+        public void End(string reason, string? fullLine = null)
         {
             if (_carried.Count > 0 || _pushing) DropAll(reason);
             ReleaseClaims();
             _pile.Clear();
             _cart = null;
-            if (_phase != Phase.Idle) Log($"run ended ({reason}).");
+            if (_phase != Phase.Idle) Log(fullLine ?? $"run ended ({reason}).");
             _phase = Phase.Idle;
             GoalPoint = null;
+            _lastTick = 0f;
             _nextScan = Time.time + ScanSeconds;
+            if (_goo.IsTooBig) _goo.PorterClearGaveUp();
             _goo.PorterRunEnded();
         }
     }
