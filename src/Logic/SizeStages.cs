@@ -12,7 +12,7 @@ namespace GoodForBusiness.Logic
     public static class SizeStages
     {
         public const string DefaultCosts = "300,500,800";
-        public const string DefaultScales = "4,6,9,12";
+        public const string DefaultScales = "2,3,4.5,6";
         public const int DefaultDoorLimit = 2;
 
         /// <summary>Width of a baby slime body in metres. Shown width is this times the scale.</summary>

@@ -12,12 +12,20 @@ namespace GoodForBusiness.Logic
         public readonly float Distance;
         /// <summary>Phase of the small vertical bob, in radians.</summary>
         public readonly float Phase;
+        /// <summary>Height of the slot above (or below) the ring's middle height, in metres.</summary>
+        public readonly float Height;
+        /// <summary>Speed of the vertical bob, in radians per second. Each slime has its own.</summary>
+        public readonly float BobSpeed;
 
-        public OrbitSlot(float angle0, float distance, float phase)
+        public OrbitSlot(float angle0, float distance, float phase) : this(angle0, distance, phase, 0f, OrbitFloat.BobRadiansPerSecond) { }
+
+        public OrbitSlot(float angle0, float distance, float phase, float height, float bobSpeed)
         {
             Angle0 = angle0;
             Distance = distance;
             Phase = phase;
+            Height = height;
+            BobSpeed = bobSpeed;
         }
     }
 
@@ -34,19 +42,30 @@ namespace GoodForBusiness.Logic
         public const float BobMeters = 0.3f;
         public const float BobRadiansPerSecond = 0.5f;
         private const float TwoPi = (float)(Math.PI * 2.0);
+        public const float DefaultHeightSpread = 6f;
+        public const float MaxSizeSpread = 1.5f;
+        public const float MinBobSpeed = 0.35f;
+        public const float MaxBobSpeed = 0.7f;
+        private const float GoldenRatio = 0.6180339887f;
+        private const float Plastic = 0.7548776662f;
+        private const float GoldenAngle = 2.3999632f;
+
+        private static float Frac(float x) => x - (float)Math.Floor(x);
 
         /// <summary>
         /// Gives each slime a ring slot. <paramref name="radii"/> are body radii, in the caller's order; the result has the
         /// same order. Smaller slimes take the inner rings, so the distance grows with size. At server time
         /// <paramref name="now"/> the slimes stand at their layout angles.
         /// </summary>
-        public static OrbitSlot[] Layout(IReadOnlyList<float> radii, float shipClear, float gap, float now)
+        public static OrbitSlot[] Layout(IReadOnlyList<float> radii, float shipClear, float gap, float now, float heightSpread = 0f)
         {
             var result = new OrbitSlot[radii.Count];
             var order = new List<int>(radii.Count);
             for (int i = 0; i < radii.Count; i++) order.Add(i);
             order.Sort((a, b) => radii[a] != radii[b] ? radii[a].CompareTo(radii[b]) : a.CompareTo(b));
 
+            float rMin = float.MaxValue, rMax = 0f;
+            foreach (var r in radii) { rMin = Math.Min(rMin, r); rMax = Math.Max(rMax, r); }
             float baseDist = shipClear + gap;
             int pos = 0, ring = 0;
             while (pos < order.Count)
@@ -71,7 +90,12 @@ namespace GoodForBusiness.Logic
                 {
                     int idx = members[k];
                     float a0 = angle - omega * now;
-                    result[idx] = new OrbitSlot(Wrap(a0), d, Wrap(angle * 2f + ring));
+                    // Each slime gets its own height, bob phase and bob speed from fixed golden-ratio sequences, so
+                    // neighbours differ and the same input gives the same slots on every peer.
+                    float sizeFactor = rMax > 0f ? Math.Min(MaxSizeSpread, 1f + (radii[idx] - rMin) / rMax) : 1f;
+                    float height = heightSpread * sizeFactor * (2f * Frac(0.5f + GoldenRatio * (idx + 1)) - 1f);
+                    float bobSpeed = MinBobSpeed + (MaxBobSpeed - MinBobSpeed) * Frac(0.1f + Plastic * (idx + 1));
+                    result[idx] = new OrbitSlot(Wrap(a0), d, Wrap(GoldenAngle * (idx + 1)), height, bobSpeed);
                     if (members.Count > 1)
                     {
                         int nxt = members[(k + 1) % members.Count];
@@ -113,8 +137,101 @@ namespace GoodForBusiness.Logic
             if (slot.Distance <= 0f) return (0f, 0f, 0f);
             float omega = DriftMetersPerSecond / slot.Distance;
             float a = slot.Angle0 + omega * t;
-            float bob = BobMeters * (float)Math.Sin(slot.Phase + BobRadiansPerSecond * t);
-            return (slot.Distance * (float)Math.Cos(a), bob, slot.Distance * (float)Math.Sin(a));
+            float bob = BobMeters * (float)Math.Sin(slot.Phase + slot.BobSpeed * t);
+            return (slot.Distance * (float)Math.Cos(a), slot.Height + bob, slot.Distance * (float)Math.Sin(a));
+        }
+
+        /// <summary>Metres per second of the straight leg out from the door.</summary>
+        public const float OutSpeed = 2.5f;
+        /// <summary>Metres per second along the ring while catching up with the slot.</summary>
+        public const float ArcSpeed = 3f;
+        private const float MinLegSeconds = 1f;
+
+        private struct DriftPlan
+        {
+            public float FromX, FromY, FromZ;
+            public float DirX, DirZ;
+            public float Leg1, Leg1Seconds, Leg2Seconds;
+            public float EndX, EndZ;
+            public float Angle1, Rem;
+            public bool Valid;
+        }
+
+        private static DriftPlan PlanDrift((float x, float y, float z) from, (float x, float z) outward, OrbitSlot slot, float start)
+        {
+            var p = new DriftPlan { FromX = from.x, FromY = from.y, FromZ = from.z, Valid = slot.Distance > 0f };
+            if (!p.Valid) return p;
+            float d = slot.Distance;
+            float r = (float)Math.Sqrt(from.x * from.x + from.z * from.z);
+            float ox = outward.x, oz = outward.z;
+            float on = (float)Math.Sqrt(ox * ox + oz * oz);
+            if (on < 1e-4f) { ox = r > 1e-4f ? from.x / r : 1f; oz = r > 1e-4f ? from.z / r : 0f; }
+            else { ox /= on; oz /= on; }
+            if (r >= d)
+            {
+                // Already past the ring (a slime flying back): straight in along the radius, which never crosses the hull.
+                ox = -from.x / r; oz = -from.z / r;
+                p.Leg1 = r - d;
+            }
+            else
+            {
+                float b = from.x * ox + from.z * oz;
+                float c = r * r - d * d;
+                p.Leg1 = -b + (float)Math.Sqrt(Math.Max(0f, b * b - c));
+            }
+            p.DirX = ox; p.DirZ = oz;
+            p.EndX = from.x + ox * p.Leg1;
+            p.EndZ = from.z + oz * p.Leg1;
+            p.Leg1Seconds = p.Leg1 <= 0.01f ? 0f : Math.Max(MinLegSeconds, p.Leg1 / (r >= d ? FlySpeed : OutSpeed));
+            p.Angle1 = (float)Math.Atan2(p.EndZ, p.EndX);
+            float slotAngle = slot.Angle0 + DriftMetersPerSecond / d * (start + p.Leg1Seconds);
+            float rem = slotAngle - p.Angle1;
+            rem = (float)Math.IEEERemainder(rem, TwoPi);
+            p.Rem = rem;
+            p.Leg2Seconds = Math.Max(MinLegSeconds, Math.Abs(rem) * d / ArcSpeed);
+            return p;
+        }
+
+        /// <summary>How long the drift from <paramref name="from"/> to the slot takes, in seconds.</summary>
+        public static float DriftSeconds((float x, float y, float z) from, (float x, float z) outward, OrbitSlot slot, float start)
+        {
+            var p = PlanDrift(from, outward, slot, start);
+            return p.Valid ? p.Leg1Seconds + p.Leg2Seconds : 0f;
+        }
+
+        /// <summary>
+        /// Where a slime is, <paramref name="now"/> after the drift began at <paramref name="start"/>, on its way from
+        /// <paramref name="from"/> to its ring slot. All points are offsets from the ring centre. Leg 1 goes straight out along
+        /// <paramref name="outward"/> (flat) until it reaches the ring radius, so it only moves away from the ship. Leg 2 follows
+        /// the ring to the moving slot. Every point has flat distance from the centre at least that of the start or the ring,
+        /// so a start outside the hull gives a path outside the hull. The height rises on leg 1 and settles on leg 2.
+        /// </summary>
+        public static (float x, float y, float z) DriftPath((float x, float y, float z) from, (float x, float z) outward, OrbitSlot slot, float start, float now)
+        {
+            var p = PlanDrift(from, outward, slot, start);
+            if (!p.Valid) return from;
+            float t = now - start;
+            float d = slot.Distance;
+            if (t >= p.Leg1Seconds + p.Leg2Seconds) return Position(slot, now);
+            float yTarget1 = Position(slot, start + p.Leg1Seconds).y;
+            float rise = Math.Max(0f, yTarget1 - p.FromY);
+            if (t < p.Leg1Seconds)
+            {
+                float u = Smooth01(t / p.Leg1Seconds);
+                return (p.FromX + p.DirX * p.Leg1 * u, p.FromY + rise * u, p.FromZ + p.DirZ * p.Leg1 * u);
+            }
+            float yEnd1 = p.FromY + rise;
+            float u2 = Smooth01((t - p.Leg1Seconds) / p.Leg2Seconds);
+            float slotAngleNow = slot.Angle0 + DriftMetersPerSecond / d * (start + t);
+            float ang = slotAngleNow - p.Rem * (1f - u2);
+            float y = yEnd1 + (Position(slot, start + t).y - yEnd1) * u2;
+            return (d * (float)Math.Cos(ang), y, d * (float)Math.Sin(ang));
+        }
+
+        private static float Smooth01(float u)
+        {
+            u = Math.Max(0f, Math.Min(1f, u));
+            return u * u * (3f - 2f * u);
         }
 
         /// <summary>A smooth glide from one point to another over <paramref name="duration"/> seconds.</summary>

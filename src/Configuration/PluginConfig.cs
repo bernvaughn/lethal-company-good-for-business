@@ -190,6 +190,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> HeadHomeTime { get; }
         public ConfigEntry<float> TooBigLandingMeters { get; }
         public ConfigEntry<bool> TooBigFloatInOrbit { get; }
+        public ConfigEntry<float> OrbitHeightSpreadMeters { get; }
         public ConfigEntry<float> LaunchMinMeters { get; }
         public ConfigEntry<float> LaunchMaxMeters { get; }
         public ConfigEntry<float> TooBigLaunchSecondsBeforeTouchdown { get; }
@@ -392,7 +393,7 @@ namespace GoodForBusiness.Configuration
             StageGrowthCosts = config.Bind("Grown Slime", "StageGrowthCosts", SizeStages.DefaultCosts,
                 new ConfigDescription("Comma-separated extra scrap value per size stage above the first grown size. A grown slime keeps growing when fed. Stage 0 is the first grown size and costs the slime's own GrowthCost. Each entry must be a whole number above 0.", null));
             SizePerSizeStage = config.Bind("Grown Slime", "SizePerSizeStage", SizeStages.DefaultScales,
-                new ConfigDescription("Comma-separated size per size stage, in baby slime sizes. The first entry is the first grown size. Each entry must be 1 or more. A stage that fits the door is drawn narrower than the door. A too-big stage is drawn at least 1.2 times as wide as the door.", null));
+                new ConfigDescription("Comma-separated size per size stage, in baby slime sizes. The first entry is the first grown size. Each entry must be 1 or more. Decimals are allowed (for example 4.5). A stage that fits the door is drawn narrower than the door. A too-big stage is drawn at least 1.2 times as wide as the door.", null));
             DoorLimitStage = config.Bind("Grown Slime", "DoorLimitStage", SizeStages.DefaultDoorLimit,
                 new ConfigDescription("From this size stage upward a slime is too big for the ship door. It floats around the ship in orbit (looking sad), comes down to roam near the ship on a moon and shows its normal face there. Stage 0 is the first grown size. -1 means no slime is too big.",
                     new AcceptableValueRange<int>(-1, 10)));
@@ -668,6 +669,9 @@ namespace GoodForBusiness.Configuration
                     new AcceptableValueRange<float>(ConfigRules.LandingMetersMin, ConfigRules.LandingMetersMax)));
             TooBigFloatInOrbit = config.Bind("Grown Slime", "TooBigFloatInOrbit", true,
                 "While the ship is in orbit, a too-big slime floats in space around the ship, keeps apart from the others and never enters the ship. It comes down beside the ship before landing and follows the ship up at take-off. Nothing can hurt it while it floats. When false, a too-big slime rests on the deck in orbit.");
+            OrbitHeightSpreadMeters = config.Bind("Grown Slime", "OrbitHeightSpreadMeters", 6f,
+                new ConfigDescription("Slots on the orbit ring sit up to this many metres above or below the ring's middle height. Bigger slimes spread more. 0 puts every slime at one height.",
+                    new AcceptableValueRange<float>(0f, 20f)));
             LaunchMinMeters = config.Bind("Wander", "LaunchMinMeters", ConfigRules.LaunchMinMetersDefault,
                 new ConfigDescription("A launched slime lands at least this far from the ship's hull (outer deck and ramp included), in metres.",
                     new AcceptableValueRange<float>(ConfigRules.LaunchMinMetersMin, ConfigRules.LaunchMinMetersMax)));

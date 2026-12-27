@@ -113,7 +113,7 @@ namespace GoodForBusiness.Tests
         public void NoBall(int count)
         {
             var rng = new Random(count * 31 + 5);
-            float[] grownRadii = new[] { 4f, 6f, 9f, 12f }.Select(s => SlimeBody.Radius(s)).ToArray();
+            float[] grownRadii = SizeStages.ParseScales(SizeStages.DefaultScales).Concat(new[] { 4f, 6f, 9f, 12f }).Select(s => SlimeBody.Radius(s)).ToArray();
             var radii = new float[count];
             var inside = new bool[count];
             var starts = new (float x, float y, float z)[count];

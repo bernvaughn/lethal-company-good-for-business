@@ -61,10 +61,11 @@ namespace GoodForBusiness.Slimes
         private HangarShipDoor? _door;
         private readonly System.Random _rng = new System.Random();
 
-        private enum Mode { Idle, Out, Returning, ToDoor, Inside }
+        private enum Mode { Idle, Out, Returning, ToDoor, Inside, ToDeck }
         /// <summary>True while a Lantern Slime is in the facility. Every peer keeps it, set by the teleport RPC.</summary>
         public bool InFacility { get; private set; }
         private float _toDoorSince = -1f;
+        private float _toDeckSince;
         private ScoutLeg _leg;
         // Prospector route (host): the picked room (a DunGen tile index), and whether it is walking out.
         private int _pRoom = -1;
@@ -358,6 +359,7 @@ namespace GoodForBusiness.Slimes
             RecallTick();
             if (!isEnemyDead) ClearDoorway(round, false);
             if (isEnemyDead) return;
+            ToDeckTick(round);
             OrbitFloatHost.Tick(round);
             LaunchTick(round);
             if (SlimeLaunch.IsLaunching(_sync)) return;
@@ -491,6 +493,11 @@ namespace GoodForBusiness.Slimes
         private void PickDestination(StartOfRound round)
         {
             var pos = transform.position;
+            if (_mode == Mode.ToDeck)
+            {
+                SetGoal3(InsideDoorPoint(round), false);
+                return;
+            }
             if (Errand != null)
             {
                 SetGoal3(Errand.Goal, false);
@@ -662,7 +669,7 @@ namespace GoodForBusiness.Slimes
         {
             rules = default;
             // A too-big slime uses the map only to walk down or up the ramp (going out, or returning to the deck).
-            if (!ShipWalkMap.Ready || InFacility || (IsTooBig && _mode != Mode.Out && _mode != Mode.Returning)) return null;
+            if (!ShipWalkMap.Ready || InFacility || (IsTooBig && _mode != Mode.Out && _mode != Mode.Returning && _mode != Mode.ToDeck)) return null;
             System.Collections.Generic.List<Vector3> corners;
             if (_mode == Mode.Out || _mode == Mode.ToDoor)
             {
@@ -672,6 +679,14 @@ namespace GoodForBusiness.Slimes
                 return corners;
             }
             var goal = new Vector3(_plan.Goal.x, GoalIs3() ? _goal3!.Value.y : pos.y, _plan.Goal.z);
+            if (_mode == Mode.ToDeck)
+            {
+                // A too-big slime in the room walks the ship map to the inside door point. From upstairs it takes the floor change.
+                if (!ShipWalkMap.OnMap(pos, out var kind) || kind == FloorKind.Ground) return null;
+                if (!ShipWalkMap.TryPath(pos, goal, out corners, BodyRadius)) return null;
+                rules = new HopRules { Outside = true, Leg = true };
+                return corners;
+            }
             if (_mode == Mode.Returning)
             {
                 // In through the door from the ground, or across the deck to the home point.
@@ -1946,7 +1961,7 @@ namespace GoodForBusiness.Slimes
         {
             if (Time.time < _nextRoomCheck) return false;
             _nextRoomCheck = Time.time + 1f;
-            if (!Movable(round) || _mode == Mode.Out || _mode == Mode.ToDoor || _hopper!.IsHopping || Time.time < _squeezeUntil) return false;
+            if (!Movable(round) || _mode == Mode.Out || _mode == Mode.ToDoor || _mode == Mode.ToDeck || _hopper!.IsHopping || Time.time < _squeezeUntil) return false;
             var pos = transform.position;
             string? reason = null;
             float r = TargetRadius;
@@ -2098,13 +2113,15 @@ namespace GoodForBusiness.Slimes
             var bounds = round.shipInnerRoomBounds;
             if (IsTooBig)
             {
-                if (bounds == null || !bounds.bounds.Contains(transform.position)) return false;
-                var ship = round.elevatorTransform;
-                var inside = ship.InverseTransformPoint(InsideDoorPoint(round));
-                var deck = ship.InverseTransformPoint(DeckWorld(round));
-                LogWhere("squeezed out through the door");
-                _squeezeUntil = Time.time + 2f;
-                SqueezeClientRpc(inside, deck, true, true);
+                if (_mode == Mode.ToDeck) return true; // on its way to the door: nothing else runs
+                if (!NeedsDoorSqueeze(round)) return false;
+                // Walk to the door first. The squeeze plays when the slime is there, so every player sees it.
+                _mode = Mode.ToDeck;
+                _toDeckSince = Time.time;
+                _plan.Rest(0.1f);
+                SetGoal3(InsideDoorPoint(round), false);
+                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                    LogWhere("too big for the ship, going to the door to squeeze out");
                 return true;
             }
             if (AtDeck(round) && (bounds == null || !bounds.bounds.Contains(transform.position)))
@@ -2116,6 +2133,93 @@ namespace GoodForBusiness.Slimes
                 return true;
             }
             return false;
+        }
+
+        /// <summary>Host only. A too-big slime in the ship, not yet on the deck, that has to go out through the door.</summary>
+        private bool NeedsDoorSqueeze(StartOfRound round)
+        {
+            if (IsFloating || AtDeck(round) || _mode == Mode.Returning) return false;
+            var bounds = round.shipInnerRoomBounds;
+            if (bounds != null && bounds.bounds.Contains(transform.position)) return true;
+            // Upstairs is outside the room bounds, but it is still on a ship floor.
+            return ShipWalkMap.Ready && ShipWalkMap.OnMap(transform.position, out var kind) && kind == FloorKind.Ship
+                && transform.parent == round.elevatorTransform;
+        }
+
+        private string? _squeezeLog;
+
+        /// <summary>
+        /// Host only, every frame. A slime on its way to the door starts the squeeze when it gets there, or the fade when
+        /// it has not reached the door in 10 s. The log line is written only when that play has ended.
+        /// </summary>
+        private void ToDeckTick(StartOfRound round)
+        {
+            if (_squeezeLog != null && Time.time >= _squeezeUntil)
+            {
+                LogWhere(_squeezeLog);
+                _squeezeLog = null;
+                if (_mode == Mode.ToDeck) { _mode = Mode.Idle; _plan.Rest(1f); }
+                return;
+            }
+            if (_mode != Mode.ToDeck) return;
+            if (isEnemyDead || Captured || IsAway || InFacility || IsFloating || !IsTooBig || SlimeEjection.IsEjecting(_sync) || SlimeLaunch.IsLaunching(_sync))
+            {
+                _mode = Mode.Idle;
+                _squeezeLog = null;
+                return;
+            }
+            if (Time.time < _squeezeUntil || _hopper == null || _hopper.IsHopping || round.elevatorTransform == null) return;
+            var ship = round.elevatorTransform;
+            var inside = InsideDoorPoint(round);
+            var deck = DeckWorld(round);
+            bool reached = Flat(transform.position, inside) <= DoorSqueeze.ReachMeters && Mathf.Abs(transform.position.y - inside.y) <= 1.5f;
+            if (reached)
+            {
+                var from = transform.localPosition;
+                var to = ship.InverseTransformPoint(deck);
+                var scale = DoorSqueeze.Scale(_hopper.Radius * 2f, ShipDoorGauge.Width, DoorSqueeze.Margin);
+                _squeezeUntil = Time.time + DoorSqueeze.TotalSeconds + 0.1f;
+                _squeezeLog = "squeezed out through the door";
+                DoorSqueezeClientRpc(from, to, new Vector3(scale.lateral, scale.height, scale.depth));
+            }
+            else if (Time.time - _toDeckSince >= DoorSqueeze.ReachTimeoutSeconds)
+            {
+                _squeezeUntil = Time.time + DoorSqueeze.FadeTotalSeconds + 0.1f;
+                _squeezeLog = "faded out to the door (could not reach it in 10 s)";
+                DoorFadeClientRpc(transform.localPosition, ship.InverseTransformPoint(deck));
+            }
+        }
+
+        /// <summary>Host only. The flat angle (ship-local) a drifting slime leaves along: out through the door from the deck, else away from the ring centre.</summary>
+        internal float DriftYaw(StartOfRound round, Vector3 fromLocal, Vector3 centre)
+        {
+            if (!IsFloating && AtDeck(round))
+            {
+                var ship = round.elevatorTransform;
+                var d = ship.InverseTransformPoint(DeckWorld(round)) - ship.InverseTransformPoint(InsideDoorPoint(round));
+                if (d.x * d.x + d.z * d.z > 0.01f) return Mathf.Atan2(d.z, d.x);
+            }
+            return Mathf.Atan2(fromLocal.z - centre.z, fromLocal.x - centre.x);
+        }
+
+        [ClientRpc]
+        private void DoorSqueezeClientRpc(Vector3 fromLocal, Vector3 toLocal, Vector3 squeezedScale)
+        {
+            SlimeLaunch.Cancel(_sync);
+            var round = StartOfRound.Instance;
+            if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
+                transform.SetParent(round.elevatorTransform, true);
+            if (_hopper != null) _hopper.PlayDoorSqueeze(fromLocal, toLocal, squeezedScale);
+        }
+
+        [ClientRpc]
+        private void DoorFadeClientRpc(Vector3 fromLocal, Vector3 toLocal)
+        {
+            SlimeLaunch.Cancel(_sync);
+            var round = StartOfRound.Instance;
+            if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
+                transform.SetParent(round.elevatorTransform, true);
+            if (_hopper != null) _hopper.PlayDoorFade(fromLocal, toLocal);
         }
 
         [ClientRpc]

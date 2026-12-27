@@ -665,10 +665,35 @@ namespace GoodForBusiness.Slimes
 
             bool resting = (_item == null || _item.hasHitGround) && !hopping;
             if (_body != null) ApplySquash(hopping, resting);
+            ApplyDoorPlay();
             ApplyShake();
         }
 
         private bool _shaking;
+
+        /// <summary>
+        /// The ship door squeeze and the door fade, on every peer. The body faces the way it slides, then gets narrower across
+        /// the door and longer along the way. The fade shrinks the body to a speck and grows it back.
+        /// </summary>
+        private void ApplyDoorPlay()
+        {
+            if (_hopper == null || _body == null || _pivot == null) return;
+            if (_hopper.DoorSqueezing)
+            {
+                var dir = _hopper.HopDirection;
+                if (dir.sqrMagnitude > 0.01f) _pivot.rotation = Quaternion.LookRotation(dir, Vector3.up);
+                if (!GoodForBusinessPlugin.ModConfig.SlimeSquish.Value) return;
+                var (lateral, height, depth) = _hopper.DoorSqueezeScale;
+                _body.localScale = new Vector3(_bodyScaleBase.x * lateral, _bodyScaleBase.y * height, _bodyScaleBase.z * depth);
+                _body.localPosition = new Vector3(_bodyBase.x, _bodyBase.y * height, _bodyBase.z);
+            }
+            else if (_hopper.DoorFading)
+            {
+                float f = _hopper.DoorFadeFactor;
+                _body.localScale = _body.localScale * f;
+                _body.localPosition = _body.localPosition * f;
+            }
+        }
 
         /// <summary>The head shake turns the body about its own axis, so the face swings left and right.</summary>
         private void ApplyShake()
