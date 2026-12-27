@@ -43,13 +43,28 @@ namespace GoodForBusiness.Logic
         /// <summary>
         /// Yes only for an item that a player has held before, or that came from the dropship, and that nobody holds now.
         /// Untouched scrap, beehives, bodies, slimes, eggs and the cart itself are never carried.
+        /// The facility flag does not count for a delivered item that nobody has held: it lies at the dropship, outside,
+        /// and the game may leave the flag at its default for a fresh spawn.
         /// </summary>
-        public static bool MayCarry(PorterItemFacts f)
+        public static bool MayCarry(PorterItemFacts f) => LeftOutWhy(f) == null;
+
+        /// <summary>Why an item may not be carried, or null when it may.</summary>
+        public static string? LeftOutWhy(PorterItemFacts f)
         {
-            if (f.Held || f.HeldByEnemy || f.Pocketed || f.Deactivated || f.HasParent || f.InContainer || f.InShipRoom || f.InFactory) return false;
-            if (f.IsBody || f.IsSlime || f.IsEgg) return false;
-            if (IsNeverCarried(f.Name)) return false;
-            return f.HasBeenHeld || f.FromDropship;
+            if (f.Held) return "held";
+            if (f.HeldByEnemy) return "held by a monster";
+            if (f.Pocketed) return "pocketed";
+            if (f.Deactivated) return "deactivated";
+            if (f.HasParent) return "on a parent";
+            if (f.InContainer) return "in a container";
+            if (f.InShipRoom) return "in the ship";
+            if (f.InFactory && !(f.FromDropship && !f.HasBeenHeld)) return "in the facility";
+            if (f.IsBody) return "body";
+            if (f.IsSlime) return "slime";
+            if (f.IsEgg) return "egg";
+            if (IsNeverCarried(f.Name)) return "never carried (" + f.Name + ")";
+            if (!(f.HasBeenHeld || f.FromDropship)) return "never held";
+            return null;
         }
 
         public static bool IsNeverCarried(string? name)

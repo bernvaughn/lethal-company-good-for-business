@@ -37,6 +37,8 @@ namespace GoodForBusiness.Slimes
         private readonly List<(float t, Vector3 p)> _samples = new List<(float t, Vector3 p)>();
         private readonly HashSet<string> _diag = new HashSet<string>();
         private int _diagLanding = -1;
+        private readonly List<string> _leftOut = new List<string>();
+        private int _noted;
         private List<NetworkObject> _traps = new List<NetworkObject>();
 
         public PorterRun(BusinessGooAI goo) { _goo = goo; }
@@ -91,20 +93,43 @@ namespace GoodForBusiness.Slimes
             {
                 if (!cfg.SlimesWander.Value || ShipRecall.Active || !open || Time.time < _nextScan) return false;
                 _nextScan = Time.time + ScanSeconds;
-                if (cfg.BraveOnJobs.Value) monsterNear = _goo.TargetedNow; // only a monster after the Porter keeps it from starting
-                string? blocker = StartBlocker(monsterNear, monster, aboard);
-                if (blocker != null && _diag.Contains(DiagKey(blocker))) return false;
                 BuildPile(round, company);
-                if (_pile.Count == 0) return false;
-                if (blocker != null) { Diag(blocker); return false; }
-                if (!_goo.PorterCanStart(round))
+                var input = new PorterStartInput
                 {
-                    var why = _goo.PorterLaunchOut(round);
-                    if (why == null) Log("leaves the ship by launch for a run.");
-                    else if (why.Length > 0) Diag(why);
-                    return false;
+                    Open = open, WanderOn = true, Recall = false,
+                    GaveUp = _goo.TripGaveUp, Home = _goo.PorterAtHome(round),
+                    Brave = cfg.BraveOnJobs.Value, Targeted = _goo.TargetedNow, MonsterNear = monsterNear,
+                    PileCount = _pile.Count, NotedCount = _noted,
+                    Aboard = aboard, TooBig = _goo.IsTooBig, CanWalkOut = _goo.PorterCanStart(round),
+                    LaunchOn = _goo.PorterLaunchOn, LaunchBusy = _goo.PorterLaunchBusy(),
+                };
+                var d = PorterStart.Decide(input);
+                if (d.ClearGaveUp) _goo.PorterClearGaveUp();
+                switch (d.Step)
+                {
+                    case PorterStartStep.Blocked:
+                        if (_pile.Count == 0)
+                        {
+                            if (_noted > 0) DiagLine($"noted {_noted} item(s), pile empty: {string.Join(", ", _leftOut)}.", "pile empty:" + _noted + ":" + string.Join(",", _leftOut));
+                        }
+                        else
+                        {
+                            string reason = d.Reason;
+                            if (reason.StartsWith("a monster")) { _goo.PorterThreat(out var who); reason = $"{who} {monster:0.0} m away, turn-back distance {turnBack:0.0} m"; }
+                            Diag(string.IsNullOrEmpty(reason) ? "unknown" : reason);
+                        }
+                        return false;
+                    case PorterStartStep.Launch:
+                        var why = _goo.PorterLaunchOut(round);
+                        if (why == null) Log("leaves the ship by launch for a run.");
+                        else Diag(why);
+                        return false;
+                    case PorterStartStep.Begin:
+                        Begin();
+                        break;
+                    default:
+                        return false;
                 }
-                Begin();
             }
             float now = Time.time;
             _clock.Tick(now, _goo.JobFleeActive); // a hold, a flee, a hop or a detour does not count
@@ -143,21 +168,16 @@ namespace GoodForBusiness.Slimes
             return _phase != Phase.Idle;
         }
 
-        /// <summary>Why a run cannot start now, or null.</summary>
-        private string? StartBlocker(bool monsterNear, float monster, bool aboard)
-        {
-            if (_goo.TripGaveUp) return "gave up a trip, it waits until it is home";
-            if (monsterNear)
-            {
-                _goo.PorterThreat(out var who);
-                return $"{who} {monster:0.0} m away";
-            }
-            return null;
-        }
-
         private static string DiagKey(string reason) => SlimeLaunch.LandingId + ":" + reason;
 
         /// <summary>One line per reason per landing, so a stuck start shows in the log without a flood.</summary>
+        private void DiagLine(string line, string key)
+        {
+            if (_diagLanding != SlimeLaunch.LandingId) { _diag.Clear(); _diagLanding = SlimeLaunch.LandingId; }
+            if (!_diag.Add(DiagKey(key))) return;
+            Log(line);
+        }
+
         private void Diag(string reason)
         {
             if (_diagLanding != SlimeLaunch.LandingId) { _diag.Clear(); _diagLanding = SlimeLaunch.LandingId; }
@@ -225,6 +245,8 @@ namespace GoodForBusiness.Slimes
         {
             if (keep == null) ReleaseClaims();
             _pile.Clear();
+            _leftOut.Clear();
+            _noted = 0;
             var cfg = GoodForBusinessPlugin.ModConfig;
             Vector3? door = company ? null : _goo.PorterEntrance(round);
             float pick = cfg.PorterPickupMeters.Value;
@@ -233,15 +255,38 @@ namespace GoodForBusiness.Slimes
             Dropped.RemoveWhere(d => d == null);
             foreach (var g in UnityEngine.Object.FindObjectsOfType<GrabbableObject>())
             {
-                if (g == null || Claimed.Contains(g) || (keep != null && keep.Contains(g)) || Refused.Contains(g) || g.NetworkObject == null || !g.NetworkObject.IsSpawned) continue;
+                if (g == null || (keep != null && keep.Contains(g))) continue;
                 bool fromShip = delivered.Contains(g) || Dropped.Contains(g);
+                if (fromShip) _noted++;
+                string name = g.itemProperties != null ? g.itemProperties.itemName : g.name;
+                if (Claimed.Contains(g)) { if (fromShip) _leftOut.Add(name + " (claimed)"); continue; }
+                if (Refused.Contains(g)) { if (fromShip) _leftOut.Add(name + " (refused: trap)"); continue; }
+                if (g.NetworkObject == null || !g.NetworkObject.IsSpawned) { if (fromShip) _leftOut.Add(name + " (not spawned)"); continue; }
                 bool atDoor = door.HasValue && Flat(g.transform.position, door.Value) <= pick;
                 if (!fromShip && !atDoor) continue;
-                if (!PorterRules.MayCarry(Facts(g, fromShip))) continue;
+                string? why = PorterRules.LeftOutWhy(Facts(g, fromShip));
+                if (why != null) { if (fromShip) _leftOut.Add(name + " (" + why + ")"); continue; }
                 _pile.Add(g);
             }
+            if (_pile.Count > 0 && keep == null) LogTraps();
             var here = _goo.transform.position;
             _pile.Sort((a, b) => Flat(a.transform.position, here).CompareTo(Flat(b.transform.position, here)));
+        }
+
+        private static int _trapLandingLogged = -1;
+
+        /// <summary>Once per landing: how far each delivered trap lies from the pile, so a play test shows whether it matters.</summary>
+        private void LogTraps()
+        {
+            if (_trapLandingLogged == SlimeLaunch.LandingId || !DebugOn || !RandomDelivery.Loaded) return;
+            _trapLandingLogged = SlimeLaunch.LandingId;
+            foreach (var t in RandomDelivery.Traps(DropshipOpenPatch.Delivered))
+            {
+                if (t == null) continue;
+                float best = float.MaxValue;
+                foreach (var g in _pile) best = Math.Min(best, Flat(t.transform.position, g.transform.position));
+                Log($"{(t.name.IndexOf("turret", StringComparison.OrdinalIgnoreCase) >= 0 ? "turret" : "landmine")} {best:0.0} m from the pile.");
+            }
         }
 
         private void ReleaseClaims()

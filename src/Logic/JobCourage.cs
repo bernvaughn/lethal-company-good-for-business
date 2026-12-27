@@ -91,6 +91,9 @@ namespace GoodForBusiness.Logic
             return r;
         }
 
+        /// <summary>Makes a zero row, so the line shows a kind that had a chance to work and did not start.</summary>
+        public void Seen(string kind) => For(kind);
+
         public void Start(string kind) => For(kind).Started++;
 
         public void Finish(string kind) => For(kind).Finished++;
@@ -104,11 +107,22 @@ namespace GoodForBusiness.Logic
             r.Why[why] = n + 1;
         }
 
-        public void Reset() => _rows.Clear();
+        public int DoorsOnFoot { get; private set; }
+        public int DoorsByFallback { get; private set; }
+
+        /// <summary>A slime reached a facility door: on foot, or by the fallback jump to the door.</summary>
+        public void DoorReached(bool byFallback)
+        {
+            if (byFallback) DoorsByFallback++;
+            else DoorsOnFoot++;
+        }
+
+        public void Reset() { _rows.Clear(); DoorsOnFoot = DoorsByFallback = 0; }
 
         public string Line()
         {
-            if (_rows.Count == 0) return "Jobs this landing: none";
+            string doors = DoorsOnFoot + DoorsByFallback == 0 ? "" : "; doors reached: on foot " + DoorsOnFoot + ", by fallback " + DoorsByFallback;
+            if (_rows.Count == 0) return "Jobs this landing: none" + doors;
             var sb = new StringBuilder("Jobs this landing: ");
             bool first = true;
             foreach (var pair in _rows)
@@ -130,7 +144,7 @@ namespace GoodForBusiness.Logic
                     sb.Append(')');
                 }
             }
-            return sb.ToString();
+            return sb.Append(doors).ToString();
         }
     }
 }

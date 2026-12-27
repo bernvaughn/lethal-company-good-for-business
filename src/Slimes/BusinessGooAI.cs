@@ -647,6 +647,8 @@ namespace GoodForBusiness.Slimes
                 // Coming home from afar: walk to the foot of the way in, then follow the map.
                 bool flyHome = LaunchEnabled && !IsTooBig && _mode == Mode.Returning && !InFacility;
                 if (_mode == Mode.Returning && !aboard && !flyHome && ShipWalkMap.HasRoute && !(IsTooBig && ShipWalkMap.OnMap(pos, out _))) to = ShipWalkMap.GroundEnd;
+                if (!IsTooBig && TryLadderJump(round, pos, to, false)) return;
+                _ladderGoal = to;
                 var corners = PathCorners(pos, to);
                 if (!aboard && !InFacility) corners = KeepOffHull(round, corners);
                 if (outside) corners = AvoidMonsters(round, corners, to);
@@ -685,6 +687,11 @@ namespace GoodForBusiness.Slimes
             var why = _hopper != null ? _hopper.LastRefusal : HopRefusal.None;
             _stuck.NoteRefusal(why, Time.time);
             LogBlocked(round, why);
+            if (leg == null && !IsTooBig)
+            {
+                _ladderStall.Note(why, (pos.x, pos.z));
+                if (_ladderStall.Due && OnLadderTrip() && TryLadderJump(round, pos, _ladderGoal, true)) return;
+            }
             bool givingUp = _plan.FailedHops + 1 >= SlimeTravel.MaxFailedHops;
             if (givingUp && IsTooBig && _mode == Mode.Out && AtDeck(round))
             {
@@ -956,7 +963,7 @@ namespace GoodForBusiness.Slimes
         internal Vector3? ScavMainDoor(StartOfRound round)
         {
             RefreshDoors(round, true);
-            return _doorOut;
+            return _tripDoorSwap && _hasFire ? _fireOut : _doorOut;
         }
 
         /// <summary>Where the ship ramp meets the ground, for route checks.</summary>
@@ -1146,12 +1153,14 @@ namespace GoodForBusiness.Slimes
                 case LanternAction.TeleportToDoor:
                     // Cannot walk out of the ship, and nobody is near to see it. Jump to the outside door.
                     LogWhere("cannot leave the ship, jumping to the main entrance");
+                    _doorFallback = true;
                     _toDoorSince = Time.time;
                     Teleport(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
                     _mode = Mode.ToDoor;
                     return true;
                 case LanternAction.Enter:
                     LogWhere("entering the facility");
+                    NoteDoorReached();
                     _toDoorSince = -1f;
                     Teleport(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
                     Celebrate(DanceReason.LanternInside);
@@ -1260,12 +1269,14 @@ namespace GoodForBusiness.Slimes
                     return true;
                 case ScoutAction.TeleportToDoor:
                     LogWhere("cannot leave the ship, jumping to the entrance");
+                    _doorFallback = true;
                     _toDoorSince = Time.time;
                     Teleport(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
                     _mode = Mode.ToDoor;
                     return true;
                 case ScoutAction.Enter:
                     LogWhere("entering the facility");
+                    NoteDoorReached();
                     _toDoorSince = -1f;
                     Teleport(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
                     SetLeg(ScoutLeg.None);
@@ -1343,7 +1354,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>A grown Porter inside the ship must have a way out. A too-big one is outside already.</summary>
         internal bool PorterCanStart(StartOfRound round) => IsTooBig || !IsAboard(round) || ShipWalkMap.CanLeave(transform.position);
 
-        internal Vector3? PorterEntrance(StartOfRound round) => _doorOut;
+        internal Vector3? PorterEntrance(StartOfRound round) => _tripDoorSwap && _hasFire ? _fireOut : _doorOut;
 
         /// <summary>Where a trip ends: just inside the ship door, or the ground by the door for a too-big slime.</summary>
         internal Vector3 PorterHome(StartOfRound round)
@@ -1378,12 +1389,31 @@ namespace GoodForBusiness.Slimes
         {
             if (!LaunchEnabled) return "aboard with no way out and launch is off";
             if (_sync == null || round.elevatorTransform == null) return "aboard with no way out and no launch";
-            if (IsFloating || Captured || InFacility || Errand != null || SlimeLaunch.IsLaunching(_sync) || Hopping) return ""; // already launching or busy: try again at the next scan
+            string busy = PorterLaunchBusy();
+            if (busy.Length > 0) return "launch busy: " + busy;
             var (min, max) = LaunchBandNow(false);
             var spot = FindLaunchSpot(round, min, max, false, out bool ok);
             BeginLaunch(round, spot, !ok, false);
             return null;
         }
+
+        /// <summary>Why the slime cannot launch now ("" when it can). The start rule logs it.</summary>
+        internal string PorterLaunchBusy()
+        {
+            if (IsFloating) return "floating";
+            if (Captured) return "captured";
+            if (InFacility) return "in the facility";
+            if (Errand != null) return "on an errand";
+            if (_sync != null && SlimeLaunch.IsLaunching(_sync)) return "already launching";
+            if (Hopping) return "hopping";
+            return "";
+        }
+
+        internal bool PorterLaunchOn => LaunchEnabled && _sync != null;
+
+        /// <summary>Host only. The slime is at its home spot: aboard, or (too big) near the ship door.</summary>
+        internal bool PorterAtHome(StartOfRound round)
+            => IsAboard(round) || (IsTooBig && Flat(transform.position, PorterHome(round)) < 15f);
 
         internal void PorterRunEnded()
         {
@@ -1626,12 +1656,14 @@ namespace GoodForBusiness.Slimes
                     return true;
                 case ProspectorAction.TeleportToDoor:
                     LogWhere("cannot leave the ship, jumping to the entrance");
+                    _doorFallback = true;
                     _toDoorSince = Time.time;
                     Teleport(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
                     _mode = Mode.ToDoor;
                     return true;
                 case ProspectorAction.Enter:
                     LogWhere("entering the facility");
+                    NoteDoorReached();
                     _toDoorSince = -1f;
                     _pRoom = -1;
                     _pLeaving = false;
@@ -1863,12 +1895,14 @@ namespace GoodForBusiness.Slimes
                     return true;
                 case RescueAction.TeleportToDoor:
                     LogWhere("cannot leave the ship, jumping to the entrance");
+                    _doorFallback = true;
                     _toDoorSince = Time.time;
                     Teleport(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
                     _mode = Mode.ToDoor;
                     return true;
                 case RescueAction.Enter:
                     LogWhere("entering the facility to rescue");
+                    NoteDoorReached();
                     _toDoorSince = -1f;
                     _rLegSince = Time.time;
                     Teleport(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);

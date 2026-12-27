@@ -66,5 +66,13 @@ namespace GoodForBusiness.Tests
             Assert.False(PorterRules.TimedOut(151f, 150f, 2f));
             Assert.True(PorterRules.TimedOut(151f, 150f, 1.9f));
         }
+
+        [Fact]
+        public void SeenGivesAZeroRow()
+        {
+            var t = new JobTally();
+            t.Seen("Porter");
+            Assert.Equal("Jobs this landing: Porter started 0, finished 0, abandoned 0", t.Line());
+        }
     }
 }
