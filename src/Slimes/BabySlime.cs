@@ -64,7 +64,7 @@ namespace GoodForBusiness.Slimes
             float want = SlimeBody.Scale(
                 SizeConfig.StageScale(CreatureStage), _sync!.PersonalSize, _sync.SizeFill,
                 SizeConfig.IsTooBig(CreatureStage), ShipDoorGauge.Width, _item == null && _sync.Grown.Value);
-            return _item != null ? want * ItemSizeBoost : want;
+            return _item != null ? BabySizeRules.ItemScale(want, GoodForBusinessPlugin.ModConfig.BabySize.Value, ItemSizeBoost) : want;
         }
 
         private void Start()

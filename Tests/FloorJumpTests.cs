@@ -183,5 +183,157 @@ namespace GoodForBusiness.Tests
             float d = FloorJump.Duration(3f, 5f);
             Assert.InRange(d, LaunchPath.MinSeconds, LaunchPath.MaxSeconds);
         }
+    
     }
+
+    public class TwoStoryShipJumpTests
+    {
+        private const float Upper = 4.96f;
+        private static readonly IReadOnlyList<(float x, float z, float r)> None = new List<(float, float, float)>();
+
+        private sealed class Layout
+        {
+            public readonly List<LandingSpot> Spots = new List<LandingSpot>();
+            public readonly List<bool> Stair = new List<bool>();
+        }
+
+        private static bool InBox(float x, float z, float x0, float x1, float z0, float z1) => x >= x0 && x <= x1 && z >= z0 && z <= z1;
+        private static bool Furniture(float x, float z) => InBox(x, z, -7f, -4f, -9f, -6f);
+        private static bool OnDeck(float x, float z) => InBox(x, z, -8f, 0f, -20f, -10f);
+        private static bool OnStair(float x, float z) => InBox(x, z, -4.5f, -3.5f, -26f, -21f);
+
+        // Lower floor y 0, x -10..4, z -26..-4. Upper deck y 4.96 over x -8..0, z -20..-10. Stairs rise from z -26 to -21.
+        private static Layout Build()
+        {
+            var cells = new List<(int ix, int iz, float y, bool stair)>();
+            for (float x = -10f; x <= 4f; x += 0.5f)
+                for (float z = -26f; z <= -4f; z += 0.5f)
+                {
+                    if (OnStair(x, z)) cells.Add(((int)(x * 2), (int)(z * 2), 4.96f * (z + 26f) / 5f, true));
+                    else cells.Add(((int)(x * 2), (int)(z * 2), 0f, false));
+                    if (OnDeck(x, z)) cells.Add(((int)(x * 2), (int)(z * 2), Upper, false));
+                }
+            var under = FloorJump.UnderDeckFlags(cells.Select(c => (c.ix, c.iz, c.y)).ToList());
+            var l = new Layout();
+            for (int i = 0; i < cells.Count; i++)
+                l.Spots.Add(new LandingSpot { X = cells[i].ix / 2f, Y = cells[i].y, Z = cells[i].iz / 2f, Width = cells[i].stair ? 1f : 4f, InShip = true, UnderDeck = under[i] });
+            foreach (var c in cells) l.Stair.Add(c.stair);
+            return l;
+        }
+
+        public static IEnumerable<object[]> Radii() =>
+            SizeStages.ParseScales(SizeStages.DefaultScales).Select(SlimeBody.Radius).Concat(new[] { SlimeBody.Radius(12f) }).Distinct().Select(r => new object[] { r });
+
+        private static int Pick(Layout l, List<LandingSpot> spots, (float x, float y, float z) from, (float x, float z) target, float r, float? reach = null) =>
+            FloorJump.Pick(spots, from, target, r, reach ?? FloorJump.Reach(r), None, None,
+                s => !Furniture(s.X, s.Z), _ => true, new JumpTally());
+
+        private static List<LandingSpot> OnLevel(Layout l, float level) =>
+            l.Spots.Where(s => Math.Abs(s.Y - level) <= FloorJump.LevelBin && !OnStairSpot(s)).ToList();
+
+        private static bool OnStairSpot(LandingSpot s) => OnStair(s.X, s.Z);
+
+        [Theory, MemberData(nameof(Radii))]
+        public void Down_FromEveryUpperEdgeNode_FindsAnOpenLowerSpot(float r)
+        {
+            var l = Build();
+            var lower = OnLevel(l, 0f);
+            var edge = l.Spots.Where(s => s.Y > 4f && (s.X == -8f || s.X == 0f || s.Z == -20f || s.Z == -10f)).ToList();
+            Assert.NotEmpty(edge);
+            foreach (var e in edge)
+            {
+                int i = Pick(l, lower, (e.X, e.Y, e.Z), (-4f, -24f), r);
+                Assert.True(i >= 0, $"no landing from {e.X},{e.Z} at radius {r}");
+                var s = lower[i];
+                Assert.Equal(0f, s.Y);
+                Assert.False(s.UnderDeck);
+                Assert.False(Furniture(s.X, s.Z));
+                Assert.False(OnStair(s.X, s.Z));
+            }
+        }
+
+        [Theory, MemberData(nameof(Radii))]
+        public void Up_FromTheStairFoot_FindsAnUpperSpot(float r)
+        {
+            var l = Build();
+            var upper = OnLevel(l, Upper);
+            foreach (var (x, z) in new[] { (-4f, -25f), (-2f, -24f), (-6f, -23f), (0f, -22f) })
+            {
+                int i = Pick(l, upper, (x, 0f, z), (-4f, -19.75f), r);
+                Assert.True(i >= 0, $"no landing from {x},{z} at radius {r}");
+                Assert.Equal(Upper, upper[i].Y);
+            }
+        }
+
+        [Fact] public void MinReach_IsFixedAndCoversTheLayout()
+        {
+            foreach (float r in new[] { 0f, 0.24f, 1.44f, 5f }) Assert.True(FloorJump.Reach(r) >= FloorJump.MinReach);
+            Assert.Equal(FloorJump.MinReach, FloorJump.Reach(0f));
+            var l = Build();
+            var lower = OnLevel(l, 0f).Where(s => !s.UnderDeck && !Furniture(s.X, s.Z)).ToList();
+            var edge = l.Spots.Where(s => s.Y > 4f && (s.X == -8f || s.X == 0f || s.Z == -20f || s.Z == -10f)).ToList();
+            foreach (var e in edge)
+            {
+                float nearest = lower.Min(s => (float)Math.Sqrt((s.X - e.X) * (s.X - e.X) + (s.Z - e.Z) * (s.Z - e.Z)));
+                Assert.True(nearest <= FloorJump.MinReach);
+            }
+        }
+
+        [Fact] public void FloorLevel_IgnoresStairsAndFindsTheLowerFloorForAMidStairTarget()
+        {
+            var l = Build();
+            var ys = l.Spots.Select(s => s.Y).ToList();
+            Assert.True(FloorJump.FloorLevel(ys, Upper, 2.5f, out float level));
+            Assert.InRange(level, -0.01f, 0.01f);
+            Assert.True(FloorJump.FloorLevel(ys, 0f, 2.5f, out level));
+            Assert.InRange(level, Upper - 0.01f, Upper + 0.01f);
+        }
+
+        [Fact] public void MoreThanFiveSpotsAreCandidates_AndChecksStayBounded()
+        {
+            var l = Build();
+            var lower = OnLevel(l, 0f);
+            int checks = 0;
+            FloorJump.Pick(lower, (-4f, Upper, -19f), (-4f, -24f), 0.24f, FloorJump.Reach(0.24f), None, None,
+                s => { checks++; return false; }, _ => true, new JumpTally());
+            Assert.Equal(FloorJump.MaxChecks, checks);
+            Assert.True(lower.Count(s => !s.UnderDeck) > 5);
+        }
+
+        [Fact] public void UnderDeckSpots_AreRefusedWithoutPhysics()
+        {
+            var l = Build();
+            var under = l.Spots.Where(s => s.Y == 0f && s.UnderDeck && OnDeck(s.X, s.Z)).ToList();
+            Assert.NotEmpty(under);
+            var t = new JumpTally();
+            int checks = 0;
+            Assert.Equal(-1, FloorJump.Pick(under, (-4f, Upper, -19f), (-4f, -15f), 0.24f, 20f, None, None, s => { checks++; return true; }, _ => true, t));
+            Assert.Equal(0, checks);
+            Assert.Equal(JumpRefusal.UnderDeck, t.Top);
+        }
+
+        [Fact] public void LastResort_PicksTheNearestOpenSpot_AndNeverGivesUp()
+        {
+            var l = Build();
+            var lower = OnLevel(l, 0f);
+            int i = FloorJump.LastResort(lower, (-4f, Upper, -19f), (-4f, -24f), s => !Furniture(s.X, s.Z));
+            Assert.True(i >= 0);
+            Assert.False(lower[i].UnderDeck);
+            int none = FloorJump.LastResort(lower, (-4f, Upper, -19f), (-4f, -24f), _ => false);
+            Assert.True(none >= 0);
+            Assert.Equal(-1, FloorJump.LastResort(new List<LandingSpot>(), (0f, Upper, 0f), (0f, 0f), _ => true));
+        }
+
+        [Fact] public void FailedTries_FireOnTheThirdAndResetOnANewTarget()
+        {
+            var t = new FailedTries();
+            Assert.False(t.Fail((1f, 1f)));
+            Assert.False(t.Fail((1f, 1.2f)));
+            Assert.True(t.Fail((1f, 1f)));
+            Assert.False(t.Fail((9f, 9f)));
+            Assert.Equal(1, t.Count);
+            t.Reset();
+            Assert.Equal(0, t.Count);
+        }
+}
 }
