@@ -72,7 +72,7 @@ namespace GoodForBusiness.Slimes
                 case "TripSeconds": return N(c.BeeLoverTripSeconds.Value);
                 case "BeehiveValue": return N(c.SlimedBeehiveValue.Value);
                 case "GrownLightMeters": return N(c.LanternGrownLightRange.Value);
-                case "LighthouseMeters": return N(c.LighthouseMeters.Value);
+                case "SearchlightMeters": return N(c.SearchlightMeters.Value);
                 case "ScoutWaitSeconds": return N(c.ScoutWaitSeconds.Value);
                 case "BiteHeal": return N(c.MedicBiteHeal.Value);
                 case "BananaCalmSeconds": return N(c.BananaCalmSeconds.Value);
