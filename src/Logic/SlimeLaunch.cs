@@ -126,10 +126,6 @@ namespace GoodForBusiness.Logic
         /// <summary>The measured descent when it is believable, else the default (first landing of a session).</summary>
         public static float ExpectedDescent(float lastMeasured) =>
             lastMeasured >= MinDescentSeconds && lastMeasured <= MaxDescentSeconds ? lastMeasured : DefaultDescentSeconds;
-
-        /// <summary>True from <paramref name="lead"/> seconds before the expected touchdown, or at once when the ship has landed.</summary>
-        public static bool Due(bool landed, float sinceStart, float expected, float lead) =>
-            landed || sinceStart >= expected - Math.Max(0f, lead);
     }
 
     /// <summary>The rest ring for a too-big slime that stays near the ship.</summary>

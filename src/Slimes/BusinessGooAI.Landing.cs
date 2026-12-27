@@ -1,0 +1,200 @@
+using System;
+using System.Collections.Generic;
+using GoodForBusiness.Logic;
+using GoodForBusiness.Patches;
+using UnityEngine;
+
+namespace GoodForBusiness.Slimes
+{
+    /// <summary>
+    /// Host only. Room for every placed slime, the launch at the descent start, pile separation and the rescue from under the map.
+    /// </summary>
+    public partial class BusinessGooAI
+    {
+        private float _separateAt, _underMapAt;
+        private float _overlapSince = -1f;
+        private int _underMapStrikes;
+
+        internal float LaunchRadius => BodyRadius;
+        internal Vector3 RampFootWorld(StartOfRound round) => RampFoot(round);
+        internal bool BodyBlockedAtRadius(Vector3 ground, float radius) =>
+            BuildingProbe.Blocked(ground, BuildingClearance.TestRadius(radius, BuildingProbe.Clearance), transform, out _);
+        internal static Vector2 LaneDirOf(Vector3 localFoot, (float x, float z) hmin, (float x, float z) hmax) => LaneDir(localFoot, hmin, hmax);
+        internal bool LandingProbeFree => !IsFloating || OnShell || InChain;
+
+        /// <summary>Discs of the slimes that stand outside, and the goals of those that fly. The slime itself and the floating, aboard and facility ones are left out.</summary>
+        internal static List<(float x, float z, float r)> OutsideDiscs(StartOfRound round, BusinessGooAI? except, ICollection<BusinessGooAI>? alsoSkip = null)
+        {
+            var list = new List<(float x, float z, float r)>();
+            foreach (var o in GooSpawner.Live.ToArray())
+            {
+                if (o == null || o == except || !o.IsSpawned || o.isEnemyDead || o.InFacility || o.IsAway) continue;
+                if (alsoSkip != null && alsoSkip.Contains(o)) continue;
+                float r = o._hopper != null ? o._hopper.Radius : SlimeBody.BaseRadius;
+                if (SlimeLaunch.IsLaunching(o._sync)) { if (o._launchTo.HasValue) list.Add((o._launchTo.Value.x, o._launchTo.Value.z, r)); continue; }
+                if (o.IsFloating || o.IsAboard(round)) continue;
+                list.Add((o.transform.position.x, o.transform.position.z, r));
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// Host only. The nearest point to <paramref name="world"/> where this slime has room: no other slime on it, and for a
+        /// slime outside, ground that is dry and clear of buildings. Returns the point itself when it is free, or when no
+        /// free point is near (a spiral of 25 m).
+        /// </summary>
+        private Vector3 RoomFor(Vector3 world, bool aboard)
+        {
+            var round = StartOfRound.Instance;
+            if (round == null) return world;
+            float r = TargetRadius;
+            if (aboard)
+            {
+                var discs = SlimeHopper.CollectDiscs(transform, world.y);
+                if (HopTargets.IsClear((world.x, world.z), r, discs)) return world;
+                return ShipClearance.FindClearSpot(world, r, TargetProbe, transform, null, 0f, out var spot) ? spot : world;
+            }
+            var live = OutsideDiscs(round, this);
+            bool free = HopTargets.IsClear((world.x, world.z), r, live) && !(IsTooBig && BodyBlockedAt(world));
+            if (free) return world;
+            float step = Mathf.Max(0.5f, r * 0.6f);
+            foreach (var c in ClearSpots.Candidates((world.x, world.z), step, 25f, (-1e6f, -1e6f), (1e6f, 1e6f), 0f, null, 0f, step))
+            {
+                if (!HopTargets.IsClear(c, r, live)) continue;
+                var p = new Vector3(c.x, world.y, c.z);
+                if (!ProbedGround.Sample(p, 2f, out var g) || Mathf.Abs(g.y - world.y) > 1f) continue;
+                if (GoodForBusinessAPI.IsWanderBlocked(g) || WaterSurface.TryFind(g, g.y, out _)) continue;
+                if (IsTooBig && (BodyBlockedAt(g) || InDoorLane(round, g, r))) continue;
+                return g;
+            }
+            return world;
+        }
+
+        /// <summary>
+        /// Host only. Puts the slime at a ship-local point on every peer, at the nearest point where it has room.
+        /// Facility points are used as they are.
+        /// </summary>
+        private void Teleport(Vector3 elevatorLocal, bool inside)
+        {
+            var round = StartOfRound.Instance;
+            if (!inside && IsServer && round != null && round.elevatorTransform != null)
+            {
+                var ship = round.elevatorTransform;
+                var want = ship.TransformPoint(elevatorLocal);
+                bool aboard = round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(want);
+                var free = RoomFor(want, aboard);
+                if ((free - want).sqrMagnitude > 0.01f)
+                {
+                    if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                        GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime placed at a free point ({Kind}): {Flat(want, free):0.0} m from the shared one.");
+                    elevatorLocal = ship.InverseTransformPoint(free);
+                }
+            }
+            PlaceClientRpc(elevatorLocal, inside);
+        }
+
+        // ---- The launch at the descent start ----
+
+        /// <summary>Host only. True when this too-big slime may launch with the others at the descent start.</summary>
+        internal bool ReadyForLandingLaunch(StartOfRound round, int id)
+        {
+            if (!IsSpawned || isEnemyDead || _sync == null || !IsTooBig || Captured || IsAway || InFacility || Errand != null) return false;
+            if (ShipRecall.Active || _launchedLanding == id || SlimeLaunch.IsLaunching(_sync) || JobBusy) return false;
+            if (Porter != null && Porter.Active) return false;
+            if (_hopper != null && _hopper.IsHopping) return false;
+            if (round.elevatorTransform == null || transform.parent != round.elevatorTransform) return false;
+            return IsFloating || _wasFloating || AtDeck(round);
+        }
+
+        /// <summary>Host only. Leaves the orbit or the deck and flies to its landing spot, after <paramref name="delay"/> seconds.</summary>
+        internal void LaunchFromDescent(StartOfRound round, int id, Vector3 spot, bool fallback, float delay)
+        {
+            ChainClear(); // the orbit stops in this very frame, before the launch takes the slime off the ship
+            _launchedLanding = id;
+            _wasFloating = false;
+            BeginLaunch(round, spot, fallback, false, null, delay);
+        }
+
+        // ---- Piles ----
+
+        /// <summary>Host only. Every second, a slime outside that overlaps another hops directly away from it.</summary>
+        private void SeparateTick(StartOfRound round)
+        {
+            if (Time.time < _separateAt) return;
+            _separateAt = Time.time + 1f;
+            if (!LaunchEnabled || isEnemyDead || Captured || IsAway || InFacility || IsFloating || InChain || _hopper == null) { _overlapSince = -1f; return; }
+            if (!round.shipHasLanded || round.shipIsLeaving || round.inShipPhase || IsAboard(round) || SlimeLaunch.IsLaunching(_sync)) { _overlapSince = -1f; return; }
+            if (Errand != null || (Porter != null && Porter.Active) || JobBusy) { _overlapSince = -1f; return; }
+            var pos = transform.position;
+            float r = TargetRadius;
+            var overlapping = new List<(float x, float z)>();
+            bool yield = false;
+            foreach (var o in GooSpawner.Live.ToArray())
+            {
+                if (o == null || o == this || !o.IsSpawned || o.isEnemyDead || o.InFacility || o.IsAway || o.Captured || o.IsFloating) continue;
+                if (SlimeLaunch.IsLaunching(o._sync) || (o._hopper != null && o._hopper.IsHopping)) continue;
+                if (Mathf.Abs(o.transform.position.y - pos.y) > 3f) continue;
+                float d = Flat(o.transform.position, pos);
+                if (d >= r + o.TargetRadius - Separation.Tolerance) continue;
+                overlapping.Add((o.transform.position.x, o.transform.position.z));
+                if (Separation.ShouldYield(NetworkObjectId, o.NetworkObjectId, d, r, o.TargetRadius)) yield = true;
+            }
+            if (overlapping.Count == 0) { _overlapSince = -1f; return; }
+            if (_overlapSince < 0f) _overlapSince = Time.time;
+            if (!yield) return; // the other slime with the lower id stays
+            if (_hopper.IsHopping) return;
+            float head = Separation.AwayHeading((pos.x, pos.z), overlapping, NetworkObjectId);
+            float hop = Mathf.Max(2f * r + 1f, 2f);
+            foreach (float off in new[] { 0f, 0.785f, -0.785f, 1.571f, -1.571f })
+            {
+                var goal = pos + new Vector3(Mathf.Sin(head + off), 0f, Mathf.Cos(head + off)) * hop;
+                if (_hopper.TryHopToward(goal, new HopRules { Outside = true, KeepOutOfRoom = true, BuildingClearance = IsTooBig ? Mathf.Max(0.01f, BuildingProbe.Clearance) : 0f }))
+                {
+                    _plan.Rest(1f);
+                    return;
+                }
+            }
+            if (Time.time - _overlapSince < 8f) return;
+            var free = RoomFor(pos, false);
+            if (Flat(free, pos) < 0.3f) return;
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slimes overlapped for {Time.time - _overlapSince:0} s ({Kind}): moved {Flat(free, pos):0.0} m to a free point.");
+            _overlapSince = Time.time;
+            _stuck.Reset();
+            MoveTo(free, "pile separation");
+        }
+
+        // ---- Under the map ----
+
+        /// <summary>Host only. A slime outside that is below the world goes back to the nearest valid ground. Checked every 3 s.</summary>
+        private void UnderMapTick(StartOfRound round)
+        {
+            if (Time.time < _underMapAt) return;
+            _underMapAt = Time.time + 3f;
+            if (!LaunchEnabled || isEnemyDead || Captured || IsAway || InFacility || IsFloating || InChain || round.elevatorTransform == null) return;
+            if (!round.shipHasLanded || round.shipIsLeaving || SlimeLaunch.IsLaunching(_sync) || (_hopper != null && _hopper.IsHopping)) return;
+            if (IsAboard(round) || AtDeck(round)) { _underMapStrikes = 0; return; }
+            var pos = transform.position;
+            float shipY = LandedShipPose.HasPose ? LandedShipPose.Position.y : round.elevatorTransform.position.y;
+            float killY = shipY - UnderMap.KillDepth;
+            bool below = Physics.Raycast(pos + Vector3.up * 1f, Vector3.down, 6f, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            bool above = Physics.Raycast(pos + Vector3.up * 1f, Vector3.up, 300f, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            bool deep = pos.y < killY;
+            if (!UnderMap.Is(pos.y, killY, below, above)) { _underMapStrikes = 0; return; }
+            if (!deep && ++_underMapStrikes < 2) return; // the ray rule needs two checks in a row, so a hop over a gap does not count
+            _underMapStrikes = 0;
+            var at = new Vector3(pos.x, shipY, pos.z);
+            Vector3 ground;
+            if (!ProbedGround.Sample(at, 40f, out ground))
+            {
+                var foot = ShipGroundPoint(round);
+                if (!ProbedGround.Sample(foot, 20f, out ground)) ground = foot;
+            }
+            var free = RoomFor(ground, false);
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime under the map: {Kind} at ({pos.x:0.0}, {pos.y:0.0}, {pos.z:0.0}), moved to ({free.x:0.0}, {free.y:0.0}, {free.z:0.0}).");
+            _stuck.Reset();
+            _launchAnchor = null;
+            _hopper?.CancelForCapture();
+            Teleport(round.elevatorTransform.InverseTransformPoint(free), false);
+        }
+    }
+}

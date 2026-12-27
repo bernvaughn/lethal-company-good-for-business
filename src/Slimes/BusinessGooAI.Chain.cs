@@ -88,15 +88,6 @@ namespace GoodForBusiness.Slimes
             ChainHold();
         }
 
-        internal void ChainGather(int side, float depth, float now)
-        {
-            ChainStrand.Value = side;
-            ChainFoldStart.Value = 0f; ChainFoldDir.Value = 1f; // hanging
-            ChainDepth.Value = depth; ChainStart.Value = now;
-            ChainState.Value = ChainGathering;
-            ChainHold();
-        }
-
         /// <summary>Host only. The slime leaves the chain and drifts to its own orbit.</summary>
         internal void ChainRelease(ShellOrbit o, Vector3 fromLocal, Vector3 dir, float now)
         {
@@ -116,23 +107,6 @@ namespace GoodForBusiness.Slimes
             ChainState.Value = 0;
             OrbitDistance.Value = o.Rho;
             ChainHold();
-        }
-
-        /// <summary>Host only. The slime leaves the chain and flies to its landing spot. False: no spot yet, try again.</summary>
-        internal bool ChainDrop(StartOfRound round, bool force)
-        {
-            var (tmin, tmax) = LaunchRules.TooBigPlanFor(Kind) == TooBigPlan.NearShip ? NearShipBandNow() : LaunchBandNow(true);
-            var spot = FindLaunchSpot(round, tmin, tmax, true, out bool found);
-            if (!found && !round.shipHasLanded && !force) return false;
-            int id = SlimeLaunch.LandingId;
-            if (id == 0) id = -1;
-            ChainState.Value = 0;
-            OrbitDistance.Value = 0f;
-            OrbitSpeed.Value = 0f;
-            _launchedLanding = id;
-            _wasFloating = false;
-            BeginLaunch(round, spot, !found, false, 0f);
-            return true;
         }
 
         /// <summary>Host only. The slime leaves the chain with no flight (it died, was captured or is gone).</summary>
@@ -242,7 +216,7 @@ namespace GoodForBusiness.Slimes
     /// <summary>Host only. Moves too-big slimes into the chain at take-off, lets them go in orbit, gathers them at landing and drops them near the ground.</summary>
     internal static class ShipChainHost
     {
-        private enum Phase { None, TakeOff, Release, Descent }
+        private enum Phase { None, TakeOff, Release }
 
         private sealed class Released
         {
@@ -259,7 +233,7 @@ namespace GoodForBusiness.Slimes
         private static readonly Dictionary<ulong, ShellOrbit> Shells = new Dictionary<ulong, ShellOrbit>();
         private static ChainStrands.Layout? _layout;
         private static bool _finished;
-        private static float _finishedAt, _began, _nextRelease, _nextDrop, _nextRay, _nextScan;
+        private static float _finishedAt, _began, _nextRelease, _nextRay, _nextScan;
         private static float _foldStart, _foldDir;
         private static float _ground = -1f;
         private static int _frame = -1;
@@ -470,15 +444,14 @@ namespace GoodForBusiness.Slimes
             _frame = Time.frameCount;
             float now = Now;
             Prune();
-            if (_phase == Phase.None) { TryGather(round, now); if (_phase == Phase.None) return; }
+            if (_phase == Phase.None) return;
             var pivot = ShipChainView.Pivot(round);
             var ship = round.elevatorTransform;
-            if (_phase == Phase.TakeOff || _phase == Phase.Descent) UpdateGround(round, ship.TransformPoint(pivot));
+            if (_phase == Phase.TakeOff) UpdateGround(round, ship.TransformPoint(pivot));
             switch (_phase)
             {
                 case Phase.TakeOff: TickTakeOff(round, now); break;
                 case Phase.Release: TickRelease(round, now); break;
-                case Phase.Descent: TickDescent(round, now); break;
             }
         }
 
@@ -565,69 +538,5 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Seconds after a release in which a slime must be on its orbit.</summary>
         internal const float ReleaseWatchSeconds = 10f;
-
-        /// <summary>The descent began: slimes floating on their orbits gather into hanging strands.</summary>
-        private static void TryGather(StartOfRound round, float now)
-        {
-            if (round.inShipPhase || !GoodForBusinessPlugin.ModConfig.LaunchOnLanding.Value) return;
-            var floaters = new List<BusinessGooAI>();
-            foreach (var g in GooSpawner.Live.ToArray())
-                if (g != null && g.IsSpawned && g.ChainAlive && g.OnShell) floaters.Add(g);
-            if (floaters.Count == 0) return;
-            floaters.Sort((a, b) => a.OrbitDistance.Value.CompareTo(b.OrbitDistance.Value));
-            Chain.Clear(); Releasing.Clear();
-            MakeLayout(round, floaters.Count);
-            var slots = _layout!.AddBatch(Radii(floaters), null);
-            _foldStart = 0f; _foldDir = 1f;
-            for (int i = 0; i < floaters.Count; i++)
-            {
-                floaters[i].ChainGather(slots[i].Side, slots[i].Depth, now);
-                Chain.Add(floaters[i]);
-            }
-            _phase = Phase.Descent;
-            _nextDrop = 0f;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: landing, {Chain.Count} slime(s) in the chain, {_layout.Strands} strand(s).");
-        }
-
-        private static void TickDescent(StartOfRound round, float now)
-        {
-            foreach (var g in Chain)
-                if (g.ChainState.Value == BusinessGooAI.ChainGathering && now >= g.ChainStart.Value + OrbitShells.GatherSeconds) g.ChainLink(g.ChainStrand.Value, g.ChainDepth.Value);
-
-            if (round.shipHasLanded)
-            {
-                for (int i = Chain.Count - 1; i >= 0; i--)
-                {
-                    if (Chain[i].ChainDrop(round, true)) Chain.RemoveAt(i);
-                }
-            }
-            else if (Chain.Count > 0)
-            {
-                // The strands fold up near the ground, then each slime drops when its lowest point comes close to it.
-                if (_foldDir == 1f && ChainStrands.ShouldSwingUp(_ground, LongestReach(1f), ShipChain.DropClearance)) SetFold(now, -1f);
-                BusinessGooAI? g = null;
-                float reach = -1f;
-                foreach (var c in Chain)
-                {
-                    float r = ChainStrands.Reach(c.ChainDepth.Value, c.OrbitRadius, c.ChainFoldNow(now));
-                    if (r > reach) { reach = r; g = c; }
-                }
-                if (g != null)
-                {
-                    bool breached = ShipChain.Breached(reach, _ground);
-                    bool ready = g.ChainState.Value == BusinessGooAI.ChainLinked || breached;
-                    if (ready && ShipChain.ShouldDrop(reach, _ground, ShipChain.DropClearance) && (breached || now >= _nextDrop))
-                    {
-                        if (g.ChainDrop(round, false))
-                        {
-                            Chain.Remove(g);
-                            _nextDrop = now + ShipChain.DropIntervalSeconds;
-                            if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: {g.Kind} dropped, ground {_ground:0.0} m below the hull, {Chain.Count} link(s) left.");
-                        }
-                    }
-                }
-            }
-            if (Chain.Count == 0) _phase = Phase.None;
-        }
     }
 }

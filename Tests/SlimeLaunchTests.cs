@@ -251,22 +251,6 @@ namespace GoodForBusiness.Tests
             Assert.False(LaunchSpots.IsGround(false, 3f, 10f));
         }
 
-        [Fact]
-        public void TooBigTiming_NotDueAtDescentStart_DueAtLead()
-        {
-            Assert.False(TooBigLaunchTiming.Due(false, 0f, 20f, 3f));
-            Assert.False(TooBigLaunchTiming.Due(false, 16.9f, 20f, 3f));
-            Assert.True(TooBigLaunchTiming.Due(false, 17f, 20f, 3f));
-            Assert.True(TooBigLaunchTiming.Due(true, 0f, 20f, 3f));
-        }
-
-        [Fact]
-        public void TooBigTiming_LeadZeroMeansTouchdown()
-        {
-            Assert.False(TooBigLaunchTiming.Due(false, 19.9f, 20f, 0f));
-            Assert.True(TooBigLaunchTiming.Due(false, 20f, 20f, 0f));
-        }
-
         [Theory]
         [InlineData(0f)] [InlineData(1f)] [InlineData(61f)] [InlineData(float.NaN)]
         public void TooBigTiming_BadMeasureUsesDefault(float measured) =>

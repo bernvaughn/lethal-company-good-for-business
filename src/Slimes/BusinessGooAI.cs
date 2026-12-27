@@ -297,7 +297,7 @@ namespace GoodForBusiness.Slimes
         {
             var round = StartOfRound.Instance;
             if (round == null || round.elevatorTransform == null) return;
-            TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(world), false);
+            Teleport(round.elevatorTransform.InverseTransformPoint(world), false);
         }
 
         /// <summary>Host only. A creature that grew off the ship. Sets inside or outside on every peer.</summary>
@@ -305,7 +305,7 @@ namespace GoodForBusiness.Slimes
         {
             var round = StartOfRound.Instance;
             if (round == null || round.elevatorTransform == null) return;
-            TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(world), inside);
+            Teleport(round.elevatorTransform.InverseTransformPoint(world), inside);
         }
 
         /// <summary>Host only. A captured slime left outside at take-off. It is gone, like a death with no message.</summary>
@@ -361,6 +361,7 @@ namespace GoodForBusiness.Slimes
             if (!isEnemyDead) ClearDoorway(round, false);
             if (isEnemyDead) return;
             ToDeckTick(round);
+            LandingLaunchHost.Tick(round);
             ShipChainHost.Tick(round);
             OrbitFloatHost.Tick(round);
             LaunchTick(round);
@@ -378,6 +379,8 @@ namespace GoodForBusiness.Slimes
             HeadHomeTick(round);
             FlyHomeTick(round);
             UnderHullTick(round);
+            SeparateTick(round);
+            UnderMapTick(round);
             BuildingClearTick(round);
             DriveTick(Time.deltaTime);
         }
@@ -1119,13 +1122,13 @@ namespace GoodForBusiness.Slimes
                     // Cannot walk out of the ship, and nobody is near to see it. Jump to the outside door.
                     LogWhere("cannot leave the ship, jumping to the main entrance");
                     _toDoorSince = Time.time;
-                    TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
+                    Teleport(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
                     _mode = Mode.ToDoor;
                     return true;
                 case LanternAction.Enter:
                     LogWhere("entering the facility");
                     _toDoorSince = -1f;
-                    TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
+                    Teleport(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
                     Celebrate(DanceReason.LanternInside);
                     return true;
                 case LanternAction.Wander:
@@ -1233,13 +1236,13 @@ namespace GoodForBusiness.Slimes
                 case ScoutAction.TeleportToDoor:
                     LogWhere("cannot leave the ship, jumping to the entrance");
                     _toDoorSince = Time.time;
-                    TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
+                    Teleport(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
                     _mode = Mode.ToDoor;
                     return true;
                 case ScoutAction.Enter:
                     LogWhere("entering the facility");
                     _toDoorSince = -1f;
-                    TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
+                    Teleport(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
                     SetLeg(ScoutLeg.None);
                     return true;
                 case ScoutAction.GoToMain:
@@ -1278,7 +1281,7 @@ namespace GoodForBusiness.Slimes
                         if (!g.HasValue) return true;
                         LogWhere("stuck, jumping to the end of the leg");
                         var leg = _leg;
-                        TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(g.Value), true);
+                        Teleport(round.elevatorTransform.InverseTransformPoint(g.Value), true);
                         SetLeg(leg);
                     }
                     return true;
@@ -1599,7 +1602,7 @@ namespace GoodForBusiness.Slimes
                 case ProspectorAction.TeleportToDoor:
                     LogWhere("cannot leave the ship, jumping to the entrance");
                     _toDoorSince = Time.time;
-                    TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
+                    Teleport(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
                     _mode = Mode.ToDoor;
                     return true;
                 case ProspectorAction.Enter:
@@ -1608,7 +1611,7 @@ namespace GoodForBusiness.Slimes
                     _pRoom = -1;
                     _pLeaving = false;
                     _pLegSince = Time.time;
-                    TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
+                    Teleport(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
                     return true;
                 case ProspectorAction.GoToRoom:
                     if (_mode != Mode.Inside) { _mode = Mode.Inside; _plan.Rest(1f); }
@@ -1623,7 +1626,7 @@ namespace GoodForBusiness.Slimes
                     if (goal.HasValue)
                     {
                         LogWhere("stuck, jumping to the end of the leg");
-                        TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(goal.Value), true);
+                        Teleport(round.elevatorTransform.InverseTransformPoint(goal.Value), true);
                         _pLegSince = Time.time;
                     }
                     return true;
@@ -1643,7 +1646,7 @@ namespace GoodForBusiness.Slimes
                 case ProspectorAction.Exit:
                     if (DebugOn) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Prospector Slime is done for today and leaves the facility.");
                     AbilityUsedToday = true;
-                    TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
+                    Teleport(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
                     _mode = Mode.Returning;
                     _plan.Rest(1f);
                     GrownSlimeStore.Save();
@@ -1836,14 +1839,14 @@ namespace GoodForBusiness.Slimes
                 case RescueAction.TeleportToDoor:
                     LogWhere("cannot leave the ship, jumping to the entrance");
                     _toDoorSince = Time.time;
-                    TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
+                    Teleport(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
                     _mode = Mode.ToDoor;
                     return true;
                 case RescueAction.Enter:
                     LogWhere("entering the facility to rescue");
                     _toDoorSince = -1f;
                     _rLegSince = Time.time;
-                    TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
+                    Teleport(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
                     return true;
                 case RescueAction.GoToTarget:
                     {
@@ -1877,7 +1880,7 @@ namespace GoodForBusiness.Slimes
                     if (goal.HasValue)
                     {
                         LogWhere("stuck, jumping to the player");
-                        TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(goal.Value), InFacility);
+                        Teleport(round.elevatorTransform.InverseTransformPoint(goal.Value), InFacility);
                         _rLegSince = Time.time;
                     }
                     return true;
@@ -2008,7 +2011,7 @@ namespace GoodForBusiness.Slimes
             else if (_hopper != null && !_hopper.IsHopping && (world - transform.position).magnitude <= 3f)
                 SqueezeClientRpc(from, to, false, false);
             else
-                TeleportClientRpc(to, false);
+                Teleport(to, false);
             return true;
         }
 
@@ -2199,11 +2202,11 @@ namespace GoodForBusiness.Slimes
             if (ShipRecall.Active) _recallGen = ShipRecall.Generation;
             _launchAnchor = null;
             _takeOffFlight = false;
-            TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(home), false);
+            Teleport(round.elevatorTransform.InverseTransformPoint(home), false);
         }
 
         [ClientRpc]
-        private void TeleportClientRpc(Vector3 elevatorLocal, bool inside)
+        private void PlaceClientRpc(Vector3 elevatorLocal, bool inside)
         {
             SlimeLaunch.Cancel(_sync);
             var round = StartOfRound.Instance;

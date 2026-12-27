@@ -734,7 +734,7 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("A launched door-size slime lands at most this far from the ship's hull, in metres. It is always at least 1 m more than LaunchMinMeters.",
                     new AcceptableValueRange<float>(ConfigRules.LaunchMaxMetersMin, ConfigRules.LaunchMaxMetersMax)));
             TooBigLaunchSecondsBeforeTouchdown = config.Bind("Wander", "TooBigLaunchSecondsBeforeTouchdown", ConfigRules.TooBigLaunchLeadDefault,
-                new ConfigDescription("A too-big slime flies off the ship this many seconds before touchdown, so players see it land on the ground. The mod times the last descent to predict touchdown.",
+                new ConfigDescription("(Unused, kept so old configs load.) Too-big slimes now launch at the start of the landing descent, one after another, and all land before touchdown.",
                     new AcceptableValueRange<float>(ConfigRules.TooBigLaunchLeadMin, ConfigRules.TooBigLaunchLeadMax)));
             TooBigNearShipMinMeters = config.Bind("Wander", "TooBigNearShipMinMeters", ConfigRules.NearShipMinMetersDefault,
                 new ConfigDescription("A too-big slime that stays near the ship rests at least this far from the hull (outer deck included) to its edge, in metres. A bigger slime stands further back.",

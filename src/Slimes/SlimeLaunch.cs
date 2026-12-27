@@ -68,6 +68,7 @@ namespace GoodForBusiness.Slimes
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship descent took {LastDescentSeconds:0.0} s");
             }
             if ((edge & ShipEdge.DoorOpen) != 0) DoorOpenId++;
+            LandedShipPose.Update(round, edge);
         }
 
         /// <summary>Every peer. Starts the arc now.</summary>

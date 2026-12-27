@@ -10,7 +10,7 @@ using UnityEngine.AI;
 namespace GoodForBusiness.Slimes
 {
     /// <summary>
-    /// Slimes leave the ship by flight, not by walk route. Too-big slimes fly off shortly before touchdown, so players see the arc. Door-size slimes
+    /// Slimes leave the ship by flight, not by walk route. Too-big slimes fly off at the start of the landing descent (see LandingLaunchHost), so players see the arc. Door-size slimes
     /// with a job away from the ship fly when the door opens. At the head-home time every slime outside comes back.
     /// The host decides. Every peer plays the same arc (see SlimeLaunch).
     /// </summary>
@@ -103,10 +103,9 @@ namespace GoodForBusiness.Slimes
                 int id = SlimeLaunch.LandingId;
                 if (id == 0 && round.shipHasLanded) id = -1; // joined after the descent: launch once now
                 if (id == 0 || _launchedLanding == id) return;
-                // Late in the descent, so the arc is seen and the slime lands at about touchdown. A landed ship launches at once.
-                if (!TooBigLaunchTiming.Due(round.shipHasLanded, Time.time - SlimeLaunch.LandingStartTime,
-                        TooBigLaunchTiming.ExpectedDescent(SlimeLaunch.LastDescentSeconds),
-                        GoodForBusinessPlugin.ModConfig.TooBigLaunchSecondsBeforeTouchdown.Value)) return;
+                // The landing launch (LandingLaunchHost) sends the slimes at the descent start. A slime that was not ready then, or joined late, goes
+                // from here once the descent has started or the ship has landed.
+                if (!LandedShipPose.DescentStarted && !round.shipHasLanded) return;
                 if (!AtDeck(round) && !_wasFloating) { _launchedLanding = id; LogLaunchSkip(id, "too big", "not on the deck"); return; }
                 var (tmin, tmax) = LaunchRules.TooBigPlanFor(Kind) == TooBigPlan.NearShip ? NearShipBandNow() : LaunchBandNow(true);
                 var spot = FindLaunchSpot(round, tmin, tmax, true, out bool found);
@@ -255,6 +254,22 @@ namespace GoodForBusiness.Slimes
                     }
                 }
             }
+            if (keepOffShip && ShipHullBox.TryGet(round, out hmin, out hmax))
+            {
+                // Never one shared point: this slime gets its own point on a ring that grows round the hull, clear of the others.
+                var lf2 = ship.InverseTransformPoint(foot);
+                var dir2 = LaneDir(lf2, hmin, hmax);
+                var taken = BusinessGooAI.OutsideDiscs(round, this);
+                var pts = FallbackSpread.Points(hmin, hmax, (dir2.x, dir2.y), new[] { radius }, minD, LaunchSpots.ApartExtra, (c, r) =>
+                {
+                    var w = ship.TransformPoint(new Vector3(c.x, 0f, c.z));
+                    return DoorLane.Blocks(c, (lf2.x, lf2.z), (dir2.x, dir2.y), r) || !HopTargets.IsClear((w.x, w.z), r, taken);
+                });
+                var sw = ship.TransformPoint(new Vector3(pts[0].x, 0f, pts[0].z));
+                sw.y = groundY;
+                LogFallback(why + ", own spread point");
+                return ProbedGround.Sample(sw, 6f, out var sg) ? sg : sw;
+            }
             LogFallback(why + ", beside the outside door");
             var doorSpot = ProbedGround.Sample(foot, 4f, out var dh) ? dh : foot;
             if (BodyBlockedAt(doorSpot) && NearestClearSpot(doorSpot, out var clear)) return clear;
@@ -308,6 +323,7 @@ namespace GoodForBusiness.Slimes
         private void BeginLaunch(StartOfRound round, Vector3 to, bool fallback, bool inward, float? peakOverride = null, float delay = 0f, bool doorRoute = false)
         {
             var from = transform.position;
+            to = RoomFor(to, inward || (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(to))); // never a point another slime holds
             float dist = Vector3.Distance(from, to);
             float duration = LaunchPath.Duration(dist);
             float peak = peakOverride ?? LaunchPath.Peak(dist);

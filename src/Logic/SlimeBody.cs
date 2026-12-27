@@ -190,5 +190,27 @@ namespace GoodForBusiness.Logic
 
         public static bool ShouldYield(ulong myId, ulong otherId, float dist, float r1, float r2) =>
             myId > otherId && dist < r1 + r2 - Tolerance;
+
+        /// <summary>
+        /// The heading (radians, 0 = +z, as the hop code uses it) that leads away from the overlapping discs: away from their
+        /// summed push. With coincident centres the heading comes from the id, so two slimes on one point part in different directions.
+        /// </summary>
+        public static float AwayHeading((float x, float z) me, IReadOnlyList<(float x, float z)> overlapping, ulong id)
+        {
+            float sx = 0f, sz = 0f;
+            foreach (var o in overlapping)
+            {
+                float dx = me.x - o.x, dz = me.z - o.z;
+                float len = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (len < 0.01f) continue;
+                sx += dx / len; sz += dz / len;
+            }
+            if (sx * sx + sz * sz < 1e-4f)
+            {
+                uint h = unchecked((uint)(id * 2654435761UL));
+                return (h % 3600u) / 3600f * 2f * (float)Math.PI;
+            }
+            return (float)Math.Atan2(sx, sz);
+        }
     }
 }
