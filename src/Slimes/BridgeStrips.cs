@@ -23,7 +23,6 @@ namespace GoodForBusiness.Slimes
     {
         private const float Step = 0.5f;
         private const float Reach = BridgeStrip.MaxWidth;
-        private const float DropStep = 0.6f;
 
         private static int _bridgeLanding = -1;
         private static BridgeTrigger[] _triggers = new BridgeTrigger[0];
@@ -40,8 +39,12 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>The strips along a 3D nav mesh route, in route order.</summary>
-        public static List<FoundStrip> Scan(IReadOnlyList<Vector3> corners, out int droppedDeadEnds)
+        public static List<FoundStrip> Scan(IReadOnlyList<Vector3> corners, out int droppedDeadEnds) => Scan(corners, out droppedDeadEnds, out _);
+
+        /// <summary>note is a log line when some samples were narrow but no strip was kept, else null.</summary>
+        public static List<FoundStrip> Scan(IReadOnlyList<Vector3> corners, out int droppedDeadEnds, out string? note)
         {
+            note = null;
             droppedDeadEnds = 0;
             var result = new List<FoundStrip>();
             var round = StartOfRound.Instance;
@@ -64,6 +67,17 @@ namespace GoodForBusiness.Slimes
                 }
             }
             var found = BridgeStrip.Find(samples, out droppedDeadEnds);
+            if (found.Count == 0)
+            {
+                int n = -1;
+                for (int k = 0; k < samples.Count; k++)
+                    if (samples[k].Width < BridgeStrip.MaxWidth && (n < 0 || samples[k].Width < samples[n].Width)) n = k;
+                if (n >= 0)
+                {
+                    var m = samples[n];
+                    note = BridgeStrip.ScanNote("fixed", m.Width, (m.X, m.Y, m.Z), m.DropLeft, m.DropRight, droppedDeadEnds);
+                }
+            }
             foreach (var s in found) result.Add(Describe(s));
             return result;
         }
@@ -84,9 +98,15 @@ namespace GoodForBusiness.Slimes
             if (hitEdge) dist = hit.distance;
             drop = false;
             if (!hitEdge) return dist; // open mesh to the side: not an edge
-            var beyond = p + dir * (dist + 0.5f);
-            var from = new Vector3(beyond.x, p.y + 0.5f, beyond.z);
-            drop = !Physics.Raycast(from, Vector3.down, 0.5f + DropStep, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            float navY = p.y;
+            var mask = round.collidersAndRoomMaskAndDefault;
+            float? FloorBelow(float offset)
+            {
+                var q = p + dir * offset;
+                var from = new Vector3(q.x, navY + 0.5f, q.z);
+                return Physics.Raycast(from, Vector3.down, out var h, 0.5f + SideProbe.DropDepth, mask, QueryTriggerInteraction.Ignore) ? h.point.y : (float?)null;
+            }
+            drop = SideProbe.Drops(dist, AgentRadius(), FloorBelow, navY, out _);
             return dist;
         }
 
