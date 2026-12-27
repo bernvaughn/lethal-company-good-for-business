@@ -64,7 +64,7 @@ namespace GoodForBusiness.Slimes
                 if (e.isEntranceToBuilding) { if (d < outer) outer = d; }
                 else if (d < inner) inner = d;
             }
-            return inner < outer;
+            return Growth.IsInFacility(inner, outer);
         }
 
         /// <summary>The nearest walkable ground within 5 m. When there is none, the same point.</summary>
