@@ -50,6 +50,23 @@ namespace GoodForBusiness.Slimes
 
         public static bool Spawn(GrownSlimeRecord record) => SpawnObject(record) != null;
 
+        /// <summary>
+        /// True when the point is nearer an interior door than an exterior door. A spawned item keeps isInFactory
+        /// at its default (true) until a player moves it, so the flag cannot be trusted. A moon with no interior door is outside.
+        /// </summary>
+        internal static bool InFacilityAt(Vector3 pos)
+        {
+            float inner = float.MaxValue, outer = float.MaxValue;
+            foreach (var e in Object.FindObjectsOfType<EntranceTeleport>())
+            {
+                if (e == null || e.entrancePoint == null) continue;
+                float d = (e.entrancePoint.position - pos).sqrMagnitude;
+                if (e.isEntranceToBuilding) { if (d < outer) outer = d; }
+                else if (d < inner) inner = d;
+            }
+            return inner < outer;
+        }
+
         /// <summary>The nearest walkable ground within 5 m. When there is none, the same point.</summary>
         internal static Vector3 SnapToWalkable(Vector3 pos)
             => UnityEngine.AI.NavMesh.SamplePosition(pos, out var hit, 5f, UnityEngine.AI.NavMesh.AllAreas) ? hit.position : pos;
@@ -162,8 +179,7 @@ namespace GoodForBusiness.Slimes
             if (created == null) return error == null;
             if (!aboard)
             {
-                var babyItem = baby.GetComponent<GrabbableObject>();
-                created.GetComponent<BusinessGooAI>()?.PlaceAtSpawn(created.transform.position, babyItem != null && babyItem.isInFactory);
+                created.GetComponent<BusinessGooAI>()?.PlaceAtSpawn(created.transform.position, InFacilityAt(here));
             }
             var no = baby.NetworkObject;
             if (no != null && no.IsSpawned)
