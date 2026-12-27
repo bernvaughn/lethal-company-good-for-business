@@ -204,6 +204,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> LaunchStaggerSeconds { get; }
         public ConfigEntry<bool> JumpBetweenFloors { get; }
         public ConfigEntry<float> FloorJumpAfterSeconds { get; }
+        public ConfigEntry<float> LadderJumpReachMeters { get; }
+        public ConfigEntry<float> LadderJumpMaxRiseMeters { get; }
         public ConfigEntry<float> LastResortAfterSeconds { get; }
         public ConfigEntry<string> HeadHomeTime { get; }
         public ConfigEntry<float> TooBigLandingMeters { get; }
@@ -758,6 +760,12 @@ namespace GoodForBusiness.Configuration
             FloorJumpAfterSeconds = config.Bind("Wander", "FloorJumpAfterSeconds", 10f,
                 new ConfigDescription("Seconds without progress before a slime jumps from its current spot to clear floor on the other deck.",
                     new AcceptableValueRange<float>(3f, 60f)));
+            LadderJumpReachMeters = config.Bind("Wander", "LadderJumpReachMeters", LadderJump.ReachDefault,
+                new ConfigDescription("How far from the foot of a ladder, an off-mesh link or a steep step a slime may start its jump, in metres.",
+                    new AcceptableValueRange<float>(LadderJump.ReachMin, LadderJump.ReachMax)));
+            LadderJumpMaxRiseMeters = config.Bind("Wander", "LadderJumpMaxRiseMeters", LadderJump.MaxRiseDefault,
+                new ConfigDescription("The most height a slime jumps up or down along its route, in metres.",
+                    new AcceptableValueRange<float>(LadderJump.MaxRiseMin, LadderJump.MaxRiseMax)));
             LastResortAfterSeconds = config.Bind("Wander", "LastResortAfterSeconds", FloorJump.LastResortDefaultSeconds,
                 new ConfigDescription("Seconds a slime with a real reason to change floors (leaving, coming home, a job) tries before the last-resort jump. Idle slimes never use it.",
                     new AcceptableValueRange<float>(5f, 300f)));

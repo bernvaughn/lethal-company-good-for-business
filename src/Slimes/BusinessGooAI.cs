@@ -647,6 +647,8 @@ namespace GoodForBusiness.Slimes
                 // Coming home from afar: walk to the foot of the way in, then follow the map.
                 bool flyHome = LaunchEnabled && !IsTooBig && _mode == Mode.Returning && !InFacility;
                 if (_mode == Mode.Returning && !aboard && !flyHome && ShipWalkMap.HasRoute && !(IsTooBig && ShipWalkMap.OnMap(pos, out _))) to = ShipWalkMap.GroundEnd;
+                if (!IsTooBig && TryLadderJump(round, pos, to, false)) return;
+                _ladderGoal = to;
                 var corners = PathCorners(pos, to);
                 if (!aboard && !InFacility) corners = KeepOffHull(round, corners);
                 if (outside) corners = AvoidMonsters(round, corners, to);
@@ -685,6 +687,11 @@ namespace GoodForBusiness.Slimes
             var why = _hopper != null ? _hopper.LastRefusal : HopRefusal.None;
             _stuck.NoteRefusal(why, Time.time);
             LogBlocked(round, why);
+            if (leg == null && !IsTooBig)
+            {
+                _ladderStall.Note(why, (pos.x, pos.z));
+                if (_ladderStall.Due && TryLadderJump(round, pos, _ladderGoal, true)) return;
+            }
             bool givingUp = _plan.FailedHops + 1 >= SlimeTravel.MaxFailedHops;
             if (givingUp && IsTooBig && _mode == Mode.Out && AtDeck(round))
             {
@@ -961,7 +968,7 @@ namespace GoodForBusiness.Slimes
         internal Vector3? ScavMainDoor(StartOfRound round)
         {
             RefreshDoors(round, true);
-            return _doorOut;
+            return _tripDoorSwap && _hasFire ? _fireOut : _doorOut;
         }
 
         /// <summary>Where the ship ramp meets the ground, for route checks.</summary>
@@ -1349,7 +1356,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>A grown Porter inside the ship must have a way out. A too-big one is outside already.</summary>
         internal bool PorterCanStart(StartOfRound round) => IsTooBig || !IsAboard(round) || ShipWalkMap.CanLeave(transform.position);
 
-        internal Vector3? PorterEntrance(StartOfRound round) => _doorOut;
+        internal Vector3? PorterEntrance(StartOfRound round) => _tripDoorSwap && _hasFire ? _fireOut : _doorOut;
 
         /// <summary>Where a trip ends: just inside the ship door, or the ground by the door for a too-big slime.</summary>
         internal Vector3 PorterHome(StartOfRound round)

@@ -31,7 +31,7 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
-        private static ColliderFacts FactsOf(Collider c, Transform? self, StartOfRound round)
+        internal static ColliderFacts FactsOf(Collider c, Transform? self, StartOfRound round)
         {
             var size = c.bounds.size;
             return new ColliderFacts
