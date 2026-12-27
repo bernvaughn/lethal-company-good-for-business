@@ -1,3 +1,4 @@
+using GoodForBusiness.Logic;
 using GoodForBusiness.Egg;
 using LethalLib.Modules;
 using Unity.Netcode;
@@ -138,7 +139,7 @@ namespace GoodForBusiness.Slimes
 
             // Feed trigger: the player looks at the slime, holds scrap and presses the interact key.
             // It encloses the grab collider. BabySlime turns it on only while the local player holds scrap.
-            AddFeedTrigger(prefab, GrabCenter, GrabSize);
+            AddFeedTrigger(prefab);
 
             prefab.AddComponent<SlimeNetworkSync>();
             prefab.AddComponent<SlimeHopper>();
@@ -155,19 +156,20 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>
         /// Adds the interact trigger on layer InteractableObject. Players use it to feed a slime, or to bite a Medic.
-        /// BabySlime turns it on and off. It encloses the box of the given centre and size.
+        /// BabySlime turns it on and off. Its box encloses the visible body dome (see FeedBox) and BabySlime scales it with the body.
         /// </summary>
-        internal static InteractTrigger AddFeedTrigger(GameObject prefab, Vector3 center, Vector3 size)
+        internal static InteractTrigger AddFeedTrigger(GameObject prefab)
         {
             var feedGo = new GameObject("FeedTrigger");
             feedGo.transform.SetParent(prefab.transform, false);
-            feedGo.transform.localPosition = center;
+            feedGo.transform.localPosition = Vector3.zero;
             int interactLayer = LayerMask.NameToLayer("InteractableObject");
             if (interactLayer >= 0) feedGo.layer = interactLayer;
             try { feedGo.tag = "InteractTrigger"; } catch (UnityException) { }
             var feedCol = feedGo.AddComponent<BoxCollider>();
             feedCol.isTrigger = true;
-            feedCol.size = size + new Vector3(0.08f, 0.08f, 0.08f);
+            feedCol.center = new Vector3(FeedBox.Center.x, FeedBox.Center.y, FeedBox.Center.z);
+            feedCol.size = new Vector3(FeedBox.Size.x, FeedBox.Size.y, FeedBox.Size.z);
             var trigger = feedGo.AddComponent<InteractTrigger>();
             trigger.hoverTip = "Feed: [E]";
             trigger.disabledHoverTip = "Hold an item to feed";
