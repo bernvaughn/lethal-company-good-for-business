@@ -88,18 +88,20 @@ namespace GoodForBusiness.Slimes
             float retryAfter = cfg.RetryAfterSeconds.Value;
             int max = cfg.RetryMax.Value;
             float monster = NearestMonster(out _);
+            float keepClear = cfg.KeepClearMeters.Value;
             float waited = Time.time - _hold.WaitStart;
-            bool due = waited >= retryAfter && monster >= turnBack + TripRetry.BackOffMargin;
+            bool due = waited >= retryAfter && monster >= keepClear + TripRetry.BackOffMargin;
             bool routeClear = false, otherClear = false;
-            if (due) RouteChecks(turnBack, out routeClear, out otherClear);
+            if (due) RouteChecks(out routeClear, out otherClear);
             var input = new TripHoldInput
             {
                 Hurt = _lastHurtAt >= _hold.Since,
-                Chased = _fleeUntil > Time.time || Time.time - _chasedAt < ChasedWindowSeconds,
+                Chased = _fleeUntil > Time.time || Time.time - _chasedAt < ChasedWindowSeconds || AnyChasing(),
                 HeadHomeTime = LaunchEnabled && !InFacility && HeadHomeNow(),
                 RecallActive = ShipRecall.Active,
                 MonsterDistance = monster,
-                TurnBackDistance = turnBack,
+                GiveUpDistance = cfg.FleeMeters.Value,
+                BackOffDistance = keepClear,
                 SecondsWaiting = waited,
                 RetryAfterSeconds = retryAfter,
                 Retries = _hold.Retries,
@@ -122,7 +124,7 @@ namespace GoodForBusiness.Slimes
                     return true;
                 case TripHoldStep.Wait:
                     HoldFace();
-                    if (_plan.Mode != TravelMode.Resting && (_hopper == null || !_hopper.IsHopping) && monster >= turnBack + TripRetry.BackOffMargin) _plan.Rest(1f);
+                    if (_plan.Mode != TravelMode.Resting && (_hopper == null || !_hopper.IsHopping) && monster >= keepClear + TripRetry.BackOffMargin) _plan.Rest(1f);
                     return true;
                 case TripHoldStep.WaitAgain:
                     _hold.Retries++;
@@ -158,37 +160,28 @@ namespace GoodForBusiness.Slimes
             else _plan.Rest(1f);
         }
 
-        private void RouteChecks(float turnBack, out bool routeClear, out bool otherClear)
+        private bool AnyChasing()
         {
-            var threats = new List<(float x, float z)>();
-            var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
-            if (list != null)
-            {
-                var sets = new ThreatSets(GoodForBusinessPlugin.ModConfig);
-                foreach (var e in list)
-                    if (IsThreat(e, sets)) threats.Add(Flat2(e.transform.position));
-            }
-            routeClear = _hold.Goal.HasValue ? TripRetry.RouteClear(RouteTo(_hold.Goal.Value), threats, turnBack) : true;
+            foreach (var t in TravelThreats(out _)) if (t.Chasing && !t.Stationary) return true;
+            return false;
+        }
+
+        /// <summary>The route is clear when the monsters near it can be ignored or gone around.</summary>
+        private void RouteChecks(out bool routeClear, out bool otherClear)
+        {
+            routeClear = !_hold.Goal.HasValue || RouteOpen(_hold.Goal.Value);
             otherClear = false;
             if (InFacility || !_hasFire) return;
             var current = TripOutDoor();
             var other = TripOutDoor(!_tripDoorSwap);
             if (!other.HasValue || (current.HasValue && (other.Value - current.Value).sqrMagnitude < 1f)) return;
-            otherClear = TripRetry.RouteClear(RouteTo(other.Value), threats, turnBack);
+            otherClear = RouteOpen(other.Value);
         }
 
-        private List<(float x, float z)> RouteTo(Vector3 goal)
+        private bool RouteOpen(Vector3 goal)
         {
-            var route = new List<(float x, float z)>();
-            var path = new NavMeshPath();
-            if (NavMesh.CalculatePath(transform.position, goal, NavMesh.AllAreas, path) && path.corners.Length > 1)
-                foreach (var c in path.corners) route.Add(Flat2(c));
-            else
-            {
-                route.Add(Flat2(transform.position));
-                route.Add(Flat2(goal));
-            }
-            return route;
+            var v = AssessTo(goal, out _);
+            return v == DetourVerdict.Clear || v == DetourVerdict.GoAround;
         }
 
         private void Retry(string kind, bool otherDoor)

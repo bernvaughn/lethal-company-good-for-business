@@ -636,6 +636,7 @@ namespace GoodForBusiness.Slimes
                 if (_mode == Mode.Returning && !aboard && !flyHome && ShipWalkMap.HasRoute && !(IsTooBig && ShipWalkMap.OnMap(pos, out _))) to = ShipWalkMap.GroundEnd;
                 var corners = PathCorners(pos, to);
                 if (!aboard && !InFacility) corners = KeepOffHull(round, corners);
+                if (outside) corners = AvoidMonsters(round, corners, to);
                 if (!SlimeTravel.NextHopPoint((pos.x, pos.z), corners, maxHop, out var next)) { NoHop(pos); return; }
                 hopGoal = new Vector3(next.x, pos.y, next.z);
             }
@@ -2484,7 +2485,12 @@ namespace GoodForBusiness.Slimes
                 fromRamp = d.magnitude;
             }
             if (inShip && _mode != Mode.Out && _launchAnchor.HasValue) _launchAnchor = null; // aboard again: wander from the ramp
-            bool monsterNear = monster < turnBack;
+            bool homeNow = !IsTooBig && SkipJobsForHome(round);
+            // A slime on its way to a goal goes around a monster. Idle wandering keeps the turn-back distance.
+            float tripMonster = monster, tripTurn = turnBack;
+            TripValues(round, homeNow, ref tripMonster, ref tripTurn);
+            bool tripGoal = CurrentGoal(round, homeNow) != WanderGoal.Idle;
+            bool monsterNear = !tripGoal && monster < turnBack;
             if (monsterNear && !ShipRecall.Active) _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
             if (IsTooBig) _everTooBig = true;
             if (inShip && DoorLaunchPending(round))
@@ -2495,17 +2501,16 @@ namespace GoodForBusiness.Slimes
                 return;
             }
             if (inShip) { if (_hold.Active || _holdGaveUp || _tripDoorSwap) ClearTripHold(true); }
-            else if (TickTripHold(round, turnBack)) return;
-            bool homeNow = !IsTooBig && SkipJobsForHome(round);
-            if (!homeNow && Kind == SlimeType.Porter && RunPorter(round, monster, turnBack)) return;
+            else if (TickTripHold(round, tripTurn)) return;
+            if (!homeNow && Kind == SlimeType.Porter && RunPorter(round, tripMonster, tripTurn)) return;
             if (homeNow && Casino != null && Casino.Active) Casino.OnRecall(round);
-            if (!homeNow && Kind == SlimeType.Casino && RunCasino(round, monster, turnBack)) return;
-            if (!homeNow && Kind == SlimeType.Scavenger && RunScavenger(round, monster, turnBack)) return;
+            if (!homeNow && Kind == SlimeType.Casino && RunCasino(round, tripMonster, tripTurn)) return;
+            if (!homeNow && Kind == SlimeType.Scavenger && RunScavenger(round, tripMonster, tripTurn)) return;
             if (!homeNow && Kind == SlimeType.Distraction && RunDistraction(round)) return;
-            if (!homeNow && Kind == SlimeType.Scout && !IsTooBig && RunScout(round, monster, turnBack)) return;
-            if (!homeNow && Kind == SlimeType.Prospector && !IsTooBig && !AbilityUsedToday && RunProspector(round, monster, turnBack)) return;
-            if (!homeNow && UsesLanternTrip(Kind) && !IsTooBig && RunLantern(round, monster, turnBack, inShip)) return;
-            if (!homeNow && Kind == SlimeType.Rescue && !IsTooBig && HungToDryApi.Available && RunRescue(round, monster, turnBack)) return;
+            if (!homeNow && Kind == SlimeType.Scout && !IsTooBig && RunScout(round, tripMonster, tripTurn)) return;
+            if (!homeNow && Kind == SlimeType.Prospector && !IsTooBig && !AbilityUsedToday && RunProspector(round, tripMonster, tripTurn)) return;
+            if (!homeNow && UsesLanternTrip(Kind) && !IsTooBig && RunLantern(round, tripMonster, tripTurn, inShip)) return;
+            if (!homeNow && Kind == SlimeType.Rescue && !IsTooBig && HungToDryApi.Available && RunRescue(round, tripMonster, tripTurn)) return;
             if (Kind == SlimeType.Rescue && IsTooBig) RescueEater.Tick(this);
             if (IsTooBig) { RunTooBig(round, monster, turnBack); return; }
 
@@ -2534,8 +2539,8 @@ namespace GoodForBusiness.Slimes
                 IsAboard = inShip && _mode != Mode.Out,
                 DistanceFromAnchor = fromRamp,
                 Range = WanderRange(round, rangeTable, stage, factor),
-                NearestMonsterDistance = monster,
-                TurnBackDistance = turnBack,
+                NearestMonsterDistance = tripGoal ? tripMonster : monster,
+                TurnBackDistance = tripGoal ? tripTurn : turnBack,
                 OutsideSecondsLeft = LaunchEnabled && HeadHomeNow() ? 0f
                     : LaunchEnabled && doorPlan != DoorPlan.StayAboard ? 1e6f : _outsideUntil - Time.time,
                 RollDue = rollDue,

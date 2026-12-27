@@ -15,7 +15,10 @@ namespace GoodForBusiness.Logic
         public bool HeadHomeTime;
         public bool RecallActive;
         public float MonsterDistance;
-        public float TurnBackDistance;
+        /// <summary>The monster is this close: the slime gives up the trip (FleeMeters for a travelling slime).</summary>
+        public float GiveUpDistance;
+        /// <summary>The slime backs off until the monster is this far plus the margin (KeepClearMeters for a travelling slime).</summary>
+        public float BackOffDistance;
         public float SecondsWaiting;
         public float RetryAfterSeconds;
         /// <summary>Checks already made after the first wait.</summary>
@@ -39,7 +42,7 @@ namespace GoodForBusiness.Logic
             {
                 case TripGiveUp.Hurt: return "it was hurt";
                 case TripGiveUp.Chased: return "a monster chases it";
-                case TripGiveUp.MonsterClose: return "the monster came within half the turn-back distance";
+                case TripGiveUp.MonsterClose: return "the monster came within the flee distance";
                 case TripGiveUp.RetriesUsed: return "all retries used";
                 case TripGiveUp.HeadHomeTime: return "head-home time";
                 case TripGiveUp.Recall: return "ship recall";
@@ -55,8 +58,8 @@ namespace GoodForBusiness.Logic
             if (i.Chased) { why = TripGiveUp.Chased; return TripHoldStep.GiveUp; }
             if (i.HeadHomeTime) { why = TripGiveUp.HeadHomeTime; return TripHoldStep.GiveUp; }
             if (i.RetryMax <= 0) { why = TripGiveUp.RetriesUsed; return TripHoldStep.GiveUp; }
-            if (i.MonsterDistance < i.TurnBackDistance * 0.5f) { why = TripGiveUp.MonsterClose; return TripHoldStep.GiveUp; }
-            if (i.MonsterDistance < i.TurnBackDistance + BackOffMargin) return TripHoldStep.BackOff;
+            if (i.MonsterDistance < i.GiveUpDistance) { why = TripGiveUp.MonsterClose; return TripHoldStep.GiveUp; }
+            if (i.MonsterDistance < i.BackOffDistance + BackOffMargin) return TripHoldStep.BackOff;
             if (i.SecondsWaiting < i.RetryAfterSeconds) return TripHoldStep.Wait;
             if (i.RouteClear) return TripHoldStep.Retry;
             if (i.OtherDoorClear) return TripHoldStep.RetryOtherDoor;
