@@ -10,23 +10,25 @@ namespace GoodForBusiness.Tests
         private static readonly ISet<string> NoNever = SlimeCombat.ParseNames("");
         private static DistractMonster M(string name, float x, float z, bool alive = true, bool outside = true)
             => new DistractMonster { Name = name, Alive = alive, Outside = outside, Pos = (x, z) };
+        // Old tests measured to the crew; the slime sits at the first player (or the ship) so the range is the same.
+        private static int PT(IReadOnlyList<DistractMonster> ms, IReadOnlyList<(float x, float z)> players, (float x, float z)? ship, float notice, ISet<string> ig, ISet<string> nv)
+            => DistractRoute.PickTarget(ms, players, ship, players.Count > 0 ? players[0] : ship ?? (0f, 0f), 0f, true, notice, ig, nv);
         private static readonly (float x, float z)[] NoPlayers = new (float, float)[0];
 
         [Fact]
         public void TargetIsListedAliveOutdoorAndInRange()
         {
             var ms = new[] { M("Hoarding bug", 5, 0), M("MouthDog", 10, 0, alive: false), M("ForestGiant", 10, 0, outside: false), M("MouthDog", 60, 0), M("ForestGiant", 30, 0) };
-            Assert.Equal(4, DistractRoute.PickTarget(ms, new[] { (0f, 0f) }, null, 40f, Ignored, NoNever));
-            Assert.Equal(-1, DistractRoute.PickTarget(ms, new[] { (0f, 0f) }, null, 20f, Ignored, NoNever));
+            Assert.Equal(4, PT(ms, new[] { (0f, 0f) }, null, 40f, Ignored, NoNever));
+            Assert.Equal(-1, PT(ms, new[] { (0f, 0f) }, null, 20f, Ignored, NoNever));
         }
 
         [Fact]
         public void NearestToTheCrewWinsAndTheShipCounts()
         {
             var ms = new[] { M("MouthDog", 30, 0), M("ForestGiant", 0, 20) };
-            Assert.Equal(1, DistractRoute.PickTarget(ms, new[] { (0f, 0f) }, null, 40f, Ignored, NoNever));
-            Assert.Equal(0, DistractRoute.PickTarget(ms, NoPlayers, (30f, 5f), 40f, Ignored, NoNever));
-            Assert.Equal(-1, DistractRoute.PickTarget(ms, NoPlayers, null, 40f, Ignored, NoNever));
+            Assert.Equal(1, PT(ms, new[] { (0f, 0f) }, null, 40f, Ignored, NoNever));
+            Assert.Equal(0, PT(ms, NoPlayers, (30f, 5f), 40f, Ignored, NoNever));
         }
 
         [Fact]
@@ -47,7 +49,7 @@ namespace GoodForBusiness.Tests
             Assert.False(DistractRoute.Draws("Raptor", Ignored, never));
             Assert.True(DistractRoute.Draws("ForestGiant", Ignored, never));
             var ms = new[] { M("MouthDog", 10, 0), M("ForestGiant", 12, 0) };
-            Assert.Equal(1, DistractRoute.PickTarget(ms, new[] { (0f, 0f) }, null, 40f, Ignored, never));
+            Assert.Equal(1, PT(ms, new[] { (0f, 0f) }, null, 40f, Ignored, never));
         }
 
         [Fact]
@@ -59,9 +61,9 @@ namespace GoodForBusiness.Tests
             var near = M("T-rex", 20, 0);
             near.Chasing = true;
             var at = new[] { (0f, 0f) };
-            Assert.Equal(1, DistractRoute.PickTarget(new[] { calm, far }, at, null, 40f, Ignored, NoNever));
-            Assert.Equal(0, DistractRoute.PickTarget(new[] { far, calm }, at, null, 40f, Ignored, NoNever));
-            Assert.Equal(1, DistractRoute.PickTarget(new[] { far, near }, at, null, 40f, Ignored, NoNever));
+            Assert.Equal(1, PT(new[] { calm, far }, at, null, 40f, Ignored, NoNever));
+            Assert.Equal(0, PT(new[] { far, calm }, at, null, 40f, Ignored, NoNever));
+            Assert.Equal(1, PT(new[] { far, near }, at, null, 40f, Ignored, NoNever));
         }
 
         [Fact]
@@ -197,6 +199,101 @@ namespace GoodForBusiness.Tests
             var cands = new List<(float x, float z)> { (3, 0), (0, 6), (-5, 5) };
             Assert.False(DistractRoute.PickAwayHop((2, 2), null, players, (0, 0), cands, 12f, out _));
             Assert.False(DistractRoute.CanLure((2, 2), (40, 0), players, (0, 0), 12f));
+        }
+    
+        private static (float x, float z)[] Ring((float x, float z) c, float r, int n)
+        {
+            var l = new (float x, float z)[n];
+            for (int k = 0; k < n; k++) { double a = k * System.Math.PI * 2 / n; l[k] = (c.x + r * (float)System.Math.Cos(a), c.z + r * (float)System.Math.Sin(a)); }
+            return l;
+        }
+
+        [Fact]
+        public void PlayerAtShipSlimeOnRestRingGetsAHop()
+        {
+            var players = new[] { (3f, 0f) };
+            var slime = (20f, 0f);
+            var monster = (-5f, 0f);
+            var cands = Ring(slime, 8f, 12);
+            Assert.False(DistractRoute.PickAwayHop(slime, monster, players, (0f, 0f), cands, 12f, out _));
+            var move = DistractRoute.ChooseMove(slime, monster, players, (0f, 0f), cands, 12f, false, out var spot);
+            Assert.Equal(DistractMove.LeastBad, move);
+            Assert.True(System.Math.Abs(spot.x - 28f) < 0.01f && System.Math.Abs(spot.z) < 0.01f);
+        }
+
+        [Fact]
+        public void TooBigHoldsAndCallsWhenMonsterIsNearerToIt()
+        {
+            var players = new[] { (3f, 0f) };
+            var slime = (20f, 0f);
+            var monster = (20f, 25f);
+            var cands = new[] { (3f, 0f), (4f, 1f) }; // none safe
+            Assert.Equal(DistractMove.HoldAndCall, DistractRoute.ChooseMove(slime, monster, players, (0f, 0f), cands, 12f, true, out _));
+            Assert.NotEqual(DistractMove.HoldAndCall, DistractRoute.ChooseMove(slime, monster, players, (0f, 0f), cands, 12f, false, out _));
+        }
+
+        [Fact]
+        public void HoldsWhenMonsterIsClearOfEveryPlayer()
+        {
+            var players = new[] { (0f, 0f) };
+            var move = DistractRoute.ChooseMove((5f, 0f), (50f, 50f), players, (0f, 0f), new[] { (1f, 0f) }, 12f, false, out _);
+            Assert.Equal(DistractMove.HoldClear, move);
+        }
+
+        [Fact]
+        public void LeastBadNeverGoesTowardTheMonsterLine()
+        {
+            var players = new[] { (0f, 0f) };
+            var slime = (0f, 10f);
+            var monster = (40f, 0f);
+            // (5,0) is on the monster line (closer to it than the slime is); (0,18) is away.
+            Assert.True(DistractRoute.PickLeastBad(slime, monster, players, null, new[] { (5f, 0f), (0f, 18f) }, out var spot));
+            Assert.Equal((0f, 18f), spot);
+            Assert.False(DistractRoute.PickLeastBad(slime, monster, players, null, new[] { (5f, 0f) }, out _));
+        }
+
+        [Fact]
+        public void ChasingMonster111MetresAwayIsNotDrawn()
+        {
+            var c = M("Centipede", 110, 0);
+            c.Chasing = true;
+            var ms = new[] { c };
+            Assert.Equal(-1, DistractRoute.PickTarget(ms, new[] { (111f, 0f) }, null, (0f, 0f), 0f, true, 40f, Ignored, NoNever));
+            Assert.Equal(DistractSkip.TooFar, DistractRoute.Skip(c, (0f, 0f), 0f, true, 40f, Ignored, NoNever));
+        }
+
+        [Fact]
+        public void InsideMonsterIsNotDrawnFromOutsideAndBack()
+        {
+            var inside = M("MouthDog", 5, 0, outside: false);
+            var outside = M("MouthDog", 5, 0);
+            Assert.Equal(-1, DistractRoute.PickTarget(new[] { inside }, NoPlayers, null, (0f, 0f), 0f, true, 40f, Ignored, NoNever));
+            Assert.Equal(DistractSkip.OtherSide, DistractRoute.Skip(inside, (0f, 0f), 0f, true, 40f, Ignored, NoNever));
+            Assert.Equal(DistractSkip.OtherSide, DistractRoute.Skip(outside, (0f, 0f), 0f, false, 40f, Ignored, NoNever));
+            var deep = M("MouthDog", 0, 0);
+            deep.Y = -200f;
+            Assert.Equal(DistractSkip.TooFar, DistractRoute.Skip(deep, (0f, 0f), 0f, true, 40f, Ignored, NoNever));
+        }
+
+        [Fact]
+        public void ReleaseOnlyBeyondOneAndAHalfNotice()
+        {
+            Assert.False(DistractRoute.ShouldRelease((0f, 0f), 0f, true, M("MouthDog", 59, 0), 40f));
+            Assert.True(DistractRoute.ShouldRelease((0f, 0f), 0f, true, M("MouthDog", 61, 0), 40f));
+            Assert.True(DistractRoute.ShouldRelease((0f, 0f), 0f, true, M("MouthDog", 5, 0, outside: false), 40f));
+        }
+
+        [Fact]
+        public void TallyCountsAndResets()
+        {
+            var t = new DistractTally();
+            t.Add(DistractMove.Safe);
+            t.Add(DistractMove.LeastBad);
+            t.Add(DistractMove.LeastBad);
+            Assert.Equal(3, t.Total);
+            Assert.Contains("least bad 2", t.Summary());
+            t.Reset();
+            Assert.Equal(0, t.Total);
         }
     }
 }

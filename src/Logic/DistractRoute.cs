@@ -11,8 +11,29 @@ namespace GoodForBusiness.Logic
         public bool Alive;
         public bool Outside;
         public (float x, float z) Pos;
+        /// <summary>Height. The range gate is 3D, so a monster deep in the facility is far even when its flat position is near.</summary>
+        public float Y;
         /// <summary>The monster has a player as its target.</summary>
         public bool Chasing;
+    }
+
+    /// <summary>Why a monster is not drawn.</summary>
+    public enum DistractSkip { None, Dead, NotDrawn, OtherSide, TooFar }
+
+    /// <summary>What the slime does on one plan tick, and why. Text() is the log reason.</summary>
+    public enum DistractMove { Safe, LeastBad, HoldAndCall, HoldClear, HoldQuiet }
+
+    /// <summary>Counts the moves of one landing for the take-off summary.</summary>
+    public class DistractTally
+    {
+        public static readonly DistractTally Landing = new DistractTally();
+        private readonly int[] _n = new int[5];
+        public void Add(DistractMove m) => _n[(int)m]++;
+        public int Count(DistractMove m) => _n[(int)m];
+        public int Total { get { int t = 0; foreach (var n in _n) t += n; return t; } }
+        public void Reset() { for (int i = 0; i < _n.Length; i++) _n[i] = 0; }
+        public string Summary()
+            => $"Distraction Slime moves this landing: safe {Count(DistractMove.Safe)}, least bad {Count(DistractMove.LeastBad)}, holding and calling {Count(DistractMove.HoldAndCall)}, holding (monster clear) {Count(DistractMove.HoldClear)}, holding quiet {Count(DistractMove.HoldQuiet)}.";
     }
 
     /// <summary>Pure rules for the Distraction Slime. It never leads a monster toward a player.</summary>
@@ -27,6 +48,26 @@ namespace GoodForBusiness.Logic
         public const float SafeMeters = 12f;
         /// <summary>How far out the hop goals are from the slime.</summary>
         public const float HopRing = 8f;
+        /// <summary>A drawn monster is let go beyond NoticeMeters times this. The gap between draw and release stops flicker.</summary>
+        public const float ReleaseFactor = 1.5f;
+
+        public static string Text(this DistractMove m)
+        {
+            switch (m)
+            {
+                case DistractMove.Safe: return "safe";
+                case DistractMove.LeastBad: return "least bad";
+                case DistractMove.HoldAndCall: return "holding and calling";
+                case DistractMove.HoldClear: return "holding, monster clear";
+                default: return "holding quiet, no candidate";
+            }
+        }
+
+        public static float Dist3((float x, float z) a, float ay, (float x, float z) b, float by)
+        {
+            float d = Dist(a, b), dy = ay - by;
+            return (float)Math.Sqrt(d * d + dy * dy);
+        }
 
         public static float Dist((float x, float z) a, (float x, float z) b)
         {
@@ -53,11 +94,26 @@ namespace GoodForBusiness.Logic
             return !never.Contains(name!.Trim());
         }
 
+        /// <summary>Why the slime does not draw this monster, or None. Range is slime to monster in 3D, chasing or not.</summary>
+        public static DistractSkip Skip(DistractMonster m, (float x, float z) slime, float slimeY, bool slimeOutside, float noticeMeters, ISet<string> ignored, ISet<string> never)
+        {
+            if (!m.Alive) return DistractSkip.Dead;
+            if (!Draws(m.Name, ignored, never)) return DistractSkip.NotDrawn;
+            if (m.Outside != slimeOutside) return DistractSkip.OtherSide;
+            if (Dist3(slime, slimeY, m.Pos, m.Y) > noticeMeters) return DistractSkip.TooFar;
+            return DistractSkip.None;
+        }
+
+        /// <summary>True when a led monster is let go: it is on the other side of the facility door, or beyond ReleaseFactor x noticeMeters.</summary>
+        public static bool ShouldRelease((float x, float z) slime, float slimeY, bool slimeOutside, DistractMonster m, float noticeMeters)
+            => m.Outside != slimeOutside || Dist3(slime, slimeY, m.Pos, m.Y) > noticeMeters * ReleaseFactor;
+
         /// <summary>
-        /// The living, outdoor, drawn monster that is within noticeMeters of a player or the ship.
+        /// The drawn monster within noticeMeters of the slime, on the slime's side of the facility door.
         /// A monster that chases a player wins over a calm one. Then the one nearest the crew wins. Returns the index, or -1.
+        /// Skip reasons for the others go to skips when given.
         /// </summary>
-        public static int PickTarget(IReadOnlyList<DistractMonster> monsters, IReadOnlyList<(float x, float z)> players, (float x, float z)? ship, float noticeMeters, ISet<string> ignored, ISet<string> never)
+        public static int PickTarget(IReadOnlyList<DistractMonster> monsters, IReadOnlyList<(float x, float z)> players, (float x, float z)? ship, (float x, float z) slime, float slimeY, bool slimeOutside, float noticeMeters, ISet<string> ignored, ISet<string> never, List<(int index, DistractSkip why)>? skips = null)
         {
             int best = -1;
             float bestDist = float.PositiveInfinity;
@@ -65,9 +121,9 @@ namespace GoodForBusiness.Logic
             for (int i = 0; i < monsters.Count; i++)
             {
                 var m = monsters[i];
-                if (!m.Alive || !m.Outside || !Draws(m.Name, ignored, never)) continue;
+                var why = Skip(m, slime, slimeY, slimeOutside, noticeMeters, ignored, never);
+                if (why != DistractSkip.None) { skips?.Add((i, why)); continue; }
                 float d = CrewDistance(m.Pos, players, ship);
-                if (d > noticeMeters) continue;
                 if (best >= 0 && (bestChasing && !m.Chasing || bestChasing == m.Chasing && d >= bestDist)) continue;
                 best = i;
                 bestDist = d;
@@ -121,7 +177,7 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>
-        /// The safe candidate that is farthest from the nearest player or the ship. Returns false when none is safe: the slime then holds still and keeps its siren on.
+        /// The safe candidate that is farthest from the nearest player or the ship. Returns false when none is safe: ChooseMove then picks a least bad hop or a hold.
         /// </summary>
         public static bool PickAwayHop((float x, float z) slime, (float x, float z)? monster, IReadOnlyList<(float x, float z)> players, (float x, float z)? ship, IReadOnlyList<(float x, float z)> candidates, float safeMeters, out (float x, float z) spot)
         {
@@ -135,6 +191,67 @@ namespace GoodForBusiness.Logic
                 if (score > best) { best = score; spot = c; found = true; }
             }
             return found;
+        }
+
+        /// <summary>
+        /// True when a too-big slime may keep calling from where it stands: the monster is nearer the slime than any player,
+        /// and its straight line to the slime passes no player within safeMeters. A too-big slime cannot be killed by what it draws.
+        /// </summary>
+        public static bool CanCallFromHere((float x, float z) slime, (float x, float z) monster, IReadOnlyList<(float x, float z)> players, bool tooBig, float safeMeters)
+        {
+            if (!tooBig) return false;
+            float d = Dist(monster, slime);
+            foreach (var pl in players)
+            {
+                if (Dist(monster, pl) <= d) return false;
+                if (SegmentDistance(pl, monster, slime) < safeMeters) return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// The candidate that is farthest from every player and the ship door, and does not move toward the monster's line to the nearest player.
+        /// Returns false when every candidate does.
+        /// </summary>
+        public static bool PickLeastBad((float x, float z) slime, (float x, float z) monster, IReadOnlyList<(float x, float z)> players, (float x, float z)? shipDoor, IReadOnlyList<(float x, float z)> candidates, out (float x, float z) spot)
+        {
+            spot = default;
+            bool havePlayer = false;
+            (float x, float z) near = default;
+            float nd = float.PositiveInfinity;
+            foreach (var pl in players)
+            {
+                float d = Dist(pl, monster);
+                if (d < nd) { nd = d; near = pl; havePlayer = true; }
+            }
+            float here = havePlayer ? SegmentDistance(slime, monster, near) : 0f;
+            float best = float.NegativeInfinity, bestFromMonster = 0f;
+            bool found = false;
+            foreach (var c in candidates)
+            {
+                if (havePlayer && SegmentDistance(c, monster, near) < here) continue;
+                float score = CrewDistance(c, players, shipDoor), fm = Dist(c, monster);
+                if (score > best || score == best && fm > bestFromMonster) { best = score; bestFromMonster = fm; spot = c; found = true; }
+            }
+            return found;
+        }
+
+        /// <summary>
+        /// The slime's move while it leads a monster. A safe hop first. Else a too-big slime holds and calls when it may.
+        /// Else it holds when the monster is at least safeMeters from every player. Else the least bad hop. Never a freeze while the monster is coming.
+        /// Without a monster: a safe hop, or a quiet hold.
+        /// </summary>
+        public static DistractMove ChooseMove((float x, float z) slime, (float x, float z)? monster, IReadOnlyList<(float x, float z)> players, (float x, float z)? shipDoor, IReadOnlyList<(float x, float z)> candidates, float safeMeters, bool tooBig, out (float x, float z) spot)
+        {
+            if (PickAwayHop(slime, monster, players, shipDoor, candidates, safeMeters, out spot)) return DistractMove.Safe;
+            if (!monster.HasValue) return DistractMove.HoldQuiet;
+            var mp = monster.Value;
+            if (CanCallFromHere(slime, mp, players, tooBig, safeMeters)) return DistractMove.HoldAndCall;
+            bool clear = true;
+            foreach (var pl in players) if (Dist(pl, mp) < safeMeters) { clear = false; break; }
+            if (clear) return DistractMove.HoldClear;
+            if (PickLeastBad(slime, mp, players, shipDoor, candidates, out spot)) return DistractMove.LeastBad;
+            return DistractMove.HoldQuiet;
         }
 
         /// <summary>
