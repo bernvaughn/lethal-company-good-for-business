@@ -127,7 +127,7 @@ namespace GoodForBusiness.Logic
         public static int Pick(IReadOnlyList<LandingSpot> spots, (float x, float y, float z) from,
             (float x, float z) target, float radius, float reach,
             IReadOnlyList<(float x, float z, float r)> players, IReadOnlyList<(float x, float z, float r)> slimes,
-            Func<LandingSpot, bool> bodyClear, Func<LandingSpot, bool> arcClear, JumpTally tally, bool stuck = false)
+            Func<LandingSpot, bool> bodyClear, Func<LandingSpot, bool> arcClear, JumpTally tally, bool stuck = false, float squeezeFactor = 1f)
         {
             var order = new List<(float distance, int index)>();
             for (int i = 0; i < spots.Count; i++)
@@ -138,7 +138,7 @@ namespace GoodForBusiness.Logic
                 else if (!s.InShip) tally.Add(JumpRefusal.OutsideShip);
                 else if (s.Roof) tally.Add(JumpRefusal.Roof);
                 else if (s.UnderDeck) tally.Add(JumpRefusal.UnderDeck);
-                else if (s.Width < 2f * radius) tally.Add(JumpRefusal.Narrow);
+                else if (s.Width < Squeeze.MinSpotWidth(radius, squeezeFactor)) tally.Add(JumpRefusal.Narrow);
                 else if (!HopTargets.IsClear(s.Flat, radius + 0.3f, slimes)) tally.Add(JumpRefusal.Slime);
                 else if (!HopTargets.IsClear(s.Flat, radius, players)) tally.Add(JumpRefusal.Player);
                 else order.Add((DistanceSquared(s.Flat, target), i));

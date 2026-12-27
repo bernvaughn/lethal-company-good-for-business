@@ -651,7 +651,25 @@ namespace GoodForBusiness.Slimes
             _hopInfo = $"goal ({_plan.Goal.x:0.0}, {_plan.Goal.z:0.0}), next point {hopGoal}, {Flat(pos, new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z)):0.0} m to goal, {Flat(pos, hopGoal):0.0} m to next point, " +
                 $"{(leg != null ? "map leg" : "nav mesh")}, rules box {rules.KeepInBox} door {rules.KeepFromDoor} rise {rules.MaxRise:0.00} outside {rules.Outside}, {HopTargets.CandidateCount} candidates";
             if (leg != null && ShareNode(pos, ref hopGoal)) return;
-            if (_hopper != null && _hopper.TryHopToward(hopGoal, rules))
+            rules.NoExitDoorSqueeze = IsTooBig;
+            _lastNarrow = 0f;
+            bool hopped = _hopper != null && _hopper.TryHopToward(hopGoal, rules);
+            if (!hopped && _hopper != null && (_hopper.LastRefusal == HopRefusal.BodyBlocked || _hopper.LastRefusal == HopRefusal.PathBlocked))
+            {
+                // The next point can sit inside a doorway, where the whole body never fits. Aim past it, onto the far side.
+                var dir = hopGoal - pos;
+                dir.y = 0f;
+                if (dir.sqrMagnitude > 0.01f)
+                {
+                    var far = hopGoal + dir.normalized * (2f * _hopper.Radius + 0.5f);
+                    float narrow = _hopper.LastNarrowOpening;
+                    var farRules = rules;
+                    farRules.Leg = true; // the goal is only a heading and a reach, not a place to arrive at
+                    hopped = _hopper.TryHopToward(far, farRules);
+                    if (!hopped) { _lastNarrow = Mathf.Max(narrow, _hopper.LastNarrowOpening); }
+                }
+            }
+            if (hopped)
             {
                 _stuck.NoteHop(Time.time);
                 _noSpotLogged = false;
@@ -683,6 +701,8 @@ namespace GoodForBusiness.Slimes
             }
             _plan.HopFailed(RestSeconds());
         }
+
+        private float _lastNarrow;
 
         private void NoHop(Vector3 pos)
         {
@@ -1995,6 +2015,8 @@ namespace GoodForBusiness.Slimes
             if (!GoodForBusinessPlugin.ModConfig.DebugLogging.Value || !_stuck.LogDue(Time.time)) return;
             var local = round.elevatorTransform != null ? round.elevatorTransform.InverseTransformPoint(transform.position) : transform.position;
             string blocker = _hopper != null && _hopper.LastBlocker.Length > 0 ? $", blocker {_hopper.LastBlocker}" : "";
+            if (why == HopRefusal.PathBlocked && _lastNarrow > 0f)
+                blocker += $", opening {_lastNarrow:0.00} m (needs {GoodForBusinessPlugin.ModConfig.SqueezeMinOpening.Value * 2f * (_hopper != null ? _hopper.Radius : 0f):0.00} m)";
             GoodForBusinessPlugin.Log.LogInfo(
                 $"[GoodForBusiness] Slime cannot hop: ship-local {local}, size stage {SizeStage.Value}, mode {_mode}, refused by {(why == HopRefusal.None ? "no hop allowed now" : why.ToString())}{blocker}. {_hopInfo}.");
         }

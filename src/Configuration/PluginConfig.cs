@@ -178,6 +178,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> HopsMin { get; }
         public ConfigEntry<int> HopsMax { get; }
         public ConfigEntry<float> HopLengthMultiplier { get; }
+        public ConfigEntry<float> SqueezeMinOpening { get; }
         public ConfigEntry<float> TravelPauseMultiplier { get; }
 
         // Danger
@@ -690,6 +691,9 @@ namespace GoodForBusiness.Configuration
             HopLengthMultiplier = config.Bind("Behaviour", "HopLengthMultiplier", ConfigRules.HopLengthMultiplierDefault,
                 new ConfigDescription("Multiplies the length of every hop of baby, grown and too-big slimes. Height and air time grow with it. A hop is shortened when there is no room.",
                     new AcceptableValueRange<float>(ConfigRules.HopLengthMultiplierMin, ConfigRules.HopLengthMultiplierMax)));
+            SqueezeMinOpening = config.Bind("Behaviour", "SqueezeMinOpening", Squeeze.DefaultFactor,
+                new ConfigDescription("A slime squeezes through an opening (door, stair opening, furniture gap) when the far side has room for its whole body and the opening is at least this share of its width. 1 asks for the whole body (the old rule).",
+                    new AcceptableValueRange<float>(Squeeze.MinFactor, Squeeze.MaxFactor)));
             TravelPauseMultiplier = config.Bind("Behaviour", "TravelPauseMultiplier", ConfigRules.TravelPauseMultiplierDefault,
                 new ConfigDescription("Multiplies the pause between hops while a slime travels (trips, the way to the door, going home, fleeing). Idle slimes keep HopsMin, HopsMax and the idle pauses.",
                     new AcceptableValueRange<float>(ConfigRules.TravelPauseMultiplierMin, ConfigRules.TravelPauseMultiplierMax)));
