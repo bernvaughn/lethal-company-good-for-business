@@ -808,6 +808,7 @@ namespace GoodForBusiness.Slimes
                     if (HullKeepOut.Inside((l.x, l.z), hmin, hmax, BodyRadius + HullMargin)) continue;
                 }
                 if (IsShipBelow(round, hit)) continue;
+                if (InKeepClearCircle(hit)) continue;
                 spot = hit;
                 return true;
             }
@@ -846,6 +847,7 @@ namespace GoodForBusiness.Slimes
                 if (GoodForBusinessAPI.IsWanderBlocked(hit)) continue;
                 if (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(hit)) continue;
                 if (BodyBlockedAt(hit)) continue; // the whole body must fit, not only the centre
+                if (InKeepClearCircle(hit)) continue;
                 spot = hit;
                 return true;
             }
@@ -2194,12 +2196,13 @@ namespace GoodForBusiness.Slimes
         /// <summary>Config name sets a threat check reads. Parse once per lookup.</summary>
         private readonly struct ThreatSets
         {
-            public readonly ISet<string> Ignored, IgnoredTooBig, Harmless;
+            public readonly ISet<string> Ignored, IgnoredTooBig, Harmless, KeepClear;
             public ThreatSets(Configuration.PluginConfig cfg)
             {
                 Ignored = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value);
                 IgnoredTooBig = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value);
                 Harmless = SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value);
+                KeepClear = SlimeCombat.ParseNames(cfg.MonstersToAlwaysKeepClearOf.Value);
             }
         }
 
@@ -2214,6 +2217,31 @@ namespace GoodForBusiness.Slimes
             if (!SlimeCombat.Threatens(name, Kind, IsTooBig, sets.Ignored, sets.IgnoredTooBig, sets.Harmless)) return false;
             // A too-big Distraction Slime does not flee from a monster it draws: that monster cannot hurt it.
             return !(IsTooBig && Kind == SlimeType.Distraction && DrawsMonster(e));
+        }
+
+        /// <summary>True when this slime goes around the monster whether or not it is targeted (MonstersToAlwaysKeepClearOf).</summary>
+        private bool IsKeepClear(EnemyAI? e, in ThreatSets sets)
+        {
+            if (e == null || e == this || e.isEnemyDead || e is BusinessGooAI) return false;
+            var name = e.enemyType != null ? e.enemyType.enemyName : null;
+            return SlimeCombat.KeepsClearOf(name, Kind, IsTooBig, sets.KeepClear, sets.Ignored, sets.IgnoredTooBig, sets.Harmless);
+        }
+
+        /// <summary>The nearest monster that this slime keeps clear of, or infinity.</summary>
+        private float NearestKeepClear(out EnemyAI? who)
+        {
+            who = null;
+            float best = float.PositiveInfinity;
+            var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
+            if (list == null) return best;
+            var sets = new ThreatSets(GoodForBusinessPlugin.ModConfig);
+            foreach (var e in list)
+            {
+                if (!IsKeepClear(e, sets)) continue;
+                float d = Vector3.Distance(e!.transform.position, transform.position);
+                if (d < best) { best = d; who = e; }
+            }
+            return best;
         }
 
         private float NearestMonster() => NearestMonster(out _);
@@ -2580,9 +2608,11 @@ namespace GoodForBusiness.Slimes
                     if (!_jf.Active) { BeginJobFlee(round, target); if (!_jf.Active) return; }
                     if (TickJobFlee(round, target, hit)) return;
                 }
-                if (_hold.Active) { ClearTripHold(false); _sync?.ClearEmotion(SlimeEmotion.Scared); }
+                // A hold at the edge of a keep-clear circle stays: the slime waits and retries instead of passing.
+                bool keepHold = _tripGate.Valid && _tripGate.KeepClearHold && Time.time - _tripGate.At < 1.5f;
+                if (_hold.Active && !keepHold) { ClearTripHold(false); _sync?.ClearEmotion(SlimeEmotion.Scared); }
                 NoteIgnored(monsterWho, monster, turnBack);
-                tripMonster = float.PositiveInfinity;
+                if (!keepHold) tripMonster = float.PositiveInfinity;
                 tripGoal = true;
             }
             else if (_jf.Active) { _jf.Active = false; _sync?.ClearEmotion(SlimeEmotion.Scared); }
@@ -2753,13 +2783,26 @@ namespace GoodForBusiness.Slimes
                 FightBackDamage = cfg.FightBackDamage.Value,
                 FightBackKinds = SlimeCombat.ParseKinds(cfg.FightBackKinds.Value),
             };
-            switch (SlimeCombat.React(SizeStage.Value, kind, attacker != null, settings))
+            var reaction = SlimeCombat.React(SizeStage.Value, kind, attacker != null, settings);
+            bool stepAway = false;
+            if (attacker != null && _dTarget == null && StartOfRound.Instance is StartOfRound hr && !InFacility)
+            {
+                bool onJob = OnJobNow(hr, !IsTooBig && SkipJobsForHome(hr));
+                stepAway = JobCourage.OnMonsterHit(GoodForBusinessPlugin.ModConfig.BraveOnJobs.Value, onJob) == JobCourage.HitAction.StepAway;
+            }
+            switch (reaction)
             {
                 case HitReaction.FightBack:
                     if (attacker != null && Time.time >= _nextFightBack && attacker.enemyType != null && attacker.enemyType.canDie)
                     {
                         _nextFightBack = Time.time + SlimeCombat.FightBackCooldownSeconds;
                         attacker.HitEnemyOnLocalClient(settings.FightBackDamage);
+                    }
+                    // Any monster hit moves the slime away from it, even when it was not targeted.
+                    if (attacker != null && _dTarget == null && StartOfRound.Instance is StartOfRound fr)
+                    {
+                        if (stepAway) StepAwayFromHit(fr, attacker);
+                        else if (GoodForBusinessPlugin.ModConfig.BraveOnJobs.Value && OnJobNow(fr, !IsTooBig && SkipJobsForHome(fr))) BeginJobFlee(fr, attacker, true);
                     }
                     break;
                 case HitReaction.Flee:
@@ -2768,9 +2811,10 @@ namespace GoodForBusiness.Slimes
                     {
                         // A slime on a job keeps the job: the Scavenger lets go of its load, the Porter already dropped its items, then it runs and comes back.
                         Scav?.OnFlee();
-                        BeginJobFlee(jr, attacker);
+                        BeginJobFlee(jr, attacker, attacker != null);
                         break;
                     }
+                    if (stepAway && attacker != null && StartOfRound.Instance is StartOfRound sr) { StepAwayFromHit(sr, attacker); break; }
                     Flee(attacker != null ? attacker.transform.position : _explosionHitting ? _explosionFrom : transform.position);
                     break;
             }

@@ -305,5 +305,18 @@ namespace GoodForBusiness.Tests
             Assert.Equal(LaunchPath.Peak(20f), LaunchPath.PeakClearing(20f, 0f, 0f, 0f));
             Assert.Equal(20f, LaunchPath.PeakClearing(20f, 0f, 0f, 90f));
         }
+    
+        [Fact]
+        public void AvoidCircles_DropsInsidePoints_FallsBackWhenAllInside()
+        {
+            var circles = new List<((float x, float z) c, float r)> { ((0f, 0f), 12f) };
+            var pts = new List<(float x, float z)> { (1f, 1f), (20f, 0f), (0f, 30f) };
+            var kept = LaunchSpots.AvoidCircles(pts, circles);
+            Assert.Equal(2, kept.Count);
+            Assert.DoesNotContain((1f, 1f), kept);
+            var inside = new List<(float x, float z)> { (1f, 1f), (2f, 2f) };
+            Assert.Equal(2, LaunchSpots.AvoidCircles(inside, circles).Count);
+            Assert.Equal(3, LaunchSpots.AvoidCircles(pts, new List<((float x, float z) c, float r)>()).Count);
+        }
     }
 }

@@ -158,5 +158,41 @@ namespace GoodForBusiness.Tests
             var v = Brave(Straight(), new[] { Mon(30f, 0f) }, out _, p => System.Math.Abs(p.z) < 1f);
             Assert.Equal(DetourVerdict.Clear, v);
         }
+    
+        private static TravelThreat Keep(float x, float z, bool chasing = false)
+            => new TravelThreat { Pos = (x, z), Chasing = chasing, Name = "Stegosaurus", KeepClear = true };
+
+        private static DetourVerdict RunKeep(List<(float x, float z)> route, TravelThreat[] threats, out List<(float x, float z)>? detour,
+            System.Func<(float x, float z), bool>? walk = null, bool brave = true)
+            => MonsterDetour.Assess(route, threats, 10f, 6f, walk ?? (_ => true), (a, b) => true, out detour, out _, out _, brave, 12f);
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void KeepClear_ListedNotTargeted_GoesAroundAtTwelveMetres(bool brave)
+        {
+            var v = RunKeep(Straight(), new[] { Keep(30f, 8f) }, out var detour, brave: brave);
+            Assert.Equal(DetourVerdict.GoAround, v);
+            foreach (var p in detour!) Assert.True(System.Math.Sqrt((p.x - 30f) * (p.x - 30f) + (p.z - 8f) * (p.z - 8f)) >= 12f - 0.01f || (p == Slime || p == Goal));
+        }
+
+        [Fact]
+        public void KeepClear_NeverFlees_EvenChasingOrClose()
+        {
+            Assert.NotEqual(DetourVerdict.Flee, RunKeep(Straight(), new[] { Keep(3f, 0f, chasing: true) }, out _, brave: false));
+            Assert.NotEqual(DetourVerdict.Flee, RunKeep(Straight(), new[] { Keep(30f, 0f, chasing: true) }, out _, brave: false));
+        }
+
+        [Fact]
+        public void KeepClear_GoalInsideCircle_Holds()
+            => Assert.Equal(DetourVerdict.Hold, RunKeep(Straight(), new[] { Keep(55f, 3f) }, out _));
+
+        [Fact]
+        public void KeepClear_NoWayRound_HoldsNeverClear()
+            => Assert.Equal(DetourVerdict.Hold, RunKeep(Straight(), new[] { Keep(30f, 0f) }, out _, walk: p => System.Math.Abs(p.z) < 1f));
+
+        [Fact]
+        public void KeepClearLine_Text()
+            => Assert.Equal("Slime keeps clear (Stegosaurus, Porter): 9.5 m, detour +4.0 m", MonsterDetour.KeepClearLine("Porter", "Stegosaurus", 9.5f, 4f));
     }
 }

@@ -210,6 +210,7 @@ namespace GoodForBusiness.Slimes
             var path = new NavMeshPath();
             Func<(float x, float z), float> dist = pt => ShipHullBox.Distance(round, new Vector3(pt.x, foot.y, pt.z));
             string why = "no ground point in the ring";
+            valid = LaunchSpots.AvoidCircles(valid, KeepClearCircles());
             for (int pass = 0; pass < 2; pass++)
             {
                 var list = new List<(float x, float z)>(valid);
@@ -604,6 +605,7 @@ namespace GoodForBusiness.Slimes
                 if (GoodForBusinessAPI.IsWanderBlocked(p) || WaterSurface.TryFind(p, p.y, out _)) continue;
                 if (InDoorLane(round, p, radius)) continue;
                 if (BodyBlockedAt(p)) continue;
+                if (InKeepClearCircle(p)) continue;
                 if (ShipHullBox.TryGet(round, out var kmin, out var kmax) && round.elevatorTransform != null)
                 {
                     var kl = round.elevatorTransform.InverseTransformPoint(p);

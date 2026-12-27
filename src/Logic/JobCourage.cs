@@ -39,8 +39,16 @@ namespace GoodForBusiness.Logic
         public static string IgnoreLine(string monster, string kind, float distance)
             => "Slime ignores (" + monster + ", " + kind + "): not targeted, " + distance.ToString("0.0", CultureInfo.InvariantCulture) + " m";
 
-        public static string FleeLine(string monster, string kind)
-            => "Slime flees (" + monster + ", " + kind + "): targeted";
+        public static string FleeLine(string monster, string kind, string reason = "targeted")
+            => "Slime flees (" + monster + ", " + kind + "): " + reason;
+
+        public enum HitAction { KeepJobFlee, StepAway }
+
+        /// <summary>
+        /// What a slime does when a monster hits it. On a job (with BraveOnJobs) it flees and keeps its job. Otherwise it steps away
+        /// from the attacker, even when the monster did not target it. Any size, any monster.
+        /// </summary>
+        public static HitAction OnMonsterHit(bool brave, bool onJob) => brave && onJob ? HitAction.KeepJobFlee : HitAction.StepAway;
 
         public static string ResumeLine(string kind, string job)
             => "Slime resumes (" + kind + "): " + job;

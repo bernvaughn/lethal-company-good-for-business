@@ -23,6 +23,8 @@ namespace GoodForBusiness.Logic
         public const string DefaultHarmless = "Manticoil, Docile Locust Bees, Tulip Snake";
         /// <summary>A slime always turns back for this monster, even if a user puts it on an ignore list.</summary>
         public const string AlwaysFeared = "Stegosaurus";
+        /// <summary>Monsters that hurt whatever is near without targeting it. A slime always goes around them.</summary>
+        public const string DefaultAlwaysKeepClear = "Stegosaurus,Red Locust Bees";
         public const string RedLocustBees = "Red Locust Bees";
         /// <summary>Hung to Dry spiders. The Jumping Spider is left out: the crew can adopt it as a pet.</summary>
         public const string HungToDrySpiders = "Old Tarantula,Orb Weaver,Ogre-faced Spider,Trapdoor Spider,Tarantula Wolf Spider";
@@ -117,6 +119,22 @@ namespace GoodForBusiness.Logic
             if (IsHarmless(enemyName, harmless)) return false;
             if (string.Equals(enemyName!.Trim(), AlwaysFeared, StringComparison.OrdinalIgnoreCase)) return true;
             return Attacks(enemyName, kind, tooBig, ignored, ignoredTooBig);
+        }
+
+        /// <summary>
+        /// True when a slime keeps clear of this monster by going around it, targeted or not. The monster must be on the keep-clear list.
+        /// A harmless creature, an ignore-list monster, and (for a too-big slime) a too-big ignore-list monster are not kept clear of.
+        /// A Bee Lover Slime is never kept clear of bees.
+        /// </summary>
+        public static bool KeepsClearOf(string? enemyName, SlimeType kind, bool tooBig, ISet<string> keepClear, ISet<string> ignored, ISet<string> ignoredTooBig, ISet<string> harmless)
+        {
+            if (string.IsNullOrEmpty(enemyName) || enemyName == GooNames.EnemyName) return false;
+            var name = enemyName!.Trim();
+            if (!keepClear.Contains(name)) return false;
+            if (IsHarmless(name, harmless) || ignored.Contains(name)) return false;
+            if (LeavesTooBigAlone(name, tooBig, ignoredTooBig)) return false;
+            if (kind == SlimeType.BeeLover && name.EndsWith("Bees", StringComparison.OrdinalIgnoreCase)) return false;
+            return true;
         }
 
         /// <summary>A new set with the names of both.</summary>

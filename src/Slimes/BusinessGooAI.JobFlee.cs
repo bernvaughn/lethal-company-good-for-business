@@ -78,12 +78,13 @@ namespace GoodForBusiness.Slimes
         private void NoteIgnored(EnemyAI? who, float distance, float turnBack)
         {
             if (who == null || distance >= turnBack) return;
+            if (IsKeepClear(who, new ThreatSets(GoodForBusinessPlugin.ModConfig))) return; // gone around, never "ignored"
             if (!_ignored.Add(who.GetInstanceID())) return;
             GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + JobCourage.IgnoreLine(MonsterName(who), Kind.ToString(), distance));
         }
 
         /// <summary>Starts a flee that keeps the job. Gives the trip up after RetryMax flees. Check <see cref="JobFleeActive"/> afterwards.</summary>
-        private void BeginJobFlee(StartOfRound round, EnemyAI? from)
+        private void BeginJobFlee(StartOfRound round, EnemyAI? from, bool hit = false)
         {
             if (_jf.Active) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
@@ -103,7 +104,7 @@ namespace GoodForBusiness.Slimes
             _jf.OutOfReachSince = -1f;
             _jf.NextMove = 0f;
             if (_hold.Active) ClearTripHold(false);
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + JobCourage.FleeLine(MonsterName(from), kind));
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + JobCourage.FleeLine(MonsterName(from), kind, hit ? "hit" : "targeted"));
         }
 
         /// <summary>Returns true while the flee owns the tick. It goes back to the job when the monster let go.</summary>
@@ -169,14 +170,46 @@ namespace GoodForBusiness.Slimes
                 _plan.SetGoal(spot, false, fast: true);
         }
 
-        /// <summary>Walkable spots one hop ring away, outside the ship hull.</summary>
-        private List<(float x, float z)> HopCandidates(StartOfRound round)
+        /// <summary>
+        /// Host only. A monster hit this slime, targeted or not: it moves at least FleeMeters away from the monster, any size,
+        /// on the ground. A monster on the keep-clear list is left behind outside its circle when a spot allows.
+        /// </summary>
+        private void StepAwayFromHit(StartOfRound round, EnemyAI attacker)
         {
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            Scav?.OnFlee();
+            Casino?.OnFlee();
+            _fleeUntil = Time.time + SlimeCombat.FleeSeconds;
+            _mode = Mode.Idle;
+            _nextRoll = Mathf.Max(_nextRoll, _fleeUntil);
+            _sync?.SetEmotion(SlimeEmotion.Scared);
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + JobCourage.FleeLine(MonsterName(attacker), Kind.ToString(), "hit"));
+            if (IsAboard(round) && !IsTooBig) { Flee(attacker.transform.position); return; } // aboard: run inside the ship, as before
+            float ring = Mathf.Max(cfg.FleeMeters.Value, DistractRoute.HopRing) + 1f;
+            var cands = HopCandidates(round, ring);
+            var from = Flat2(attacker.transform.position);
+            cands = cands.FindAll(c => MonsterDistance(c, from) >= cfg.FleeMeters.Value);
+            if (IsKeepClear(attacker, new ThreatSets(cfg)))
+                cands = LaunchSpots.AvoidCircles(cands, new List<((float x, float z) c, float r)> { (from, Mathf.Max(cfg.KeepClearMeters.Value, cfg.AlwaysKeepClearMeters.Value)) });
+            if (TripRetry.PickBackOff(Flat2(transform.position), from, PlayerSpots(), cands, DistractRoute.SafeMeters, out var spot))
+                _plan.SetGoal(spot, false, fast: true);
+        }
+
+        private static float MonsterDistance((float x, float z) a, (float x, float z) b)
+        {
+            float dx = a.x - b.x, dz = a.z - b.z;
+            return Mathf.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>Walkable spots one hop ring away, outside the ship hull.</summary>
+        private List<(float x, float z)> HopCandidates(StartOfRound round, float ring = -1f)
+        {
+            if (ring < 0f) ring = DistractRoute.HopRing;
             var cands = new List<(float x, float z)>();
             for (int k = 0; k < 12; k++)
             {
                 float a = k * Mathf.PI * 2f / 12f;
-                var p = transform.position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * DistractRoute.HopRing;
+                var p = transform.position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * ring;
                 if (!NavMesh.SamplePosition(p, out var hit, 3f, NavMesh.AllAreas)) continue;
                 if (GoodForBusinessAPI.IsWanderBlocked(hit.position)) continue;
                 if (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(hit.position)) continue;

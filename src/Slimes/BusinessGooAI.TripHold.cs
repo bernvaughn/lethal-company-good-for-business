@@ -89,6 +89,13 @@ namespace GoodForBusiness.Slimes
             int max = cfg.RetryMax.Value;
             float monster = NearestMonster(out _);
             float keepClear = cfg.KeepClearMeters.Value;
+            // A keep-clear monster is backed off from at AlwaysKeepClearMeters.
+            float kcDist = NearestKeepClear(out _);
+            if (kcDist < monster || (kcDist < float.PositiveInfinity && kcDist < keepClear + TripRetry.BackOffMargin))
+            {
+                monster = Mathf.Min(monster, kcDist);
+                keepClear = Mathf.Max(keepClear, cfg.AlwaysKeepClearMeters.Value);
+            }
             float waited = Time.time - _hold.WaitStart;
             bool due = waited >= retryAfter && monster >= keepClear + TripRetry.BackOffMargin;
             bool routeClear = false, otherClear = false;
@@ -144,6 +151,7 @@ namespace GoodForBusiness.Slimes
             if (_plan.Mode != TravelMode.Resting || (_hopper != null && _hopper.IsHopping)) return;
             _hold.NextBackOff = Time.time + 1f;
             NearestMonster(out var who);
+            if (NearestKeepClear(out var kcWho) < float.PositiveInfinity && (who == null || Flat(kcWho!.transform.position, transform.position) <= Flat(who.transform.position, transform.position))) who = kcWho;
             if (who == null) { _plan.Rest(1f); return; }
             var cands = HopCandidates(round);
             if (TripRetry.PickBackOff(Flat2(transform.position), Flat2(who.transform.position), PlayerSpots(), cands, DistractRoute.SafeMeters, out var spot))

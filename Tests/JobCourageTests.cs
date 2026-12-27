@@ -74,5 +74,20 @@ namespace GoodForBusiness.Tests
             t.Seen("Porter");
             Assert.Equal("Jobs this landing: Porter started 0, finished 0, abandoned 0", t.Line());
         }
+    
+        [Fact]
+        public void OnMonsterHit_RoamingStepsAway_OnJobKeepsJobFlee()
+        {
+            Assert.Equal(JobCourage.HitAction.StepAway, JobCourage.OnMonsterHit(true, false));
+            Assert.Equal(JobCourage.HitAction.StepAway, JobCourage.OnMonsterHit(false, true));
+            Assert.Equal(JobCourage.HitAction.KeepJobFlee, JobCourage.OnMonsterHit(true, true));
+        }
+
+        [Fact]
+        public void FleeLine_Reasons()
+        {
+            Assert.Equal("Slime flees (Stegosaurus, Porter): hit", JobCourage.FleeLine("Stegosaurus", "Porter", "hit"));
+            Assert.Equal("Slime flees (Stegosaurus, Porter): targeted", JobCourage.FleeLine("Stegosaurus", "Porter"));
+        }
     }
 }
