@@ -3,7 +3,6 @@ using GoodForBusiness.Configuration;
 using GoodForBusiness.Logic;
 using Unity.Netcode;
 using UnityEngine;
-using UnityEngine.Rendering.HighDefinition;
 
 namespace GoodForBusiness.Slimes
 {
@@ -14,12 +13,17 @@ namespace GoodForBusiness.Slimes
     /// </summary>
     internal sealed class LanternSearchlight
     {
-        private const float PickEvery = 1f, BaseLumen = 60000f, SweepPitch = 15f;
+        private const float PickEvery = 1f, SweepPitch = 15f, BaseLine = 3f, LineWidth = 0.12f;
+        private const int Segments = 8;
         private readonly BusinessGooAI _goo;
         private readonly Transform _owner;
         private Transform? _pivot;
-        private Light? _light;
-        private HDAdditionalLightData? _hd;
+        private readonly Transform[] _segs = new Transform[Segments];
+        private readonly Renderer[] _rends = new Renderer[Segments];
+        private readonly MaterialPropertyBlock _block = new MaterialPropertyBlock();
+        private readonly float[] _len = new float[Segments];
+        private float _shown = -1f;
+        private bool _lineOn;
         private float _nextPick;
         private ulong _resolvedId;
         private Transform? _target;
@@ -36,23 +40,70 @@ namespace GoodForBusiness.Slimes
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
             if (_pivot == null) Build();
-            _light!.enabled = true;
             if (host && Time.time >= _nextPick) { _nextPick = Time.time + PickEvery; HostPick(cfg, stage); }
             Resolve(_goo.SearchTarget.Value);
-            _hd!.SetIntensity(BaseLumen * factor * boost, LightUnit.Lumen);
-            _light.range = LanternSearchlightRules.Reach(cfg.SearchlightMeters.Value, stage, SizeConfig.DoorLimit) * 1.3f;
+            float server = NetworkManager.Singleton != null ? (float)NetworkManager.Singleton.ServerTime.Time : Time.time;
+            float reach = LanternSearchlightRules.Reach(cfg.SearchlightMeters.Value, stage, SizeConfig.DoorLimit);
+            Vector3 origin = _pivot!.position;
             if (_target != null)
-                _pivot!.rotation = Quaternion.LookRotation(_target.position + Vector3.up - _pivot.position);
+                _pivot.rotation = Quaternion.LookRotation(_target.position + Vector3.up - origin);
+            else
+                _pivot.rotation = Quaternion.Euler(SweepPitch, server * LanternSearchlightRules.SweepDegreesPerSecond, 0f);
+            float length;
+            if (_target != null) length = Vector3.Distance(origin, _target.position + Vector3.up);
             else
             {
-                float t = NetworkManager.Singleton != null ? (float)NetworkManager.Singleton.ServerTime.Time : Time.time;
-                _pivot!.rotation = Quaternion.Euler(SweepPitch, t * LanternSearchlightRules.SweepDegreesPerSecond, 0f);
+                length = reach;
+                var ship = StartOfRound.Instance;
+                int mask = ship != null ? ship.collidersAndRoomMaskAndDefault : Physics.DefaultRaycastLayers;
+                if (Physics.Raycast(origin, _pivot.forward, out var hit, reach, mask, QueryTriggerInteraction.Ignore)) length = hit.distance;
+            }
+            float strength = LanternSearchlightRules.BeamStrength(cfg.SearchlightBrightness.Value, factor, boost);
+            DrawLine(length, strength);
+            _mark?.SetLevel(strength, LanternSearchlightRules.PulseLevel(server));
+        }
+
+        private void DrawLine(float length, float strength)
+        {
+            bool on = strength > 0.0005f && length > 0.1f;
+            if (!on)
+            {
+                if (_lineOn) { for (int i = 0; i < Segments; i++) _segs[i].gameObject.SetActive(false); _lineOn = false; _shown = -1f; }
+                return;
+            }
+            float s = _owner.lossyScale.x;
+            if (s < 0.001f) s = 1f;
+            for (int i = 0; i < Segments; i++)
+            {
+                var t = _segs[i];
+                if (!_lineOn) t.gameObject.SetActive(true);
+                if (Mathf.Abs(length - _len[i]) > 0.05f)
+                {
+                    _len[i] = length;
+                    float seg = length / Segments;
+                    t.localPosition = new Vector3(0f, 0f, (i + 0.5f) * seg / s);
+                    t.localScale = new Vector3(LineWidth / s, seg * 0.5f / s * 1.02f, LineWidth / s);
+                }
+            }
+            _lineOn = true;
+            if (Mathf.Approximately(strength, _shown)) return;
+            _shown = strength;
+            var gold = GlowMaterials.Lantern;
+            for (int i = 0; i < Segments; i++)
+            {
+                var c = LanternSearchlightRules.BeamColor((gold.r, gold.g, gold.b), i / (float)(Segments - 1));
+                var col = new Color(c.r, c.g, c.b, 1f) * (strength * BaseLine);
+                col.a = 1f;
+                _rends[i].GetPropertyBlock(_block);
+                _block.SetColor(GlowMaterials.ColorId, col);
+                _block.SetColor(GlowMaterials.EmissiveId, col);
+                _rends[i].SetPropertyBlock(_block);
             }
         }
 
         public void Off(bool host)
         {
-            if (_light != null) _light.enabled = false;
+            if (_lineOn) { for (int i = 0; i < Segments; i++) if (_segs[i] != null) _segs[i].gameObject.SetActive(false); _lineOn = false; _shown = -1f; }
             Resolve(0UL);
             if (host && _goo.SearchTarget.Value != 0UL) _goo.SearchTarget.Value = 0UL;
             _loggedId = ulong.MaxValue;
@@ -63,19 +114,23 @@ namespace GoodForBusiness.Slimes
             _pivot = new GameObject("SearchlightPivot").transform;
             _pivot.SetParent(_owner, false);
             _pivot.localPosition = new Vector3(0f, 0.6f, 0f);
-            var go = new GameObject("SearchlightBeam");
-            go.transform.SetParent(_pivot, false);
-            _light = go.AddComponent<Light>();
-            _light.type = LightType.Spot;
-            _light.spotAngle = 18f;
-            _light.color = GlowMaterials.Lantern;
-            _light.shadows = LightShadows.None;
-            _hd = go.GetComponent<HDAdditionalLightData>();
-            if (_hd == null) _hd = go.AddComponent<HDAdditionalLightData>();
-            _hd.SetLightUnit(LightUnit.Lumen);
-            _hd.EnableShadows(false);
-            _hd.affectsVolumetric = true;
-            _hd.volumetricDimmer = 1f;
+            for (int i = 0; i < Segments; i++)
+            {
+                var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                go.name = "SearchlightSegment";
+                var col = go.GetComponent<Collider>();
+                if (col != null) Object.Destroy(col);
+                go.transform.SetParent(_pivot, false);
+                go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                var r = go.GetComponent<Renderer>();
+                r.sharedMaterial = GlowMaterials.Additive();
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+                go.SetActive(false);
+                _segs[i] = go.transform;
+                _rends[i] = r;
+                _len[i] = -1f;
+            }
         }
 
         // Every peer: find the monster by its network id, mark it, and unmark the one before.

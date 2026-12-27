@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using GoodForBusiness.Logic;
 using UnityEngine;
 using UnityEngine.Rendering.HighDefinition;
 
@@ -14,6 +15,26 @@ namespace GoodForBusiness.Slimes
         private readonly List<(Renderer r, Material[] original)> _changed = new List<(Renderer, Material[])>();
         private GameObject? _lightGo;
         private HDAdditionalLightData? _hd;
+        private static Material? _markMat;
+        private float _lumen = -1f, _tint = -1f;
+        private const float SpotLumen = 30000f;
+
+        // Own copy, so tinting it never touches the beacon's shared material.
+        private static Material MarkMaterial() => _markMat != null ? _markMat : (_markMat = new Material(GlowMaterials.Additive()) { name = "GFB_SearchlightMark" });
+
+        /// <summary>Sets the spot and outline level. strength is brightness x day factor x boost; pulse is 0.3..1.</summary>
+        public void SetLevel(float strength, float pulse)
+        {
+            float lumen = SpotLumen * strength * pulse;
+            if (_hd != null && Mathf.Abs(lumen - _lumen) > 50f) { _lumen = lumen; _hd.SetIntensity(lumen, LightUnit.Lumen); }
+            float tint = Mathf.Min(1f, strength) * pulse;
+            if (Mathf.Abs(tint - _tint) > 0.005f)
+            {
+                _tint = tint;
+                var red = LanternSearchlightRules.Red;
+                MarkMaterial().SetColor(GlowMaterials.ColorId, new Color(red.r, red.g, red.b, 1f) * (0.35f * tint * 4f));
+            }
+        }
 
         public static SearchlightMark Put(GameObject monster)
         {
@@ -29,19 +50,17 @@ namespace GoodForBusiness.Slimes
             _lightGo.transform.rotation = Quaternion.LookRotation(Vector3.down);
             var l = _lightGo.AddComponent<Light>();
             l.type = LightType.Spot;
-            l.spotAngle = 55f;
-            l.range = 14f;
-            l.color = GlowMaterials.Lantern;
+            l.spotAngle = 30f;
+            l.range = 10f;
+            l.color = new Color(LanternSearchlightRules.Red.r, LanternSearchlightRules.Red.g, LanternSearchlightRules.Red.b);
             l.shadows = LightShadows.None;
             _hd = _lightGo.GetComponent<HDAdditionalLightData>();
             if (_hd == null) _hd = _lightGo.AddComponent<HDAdditionalLightData>();
             _hd.SetLightUnit(LightUnit.Lumen);
-            _hd.SetIntensity(30000f, LightUnit.Lumen);
+            _hd.SetIntensity(0f, LightUnit.Lumen);
             _hd.EnableShadows(false);
-            _hd.affectsVolumetric = true;
-            var mat = GlowMaterials.Additive();
-            var tint = new Color(GlowMaterials.Lantern.r, GlowMaterials.Lantern.g, GlowMaterials.Lantern.b, 1f) * 0.35f;
-            mat.SetColor(GlowMaterials.ColorId, tint);
+            _hd.affectsVolumetric = false;
+            var mat = MarkMaterial();
             foreach (var r in GetComponentsInChildren<Renderer>())
             {
                 if (!(r is MeshRenderer) && !(r is SkinnedMeshRenderer)) continue;
