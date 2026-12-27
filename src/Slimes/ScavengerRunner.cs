@@ -448,12 +448,12 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>The ship is leaving and the slime is pulled back. A load goes on the deck now, before the game counts bodies.</summary>
-        public void OnRecall(StartOfRound round)
+        public void OnRecall(StartOfRound round, string reason = "ship taking off")
         {
             if (_phase == ScavPhase.Idle) return;
-            if (_phase == ScavPhase.Carry && _goo.IsTooBig) PlaceInside(round, "ship taking off");
-            else if (_phase == ScavPhase.Carry) Put(round, _goo.ScavHome(round), "delivered (ship taking off)");
-            else Finish(true, "ship taking off");
+            if (_phase == ScavPhase.Carry && _goo.IsTooBig) PlaceInside(round, reason);
+            else if (_phase == ScavPhase.Carry) Put(round, _goo.ScavHome(round), $"delivered ({reason})");
+            else Finish(true, reason);
         }
 
         private static float Flat(Vector3 a, Vector3 b)

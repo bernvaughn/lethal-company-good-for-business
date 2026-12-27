@@ -257,9 +257,18 @@ namespace GoodForBusiness.Tests
         public void KeepsClearOf_IgnoreListsWin()
         {
             Assert.False(Keeps("Stegosaurus", SlimeType.Porter, false, ignored: "Stegosaurus"));
-            Assert.False(Keeps("Red Locust Bees", SlimeType.Porter, true, ignoredTooBig: SlimeCombat.DefaultIgnoredTooBig));
+            Assert.True(Keeps("Red Locust Bees", SlimeType.Porter, true, ignoredTooBig: SlimeCombat.DefaultIgnoredTooBig)); // too-big slimes keep clear of bees too
             Assert.True(Keeps("Red Locust Bees", SlimeType.Porter, false, ignoredTooBig: SlimeCombat.DefaultIgnoredTooBig));
             Assert.False(Keeps("Stegosaurus", SlimeType.Porter, false, harmless: "Stegosaurus"));
+        }
+
+        [Fact]
+        public void TurretIsOnTheDefaultKeepClearListAndMigrates()
+        {
+            Assert.Contains("Turret", SlimeCombat.ParseNames(SlimeCombat.DefaultAlwaysKeepClear));
+            Assert.True(Keeps("Turret", SlimeType.Porter, true));
+            foreach (var prev in SlimeCombat.PreviousAlwaysKeepClear)
+                Assert.Equal(SlimeCombat.DefaultAlwaysKeepClear, ConfigRules.MigratedNameList(prev, SlimeCombat.DefaultAlwaysKeepClear, SlimeCombat.PreviousAlwaysKeepClear));
         }
 
         [Fact]
