@@ -354,6 +354,7 @@ namespace GoodForBusiness.Slimes
             if (!IsServer) return; // clients only play the hop arcs the host sends
             MonsterAttacks.Tick();
             if (HoldTick()) return;
+            if (inSpecialAnimation && !isEnemyDead) { _hopper?.CancelForCapture(); return; } // held in a gorilla's grab: it pins and moves the slime
             if (isEnemyDead) return; // shrinking away
             var round = StartOfRound.Instance;
             if (round == null) return;

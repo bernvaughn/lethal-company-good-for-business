@@ -43,6 +43,8 @@ namespace GoodForBusiness.Slimes
                 float dist = flat.magnitude;
                 if (dist > SlimeCombat.MeetRange) continue;
 
+                // A gorilla that took the slime as target grabs it with its own grab: no hold, knock-back or offer from here.
+                if (Compat.LethalGorilla.IsGorilla(monster) && Compat.LethalGorilla.TargetsSlime(monster, goo)) continue;
                 // A too-big Distraction Slime is held, never hurt, by the monsters it distracts.
                 if (lured && goo.IsTooBig)
                 {
