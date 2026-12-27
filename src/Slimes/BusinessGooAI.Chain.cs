@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using GoodForBusiness.Logic;
 using GoodForBusiness.Patches;
@@ -250,10 +251,13 @@ namespace GoodForBusiness.Slimes
         private static readonly List<BusinessGooAI> Waiting = new List<BusinessGooAI>();
         private static readonly List<Released> Releasing = new List<Released>();
         private static readonly Dictionary<ulong, ShellOrbit> Shells = new Dictionary<ulong, ShellOrbit>();
+        // Seconds after the release began at which each slime leaves: ring mates wait for each other so they never pass in transit.
+        private static readonly Dictionary<ulong, float> ReleaseOffsets = new Dictionary<ulong, float>();
+        private static float _releaseBegan;
         private static ChainStrands.Layout? _layout;
         private static string _hull = "";
         private static bool _finished;
-        private static float _finishedAt, _began, _nextRelease, _nextRay, _nextScan;
+        private static float _finishedAt, _began, _nextRay, _nextScan;
         private static float _foldStart, _foldDir;
         private static float _ground = -1f;
         private static int _frame = -1;
@@ -508,6 +512,7 @@ namespace GoodForBusiness.Slimes
             LinkStragglers(round, now);
             if (_foldDir != 1f) SetFold(now, 1f);
             Shells.Clear();
+            ReleaseOffsets.Clear();
             Chain.Sort((a, b) => a.ChainDepth.Value.CompareTo(b.ChainDepth.Value)); // the deepest link leaves first
             if (Chain.Count > 0)
             {
@@ -520,19 +525,43 @@ namespace GoodForBusiness.Slimes
                 var orbits = band.Orbits;
                 if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {band.Summary}");
                 for (int i = 0; i < Chain.Count; i++) Shells[Chain[i].NetworkObjectId] = orbits[i];
+                // The deepest link leaves first. Ring mates (slimes of one shell) leave one after the other.
+                var centre = OrbitFloatHost.Centre(round);
+                var rel = new List<int>();
+                for (int i = Chain.Count - 1; i >= 0; i--) rel.Add(i);
+                var relOrbits = new List<ShellOrbit>();
+                var relFrom = new List<(float x, float y, float z)>();
+                foreach (var i in rel)
+                {
+                    var d = Chain[i].transform.localPosition - centre;
+                    if (d.sqrMagnitude < 0.01f) d = Vector3.down;
+                    relOrbits.Add(orbits[i]);
+                    relFrom.Add((d.x, d.y, d.z));
+                }
+                var offs = OrbitShells.ReleaseSchedule(relOrbits, relFrom, ShipChain.ReleaseIntervalSeconds);
+                for (int k = 0; k < rel.Count; k++) ReleaseOffsets[Chain[rel[k]].NetworkObjectId] = offs[k];
+                if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: the release takes {offs.Max():0} s (ring mates leave one after the other).");
                 if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: releasing {Chain.Count} slime(s) to orbits, outermost shell {band.BandMax:0.0} m.");
             }
             _phase = Phase.Release;
-            _nextRelease = now;
+            _releaseBegan = now;
         }
 
         private static void TickRelease(StartOfRound round, float now)
         {
             var c = OrbitFloatHost.Centre(round);
-            while (Chain.Count > 0 && now >= _nextRelease)
+            while (Chain.Count > 0)
             {
-                var g = Chain[Chain.Count - 1];
-                Chain.RemoveAt(Chain.Count - 1);
+                int pick = -1;
+                float best = float.MaxValue;
+                for (int i = 0; i < Chain.Count; i++)
+                {
+                    float off = ReleaseOffsets.TryGetValue(Chain[i].NetworkObjectId, out var v) ? v : 0f;
+                    if (now - _releaseBegan >= off && off < best) { best = off; pick = i; }
+                }
+                if (pick < 0) break;
+                var g = Chain[pick];
+                Chain.RemoveAt(pick);
                 if (Shells.TryGetValue(g.NetworkObjectId, out var o))
                 {
                     var from = g.transform.localPosition;
@@ -544,7 +573,6 @@ namespace GoodForBusiness.Slimes
                     if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: {g.Kind} joins the orbits, shell {o.Rho:0.0} m, from link {link}.");
                 }
                 else g.ChainClear();
-                _nextRelease = now + ShipChain.ReleaseIntervalSeconds;
             }
             for (int i = Releasing.Count - 1; i >= 0; i--)
             {

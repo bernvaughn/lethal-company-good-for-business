@@ -464,6 +464,60 @@ namespace GoodForBusiness.Logic
             return (dirA.x * mag, dirA.y * mag, dirA.z * mag);
         }
 
+        /// <summary>Seconds ring mates keep between one slime settling and the next one starting its flight.</summary>
+        public const float RingMateGapSeconds = 1f;
+
+        private static int RingKey(ShellOrbit o) => (int)Math.Round(o.Rho * 100f);
+
+        /// <summary>
+        /// When each slime of a release starts its drift, in seconds from the first. <paramref name="orbits"/> and <paramref name="from"/>
+        /// (offset from the centre) are in release order. Slimes leave <paramref name="interval"/> apart, but a slime waits while a mate on
+        /// its shell is still drifting, so mates never pass each other in transit. The next free slime goes first. Entry i is the start of slime i.
+        /// </summary>
+        public static float[] ReleaseSchedule(IReadOnlyList<ShellOrbit> orbits, IReadOnlyList<(float x, float y, float z)> from, float interval)
+        {
+            int n = orbits.Count;
+            var start = new float[n];
+            var pending = new List<int>();
+            for (int i = 0; i < n; i++) pending.Add(i);
+            var freeAt = new Dictionary<int, float>();
+            float t = 0f;
+            while (pending.Count > 0)
+            {
+                int pick = pending.FindIndex(i => !freeAt.TryGetValue(RingKey(orbits[i]), out float f) || f <= t);
+                if (pick < 0)
+                {
+                    float soon = float.MaxValue;
+                    foreach (var i in pending) soon = Math.Min(soon, freeAt[RingKey(orbits[i])]);
+                    t = soon;
+                    continue;
+                }
+                int idx = pending[pick];
+                pending.RemoveAt(pick);
+                start[idx] = t;
+                freeAt[RingKey(orbits[idx])] = t + DriftSeconds(from[idx], from[idx], orbits[idx], t) + RingMateGapSeconds;
+                t += interval;
+            }
+            return start;
+        }
+
+        /// <summary>
+        /// When each slime starts its gather, in seconds from the first, for slimes in gather order. Ring mates go one after the other
+        /// (each waits for the previous mate's flight to end); slimes on other shells start at once.
+        /// </summary>
+        public static float[] GatherSchedule(IReadOnlyList<ShellOrbit> orbits)
+        {
+            var start = new float[orbits.Count];
+            var freeAt = new Dictionary<int, float>();
+            for (int i = 0; i < orbits.Count; i++)
+            {
+                int key = RingKey(orbits[i]);
+                start[i] = freeAt.TryGetValue(key, out float f) ? f : 0f;
+                freeAt[key] = start[i] + GatherSeconds + RingMateGapSeconds;
+            }
+            return start;
+        }
+
         public static float GatherSeconds => GatherASeconds + GatherBSeconds;
     }
 }

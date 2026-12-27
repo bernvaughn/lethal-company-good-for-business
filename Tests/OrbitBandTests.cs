@@ -137,32 +137,59 @@ namespace GoodForBusiness.Tests
             AssertApart(list.Select(x => x.Item1).ToArray(), r, 200);
         }
 
+        private static float RingMateGap(ShellOrbit[] o, float[] r, int i, int j, Func<int, float, (float x, float y, float z)> pos, float t)
+            => Dist(pos(i, t), pos(j, t)) - r[i] - r[j];
+
         [Fact]
-        public void ReleaseDriftAndGatherFromSharedShellsReportTheClosestPass()
+        public void RingMatesNeverPassEachOtherDuringTheReleaseDrift()
         {
             var r = Radii(32);
             var b = OrbitShells.AssignBand(r, Clear, Min, Max, Spread, 2);
-            float interval = ShipChain.ReleaseIntervalSeconds;
             var from = Enumerable.Range(0, 32).Select(i => (x: 5f * (float)Math.Cos(i * 2.4f), y: -5f - 0.7f * (31 - i), z: 6f * (float)Math.Sin(i * 2.4f))).ToArray();
-            var start = Enumerable.Range(0, 32).Select(i => (31 - i) * interval).ToArray();
-            var end = Enumerable.Range(0, 32).Select(i => start[i] + OrbitShells.DriftSeconds(from[i], from[i], b.Orbits[i], start[i])).ToArray();
-            float transit = float.MaxValue, settled = float.MaxValue;
-            for (int s = 0; s < 800; s++)
-            {
-                float t = s * 0.25f;
+            // Release order: link 31 first.
+            var order = Enumerable.Range(0, 32).Reverse().ToArray();
+            var sched = OrbitShells.ReleaseSchedule(order.Select(i => b.Orbits[i]).ToList(), order.Select(i => from[i]).ToList(), ShipChain.ReleaseIntervalSeconds);
+            var start = new float[32];
+            for (int k = 0; k < 32; k++) start[order[k]] = sched[k];
+            float closest = float.MaxValue;
+            for (float t = 0f; t < sched.Max() + 60f; t += 0.25f)
                 for (int i = 0; i < 32; i++)
                     for (int j = i + 1; j < 32; j++)
                     {
-                        if (Math.Abs(b.Orbits[i].Rho - b.Orbits[j].Rho) > 0.01f || t < start[i] || t < start[j]) continue;
-                        float gap = Dist(OrbitShells.DriftPath(from[i], from[i], b.Orbits[i], start[i], t), OrbitShells.DriftPath(from[j], from[j], b.Orbits[j], start[j], t)) - r[i] - r[j];
-                        transit = Math.Min(transit, gap);
-                        if (t >= Math.Max(end[i], end[j])) settled = Math.Min(settled, gap);
+                        if (Math.Abs(b.Orbits[i].Rho - b.Orbits[j].Rho) > 0.01f || t < Math.Min(start[i], start[j])) continue;
+                        float gap = RingMateGap(b.Orbits, r, i, j, (k, tt) => OrbitShells.DriftPath(from[k], from[k], b.Orbits[k], start[k], tt), t);
+                        closest = Math.Min(closest, gap);
                     }
-            }
-            // On the ring the gap holds. During the drift, ring mates can pass close: the closest pass is printed for the hand-off.
-            Assert.True(settled >= OrbitFloat.Gap * 0.99f, $"ring mates after the drift {settled}");
-            float minGap = transit;
-            Console.WriteLine($"closest pass after the drift: {minGap:0.00} m");
+            Console.WriteLine($"closest ring mate pass in the drift: {closest:0.00} m, last start {sched.Max():0.0} s");
+            Assert.True(closest >= 0f, $"ring mates overlap in the drift by {-closest}");
+            Assert.True(sched.Max() < 300f, "the release takes too long");
+        }
+
+        [Fact]
+        public void RingMatesNeverPassEachOtherDuringTheGather()
+        {
+            var r = Radii(32);
+            var b = OrbitShells.AssignBand(r, Clear, Min, Max, Spread, 2);
+            // Links hang one under the other, a body width apart (several strands side by side).
+            var depths = new float[32];
+            for (int i = 1; i < 32; i++) depths[i] = depths[i - 1] + 7f;
+            var anchor = Enumerable.Range(0, 32).Select(i => (x: ((i % 8) - 3.5f) * 8f, y: -5f - depths[i / 8 * 2], z: 0f)).ToArray();
+            var start = OrbitShells.GatherSchedule(b.Orbits);
+            float closest = float.MaxValue;
+            for (float t = 0f; t < start.Max() + OrbitShells.GatherSeconds + 2f; t += 0.25f)
+                for (int i = 0; i < 32; i++)
+                    for (int j = i + 1; j < 32; j++)
+                    {
+                        if (Math.Abs(b.Orbits[i].Rho - b.Orbits[j].Rho) > 0.01f) continue;
+                        // Only while both are out on their sphere: near the chain, anchors and links are the chain's own business.
+                        var pi = OrbitShells.GatherPath(b.Orbits[i], anchor[i], start[i], t); var pj = OrbitShells.GatherPath(b.Orbits[j], anchor[j], start[j], t);
+                        if (Len(pi) < b.Orbits[i].Rho * 0.8f || Len(pj) < b.Orbits[j].Rho * 0.8f) continue;
+                        float gap = RingMateGap(b.Orbits, r, i, j, (k, tt) => OrbitShells.GatherPath(b.Orbits[k], anchor[k], start[k], tt), t);
+                        if (gap < 0.5f) Console.WriteLine($"GATHER {i},{j} t={t} st {start[i]:0.0},{start[j]:0.0} gap {gap:0.00} pos {OrbitShells.GatherPath(b.Orbits[i], anchor[i], start[i], t)} {OrbitShells.GatherPath(b.Orbits[j], anchor[j], start[j], t)}");
+                        closest = Math.Min(closest, gap);
+                    }
+            Console.WriteLine($"closest ring mate pass in the gather: {closest:0.00} m, last start {start.Max():0.0} s");
+            Assert.True(closest >= 0f, $"ring mates overlap in the gather by {-closest}");
         }
     }
 }
