@@ -19,6 +19,10 @@ namespace GoodForBusiness.Logic
         /// <summary>Metres from the threshold to the jamb on each side. Null when no jamb was hit.</summary>
         public float? JambLeft, JambRight;
         public float Floor, Top;
+        /// <summary>The normal before it was snapped to a hull axis. Null when the normal is already an axis.</summary>
+        public float? RawNormalX, RawNormalZ;
+        /// <summary>What the jamb rays hit, for the log.</summary>
+        public string? Detail;
         /// <summary>Flat distance from the door object, for tie breaks.</summary>
         public float DoorDistance;
         /// <summary>The rule this candidate broke. Set by <see cref="ExitPick.Check"/>.</summary>
@@ -60,7 +64,7 @@ namespace GoodForBusiness.Logic
             if (c.JambRight == null || c.JambRight > MaxJambReach) return Fail(c, 2, "no jamb on the right");
             float w = c.Width;
             if (w < ExitRules.MinWidth || w > ExitRules.MaxWidth) return Fail(c, 3, $"width {w:0.00} m not in {ExitRules.MinWidth:0.0}..{ExitRules.MaxWidth:0.0} m");
-            float a = AxisAngle(c.NormalX, c.NormalZ);
+            float a = AxisAngle(c.RawNormalX ?? c.NormalX, c.RawNormalZ ?? c.NormalZ);
             if (a > MaxNormalDegrees) return Fail(c, 4, $"normal {a:0} deg from a hull axis (max {MaxNormalDegrees:0})");
             return null;
         }
@@ -73,33 +77,31 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>
-        /// The index of the chosen candidate, or -1 for an empty list. Checks every candidate first.
-        /// Among those that pass: the one most others agree with (threshold within <see cref="AgreeRadius"/>), then the nearest the door object,
-        /// then the first in the list. When none pass: the one that passed most rules, with the same tie breaks, and a warning.
+        /// The index of the chosen candidate, or -1 when the list is empty or none passes (with a warning for the latter). Checks every candidate first.
+        /// Among those that pass: the "outside door point" one first, then the one most others agree with (threshold within <see cref="AgreeRadius"/>),
+        /// then the nearest the door point, then the first in the list.
         /// </summary>
         public static int Choose(IList<ExitCandidate> list, out string? warning)
         {
             warning = null;
             if (list.Count == 0) return -1;
             foreach (var c in list) Check(c);
-            bool any = false;
-            foreach (var c in list) if (c.Ok) { any = true; break; }
             int best = -1, bestScore = -1;
             for (int i = 0; i < list.Count; i++)
             {
                 var c = list[i];
-                if (any && !c.Ok) continue;
-                int score = any ? 0 : c.Passed;
-                if (any)
-                    for (int j = 0; j < list.Count; j++)
-                        if (j != i && Flat(c, list[j]) <= AgreeRadius) score++;
+                if (!c.Ok) continue;
+                if (c.Source == "outside door point") return i;
+                int score = 0;
+                for (int j = 0; j < list.Count; j++)
+                    if (j != i && list[j].Ok && Flat(c, list[j]) <= AgreeRadius) score++;
                 if (best < 0 || score > bestScore || (score == bestScore && c.DoorDistance < list[best].DoorDistance - 1e-4f))
                 {
                     best = i;
                     bestScore = score;
                 }
             }
-            if (!any) warning = $"no ship exit candidate passed the rules; using '{list[best].Source}' ({list[best].Broke})";
+            if (best < 0) warning = "no ship exit candidate passed the rules; using the outside door point";
             return best;
         }
 
