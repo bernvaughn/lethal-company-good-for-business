@@ -176,6 +176,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> TooBigEjection { get; }
         public ConfigEntry<bool> DeathBurst { get; }
         public ConfigEntry<bool> EatingAnimation { get; }
+        public ConfigEntry<bool> ScoutMoteCloud { get; }
         public ConfigEntry<float> RefuseSoundVolume { get; }
         public ConfigEntry<float> HurtSoundVolume { get; }
         public ConfigEntry<bool> DanceWithEmotes { get; }
@@ -740,6 +741,7 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("A squeezing slime is drawn no taller than this factor of its normal height. The rest of the volume goes along the direction of travel. Visual only. Does not change which openings a slime can pass.",
                     new AcceptableValueRange<float>(DoorSqueeze.MaxDrawnHeightMin, DoorSqueeze.MaxDrawnHeightMax)));
             TooBigEjection = config.Bind("Visuals", "TooBigEjection", true, "A slime that grows too big inside the ship swells, then is shot out of the ship door with a pop. False: it walks to the door and squeezes out.");
+            ScoutMoteCloud = config.Bind("Visuals", "ScoutMoteCloud", true, "A too-big Scout Slime with an active scent trail has a slow cloud of the trail's motes around its body. Visual only.");
             EatingAnimation = config.Bind("Visuals", "EatingAnimation", true, "Slimes open the mouth and chew when they eat, and shake the head at a refused item. Visual only. False plays the old eat sound.");
             RefuseSoundVolume = config.Bind("Visuals", "RefuseSoundVolume", RefuseNote.VolumeDefault, new ConfigDescription("The volume of the soft note a slime makes when it shakes its head at a refused item. 0 turns the sound off. The shake still plays.", new AcceptableValueRange<float>(RefuseNote.VolumeMin, RefuseNote.VolumeMax)));
             HurtSoundVolume = config.Bind("Visuals", "HurtSoundVolume", HurtNote.VolumeDefault, new ConfigDescription("Volume of the small hurt note a slime makes when hit. 0 turns the sound off for players. Monsters still hear a hurt slime.", new AcceptableValueRange<float>(HurtNote.VolumeMin, HurtNote.VolumeMax)));
