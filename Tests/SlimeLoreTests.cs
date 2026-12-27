@@ -28,6 +28,7 @@ namespace GoodForBusiness.Tests
                 Assert.Equal(w.ToLowerInvariant(), w);
                 Assert.DoesNotContain(" ", w);
                 Assert.NotEqual(SlimeLore.ListKeyword, w);
+                Assert.NotEqual(SlimeCommand.Word, w);
             }
         }
 
@@ -63,21 +64,15 @@ namespace GoodForBusiness.Tests
             Assert.Empty(SlimeLore.ReadScans(null));
         }
 
-        [Fact] public void KeywordFor_FallsBackWhenTaken()
-        {
-            var e = SlimeLore.Find("battery")!;
-            Assert.Equal("battery", SlimeLore.KeywordFor(e, _ => false));
-            Assert.Equal("batteryslime", SlimeLore.KeywordFor(e, w => w == "battery"));
-        }
-
         [Fact] public void ListText_NamesEveryKindAndKeyword()
         {
             var text = SlimeLore.ListText(SlimeLore.All, e => e.Kind == SlimeType.Medic);
             foreach (var e in SlimeLore.All)
             {
-                Assert.Contains(e.Keyword.ToUpperInvariant(), text);
+                Assert.Contains("> SLIME " + e.Keyword.ToUpperInvariant(), text);
             }
             Assert.Contains("[no data]", text);
+            Assert.Contains("slime <kind>", text);
         }
     }
 }

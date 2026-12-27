@@ -9,7 +9,7 @@ namespace GoodForBusiness.Logic
         public const float StepMultiplier = 1.4f;
 
         /// <summary>1 at the first too-big stage. Above it, the ratio of the lantern list when that rises, else 1.4 per stage.</summary>
-        public static float LighthouseMultiplier(float[]? table, float[]? defaults, int stage, int firstTooBig)
+        public static float GiantBoostMultiplier(float[]? table, float[]? defaults, int stage, int firstTooBig)
         {
             if (firstTooBig < 0 || stage <= firstTooBig) return 1f;
             float at = StageBonus.ForStage(table!, defaults!, stage);

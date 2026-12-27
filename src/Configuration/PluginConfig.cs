@@ -62,6 +62,11 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> LanternGlowStrength { get; }
         public ConfigEntry<float> LighthouseLumen { get; }
         public ConfigEntry<float> LighthouseMeters { get; }
+        public ConfigEntry<bool> GiantBeacon { get; }
+        public ConfigEntry<bool> GiantSearchlight { get; }
+        public ConfigEntry<bool> GiantDoorGlow { get; }
+        public ConfigEntry<float> SearchlightMeters { get; }
+        public ConfigEntry<string> SearchlightIgnore { get; }
 
         // Scout slime
         public ConfigEntry<int> ScoutSlimeWeight { get; }
@@ -534,9 +539,19 @@ namespace GoodForBusiness.Configuration
             LanternLightMultiplierPerSizeStage = config.Bind("Lantern Slime", "LightMultiplierPerSizeStage", StageBonus.DefaultLanternMultipliers,
                 new ConfigDescription("Comma-separated multiplier per size stage, the first entry for the first grown size. It scales the grown lumen and range. Each entry must be 0 or more. A short list uses the default for the missing stages.", null));
             LighthouseLumen = config.Bind("Lantern Slime", "LighthouseLumen", 80000f,
-                new ConfigDescription("Light strength (lumen) of a too-big Lantern Slime on the deck, while the ship is landed. A bigger size stage above the first too-big stage makes it stronger.", new AcceptableValueRange<float>(0f, 1000000f)));
+                new ConfigDescription("(Unused, kept so old configs load.) Light strength (lumen) of a too-big Lantern Slime on the deck, while the ship is landed. A bigger size stage above the first too-big stage makes it stronger.", new AcceptableValueRange<float>(0f, 1000000f)));
             LighthouseMeters = config.Bind("Lantern Slime", "LighthouseMeters", 60f,
-                new ConfigDescription("Light range in metres of a too-big Lantern Slime on the deck, while the ship is landed. It lights the ground around the ship.", new AcceptableValueRange<float>(0f, 200f)));
+                new ConfigDescription("(Unused, kept so old configs load.) Light range in metres of a too-big Lantern Slime on the deck, while the ship is landed. It lights the ground around the ship.", new AcceptableValueRange<float>(0f, 200f)));
+            GiantBeacon = config.Bind("Lantern Slime", "GiantBeacon", true,
+                "A too-big Lantern on a moon sends a thin column of light straight up, visible from anywhere on the moon.");
+            GiantSearchlight = config.Bind("Lantern Slime", "GiantSearchlight", true,
+                "A too-big Lantern on a moon sweeps a searchlight and locks it on the outdoor monster closest to the ship. With several, only the biggest slime's searchlight runs.");
+            GiantDoorGlow = config.Bind("Lantern Slime", "GiantDoorGlow", true,
+                "While a too-big Lantern lives on a moon, a warm light glows at the ship door and outside the main entrance and each fire exit.");
+            SearchlightMeters = config.Bind("Lantern Slime", "SearchlightMeters", 60f,
+                new ConfigDescription("How far from the ship, in metres, the searchlight finds a monster. Each size stage above the first too-big stage adds half of this.", new AcceptableValueRange<float>(10f, 200f)));
+            SearchlightIgnore = config.Bind("Lantern Slime", "SearchlightIgnore", "",
+                "Comma-separated monster names the searchlight never locks on, as well as MonstersThatIgnoreSlimes and HarmlessCreatures.");
 
             // Scout slime
             ScoutSlimeWeight = config.Bind("Scout Slime", "Weight", 10,

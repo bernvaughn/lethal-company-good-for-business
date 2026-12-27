@@ -28,7 +28,7 @@ Every player in the lobby needs the mod.
 |---|---|---|---|
 | Equipment | Blue | 300 | One random store item on each day the ship lands on a moon. It has value 0. |
 | Bee Lover | Yellow and black | 400 | Once a day it flies out of the ship door toward a free hive and is gone for 60 seconds. It flies back in, the hive goes and the slime spits out a Slimed Beehive (value 175 at the smallest size). Every player gets a tip when it leaves and when it is back. While it is away its scan tag, feed prompt and collider are off. A too-big one takes every free hive on the moon in its trip and spits one Slimed Beehive per hive. |
-| Lantern | Amber, glows | 300 | A grown one goes into the facility and lights it. A too-big one is a lighthouse: on the deck, while the ship is landed, it lights the ground around the ship (60 m) and sweeps a beam that shows from far away in fog and at night. |
+| Lantern | Amber, glows | 300 | A grown one goes into the facility and lights it. A too-big one stays near the ship while it is landed and gives three things: a thin beam of light straight up that shows from anywhere on the moon, a searchlight (`SearchlightMeters`, 60 m) that locks on the outdoor monster closest to the ship and lights and outlines it, and a warm glow at the ship door and outside the main entrance and each fire exit. They stop when it dies. |
 | Scout | Mint green | 300 | A grown one walks through the facility to the main entrance. Follow it out. A too-big one cannot enter. When the ship has landed it sheds mint-green motes that drift from the deck toward the facility, and a stream of motes inside runs along the route to the main entrance. Follow the motes to find the way out. A too-big one also wears a slow cloud of the same motes (`Visuals.ScoutMoteCloud`), so you can tell which slime lays the trail. |
 | Porter | Tan, with a dark-brown strap and a handle; its body is see-through | 300 | A grown one carries scrap that a player has held before, from the main entrance, and the dropship's deliveries, to the ship. A too-big one carries more, stands in front of the ship door and spits each item through it onto the ship floor. |
 | Distraction | Hazard orange with a bright cyan band; it plays a loud siren | 300 | A grown one, while the ship is landed, goes out when any monster that attacks slimes (not on `MonstersThatIgnoreSlimes`, not on its `NeverDistracts`) comes near the crew or the ship. It hops away from the crew and draws the monster after it, and pulls a monster that chases a player off the player. It can be hurt and die. A too-big one, at any size, cannot be killed by the monsters it draws: they hold it for a few seconds and let it go. |
@@ -53,7 +53,7 @@ A grown slime has four size stages (0 to 3). Feeding it up a stage makes its abi
 
 All values are the defaults and can be changed in the config. A short list uses the default for the missing stages.
 
-A too-big Lantern, Scout or Bee Lover does a different job from the deck (lighthouse, scent trail, all hives). A stage above the first too-big stage makes the lighthouse stronger (the Lantern list ratio when it rises, else x1.4 per stage) and the trail motes live twice as long.
+A too-big Lantern, Scout or Bee Lover does a different job from the deck (beacon and searchlight, scent trail, all hives). A stage above the first too-big stage lengthens the searchlight reach by half (60 m, 90 m, 120 m) and brightens the beacon (the Lantern list ratio when it rises, else x1.4 per stage) and the trail motes live twice as long.
 
 An item in the TAB (utility) slot can be fed like any other held item. With `DebugLogging` on, the feed line names the item and slot: `Slime fed 12 by Weed killer (slot TAB) (food x2), now 30 / 100.` (slot 1 to 4, or TAB).
 
@@ -69,12 +69,12 @@ An egg picks its kind by `Weight` (the same for every kind by default). The host
 
 Each slime kind has a bestiary entry at the ship terminal with three parts: Baby, Grown and Too big. An entry unlocks the first time any player scans that kind, baby or grown, with the usual new-creature popup. Before that it shows "No data". Unlocks are saved with the save file and shared with every player.
 
-- `slimes` lists the kinds and which have data.
-- `equipment`, `beelover`, `lantern`, `scout`, `medic`, `prospector`, `battery`, `rescue`, `porter`, `scavenger`, `casino`, `cooking` open one entry. `info <word>` works too.
-- If the game or another mod already uses a word, the entry's word gets `slime` added, for example `batteryslime`. The `slimes` list shows the real words.
+- `slime <kind>` opens one entry: `slime equipment`, `slime beelover`, `slime lantern`, `slime scout`, `slime medic`, `slime prospector`, `slime battery`, `slime rescue`, `slime porter`, `slime scavenger`, `slime casino`, `slime cooking`. `info slime <kind>` works too. This is the only form. The plain words (`medic`, `scout`) belong to the game and other mods, so buying the Medic Bag or an emote works as before.
+- `slime` alone, or with an unknown kind, opens the Slime Field Notes page. `slimes` opens the same page, and `slimes list` shows your crew's slimes.
+- The mod answers `slime <kind>` before the game's store matching and before other mods' matching. At startup it runs each command through the game's parser (nothing is bought). A command that would open something else is logged as a warning with what it opens.
 - `bestiary` lists the entries with the vanilla ones.
 
-The numbers in the text follow your config. Rescue, Scavenger and Cooking entries show only when their required mod is installed. Terminal mods such as Interactive Terminal API still open the entries with these plain commands.
+The numbers in the text follow your config. Rescue, Scavenger and Cooking entries show only when their required mod is installed. Selecting a line on the page in a terminal mod such as Interactive Terminal API still opens the entry.
 
 ### Slimes list
 
@@ -195,10 +195,14 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `ShipLightFactor` | 0.1 | Factor on the light on the ship (inside, deck, held aboard) and in orbit. |
 | `DaylightFactor` | 0.1 | Factor on the light outside in daylight. It rises to 1 as the day goes dark. |
 | `GlowStrength` | 0.5 | Body glow, 0 to 1. The face stays dark and the body never turns white. |
-| `LighthouseLumen` | 80000 | Light strength of a too-big Lantern on the deck while the ship is landed. |
-| `LighthouseMeters` | 60 | Light range of that lighthouse. |
+| `GiantBeacon` | true | A too-big Lantern on a moon sends a thin beam straight up. |
+| `GiantSearchlight` | true | A too-big Lantern's searchlight locks on the outdoor monster closest to the ship. With several Lanterns only the biggest runs one. Monsters in `MonstersThatIgnoreSlimes` and `HarmlessCreatures` are skipped. No radar marking. Log: `Lantern searchlight: locks on <monster> at <d> m from the ship`. |
+| `GiantDoorGlow` | true | A warm light at the ship door and outside the main entrance and each fire exit. Log: `Lantern door glow: n doors`. |
+| `SearchlightMeters` | 60 | Reach of the searchlight from the ship. Each size stage above the first too-big stage adds half. |
+| `SearchlightIgnore` | (empty) | More monster names the searchlight skips. |
+| `LighthouseLumen`, `LighthouseMeters` | | Unused, kept so old configs load. |
 
-Light by place: the Lantern's light is full in the facility. On the ship, and for a too-big Lantern floating in orbit, it is `ShipLightFactor`. Outside it is `DaylightFactor` by day and rises to full at night (dusk runs 17:00 to 20:00 on the game clock; eclipse, storm, fog, flood, rain and dust darken the sky by their own amounts). The host works the factor out from the synced clock and weather, not from the sun light (the game dims that for a player who is inside), so every player sees the same level. The light fades over about 1.5 s. The lighthouse follows the outdoor rule and keeps full lumen and range at night. The roof light casts no shadows, so at night it can still light the ship's inside.
+Light by place: the Lantern's light is full in the facility. On the ship, and for a too-big Lantern floating in orbit, it is `ShipLightFactor`. Outside it is `DaylightFactor` by day and rises to full at night (dusk runs 17:00 to 20:00 on the game clock; eclipse, storm, fog, flood, rain and dust darken the sky by their own amounts). The host works the factor out from the synced clock and weather, not from the sun light (the game dims that for a player who is inside), so every player sees the same level. The light fades over about 1.5 s. The beacon, searchlight and door glows follow the outdoor rule: dim by day, brightest at night, in fog and in an eclipse. The roof light casts no shadows, so at night it can still light the ship's inside.
 
 ### Scout Slime
 

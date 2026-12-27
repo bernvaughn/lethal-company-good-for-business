@@ -16,7 +16,7 @@ namespace GoodForBusiness.Logic
 
         public SlimeType Kind { get; }
         public string Title { get; }
-        /// <summary>The word a player types at the terminal.</summary>
+        /// <summary>The kind word a player types after <c>slime</c>.</summary>
         public string Keyword { get; }
         /// <summary>Text parts. A <c>{Key}</c> is a number that comes from the live config.</summary>
         public string Baby { get; }
@@ -44,8 +44,8 @@ namespace GoodForBusiness.Logic
             ["MedicCost"] = "300", ["SlimeBiteHeal"] = "3", ["ProspectorCost"] = "300", ["BatteryCost"] = "300",
             ["RescueCost"] = "300", ["PorterCost"] = "300", ["ScavengerCost"] = "300", ["CasinoCost"] = "300", ["DistractionCost"] = "300", ["CookingCost"] = "300", ["NoticeMeters"] = "40",
             ["DoorLimitStage"] = "2", ["TripSeconds"] = "60", ["BeehiveValue"] = "175",
-            ["GrownLightMeters"] = "30", ["LighthouseMeters"] = "60", ["ScoutWaitSeconds"] = "30",
-            ["BiteHeal"] = "20",
+            ["GrownLightMeters"] = "30", ["SearchlightMeters"] = "60", ["ScoutWaitSeconds"] = "30",
+            ["BiteHeal"] = "20", ["BananaCalmSeconds"] = "90", ["BananaPeaceMeters"] = "30",
             ["RescueSeconds"] = "8", ["DigestSeconds"] = "120", ["HaulRangeMeters"] = "60",
             ["ReachSeconds"] = "20", ["RodRangeMeters"] = "25", ["PickupMeters"] = "8",
         };
@@ -63,7 +63,7 @@ namespace GoodForBusiness.Logic
             new SlimeLoreEntry(SlimeType.Lantern, "LANTERN SLIME", "lantern",
                 "Amber, with a faint glow. Grows with {LanternCost}.",
                 "It walks into the facility and lights about {GrownLightMeters} m around it. Bigger means brighter.",
-                "Too big for the door, so it stays on the deck as a lighthouse. While we are landed it lights {LighthouseMeters} m around the ship and sweeps a beam you can see through fog."),
+                "Too big for the door, so it stays near the ship. While we are landed it sends a beam of light straight up, so you can find the ship from anywhere. Its searchlight locks on the monster closest to the ship, within {SearchlightMeters} m, and the doors glow warm."),
             new SlimeLoreEntry(SlimeType.Scout, "SCOUT SLIME", "scout",
                 "Mint green and nosy. Grows with {ScoutCost}.",
                 "It walks the facility to the main entrance and waits {ScoutWaitSeconds} seconds. Follow it out. Bigger means faster.",
@@ -136,18 +136,14 @@ namespace GoodForBusiness.Logic
             => entry.Title + "\n\nNo data on this slime yet. Scan one, baby or grown.\n\n";
 
         /// <summary>The page for the <c>slimes</c> command.</summary>
-        public static string ListText(IEnumerable<SlimeLoreEntry> rows, Func<SlimeLoreEntry, bool> isScanned, Func<SlimeLoreEntry, string>? keywordOf = null)
+        public static string ListText(IEnumerable<SlimeLoreEntry> rows, Func<SlimeLoreEntry, bool> isScanned)
         {
-            var sb = new StringBuilder("SLIME FIELD NOTES\n\nScan a slime, baby or grown, to open its entry. Type a word below, or info <word>.\n\n");
+            var sb = new StringBuilder("SLIME FIELD NOTES\n\nScan a slime, baby or grown, to open its entry. Type slime <kind>, for example slime medic.\n\n");
             sb.Append("> SLIMES LIST  see your crew's slimes\n");
             foreach (var e in rows)
-                sb.Append("> ").Append((keywordOf != null ? keywordOf(e) : e.Keyword).ToUpperInvariant()).Append(isScanned(e) ? "" : "  [no data]").Append('\n');
+                sb.Append("> ").Append(SlimeCommand.For(e).ToUpperInvariant()).Append(isScanned(e) ? "" : "  [no data]").Append('\n');
             return sb.Append('\n').ToString();
         }
-
-        /// <summary>The keyword, or the keyword plus "slime" when another mod or the game already owns the word.</summary>
-        public static string KeywordFor(SlimeLoreEntry entry, Func<string, bool> taken)
-            => taken(entry.Keyword) ? entry.Keyword + "slime" : entry.Keyword;
 
         public static int WordCount(string text) => text.Split(new[] { ' ', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries).Length;
 

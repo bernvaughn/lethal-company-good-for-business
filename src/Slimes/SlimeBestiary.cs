@@ -18,9 +18,8 @@ namespace GoodForBusiness.Slimes
         /// <summary>The page the last <c>slimes list N</c> asked for (plain terminal).</summary>
         public static int RosterPage { get; set; } = 1;
         public static readonly Dictionary<TerminalNode, SlimeLoreEntry> Nodes = new Dictionary<TerminalNode, SlimeLoreEntry>();
-        public static readonly Dictionary<SlimeType, string> Keywords = new Dictionary<SlimeType, string>();
 
-        public static void Reset() { FileIds.Clear(); Nodes.Clear(); Keywords.Clear(); ListNode = null; RosterNode = null; RosterPage = 1; }
+        public static void Reset() { FileIds.Clear(); Nodes.Clear(); ListNode = null; RosterNode = null; RosterPage = 1; }
         public static void Set(SlimeType kind, int fileId) => FileIds[kind] = fileId;
 
         /// <summary>The file id, or -1 when the kind has no entry.</summary>
@@ -32,7 +31,12 @@ namespace GoodForBusiness.Slimes
             return id >= 0 && terminal.scannedEnemyIDs != null && terminal.scannedEnemyIDs.Contains(id);
         }
 
-        public static string KeywordOf(SlimeLoreEntry e) => Keywords.TryGetValue(e.Kind, out var w) ? w : e.Keyword;
+        /// <summary>The entry node of a kind, or null when the kind has none (its required mod is missing).</summary>
+        public static TerminalNode? NodeFor(SlimeType kind)
+        {
+            foreach (var pair in Nodes) if (pair.Value.Kind == kind) return pair.Key;
+            return null;
+        }
 
         private static string N(float v) => v.ToString("0.##", CultureInfo.InvariantCulture);
 
@@ -71,7 +75,7 @@ namespace GoodForBusiness.Slimes
                 case "TripSeconds": return N(c.BeeLoverTripSeconds.Value);
                 case "BeehiveValue": return N(c.SlimedBeehiveValue.Value);
                 case "GrownLightMeters": return N(c.LanternGrownLightRange.Value);
-                case "LighthouseMeters": return N(c.LighthouseMeters.Value);
+                case "SearchlightMeters": return N(c.SearchlightMeters.Value);
                 case "ScoutWaitSeconds": return N(c.ScoutWaitSeconds.Value);
                 case "BiteHeal": return N(c.MedicBiteHeal.Value);
                 case "SlimeBiteHeal": return N(c.MedicSlimeBiteHeal.Value);

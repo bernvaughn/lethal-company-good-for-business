@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using UnityEngine;
@@ -14,10 +15,13 @@ namespace GoodForBusiness.Slimes
         private Light? _light;
         private HDAdditionalLightData? _hd;
         private SlimeNetworkSync? _sync;
-        private Light? _beam;
-        private Transform? _beamPivot;
-        private bool _lighthouseLogged;
-        private const float BeamSpinDegreesPerSecond = 30f;
+        private static readonly List<LanternGlow> All = new List<LanternGlow>();
+        private static readonly List<(int stage, ulong id)> Live = new List<(int, ulong)>();
+        private static readonly List<LanternGlow> Owners = new List<LanternGlow>();
+        private static int _electFrame = -1;
+        private static LanternGlow? _leader;
+        private readonly LanternBeacon _beacon = new LanternBeacon();
+        private LanternSearchlight? _search;
         private const float HostTick = 0.25f;
         private static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
         private float _shownFactor = -1f;
@@ -45,69 +49,65 @@ namespace GoodForBusiness.Slimes
             _light.enabled = false;
         }
 
-        /// <summary>A too-big Lantern on the deck while the ship is landed is a lighthouse.</summary>
-        private bool Lighthouse(out int stage)
+        private void OnEnable() { All.Add(this); }
+
+        private void OnDisable()
+        {
+            All.Remove(this);
+            _beacon.Off();
+            _search?.Off(_sync != null && _sync.IsServer);
+        }
+
+        /// <summary>
+        /// A too-big Lantern that lives on a moon with the ship landed gives a beacon, a searchlight and door glows.
+        /// Every input is synced, so every peer agrees. Off on the chain, in orbit and when the slime is dead.
+        /// </summary>
+        private bool Giant(out int stage)
         {
             stage = 0;
             if (_sync == null || _sync.SlimeKind != SlimeType.Lantern || !_sync.Grown.Value || _sync.Goo == null) return false;
-            stage = _sync.Goo.SizeStage.Value;
-            if (!_sync.Goo.IsTooBig) return false;
+            var goo = _sync.Goo;
+            stage = goo.SizeStage.Value;
+            if (!goo.IsTooBig || goo.isEnemyDead || goo.IsFloating) return false;
             var round = StartOfRound.Instance;
             return round != null && round.shipHasLanded && !round.inShipPhase && !round.shipIsLeaving;
         }
 
-        // A spot light that sweeps round, so the glow shows from far away in fog and at night. Built when first needed.
-        private void BuildBeam()
+        /// <summary>The Lantern that runs the searchlight and door glows: the biggest stage, then the lowest id.</summary>
+        private bool IsLeader()
         {
-            var pivot = new GameObject("LighthousePivot");
-            pivot.transform.SetParent(transform, false);
-            pivot.transform.localPosition = new Vector3(0f, 0.6f, 0f);
-            pivot.transform.localRotation = Quaternion.Euler(8f, 0f, 0f);
-            var go = new GameObject("LighthouseBeam");
-            go.transform.SetParent(pivot.transform, false);
-            _beam = go.AddComponent<Light>();
-            _beam.type = LightType.Spot;
-            _beam.spotAngle = 25f;
-            _beam.color = new Color(1f, 0.85f, 0.55f);
-            _beam.shadows = LightShadows.None;
-            var hd = go.GetComponent<HDAdditionalLightData>();
-            if (hd == null) hd = go.AddComponent<HDAdditionalLightData>();
-            hd.SetLightUnit(UnityEngine.Rendering.HighDefinition.LightUnit.Lumen);
-            hd.EnableShadows(false);
-            hd.affectsVolumetric = true;
-            hd.volumetricDimmer = 1f;
-            _beamPivot = pivot.transform;
+            if (_electFrame != Time.frameCount)
+            {
+                _electFrame = Time.frameCount;
+                Live.Clear();
+                Owners.Clear();
+                foreach (var g in All)
+                {
+                    if (g == null || !g.Giant(out int st) || g._sync == null || g._sync.Goo == null) continue;
+                    Live.Add((st, g._sync.Goo.NetworkObjectId));
+                    Owners.Add(g);
+                }
+                int at = LanternSearchlightRules.Leader(Live, Live.Count);
+                _leader = at >= 0 ? Owners[at] : null;
+            }
+            return _leader == this;
         }
 
-        private void RunLighthouse(int stage)
+        private void RunGiant(int stage)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
-            float mult = StageBonusConfig.Lighthouse(stage);
             float f = _shownFactor < 0f ? 1f : _shownFactor;
-            float lumen = cfg.LighthouseLumen.Value * mult * f;
-            float range = cfg.LighthouseMeters.Value * mult * f;
-            bool on = lumen > 0f && range > 0f;
-            _light!.enabled = on;
-            if (_beam == null) BuildBeam();
-            _beam!.enabled = on;
-            if (!on) return;
-            _light.range = range;
-            if (_hd != null)
+            float boost = StageBonusConfig.GiantBoost(stage);
+            _beacon.Run(transform, cfg.GiantBeacon.Value, f, boost);
+            bool leader = IsLeader();
+            bool host = _sync != null && _sync.IsServer;
+            if (leader && cfg.GiantSearchlight.Value && _sync!.Goo != null)
             {
-                _hd.SetIntensity(lumen, UnityEngine.Rendering.HighDefinition.LightUnit.Lumen);
-                _hd.affectsVolumetric = true;
-                _hd.volumetricDimmer = 1f;
+                _search ??= new LanternSearchlight(_sync.Goo, transform);
+                _search.Run(host, f, boost, stage);
             }
-            else _light.intensity = lumen;
-            _beam.range = range * 2f;
-            var bhd = _beam.GetComponent<HDAdditionalLightData>();
-            if (bhd != null) bhd.SetIntensity(lumen, UnityEngine.Rendering.HighDefinition.LightUnit.Lumen);
-            if (_beamPivot != null) _beamPivot.Rotate(0f, BeamSpinDegreesPerSecond * Time.deltaTime, 0f, Space.Self);
-            if (!_lighthouseLogged && _sync != null && _sync.IsServer && cfg.DebugLogging.Value)
-            {
-                _lighthouseLogged = true;
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Lighthouse on: {lumen:0} lumen, {range:0} m, multiplier {mult:0.##}, light factor {f:0.##}, size stage {stage}.");
-            }
+            else _search?.Off(host);
+            if (leader && cfg.GiantDoorGlow.Value) LanternDoorGlow.Run(f);
         }
 
         private static SkyWeather Weather(LevelWeatherType w)
@@ -137,7 +137,7 @@ namespace GoodForBusiness.Slimes
         }
 
         // Host only: the one light factor every peer fades toward.
-        private void HostFactor(bool lighthouse, int stage)
+        private void HostFactor(bool giant, int stage)
         {
             if (_sync == null || _sync.SlimeKind != SlimeType.Lantern) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
@@ -155,9 +155,9 @@ namespace GoodForBusiness.Slimes
                 default: place = LightPlace.Outside; break;
             }
             if (place != LightPlace.Facility && ((round != null && round.inShipPhase) || (goo != null && goo.IsFloating))) place = LightPlace.Orbit;
-            float dark = place == LightPlace.Outside || lighthouse ? OutsideDarkness() : 0f;
-            // The lighthouse lights the ground round the ship, so it follows the outdoor rule, not the ship rule.
-            float f = lighthouse
+            float dark = place == LightPlace.Outside || giant ? OutsideDarkness() : 0f;
+            // A giant Lantern stands outside, so it follows the outdoor rule, not the ship rule.
+            float f = giant
                 ? LanternDim.OutdoorFactor(dark, cfg.LanternDaylightFactor.Value)
                 : LanternDim.Factor(place, dark, cfg.LanternShipLightFactor.Value, cfg.LanternDaylightFactor.Value);
             f = LanternDim.Quantise(f);
@@ -166,7 +166,7 @@ namespace GoodForBusiness.Slimes
             {
                 _loggedPlace = place;
                 _loggedFactor = f;
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Lantern light: {(lighthouse ? "Lighthouse" : place.ToString())}, factor {f:0.##}, size stage {stage}");
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Lantern light: {(giant ? "Giant" : place.ToString())}, factor {f:0.##}, size stage {stage}");
             }
         }
 
@@ -187,18 +187,21 @@ namespace GoodForBusiness.Slimes
         private void Update()
         {
             if (_light == null || _sync == null) return;
-            bool lighthouse = Lighthouse(out int stage);
+            bool giant = Giant(out int stage);
             if (_sync.IsServer && Time.time >= _nextHostTick)
             {
                 _nextHostTick = Time.time + HostTick;
-                HostFactor(lighthouse, stage);
+                HostFactor(giant, stage);
             }
             float target = LanternDim.Quantise(_sync.LightFactor.Value);
             _shownFactor = _shownFactor < 0f ? target : LanternDim.Fade(_shownFactor, target, Time.deltaTime);
             UpdateBody();
-            if (lighthouse) { RunLighthouse(stage); return; }
-            if (_beam != null) _beam.enabled = false;
-            _lighthouseLogged = false;
+            if (giant) RunGiant(stage);
+            else
+            {
+                _beacon.Off();
+                _search?.Off(_sync.IsServer);
+            }
             var cfg = GoodForBusinessPlugin.ModConfig;
             float mult = _sync.Grown.Value && _sync.Goo != null ? StageBonusConfig.Lantern(_sync.Goo.SizeStage.Value) : 1f;
             var (intensity, range) = LanternLight.For(_sync.GrownFill, _sync.PersonalSize,
