@@ -306,6 +306,7 @@ namespace GoodForBusiness.Tests
             Assert.False(DistractRoute.Draws("Manticoil", none, never));
             Assert.False(DistractRoute.Draws("Docile Locust Bees", none, never));
             Assert.True(DistractRoute.Draws("Red Locust Bees", none, never));
+            Assert.False(DistractRoute.Draws("Tulip Snake", SlimeCombat.ParseNames(SlimeCombat.DefaultIgnored), never));
             var ms = new[] { M("Manticoil", 5, 0), M("MouthDog", 30, 0) };
             Assert.Equal(1, DistractRoute.PickTarget(ms, new[] { (0f, 0f) }, null, (0f, 0f), 0f, true, 40f, none, never));
         }

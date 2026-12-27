@@ -29,6 +29,7 @@ namespace GoodForBusiness.Slimes
                     _done = false;
                     _width = 0f;
                 }
+                if (ShipDoorway.TryJambWidth(_ship, out float jamb)) return jamb;
                 if (_done) return _width;
                 if (Time.time < _retryAt) return 0f;
                 var door = Object.FindObjectOfType<HangarShipDoor>();
@@ -59,7 +60,8 @@ namespace GoodForBusiness.Slimes
                     else { var b = panelBounds.Value; b.Encapsulate(r.bounds); panelBounds = b; }
                 }
 
-            var centre = panelBounds.HasValue ? panelBounds.Value.center : door.transform.position + Vector3.up;
+            // The door object, not the box round the door panels: that box is wider than the opening on some ships.
+            var centre = door.transform.position + Vector3.up;
             var outward = door.outsideDoorPoint != null ? door.outsideDoorPoint.position - door.transform.position : door.transform.forward;
             outward.y = 0f;
             if (outward.sqrMagnitude < 0.01f) outward = door.transform.forward;
@@ -102,7 +104,7 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
-        private static bool NearestSolid(StartOfRound round, Vector3 from, Vector3 dir, Transform? panels, out float distance)
+        internal static bool NearestSolid(StartOfRound round, Vector3 from, Vector3 dir, Transform? panels, out float distance)
         {
             distance = 0f;
             var hits = Physics.RaycastAll(from, dir, MaxSane, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);

@@ -2281,7 +2281,8 @@ namespace GoodForBusiness.Slimes
                 if (!NeedsDoorSqueeze(round)) return false;
                 if (GoodForBusinessPlugin.ModConfig.TooBigEjection.Value)
                 {
-                    // Swell, then be shot out of the door from where it stands. No walk to the door.
+                    // Swell, then be shot out of the door from where it stands. No walk to the door. One shot per gap.
+                    if (!ShotMayStart(round)) return true;
                     BeginDoorShot(round);
                     return true;
                 }

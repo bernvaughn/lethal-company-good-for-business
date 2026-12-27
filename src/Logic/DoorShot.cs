@@ -131,6 +131,16 @@ namespace GoodForBusiness.Logic
             return d >= 1f ? 0f : 1f - Smooth(d);
         }
 
+        /// <summary>
+        /// The squash along the whole route: it ramps up over the first <see cref="SquashReach"/> metres, stays full to the door point,
+        /// then eases out over the next <see cref="SquashReach"/> metres.
+        /// </summary>
+        public static float SquashWeightAlong(float along, float doorAlong)
+        {
+            if (along <= doorAlong) return Smooth(along / SquashReach);
+            return 1f - Smooth((along - doorAlong) / SquashReach);
+        }
+
         /// <summary>Jelly wobble factor on the height, <paramref name="wobbleT"/> seconds after rest. 1 at the end; lateral and depth take the inverse square root.</summary>
         public static float Wobble(float wobbleT)
         {
@@ -152,7 +162,7 @@ namespace GoodForBusiness.Logic
             var (l, h, d) = (s, s, s);
             if (frame.Phase == ShotPhase.Fly)
             {
-                var q = DoorSqueeze.Blend(squeezed, SquashWeight(frame.Along - doorAlong));
+                var q = DoorSqueeze.Blend(squeezed, SquashWeightAlong(frame.Along, doorAlong));
                 l *= q.lateral; h *= q.height; d *= q.depth;
             }
             else if (frame.Phase == ShotPhase.Wobble)
