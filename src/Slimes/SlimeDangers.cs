@@ -20,7 +20,7 @@ namespace GoodForBusiness.Slimes
             var round = RoundManager.Instance;
             if (round == null || round.SpawnedEnemies == null) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
-            var list = SlimeCombat.AttackerNames(cfg.MonstersThatAttackSlimes.Value, Compat.HungToDry.Loaded, cfg.HungToDrySpidersAttackSlimes.Value);
+            var ignored = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value);
             var pos = goo.transform.position;
             bool eater = goo.Kind == Core.SlimeType.Rescue && goo.IsTooBig && !RescueRules.IsDigesting(goo.DigestUntil, Time.time);
             var distracts = goo.Kind == SlimeType.Distraction ? SlimeCombat.ParseNames(cfg.DistractionDistracts.Value) : null;
@@ -31,9 +31,9 @@ namespace GoodForBusiness.Slimes
                 var name = monster.enemyType != null ? monster.enemyType.enemyName : null;
                 if (cfg.DebugLogging.Value && name != null && Seen.Add(name))
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Monster seen: '{name}'");
-                if (eater && TryEatSpider(goo, monster, name, list, pos)) continue;
+                if (eater && TryEatSpider(goo, monster, name, ignored, pos)) continue;
                 bool lured = distracts != null && SlimeCombat.CanAttack(name, distracts);
-                bool attacks = SlimeCombat.CanAttack(name, list);
+                bool attacks = SlimeCombat.Attacks(name, goo.Kind, ignored);
                 if (!lured && !attacks) continue;
 
                 var flat = monster.transform.position - pos;
@@ -65,13 +65,13 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>A too-big Rescue Slime eats a listed spider that attacks it or comes close. An eaten spider deals no hit.</summary>
-        private static bool TryEatSpider(BusinessGooAI goo, EnemyAI monster, string? name, ISet<string> attackers, Vector3 pos)
+        private static bool TryEatSpider(BusinessGooAI goo, EnemyAI monster, string? name, ISet<string> ignored, Vector3 pos)
         {
             if (RescueRules.IsDigesting(goo.DigestUntil, Time.time)) return false;
             var flat = monster.transform.position - pos;
             flat.y = 0f;
             float dist = flat.magnitude;
-            bool attacking = SlimeCombat.CanAttack(name, attackers) && dist <= SlimeCombat.Reach(name);
+            bool attacking = SlimeCombat.Attacks(name, goo.Kind, ignored) && dist <= SlimeCombat.Reach(name);
             if (!attacking && !CanSee(monster, pos)) return false;
             return RescueEater.TryEat(goo, monster, name, dist, attacking);
         }

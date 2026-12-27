@@ -269,7 +269,7 @@ A too-big Casino Slime spits out lucky chips. Each time the ship lands on the Co
 Lore (terminal word `casino`): "A deep-red jelly with white bands round it, like a poker chip."
 ### Distraction Slime
 
-While the ship is landed with the door open, a Distraction Slime watches for a monster on `Distracts` (default `MouthDog,ForestGiant`, same name matching as `MonstersThatAttackSlimes`). When one is outside and within `NoticeMeters` (default 40) of a player or the ship, the slime leaves the ship and plays a siren. The eyeless dog hears the noise. The forest giant is sent to the noise when it has no player target. The slime hops away from the crew and the ship, and the monster follows for as long as the slime lives. A hop never goes toward a player, never lands within 12 m of one, and never makes the monster pass a player. With no safe hop the slime stays put. The siren and the noise only go out while the slime is at least 12 m from every player and the ship, and the monster's way to it passes no player; otherwise the slime stays quiet. It does not run to the ship.
+While the ship is landed with the door open, a Distraction Slime watches for a monster on `Distracts` (default `MouthDog,ForestGiant`, same name matching as `MonstersThatIgnoreSlimes`). When one is outside and within `NoticeMeters` (default 40) of a player or the ship, the slime leaves the ship and plays a siren. The eyeless dog hears the noise. The forest giant is sent to the noise when it has no player target. The slime hops away from the crew and the ship, and the monster follows for as long as the slime lives. A hop never goes toward a player, never lands within 12 m of one, and never makes the monster pass a player. With no safe hop the slime stays put. The siren and the noise only go out while the slime is at least 12 m from every player and the ship, and the monster's way to it passes no player; otherwise the slime stays quiet. It does not run to the ship.
 
 A grown one takes damage as other slimes do, and can die (it leaves a Dead Slime). A too-big one cannot be killed by `Distracts` monsters. A dog bites and holds it in its mouth, and a forest giant picks it up. After a few seconds the monster puts it down, and it shows the hurt face. It cannot be grabbed again for 3 s. If a monster has no mouth or hand to hold it with, the slime is knocked a few metres away instead. Other monsters hurt it as normal at any size. With `DebugLogging` on, each use of the ability is logged.
 
@@ -299,7 +299,7 @@ Needs the mod Hung to Dry (soft dependency: without it the kind is off and nothi
 
 A grown Rescue Slime watches for a player who is wrapped or hanging within `RescueRangeMeters`. When there is a route, it hops to the player and cuts them down after `RescueSeconds` beside them. It works outside and on the ship. It goes into the facility only when `GoesInside` is true, by the main entrance, as a Lantern does. It never walks toward a spider that is nearer than its turn-back distance, and it follows the normal scared and hurt rules. It skips a player a live spider is carrying, a dormant cocoon and a player held by a tarantula.
 
-A too-big Rescue Slime eats a spider. A spider on the `EatsMonsters` list that attacks it, or comes within `EatRangeMeters`, is pulled into the slime and shrinks, and every player sees it. Then the slime digests for `DigestSeconds` and cannot eat again. It can be hurt as normal while it digests. When it is done, it spits out a Silk Bundle: sellable scrap worth a value in `SilkBundleValueRange`. `EatsMonsters` uses the same name matching as `MonstersThatAttackSlimes`.
+A too-big Rescue Slime eats a spider. A spider on the `EatsMonsters` list that attacks it, or comes within `EatRangeMeters`, is pulled into the slime and shrinks, and every player sees it. Then the slime digests for `DigestSeconds` and cannot eat again. It can be hurt as normal while it digests. When it is done, it spits out a Silk Bundle: sellable scrap worth a value in `SilkBundleValueRange`. `EatsMonsters` uses the same name matching as `MonstersThatIgnoreSlimes`.
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -386,7 +386,7 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 
 | Key | Default | Meaning |
 |---|---|---|
-| `MonstersThatAttackSlimes` | `MouthDog,ForestGiant,Earth Leviathan,Bunker Spider` | Monsters that attack a slime they meet. |
+| `MonstersThatIgnoreSlimes` | `Flowerman,Girl,Masked,Manticoil,Docile Locust Bees,Hoarding bug,Blob` | Monsters that leave slimes alone. Every other monster, modded ones too, attacks a slime it meets. |
 | `HoardingBugsStealBabies` | true | Hoarding bugs carry off baby slimes like scrap. |
 | `MonsterHitDamage` | 3 | Damage of one monster hit on a slime. |
 | `FightBackMinStage` | 2 | Smallest size stage that hits back. |
@@ -446,13 +446,13 @@ A grown slime is an enemy type named `Business Goo`, with prefab name `GoodForBu
 A slime never starts a fight and never draws a monster. It does take damage:
 
 - Explosions, shotgun pellets and stray attacks hurt a slime that is in the way.
-- Monsters in `MonstersThatAttackSlimes` (default `MouthDog,ForestGiant,Earth Leviathan,Bunker Spider`) attack a slime they meet. A slime looks scared while a listed monster is near and in sight. When Hung to Dry is installed, its spiders (`Old Tarantula`, `Orb Weaver`, `Ogre-faced Spider`, `Trapdoor Spider`, `Tarantula Wolf Spider`) attack slimes too (`HungToDrySpidersAttackSlimes`). The Jumping Spider is left out, because the crew can adopt it as a pet. Steering is best effort: the dog and the giant turn toward a nearby slime. The worm only hurts a slime that is close. Old Birds, baboon hawks, foxes and kiwis are not steered, because that would draw them to every slime. Add their names to the list for contact damage only.
+- Every monster attacks a slime it meets, modded monsters included, except those in `MonstersThatIgnoreSlimes` (default `Flowerman,Girl,Masked,Manticoil,Docile Locust Bees,Hoarding bug,Blob`). Red Locust Bees never attack a Bee Lover Slime. They attack other kinds. A slime never attacks first, and looks scared while an attacker is near and in sight. The Hung to Dry spiders and Jumping Spider attack too. Steering is best effort: a monster with no player target turns toward a nearby slime. Expect more slime deaths, mostly inside the facility. The old `MonstersThatAttackSlimes` and `HungToDrySpidersAttackSlimes` are retired.
 - A hit slime shows the hurt face. A small slime runs away with the scared face. A large slime hits back at a monster. It never hurts a player.
 - The host decides all damage.
 
 - Hoarding bugs take a baby slime as loot, like scrap (`HoardingBugsStealBabies`). The slime squeaks an alarm when taken. Take it back from the nest, as with other loot, and the bug gets angry. A baby on the ship is safe. A grown slime is never taken.
 
-Config section `Danger`: `MonstersThatAttackSlimes`, `HungToDrySpidersAttackSlimes` (default true), `HoardingBugsStealBabies` (default true), `MonsterHitDamage` (default 3), `FightBackMinStage` (default 2), `FightBackDamage` (default 1, 0 means never), `FightBackKinds` (default `Equipment,BeeLover`), `DeadSlimeValueShare` (default 0.8, 0 leaves no item).
+Config section `Danger`: `MonstersThatIgnoreSlimes`, `HoardingBugsStealBabies` (default true), `MonsterHitDamage` (default 3), `FightBackMinStage` (default 2), `FightBackDamage` (default 1, 0 means never), `FightBackKinds` (default `Equipment,BeeLover`), `DeadSlimeValueShare` (default 0.8, 0 leaves no item).
 
 Turn on `DebugLogging` to log each monster name once, so you can check the names for the list.
 

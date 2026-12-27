@@ -168,8 +168,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> HopsMax { get; }
 
         // Danger
-        public ConfigEntry<string> MonstersThatAttackSlimes { get; }
-        public ConfigEntry<bool> HungToDrySpidersAttackSlimes { get; }
+        public ConfigEntry<string> MonstersThatIgnoreSlimes { get; }
         public ConfigEntry<bool> HoardingBugsStealBabies { get; }
         public ConfigEntry<int> MonsterHitDamage { get; }
         public ConfigEntry<int> FightBackMinStage { get; }
@@ -258,6 +257,26 @@ namespace GoodForBusiness.Configuration
         }
 
         /// <summary>One time, best effort: move the old [Medic Slime] RegrowPerDay value to [Grown Slime] RegrowPerDay.</summary>
+        private void RetireOldDangerKeys(ConfigFile config)
+        {
+            try
+            {
+                var prop = typeof(ConfigFile).GetProperty("OrphanedEntries", Compat.Reflect.All);
+                var orphans = prop?.GetValue(config) as Dictionary<ConfigDefinition, string>;
+                if (orphans == null) return;
+                bool any = false;
+                foreach (var key in ConfigRules.RetiredDangerKeys)
+                    any |= orphans.Remove(new ConfigDefinition("Danger", key));
+                if (!any) return;
+                GoodForBusinessPlugin.Log?.LogInfo("[GoodForBusiness] Retired the old [Danger] MonstersThatAttackSlimes and HungToDrySpidersAttackSlimes settings. Their values are not used. See MonstersThatIgnoreSlimes.");
+                config.Save();
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not drop the retired Danger settings. They are ignored. " + e.Message);
+            }
+        }
+
         private void MigrateOldRegrow(ConfigFile config)
         {
             try
@@ -540,7 +559,7 @@ namespace GoodForBusiness.Configuration
             SilkBundleValueRange = config.Bind("Rescue Slime", "SilkBundleValueRange", RescueRules.DefaultValueRange,
                 "The scrap value of a Silk Bundle, as min-max. A bad value uses 40-90. Each end is 1 to 10000.");
             RescueEatsMonsters = config.Bind("Rescue Slime", "EatsMonsters", RescueRules.DefaultEats,
-                "Comma-separated monster names a too-big Rescue Slime eats. The names match the same way as MonstersThatAttackSlimes. The defaults are the Bunker Spider and the Hung to Dry spiders.");
+                "Comma-separated monster names a too-big Rescue Slime eats. The names match the same way as MonstersThatIgnoreSlimes. The defaults are the Bunker Spider and the Hung to Dry spiders.");
             // Porter slime
             PorterSlimeWeight = config.Bind("Porter Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
@@ -562,7 +581,7 @@ namespace GoodForBusiness.Configuration
             DistractionNoticeMeters = config.Bind("Distraction Slime", "NoticeMeters", 40f,
                 new ConfigDescription("While the ship is landed, a Distraction Slime goes out when a listed outdoor monster is this close to a player or the ship. It then draws the monster away from the crew.", new AcceptableValueRange<float>(5f, 150f)));
             DistractionDistracts = config.Bind("Distraction Slime", "Distracts", "MouthDog,ForestGiant",
-                "Comma-separated monster names that a Distraction Slime draws away. A too-big one cannot be killed by these monsters: they grab it and let it go. Same name matching as MonstersThatAttackSlimes. Other monsters hurt it as normal.");
+                "Comma-separated monster names that a Distraction Slime draws away. A too-big one cannot be killed by these monsters: they grab it and let it go. Same name matching as MonstersThatIgnoreSlimes. Other monsters hurt it as normal.");
             // Cooking slime (needs the Farming and Cooking mod)
             CookingSlimeWeight = config.Bind("Cooking Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind only exists when the Farming and Cooking mod is installed.",
@@ -648,10 +667,8 @@ namespace GoodForBusiness.Configuration
                 "Slimes dance while the player they face does an emote (game emotes and TooManyEmotes).");
 
             // Danger
-            MonstersThatAttackSlimes = config.Bind("Danger", "MonstersThatAttackSlimes", SlimeCombat.DefaultMonsters,
-                "Enemy names, comma-separated, that attack a slime they meet. Modded names work. A slime never attacks first.");
-            HungToDrySpidersAttackSlimes = config.Bind("Danger", "HungToDrySpidersAttackSlimes", true,
-                "When Hung to Dry is installed, its spiders also attack slimes (not the Jumping Spider). No effect without Hung to Dry.");
+            MonstersThatIgnoreSlimes = config.Bind("Danger", "MonstersThatIgnoreSlimes", SlimeCombat.DefaultIgnored,
+                "Enemy names, comma-separated, that leave slimes alone. Every other monster attacks a slime it meets, modded monsters included. Red Locust Bees also spare a Bee Lover Slime. A slime never attacks first.");
             HoardingBugsStealBabies = config.Bind("Danger", "HoardingBugsStealBabies", true,
                 "Hoarding bugs take baby slimes as loot, like scrap. A baby on the ship is safe. A grown slime is never taken.");
             MonsterHitDamage = config.Bind("Danger", "MonsterHitDamage", 3,
@@ -687,6 +704,7 @@ namespace GoodForBusiness.Configuration
             HookStageBonus(PorterCarryCountPerSizeStage, PorterRules.DefaultCarryCounts, 1f, PorterRules.MaxCarry, false);
             HookStageBonus(BananasPerSizeStage, BananaRules.DefaultBananasPerStage, 0f, BananaRules.MaxBananas, false);
             MigrateOldRegrow(config);
+            RetireOldDangerKeys(config);
             HookStageBonus(BatteryChargePerSizeStage, StageBonus.DefaultBatteryCharge, 1f, float.MaxValue, false);
             OnHealthChanged(GrownSlimeHealthPerSizeStage);
             GrownSlimeHealthPerSizeStage.SettingChanged += (_, __) => OnHealthChanged(GrownSlimeHealthPerSizeStage);

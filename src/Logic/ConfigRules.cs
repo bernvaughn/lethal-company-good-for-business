@@ -5,6 +5,9 @@ namespace GoodForBusiness.Logic
     /// <summary>Allowed ranges for config values, and clamping.</summary>
     public static class ConfigRules
     {
+        /// <summary>Old [Danger] keys that are retired. An old config loads and the keys are dropped.</summary>
+        public static readonly string[] RetiredDangerKeys = { "MonstersThatAttackSlimes", "HungToDrySpidersAttackSlimes" };
+
         public const int RarityMin = 0;
         public const int EggValueMin = 1;
         public const int GrowthCostMin = 1;

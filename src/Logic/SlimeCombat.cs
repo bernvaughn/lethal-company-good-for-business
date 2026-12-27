@@ -17,7 +17,9 @@ namespace GoodForBusiness.Logic
     /// <summary>Pure rules for how a slime reacts to a hit and which monsters attack slimes. No game types.</summary>
     public static class SlimeCombat
     {
-        public const string DefaultMonsters = "MouthDog,ForestGiant,Earth Leviathan,Bunker Spider";
+        /// <summary>Monsters that leave slimes alone, by the game's enemyName. Every other monster attacks a slime it meets.</summary>
+        public const string DefaultIgnored = "Flowerman,Girl,Masked,Manticoil,Docile Locust Bees,Hoarding bug,Blob";
+        public const string RedLocustBees = "Red Locust Bees";
         /// <summary>Hung to Dry spiders. The Jumping Spider is left out: the crew can adopt it as a pet.</summary>
         public const string HungToDrySpiders = "Old Tarantula,Orb Weaver,Ogre-faced Spider,Trapdoor Spider,Tarantula Wolf Spider";
         public const float ScaredRefreshSeconds = 1f;
@@ -54,13 +56,17 @@ namespace GoodForBusiness.Logic
             return set;
         }
 
-        /// <summary>The config list, plus the Hung to Dry spiders when that mod is loaded and the option is on.</summary>
-        public static ISet<string> AttackerNames(string? configList, bool hungToDryLoaded, bool hungToDrySpiders)
+        /// <summary>
+        /// True when the monster attacks a slime of this kind. Every monster does, modded ones too, except those on the
+        /// ignore list. Red Locust Bees spare a Bee Lover Slime. A slime never attacks a slime.
+        /// </summary>
+        public static bool Attacks(string? enemyName, SlimeType kind, ISet<string> ignored)
         {
-            var set = ParseNames(configList);
-            if (hungToDryLoaded && hungToDrySpiders)
-                foreach (var n in ParseNames(HungToDrySpiders)) set.Add(n);
-            return set;
+            if (string.IsNullOrEmpty(enemyName) || enemyName == GooNames.EnemyName) return false;
+            var name = enemyName!.Trim();
+            if (ignored.Contains(name)) return false;
+            if (kind == SlimeType.BeeLover && string.Equals(name, RedLocustBees, StringComparison.OrdinalIgnoreCase)) return false;
+            return true;
         }
 
         /// <summary>Slime kinds by name. Unknown names are skipped.</summary>
