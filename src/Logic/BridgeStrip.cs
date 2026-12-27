@@ -45,6 +45,10 @@ namespace GoodForBusiness.Logic
         /// <summary>The ground on each end of a strip is at least this wide (m).</summary>
         public const float OpenWidth = 4f;
         public const float BodyMargin = 0.1f;
+        /// <summary>Open ground may lie this far (m) from a strip end, past an abutment or a ramp.</summary>
+        public const float LeadIn = 8f;
+        /// <summary>Two narrow runs split by at most this much (m) are one strip.</summary>
+        public const float MergeGap = 1f;
 
         /// <summary>
         /// The strips of a route. A strip is a run of narrow samples with a drop on both sides, at least MinLength long. It is kept
@@ -55,6 +59,8 @@ namespace GoodForBusiness.Logic
         {
             var result = new List<Strip>();
             droppedDeadEnds = 0;
+            // Narrow runs, with runs split by a short gap (a pier, a lamp, a failed probe) joined.
+            var runs = new List<(int first, int last)>();
             int i = 0;
             while (i < samples.Count)
             {
@@ -62,15 +68,37 @@ namespace GoodForBusiness.Logic
                 int first = i;
                 while (i < samples.Count && IsNarrow(samples[i], maxWidth)) i++;
                 int last = i - 1;
+                if (runs.Count > 0 && Distance(samples, runs[runs.Count - 1].last, first) <= MergeGap)
+                    runs[runs.Count - 1] = (runs[runs.Count - 1].first, last);
+                else
+                    runs.Add((first, last));
+            }
+            foreach (var (first, last) in runs)
+            {
                 float length = Distance(samples, first, last);
                 if (length < minLength) continue;
-                bool openAfter = last + 1 < samples.Count && samples[last + 1].Width >= openWidth;
-                bool openBefore = first > 0 && samples[first - 1].Width >= openWidth;
+                bool openAfter = OpenWithin(samples, last, 1, openWidth, maxWidth);
+                bool openBefore = OpenWithin(samples, first, -1, openWidth, maxWidth);
                 bool startsOn = first == 0;
                 if (!openAfter || (!openBefore && !startsOn)) { droppedDeadEnds++; continue; }
                 result.Add(Build(samples, first, last, length));
             }
             return result;
+        }
+
+        /// <summary>Open ground within LeadIn metres from a run end, with no other narrow sample between (an abutment or a ramp).</summary>
+        private static bool OpenWithin(IReadOnlyList<StripSample> s, int from, int dir, float openWidth, float maxWidth)
+        {
+            float d = 0f;
+            for (int k = from + dir; k >= 0 && k < s.Count; k += dir)
+            {
+                float dx = s[k].X - s[k - dir].X, dz = s[k].Z - s[k - dir].Z;
+                d += (float)Math.Sqrt(dx * dx + dz * dz);
+                if (d > LeadIn) return false;
+                if (IsNarrow(s[k], maxWidth)) return false;
+                if (s[k].Width >= openWidth) return true;
+            }
+            return false;
         }
 
         private static bool IsNarrow(StripSample s, float maxWidth) => s.Width < maxWidth && s.DropLeft && s.DropRight;
@@ -125,11 +153,44 @@ namespace GoodForBusiness.Logic
             string.Format(CultureInfo.InvariantCulture, "Walk map: {0} bridge strip(s) kept, narrowest {1:0.0} m{2}", kept, narrowest,
                 droppedDeadEnds > 0 ? string.Format(CultureInfo.InvariantCulture, ", {0} dead end(s) dropped", droppedDeadEnds) : "");
 
+        public static string ScanNote(string kind, float narrowest, (float x, float y, float z) at, bool dropLeft, bool dropRight, int deadEnds) =>
+            string.Format(CultureInfo.InvariantCulture, "Bridge scan ({0}): no strip kept, narrowest {1:0.0} m at ({2:0.0}, {3:0.0}, {4:0.0}), drop left {5}, right {6}, {7} run(s) dropped",
+                kind, narrowest, at.x, at.y, at.z, dropLeft ? "yes" : "no", dropRight ? "yes" : "no", deadEnds);
+
         public static string UsesLine(string kind, string slime) =>
             string.Format(CultureInfo.InvariantCulture, "Slime route uses a bridge ({0}) ({1})", kind, slime);
 
         public static string RefusesLine(string kind, string slime, string reason) =>
             string.Format(CultureInfo.InvariantCulture, "Slime refuses a bridge ({0}): {1} ({2})", kind, reason, slime);
+    }
+
+    /// <summary>
+    /// Whether there is no floor beside a nav mesh edge. The nav mesh stops one agent radius short of the real deck edge, and a truss
+    /// or a rail can stand on the deck, so a probe just past the mesh edge still finds deck. This looks past the whole deck.
+    /// </summary>
+    public static class SideProbe
+    {
+        public const float DeckOverhang = 1.5f;
+        public const float DropDepth = 2f;
+        public const float StepTolerance = 0.5f;
+        public const float Stride = 0.25f;
+
+        /// <summary>
+        /// floorBelow(offset) is the y of the top floor under a point at that distance from the route (found by a ray from navY + 0.5), or null.
+        /// A drop is a place within reach with no floor, or floor more than DropDepth below. Floor at the nav height all the way is no drop.
+        /// firstDrop is the offset of the first drop (or -1).
+        /// </summary>
+        public static bool Drops(float edge, float agentRadius, Func<float, float?> floorBelow, float navY, out float firstDrop)
+        {
+            float reach = edge + agentRadius + DeckOverhang;
+            for (float o = edge + 0.1f; o <= reach + 1e-4f; o += Stride)
+            {
+                float? y = floorBelow(o);
+                if (y == null || y.Value < navY - DropDepth) { firstDrop = o; return true; }
+            }
+            firstDrop = -1f;
+            return false;
+        }
     }
 
     /// <summary>Hop targets on a strip's centre line. No sideways spread.</summary>
