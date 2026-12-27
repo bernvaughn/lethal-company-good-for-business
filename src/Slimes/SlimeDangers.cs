@@ -25,7 +25,8 @@ namespace GoodForBusiness.Slimes
             bool tooBig = goo.IsTooBig;
             var pos = goo.transform.position;
             bool eater = goo.Kind == Core.SlimeType.Rescue && goo.IsTooBig && !RescueRules.IsDigesting(goo.DigestUntil, Time.time);
-            var never = goo.Kind == SlimeType.Distraction ? SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value) : null;
+            var harmless = SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value);
+            var never = goo.Kind == SlimeType.Distraction ? SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value)) : null;
 
             foreach (var monster in round.SpawnedEnemies.ToArray())
             {
@@ -35,7 +36,7 @@ namespace GoodForBusiness.Slimes
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Monster seen: '{name}'");
                 if (eater && TryEatSpider(goo, monster, name, ignored, ignoredTooBig, tooBig, pos)) continue;
                 bool lured = never != null && DistractRoute.Draws(name, ignored, never);
-                bool attacks = SlimeCombat.Attacks(name, goo.Kind, tooBig, ignored, ignoredTooBig);
+                bool attacks = SlimeCombat.Attacks(name, goo.Kind, tooBig, ignored, ignoredTooBig, harmless);
                 if (!lured && !attacks) continue;
 
                 var flat = monster.transform.position - pos;

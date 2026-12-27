@@ -1584,9 +1584,10 @@ namespace GoodForBusiness.Slimes
             float best = float.PositiveInfinity;
             var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
             if (list == null) return best;
+            var sets = new ThreatSets(GoodForBusinessPlugin.ModConfig);
             foreach (var e in list)
             {
-                if (e == null || e.isEnemyDead || e is BusinessGooAI) continue;
+                if (!IsThreat(e, sets)) continue;
                 float d = Vector3.Distance(e.transform.position, point);
                 if (d < best) best = d;
             }
@@ -2013,17 +2014,29 @@ namespace GoodForBusiness.Slimes
             RescueNear(transform.position, "cleared the doorway", true, claims);
         }
 
-        /// <summary>Monsters that leave this slime alone while it is too big. Null when it is not too big.</summary>
-        private ISet<string>? SparingMonsters() =>
-            IsTooBig ? SlimeCombat.ParseNames(GoodForBusinessPlugin.ModConfig.MonstersThatIgnoreTooBigSlimes.Value) : null;
-
-        private bool Spares(EnemyAI e, ISet<string>? spared)
+        /// <summary>Config name sets a threat check reads. Parse once per lookup.</summary>
+        private readonly struct ThreatSets
         {
-            if (spared == null) return false;
+            public readonly ISet<string> Ignored, IgnoredTooBig, Harmless;
+            public ThreatSets(Configuration.PluginConfig cfg)
+            {
+                Ignored = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value);
+                IgnoredTooBig = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value);
+                Harmless = SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value);
+            }
+        }
+
+        /// <summary>
+        /// True when the monster can hurt this slime, so it may make the slime turn back or flee. A dead monster, a slime,
+        /// a harmless creature and a monster that ignores this slime are not threats. The Stegosaurus always is.
+        /// </summary>
+        private bool IsThreat(EnemyAI? e, in ThreatSets sets)
+        {
+            if (e == null || e == this || e.isEnemyDead || e is BusinessGooAI) return false;
             var name = e.enemyType != null ? e.enemyType.enemyName : null;
-            if (SlimeCombat.LeavesTooBigAlone(name, true, spared)) return true;
+            if (!SlimeCombat.Threatens(name, Kind, IsTooBig, sets.Ignored, sets.IgnoredTooBig, sets.Harmless)) return false;
             // A too-big Distraction Slime does not flee from a monster it draws: that monster cannot hurt it.
-            return Kind == SlimeType.Distraction && DrawsMonster(e);
+            return !(IsTooBig && Kind == SlimeType.Distraction && DrawsMonster(e));
         }
 
         private float NearestMonster() => NearestMonster(out _);
@@ -2034,11 +2047,10 @@ namespace GoodForBusiness.Slimes
             float best = float.PositiveInfinity;
             var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
             if (list == null) return best;
-            var spared = SparingMonsters();
+            var sets = new ThreatSets(GoodForBusinessPlugin.ModConfig);
             foreach (var e in list)
             {
-                if (e == null || e.isEnemyDead || e is BusinessGooAI) continue;
-                if (Spares(e, spared)) continue;
+                if (!IsThreat(e, sets)) continue;
                 float d = Vector3.Distance(e.transform.position, transform.position);
                 if (d < best) { best = d; who = e; }
             }
@@ -2541,11 +2553,16 @@ namespace GoodForBusiness.Slimes
             if (round == null || round.SpawnedEnemies == null) return null;
             EnemyAI? best = null;
             float bestSqr = range * range;
-            var spared = includeSpared ? null : SparingMonsters();
+            var sets = new ThreatSets(GoodForBusinessPlugin.ModConfig);
             foreach (var e in round.SpawnedEnemies)
             {
-                if (e == null || e == this || e.isEnemyDead || e is BusinessGooAI) continue;
-                if (Spares(e, spared)) continue;
+                if (includeSpared)
+                {
+                    // A hit by a monster counts even when it cannot hurt a too-big slime. A harmless creature never does.
+                    if (e == null || e == this || e.isEnemyDead || e is BusinessGooAI) continue;
+                    if (SlimeCombat.IsHarmless(e.enemyType != null ? e.enemyType.enemyName : null, sets.Harmless)) continue;
+                }
+                else if (!IsThreat(e, sets)) continue;
                 float d = (e.transform.position - transform.position).sqrMagnitude;
                 if (d < bestSqr) { bestSqr = d; best = e; }
             }

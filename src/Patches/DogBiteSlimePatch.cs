@@ -27,7 +27,7 @@ namespace GoodForBusiness.Patches
                 var goo = collidedEnemy as BusinessGooAI;
                 if (goo == null || goo.Kind != SlimeType.Distraction) return true;
                 var cfg = GoodForBusinessPlugin.ModConfig;
-                if (!DistractRoute.Draws(__instance.enemyType != null ? __instance.enemyType.enemyName : null, SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value), SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value))) return true;
+                if (!DistractRoute.Draws(__instance.enemyType != null ? __instance.enemyType.enemyName : null, SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value), SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value)))) return true;
                 var net = NetworkManager.Singleton;
                 if (goo.IsTooBig && net != null && net.IsServer) goo.BeginHold(__instance);
                 return false;

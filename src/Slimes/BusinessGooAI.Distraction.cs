@@ -49,7 +49,7 @@ namespace GoodForBusiness.Slimes
         private static bool DrawsMonster(EnemyAI m)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
-            return DistractRoute.Draws(NameOf(m), SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value), SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value));
+            return DistractRoute.Draws(NameOf(m), SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value), SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value)));
         }
 
         private static bool IsChasing(EnemyAI m) => m.targetPlayer != null || (m is ForestGiantAI g && g.chasingPlayer != null);
@@ -89,12 +89,20 @@ namespace GoodForBusiness.Slimes
                 && !InFacility && !IsAway && Errand == null && !TooBigCompany(round) && round.elevatorTransform != null;
             if (!can) { EndDistraction("the ship is not open and landed"); return false; }
             var ignored = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value);
-            var never = SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value);
+            var never = SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value));
             if (_dTarget != null)
             {
                 if (_dTarget.isEnemyDead || !_dTarget.isOutside || !DistractRoute.Draws(NameOf(_dTarget), ignored, never))
                 {
                     EndDistraction("the monster is gone");
+                    return false;
+                }
+                float notice0 = cfg.DistractionNoticeMeters.Value;
+                var cur = new DistractMonster { Outside = _dTarget.isOutside, Pos = Flat2(_dTarget.transform.position), Y = _dTarget.transform.position.y };
+                if (DistractRoute.ShouldRelease(Flat2(transform.position), transform.position.y, !InFacility, cur, notice0))
+                {
+                    bool side = cur.Outside != !InFacility;
+                    EndDistraction(side ? "inside/outside the facility" : $"too far, {DistractRoute.Dist3(Flat2(transform.position), transform.position.y, cur.Pos, cur.Y):0} m (release at {notice0 * DistractRoute.ReleaseFactor:0} m)");
                     return false;
                 }
             }
@@ -126,8 +134,10 @@ namespace GoodForBusiness.Slimes
             // Quiet while the slime is near the crew or the ship, or the monster would pass a player to reach it.
             bool chasing = IsChasing(_dTarget);
             bool redirect = chasing && DistractRoute.CanRedirect(Flat2(transform.position), Flat2(_dTarget.transform.position), PlayerSpots(), Flat2(round.elevatorTransform.position), cfg.DistractionNoticeMeters.Value, DistractRoute.SafeMeters);
+            bool holdCall = DistractRoute.CanCallFromHere(Flat2(transform.position), Flat2(_dTarget.transform.position), PlayerSpots(), IsTooBig, DistractRoute.SafeMeters);
+            if (holdCall) redirect = chasing;
             if (Time.time >= _dNextLure && _dTarget.NetworkObject != null
-                && (redirect || !chasing && DistractRoute.CanLure(Flat2(transform.position), Flat2(_dTarget.transform.position), PlayerSpots(), Flat2(round.elevatorTransform.position), DistractRoute.SafeMeters)))
+                && (redirect || holdCall || !chasing && DistractRoute.CanLure(Flat2(transform.position), Flat2(_dTarget.transform.position), PlayerSpots(), Flat2(round.elevatorTransform.position), DistractRoute.SafeMeters)))
             {
                 bool siren = Time.time >= _dNextSiren;
                 _dNextLure = Time.time + 1f;
@@ -139,6 +149,8 @@ namespace GoodForBusiness.Slimes
         }
 
         private float _dNextRepick;
+        /// <summary>Monsters already logged as skipped this landing. Cleared at take-off.</summary>
+        internal static readonly HashSet<ulong> SkipLogged = new HashSet<ulong>();
 
         /// <summary>Host only. The drawn monster to lead now, or null.</summary>
         private EnemyAI? PickDrawn(StartOfRound round, ISet<string> ignored, ISet<string> never)
@@ -153,13 +165,26 @@ namespace GoodForBusiness.Slimes
                     Alive = e != null && !e.isEnemyDead,
                     Outside = e != null && e.isOutside,
                     Pos = e != null ? Flat2(e.transform.position) : default,
+                    Y = e != null ? e.transform.position.y : 0f,
                     Chasing = e != null && IsChasing(e),
                 });
-            int i = DistractRoute.PickTarget(ms, PlayerSpots(), Flat2(round.elevatorTransform.position), GoodForBusinessPlugin.ModConfig.DistractionNoticeMeters.Value, ignored, never);
+            var skips = new List<(int index, DistractSkip why)>();
+            var here = Flat2(transform.position);
+            float notice = GoodForBusinessPlugin.ModConfig.DistractionNoticeMeters.Value;
+            int i = DistractRoute.PickTarget(ms, PlayerSpots(), Flat2(round.elevatorTransform.position), here, transform.position.y, !InFacility, notice, ignored, never, skips);
+            if (DistractDebug)
+                foreach (var (idx, why) in skips)
+                {
+                    if (why != DistractSkip.OtherSide && why != DistractSkip.TooFar) continue;
+                    var e = enemies[idx];
+                    if (e == null || !SkipLogged.Add(e.NetworkObject != null ? e.NetworkObject.NetworkObjectId : (ulong)e.GetInstanceID())) continue;
+                    string reason = why == DistractSkip.OtherSide ? "inside or outside the facility, not the slime's side" : $"beyond {notice:0} m";
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Distraction Slime skips {NameOf(e)}, {DistractRoute.Dist3(here, transform.position.y, ms[idx].Pos, ms[idx].Y):0} m away: {reason}.");
+                }
             return i < 0 ? null : enemies[i];
         }
 
-        /// <summary>Host only. Picks the next hop goal. It is never nearer a player or the ship. With no safe goal the slime holds still.</summary>
+        /// <summary>Host only. Picks the next hop goal. It is never nearer a player or the ship. With no safe goal it takes the least bad hop or holds.</summary>
         private void PickDistractGoal(StartOfRound round)
         {
             var door = Door;
@@ -178,12 +203,17 @@ namespace GoodForBusiness.Slimes
                 cands.Add(Flat2(hit.position));
             }
             (float x, float z)? monster = _dTarget != null ? Flat2(_dTarget.transform.position) : ((float, float)?)null;
-            if (DistractRoute.PickAwayHop(Flat2(anchor), monster, players, ship, cands, DistractRoute.SafeMeters, out var spot))
-                _plan.SetGoal(spot, false);
-            else
+            var doorPos = door != null && door.outsideDoorPoint != null ? door.outsideDoorPoint.position : round.elevatorTransform.position;
+            var move = DistractRoute.ChooseMove(Flat2(anchor), monster, players, Flat2(doorPos), cands, DistractRoute.SafeMeters, IsTooBig, out var spot);
+            DistractTally.Landing.Add(move);
+            if (move == DistractMove.Safe || move == DistractMove.LeastBad) _plan.SetGoal(spot, false);
+            else _plan.Rest(1f);
+            if (DistractDebug)
             {
-                if (DistractDebug) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Distraction Slime has no safe hop away from the crew. It holds still and stays quiet.");
-                _plan.Rest(1f);
+                var from = move == DistractMove.Safe || move == DistractMove.LeastBad ? spot : Flat2(anchor);
+                float crew = DistractRoute.CrewDistance(from, players, Flat2(doorPos));
+                string mon = monster.HasValue && players.Count > 0 ? $", monster {DistractRoute.CrewDistance(monster.Value, players, null):0} m from the nearest player" : "";
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Distraction Slime hop: {move.Text()}, {crew:0} m from the crew{mon}.");
             }
         }
 

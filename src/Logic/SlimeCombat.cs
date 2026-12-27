@@ -19,6 +19,10 @@ namespace GoodForBusiness.Logic
     {
         /// <summary>Monsters that leave slimes alone, by the game's enemyName. Every other monster attacks a slime it meets.</summary>
         public const string DefaultIgnored = "Flowerman,Girl,Masked,Manticoil,Docile Locust Bees,Hoarding bug,Blob";
+        /// <summary>Creatures that can never hurt a slime. A slime never turns back, flees or looks scared for them.</summary>
+        public const string DefaultHarmless = "Manticoil, Docile Locust Bees";
+        /// <summary>A slime always turns back for this monster, even if a user puts it on an ignore list.</summary>
+        public const string AlwaysFeared = "Stegosaurus";
         public const string RedLocustBees = "Red Locust Bees";
         /// <summary>Hung to Dry spiders. The Jumping Spider is left out: the crew can adopt it as a pet.</summary>
         public const string HungToDrySpiders = "Old Tarantula,Orb Weaver,Ogre-faced Spider,Trapdoor Spider,Tarantula Wolf Spider";
@@ -82,6 +86,34 @@ namespace GoodForBusiness.Logic
         public static bool Attacks(string? enemyName, SlimeType kind, bool tooBig, ISet<string> ignored, ISet<string> ignoredTooBig)
         {
             return Attacks(enemyName, kind, ignored) && !LeavesTooBigAlone(enemyName, tooBig, ignoredTooBig);
+        }
+
+        /// <summary>True when the name is on the harmless list (trimmed, case-insensitive set).</summary>
+        public static bool IsHarmless(string? enemyName, ISet<string> harmless)
+            => !string.IsNullOrEmpty(enemyName) && harmless.Contains(enemyName!.Trim());
+
+        /// <summary>Like the 5-argument rule, and a harmless creature never attacks.</summary>
+        public static bool Attacks(string? enemyName, SlimeType kind, bool tooBig, ISet<string> ignored, ISet<string> ignoredTooBig, ISet<string> harmless)
+            => !IsHarmless(enemyName, harmless) && Attacks(enemyName, kind, tooBig, ignored, ignoredTooBig);
+
+        /// <summary>
+        /// True when the creature makes a slime turn back, flee or look scared. A harmless creature never does. The Stegosaurus
+        /// always does. Any other creature does only when it can hurt this slime.
+        /// </summary>
+        public static bool Threatens(string? enemyName, SlimeType kind, bool tooBig, ISet<string> ignored, ISet<string> ignoredTooBig, ISet<string> harmless)
+        {
+            if (string.IsNullOrEmpty(enemyName) || enemyName == GooNames.EnemyName) return false;
+            if (IsHarmless(enemyName, harmless)) return false;
+            if (string.Equals(enemyName!.Trim(), AlwaysFeared, StringComparison.OrdinalIgnoreCase)) return true;
+            return Attacks(enemyName, kind, tooBig, ignored, ignoredTooBig);
+        }
+
+        /// <summary>A new set with the names of both.</summary>
+        public static ISet<string> Merge(ISet<string> a, ISet<string> b)
+        {
+            var set = new HashSet<string>(a, StringComparer.OrdinalIgnoreCase);
+            set.UnionWith(b);
+            return set;
         }
 
         /// <summary>Slime kinds by name. Unknown names are skipped.</summary>
