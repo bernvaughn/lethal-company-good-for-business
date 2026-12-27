@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using GoodForBusiness.Logic;
 using GoodForBusiness.Patches;
+using Unity.Netcode;
 using UnityEngine;
 
 namespace GoodForBusiness.Slimes
@@ -96,14 +97,10 @@ namespace GoodForBusiness.Slimes
 
         // ---- The launch at the descent start ----
 
-        /// <summary>True on the Company moon for a too-big slime that stays with the ship (every kind but the Casino Slime).</summary>
-        private bool StaysOnCompany(StartOfRound round) => TooBigCompany(round) && !LaunchRules.TooBigLaunchesOnCompany(Kind);
-
         /// <summary>Host only. True when this too-big slime may launch with the others at the descent start.</summary>
         internal bool ReadyForLandingLaunch(StartOfRound round, int id)
         {
             if (!IsSpawned || isEnemyDead || _sync == null || !IsTooBig || Captured || IsAway || InFacility || Errand != null) return false;
-            if (StaysOnCompany(round)) return false;
             if (ShipRecall.Active || _launchedLanding == id || SlimeLaunch.IsLaunching(_sync) || JobBusy) return false;
             if (Porter != null && Porter.Active) return false;
             if (_hopper != null && _hopper.IsHopping) return false;
@@ -118,6 +115,23 @@ namespace GoodForBusiness.Slimes
             _launchedLanding = id;
             _wasFloating = false;
             BeginLaunch(round, spot, fallback, false, null, delay);
+        }
+
+        /// <summary>Host only. Found no landing spot: floats on a flat, slow ring above the roof until take-off.</summary>
+        internal void WaitAboveRoof(StartOfRound round, int id, ShellOrbit o)
+        {
+            _launchedLanding = id;
+            _wasFloating = false;
+            var centre = OrbitFloatHost.Centre(round);
+            var from = transform.localPosition;
+            float now = (float)NetworkManager.Singleton.ServerTime.Time;
+            SetShellOrbit(o, from, DriftYaw(round, from, centre), 0f, now);
+        }
+
+        /// <summary>Host only. Ends the wait above the roof: take-off (the chain takes the slime) or a new day in orbit.</summary>
+        internal void EndRoofWait(StartOfRound round)
+        {
+            if (IsOnRoof) ClearOrbitSlot(round, false, false);
         }
 
         // ---- Piles ----

@@ -84,7 +84,7 @@ namespace GoodForBusiness.Slimes
                 }
                 if (medic == null) { Drop(eater); continue; }
 
-                bool ranged = place != MealPlace.Outdoors || medic.IsFloating;
+                bool ranged = place != MealPlace.Outdoors || medic.IsOrbiting;
                 if (ranged)
                 {
                     eater.MedicTarget = null;
@@ -125,7 +125,7 @@ namespace GoodForBusiness.Slimes
         {
             if (g.isEnemyDead || g.IsAway || g.InFacility) return MealPlace.Other;
             if (g.InChain) return MealPlace.Chain;
-            if (g.IsFloating) return MealPlace.Orbit;
+            if (g.IsOrbiting) return MealPlace.Orbit;
             bool aboard = g.AboardNow(round);
             if (round.inShipPhase) return aboard ? MealPlace.Orbit : MealPlace.Other;
             return aboard ? MealPlace.Other : MealPlace.Outdoors;

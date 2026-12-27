@@ -1330,6 +1330,33 @@ namespace GoodForBusiness.Slimes
             StartCoroutine(TossItem(item, startLocal, landingLocal, aboard, item.scrapValue, null));
         }
 
+        /// <summary>
+        /// A spat item whose target hangs over air falls to the floor below with the game's own fall (the same floor on every peer).
+        /// True when the fall started; false when the target is already on the floor.
+        /// </summary>
+        private static bool TrySettleToGround(GrabbableObject item, Transform? parent, Vector3 targetLocal)
+        {
+            try
+            {
+                var world = parent != null ? parent.TransformPoint(targetLocal) : targetLocal;
+                var floor = item.GetItemFloorPosition(world);
+                var floorLocal = parent != null ? parent.InverseTransformPoint(floor) : floor;
+                if (targetLocal.y - floorLocal.y <= 0.4f) return false;
+                item.transform.localPosition = targetLocal;
+                item.startFallingPosition = targetLocal;
+                item.targetFloorPosition = floorLocal;
+                item.fallTime = 0f;
+                item.reachedFloorTarget = false;
+                item.hasHitGround = false;
+                return true;
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Spit fall to the ground failed: {e.Message}");
+                return false;
+            }
+        }
+
         private static System.Collections.IEnumerator TossItem(GrabbableObject item, Vector3 startLocal, Vector3 landingLocal, bool aboard, int scrapValue, BabySlime? dancer)
         {
             // Wait a frame so GrabbableObject.Start has run on this peer and cannot override the toss.
@@ -1369,6 +1396,7 @@ namespace GoodForBusiness.Slimes
                 yield return null;
             }
             if (item == null || grabbed) yield break;
+            if (!aboard && TrySettleToGround(item, parent, target)) yield break; // over air: the game's own fall brings it down
             item.targetFloorPosition = target;
             item.startFallingPosition = target;
             item.transform.localPosition = target;

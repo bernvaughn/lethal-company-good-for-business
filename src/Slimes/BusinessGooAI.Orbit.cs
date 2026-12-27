@@ -228,22 +228,10 @@ namespace GoodForBusiness.Slimes
             return _clear;
         }
 
-        /// <summary>
-        /// True on the Company moon from the descent start until the ship is back in the ship phase. Too-big slimes (but the Casino Slime)
-        /// do not launch there: floaters keep their orbit slot, and nothing new starts to float on the landed ship.
-        /// </summary>
-        internal static bool CompanyHold(StartOfRound round)
-        {
-            var cfg = GoodForBusinessPlugin.ModConfig;
-            if (!cfg.TooBigFloatInOrbit.Value || !cfg.LaunchOnLanding.Value || round.inShipPhase) return false;
-            if (round.currentLevel == null || round.currentLevel.sceneName != SlimeWander.CompanySceneName) return false;
-            return LandedShipPose.DescentStarted || round.shipHasLanded;
-        }
-
         private static bool OrbitNow(StartOfRound round)
         {
             if (!GoodForBusinessPlugin.ModConfig.TooBigFloatInOrbit.Value) return false;
-            if (round.inShipPhase || CompanyHold(round)) return true;
+            if (round.inShipPhase) return true;
             return _left && _leftLanding == SlimeLaunch.LandingId;
         }
 
@@ -251,7 +239,7 @@ namespace GoodForBusiness.Slimes
         {
             if (!IsHost || round.elevatorTransform == null) return;
             bool chain = ShipChainHost.Enabled;
-            bool orbit = chain ? GoodForBusinessPlugin.ModConfig.TooBigFloatInOrbit.Value && (round.inShipPhase || CompanyHold(round)) : OrbitNow(round);
+            bool orbit = chain ? GoodForBusinessPlugin.ModConfig.TooBigFloatInOrbit.Value && (round.inShipPhase) : OrbitNow(round);
             if (!force && orbit == _lastOrbit && Time.time < _next) return;
             _lastOrbit = orbit;
             _next = Time.time + 1f;
@@ -266,6 +254,7 @@ namespace GoodForBusiness.Slimes
                 if (g == null || !g.IsSpawned) continue;
                 if (g.IsFloating)
                 {
+                    if (g.IsOnRoof && !round.inShipPhase) continue; // waits above the roof until take-off (LandingLaunchHost)
                     bool can = g.CanFloat(round);
                     if (!can) g.ClearOrbitSlot(round, false, false);
                     else if (!orbit)
@@ -324,6 +313,7 @@ namespace GoodForBusiness.Slimes
                 if (g.IsFloating)
                 {
                     if (g.InChain || ShipChainHost.Holds(g)) continue; // the chain host owns it
+                    if (g.IsOnRoof && !round.inShipPhase) continue; // waits above the roof until take-off
                     if (!g.CanFloat(round)) { g.ClearOrbitSlot(round, false, false); continue; }
                     if (!orbit)
                     {
@@ -336,7 +326,7 @@ namespace GoodForBusiness.Slimes
                     existing.Add((g.OrbitDistance.Value, g.OrbitRadius));
                     continue;
                 }
-                if (orbit && !CompanyHold(round) && !ShipChainHost.Busy && !ShipChainHost.Holds(g) && g.CanFloat(round)) joiners.Add(g);
+                if (orbit && !ShipChainHost.Busy && !ShipChainHost.Holds(g) && g.CanFloat(round)) joiners.Add(g);
             }
             if (joiners.Count == 0) return;
             joiners.Sort((a, b) => a.NetworkObjectId.CompareTo(b.NetworkObjectId));

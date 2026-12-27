@@ -35,9 +35,6 @@ namespace GoodForBusiness.Logic
             }
         }
 
-        /// <summary>On the Company moon a too-big slime stays with the ship (orbit or deck). The Casino Slime still goes out: its visit needs the ground.</summary>
-        public static bool TooBigLaunchesOnCompany(SlimeType kind) => kind == SlimeType.Casino;
-
         /// <summary>Too-big slimes whose job is at the ship stay close to it. The rest roam where they landed.</summary>
         public static TooBigPlan TooBigPlanFor(SlimeType kind)
         {

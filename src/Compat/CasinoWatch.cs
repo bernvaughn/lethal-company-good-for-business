@@ -48,6 +48,7 @@ namespace GoodForBusiness.Compat
         private static Type? _buildingType;
         private static Component? _building;
         private static Bounds? _bounds;
+        private static Bounds? _solidBounds;
         private static float _nextLook;
         private static List<CasinoGame> _games = new List<CasinoGame>();
         private static float _nextGames;
@@ -148,7 +149,14 @@ namespace GoodForBusiness.Compat
                 _buildingType ??= Reflect.FindTypeAnywhere(BuildingTypeName);
                 if (_buildingType == null) return;
                 if (_building == null) _building = UnityEngine.Object.FindObjectOfType(_buildingType) as Component;
-                if (_building == null) { _bounds = null; return; }
+                if (_building == null) { _bounds = null; _solidBounds = null; return; }
+                Bounds? solid = null;
+                foreach (var c in _building.GetComponentsInChildren<Collider>(true))
+                {
+                    if (c == null || c.isTrigger || !c.enabled) continue;
+                    if (solid.HasValue) { var x = solid.Value; x.Encapsulate(c.bounds); solid = x; } else solid = c.bounds;
+                }
+                _solidBounds = solid;
                 Bounds? b = null;
                 foreach (var c in _building.GetComponentsInChildren<Collider>(true))
                 {
@@ -179,6 +187,9 @@ namespace GoodForBusiness.Compat
         public static bool Present { get { Look(); return _building != null; } }
 
         public static Bounds? Bounds { get { Look(); return _building != null ? _bounds : null; } }
+
+        /// <summary>The box of the building's solid (non-trigger) colliders: the walls and roof. Null when it has none.</summary>
+        public static Bounds? SolidBounds { get { Look(); return _building != null ? _solidBounds : null; } }
 
         public static bool Inside(Vector3 p)
         {

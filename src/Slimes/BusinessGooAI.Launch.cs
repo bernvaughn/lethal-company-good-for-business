@@ -42,7 +42,7 @@ namespace GoodForBusiness.Slimes
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
             float min = cfg.LaunchMinMeters.Value;
-            return ConfigRules.LaunchBand(min, tooBig ? cfg.TooBigLandingMeters.Value : cfg.LaunchMaxMeters.Value);
+            return ConfigRules.LaunchBand(min, tooBig ? ConfigRules.WideLaunchMeters(cfg.TooBigLaunchMaxMeters.Value, cfg.TooBigLandingMeters.Value) : cfg.LaunchMaxMeters.Value);
         }
 
         /// <summary>The rest ring for a too-big slime that stays near the ship: hull distance of its centre.</summary>
@@ -106,13 +106,12 @@ namespace GoodForBusiness.Slimes
                 // The landing launch (LandingLaunchHost) sends the slimes at the descent start. A slime that was not ready then, or joined late, goes
                 // from here once the descent has started or the ship has landed.
                 if (!LandedShipPose.DescentStarted && !round.shipHasLanded) return;
-                if (StaysOnCompany(round)) { _launchedLanding = id; LogLaunchSkip(id, "too big", "Company moon: stays with the ship"); return; }
                 if (!AtDeck(round) && !_wasFloating) { _launchedLanding = id; LogLaunchSkip(id, "too big", "not on the deck"); return; }
                 var (tmin, tmax) = LaunchRules.TooBigPlanFor(Kind) == TooBigPlan.NearShip ? NearShipBandNow() : LaunchBandNow(true);
                 bool got = TryFindLaunchSpot(round, tmin, tmax, true, out var spot, out bool usedFallback);
                 if (!got && !round.shipHasLanded) return; // the moon may still be loading: try again, or fall back at landing end
                 _launchedLanding = id;
-                if (!got) { LogLaunchSkip(id, "too big", "no ground it can hop from"); return; }
+                if (!got) { LogLaunchSkip(id, "too big", "no ground it can hop from"); LandingLaunchHost.PlaceOnRoof(round, id, this); return; }
                 _wasFloating = false;
                 BeginLaunch(round, spot, usedFallback, false);
                 return;
@@ -221,7 +220,7 @@ namespace GoodForBusiness.Slimes
             ProbedGround.Ensure(round);
             if (ShipHullBox.TryGet(round, out var hmin, out var hmax))
             {
-                foreach (var c in ShipHull.RingPoints(hmin, hmax, minD, maxD, 16, 4))
+                foreach (var c in ShipHull.RingPoints(hmin, hmax, minD, maxD, 16, keepOffShip ? 8 : 4))
                 {
                     var w = ShipWorld(round, new Vector3(c.x, 0f, c.z));
                     w.y = groundY;

@@ -14,8 +14,8 @@ namespace GoodForBusiness.Slimes
     /// </summary>
     public static class ProbedGround
     {
-        private const float DeskKeepMeters = 8f;
-        private const int MaxHalf = 70;
+        private const float DeskKeepMeters = 3f;
+        private const int MaxHalf = 110;
         private static readonly RaycastHit[] Hits = new RaycastHit[32];
 
         private static ProbeGrid _grid = ProbeGrid.Empty;
@@ -92,7 +92,7 @@ namespace GoodForBusiness.Slimes
             var ship = round.elevatorTransform;
             var centre = round.shipLandingPosition != null ? round.shipLandingPosition.position : ship.position;
             var cfg = GoodForBusinessPlugin.ModConfig;
-            float reach = Mathf.Max(cfg.TooBigLandingMeters.Value, Mathf.Max(cfg.LaunchMaxMeters.Value, 40f));
+            float reach = Mathf.Max(cfg.TooBigLaunchMaxMeters.Value, Mathf.Max(cfg.LaunchMaxMeters.Value, 40f));
             float hull = 20f;
             if (ShipHullBox.TryGet(round, out var hmin, out var hmax)) hull = Mathf.Max(hmax.x - hmin.x, hmax.z - hmin.z) * 0.5f;
             int half = Mathf.Min(MaxHalf, Mathf.CeilToInt(hull + reach + 2f));
@@ -103,6 +103,11 @@ namespace GoodForBusiness.Slimes
             int mask = round.collidersAndRoomMaskAndDefault;
             var local = round.shipLandingPosition != null && !landed ? round.shipLandingPosition : ship;
             bool haveHull = ShipHullBox.TryGet(round, out hmin, out hmax);
+            if (landed)
+            {
+                if (deskPoints.Count > 0) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Keep-out: sell counter and wall hatch, {deskPoints.Count} points, {DeskKeepMeters:0} m round each (first at ({deskPoints[0].x:0}, {deskPoints[0].z:0})).");
+                if (haveHull) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Keep-out: ship hull box {hmax.x - hmin.x:0.0} x {hmax.z - hmin.z:0.0} m, plus 0.5 m (the ship's door path and ramp are kept clear in the spot check).");
+            }
 
             var grid = ProbeGrid.Build(half, 1f, centre.x, centre.z, seed.x, seed.z, (ix, iz) =>
             {
@@ -138,7 +143,7 @@ namespace GoodForBusiness.Slimes
                     keep |= ShipHull.Distance((l.x, l.z), hmin, hmax) < 0.5f;
                 }
                 keep |= GoodForBusinessAPI.IsWanderBlocked(world);
-                keep |= ForeignStructures.Blocks(world, 0f);
+                keep |= ForeignStructures.NearEntrance(x, z); // solid walls and roofs already fail the probe; only the entrance is kept out
                 farBelow = !keep && bestY < centre.y - 4f;
                 for (int k = 0; k < deskPoints.Count && !keep; k++)
                 {

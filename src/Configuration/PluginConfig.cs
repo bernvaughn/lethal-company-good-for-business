@@ -217,6 +217,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> LastResortAfterSeconds { get; }
         public ConfigEntry<string> HeadHomeTime { get; }
         public ConfigEntry<float> TooBigLandingMeters { get; }
+        public ConfigEntry<float> TooBigLaunchMaxMeters { get; }
         public ConfigEntry<float> BuildingClearanceMeters { get; }
         public ConfigEntry<bool> TooBigFloatInOrbit { get; }
         public ConfigEntry<float> OrbitHeightSpreadMeters { get; }
@@ -801,6 +802,9 @@ namespace GoodForBusiness.Configuration
             TooBigLandingMeters = config.Bind("Grown Slime", "TooBigLandingMeters", ConfigRules.LandingMetersDefault,
                 new ConfigDescription("How far from the ship's hull a launched too-big slime may land at most, in metres.",
                     new AcceptableValueRange<float>(ConfigRules.LandingMetersMin, ConfigRules.LandingMetersMax)));
+            TooBigLaunchMaxMeters = config.Bind("Landing", "TooBigLaunchMaxMeters", ConfigRules.LaunchMaxWideDefault,
+                new ConfigDescription("When there is no room within TooBigLandingMeters, the search for landing spots for too-big slimes widens in steps up to this many metres from the hull. Never less than TooBigLandingMeters.",
+                    new AcceptableValueRange<float>(ConfigRules.LaunchMaxWideMin, ConfigRules.LaunchMaxWideMax)));
             BuildingClearanceMeters = config.Bind("Grown Slime", "BuildingClearanceMeters", ConfigRules.BuildingClearanceDefault,
                 new ConfigDescription("A too-big slime outside keeps its whole body this many metres away from buildings, walls and large props, also ones added by other mods such as the casino. It lands, rests and roams only where it fits, and moves out when it overlaps one.",
                     new AcceptableValueRange<float>(ConfigRules.BuildingClearanceMin, ConfigRules.BuildingClearanceMax)));

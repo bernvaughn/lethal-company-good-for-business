@@ -41,6 +41,13 @@ namespace GoodForBusiness.Tests
         [Fact] public void MigratedRegrow_ClampsOldValue()
             => Assert.Equal(1f, ConfigRules.MigratedRegrow("7", 0.5f, 0.5f));
 
+        [Fact] public void WideLaunchMeters_NeverBelowLanding()
+        {
+            Assert.Equal(80f, ConfigRules.WideLaunchMeters(ConfigRules.LaunchMaxWideDefault, 40f));
+            Assert.Equal(60f, ConfigRules.WideLaunchMeters(20f, 60f));
+            Assert.Equal(150f, ConfigRules.WideLaunchMeters(999f, 40f));
+        }
+
         [Fact] public void LandingMeters_ClampsToRange()
         {
             Assert.Equal(ConfigRules.LandingMetersMin, ConfigRules.Clamp(1f, ConfigRules.LandingMetersMin, ConfigRules.LandingMetersMax));

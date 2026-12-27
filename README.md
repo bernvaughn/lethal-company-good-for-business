@@ -372,6 +372,7 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | `ChainMaxPerStrand` | `4` | 1 to 12. No strand of the chain holds more slimes than this. The slimes are shared evenly between strands, the biggest nearest the hull. |
 | `ChainMaxDepthMeters` | `18` | 6 to 60. No slime in the chain hangs with its centre deeper than this below the hull. If big slimes would, a strand takes fewer and more strands are used. |
 | `TooBigLandingMeters` | `40` | How far from the ship's hull a launched too-big slime may land at most, in metres (10 to 100). It lands at least `[Wander] LaunchMinMeters` from the hull. |
+| `[Landing] TooBigLaunchMaxMeters` | `80` | 20 to 150, never less than `TooBigLandingMeters`. When there is no room within `TooBigLandingMeters`, the search for landing spots widens in steps of 10 m up to this distance from the hull, and then the spacing between slimes shrinks. Spots are found on every side of the ship. A slime that still has no spot waits on a slow ring above the ship's roof until take-off. |
 
 ### Feeding
 

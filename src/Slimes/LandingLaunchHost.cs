@@ -15,16 +15,20 @@ namespace GoodForBusiness.Slimes
     internal static class LandingLaunchHost
     {
         private static int _doneFor;
+        private static bool _roofUsed;
         private static float _retryAt;
         private const float RetrySeconds = 0.25f;
         private const float Margin = LaunchSpots.ApartExtra;
+        private const float WidenStep = 10f;
 
-        public static void Reset() { _doneFor = 0; _retryAt = 0f; }
+        public static void Reset() { _doneFor = 0; _retryAt = 0f; _roofUsed = false; PendingSpits.Reset(); }
 
         public static void Tick(StartOfRound round)
         {
             var net = NetworkManager.Singleton;
             if (net == null || !net.IsServer || round.elevatorTransform == null) return;
+            ReleaseRoof(round);
+            PendingSpits.Tick(round);
             if (!GoodForBusinessPlugin.ModConfig.LaunchOnLanding.Value) return;
             int id = SlimeLaunch.LandingId;
             if (id == 0 || _doneFor == id || round.inShipPhase || round.shipIsLeaving) return;
@@ -87,49 +91,36 @@ namespace GoodForBusiness.Slimes
                 return !lead.BodyBlockedAtRadius(hit.p, r);
             }
 
-            var ranked = LandingSpots.Rank(LandingSpots.Candidates(hmin, hmax, minD, maxD * 1.5f, 2f), hmin, hmax, (lane.x, lane.y), maxD);
-            var plan = LandingSpots.Plan(radii, ranked, claimed, Valid, Margin);
+            float firstMax = System.Math.Max(minD, cfg.TooBigLandingMeters.Value);
+            float wideMax = System.Math.Max(firstMax, ConfigRules.WideLaunchMeters(cfg.TooBigLaunchMaxMeters.Value, firstMax));
+            var claimedLocal = new List<(float x, float z, float r)>(claimed.Count);
+            foreach (var cl in claimed)
+            {
+                var cw = LandedShipPose.ToLocal(round, new Vector3(cl.x, 0f, cl.z));
+                claimedLocal.Add((cw.x, cw.z, cl.r));
+            }
+            float t0 = Time.realtimeSinceStartup;
+            var plan = RingSpots.Plan(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, Valid, minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap);
+            float planMs = (Time.realtimeSinceStartup - t0) * 1000f;
 
             var spots = new Vector3[n];
-            var fallback = new bool[n];
             var skip = new bool[n];
-            var missing = new List<int>();
+            var roof = new List<int>();
             for (int i = 0; i < n; i++)
             {
-                if (plan[i].HasValue) spots[i] = cache[plan[i]!.Value].p;
-                else missing.Add(i);
+                if (plan.Spots[i].HasValue) spots[i] = cache[plan.Spots[i]!.Value].p;
+                else { skip[i] = true; roof.Add(i); }
             }
-            if (missing.Count > 0)
+            if (roof.Count > 0)
             {
-                var mr = new float[missing.Count];
-                for (int k = 0; k < mr.Length; k++) mr[k] = radii[missing[k]];
-                var taken = new List<(float x, float z, float r)>(claimed);
-                for (int i = 0; i < n; i++)
-                    if (plan[i].HasValue) { var w = LandedShipPose.ToWorld(round, new Vector3(plan[i]!.Value.x, 0f, plan[i]!.Value.z)); taken.Add((w.x, w.z, radii[i])); }
-                var pts = FallbackSpread.Points(hmin, hmax, (lane.x, lane.y), mr, minD, Margin, (c, r) =>
+                var rr = new float[roof.Count];
+                for (int k = 0; k < rr.Length; k++) rr[k] = radii[roof[k]];
+                _roofUsed = true;
+                var layout = RoofLayout(round, rr, hmin, hmax);
+                for (int k = 0; k < roof.Count; k++)
                 {
-                    var w = LandedShipPose.ToWorld(round, new Vector3(c.x, 0f, c.z));
-                    if (DoorLane.Blocks(c, (lf.x, lf.z), (lane.x, lane.y), r)) return true;
-                    if (!HopTargets.IsClear((w.x, w.z), r, taken)) return true;
-                    var probe = new Vector3(w.x, groundY, w.z);
-                    if (!ProbedGround.Sample(probe, 6f, out var g)) return false;
-                    if (GoodForBusinessAPI.IsWanderBlocked(g) || WaterSurface.TryFind(g, g.y, out _) || ForeignStructures.Blocks(g, r)) return true;
-                    return !HopFloorProbe.Passes(round, g, scale, null, "fallback", out _);
-                });
-                for (int k = 0; k < missing.Count; k++)
-                {
-                    var w = LandedShipPose.ToWorld(round, new Vector3(pts[k].x, 0f, pts[k].z));
-                    w.y = groundY;
-                    spots[missing[k]] = ProbedGround.Sample(w, 6f, out var g) ? g : w;
-                    fallback[missing[k]] = true;
-                    if (!HopFloorProbe.Passes(round, spots[missing[k]], scale, null, "fallback", out _))
-                    {
-                        // A spot the hop would refuse is no spot. The slime stays in its orbit or on the deck.
-                        skip[missing[k]] = true;
-                        GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime launch skipped (too big, {list[missing[k]].Kind}): no ground it can hop from.");
-                        continue;
-                    }
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime launch spot fallback ({list[missing[k]].Kind}): no ground point found, own spread point at ({spots[missing[k]].x:0.0}, {spots[missing[k]].z:0.0}).");
+                    list[roof[k]].WaitAboveRoof(round, id, layout[k]);
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime waits above the roof (too big, {list[roof[k]].Kind}): no landing spot within {wideMax:0} m.");
                 }
             }
 
@@ -139,7 +130,6 @@ namespace GoodForBusiness.Slimes
             for (int i = 0; i < n; i++) if (!skip[i]) order.Add(i);
             order.Sort((a, b) =>
             {
-                if (fallback[a] != fallback[b]) return fallback[a] ? 1 : -1;
                 int c = Flat(spots[a], foot).CompareTo(Flat(spots[b], foot));
                 return c != 0 ? c : a.CompareTo(b);
             });
@@ -154,14 +144,48 @@ namespace GoodForBusiness.Slimes
             for (int k = 0; k < go; k++)
             {
                 int i = order[k];
-                list[i].LaunchFromDescent(round, id, spots[i], fallback[i], delays[k]);
+                list[i].LaunchFromDescent(round, id, spots[i], false, delays[k]);
             }
             float lastLands = go > 0 ? delays[go - 1] + flights[go - 1] : 0f;
             float expected = TooBigLaunchTiming.ExpectedDescent(SlimeLaunch.LastDescentSeconds);
             float since = Time.time - LandedShipPose.DescentStartTime;
             string src = ShipHullBox.Source == HullSource.Measured ? "measured" : ShipHullBox.Source == HullSource.LastGood ? "last good" : "default";
             GoodForBusinessPlugin.Log.LogInfo(
-                $"[GoodForBusiness] Landing launch: {go} too-big slimes, hull box {hmax.x - hmin.x:0.0} x {hmax.z - hmin.z:0.0} m ({src}), {n - missing.Count} normal spots, {missing.Count - skip.Count(b => b)} fallback, {skip.Count(b => b)} skipped, gap {gap:0.00} s, last lands {expected - since - lastLands:0.0} s before expected touchdown.");
+                $"[GoodForBusiness] Landing launch: {go} too-big slimes launched, hull box {hmax.x - hmin.x:0.0} x {hmax.z - hmin.z:0.0} m ({src}), sectors {plan.SectorsUsed}/{plan.Sectors}, widened to {plan.BandReached:0} m (limit {wideMax:0} m), spacing {plan.SpacingUsed:0.0} m, {roof.Count} above the roof, planned in {planMs:0} ms, gap {gap:0.00} s, last lands {expected - since - lastLands:0.0} s before expected touchdown.");
+        }
+
+        /// <summary>Host only. Lays out the roof ring for these radii: ship-local, relative to the orbit centre.</summary>
+        private static ShellOrbit[] RoofLayout(StartOfRound round, IReadOnlyList<float> radii, (float x, float z) hmin, (float x, float z) hmax)
+        {
+            var centre = OrbitFloatHost.Centre(round);
+            float top = ShipHullBox.TryGetTop(round, out float t) ? t : centre.y + 6f;
+            float half = Mathf.Sqrt((hmax.x - hmin.x) * (hmax.x - hmin.x) + (hmax.z - hmin.z) * (hmax.z - hmin.z)) * 0.5f;
+            return RoofRing.Layout(radii, top - centre.y, half, OrbitFloat.Gap);
+        }
+
+        /// <summary>Host only. One more slime found no spot late: every slime above the roof, this one included, gets a new slot.</summary>
+        public static void PlaceOnRoof(StartOfRound round, int id, BusinessGooAI late)
+        {
+            if (!ShipHullBox.TryGet(round, out var hmin, out var hmax)) { hmin = (-12f, -11f); hmax = (11f, 10.7f); }
+            var all = new List<BusinessGooAI>();
+            foreach (var g in GooSpawner.Live.ToArray())
+                if (g != null && g.IsSpawned && g != late && g.IsOnRoof) all.Add(g);
+            all.Add(late);
+            var radii = new float[all.Count];
+            for (int i = 0; i < radii.Length; i++) radii[i] = all[i].LaunchRadius;
+            _roofUsed = true;
+            var layout = RoofLayout(round, radii, hmin, hmax);
+            for (int i = 0; i < all.Count; i++) all[i].WaitAboveRoof(round, id, layout[i]);
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime waits above the roof (too big, {late.Kind}): no ground it can hop from; {all.Count} above the roof now.");
+        }
+
+        /// <summary>Host only. At take-off (and in the ship phase) the slimes above the roof let go, and the chain takes them.</summary>
+        private static void ReleaseRoof(StartOfRound round)
+        {
+            if (!_roofUsed || (!round.shipIsLeaving && !round.inShipPhase)) return;
+            _roofUsed = false;
+            foreach (var g in GooSpawner.Live.ToArray())
+                if (g != null && g.IsSpawned && g.IsOnRoof) g.EndRoofWait(round);
         }
 
         private static Vector3 GroundOrigin(StartOfRound round, BusinessGooAI lead) =>
