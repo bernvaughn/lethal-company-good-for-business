@@ -30,6 +30,14 @@ namespace GoodForBusiness.Tests
             Assert.Equal(Landing.Ok, Run(Now, 5f, 5f, step, sweepBlocked: true, wideBodyBlocked: true));
         }
 
+        [Fact] public void OutLeg_PastTheThreshold_TheMapGateDoesNotRefuseASillWithoutMapNode()
+        {
+            var gate = new LandingRules { StepLimit = HopLanding.LegStep, MapGate = true, MapGateInside = true, SkipSweepOnMapStep = true };
+            Landing At(bool outside) => HopLanding.Decide(0f, 0f, gate, Under(0f), _ => false, _ => false, (_, _) => false, out _, outside);
+            Assert.Equal(Landing.OffMap, At(false));
+            Assert.Equal(Landing.Ok, At(true));
+        }
+
         [Fact] public void StairStepUp_Passes()
         {
             Assert.Equal(Landing.Ok, Run(Now, 0f, 0f, Under(0.45f), sweepBlocked: true, wideBodyBlocked: true));

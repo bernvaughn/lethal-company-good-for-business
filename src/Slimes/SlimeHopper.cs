@@ -638,7 +638,7 @@ namespace GoodForBusiness.Slimes
                 // On a bridge strip the nav mesh is the floor the route planner used, so it counts here too.
                 if (rules.Strip != null && NavFloor(c.x, c.z, floorY, out float navY)) surfaces.Add((navY, false));
                 var landing = HopLanding.Decide(floorY, expected,
-                    new LandingRules { StepLimit = stepLimit, MapGate = mapGate, SkipSweepOnMapStep = rules.Leg },
+                    new LandingRules { StepLimit = stepLimit, MapGate = mapGate, MapGateInside = rules.Leg && rules.Outside, SkipSweepOnMapStep = rules.Leg },
                     surfaces,
                     y => ShipWalkMap.FloorAt(new Vector3(cc.x, y, cc.z), y, 0.3f, out _),
                     y =>
@@ -689,7 +689,7 @@ namespace GoodForBusiness.Slimes
                         if (blocker != null) _blockers[HopRefusal.BodyBlocked] = $"{blocker.name} (layer {LayerMask.LayerToName(blocker.gameObject.layer)})";
                         return true;
                     },
-                    out float cFloor);
+                    out float cFloor, rules.Leg && rules.Outside && ShipExit.Side(round, new Vector3(c.x, floorY, c.z)) > 0f);
                 if (landing != Landing.Ok)
                 {
                     Refuse(ToRefusal(landing), c, expected, cFloor, rules);

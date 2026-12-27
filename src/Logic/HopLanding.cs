@@ -12,6 +12,8 @@ namespace GoodForBusiness.Logic
         public float StepLimit;
         /// <summary>The hop follows the walk map: a landing on the ship must be a map floor.</summary>
         public bool MapGate;
+        /// <summary>The map gate applies only to a candidate inside the room. Past the exit threshold any ship surface within the step limit is floor (the sill and ramp nodes may be missing from a map).</summary>
+        public bool MapGateInside;
         /// <summary>The hop is a leg of the walk map. A step onto another map floor (a stair step) skips the wide path sweep and uses a narrower body.</summary>
         public bool SkipSweepOnMapStep;
     }
@@ -67,15 +69,16 @@ namespace GoodForBusiness.Logic
         /// <param name="sweepBlocked">True when the wide sweep from the start to the landing floor hits something.</param>
         /// <param name="bodyBlocked">True when the body (scaled by the factor) overlaps something at the landing floor.</param>
         public static Landing Decide(float startFloor, float expected, LandingRules rules, IReadOnlyList<(float y, bool ship)> surfaces,
-            Func<float, bool> onMap, Func<float, bool> sweepBlocked, Func<float, float, bool> bodyBlocked, out float floor)
+            Func<float, bool> onMap, Func<float, bool> sweepBlocked, Func<float, float, bool> bodyBlocked, out float floor, bool candidateOutside = false)
         {
             floor = 0f;
             var pick = PickFloor(startFloor, expected, surfaces, rules.StepLimit);
             if (pick == null) return Landing.NoFloor;
             floor = pick.Value.y;
             if (Math.Abs(floor - startFloor) > rules.StepLimit) return Landing.FloorStep;
-            if (rules.MapGate && pick.Value.ship && !onMap(floor)) return Landing.OffMap;
-            bool mapStep = rules.SkipSweepOnMapStep && rules.MapGate && pick.Value.ship && Math.Abs(floor - startFloor) > StairStep;
+            bool gate = rules.MapGate && !(rules.MapGateInside && candidateOutside);
+            if (gate && pick.Value.ship && !onMap(floor)) return Landing.OffMap;
+            bool mapStep = rules.SkipSweepOnMapStep && gate && pick.Value.ship && Math.Abs(floor - startFloor) > StairStep;
             if (!mapStep && sweepBlocked(floor)) return Landing.PathBlocked;
             if (bodyBlocked(floor, mapStep ? StairBodyFactor : 1f)) return Landing.BodyBlocked;
             return Landing.Ok;

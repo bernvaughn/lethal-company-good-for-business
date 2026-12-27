@@ -334,5 +334,22 @@ namespace GoodForBusiness.Tests
             Assert.Equal("a Porter", PorterRules.SourceText(PorterItemSource.Porter));
             Assert.Equal("the dropship", PorterRules.SourceText(PorterItemSource.Dropship));
         }
-}
+
+        [Fact] public void FreshDelivery_WithParentOrContainer_IsCarried_ButAHeldOneIsNot()
+        {
+            var f = new PorterItemFacts { Name = "Wheat Seeds", FromDropship = true, HasParent = true, InContainer = true };
+            Assert.True(PorterRules.MayCarry(f));
+            f.HasBeenHeld = true;
+            Assert.Equal("on a parent", PorterRules.LeftOutWhy(f));
+            f = new PorterItemFacts { Name = "Hacking Tool", FromDropship = true, InContainer = true, Held = true };
+            Assert.Equal("held", PorterRules.LeftOutWhy(f));
+        }
+
+        [Fact] public void PileLine_NamesTheItemAndTheReason()
+        {
+            Assert.Equal("Porter pile: Wheat Seeds - in the pile", PorterRules.PileLine("Wheat Seeds", null));
+            Assert.Equal("Porter pile: Wheat Seeds - not carried: held", PorterRules.PileLine("Wheat Seeds", "held"));
+            Assert.Equal("Porter pile: Wheat Seeds - waits: carry limit 2", PorterRules.PileLine("Wheat Seeds", "waits: carry limit 2"));
+        }
+    }
 }

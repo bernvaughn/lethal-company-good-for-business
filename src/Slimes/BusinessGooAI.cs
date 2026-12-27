@@ -727,6 +727,20 @@ namespace GoodForBusiness.Slimes
                 _mode = Mode.Idle;
                 _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
             }
+            else if (givingUp && (_mode == Mode.Out || _mode == Mode.ToDoor) && aboard && !outside && !IsTooBig && GoalOutside(round)
+                     && LeaveByLaunchNow(round, LeaveReason.StuckLeaving, why.ToString()) is var launchFail)
+            {
+                // It has a goal outside and could not walk out: leave by launch. Never rest at the door with a job.
+                if (launchFail != null)
+                {
+                    _mode = Mode.Idle;
+                    _toDoorSince = -1f;
+                    _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
+                    if (Porter != null && Porter.Active) Porter.CannotLeave(launchFail);
+                }
+                _plan.Rest(1f);
+                return;
+            }
             else if (givingUp && (_mode == Mode.Out || _mode == Mode.ToDoor) && aboard && !outside)
             {
                 // It could not leave. Stay in, and do not try again at once. Never wait at the sill.
@@ -1437,11 +1451,17 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. The Porter delivered, or reached home: the give-up mark goes, also for a too-big slime that is never aboard.</summary>
         internal void PorterClearGaveUp() => ClearTripHold(true);
 
+        /// <summary>Host only. A Porter run that starts aboard with no walk route leaves by launch.</summary>
+        internal string? PorterLaunchOut(StartOfRound round) => LeaveByLaunchNow(round, LeaveReason.NoWalkRoute, "no walk route");
+
+        private float _lastLeaveLaunch = -100f;
+        private readonly LeaveStall _leaveStall = new LeaveStall();
+
         /// <summary>
-        /// Host only. An aboard Porter with no walk route leaves the ship by launch to start a run.
-        /// Returns null when it launched, or the reason it cannot.
+        /// Host only. A slime aboard with a goal outside leaves by the door launch, the same arc as the landing launch,
+        /// to a free spot near its route. Returns null when it launched, or the reason it cannot.
         /// </summary>
-        internal string? PorterLaunchOut(StartOfRound round)
+        internal string? LeaveByLaunchNow(StartOfRound round, LeaveReason why, string detail)
         {
             if (!LaunchEnabled) return "aboard with no way out and launch is off";
             if (_sync == null || round.elevatorTransform == null) return "aboard with no way out and no launch";
@@ -1449,8 +1469,45 @@ namespace GoodForBusiness.Slimes
             if (busy.Length > 0) return "launch busy: " + busy;
             var (min, max) = LaunchBandNow(false);
             if (!TryFindLaunchSpot(round, min, max, false, out var spot, out bool usedFallback)) return "no ground it can hop from";
-            BeginLaunch(round, spot, usedFallback, false);
+            BeginLaunch(round, spot, usedFallback, false, null, 0f, true);
+            _lastLeaveLaunch = Time.time;
+            _leaveStall.Reset();
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Slime leaves by launch (" + (why == LeaveReason.NoWalkRoute ? "no walk route" : "stuck leaving, " + detail) + "): " + Kind);
             return null;
+        }
+
+        /// <summary>Host only. The slime has a goal outside the ship: a Porter run, a job, or a walk out.</summary>
+        private bool GoalOutside(StartOfRound round)
+        {
+            if (Porter != null && Porter.Active && Porter.GoalPoint.HasValue && ShipExit.Side(round, Porter.GoalPoint.Value) > 0f) return true;
+            return JobBusy || _mode == Mode.Out || _mode == Mode.ToDoor;
+        }
+
+        /// <summary>Host only, each AI interval. A slime with a goal outside and no way to walk out, or stuck on the way, launches.</summary>
+        private void LeaveTick(StartOfRound round)
+        {
+            if (IsTooBig || round.elevatorTransform == null) return;
+            bool aboard = IsAboard(round);
+            bool leaving = _mode == Mode.Out || _mode == Mode.ToDoor;
+            var pos = transform.position;
+            if (!aboard || !leaving) _leaveStall.Reset();
+            else if (ShipExit.TryThresholdWorld(round, out var th)) _leaveStall.Note(Time.time, Flat(pos, th));
+            if (!aboard || !ShipWalkMap.Ready) return;
+            var d = LeaveByLaunch.Decide(new LeaveInput
+            {
+                LaunchOn = LaunchEnabled && _sync != null, Aboard = aboard, TooBig = IsTooBig, GoalOutside = GoalOutside(round),
+                Landed = round.shipHasLanded && !round.shipIsLeaving, DoorOpen = !round.hangarDoorsClosed,
+                Leaving = leaving, InShipPhase = round.inShipPhase, Recall = GoodForBusiness.Patches.ShipRecall.Active,
+                Busy = PorterLaunchBusy().Length > 0, HasWalkRoute = ShipWalkMap.CanLeave(pos),
+                StalledSeconds = _leaveStall.Stalled(Time.time), GaveUpLeaving = false,
+                SecondsSinceLastLeaveLaunch = Time.time - _lastLeaveLaunch,
+            });
+            if (d.step == LeaveStep.Launch)
+            {
+                string? fail = LeaveByLaunchNow(round, d.reason, _hopper != null ? _hopper.LastRefusal.ToString() : "");
+                if (fail != null && Porter != null && Porter.Active) Porter.CannotLeave(fail);
+            }
+            else if (d.step == LeaveStep.CannotLeave && Porter != null && Porter.Active) Porter.CannotLeave(d.why);
         }
 
         /// <summary>Why the slime cannot launch now ("" when it can). The start rule logs it.</summary>
@@ -2587,6 +2644,7 @@ namespace GoodForBusiness.Slimes
                 var r = StartOfRound.Instance;
                 if (r != null && r.elevatorTransform != null && TryDeckMove(r)) return;
                 if (r != null && CheckRoom(r)) return;
+                if (r != null) LeaveTick(r);
             }
             if (Time.time >= _nextScan)
             {

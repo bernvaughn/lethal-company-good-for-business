@@ -80,14 +80,23 @@ namespace GoodForBusiness.Patches
                 var props = StartOfRound.Instance != null ? StartOfRound.Instance.propsContainer : null;
                 if (props == null) return;
                 int added = 0;
+                var fresh = new List<GrabbableObject>();
                 for (int i = _before; i < props.childCount; i++)
                 {
                     var g = props.GetChild(i).GetComponent<GrabbableObject>();
-                    if (g != null && Delivered.Add(g)) added++;
+                    if (g != null && Delivered.Add(g)) { added++; fresh.Add(g); }
                 }
                 if (added > 0) NoteDelivery();
-                if (added > 0 && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                if (added > 0)
+                {
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Dropship opened: {added} delivered item(s) noted for Porter Slimes.");
+                    foreach (var g in fresh)
+                    {
+                        string name = g.itemProperties != null ? g.itemProperties.itemName : g.name;
+                        string? why = g.NetworkObject == null || !g.NetworkObject.IsSpawned ? "not spawned" : GoodForBusiness.Logic.PorterRules.LeftOutWhy(GoodForBusiness.Slimes.PorterRun.Facts(g, true));
+                        GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + GoodForBusiness.Logic.PorterRules.PileLine(name, why));
+                    }
+                }
             }
             catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Dropship watch failed: " + e.Message); }
         }

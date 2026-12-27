@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using GoodForBusiness.Compat;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
@@ -266,7 +267,13 @@ namespace GoodForBusiness.Slimes
             }
             // Claim only what one Porter can carry, so a second Porter takes the rest of the pile.
             int take = _cart != null ? PorterRules.MaxCarry : Limit();
-            if (_pile.Count > take) _pile.RemoveRange(take, _pile.Count - take);
+            if (_pile.Count > take)
+            {
+                foreach (var cut in _pile.GetRange(take, _pile.Count - take))
+                    if (DropshipOpenPatch.Delivered.Contains(cut) && cut != null)
+                        GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + PorterRules.PileLine(cut.itemProperties != null ? cut.itemProperties.itemName : cut.name, "waits: carry limit " + take));
+                _pile.RemoveRange(take, _pile.Count - take);
+            }
             foreach (var g in _pile) Claimed.Add(g);
             var here = _goo.transform.position;
             _routeMeters = Flat(here, _pile[0].transform.position) + Flat(_pile[0].transform.position, _goo.PorterHome(StartOfRound.Instance));
@@ -723,6 +730,9 @@ namespace GoodForBusiness.Slimes
             DropAll(reason);
         }
 
+        /// <summary>The run cannot get out of the ship. It ends with the reason instead of running out its time.</summary>
+        public void CannotLeave(string why) => End("cannot leave the ship: " + why);
+
         /// <summary>Ends the run. What is carried is dropped first.</summary>
         public void End(string reason, string? fullLine = null)
         {
@@ -742,7 +752,9 @@ namespace GoodForBusiness.Slimes
             }
             _phase = Phase.Idle;
             GoalPoint = null;
-            _nextScan = Time.time + ScanSeconds;
+            // A Porter that delivered and sees more dropship items goes straight out again.
+            bool more = reason == "delivered" && DropshipOpenPatch.Delivered.Any(d => d != null);
+            _nextScan = more ? Time.time : Time.time + ScanSeconds;
             if (_goo.IsTooBig) _goo.PorterClearGaveUp();
             _goo.PorterRunEnded();
         }

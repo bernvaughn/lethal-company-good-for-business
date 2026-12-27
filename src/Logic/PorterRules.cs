@@ -63,8 +63,10 @@ namespace GoodForBusiness.Logic
             if (f.HeldByEnemy) return "held by a monster";
             if (f.Pocketed) return "pocketed";
             if (f.Deactivated) return "deactivated";
-            if (f.HasParent) return "on a parent";
-            if (f.InContainer) return "in a container";
+            // A fresh delivery that nobody has held may carry a parent link or sit under a modded container (seeds, tools); that is not a reason to leave it.
+            bool fresh = f.FromDropship && !f.HasBeenHeld;
+            if (f.HasParent && !fresh) return "on a parent";
+            if (f.InContainer && !fresh) return "in a container";
             if (f.InShipRoom) return "in the ship";
             if (f.OnCompanyCounter) return "on the Company counter";
             if (f.InFactory && !(f.FromDropship && !f.HasBeenHeld)) return "in the facility";
@@ -75,6 +77,10 @@ namespace GoodForBusiness.Logic
             if (!(f.HasBeenHeld || f.FromDropship)) return "never held";
             return null;
         }
+
+        /// <summary>The log line for one dropship item: in the pile, or the reason it is not.</summary>
+        public static string PileLine(string name, string? why)
+            => "Porter pile: " + name + " - " + (why == null ? "in the pile" : why.StartsWith("waits:") ? why : "not carried: " + why);
 
         public static string SourceText(PorterItemSource s)
             => s == PorterItemSource.Dropship ? "the dropship" : s == PorterItemSource.Porter ? "a Porter" : "a player";
