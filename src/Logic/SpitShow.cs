@@ -81,6 +81,39 @@ namespace GoodForBusiness.Logic
         }
     }
 
+    /// <summary>One soft low note for a refused item: a sine with a soft attack and a fade. Pure, so a test can check it.</summary>
+    public static class RefuseNote
+    {
+        public const int SampleRate = 22050;
+        public const float Seconds = 0.2f;
+        public const float Hz = 196f;
+        public const float Peak = 0.35f;
+        public const float AttackSeconds = 0.02f;
+        public const float MinDistance = 2f;
+        public const float MaxDistance = 15f;
+        public const float VolumeDefault = 0.25f;
+        public const float VolumeMin = 0f;
+        public const float VolumeMax = 1f;
+
+        public static float[] Samples()
+        {
+            int n = (int)(SampleRate * Seconds);
+            var data = new float[n];
+            int attack = (int)(AttackSeconds * SampleRate);
+            for (int k = 0; k < n; k++)
+            {
+                float pos = k / (float)(n - 1);
+                double fade = Math.Cos(Math.PI / 2.0 * pos);
+                float env = (float)(fade * fade);
+                if (k < attack) env *= (float)(0.5 * (1.0 - Math.Cos(Math.PI * k / attack)));
+                data[k] = Peak * env * (float)Math.Sin(2.0 * Math.PI * Hz * k / SampleRate);
+            }
+            data[0] = 0f;
+            data[n - 1] = 0f;
+            return data;
+        }
+    }
+
     /// <summary>A short dry crunch for a chew: three noise clicks with a fixed seed. Pure, so a test can check it.</summary>
     public static class CrunchSound
     {

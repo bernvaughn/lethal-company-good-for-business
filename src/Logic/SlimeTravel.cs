@@ -81,7 +81,7 @@ namespace GoodForBusiness.Logic
                 if ((c0.x - from.x) * (c1.x - c0.x) + (c0.z - from.z) * (c1.z - c0.z) < 0f) first = 1;
             }
             for (int k = first; k < corners.Count; k++) pts.Add(corners[k]);
-            float minHop = maxHop * 0.55f, travelled = 0f;
+            float minHop = Math.Min(maxHop * 0.55f, 1.5f), travelled = 0f;
             for (int k = 1; k < pts.Count; k++)
             {
                 var a = pts[k - 1]; var b = pts[k];
@@ -133,6 +133,9 @@ namespace GoodForBusiness.Logic
         private int _failed;
         private bool _fast;
 
+        /// <summary>Scales the pauses between hops: below 1 while travelling, 1 while idle. The host sets it.</summary>
+        public float PauseScale { get; set; } = 1f;
+
         public TravelMode Mode { get; private set; } = TravelMode.Resting;
         public (float x, float z) Goal { get; private set; }
         public int FailedHops => _failed;
@@ -175,7 +178,7 @@ namespace GoodForBusiness.Logic
             _failed = 0;
             if (Mode == TravelMode.Resting) return;
             if (sameLevel && SlimeTravel.Arrived(at, Goal)) { Rest(restSeconds); return; }
-            _timer = _fast ? FastPauseBetweenHops : PauseBetweenHops;
+            _timer = (_fast ? FastPauseBetweenHops : PauseBetweenHops) * PauseScale;
         }
 
         /// <summary>No hop could start. Gives up after three misses in a row.</summary>
@@ -184,7 +187,7 @@ namespace GoodForBusiness.Logic
             _hopInFlight = false;
             _failed++;
             if (_failed >= SlimeTravel.MaxFailedHops) { Rest(restSeconds); return; }
-            _timer = PauseBetweenHops;
+            _timer = PauseBetweenHops * PauseScale;
         }
     }
 

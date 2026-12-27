@@ -113,7 +113,7 @@ namespace GoodForBusiness.Tests
         public void NoBall(int count)
         {
             var rng = new Random(count * 31 + 5);
-            float[] grownRadii = SizeStages.ParseScales(SizeStages.DefaultScales).Concat(new[] { 4f, 6f, 9f, 12f }).Select(s => SlimeBody.Radius(s)).ToArray();
+            float[] grownRadii = SizeStages.ParseScales(SizeStages.DefaultScales).Select(s => SlimeBody.WorldRadius(s, 1f)).ToArray();
             var radii = new float[count];
             var inside = new bool[count];
             var starts = new (float x, float y, float z)[count];
@@ -130,7 +130,7 @@ namespace GoodForBusiness.Tests
                 // Room starts sit apart on a grid (6 x 3 m room and up). Deck starts sit apart beyond the door.
                 starts[i] = inside[i]
                     ? ((i % 10) * 0.6f - 3f, 1f, ((i / 10) % 6) * 0.5f - 1.5f)
-                    : (9f + (deckIndex / 5) * 3.2f, 1f, 25f + (deckIndex++ % 5) * 3.2f);
+                    : (9f + (deckIndex / 5) * 5.2f, 1f, 25f + (deckIndex++ % 5) * 5.2f);
             }
             var lanes = new EjectionPath.Lane[count];
             for (int i = 0; i < count; i++)

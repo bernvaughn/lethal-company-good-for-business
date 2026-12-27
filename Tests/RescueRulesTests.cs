@@ -173,6 +173,11 @@ namespace GoodForBusiness.Tests
         {
             var i = Outside();
             i.Trip.NearestMonsterDistance = 3f;
+            Assert.Equal(RescueAction.HoldBack, RescueRoute.Decide(i));
+            i.Trip.GaveUp = true;
+            Assert.Equal(RescueAction.None, RescueRoute.Decide(i));
+            i.Trip.GaveUp = false;
+            i.Aboard = true;
             Assert.Equal(RescueAction.None, RescueRoute.Decide(i));
         }
 
@@ -227,6 +232,8 @@ namespace GoodForBusiness.Tests
             i.TargetInside = true;
             i.Trip.InFacility = true;
             i.Trip.NearestMonsterDistance = 2f;
+            Assert.Equal(RescueAction.HoldBack, RescueRoute.Decide(i));
+            i.Trip.GaveUp = true;
             Assert.Equal(RescueAction.FleeInside, RescueRoute.Decide(i));
         }
 

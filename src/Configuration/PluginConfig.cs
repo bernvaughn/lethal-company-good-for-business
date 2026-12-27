@@ -53,6 +53,9 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> LanternGrownLightIntensity { get; }
         public ConfigEntry<float> LanternBabyLightRange { get; }
         public ConfigEntry<float> LanternGrownLightRange { get; }
+        public ConfigEntry<float> LanternShipLightFactor { get; }
+        public ConfigEntry<float> LanternDaylightFactor { get; }
+        public ConfigEntry<float> LanternGlowStrength { get; }
         public ConfigEntry<float> LighthouseLumen { get; }
         public ConfigEntry<float> LighthouseMeters { get; }
 
@@ -163,6 +166,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> TooBigEjection { get; }
         public ConfigEntry<bool> DeathBurst { get; }
         public ConfigEntry<bool> EatingAnimation { get; }
+        public ConfigEntry<float> RefuseSoundVolume { get; }
         public ConfigEntry<bool> DanceWithEmotes { get; }
         public ConfigEntry<float> SlimeBobAmount { get; }
         public ConfigEntry<int> SizeVariation { get; }
@@ -173,6 +177,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> IdleMaxSeconds { get; }
         public ConfigEntry<int> HopsMin { get; }
         public ConfigEntry<int> HopsMax { get; }
+        public ConfigEntry<float> HopLengthMultiplier { get; }
+        public ConfigEntry<float> TravelPauseMultiplier { get; }
 
         // Danger
         public ConfigEntry<string> HarmlessCreatures { get; }
@@ -205,6 +211,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> TooBigNearShipMaxMeters { get; }
         public ConfigEntry<string> TooBigRoamMetersPerSizeStage { get; }
         public ConfigEntry<string> TurnBackDistancePerSizeStage { get; }
+        public ConfigEntry<float> RetryAfterSeconds { get; }
+        public ConfigEntry<int> RetryMax { get; }
 
         // Testing
         public ConfigEntry<bool> EnableTestHotkeys { get; }
@@ -409,7 +417,7 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Size of a baby slime as a factor of the old baby size. 1 is the size before this setting existed. SizeVariation still applies on top. Grown sizes do not change. Applies to babies that already exist.",
                     new AcceptableValueRange<float>(BabySizeRules.Min, BabySizeRules.Max)));
             SizePerSizeStage = config.Bind("Grown Slime", "SizePerSizeStage", SizeStages.DefaultScales,
-                new ConfigDescription("Comma-separated size per size stage, in base body widths (0.22 m, the old baby size before BabySize). BabySize does not change these. The first entry is the first grown size. Each entry must be 1 or more. Decimals are allowed (for example 4.5). A stage that fits the door is drawn narrower than the door. A too-big stage is drawn at least 1.2 times as wide as the door.", null));
+                new ConfigDescription("Comma-separated size per size stage, as a multiple of the base body radius (0.40 m, a baby at BabySize 1). The body radius of a stage is 0.40 m times its entry times its own SizeVariation. BabySize does not change these. The first entry is the first grown size. Each entry must be 1 or more and larger than the one before. A list that does not rise is lifted and a warning is logged. Decimals are allowed (for example 4.5). The door does not change the size.", null));
             DoorLimitStage = config.Bind("Grown Slime", "DoorLimitStage", SizeStages.DefaultDoorLimit,
                 new ConfigDescription("From this size stage upward a slime is too big for the ship door. It floats around the ship in orbit (looking sad), comes down to roam near the ship on a moon and shows its normal face there. Stage 0 is the first grown size. -1 means no slime is too big.",
                     new AcceptableValueRange<int>(-1, 10)));
@@ -461,6 +469,12 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Light range in metres of a baby Lantern Slime.", new AcceptableValueRange<float>(0f, 200f)));
             LanternGrownLightRange = config.Bind("Lantern Slime", "GrownLightMeters", 30f,
                 new ConfigDescription("Light range in metres of a grown Lantern Slime.", new AcceptableValueRange<float>(0f, 200f)));
+            LanternShipLightFactor = config.Bind("Lantern Slime", "ShipLightFactor", 0.1f,
+                new ConfigDescription("Factor on the Lantern's light on the ship (inside, on the deck, held aboard) and for a too-big Lantern floating in orbit. 1 is the full light.", new AcceptableValueRange<float>(0f, 1f)));
+            LanternDaylightFactor = config.Bind("Lantern Slime", "DaylightFactor", 0.1f,
+                new ConfigDescription("Factor on the Lantern's light outside in daylight. It rises to 1 as the day goes dark (and with fog, storm or eclipse), and is 1 at night. Inside the facility the light is always full.", new AcceptableValueRange<float>(0f, 1f)));
+            LanternGlowStrength = config.Bind("Lantern Slime", "GlowStrength", Logic.LanternDim.DefaultGlowStrength,
+                new ConfigDescription("Strength of the Lantern's body glow. 0 turns it off. At most 1, so the body never turns white and the face stays dark.", new AcceptableValueRange<float>(0f, Logic.LanternDim.MaxGlowStrength)));
             LanternLightMultiplierPerSizeStage = config.Bind("Lantern Slime", "LightMultiplierPerSizeStage", StageBonus.DefaultLanternMultipliers,
                 new ConfigDescription("Comma-separated multiplier per size stage, the first entry for the first grown size. It scales the grown lumen and range. Each entry must be 0 or more. A short list uses the default for the missing stages.", null));
             LighthouseLumen = config.Bind("Lantern Slime", "LighthouseLumen", 80000f,
@@ -651,6 +665,7 @@ namespace GoodForBusiness.Configuration
             SlimeSquish = config.Bind("Visuals", "SlimeSquish", true, "Slimes squash and stretch when they bob and hop. Visual only.");
             TooBigEjection = config.Bind("Visuals", "TooBigEjection", true, "A slime that grows too big inside the ship swells, then is shot out of the ship door with a pop. False: it walks to the door and squeezes out.");
             EatingAnimation = config.Bind("Visuals", "EatingAnimation", true, "Slimes open the mouth and chew when they eat, and shake the head at a refused item. Visual only. False plays the old eat sound.");
+            RefuseSoundVolume = config.Bind("Visuals", "RefuseSoundVolume", RefuseNote.VolumeDefault, new ConfigDescription("The volume of the soft note a slime makes when it shakes its head at a refused item. 0 turns the sound off. The shake still plays.", new AcceptableValueRange<float>(RefuseNote.VolumeMin, RefuseNote.VolumeMax)));
             SlimeBobAmount = config.Bind("Visuals", "SlimeBobAmount", 0.5f,
                 new ConfigDescription("Amount slimes bob up and down while idle. Must be non-negative.",
                     new AcceptableValueRange<float>(ConfigRules.BobMin, float.MaxValue)));
@@ -669,12 +684,18 @@ namespace GoodForBusiness.Configuration
             HopsMax = config.Bind("Behaviour", "HopsMax", 5,
                 new ConfigDescription("Most hops in one hopping spell.",
                     new AcceptableValueRange<int>(ConfigRules.HopsCountMin, ConfigRules.HopsCountMax)));
+            HopLengthMultiplier = config.Bind("Behaviour", "HopLengthMultiplier", ConfigRules.HopLengthMultiplierDefault,
+                new ConfigDescription("Multiplies the length of every hop of baby, grown and too-big slimes. Height and air time grow with it. A hop is shortened when there is no room.",
+                    new AcceptableValueRange<float>(ConfigRules.HopLengthMultiplierMin, ConfigRules.HopLengthMultiplierMax)));
+            TravelPauseMultiplier = config.Bind("Behaviour", "TravelPauseMultiplier", ConfigRules.TravelPauseMultiplierDefault,
+                new ConfigDescription("Multiplies the pause between hops while a slime travels (trips, the way to the door, going home, fleeing). Idle slimes keep HopsMin, HopsMax and the idle pauses.",
+                    new AcceptableValueRange<float>(ConfigRules.TravelPauseMultiplierMin, ConfigRules.TravelPauseMultiplierMax)));
 
             // Wander
             SlimesWander = config.Bind("Wander", "SlimesWander", true,
                 "Grown slimes leave the ship and wander near it on a moon.");
             WanderRangePerSizeStage = config.Bind("Wander", "WanderRangePerSizeStage", WanderTable.DefaultRange,
-                "How far a grown slime may wander from its launch landing spot or the ramp, in metres per size stage.");
+                "How far a grown slime may wander from its launch landing spot or the ramp, in metres per size stage. Applies only to an idle slime or one roaming for a job spot; never to a slime travelling to the facility, on a trip or going home.");
             var migratedRange = WanderTable.MigrateRange(WanderRangePerSizeStage.Value);
             if (migratedRange != WanderRangePerSizeStage.Value) WanderRangePerSizeStage.Value = migratedRange;
             TooBigRoamMetersPerSizeStage = config.Bind("Wander", "TooBigRoamMetersPerSizeStage", TooBigRoam.DefaultRange,
@@ -716,6 +737,10 @@ namespace GoodForBusiness.Configuration
             CompanyMoonRangeMultiplier = config.Bind("Wander", "CompanyMoonRangeMultiplier", SlimeWander.CompanyRangeMultiplierDefault,
                 new ConfigDescription("On the Company moon a grown slime's wander range is multiplied by this. The Company moon is safe.",
                     new AcceptableValueRange<float>(ConfigRules.CompanyRangeMultiplierMin, ConfigRules.CompanyRangeMultiplierMax)));
+            RetryAfterSeconds = config.Bind("Wander", "RetryAfterSeconds", Logic.TripRetry.RetryAfterDefault,
+                new ConfigDescription("Seconds a slime on a trip that backed off from a monster waits before it checks its route again.", new AcceptableValueRange<float>(1f, 120f)));
+            RetryMax = config.Bind("Wander", "RetryMax", Logic.TripRetry.RetryMaxDefault,
+                new ConfigDescription("How many times a slime on a trip checks its route again before it goes home. 0 goes home at once.", new AcceptableValueRange<int>(0, 20)));
             TurnBackDistancePerSizeStage = config.Bind("Wander", "TurnBackDistancePerSizeStage", WanderTable.DefaultTurnBack,
                 "How close a monster may come before a wandering slime turns back to the ship, in metres, one entry per size stage. A bigger slime is braver, so it lets a monster come closer.");
 
@@ -833,7 +858,13 @@ namespace GoodForBusiness.Configuration
             {
                 LogValidationError(entry, entry.DefaultValue, "Expected comma-separated numbers of 1 or more");
                 entry.Value = (string)entry.DefaultValue;
+                return;
             }
+            int stages = SizeStages.MaxStage(SizeStages.ParseCosts(GoodForBusinessPlugin.ModConfig?.StageGrowthCosts?.Value)) + 1;
+            var parsed = SizeStages.ParseScales(entry.Value);
+            if (!SizeStages.IsIncreasing(entry.Value) || parsed.Length < stages)
+                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] SizePerSizeStage must have one rising entry per size stage (" + stages
+                    + "). It is lifted to: " + string.Join(",", System.Linq.Enumerable.Select(SizeStages.Effective(parsed, stages - 1), f => f.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))));
         }
 
         private static void OnHeadHomeChanged(ConfigEntry<string> entry)

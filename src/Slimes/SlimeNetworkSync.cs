@@ -57,6 +57,10 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<bool> EmoteDancing = new NetworkVariable<bool>(
             false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        /// <summary>Lantern Slime light factor, 0 to 1, worked out by the host from place and daylight. Every peer fades toward it.</summary>
+        public readonly NetworkVariable<float> LightFactor = new NetworkVariable<float>(
+            1f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
         public readonly NetworkVariable<float> SizeFactor = new NetworkVariable<float>(
             1f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 

@@ -25,6 +25,7 @@ namespace GoodForBusiness.Slimes
         private GrabbableObject? _body;           // a Sell Bodies body (grown trip)
         private DeathRecord? _death;              // a crewmate death (too-big trip)
         private Vector3 _goal;
+        private float _turnBack;
         private float _reachStart;
         private float _nextScan;
         private float _nextNoRouteLog;
@@ -46,6 +47,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Called every AI interval. Returns true when the trip owns this tick.</summary>
         public bool Tick(StartOfRound round, float monster, float turnBack)
         {
+            _turnBack = turnBack;
             try
             {
                 var cfg = GoodForBusinessPlugin.ModConfig;
@@ -59,6 +61,7 @@ namespace GoodForBusiness.Slimes
                     SlimeDead = _goo.isEnemyDead,
                     Fleeing = _goo.Captured,
                     MonsterNear = monster < turnBack,
+                    GaveUp = _goo.TripGaveUp,
                     ReachSeconds = cfg.ScavengerReachSeconds.Value,
                     ReachElapsed = Time.time - _reachStart,
                 };
@@ -124,6 +127,8 @@ namespace GoodForBusiness.Slimes
                 case ScavAction.Drop:
                     Put(round, _goo.transform.position, "dropped");
                     return true;
+                case ScavAction.HoldBack:
+                    return _goo.BeginTripHold(_turnBack, _goal);
                 case ScavAction.Abort:
                     Finish(true, "turned back");
                     return false;

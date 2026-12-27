@@ -114,6 +114,8 @@ namespace GoodForBusiness.Tests
         {
             var a = Base(ScavPhase.ToTarget); a.MonsterNear = true;
             var b = Base(ScavPhase.ToTarget); b.TargetAvailable = false;
+            Assert.Equal(ScavAction.HoldBack, ScavengerTrip.Decide(a));
+            a.GaveUp = true;
             Assert.Equal(ScavAction.Abort, ScavengerTrip.Decide(a));
             Assert.Equal(ScavAction.Abort, ScavengerTrip.Decide(b));
         }

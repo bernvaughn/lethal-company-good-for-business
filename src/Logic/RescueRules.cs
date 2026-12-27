@@ -102,7 +102,7 @@ namespace GoodForBusiness.Logic
         public static bool DigestDone(float digestUntil, float now) => digestUntil >= 0f && now >= digestUntil;
     }
 
-    public enum RescueAction { None, GoToDoor, TeleportToDoor, Enter, GoToTarget, Wait, Free, TeleportToGoal, FleeInside, TeleportHome }
+    public enum RescueAction { None, GoToDoor, TeleportToDoor, Enter, GoToTarget, Wait, Free, TeleportToGoal, FleeInside, TeleportHome, HoldBack }
 
     public struct RescueInput
     {
@@ -130,6 +130,8 @@ namespace GoodForBusiness.Logic
             var trip = i.Trip;
             trip.IsLantern = true;
             bool inFacility = trip.InFacility;
+            trip.InsideRoute = true;
+            trip.Aboard |= i.Aboard;
             if (!i.HasTarget) return inFacility ? RescueAction.TeleportHome : RescueAction.None;
             if (trip.RecallActive || !trip.SlimesWander || trip.OnCompanyMoon) return inFacility ? RescueAction.TeleportHome : RescueAction.None;
 
@@ -141,6 +143,7 @@ namespace GoodForBusiness.Logic
                     case LanternAction.TeleportToDoor: return RescueAction.TeleportToDoor;
                     case LanternAction.Enter: return RescueAction.Enter;
                     case LanternAction.FleeInside: return RescueAction.FleeInside;
+                    case LanternAction.HoldBack: return RescueAction.HoldBack;
                     case LanternAction.TeleportHome: return RescueAction.TeleportHome;
                     case LanternAction.Wander: return Leg(i);
                     default: return RescueAction.None;
@@ -148,7 +151,8 @@ namespace GoodForBusiness.Logic
             }
             // The target is outside or on the ship.
             if (inFacility) return RescueAction.TeleportHome;
-            if (trip.NearestMonsterDistance < trip.TurnBackDistance) return RescueAction.None;
+            if (trip.GaveUp) return RescueAction.None;
+            if (trip.NearestMonsterDistance < trip.TurnBackDistance) return i.Aboard || trip.GaveUp ? RescueAction.None : RescueAction.HoldBack;
             if (i.Aboard && !(trip.ShipLanded && trip.DoorOpen && trip.AboardWithRoute)) return RescueAction.None;
             return Leg(i);
         }

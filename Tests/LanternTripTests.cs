@@ -26,7 +26,10 @@ namespace GoodForBusiness.Tests
         [Fact] public void DoorsClosed_None() { var i = Base(); i.DoorOpen = false; Assert.Equal(LanternAction.None, LanternTrip.Decide(i)); }
         [Fact] public void DoorMissing_None() { var i = Base(); i.DoorsFound = false; Assert.Equal(LanternAction.None, LanternTrip.Decide(i)); }
         [Fact] public void GoesInsideOff_None() { var i = Base(); i.GoesInside = false; Assert.Equal(LanternAction.None, LanternTrip.Decide(i)); }
-        [Fact] public void MonsterNearOutside_None() { var i = Base(); i.NearestMonsterDistance = 3f; Assert.Equal(LanternAction.None, LanternTrip.Decide(i)); }
+        [Fact] public void MonsterNearOutside_HoldsBack() { var i = Base(); i.NearestMonsterDistance = 3f; Assert.Equal(LanternAction.HoldBack, LanternTrip.Decide(i)); }
+        [Fact] public void MonsterNearOutside_AboardOrGaveUp_None() { var i = Base(); i.NearestMonsterDistance = 3f; i.Aboard = true; Assert.Equal(LanternAction.None, LanternTrip.Decide(i)); i.Aboard = false; i.GaveUp = true; Assert.Equal(LanternAction.None, LanternTrip.Decide(i)); }
+        [Fact] public void InsideRoute_Monster_HoldsBackUnlessGaveUp() { var i = Base(); i.InFacility = true; i.InsideRoute = true; i.NearestMonsterDistance = 3f; Assert.Equal(LanternAction.HoldBack, LanternTrip.Decide(i)); i.GaveUp = true; Assert.Equal(LanternAction.FleeInside, LanternTrip.Decide(i)); }
+        [Fact] public void InsideLeaving_Monster_NotDelayed() { var i = Base(); i.InFacility = true; i.InsideRoute = true; i.LeavingFacility = true; i.NearestMonsterDistance = 3f; Assert.Equal(LanternAction.Wander, LanternTrip.Decide(i)); }
         [Fact] public void RecallOutside_None() { var i = Base(); i.RecallActive = true; Assert.Equal(LanternAction.None, LanternTrip.Decide(i)); }
         [Fact] public void Inside_Wanders() { var i = Base(); i.InFacility = true; Assert.Equal(LanternAction.Wander, LanternTrip.Decide(i)); }
         [Fact] public void InsideRecall_TeleportsHome() { var i = Base(); i.InFacility = true; i.RecallActive = true; Assert.Equal(LanternAction.TeleportHome, LanternTrip.Decide(i)); }

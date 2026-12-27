@@ -33,10 +33,10 @@ namespace GoodForBusiness.Logic
 
         /// <summary>
         /// The biggest floor step for a hop of the given flat length on a map leg. One map edge (0.7 m) for the shortest hop,
-        /// then 1 m more per metre: a big slime hops 2 to 3.6 m and crosses several steps of a stair (0.9 m per metre) in one hop,
-        /// but not the 5 m between two decks.
+        /// then 1 m more per metre: a long hop crosses several steps of a stair (0.9 m per metre) in one hop,
+        /// capped at 3.5 m so it never crosses the 5 m between two decks.
         /// </summary>
-        public static float LegStepLimit(float flat) => LegStep + Math.Max(0f, flat - 0.5f);
+        public static float LegStepLimit(float flat) => Math.Min(3.5f, LegStep + Math.Max(0f, flat - 0.5f));
 
         /// <summary>The probe starts above the highest floor the hop may reach, so the ray crosses every floor within the step limit.</summary>
         public static float ProbeTop(float startFloor, float expected, float stepLimit = 0f) => Math.Max(startFloor + stepLimit, Math.Max(startFloor, expected)) + 0.6f;

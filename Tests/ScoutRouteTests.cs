@@ -46,7 +46,9 @@ namespace GoodForBusiness.Tests
         [InlineData(ScoutLeg.ToStart)]
         public void Recall_FromAnyLeg_TeleportsHome(ScoutLeg leg) { var i = Inside(leg); i.Trip.RecallActive = true; Assert.Equal(ScoutAction.TeleportHome, ScoutRoute.Decide(i)); }
 
-        [Fact] public void InsideMonster_Flees() { var i = Inside(ScoutLeg.ToMain); i.Trip.NearestMonsterDistance = 3f; Assert.Equal(ScoutAction.FleeInside, ScoutRoute.Decide(i)); }
+        [Fact] public void InsideMonster_HoldsBack() { var i = Inside(ScoutLeg.ToMain); i.Trip.NearestMonsterDistance = 3f; Assert.Equal(ScoutAction.HoldBack, ScoutRoute.Decide(i)); }
+        [Fact] public void InsideMonster_GaveUp_Flees() { var i = Inside(ScoutLeg.ToMain); i.Trip.NearestMonsterDistance = 3f; i.Trip.GaveUp = true; Assert.Equal(ScoutAction.FleeInside, ScoutRoute.Decide(i)); }
+        [Fact] public void OutsideMonster_HoldsBack_AboardNone() { var i = Inside(ScoutLeg.None); i.Trip.InFacility = false; i.Trip.NearestMonsterDistance = 3f; Assert.Equal(ScoutAction.HoldBack, ScoutRoute.Decide(i)); i.Trip.Aboard = true; Assert.Equal(ScoutAction.None, ScoutRoute.Decide(i)); i.Trip.Aboard = false; i.Trip.GaveUp = true; Assert.Equal(ScoutAction.None, ScoutRoute.Decide(i)); }
         [Fact] public void InsideOnCompanyMoon_TeleportsHome() { var i = Inside(ScoutLeg.ToMain); i.Trip.OnCompanyMoon = true; Assert.Equal(ScoutAction.TeleportHome, ScoutRoute.Decide(i)); }
 
         [Fact] public void PickEntrance_LowestFireExit() => Assert.Equal(1, ScoutRoute.PickEntrance(new[] { 2, 0, 1 }));

@@ -25,7 +25,9 @@ namespace GoodForBusiness.Logic
         /// <summary>Put the load down where the slime stands.</summary>
         Drop,
         /// <summary>End the trip with nothing carried.</summary>
-        Abort
+        Abort,
+        /// <summary>A monster is near on the way to the target. Back off, wait and try again.</summary>
+        HoldBack
     }
 
     public struct ScavengerInput
@@ -38,6 +40,8 @@ namespace GoodForBusiness.Logic
         public bool Fleeing;
         /// <summary>A live monster is closer than the turn-back distance.</summary>
         public bool MonsterNear;
+        /// <summary>The slime gave up its retries, so the trip ends.</summary>
+        public bool GaveUp;
         /// <summary>Something is queued to fetch (a body, or a death).</summary>
         public bool HasCandidate;
         /// <summary>The target still exists and is free to take.</summary>
@@ -67,10 +71,11 @@ namespace GoodForBusiness.Logic
             if (i.SlimeDead) return i.Phase == ScavPhase.Idle ? ScavAction.Stay : ScavAction.Abort;
             if (i.Phase == ScavPhase.Idle)
             {
-                if (!i.HasCandidate || !i.ShipLanded || i.RecallActive || i.Fleeing || i.MonsterNear) return ScavAction.Stay;
+                if (!i.HasCandidate || !i.ShipLanded || i.RecallActive || i.Fleeing || i.MonsterNear || i.GaveUp) return ScavAction.Stay;
                 return i.RouteOk ? ScavAction.GoToTarget : ScavAction.NoRoute;
             }
-            if (!i.ShipLanded || i.RecallActive || i.Fleeing || i.MonsterNear || !i.TargetAvailable) return ScavAction.Abort;
+            if (!i.ShipLanded || i.RecallActive || i.Fleeing || i.GaveUp || !i.TargetAvailable) return ScavAction.Abort;
+            if (i.MonsterNear) return ScavAction.HoldBack;
             if (i.Phase == ScavPhase.ToTarget)
             {
                 if (!i.AtTarget) return ScavAction.GoToTarget;

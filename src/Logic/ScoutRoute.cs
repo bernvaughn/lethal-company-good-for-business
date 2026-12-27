@@ -4,7 +4,7 @@ namespace GoodForBusiness.Logic
 {
     public enum ScoutLeg { None, ToMain, Waiting, ToStart }
 
-    public enum ScoutAction { None, GoToDoor, TeleportToDoor, Enter, GoToMain, Wait, GoToStart, TeleportToGoal, FleeInside, TeleportHome }
+    public enum ScoutAction { None, GoToDoor, TeleportToDoor, Enter, GoToMain, Wait, GoToStart, TeleportToGoal, FleeInside, TeleportHome, HoldBack }
 
     public struct ScoutInput
     {
@@ -42,12 +42,14 @@ namespace GoodForBusiness.Logic
             if (!i.IsScout) return ScoutAction.None;
             var trip = i.Trip;
             trip.IsLantern = true;
+            trip.InsideRoute = true;
             switch (LanternTrip.Decide(trip))
             {
                 case LanternAction.GoToDoor: return ScoutAction.GoToDoor;
                 case LanternAction.TeleportToDoor: return ScoutAction.TeleportToDoor;
                 case LanternAction.Enter: return ScoutAction.Enter;
                 case LanternAction.FleeInside: return ScoutAction.FleeInside;
+                case LanternAction.HoldBack: return ScoutAction.HoldBack;
                 case LanternAction.TeleportHome: return ScoutAction.TeleportHome;
                 case LanternAction.Wander: return Inside(i);
                 default: return ScoutAction.None;
