@@ -75,6 +75,7 @@ namespace GoodForBusiness.Slimes
                 case "LighthouseMeters": return N(c.LighthouseMeters.Value);
                 case "ScoutWaitSeconds": return N(c.ScoutWaitSeconds.Value);
                 case "BiteHeal": return N(c.MedicBiteHeal.Value);
+                case "SlimeBiteHeal": return N(c.MedicSlimeBiteHeal.Value);
                 case "BananaCalmSeconds": return N(c.BananaCalmSeconds.Value);
                 case "BananaPeaceMeters": return N(c.BananaPeaceMeters.Value);
                 case "RescueSeconds": return N(c.RescueSeconds.Value);

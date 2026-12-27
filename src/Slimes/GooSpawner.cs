@@ -36,6 +36,7 @@ namespace GoodForBusiness.Slimes
             Live.Clear();
             Recreating = false;
             OrbitFloatHost.Reset();
+            MedicMealHost.Reset();
             ShipChainHost.Reset();
         }
 
