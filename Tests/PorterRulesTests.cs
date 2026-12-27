@@ -279,5 +279,25 @@ namespace GoodForBusiness.Tests
             i = Base(); i.ShipOpen = false;
             Assert.Equal(PorterAction.None, PorterRules.Decide(i));
         }
-    }
+    
+        [Fact]
+        public void DeliveredOutsideItem_IsTakenAgainUnlessFinished()
+        {
+            // The loop: a too-big Porter leaves the item outside the ship, and the next run took it again.
+            var f = new PorterItemFacts { Name = "PotatoSeeds", FromDropship = true, InShipRoom = false };
+            Assert.Null(PorterRules.LeftOutWhy(f));
+            f.Finished = true;
+            Assert.Equal("finished this landing", PorterRules.LeftOutWhy(f));
+            Assert.False(PorterRules.MayCarry(f));
+        }
+
+        [Fact]
+        public void Pile_SkipsFinishedItems()
+        {
+            int taken = 0;
+            for (int n = 0; n < 4; n++)
+                if (PorterRules.MayCarry(new PorterItemFacts { Name = "Item" + n, FromDropship = true, Finished = n == 0 })) taken++;
+            Assert.Equal(3, taken);
+        }
+}
 }

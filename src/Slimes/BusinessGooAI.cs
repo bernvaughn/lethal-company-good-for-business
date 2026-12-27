@@ -953,9 +953,21 @@ namespace GoodForBusiness.Slimes
 
         internal float BodyReach => EquipmentDrop.BodyRadius(this);
         internal bool ScavAboard(StartOfRound round) => IsAboard(round);
-        internal Vector3 ScavHome(StartOfRound round) => HomePoint(round);
-        internal bool ScavAtHome(StartOfRound round) =>
-            IsTooBig ? AtDeck(round) : (IsAboard(round) && Flat(transform.position, HomePoint(round)) <= 2.5f);
+        /// <summary>Where a Scavenger takes its load. A too-big slime stands in front of the ship doorway to spit it in.</summary>
+        internal Vector3 ScavHome(StartOfRound round) =>
+            IsTooBig && CargoDoor.TryGet(this, round, out var door) ? door.Stand : HomePoint(round);
+        internal bool ScavAtHome(StartOfRound round)
+        {
+            if (IsTooBig)
+                return CargoDoor.TryGet(this, round, out var door) ? Flat(transform.position, door.Stand) <= CargoStandReach : AtDeck(round);
+            return IsAboard(round) && Flat(transform.position, HomePoint(round)) <= 2.5f;
+        }
+
+        /// <summary>How close to the stand point counts as in front of the doorway.</summary>
+        internal float CargoStandReach => 1.2f + EquipmentDrop.BodyRadius(this) * 0.5f;
+
+        /// <summary>The slime stops where it is, to spit its cargo.</summary>
+        internal void HaltForSpit() => ScavHalt();
 
         /// <summary>The main entrance outside point, or null when the moon has none.</summary>
         internal Vector3? ScavMainDoor(StartOfRound round)
@@ -1355,6 +1367,7 @@ namespace GoodForBusiness.Slimes
         internal Vector3 PorterHome(StartOfRound round)
         {
             var door = Door;
+            if (IsTooBig && CargoDoor.TryGet(this, round, out var cargoDoor)) return cargoDoor.Stand;
             if (IsTooBig && door != null && door.outsideDoorPoint != null) return door.outsideDoorPoint.position;
             return InsideDoorPoint(round);
         }
