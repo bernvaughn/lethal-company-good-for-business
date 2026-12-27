@@ -6,6 +6,16 @@ namespace GoodForBusiness.Tests
     public class ConfigRulesTests
     {
         [Theory]
+        [InlineData(10f, 20f, 20f)]
+        [InlineData(10f, 5f, 11f)]
+        public void LaunchBand_KeepsMaxAboveMin(float min, float max, float expectedMax)
+        {
+            var (lo, hi) = ConfigRules.LaunchBand(min, max);
+            Assert.Equal(min, lo);
+            Assert.Equal(expectedMax, hi);
+        }
+
+        [Theory]
         [InlineData(-5, 0, 10, 0)]
         [InlineData(50, 0, 10, 10)]
         [InlineData(7, 0, 10, 7)]
