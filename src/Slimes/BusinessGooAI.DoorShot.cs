@@ -16,31 +16,31 @@ namespace GoodForBusiness.Slimes
         private static AudioClip? _creakClip, _popClip;
 
         /// <summary>
-        /// Host only. Plans one checked path from the slime through the door to a rest point and sends it to every peer.
-        /// A blocked path plays the fade of the squeeze, with the pop.
+        /// Host only. Plans one checked flight from the slime along its walk route, through the door and out to a rest point, and sends it
+        /// to every peer. A slime with no route plays the fade of the squeeze, with the pop.
         /// </summary>
         private void BeginDoorShot(StartOfRound round)
         {
             var ship = round.elevatorTransform;
-            string? why = TryPlanShot(round, out var pts, out int count, out int doorIndex, out float peak, out float firstPeak, out ShotEnd end,
-                out var target, out var doorCentre);
+            string? why = TryPlanShot(round, out var plan, out ShotEnd end, out var target, out var doorCentre, out string measure);
             var deckLocal = ship.InverseTransformPoint(DeckWorld(round));
             bool debug = GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
             _mode = Mode.Idle;
             _plan.Rest(DoorShot.Total);
-            if (why != null)
+            string endName = end.ToString().ToLowerInvariant();
+            if (why != null || plan == null)
             {
                 _shotEnd = ShotEnd.None;
                 _squeezeUntil = Time.time + DoorSqueeze.FadeTotalSeconds + 0.1f;
                 _squeezeLog = "faded out of the ship door (no clear shot)";
                 if (debug)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Too-big slime shot out of the ship ({Kind}): from {ship.InverseTransformPoint(transform.position)} to {target} [{end.ToString().ToLowerInvariant()}], doorway {doorCentre}, fallback: yes ({why})");
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Too-big slime shot out of the ship ({Kind}): from {ship.InverseTransformPoint(transform.position)} to {target} [{endName}], 0 segments, 0 doorways passed, doorway {doorCentre} ({measure}), fallback: yes ({why})");
                 DoorFadeClientRpc(ship.InverseTransformPoint(transform.position), deckLocal);
                 PopClientRpc(DoorSqueeze.FadeOutSeconds);
                 return;
             }
-            var from = pts[0];
-            var to = pts[count - 1];
+            var pts = new Vector3[plan.Points.Count];
+            for (int i = 0; i < pts.Length; i++) pts[i] = new Vector3(plan.Points[i].X, plan.Points[i].Y, plan.Points[i].Z);
             var squeezed = DoorSqueeze.Scale(_hopper!.Radius * 2f, ShipDoorGauge.Width, DoorSqueeze.Margin);
             float roomH = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds.size.y : 0f;
             float strain = DoorShot.StrainFor(roomH, _hopper.Radius * 2f);
@@ -54,38 +54,54 @@ namespace GoodForBusiness.Slimes
                 _launchedLanding = id; // marks the landing as launched, so LaunchTick does not fly it a second time
             }
             if (debug)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Too-big slime shot out of the ship ({Kind}): from {from} to {to} [{end.ToString().ToLowerInvariant()}], first leg peak {firstPeak:0.0}, fallback: no");
-            var a = new Vector3[6];
-            for (int i = 0; i < 6; i++) a[i] = pts[Math.Min(i, count - 1)];
-            DoorShotClientRpc(a[0], a[1], a[2], a[3], a[4], a[5], count, doorIndex, new Vector3(squeezed.lateral, squeezed.height, squeezed.depth), true, peak, strain, firstPeak);
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Too-big slime shot out of the ship ({Kind}): from {pts[0]} to {pts[pts.Length - 1]} [{endName}], {plan.Segments} segments, {plan.DoorwaysPassed} doorways passed, doorway {doorCentre} ({measure}), first hop peak {plan.FirstPeak:0.0}, fallback: no");
+            DoorShotClientRpc(pts, plan.DoorIndex, new Vector3(squeezed.lateral, squeezed.height, squeezed.depth), true, plan.LastPeak, strain, plan.FirstPeak);
         }
 
         private static int _shotSlot;
         private static float _shotSlotAt = -100f;
         private static readonly List<(Vector3 pos, float time)> _recentGround = new List<(Vector3, float)>();
+        private static readonly DoorShotGate ShotGate = new DoorShotGate();
+        private static int _waitingFrame = -1, _waitingCount;
+
+        /// <summary>Host only. Lets one door shot start per gap, so a crowd leaves one after another.</summary>
+        private bool ShotMayStart(StartOfRound round)
+        {
+            if (_waitingFrame != Time.frameCount)
+            {
+                _waitingFrame = Time.frameCount;
+                int n = 0;
+                foreach (var g in GooSpawner.Live)
+                    if (g != null && g.IsSpawned && g.IsTooBig && g._hopper != null && !g._hopper.IsHopping && Time.time >= g._squeezeUntil
+                        && g._mode != Mode.Out && !g.InFacility && !g.IsAway && g.NeedsDoorSqueeze(round)) n++;
+                _waitingCount = n;
+            }
+            return ShotGate.TryTake(Time.time, _waitingCount, GoodForBusinessPlugin.ModConfig.LaunchStaggerSeconds.Value);
+        }
 
         /// <summary>
-        /// Returns null with a ship-local path (start, up to 2 via points, inside door, doorway, landing), or the reason it cannot.
-        /// Leg 1 (slime to doorway) is checked inside the ship, leg 2 (doorway to landing) outside the door plane.
+        /// Returns null with the planned flight (ship-local points: start, route inside, inside door, doorway, straight out, rest point),
+        /// or the reason it cannot. The inside route follows the walk map; every segment is swept with the squeezed body.
         /// </summary>
-        private string? TryPlanShot(StartOfRound round, out Vector3[] pts, out int count, out int doorIndex, out float peak, out float firstPeak,
-            out ShotEnd end, out Vector3 target, out Vector3 doorCentre)
+        private string? TryPlanShot(StartOfRound round, out ShotRouteResult? plan, out ShotEnd end, out Vector3 target, out Vector3 doorCentre, out string measure)
         {
-            pts = new Vector3[6];
-            count = 0; doorIndex = 0; peak = 0f; firstPeak = 0f; end = ShotEnd.Deck; target = default; doorCentre = default;
+            plan = null;
+            end = ShotEnd.Deck; target = default; doorCentre = default; measure = "";
             var ship = round.elevatorTransform;
             var door = Door;
             if (door == null || _hopper == null) return "no ship door";
-            float radius = Mathf.Min(0.35f, _hopper.Radius);
             var doorway = ShipDoorway.Get(round, door);
+            measure = ShipDoorway.Measure;
             doorCentre = new Vector3(doorway.Centre.X, doorway.Centre.Y, doorway.Centre.Z);
             var startW = transform.position;
             var start = ship.InverseTransformPoint(startW);
+            var squeezed = DoorSqueeze.Scale(_hopper.Radius * 2f, ShipDoorGauge.Width, DoorSqueeze.Margin);
+            float radius = ShotPath.Radius(_hopper.Radius * 2f, squeezed.lateral, doorway.HalfWidth);
 
             if (Time.time - _shotSlotAt > 30f) _shotSlot = 0;
             _shotSlotAt = Time.time;
             int slot = _shotSlot++;
-            var endLocal = PickShotEnd(round, ship, doorway, slot, out end, out peak);
+            var endLocal = PickShotEnd(round, ship, doorway, slot, out end, out float peak);
             if (endLocal == null) return "no rest point";
             target = endLocal.Value;
 
@@ -93,28 +109,20 @@ namespace GoodForBusiness.Slimes
             bool hasHull = ShipHullBox.TryGet(round, out var hmin, out var hmax) && ShipHullBox.TryGetTop(round, out top);
             if (!hasHull) { hmin = hmax = (0f, 0f); top = doorway.Top + 3f; }
 
-            var insideW = InsideDoorPoint(round);
-            Func<IList<P3>> via = () =>
+            var corners = new List<P3>();
+            var widths = new List<float>();
+            if (ShipWalkMap.Ready)
             {
-                var list = new List<P3>();
-                if (!ShipWalkMap.Ready || !ShipWalkMap.TryPath(startW, insideW, out var corners, 0f)) return new List<P3> { default, default, default };
-                foreach (var v in StringPull(round, startW, corners, insideW, radius))
-                {
-                    var l = ship.InverseTransformPoint(v);
-                    list.Add(new P3(l.x, l.y, l.z));
-                }
-                return list;
-            };
-            var res = ShotRoute.Plan(new P3(start.x, start.y, start.z), doorway, new P3(target.x, target.y, target.z), end == ShotEnd.Deck, peak,
+                var state = ShipWalkMap.TryShotRoute(round, startW, corners, widths, out string routeWhy);
+                if (state == ShipWalkMap.ShotRouteState.NoPath) return $"no walk route from here ({routeWhy})";
+                // NoExit: the map has no exit. The slime tries the straight way to the door.
+            }
+            var res = ShotPath.Plan(new P3(start.x, start.y, start.z), corners, doorway, new P3(target.x, target.y, target.z), end == ShotEnd.Deck, peak,
                 radius, hasHull, new P3(hmin.x, 0f, hmin.z), new P3(hmax.x, 0f, hmax.z), top,
-                (a, b, r, leg) => WorldBlocked(round, ship, new Vector3(a.X, a.Y, a.Z), new Vector3(b.X, b.Y, b.Z), r, leg == 2), via);
+                (a, b, r, leg) => WorldBlocked(round, ship, new Vector3(a.X, a.Y, a.Z), new Vector3(b.X, b.Y, b.Z), r, leg == 2),
+                widths.Count > 0 ? ShotPath.CountDoorways(widths) : 1);
             if (!res.Ok) return res.Describe();
-            if (res.Points.Count > 6) return "path too long";
-            count = res.Points.Count;
-            doorIndex = res.DoorIndex;
-            peak = res.LastPeak;
-            firstPeak = res.FirstPeak;
-            for (int i = 0; i < count; i++) pts[i] = new Vector3(res.Points[i].X, res.Points[i].Y, res.Points[i].Z);
+            plan = res;
             return null;
         }
 
@@ -177,27 +185,6 @@ namespace GoodForBusiness.Slimes
             return deck;
         }
 
-        /// <summary>Greedy string pull: the fewest corners that still keep a clear line.</summary>
-        private List<Vector3> StringPull(StartOfRound round, Vector3 from, List<Vector3> corners, Vector3 target, float radius)
-        {
-            var pts = new List<Vector3>(corners);
-            if (pts.Count == 0 || Vector3.Distance(pts[pts.Count - 1], target) > 0.5f) pts.Add(target);
-            var result = new List<Vector3>();
-            var cur = from;
-            int i = 0;
-            while (i < pts.Count - 1)
-            {
-                int far = i;
-                for (int j = pts.Count - 1; j > i; j--)
-                    if (!WorldBlocked(round, cur, pts[j], radius)) { far = j; break; }
-                if (far == i) far = i + 1;
-                if (far < pts.Count - 1) result.Add(pts[far]);
-                cur = pts[far];
-                i = far;
-            }
-            return result;
-        }
-
         private bool WorldBlocked(StartOfRound round, Vector3 a, Vector3 b, float radius, bool arc = false)
             => WorldHit(round, round.elevatorTransform, a, b, radius, arc).HasValue;
 
@@ -242,18 +229,17 @@ namespace GoodForBusiness.Slimes
         }
 
         [ClientRpc]
-        private void DoorShotClientRpc(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 p4, Vector3 p5, int count, int doorIndex,
-            Vector3 squeezedScale, bool openDoorView, float peak, float strain, float firstPeak)
+        private void DoorShotClientRpc(Vector3[] points, int doorIndex, Vector3 squeezedScale, bool openDoorView, float peak, float strain, float firstPeak)
         {
+            if (points == null || points.Length < 2) return;
             SlimeLaunch.Cancel(_sync);
             var round = StartOfRound.Instance;
             if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
                 transform.SetParent(round.elevatorTransform, true);
-            count = Mathf.Clamp(count, 2, 6);
-            var pts = new[] { p0, p1, p2, p3, p4, p5 };
-            if (_hopper != null) _hopper.PlayDoorShot(pts, count, doorIndex, squeezedScale, peak, strain, firstPeak);
+            int count = Mathf.Clamp(points.Length, 2, ShotPath.MaxPoints);
+            if (_hopper != null) _hopper.PlayDoorShot(points, count, doorIndex, squeezedScale, peak, strain, firstPeak);
             var list = new List<P3>();
-            for (int i = 0; i < count; i++) list.Add(new P3(pts[i].x, pts[i].y, pts[i].z));
+            for (int i = 0; i < count; i++) list.Add(new P3(points[i].x, points[i].y, points[i].z));
             var cum = DoorShot.Cumulative(list, count);
             float closeAt = DoorShot.TimeAtFraction(cum[count - 1] > 0f ? cum[Mathf.Clamp(doorIndex, 0, count - 1)] / cum[count - 1] : 0f) + DoorShot.DoorViewAfterPass;
             StartCoroutine(ShotShow(openDoorView, closeAt));
