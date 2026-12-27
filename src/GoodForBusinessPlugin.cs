@@ -10,11 +10,12 @@ namespace GoodForBusiness
     [BepInDependency("GoldenKitten.FairAI", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("Militus.HungToDry", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("FlipMods.TooManyEmotes", BepInDependency.DependencyFlags.SoftDependency)]
-    [BepInDependency(Compat.LethalGorilla.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("zigzag.SelfSortingStorage", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.InteractiveTerminalBridge.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("imabatby.lethallevelloader", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.LethalCasino.Guid, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(Compat.LethalGorilla.Guid, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(Compat.JpogRaptor.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.LethalCasinoPlusGames.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class GoodForBusinessPlugin : BaseUnityPlugin
     {
@@ -37,18 +38,18 @@ namespace GoodForBusiness
             }
 
             if (ModConfig.EnableTestHotkeys.Value)
-                Log.LogWarning($"[GoodForBusiness] Test hotkeys are ON ({ModConfig.HatchEggsKey.Value} hatch, {ModConfig.GrowSlimesKey.Value} grow, {ModConfig.SpawnBabyKey.Value} spawn baby). Turn off [Testing] EnableTestHotkeys for a normal game.");
+                Log.LogWarning($"[GoodForBusiness] Test hotkeys are ON ({ModConfig.HatchEggsKey.Value} hatch, {ModConfig.GrowSlimesKey.Value} grow, {ModConfig.SpawnBabyKey.Value} spawn baby, {ModConfig.ShowShipExitKey.Value} show ship exit). Turn off [Testing] EnableTestHotkeys for a normal game.");
             // Always added: LethalConfig can switch the flag at run time. The component reads the flag first.
             gameObject.AddComponent<Slimes.TestHotkeysBehaviour>();
             gameObject.AddComponent<Slimes.SlimeEjection>();
             gameObject.AddComponent<Slimes.SlimeLaunch>();
-            gameObject.AddComponent<Slimes.GorillaCalm>();
 
             var harmony = new Harmony(PluginInfo.GUID);
             harmony.PatchAll();
             Compat.FairAiQuicksand.TryPatch(harmony);
-            Compat.LethalGorilla.TryPatch(harmony);
             Compat.LethalCasinoGames.TryPatch(harmony);
+            Compat.LethalGorilla.Init();
+            Compat.JpogRaptor.Init();
             if (Compat.LethalCasino.Loaded) gameObject.AddComponent<Slimes.CasinoWatchTicker>();
             TryRegisterInteractiveTerminal();
 

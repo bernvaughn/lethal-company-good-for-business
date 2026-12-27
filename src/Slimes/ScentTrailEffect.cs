@@ -26,6 +26,9 @@ namespace GoodForBusiness.Slimes
         private Vector3 _launchTo;
         private float _startedAt;
         private bool _active;
+        private float _cloudAlpha;
+        private BusinessGooAI? _goo;
+        private SlimeHopper? _hopper;
 
         public bool Active => _active;
 
@@ -72,10 +75,11 @@ namespace GoodForBusiness.Slimes
             if (_ps != null) Destroy(_ps.gameObject);
         }
 
+        // Stops the trail. A fading cloud keeps its particles, so the clear happens only when no cloud shows.
         private void Clear()
         {
             _active = false;
-            if (_ps != null) _ps.Clear();
+            if (_ps != null && _cloudAlpha <= 0f) _ps.Clear();
         }
 
         // ---- Every peer ----
@@ -90,7 +94,7 @@ namespace GoodForBusiness.Slimes
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.loop = true;
             main.playOnAwake = false;
-            main.maxParticles = ScentTrail.MaxMotes + LaunchMotes;
+            main.maxParticles = ScentTrail.MaxMotes + LaunchMotes + ScoutMoteCloud.MaxMotes;
             main.startLifetime = 1f;
             var em = _ps.emission;
             em.enabled = false;
@@ -114,37 +118,64 @@ namespace GoodForBusiness.Slimes
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
                 r.sharedMaterial = mat;
             }
-            _buf = new ParticleSystem.Particle[ScentTrail.MaxMotes + LaunchMotes];
+            _buf = new ParticleSystem.Particle[ScentTrail.MaxMotes + LaunchMotes + ScoutMoteCloud.MaxMotes];
             _ps.Play();
         }
 
         private void LateUpdate()
         {
-            if (!_active || _ps == null || _buf == null) return;
+            if ((!_active && _cloudAlpha <= 0f) || _ps == null || _buf == null) return;
             var round = StartOfRound.Instance;
-            if (round == null || !round.shipHasLanded || round.inShipPhase || round.shipIsLeaving) { Clear(); return; }
-            var goo = GetComponent<BusinessGooAI>();
-            if (goo != null && goo.isEnemyDead) { Clear(); return; }
+            if (_goo == null) _goo = GetComponent<BusinessGooAI>();
+            if (_hopper == null) _hopper = GetComponent<SlimeHopper>();
+            var goo = _goo;
+            bool hardOff = round == null || !round.shipHasLanded || round.inShipPhase || round.shipIsLeaving
+                || (goo != null && goo.IsOrbiting);
+            if (hardOff)
+            {
+                _cloudAlpha = 0f;
+                Clear();
+                return;
+            }
+            bool dead = goo != null && goo.isEnemyDead;
+            bool wantCloud = _active && !dead && goo != null && goo.IsTooBig && _hopper != null
+                && GoodForBusinessPlugin.ModConfig.ScoutMoteCloud.Value;
+            _cloudAlpha = ScoutMoteCloud.Step(_cloudAlpha, Time.deltaTime, wantCloud);
+            if (dead && _active) _active = false;
 
             int n = 0;
-            float since = Time.time - _startedAt;
-            if (since < ScentTrail.LaunchSeconds + LaunchTravelSeconds)
+            if (_active)
             {
-                var from = transform.position + Vector3.up * MoteLift;
-                for (int i = 0; i < LaunchMotes; i++)
+                float since = Time.time - _startedAt;
+                if (since < ScentTrail.LaunchSeconds + LaunchTravelSeconds)
                 {
-                    float t = (since - i * (ScentTrail.LaunchSeconds / LaunchMotes)) / LaunchTravelSeconds;
-                    if (t < 0f || t > 1f) continue;
-                    float a = t < 0.15f ? t / 0.15f : (t > 0.7f ? (1f - t) / 0.3f : 1f);
-                    Put(n++, Vector3.Lerp(from, _launchTo, t), a);
+                    var from = transform.position + Vector3.up * MoteLift;
+                    for (int i = 0; i < LaunchMotes; i++)
+                    {
+                        float t = (since - i * (ScentTrail.LaunchSeconds / LaunchMotes)) / LaunchTravelSeconds;
+                        if (t < 0f || t > 1f) continue;
+                        float a = t < 0.15f ? t / 0.15f : (t > 0.7f ? (1f - t) / 0.3f : 1f);
+                        Put(n++, Vector3.Lerp(from, _launchTo, t), a);
+                    }
+                }
+                for (int i = 0; i < _spawn.Count && n < ScentTrail.MaxMotes + LaunchMotes; i++)
+                {
+                    var m = ScentTrail.Mote(_spawn[i], ScentTrail.Phase(i, _lifetime), Time.time, _lifetime, ScentTrail.MoteSpeed, _length);
+                    if (m.alpha <= 0f) continue;
+                    var (pos, _) = ScentTrail.PointAt(_route, m.distance);
+                    Put(n++, new Vector3(pos.x, pos.y, pos.z), m.alpha);
                 }
             }
-            for (int i = 0; i < _spawn.Count && n < _buf.Length; i++)
+            if (_cloudAlpha > 0f && goo != null && _hopper != null)
             {
-                var m = ScentTrail.Mote(_spawn[i], ScentTrail.Phase(i, _lifetime), Time.time, _lifetime, ScentTrail.MoteSpeed, _length);
-                if (m.alpha <= 0f) continue;
-                var (pos, _) = ScentTrail.PointAt(_route, m.distance);
-                Put(n++, new Vector3(pos.x, pos.y, pos.z), m.alpha);
+                int count = ScoutMoteCloud.Count(goo.SizeStage.Value, SizeConfig.DoorLimit);
+                float r = _hopper.Radius;
+                var centre = transform.position + Vector3.up * (SlimeBody.Height(_hopper.BodyScale) * 0.5f);
+                for (int i = 0; i < count && n < _buf.Length; i++)
+                {
+                    var (ox, oy, oz) = ScoutMoteCloud.Offset(i, count, Time.time, r);
+                    Put(n++, centre + new Vector3(ox, oy, oz), _cloudAlpha);
+                }
             }
             _ps.SetParticles(_buf, n);
         }

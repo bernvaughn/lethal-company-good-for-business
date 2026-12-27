@@ -18,7 +18,7 @@ namespace GoodForBusiness.Logic
     }
 
     /// <summary>What the floor filter dropped.</summary>
-    public struct FilterStats { public int Raw, Thin, Roof, CutOff, Kept; }
+    public struct FilterStats { public int Raw, RawShip, Thin, Roof, CutOff, Kept; }
 
     /// <summary>
     /// Keeps only real floor of the ship. Rule, in order, for ship nodes (ground and link nodes always stay):
@@ -36,6 +36,7 @@ namespace GoodForBusiness.Logic
             (float x, float y, float z)? start, out FilterStats stats)
         {
             stats = new FilterStats { Raw = raw.Count };
+            foreach (var r in raw) if (r.Kind == FloorKind.Ship) stats.RawShip++;
             var cells = new Dictionary<long, List<int>>();
             for (int i = 0; i < raw.Count; i++)
             {
@@ -71,7 +72,7 @@ namespace GoodForBusiness.Logic
                 mid.Add(n);
             }
             var g = new WalkGraph(cell, maxStep, mid, (a, b) => blocked != null && blocked(mid[a], mid[b]));
-            int startNode = start.HasValue ? g.NearestNode(start.Value.x, start.Value.y + 0.1f, start.Value.z, 2f) : -1;
+            int startNode = start.HasValue ? WalkSeed.Pick(g, start.Value.x, start.Value.y + 0.1f, start.Value.z) : -1;
             bool anyCovered = false;
             foreach (var n in mid) if (n.Covered) { anyCovered = true; break; }
             var inKept = new bool[mid.Count];
@@ -212,8 +213,20 @@ namespace GoodForBusiness.Logic
         /// The fallback when no ground node joins the ship: the closest pair of a node the start can walk to and a ground node it cannot,
         /// within maxGap flat metres and maxDrop metres of height. False when no ground lies that near.
         /// </summary>
-        public bool FindGroundBridge(int start, float maxGap, float maxDrop, out int from, out int ground, out float nearestGround)
+        public bool FindGroundBridge(int start, float maxGap, float maxDrop, out int from, out int ground, out float nearestGround, float maxDropDown = -1f)
         {
+            if (maxDropDown < maxDrop) maxDropDown = maxDrop;
+            // Link nodes whose component holds a ground node count as ground.
+            var linkGround = new HashSet<int>();
+            var seenLink = new HashSet<int>();
+            for (int i = 0; i < _nodes.Length; i++)
+            {
+                if (_nodes[i].Kind != FloorKind.Link || seenLink.Contains(i)) continue;
+                var comp = Reachable(i);
+                bool hasGround = false;
+                foreach (int j in comp) { seenLink.Add(j); if (_nodes[j].Kind == FloorKind.Ground) hasGround = true; }
+                if (hasGround) foreach (int j in comp) if (_nodes[j].Kind == FloorKind.Link) linkGround.Add(j);
+            }
             from = ground = -1;
             nearestGround = float.MaxValue;
             var reach = Reachable(start);
@@ -224,12 +237,13 @@ namespace GoodForBusiness.Logic
                 if (_nodes[a].Kind == FloorKind.Ground) continue;
                 for (int b = 0; b < _nodes.Length; b++)
                 {
-                    if (_nodes[b].Kind != FloorKind.Ground || reach.Contains(b)) continue;
+                    if (_nodes[b].Kind != FloorKind.Ground && !linkGround.Contains(b) || reach.Contains(b)) continue;
                     float dx = _nodes[a].X - _nodes[b].X, dz = _nodes[a].Z - _nodes[b].Z;
                     float flat = (float)Math.Sqrt(dx * dx + dz * dz);
                     nearestGround = Math.Min(nearestGround, flat);
                     float dy = Math.Abs(_nodes[a].Y - _nodes[b].Y);
-                    if (flat > maxGap || dy > maxDrop) continue;
+                    float limit = _nodes[b].Y < _nodes[a].Y ? maxDropDown : maxDrop;
+                    if (flat > maxGap || dy > limit) continue;
                     float cost = flat + 2f * dy;
                     if (cost >= best) continue;
                     best = cost; from = a; ground = b;

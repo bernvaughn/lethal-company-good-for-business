@@ -89,6 +89,15 @@ namespace GoodForBusiness.Logic
             return true;
         }
 
+        /// <summary>The candidates outside every circle. When none is outside, all of them (another spot is not free).</summary>
+        public static List<(float x, float z)> AvoidCircles(IReadOnlyList<(float x, float z)> candidates, IReadOnlyList<((float x, float z) c, float r)> circles)
+        {
+            var all = new List<(float x, float z)>(candidates);
+            if (circles == null || circles.Count == 0) return all;
+            var outside = all.FindAll(p => { foreach (var c in circles) if (Dist(p, c.c) < c.r) return false; return true; });
+            return outside.Count > 0 ? outside : all;
+        }
+
         /// <summary>Points on rings around a centre, for sampling the nav mesh. The count is angles x radii.</summary>
         public static List<(float x, float z)> RingPoints((float x, float z) center, float minR, float maxR, int angles, int radii)
         {
@@ -126,10 +135,6 @@ namespace GoodForBusiness.Logic
         /// <summary>The measured descent when it is believable, else the default (first landing of a session).</summary>
         public static float ExpectedDescent(float lastMeasured) =>
             lastMeasured >= MinDescentSeconds && lastMeasured <= MaxDescentSeconds ? lastMeasured : DefaultDescentSeconds;
-
-        /// <summary>True from <paramref name="lead"/> seconds before the expected touchdown, or at once when the ship has landed.</summary>
-        public static bool Due(bool landed, float sinceStart, float expected, float lead) =>
-            landed || sinceStart >= expected - Math.Max(0f, lead);
     }
 
     /// <summary>The rest ring for a too-big slime that stays near the ship.</summary>

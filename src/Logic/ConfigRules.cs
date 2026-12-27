@@ -31,6 +31,12 @@ namespace GoodForBusiness.Logic
         public const float LandingMetersMin = 10f;
         public const float LandingMetersMax = 100f;
         public const float LandingMetersDefault = 40f;
+        public const float LaunchMaxWideMin = 20f;
+        public const float LaunchMaxWideMax = 150f;
+        public const float LaunchMaxWideDefault = 80f;
+
+        /// <summary>The widest search for a too-big landing spot: never less than the normal landing range.</summary>
+        public static float WideLaunchMeters(float wide, float landing) => Math.Max(Clamp(wide, LaunchMaxWideMin, LaunchMaxWideMax), landing);
         public const float BuildingClearanceMin = 0f;
         public const float BuildingClearanceMax = 5f;
         public const float BuildingClearanceDefault = 1f;
@@ -40,6 +46,9 @@ namespace GoodForBusiness.Logic
         public const float LaunchMaxMetersMin = 4f;
         public const float LaunchMaxMetersMax = 60f;
         public const float LaunchMaxMetersDefault = 20f;
+        public const float OrbitMinDefault = 20f, OrbitMinMin = 10f, OrbitMinMax = 60f;
+        public const float OrbitMaxDefault = 85f, OrbitMaxMin = 30f, OrbitMaxMax = 200f;
+        public const float OrbitBandMinWidth = 10f;
         public const int ChainMaxPerStrandMin = 1;
         public const int ChainMaxPerStrandMax = 12;
         public const int ChainMaxPerStrandDefault = 4;

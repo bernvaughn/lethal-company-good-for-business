@@ -13,6 +13,8 @@ namespace GoodForBusiness.Logic
         /// <summary>The monster stays in one place (a spider in its burrow, a web or ambush spider).</summary>
         public bool Stationary;
         public string Name;
+        /// <summary>The monster hurts whatever is near it. The slime goes around at AlwaysKeepClearMeters, never flees or turns back for it.</summary>
+        public bool KeepClear;
     }
 
     public enum DetourVerdict { Clear, GoAround, Hold, Flee }
@@ -25,6 +27,7 @@ namespace GoodForBusiness.Logic
     {
         public const float KeepClearDefault = 10f;
         public const float FleeDefault = 6f;
+        public const float AlwaysKeepClearDefault = 12f;
         /// <summary>A threat that moved this far since the last plan makes a new plan.</summary>
         public const float ReplanMeters = 3f;
         /// <summary>The ring the route follows is a little wider than the keep-clear circle.</summary>
@@ -36,6 +39,10 @@ namespace GoodForBusiness.Logic
             => "Slime goes around (" + monster + ", " + kind + "): " + distance.ToString("0.0", CultureInfo.InvariantCulture)
                + " m, detour +" + extra.ToString("0.0", CultureInfo.InvariantCulture) + " m";
 
+        public static string KeepClearLine(string kind, string monster, float distance, float extra)
+            => "Slime keeps clear (" + monster + ", " + kind + "): " + distance.ToString("0.0", CultureInfo.InvariantCulture)
+               + " m, detour +" + extra.ToString("0.0", CultureInfo.InvariantCulture) + " m";
+
         /// <summary>
         /// The verdict for a slime at the start of <paramref name="route"/>. On GoAround, <paramref name="detour"/> is the bent route.
         /// <paramref name="who"/> is the index of the threat that decided it, or -1.
@@ -43,7 +50,7 @@ namespace GoodForBusiness.Logic
         public static DetourVerdict Assess(
             IReadOnlyList<(float x, float z)> route, IReadOnlyList<TravelThreat> threats, float keepClear, float flee,
             Func<(float x, float z), bool> walkable, Func<(float x, float z), (float x, float z), bool> legOk,
-            out List<(float x, float z)>? detour, out int who, out float extra)
+            out List<(float x, float z)>? detour, out int who, out float extra, bool brave = false, float alwaysKeepClear = 0f)
         {
             detour = null; who = -1; extra = 0f;
             if (route == null || route.Count == 0 || threats == null || threats.Count == 0) return DetourVerdict.Clear;
@@ -52,24 +59,29 @@ namespace GoodForBusiness.Logic
             float fleeR = Math.Min(flee, keepClear);
 
             // Flee: too close, or chasing. A monster that stays in one place only flees the slime by being close.
-            for (int i = 0; i < threats.Count; i++)
+            // A brave slime (on a job) never flees from where a monster is. Only a monster that targets it matters, and the caller handles that.
+            for (int i = 0; i < threats.Count && !brave; i++)
             {
                 var t = threats[i];
+                if (t.KeepClear) continue; // go around, never turn back
                 if (Dist(t.Pos, slime) < fleeR || (t.Chasing && !t.Stationary)) { who = i; return DetourVerdict.Flee; }
             }
 
             var near = new List<int>();
             for (int i = 0; i < threats.Count; i++)
-                if (OnRoute(threats[i].Pos, route, slime, goal, keepClear)) near.Add(i);
+                if (OnRoute(threats[i].Pos, route, slime, goal, RadiusOf(threats[i], keepClear, alwaysKeepClear))) near.Add(i);
             if (near.Count == 0) return DetourVerdict.Clear;
 
             who = Nearest(threats, near, slime);
             var circles = new List<((float x, float z) c, float r)>();
             bool mobile = false;
-            foreach (var i in near) { circles.Add((threats[i].Pos, keepClear)); if (!threats[i].Stationary) mobile = true; }
+            foreach (var i in near) { circles.Add((threats[i].Pos, RadiusOf(threats[i], keepClear, alwaysKeepClear))); if (!threats[i].Stationary) mobile = true; }
 
             var bent = Detour(route, circles, walkable, legOk);
-            if (bent == null && !mobile)
+            bool anyKeepClear = false;
+            foreach (var i in near) if (threats[i].KeepClear) anyKeepClear = true;
+            if (bent == null && anyKeepClear) return DetourVerdict.Hold; // never shrink its circle, never pass: wait at the edge and retry
+            if (bent == null && (!mobile || brave))
             {
                 // Monsters that stay put: try again with a smaller circle. With no route, carry on. Only the flee rule stops the slime.
                 circles.Clear();
@@ -82,6 +94,9 @@ namespace GoodForBusiness.Logic
             extra = Math.Max(0f, Length(bent) - Length(route));
             return DetourVerdict.GoAround;
         }
+
+        private static float RadiusOf(TravelThreat t, float keepClear, float alwaysKeepClear)
+            => t.KeepClear ? Math.Max(keepClear, alwaysKeepClear) : keepClear;
 
         /// <summary>True when the monster is within keepClear of the route ahead. A monster behind the slime counts only beyond the first corner.</summary>
         private static bool OnRoute((float x, float z) m, IReadOnlyList<(float x, float z)> route, (float x, float z) slime, (float x, float z) goal, float keepClear)

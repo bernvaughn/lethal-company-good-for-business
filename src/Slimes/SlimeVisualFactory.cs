@@ -29,7 +29,6 @@ namespace GoodForBusiness.Slimes
             go.transform.localScale = Vector3.one * Diameter;
             // The mesh is built about its centre. Lift it so the flat bottom sits on the parent's origin.
             go.transform.localPosition = new Vector3(0f, -FloorY * Diameter, 0f);
-            if (kind == SlimeType.Banana) BananaLook.AddStem(go.transform);
             if (kind == SlimeType.Prospector) AddNose(go.transform);
             if (kind == SlimeType.Porter) AddHandle(go.transform);
             if (kind == SlimeType.Scavenger) AddBones(go.transform);

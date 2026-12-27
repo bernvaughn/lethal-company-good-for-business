@@ -10,17 +10,80 @@ namespace GoodForBusiness.Slimes
     {
         /// <summary>Clears the item from the holder's slot on this peer. This updates the HUD and the carry weight.</summary>
         public static bool RemoveFromHolder(PlayerControllerB? holder, GrabbableObject item)
+            => RemoveFromHolder(holder, item, out _);
+
+        /// <summary>Same as above. Also reports the slot: an ItemSlots index, 50 for the TAB slot, or -1 when the item is in none.</summary>
+        public static bool RemoveFromHolder(PlayerControllerB? holder, GrabbableObject item, out int slot)
         {
-            if (holder == null || holder.ItemSlots == null) return false;
-            for (int i = 0; i < holder.ItemSlots.Length; i++)
+            slot = -1;
+            if (holder == null || item == null) return false;
+            slot = HeldSlots.Find(holder.ItemSlots, holder.ItemOnlySlot, item);
+            if (slot < 0) return false;
+            if (slot == HeldSlots.UtilitySlot)
             {
-                if (holder.ItemSlots[i] == item)
+                ClearUtilitySlot(holder, item);
+                return true;
+            }
+            float before = holder.carryWeight;
+            float weight = item.itemProperties != null ? item.itemProperties.weight : 1f;
+            holder.DestroyItemInSlot(slot);
+            // The game skips the weight for an item that was not in the hand. Fill that gap.
+            if (HeldSlots.NeedsWeightFix(before, holder.carryWeight, weight))
+                holder.carryWeight = HeldSlots.WeightAfter(before, weight);
+            if (holder.IsOwner)
+                SetIcon(HUDManager.Instance != null && slot < HUDManager.Instance.itemSlotIcons.Length ? HUDManager.Instance.itemSlotIcons[slot] : null);
+            return true;
+        }
+
+        internal static void SetIcon(UnityEngine.UI.Image? icon)
+        {
+            if (icon != null && icon.enabled) icon.enabled = false;
+        }
+
+        /// <summary>Empties the TAB slot. It copies the game's DestroyItemInSlot, which indexes the icon list with 50 and throws.</summary>
+        private static void ClearUtilitySlot(PlayerControllerB holder, GrabbableObject item)
+        {
+            float weight = item.itemProperties != null ? item.itemProperties.weight : 1f;
+            holder.carryWeight = HeldSlots.WeightAfter(holder.carryWeight, weight);
+            bool owner = holder.IsOwner;
+            var hud = HUDManager.Instance;
+            if (holder.isHoldingObject && holder.currentItemSlot == HeldSlots.UtilitySlot)
+            {
+                holder.isHoldingObject = false;
+                holder.twoHanded = false;
+                if (owner)
                 {
-                    holder.DestroyItemInSlot(i);
-                    return true;
+                    try
+                    {
+                        holder.playerBodyAnimator.SetBool("cancelHolding", true);
+                        holder.playerBodyAnimator.SetTrigger("Throw");
+                        if (hud != null)
+                        {
+                            hud.holdingTwoHandedItem.enabled = false;
+                            hud.ClearControlTips();
+                        }
+                    }
+                    catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] TAB slot hand reset failed: {e.Message}"); }
+                    holder.activatingItem = false;
                 }
             }
-            return false;
+            if (owner && hud != null) SetIcon(hud.itemOnlySlotIcon);
+            if (holder.currentlyHeldObjectServer == item)
+            {
+                if (owner)
+                {
+                    try
+                    {
+                        GhostSlots.SetGrabAnimation(holder, item);
+                        item.DiscardItemOnClient();
+                    }
+                    catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] TAB slot discard failed: {e.Message}"); }
+                }
+                holder.currentlyHeldObjectServer = null;
+            }
+            if (holder.currentlyHeldObject == item) holder.currentlyHeldObject = null;
+            holder.ItemOnlySlot = null;
+            if (holder.IsServer && item.NetworkObject != null && item.NetworkObject.IsSpawned) item.NetworkObject.Despawn();
         }
 
         /// <summary>Applies the feed rules to a game item. A null item means nothing held. "Full" means the slime takes no food.</summary>

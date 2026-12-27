@@ -11,8 +11,15 @@ namespace GoodForBusiness.Logic
         public string Name;
         public bool Held, HeldByEnemy, Pocketed, Deactivated, HasParent, InContainer, InShipRoom, InFactory;
         public bool HasBeenHeld, FromDropship;
+        /// <summary>The item lies on or near the Company counter.</summary>
+        public bool OnCompanyCounter;
         public bool IsBody, IsSlime, IsEgg;
+        /// <summary>A slime already spat it into the ship or left it on the deck this landing. It is never taken again.</summary>
+        public bool Finished;
     }
+
+    /// <summary>Where a pile item came from. The pick-up log names it.</summary>
+    public enum PorterItemSource { Dropship, Porter, Player }
 
     /// <summary>What a Porter Slime does next.</summary>
     public enum PorterAction { None, GoToPile, Load, GoToShip, Drop, DropAll, Eat, Refuse, HoldBack }
@@ -43,14 +50,49 @@ namespace GoodForBusiness.Logic
         /// <summary>
         /// Yes only for an item that a player has held before, or that came from the dropship, and that nobody holds now.
         /// Untouched scrap, beehives, bodies, slimes, eggs and the cart itself are never carried.
+        /// The facility flag does not count for a delivered item that nobody has held: it lies at the dropship, outside,
+        /// and the game may leave the flag at its default for a fresh spawn.
         /// </summary>
-        public static bool MayCarry(PorterItemFacts f)
+        /// <summary>Seconds a Porter leaves an item that lies in a turret's fire.</summary>
+        public const float TurretDeferSeconds = 15f;
+
+        /// <summary>True while the item is still deferred.</summary>
+        public static bool Deferred(float until, float now) => now < until;
+
+        public static string TurretLine(string item) => "Porter leaves " + item + " in a turret's fire; takes it later.";
+
+        public static bool MayCarry(PorterItemFacts f) => LeftOutWhy(f) == null;
+
+        /// <summary>Why an item may not be carried, or null when it may.</summary>
+        public static string? LeftOutWhy(PorterItemFacts f)
         {
-            if (f.Held || f.HeldByEnemy || f.Pocketed || f.Deactivated || f.HasParent || f.InContainer || f.InShipRoom || f.InFactory) return false;
-            if (f.IsBody || f.IsSlime || f.IsEgg) return false;
-            if (IsNeverCarried(f.Name)) return false;
-            return f.HasBeenHeld || f.FromDropship;
+            if (f.Finished) return "finished this landing";
+            if (f.Held) return "held";
+            if (f.HeldByEnemy) return "held by a monster";
+            if (f.Pocketed) return "pocketed";
+            if (f.Deactivated) return "deactivated";
+            if (f.HasParent) return "on a parent";
+            if (f.InContainer) return "in a container";
+            if (f.InShipRoom) return "in the ship";
+            if (f.OnCompanyCounter) return "on the Company counter";
+            if (f.InFactory && !(f.FromDropship && !f.HasBeenHeld)) return "in the facility";
+            if (f.IsBody) return "body";
+            if (f.IsSlime) return "slime";
+            if (f.IsEgg) return "egg";
+            if (IsNeverCarried(f.Name)) return "never carried (" + f.Name + ")";
+            if (!(f.HasBeenHeld || f.FromDropship)) return "never held";
+            return null;
         }
+
+        public static string SourceText(PorterItemSource s)
+            => s == PorterItemSource.Dropship ? "the dropship" : s == PorterItemSource.Porter ? "a Porter" : "a player";
+
+        /// <summary>
+        /// True for an item a player dropped outdoors: untouched for <paramref name="wait"/> seconds and no player within
+        /// <paramref name="clear"/> metres. The location rules are in <see cref="LeftOutWhy"/>.
+        /// </summary>
+        public static bool PlayerDropReady(float untouchedSeconds, float wait, float nearestPlayerMeters, float clear)
+            => untouchedSeconds >= wait && nearestPlayerMeters >= clear;
 
         public static bool IsNeverCarried(string? name)
         {
@@ -108,6 +150,13 @@ namespace GoodForBusiness.Logic
         /// <summary>Seconds a run may take. It grows with the route (pile and home) and is clamped.</summary>
         public static float RunTimeoutSeconds(float routeMeters)
             => Math.Max(TimeoutMin, Math.Min(TimeoutMax, TimeoutBase + TimeoutPerMeter * Math.Max(0f, routeMeters)));
+
+        /// <summary>
+        /// True when the run is past its limit and the slime did not get at least <see cref="JobCourage.ProgressMeters"/> closer to its goal
+        /// in the last 12 s. A run does not time out while it still gets closer. <paramref name="activeSeconds"/> leaves out waits, flees and hops.
+        /// </summary>
+        public static bool TimedOut(float activeSeconds, float limit, float metersCloserLast12s)
+            => activeSeconds > limit && metersCloserLast12s < JobCourage.ProgressMeters;
 
         /// <summary>Why a run is stuck, for the time-out log.</summary>
         public static string TimeoutBlocker(bool pathComplete, float movedLast10s, bool hopping)

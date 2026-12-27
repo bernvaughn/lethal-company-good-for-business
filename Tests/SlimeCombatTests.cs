@@ -240,5 +240,42 @@ namespace GoodForBusiness.Tests
             Assert.True(SlimeCombat.IsHarmless(" some bird ", h));
             Assert.False(SlimeCombat.Attacks("Some Bird", SlimeType.Scout, false, SlimeCombat.ParseNames(""), SlimeCombat.ParseNames(""), h));
         }
+    
+        private static bool Keeps(string name, SlimeType kind, bool tooBig, string ignored = "", string ignoredTooBig = "", string harmless = "")
+            => SlimeCombat.KeepsClearOf(name, kind, tooBig, SlimeCombat.ParseNames(SlimeCombat.DefaultAlwaysKeepClear),
+                SlimeCombat.ParseNames(ignored), SlimeCombat.ParseNames(ignoredTooBig), SlimeCombat.ParseNames(harmless));
+
+        [Fact]
+        public void KeepsClearOf_ListedName_AnySize()
+        {
+            Assert.True(Keeps("Stegosaurus", SlimeType.Porter, true));
+            Assert.True(Keeps("Red Locust Bees", SlimeType.Lantern, false));
+            Assert.False(Keeps("Hoarding bug", SlimeType.Porter, false));
+        }
+
+        [Fact]
+        public void KeepsClearOf_IgnoreListsWin()
+        {
+            Assert.False(Keeps("Stegosaurus", SlimeType.Porter, false, ignored: "Stegosaurus"));
+            Assert.True(Keeps("Red Locust Bees", SlimeType.Porter, true, ignoredTooBig: SlimeCombat.DefaultIgnoredTooBig)); // too-big slimes keep clear of bees too
+            Assert.True(Keeps("Red Locust Bees", SlimeType.Porter, false, ignoredTooBig: SlimeCombat.DefaultIgnoredTooBig));
+            Assert.False(Keeps("Stegosaurus", SlimeType.Porter, false, harmless: "Stegosaurus"));
+        }
+
+        [Fact]
+        public void TurretIsOnTheDefaultKeepClearListAndMigrates()
+        {
+            Assert.Contains("Turret", SlimeCombat.ParseNames(SlimeCombat.DefaultAlwaysKeepClear));
+            Assert.True(Keeps("Turret", SlimeType.Porter, true));
+            foreach (var prev in SlimeCombat.PreviousAlwaysKeepClear)
+                Assert.Equal(SlimeCombat.DefaultAlwaysKeepClear, ConfigRules.MigratedNameList(prev, SlimeCombat.DefaultAlwaysKeepClear, SlimeCombat.PreviousAlwaysKeepClear));
+        }
+
+        [Fact]
+        public void KeepsClearOf_BeeLoverIsNeverKeptClearOfBees()
+        {
+            Assert.False(Keeps("Red Locust Bees", SlimeType.BeeLover, false));
+            Assert.True(Keeps("Stegosaurus", SlimeType.BeeLover, false));
+        }
     }
 }

@@ -93,9 +93,14 @@ namespace GoodForBusiness.Slimes
                 var read = GrownSlimeSave.Read(ES3.Load<string>(Key, file, ""));
                 if (read.Warning != null)
                     GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] {read.Warning}");
+                foreach (var name in read.Removed)
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {RemovedKinds.LogLine(name)}");
                 var spawned = 0;
+                var changed = false;
+                var index = 0;
                 foreach (var record in read.Records)
                 {
+                    if (KindConverter.TryConvertRecord(record, index++)) changed = true;
                     var ok = false;
                     try { ok = Spawner != null && Spawner(record); }
                     catch (Exception e)
@@ -105,6 +110,7 @@ namespace GoodForBusiness.Slimes
                     if (ok) spawned++;
                     else _unspawned.Add(record);
                 }
+                if (changed) Save();
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Loaded {read.Records.Length} grown slime(s) ({spawned} spawned).");
             }
             catch (Exception e)

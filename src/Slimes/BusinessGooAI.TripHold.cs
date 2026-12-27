@@ -89,18 +89,26 @@ namespace GoodForBusiness.Slimes
             int max = cfg.RetryMax.Value;
             float monster = NearestMonster(out _);
             float keepClear = cfg.KeepClearMeters.Value;
+            // A keep-clear monster is backed off from at AlwaysKeepClearMeters.
+            float kcDist = NearestKeepClear(out _);
+            if (kcDist < monster || (kcDist < float.PositiveInfinity && kcDist < keepClear + TripRetry.BackOffMargin))
+            {
+                monster = Mathf.Min(monster, kcDist);
+                keepClear = Mathf.Max(keepClear, cfg.AlwaysKeepClearMeters.Value);
+            }
             float waited = Time.time - _hold.WaitStart;
             bool due = waited >= retryAfter && monster >= keepClear + TripRetry.BackOffMargin;
             bool routeClear = false, otherClear = false;
             if (due) RouteChecks(out routeClear, out otherClear);
+            bool brave = cfg.BraveOnJobs.Value;
             var input = new TripHoldInput
             {
                 Hurt = _lastHurtAt >= _hold.Since,
-                Chased = _fleeUntil > Time.time || Time.time - _chasedAt < ChasedWindowSeconds || AnyChasing(),
+                Chased = brave ? MonsterAttacks.TargetOf(this) != null : _fleeUntil > Time.time || Time.time - _chasedAt < ChasedWindowSeconds || AnyChasing(),
                 HeadHomeTime = LaunchEnabled && !InFacility && HeadHomeNow(),
                 RecallActive = ShipRecall.Active,
                 MonsterDistance = monster,
-                GiveUpDistance = cfg.FleeMeters.Value,
+                GiveUpDistance = brave ? 0f : cfg.FleeMeters.Value,
                 BackOffDistance = keepClear,
                 SecondsWaiting = waited,
                 RetryAfterSeconds = retryAfter,
@@ -143,18 +151,9 @@ namespace GoodForBusiness.Slimes
             if (_plan.Mode != TravelMode.Resting || (_hopper != null && _hopper.IsHopping)) return;
             _hold.NextBackOff = Time.time + 1f;
             NearestMonster(out var who);
+            if (NearestKeepClear(out var kcWho) < float.PositiveInfinity && (who == null || Flat(kcWho!.transform.position, transform.position) <= Flat(who.transform.position, transform.position))) who = kcWho;
             if (who == null) { _plan.Rest(1f); return; }
-            var cands = new List<(float x, float z)>();
-            for (int k = 0; k < 12; k++)
-            {
-                float a = k * Mathf.PI * 2f / 12f;
-                var p = transform.position + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * DistractRoute.HopRing;
-                if (!NavMesh.SamplePosition(p, out var hit, 3f, NavMesh.AllAreas)) continue;
-                if (GoodForBusinessAPI.IsWanderBlocked(hit.position)) continue;
-                if (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(hit.position)) continue;
-                if (!InFacility && ShipHullBox.Distance(round, hit.position) < 1f) continue;
-                cands.Add(Flat2(hit.position));
-            }
+            var cands = HopCandidates(round);
             if (TripRetry.PickBackOff(Flat2(transform.position), Flat2(who.transform.position), PlayerSpots(), cands, DistractRoute.SafeMeters, out var spot))
                 _plan.SetGoal(spot, false);
             else _plan.Rest(1f);
@@ -217,8 +216,16 @@ namespace GoodForBusiness.Slimes
             GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + TripRetry.GiveUpLine(kind, why, retries));
             ClearTripHold(false);
             _sync?.ClearEmotion(SlimeEmotion.Scared);
+            if (_tallyOpen) { _tallyOpen = false; JobCourage.Tally.Abandon(kind, why.Text()); }
             if (why == TripGiveUp.Recall) return; // the recall already pulls the slime back
             _holdGaveUp = true;
+            if (GrownHomeInside)
+            {
+                // It keeps walking to its door. Only the 60 s rule teleports it.
+                _mode = Mode.Inside;
+                _plan.Rest(0.1f);
+                return;
+            }
             if (InFacility) { TeleportToShipIfOutside("gave up"); return; }
             _mode = Mode.Returning;
             var g = HomeGoal(round);

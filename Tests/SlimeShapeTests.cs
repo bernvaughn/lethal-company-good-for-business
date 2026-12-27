@@ -129,17 +129,6 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void BananaIsYellowWithBrownTipAndDiffersFromOtherKinds()
-        {
-            var body = SlimeShape.BodyColor(SlimeType.Banana, 0.5f);
-            Assert.True(body.R > 0.9f && body.G > 0.8f && body.B < 0.4f);
-            var tip = SlimeShape.BodyColor(SlimeType.Banana, 0.99f);
-            Assert.True(tip.R < 0.6f && tip.B < 0.2f);
-            foreach (var k in new[] { SlimeType.Equipment, SlimeType.Medic, SlimeType.Lantern, SlimeType.Scout })
-                Assert.NotEqual(body, SlimeShape.BodyColor(k, 0.5f));
-        }
-
-        [Fact]
         public void ProspectorIsGoldBrownWithASparseSparkle()
         {
             int sparkles = 0, total = 0;
@@ -171,7 +160,7 @@ namespace GoodForBusiness.Tests
                     else Assert.Equal((0.9f, 0.9f, 0.93f), c);
                 }
             Assert.InRange(stripe / (double)total, 0.1, 0.22);
-            foreach (var k in new[] { SlimeType.Equipment, SlimeType.BeeLover, SlimeType.Lantern, SlimeType.Scout, SlimeType.Banana, SlimeType.Prospector, SlimeType.Medic })
+            foreach (var k in new[] { SlimeType.Equipment, SlimeType.BeeLover, SlimeType.Lantern, SlimeType.Scout, SlimeType.Prospector, SlimeType.Medic })
                 Assert.NotEqual(SlimeShape.BodyColor(SlimeType.Rescue, 0.3f, 0.5f), SlimeShape.BodyColor(k, 0.3f, 0.5f));
         }
 

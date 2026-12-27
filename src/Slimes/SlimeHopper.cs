@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using GoodForBusiness.Logic;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace GoodForBusiness.Slimes
 {
@@ -25,8 +26,19 @@ namespace GoodForBusiness.Slimes
         public bool NoSqueeze;
         /// <summary>A too-big slime never squeezes through the ship's exit door by hopping (the door shot does that).</summary>
         public bool NoExitDoorSqueeze;
+        /// <summary>On a bridge strip: hop only along its centre line, and count the nav mesh height as floor.</summary>
+        public StripGuide? Strip;
+        /// <summary>This hop may cross a shut ship door. No hop caller sets it: only a launch, a fly-home or a door shot passes a shut door.</summary>
+        public bool DoorPass;
 
         public static HopRules Default(bool outside) => new HopRules { KeepInBox = !outside, KeepFromDoor = !outside, Outside = outside };
+    }
+
+    /// <summary>The centre line of the bridge strip a slime hops along.</summary>
+    internal sealed class StripGuide
+    {
+        public List<(float x, float y, float z)> Centre = new List<(float x, float y, float z)>();
+        public float HalfWidth;
     }
 
     /// <summary>
@@ -48,7 +60,6 @@ namespace GoodForBusiness.Slimes
         private SlimeNetworkSync? _sync;
         private readonly HopSchedule _schedule = new HopSchedule();
         private readonly System.Random _rng = new System.Random();
-        private HangarShipDoor? _door;
 
         private bool _arcRunning;
         private float _arcT;
@@ -428,14 +439,18 @@ namespace GoodForBusiness.Slimes
         internal float LastNarrowOpening { get; private set; }
         private float _narrowest;
 
+        /// <summary>True when the last hop started was a squeeze. Host only. For the doorway crossing log.</summary>
+        internal bool LastHopSqueezed { get; private set; }
+
         private void StartHop(StartOfRound round, Vector3 from, Vector3 to, float k)
         {
+            LastHopSqueezed = _foundSqueeze;
             if (_foundSqueeze)
             {
                 float body = 2f * Radius;
                 LastSqueeze = (_foundOpening, body);
                 OpeningClaims.Shared.TryClaim(GetInstanceID(), _foundBlockPoint.x, _foundBlockPoint.z, Time.time, DoorSqueeze.TotalSeconds + 0.2f);
-                var sc = DoorSqueeze.Scale(body, _foundOpening, DoorSqueeze.Margin);
+                var sc = DoorSqueeze.DrawnScale(body, _foundOpening, DoorSqueeze.Margin, GoodForBusinessPlugin.ModConfig.SqueezeMinDrawnWidth.Value, GoodForBusinessPlugin.ModConfig.SqueezeMaxDrawnHeight.Value);
                 if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime squeezes through ({(_sync != null ? _sync.SlimeKind.ToString() : "slime")}): opening {_foundOpening:0.00} m, body {body:0.00} m.");
                 SqueezeHopClientRpc(from, to, new Vector3(sc.lateral, sc.height, sc.depth));
@@ -574,13 +589,12 @@ namespace GoodForBusiness.Slimes
             k = 1f;
             var elevator = round.elevatorTransform;
             bool outside = rules.Outside;
-            if (!FloorY(worldFrom + Vector3.up, worldFrom.y, 4f, out float floorY, out _)) { _tally.Add(HopRefusal.NoFloor); return false; }
+            if (!FloorY(worldFrom + Vector3.up * HopFloor.StartLift, worldFrom.y, HopFloor.StartSpan, out float floorY, out _)
+                && !(rules.Strip != null && NavFloor(worldFrom.x, worldFrom.z, worldFrom.y, out floorY))) { _tally.Add(HopRefusal.NoFloor); return false; }
             float lift = worldFrom.y - floorY;
 
             var bounds = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds : new Bounds(worldFrom, Vector3.one * 100f);
-            if (_door == null) _door = FindObjectOfType<HangarShipDoor>();
-            bool hasDoor = _door != null;
-            var doorPos = hasDoor ? _door!.transform.position : Vector3.zero;
+            bool hasDoor = ShipExit.TryThresholdWorld(round, out var doorPos);
 
             var slimeDiscs = CollectDiscs(transform);
             var playerDiscs = new List<(float x, float z, float r)>();
@@ -591,7 +605,7 @@ namespace GoodForBusiness.Slimes
                     playerDiscs.Add((pl.transform.position.x, pl.transform.position.z, PlayerRadius));
                 }
 
-            float tolerance = Mathf.Max(rules.MaxRise, outside ? 0.6f * scale : FloorTolerance);
+            float tolerance = Mathf.Max(rules.MaxRise, outside ? HopLanding.OutsideStepLimit(scale) : FloorTolerance);
             bool mapGate = ShipWalkMap.Ready && elevator != null;
             float goalDist = goal.HasValue ? Mathf.Sqrt((goal.Value.x - worldFrom.x) * (goal.Value.x - worldFrom.x) + (goal.Value.z - worldFrom.z) * (goal.Value.z - worldFrom.z)) : 0f;
             float multiplier = GoodForBusinessPlugin.ModConfig.HopLengthMultiplier.Value;
@@ -616,8 +630,9 @@ namespace GoodForBusiness.Slimes
                 }
                 if (rules.KeepInBox && !HopTargets.InBox(c, (bounds.min.x, bounds.min.z), (bounds.max.x, bounds.max.z), radius)) { _tally.Add(HopRefusal.OutsideShipBox); return false; }
                 if (rules.KeepFromDoor && hasDoor && !HopTargets.OutsideKeepOut(c, (doorPos.x, doorPos.z), DoorKeepOut * Mathf.Max(1f, scale * 0.5f))) { _tally.Add(HopRefusal.DoorKeepOut); return false; }
+                if (!rules.DoorPass && ShipDoorGate.Blocks(round, worldFrom, new Vector3(c.x, worldFrom.y, c.z), _squeezePass ? DoorCross.Squeeze : DoorCross.Hop, false)) { _tally.Add(HopRefusal.DoorShut); return false; }
                 if (rules.KeepOutOfRoom && !bounds.Contains(worldFrom) && bounds.Contains(new Vector3(c.x, bounds.center.y, c.z))) { _tally.Add(HopRefusal.OutsideShipBox); return false; }
-                if (!HopTargets.IsClear(c, radius, slimeDiscs)) { _tally.Add(HopRefusal.OtherSlime); return false; }
+                if (!HopTargets.IsClearOrSeparating((worldFrom.x, worldFrom.z), c, radius, slimeDiscs)) { _tally.Add(HopRefusal.OtherSlime); return false; } // a slime in a pile may hop away
                 if (!HopTargets.IsClear(c, radius, playerDiscs)) { _tally.Add(HopRefusal.Player); return false; }
                 // The floor this candidate should have: the start floor. A map leg limits the step to one map edge (see MaxRise),
                 // so a stair is walked one step at a time and the far next point does not bend the expected height.
@@ -627,6 +642,8 @@ namespace GoodForBusiness.Slimes
                 float stepLimit = rules.Leg && rules.MaxRise > 0f ? Mathf.Max(tolerance, HopLanding.LegStepLimit(flatHop)) : tolerance;
                 var surfaces = FloorSurfaces(new Vector3(c.x, HopLanding.ProbeTop(floorY, expected, stepLimit), c.z), HopLanding.ProbeSpan(floorY, expected, stepLimit));
                 var cc = c;
+                // On a bridge strip the nav mesh is the floor the route planner used, so it counts here too.
+                if (rules.Strip != null && NavFloor(c.x, c.z, floorY, out float navY)) surfaces.Add((navY, false));
                 var landing = HopLanding.Decide(floorY, expected,
                     new LandingRules { StepLimit = stepLimit, MapGate = mapGate, SkipSweepOnMapStep = rules.Leg },
                     surfaces,
@@ -702,7 +719,16 @@ namespace GoodForBusiness.Slimes
                 resFrom = transform.localPosition;
                 return true;
             }
-            if (!HopLength.Pick((worldFrom.x, worldFrom.z), heading, range, multiplier, _rng, Try, out var spot, out _)) return false;
+            (float x, float z) spot = default;
+            if (rules.Strip != null)
+            {
+                // Only the centre line, never sideways: the tally then holds the real reason the forward spots failed.
+                bool found = false;
+                foreach (var s in StripHop.Spots((worldFrom.x, worldFrom.z), rules.Strip.Centre, HopLength.Range(scale, multiplier).max))
+                    if (Try(s)) { spot = s; found = true; break; }
+                if (!found) return false;
+            }
+            else if (!HopLength.Pick((worldFrom.x, worldFrom.z), heading, range, multiplier, _rng, Try, out spot, out _)) return false;
             k = HopLength.Factor(Mathf.Sqrt((spot.x - worldFrom.x) * (spot.x - worldFrom.x) + (spot.z - worldFrom.z) * (spot.z - worldFrom.z)), scale, multiplier);
             fromLocal = resFrom;
             toLocal = resTo;
@@ -715,10 +741,10 @@ namespace GoodForBusiness.Slimes
         /// <summary>True when the flat path crosses the ship's exit door plane.</summary>
         private bool CrossesExitDoor(StartOfRound round, (float x, float z) a, (float x, float z) b)
         {
-            var door = _door;
             var ship = round.elevatorTransform;
-            if (door == null || ship == null) return false;
-            var way = ShipDoorway.Get(round, door);
+            var exitNow = ShipExit.Get(round);
+            if (exitNow == null || ship == null) return false;
+            var way = exitNow.Doorway;
             var centre = ship.TransformPoint(new Vector3(way.Centre.X, way.Centre.Y, way.Centre.Z));
             var normal = ship.TransformDirection(new Vector3(way.NormalX, 0f, way.NormalZ));
             var side = new Vector3(-normal.z, 0f, normal.x).normalized * way.HalfWidth;
@@ -738,17 +764,18 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Every surface a ray down from the point crosses within span, except this slime's own colliders.</summary>
-        private List<(float y, bool ship)> FloorSurfaces(Vector3 from, float span)
+        private List<(float y, bool ship)> FloorSurfaces(Vector3 from, float span) =>
+            HopFloorProbe.Surfaces(StartOfRound.Instance, from, span, transform, Scale);
+
+        /// <summary>The nav mesh height at a point within 0.3 m flat and 0.6 m in height of nearY.</summary>
+        private static bool NavFloor(float x, float z, float nearY, out float y)
         {
-            var round = StartOfRound.Instance;
-            var list = new List<(float y, bool ship)>();
-            foreach (var h in Physics.RaycastAll(from, Vector3.down, span, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
-            {
-                if (IsMine(h.collider)) continue;
-                bool onShip = round.elevatorTransform != null && h.collider.transform.IsChildOf(round.elevatorTransform);
-                list.Add((WaterSurface.SupportY(from, h.point.y, Scale), onShip));
-            }
-            return list;
+            y = 0f;
+            if (!NavMesh.SamplePosition(new Vector3(x, nearY, z), out var hit, 0.6f, NavMesh.AllAreas)) return false;
+            float dx = hit.position.x - x, dz = hit.position.z - z;
+            if (dx * dx + dz * dz > 0.09f || Mathf.Abs(hit.position.y - nearY) > 0.6f) return false;
+            y = hit.position.y;
+            return true;
         }
 
         private readonly Dictionary<HopRefusal, string> _blockers = new Dictionary<HopRefusal, string>();

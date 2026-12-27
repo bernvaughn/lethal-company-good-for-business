@@ -13,6 +13,7 @@ namespace GoodForBusiness.Configuration
         // General
         public ConfigEntry<bool> EnableMod { get; }
         public ConfigEntry<bool> DebugLogging { get; }
+        public ConfigEntry<bool> ConvertUnavailableKinds { get; }
 
         // Slime egg
         public ConfigEntry<int> EggRarity { get; }
@@ -43,6 +44,10 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> MedicSlimeGrowthCost { get; }
         public ConfigEntry<int> MedicBiteHeal { get; }
         public ConfigEntry<int> MedicBiteSteps { get; }
+        public ConfigEntry<bool> SlimesEatGiantMedic { get; }
+        public ConfigEntry<int> MedicSlimeBiteHeal { get; }
+        public ConfigEntry<float> SlimeBiteGapSeconds { get; }
+        public ConfigEntry<float> SlimeBiteOrbitMeters { get; }
         public ConfigEntry<float> GrownSlimeRegrowPerDay { get; }
 
         // Lantern slime
@@ -58,6 +63,12 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> LanternGlowStrength { get; }
         public ConfigEntry<float> LighthouseLumen { get; }
         public ConfigEntry<float> LighthouseMeters { get; }
+        public ConfigEntry<bool> GiantBeacon { get; }
+        public ConfigEntry<bool> GiantSearchlight { get; }
+        public ConfigEntry<bool> GiantDoorGlow { get; }
+        public ConfigEntry<float> SearchlightMeters { get; }
+        public ConfigEntry<string> SearchlightIgnore { get; }
+        public ConfigEntry<float> SearchlightBrightness { get; }
 
         // Scout slime
         public ConfigEntry<int> ScoutSlimeWeight { get; }
@@ -95,12 +106,6 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> CasinoReactToGames { get; }
         public ConfigEntry<float> CasinoWatchMeters { get; }
 
-        // Banana slime (needs Lethal Gorilla)
-        public ConfigEntry<int> BananaSlimeWeight { get; }
-        public ConfigEntry<int> BananaSlimeGrowthCost { get; }
-        public ConfigEntry<string> BananasPerSizeStage { get; }
-        public ConfigEntry<float> BananaCalmSeconds { get; }
-        public ConfigEntry<float> BananaPeaceMeters { get; }
 
         // Prospector slime
         public ConfigEntry<int> ProspectorSlimeWeight { get; }
@@ -126,6 +131,11 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> PorterSlimeGrowthCost { get; }
         public ConfigEntry<float> PorterPickupMeters { get; }
         public ConfigEntry<string> PorterCarryCountPerSizeStage { get; }
+        public ConfigEntry<bool> GiantsOpenDropship { get; }
+        public ConfigEntry<float> DropshipOpenDelaySeconds { get; }
+        public ConfigEntry<bool> GiantPorterLeap { get; }
+        public ConfigEntry<float> PlayerDropWaitSeconds { get; }
+        public ConfigEntry<float> PlayerDropClearMeters { get; }
 
         // Distraction slime
         public ConfigEntry<int> DistractionSlimeWeight { get; }
@@ -140,7 +150,7 @@ namespace GoodForBusiness.Configuration
 
         /// <summary>Growth cost for a slime kind, from config.</summary>
         public int GrowthCostFor(Core.SlimeType kind)
-            => kind == Core.SlimeType.Cooking ? CookingSlimeGrowthCost.Value : kind == Core.SlimeType.Distraction ? DistractionSlimeGrowthCost.Value : kind == Core.SlimeType.Casino ? CasinoSlimeGrowthCost.Value : kind == Core.SlimeType.Scavenger ? ScavengerSlimeGrowthCost.Value : kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value, RescueSlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
+            => kind == Core.SlimeType.Cooking ? CookingSlimeGrowthCost.Value : kind == Core.SlimeType.Distraction ? DistractionSlimeGrowthCost.Value : kind == Core.SlimeType.Casino ? CasinoSlimeGrowthCost.Value : kind == Core.SlimeType.Scavenger ? ScavengerSlimeGrowthCost.Value : kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value, RescueSlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
@@ -163,10 +173,14 @@ namespace GoodForBusiness.Configuration
         // Visuals
         public ConfigEntry<bool> SlimesFacePlayers { get; }
         public ConfigEntry<bool> SlimeSquish { get; }
+        public ConfigEntry<float> SqueezeMinDrawnWidth { get; }
+        public ConfigEntry<float> SqueezeMaxDrawnHeight { get; }
         public ConfigEntry<bool> TooBigEjection { get; }
         public ConfigEntry<bool> DeathBurst { get; }
         public ConfigEntry<bool> EatingAnimation { get; }
+        public ConfigEntry<bool> ScoutMoteCloud { get; }
         public ConfigEntry<float> RefuseSoundVolume { get; }
+        public ConfigEntry<float> HurtSoundVolume { get; }
         public ConfigEntry<bool> DanceWithEmotes { get; }
         public ConfigEntry<float> SlimeBobAmount { get; }
         public ConfigEntry<int> SizeVariation { get; }
@@ -201,12 +215,17 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> LaunchStaggerSeconds { get; }
         public ConfigEntry<bool> JumpBetweenFloors { get; }
         public ConfigEntry<float> FloorJumpAfterSeconds { get; }
+        public ConfigEntry<float> LadderJumpReachMeters { get; }
+        public ConfigEntry<float> LadderJumpMaxRiseMeters { get; }
         public ConfigEntry<float> LastResortAfterSeconds { get; }
         public ConfigEntry<string> HeadHomeTime { get; }
         public ConfigEntry<float> TooBigLandingMeters { get; }
+        public ConfigEntry<float> TooBigLaunchMaxMeters { get; }
         public ConfigEntry<float> BuildingClearanceMeters { get; }
         public ConfigEntry<bool> TooBigFloatInOrbit { get; }
         public ConfigEntry<float> OrbitHeightSpreadMeters { get; }
+        public ConfigEntry<float> OrbitMinMeters { get; }
+        public ConfigEntry<float> OrbitMaxMeters { get; }
         public ConfigEntry<bool> TooBigChain { get; }
         public ConfigEntry<int> ChainMaxPerStrand { get; }
         public ConfigEntry<float> ChainMaxDepthMeters { get; }
@@ -219,14 +238,18 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> TurnBackDistancePerSizeStage { get; }
         public ConfigEntry<float> KeepClearMeters { get; }
         public ConfigEntry<float> FleeMeters { get; }
+        public ConfigEntry<string> MonstersToAlwaysKeepClearOf { get; }
+        public ConfigEntry<float> AlwaysKeepClearMeters { get; }
         public ConfigEntry<float> RetryAfterSeconds { get; }
         public ConfigEntry<int> RetryMax { get; }
+        public ConfigEntry<bool> BraveOnJobs { get; }
 
         // Testing
         public ConfigEntry<bool> EnableTestHotkeys { get; }
         public ConfigEntry<UnityEngine.InputSystem.Key> HatchEggsKey { get; }
         public ConfigEntry<UnityEngine.InputSystem.Key> GrowSlimesKey { get; }
         public ConfigEntry<UnityEngine.InputSystem.Key> SpawnBabyKey { get; }
+        public ConfigEntry<UnityEngine.InputSystem.Key> ShowShipExitKey { get; }
 
         /// <summary>One on/off entry per kind, under [Slime Kinds]. Built from SlimeKindTable.</summary>
         public Dictionary<SlimeType, ConfigEntry<bool>> KindEnabled { get; } = new Dictionary<SlimeType, ConfigEntry<bool>>();
@@ -268,7 +291,6 @@ namespace GoodForBusiness.Configuration
             (SlimeType.Medic, IsKindOn(SlimeType.Medic), MedicSlimeWeight.Value),
             (SlimeType.Lantern, IsKindOn(SlimeType.Lantern), LanternSlimeWeight.Value),
             (SlimeType.Scout, IsKindOn(SlimeType.Scout), ScoutSlimeWeight.Value),
-            (SlimeType.Banana, IsKindOn(SlimeType.Banana), BananaSlimeWeight.Value),
             (SlimeType.Casino, IsKindOn(SlimeType.Casino), CasinoSlimeWeight.Value),
             (SlimeType.Scavenger, IsKindOn(SlimeType.Scavenger), ScavengerSlimeWeight.Value),
             (SlimeType.Prospector, IsKindOn(SlimeType.Prospector), ProspectorSlimeWeight.Value),
@@ -325,6 +347,7 @@ namespace GoodForBusiness.Configuration
                 any |= MigrateList(MonstersThatIgnoreSlimes, SlimeCombat.DefaultIgnored, SlimeCombat.PreviousIgnored);
                 any |= MigrateList(HarmlessCreatures, SlimeCombat.DefaultHarmless, SlimeCombat.PreviousHarmless);
                 any |= MigrateList(MonstersThatIgnoreTooBigSlimes, SlimeCombat.DefaultIgnoredTooBig, SlimeCombat.PreviousIgnoredTooBig);
+                any |= MigrateList(MonstersToAlwaysKeepClearOf, SlimeCombat.DefaultAlwaysKeepClear, SlimeCombat.PreviousAlwaysKeepClear);
                 if (any) config.Save();
             }
             catch (System.Exception e)
@@ -400,6 +423,8 @@ namespace GoodForBusiness.Configuration
             // General
             EnableMod = config.Bind("General", "EnableMod", true, "Enable the GoodForBusiness mod. Needs a game restart. Every player must use the same value: with it off, the mod adds no network prefabs, so that player cannot join a host that has it on.");
             DebugLogging = config.Bind("General", "DebugLogging", false, "Enable debug logging.");
+            ConvertUnavailableKinds = config.Bind("General", "ConvertUnavailableKinds", true,
+                "When a save loads, a slime or egg whose kind is turned off or whose required mod is missing becomes a random available kind. False keeps the old behavior: the slime keeps its kind.");
 
             // Slime kinds
             BindKinds(config);
@@ -485,6 +510,17 @@ namespace GoodForBusiness.Configuration
             MedicBiteSteps = config.Bind("Medic Slime", "BiteSteps", 3,
                 new ConfigDescription("One bite takes the first grown size's full health (see [Grown Slime] HealthPerSizeStage) divided by this number off the Medic Slime, rounded down, at least 1. A bite never kills the Medic. A bigger Medic has more health, so it gives more bites.",
                     new AcceptableValueRange<int>(1, 10)));
+            SlimesEatGiantMedic = config.Bind("Medic Slime", "SlimesEatGiantMedic", true,
+                "A hurt slime with nothing else to do eats from a too-big Medic Slime, with the same bite as a player's, and dances. False turns it off. A door-size Medic is never eaten.");
+            MedicSlimeBiteHeal = config.Bind("Medic Slime", "SlimeBiteHeal", 3,
+                new ConfigDescription("Health a slime gains from one bite of a giant Medic, up to its full health.",
+                    new AcceptableValueRange<int>(1, 100)));
+            SlimeBiteGapSeconds = config.Bind("Medic Slime", "SlimeBiteGapSeconds", 8f,
+                new ConfigDescription("Seconds between two bites of one slime. One slime eats from a Medic at a time.",
+                    new AcceptableValueRange<float>(1f, 120f)));
+            SlimeBiteOrbitMeters = config.Bind("Medic Slime", "SlimeBiteOrbitMeters", 40f,
+                new ConfigDescription("On the chain and in orbit a hurt slime within this distance of the Medic eats from where it is.",
+                    new AcceptableValueRange<float>(1f, 200f)));
 
             // Lantern slime
             LanternSlimeWeight = config.Bind("Lantern Slime", "Weight", 10,
@@ -512,9 +548,21 @@ namespace GoodForBusiness.Configuration
             LanternLightMultiplierPerSizeStage = config.Bind("Lantern Slime", "LightMultiplierPerSizeStage", StageBonus.DefaultLanternMultipliers,
                 new ConfigDescription("Comma-separated multiplier per size stage, the first entry for the first grown size. It scales the grown lumen and range. Each entry must be 0 or more. A short list uses the default for the missing stages.", null));
             LighthouseLumen = config.Bind("Lantern Slime", "LighthouseLumen", 80000f,
-                new ConfigDescription("Light strength (lumen) of a too-big Lantern Slime on the deck, while the ship is landed. A bigger size stage above the first too-big stage makes it stronger.", new AcceptableValueRange<float>(0f, 1000000f)));
+                new ConfigDescription("(Unused, kept so old configs load.) Light strength (lumen) of a too-big Lantern Slime on the deck, while the ship is landed. A bigger size stage above the first too-big stage makes it stronger.", new AcceptableValueRange<float>(0f, 1000000f)));
             LighthouseMeters = config.Bind("Lantern Slime", "LighthouseMeters", 60f,
-                new ConfigDescription("Light range in metres of a too-big Lantern Slime on the deck, while the ship is landed. It lights the ground around the ship.", new AcceptableValueRange<float>(0f, 200f)));
+                new ConfigDescription("(Unused, kept so old configs load.) Light range in metres of a too-big Lantern Slime on the deck, while the ship is landed. It lights the ground around the ship.", new AcceptableValueRange<float>(0f, 200f)));
+            GiantBeacon = config.Bind("Lantern Slime", "GiantBeacon", true,
+                "A too-big Lantern on a moon sends a thin column of light straight up, visible from anywhere on the moon.");
+            GiantSearchlight = config.Bind("Lantern Slime", "GiantSearchlight", true,
+                "A too-big Lantern on a moon sweeps a searchlight and locks it on the outdoor monster closest to the ship. With several, only the biggest slime's searchlight runs.");
+            GiantDoorGlow = config.Bind("Lantern Slime", "GiantDoorGlow", true,
+                "While a too-big Lantern lives on a moon, a warm light glows at the ship door and outside the main entrance and each fire exit.");
+            SearchlightMeters = config.Bind("Lantern Slime", "SearchlightMeters", 60f,
+                new ConfigDescription("How far from the ship, in metres, the searchlight finds a monster. Each size stage above the first too-big stage adds half of this.", new AcceptableValueRange<float>(10f, 200f)));
+            SearchlightIgnore = config.Bind("Lantern Slime", "SearchlightIgnore", "",
+                "Comma-separated monster names the searchlight never locks on, as well as MonstersThatIgnoreSlimes and HarmlessCreatures.");
+            SearchlightBrightness = config.Bind("Lantern Slime", "SearchlightBrightness", 0.25f,
+                new ConfigDescription("Brightness of the searchlight line and its red landing spot. 1 is the old strength. 0 hides the line.", new AcceptableValueRange<float>(0f, 1f)));
 
             // Scout slime
             ScoutSlimeWeight = config.Bind("Scout Slime", "Weight", 10,
@@ -572,19 +620,6 @@ namespace GoodForBusiness.Configuration
             CasinoWatchMeters = config.Bind("Casino Slime", "WatchMeters", ConfigRules.CasinoWatchMetersDefault,
                 new ConfigDescription("How far from a game a Casino Slime reacts to it, in metres. It reacts to the nearest game that is played.",
                     new AcceptableValueRange<float>(ConfigRules.CasinoWatchMetersMin, ConfigRules.CasinoWatchMetersMax)));
-            // Banana slime
-            BananaSlimeWeight = config.Bind("Banana Slime", "Weight", 10,
-                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind exists only when Lethal Gorilla is installed.",
-                    new AcceptableValueRange<int>(0, 1000000)));
-            BananaSlimeGrowthCost = config.Bind("Banana Slime", "GrowthCost", 300,
-                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
-                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
-            BananasPerSizeStage = config.Bind("Banana Slime", "BananasPerSizeStage", BananaRules.DefaultBananasPerStage,
-                new ConfigDescription("Comma-separated number of bananas per size stage, the first entry for the first grown size. A grown Banana Slime makes this many each time the ship lands on a moon. Each entry must be 0 to 20. A short list uses the default for the missing stages.", null));
-            BananaCalmSeconds = config.Bind("Banana Slime", "CalmSeconds", BananaRules.DefaultCalmSeconds,
-                new ConfigDescription("Seconds a gorilla stays calm after it is given a banana from a Banana Slime. A calm gorilla stops chasing and attacking. A hit on it ends the calm.", new AcceptableValueRange<float>(1f, 3600f)));
-            BananaPeaceMeters = config.Bind("Banana Slime", "PeaceMeters", BananaRules.DefaultPeaceMeters,
-                new ConfigDescription("A too-big Banana Slime keeps every gorilla within this many metres calm. 0 turns the aura off.", new AcceptableValueRange<float>(0f, 200f)));
             // Prospector slime
             ProspectorSlimeWeight = config.Bind("Prospector Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
@@ -653,6 +688,16 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("A Porter Slime goes for scrap that a player has held before, when it lies within this many metres of the main entrance outside.", new AcceptableValueRange<float>(2f, 30f)));
             PorterCarryCountPerSizeStage = config.Bind("Porter Slime", "CarryCountPerSizeStage", PorterRules.DefaultCarryCounts,
                 new ConfigDescription("How many items a Porter Slime carries in one trip, one number per size stage. The last stage is the too-big slime."));
+            GiantsOpenDropship = config.Bind("Porter Slime", "GiantsOpenDropship", true,
+                "A too-big Porter Slime goes to a landed dropship that nobody has opened and opens it, the way a player does. Only a too-big Porter opens it. false leaves the opening to the players.");
+            DropshipOpenDelaySeconds = config.Bind("Porter Slime", "DropshipOpenDelaySeconds", 5f,
+                new ConfigDescription("Seconds a landed dropship waits for a player before a too-big Porter Slime opens it.", new AcceptableValueRange<float>(0f, 120f)));
+            GiantPorterLeap = config.Bind("Porter Slime", "GiantPorterLeap", true,
+                "A too-big Porter going to open the dropship leaps to it in one arc. false makes it walk.");
+            PlayerDropWaitSeconds = config.Bind("Porter Slime", "PlayerDropWaitSeconds", 30f,
+                new ConfigDescription("Seconds an item that a player dropped outdoors must lie untouched before a Porter Slime takes it.", new AcceptableValueRange<float>(0f, 600f)));
+            PlayerDropClearMeters = config.Bind("Porter Slime", "PlayerDropClearMeters", 10f,
+                new ConfigDescription("A Porter Slime does not take a dropped item while a player is within this many metres of it.", new AcceptableValueRange<float>(0f, 50f)));
             // Distraction slime
             DistractionSlimeWeight = config.Bind("Distraction Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
@@ -661,7 +706,7 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
                     new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
             DistractionNoticeMeters = config.Bind("Distraction Slime", "NoticeMeters", 40f,
-                new ConfigDescription("While the ship is landed, a Distraction Slime goes out when a monster that attacks slimes is this close to a player or the ship. It then draws the monster away from the crew.", new AcceptableValueRange<float>(5f, 150f)));
+                new ConfigDescription("The reach of a Distraction Slime, slime to monster in 3D. While the ship is landed, a slime draws a monster that attacks slimes when the monster chases a player or comes near one (12 m, or 6 s of its own walking), and it is within this reach of the slime. A chase that starts out of reach logs 'too far to help'. The monster is let go beyond 1.5 times this.", new AcceptableValueRange<float>(5f, 150f)));
             DistractionNeverDistracts = config.Bind("Distraction Slime", "NeverDistracts", "",
                 "Comma-separated monster names that a Distraction Slime never draws. Empty by default: it draws every monster that attacks slimes (all but MonstersThatIgnoreSlimes), at any size. Same name matching as MonstersThatIgnoreSlimes. A listed monster still attacks it as normal. A too-big one cannot be killed by the monsters it draws: they grab it and let it go.");
             // Cooking slime (needs the Farming and Cooking mod)
@@ -697,9 +742,17 @@ namespace GoodForBusiness.Configuration
             SlimesFacePlayers = config.Bind("Visuals", "SlimesFacePlayers", true, "Slimes will face the nearest player.");
             DeathBurst = config.Bind("Visuals", "DeathBurst", true, "A dying slime swells and bursts into goo. False plays the old shrink. Visual only.");
             SlimeSquish = config.Bind("Visuals", "SlimeSquish", true, "Slimes squash and stretch when they bob and hop. Visual only.");
+            SqueezeMinDrawnWidth = config.Bind("Visuals", "SqueezeMinDrawnWidth", DoorSqueeze.MinDrawnWidthDefault,
+                new ConfigDescription("A squeezing slime is drawn no narrower than this share of its normal width. Visual only. Does not change which openings a slime can pass.",
+                    new AcceptableValueRange<float>(DoorSqueeze.MinDrawnWidthMin, DoorSqueeze.MinDrawnWidthMax)));
+            SqueezeMaxDrawnHeight = config.Bind("Visuals", "SqueezeMaxDrawnHeight", DoorSqueeze.MaxDrawnHeightDefault,
+                new ConfigDescription("A squeezing slime is drawn no taller than this factor of its normal height. The rest of the volume goes along the direction of travel. Visual only. Does not change which openings a slime can pass.",
+                    new AcceptableValueRange<float>(DoorSqueeze.MaxDrawnHeightMin, DoorSqueeze.MaxDrawnHeightMax)));
             TooBigEjection = config.Bind("Visuals", "TooBigEjection", true, "A slime that grows too big inside the ship swells, then is shot out of the ship door with a pop. False: it walks to the door and squeezes out.");
+            ScoutMoteCloud = config.Bind("Visuals", "ScoutMoteCloud", true, "A too-big Scout Slime with an active scent trail has a slow cloud of the trail's motes around its body. Visual only.");
             EatingAnimation = config.Bind("Visuals", "EatingAnimation", true, "Slimes open the mouth and chew when they eat, and shake the head at a refused item. Visual only. False plays the old eat sound.");
             RefuseSoundVolume = config.Bind("Visuals", "RefuseSoundVolume", RefuseNote.VolumeDefault, new ConfigDescription("The volume of the soft note a slime makes when it shakes its head at a refused item. 0 turns the sound off. The shake still plays.", new AcceptableValueRange<float>(RefuseNote.VolumeMin, RefuseNote.VolumeMax)));
+            HurtSoundVolume = config.Bind("Visuals", "HurtSoundVolume", HurtNote.VolumeDefault, new ConfigDescription("Volume of the small hurt note a slime makes when hit. 0 turns the sound off for players. Monsters still hear a hurt slime.", new AcceptableValueRange<float>(HurtNote.VolumeMin, HurtNote.VolumeMax)));
             SlimeBobAmount = config.Bind("Visuals", "SlimeBobAmount", 0.5f,
                 new ConfigDescription("Amount slimes bob up and down while idle. Must be non-negative.",
                     new AcceptableValueRange<float>(ConfigRules.BobMin, float.MaxValue)));
@@ -747,6 +800,12 @@ namespace GoodForBusiness.Configuration
             FloorJumpAfterSeconds = config.Bind("Wander", "FloorJumpAfterSeconds", 10f,
                 new ConfigDescription("Seconds without progress before a slime jumps from its current spot to clear floor on the other deck.",
                     new AcceptableValueRange<float>(3f, 60f)));
+            LadderJumpReachMeters = config.Bind("Wander", "LadderJumpReachMeters", LadderJump.ReachDefault,
+                new ConfigDescription("How far from the foot of a ladder, an off-mesh link or a steep step a slime may start its jump, in metres.",
+                    new AcceptableValueRange<float>(LadderJump.ReachMin, LadderJump.ReachMax)));
+            LadderJumpMaxRiseMeters = config.Bind("Wander", "LadderJumpMaxRiseMeters", LadderJump.MaxRiseDefault,
+                new ConfigDescription("The most height a slime jumps up or down along its route, in metres.",
+                    new AcceptableValueRange<float>(LadderJump.MaxRiseMin, LadderJump.MaxRiseMax)));
             LastResortAfterSeconds = config.Bind("Wander", "LastResortAfterSeconds", FloorJump.LastResortDefaultSeconds,
                 new ConfigDescription("Seconds a slime with a real reason to change floors (leaving, coming home, a job) tries before the last-resort jump. Idle slimes never use it.",
                     new AcceptableValueRange<float>(5f, 300f)));
@@ -755,6 +814,9 @@ namespace GoodForBusiness.Configuration
             TooBigLandingMeters = config.Bind("Grown Slime", "TooBigLandingMeters", ConfigRules.LandingMetersDefault,
                 new ConfigDescription("How far from the ship's hull a launched too-big slime may land at most, in metres.",
                     new AcceptableValueRange<float>(ConfigRules.LandingMetersMin, ConfigRules.LandingMetersMax)));
+            TooBigLaunchMaxMeters = config.Bind("Landing", "TooBigLaunchMaxMeters", ConfigRules.LaunchMaxWideDefault,
+                new ConfigDescription("When there is no room within TooBigLandingMeters, the search for landing spots for too-big slimes widens in steps up to this many metres from the hull. Never less than TooBigLandingMeters.",
+                    new AcceptableValueRange<float>(ConfigRules.LaunchMaxWideMin, ConfigRules.LaunchMaxWideMax)));
             BuildingClearanceMeters = config.Bind("Grown Slime", "BuildingClearanceMeters", ConfigRules.BuildingClearanceDefault,
                 new ConfigDescription("A too-big slime outside keeps its whole body this many metres away from buildings, walls and large props, also ones added by other mods such as the casino. It lands, rests and roams only where it fits, and moves out when it overlaps one.",
                     new AcceptableValueRange<float>(ConfigRules.BuildingClearanceMin, ConfigRules.BuildingClearanceMax)));
@@ -763,6 +825,12 @@ namespace GoodForBusiness.Configuration
             OrbitHeightSpreadMeters = config.Bind("Grown Slime", "OrbitHeightSpreadMeters", 10f,
                 new ConfigDescription("Each orbit sits up to this many metres above or below the ship's middle height. The orbits use the whole range. 0 puts every slime at one height.",
                     new AcceptableValueRange<float>(0f, 20f)));
+            OrbitMinMeters = config.Bind("Orbit", "OrbitMinMeters", ConfigRules.OrbitMinDefault,
+                new ConfigDescription("Inner edge of the band the too-big slimes orbit in, in metres from the ship's middle. Never inside the ship's keep-out.",
+                    new AcceptableValueRange<float>(ConfigRules.OrbitMinMin, ConfigRules.OrbitMinMax)));
+            OrbitMaxMeters = config.Bind("Orbit", "OrbitMaxMeters", ConfigRules.OrbitMaxDefault,
+                new ConfigDescription("Outer edge of the band, in metres from the ship's middle. It does not grow with the number of slimes: when the shells are full, slimes share a shell and sit evenly round it. Only a band too small for everyone grows, as far as needed, and the log says so.",
+                    new AcceptableValueRange<float>(ConfigRules.OrbitMaxMin, ConfigRules.OrbitMaxMax)));
             TooBigChain = config.Bind("Grown Slime", "TooBigChain", true,
                 "Too-big slimes ride in a chain under the ship. At take-off each one outside flies up and latches on under the hull, one under the other, and the chain sways as the ship climbs. In orbit the links let go from the bottom, a moment apart, and each slime drifts to its own orbit. At landing they gather into the chain again and drop off near the ground. Needs TooBigFloatInOrbit. A view only: the slimes count as with the ship the whole time. When false, they fly to a ring slot at take-off and launch in an arc at landing.");
             ChainMaxPerStrand = config.Bind("Grown Slime", "ChainMaxPerStrand", ConfigRules.ChainMaxPerStrandDefault,
@@ -778,7 +846,7 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("A launched door-size slime lands at most this far from the ship's hull, in metres. It is always at least 1 m more than LaunchMinMeters.",
                     new AcceptableValueRange<float>(ConfigRules.LaunchMaxMetersMin, ConfigRules.LaunchMaxMetersMax)));
             TooBigLaunchSecondsBeforeTouchdown = config.Bind("Wander", "TooBigLaunchSecondsBeforeTouchdown", ConfigRules.TooBigLaunchLeadDefault,
-                new ConfigDescription("A too-big slime flies off the ship this many seconds before touchdown, so players see it land on the ground. The mod times the last descent to predict touchdown.",
+                new ConfigDescription("(Unused, kept so old configs load.) Too-big slimes now launch at the start of the landing descent, one after another, and all land before touchdown.",
                     new AcceptableValueRange<float>(ConfigRules.TooBigLaunchLeadMin, ConfigRules.TooBigLaunchLeadMax)));
             TooBigNearShipMinMeters = config.Bind("Wander", "TooBigNearShipMinMeters", ConfigRules.NearShipMinMetersDefault,
                 new ConfigDescription("A too-big slime that stays near the ship rests at least this far from the hull (outer deck included) to its edge, in metres. A bigger slime stands further back.",
@@ -794,11 +862,17 @@ namespace GoodForBusiness.Configuration
             RetryMax = config.Bind("Wander", "RetryMax", Logic.TripRetry.RetryMaxDefault,
                 new ConfigDescription("How many times a slime on a trip checks its route again before it goes home. 0 goes home at once.", new AcceptableValueRange<int>(0, 20)));
             TurnBackDistancePerSizeStage = config.Bind("Wander", "TurnBackDistancePerSizeStage", WanderTable.DefaultTurnBack,
-                "How close a monster may come before an idle wandering slime turns back to the ship, in metres, one entry per size stage. A bigger slime is braver, so it lets a monster come closer. A slime on a trip uses KeepClearMeters and FleeMeters.");
+                "How close a monster may come before an idle wandering slime turns back to the ship, in metres, one entry per size stage. A bigger slime is braver, so it lets a monster come closer. A slime on a job uses BraveOnJobs, KeepClearMeters and FleeMeters.");
             KeepClearMeters = config.Bind("Wander", "KeepClearMeters", Logic.MonsterDetour.KeepClearDefault,
-                new ConfigDescription("A slime on its way to a goal goes around a dangerous monster and keeps this far from it, in metres. It waits and retries only when no way around exists.", new AcceptableValueRange<float>(2f, 50f)));
+                new ConfigDescription("A slime on its way to a goal goes around a dangerous monster and keeps this far from it, in metres. With BraveOnJobs on, it passes anyway when no way around exists. With it off, it waits and retries.", new AcceptableValueRange<float>(2f, 50f)));
             FleeMeters = config.Bind("Wander", "FleeMeters", Logic.MonsterDetour.FleeDefault,
-                new ConfigDescription("A dangerous monster this close, or one that chases the slime, makes a slime on a trip flee and give up, in metres.", new AcceptableValueRange<float>(1f, 30f)));
+                new ConfigDescription("A dangerous monster this close, or one that chases the slime, makes a slime on a trip flee and give up, in metres. With BraveOnJobs on, a slime on a job ignores this and flees only from a monster that targets it.", new AcceptableValueRange<float>(1f, 30f)));
+            MonstersToAlwaysKeepClearOf = config.Bind("Wander", "MonstersToAlwaysKeepClearOf", SlimeCombat.DefaultAlwaysKeepClear,
+                "Monsters, comma-separated, that hurt whatever is near them without targeting it (a Stegosaurus tail-whips, Red Locust Bees sting). Turret is the name for any active turret, and the slime keeps clear of its line of fire. A slime of any size, on a job or roaming, goes around them and keeps AlwaysKeepClearMeters away, targeted or not. It does not turn back or give up its job for them. MonstersThatIgnoreSlimes still wins. MonstersThatIgnoreTooBigSlimes does not cancel it: a too-big slime keeps clear of bees too. A Bee Lover Slime is never kept clear of bees.");
+            AlwaysKeepClearMeters = config.Bind("Wander", "AlwaysKeepClearMeters", Logic.MonsterDetour.AlwaysKeepClearDefault,
+                new ConfigDescription("How far a slime keeps from a monster on MonstersToAlwaysKeepClearOf, in metres. If the goal is inside this circle, the slime waits at its edge and retries.", new AcceptableValueRange<float>(2f, 50f)));
+            BraveOnJobs = config.Bind("Wander", "BraveOnJobs", true,
+                "A slime on a job (Porter run, Scavenger trip, Scout, Lantern, Prospector, Rescue, or the way to the facility) is afraid only of a monster that targets it or just hit it. It ignores a monster that has not noticed it, and goes around it when it can. When it flees, it keeps its job and its load, and goes back to the job afterwards. false gives the older behavior: every dangerous monster near makes it wait, turn back or give up.");
 
             SizeVariation = config.Bind("Visuals", "SizeVariation", SlimeSize.VariationDefault,
                 new ConfigDescription("How far each new slime's size may differ from its stage size, in percent. 0 turns it off. A change does not resize slimes that already exist.",
@@ -843,6 +917,8 @@ namespace GoodForBusiness.Configuration
                 "For testing only. Key that grows every slime one stage, as feeding it to the cost does. Host only.");
             SpawnBabyKey = config.Bind("Testing", "SpawnBabyKey", UnityEngine.InputSystem.Key.F8,
                 "For testing only. Key that spawns one baby slime of a random kind in front of you. Host only.");
+            ShowShipExitKey = config.Bind("Testing", "ShowShipExitKey", UnityEngine.InputSystem.Key.F7,
+                "For testing only. Key that shows the ship exit for 20 seconds: markers at the inside point, the threshold and the outside point, and an arrow along the normal. Works on every peer.");
 
             HookStageBonus(PriceWeightFactorPerSizeStage, StageBonus.DefaultPriceWeightFactors, 0f, 10f, true);
             HookStageBonus(SlimedBeehiveValuePerSizeStage, StageBonus.DefaultBeehiveValues, ConfigRules.BeehiveValueMin, float.MaxValue, true);
@@ -850,7 +926,6 @@ namespace GoodForBusiness.Configuration
             HookStageBonus(CookingForageCountPerSizeStage, StageBonus.DefaultForageCounts, 0f, 50f, false);
             HookStageBonus(ScoutSpeedMultiplierPerSizeStage, StageBonus.DefaultScoutSpeedMultipliers, StageBonus.ScoutSpeedMin, float.MaxValue, false);
             HookStageBonus(PorterCarryCountPerSizeStage, PorterRules.DefaultCarryCounts, 1f, PorterRules.MaxCarry, false);
-            HookStageBonus(BananasPerSizeStage, BananaRules.DefaultBananasPerStage, 0f, BananaRules.MaxBananas, false);
             MigrateOldRegrow(config);
             MigrateDangerDefaults(config);
             RetireOldDangerKeys(config);

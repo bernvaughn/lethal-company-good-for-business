@@ -66,7 +66,6 @@ namespace GoodForBusiness.Logic
                 case (int)SlimeType.Medic: return SlimeType.Medic;
                 case (int)SlimeType.Lantern: return SlimeType.Lantern;
                 case (int)SlimeType.Scout: return SlimeType.Scout;
-                case (int)SlimeType.Banana: return SlimeType.Banana;
                 case (int)SlimeType.Prospector: return SlimeType.Prospector;
                 case (int)SlimeType.Battery: return SlimeType.Battery;
                 case (int)SlimeType.Rescue: return SlimeType.Rescue;

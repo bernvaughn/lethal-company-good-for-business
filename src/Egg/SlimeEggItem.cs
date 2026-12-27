@@ -1,5 +1,6 @@
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
+using GoodForBusiness.Slimes;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -81,15 +82,7 @@ namespace GoodForBusiness.Egg
             if (IsHatching) return;
             IsHatching = true;
             var holder = playerHeldBy;
-            if (holder == null || holder.ItemSlots == null) return;
-            for (int i = 0; i < holder.ItemSlots.Length; i++)
-            {
-                if (holder.ItemSlots[i] == this)
-                {
-                    holder.DestroyItemInSlot(i);
-                    break;
-                }
-            }
+            HeldItems.RemoveFromHolder(holder, this);
         }
 
         public override int GetItemDataToSave()
@@ -107,11 +100,17 @@ namespace GoodForBusiness.Egg
             // Vanilla calls this before Spawn(), so IsServer on this object is still false. Keep the kind
             // in a plain field. OnNetworkSpawn applies it.
             var kind = EggKinds.FromSave(saveData);
+            if (RemovedKinds.IsRemoved(saveData))
+            {
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {RemovedKinds.LogLine(RemovedKinds.NameOf(saveData))}");
+                return; // an egg is not a slime yet: it picks a new kind
+            }
             if (kind == SlimeType.None)
             {
                 GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Egg save data {saveData} is not a slime kind. Picking a new one.");
                 return;
             }
+            KindConverter.TryConvertEgg(ref kind, saveData, transform.position);
             _savedKind = kind;
             if (IsSpawned && IsServer)
                 ApplySavedKind();

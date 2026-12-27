@@ -816,7 +816,8 @@ namespace GoodForBusiness.Slimes
                 if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Casino Slime lucky feed {itemLabel} -> {value} (stage {stage}, range {range.Min}-{range.Max}).");
             }
-            bool grewNow = ApplyFed(value, note, true);
+            string source = $" by {itemLabel} (slot {HeldSlots.Label(HeldSlots.Find(sender.ItemSlots, sender.ItemOnlySlot, item))})";
+            bool grewNow = ApplyFed(value, note, true, source);
 
             string itemName = item.itemProperties != null ? item.itemProperties.itemName : "item";
             FedClientRpc((int)sender.playerClientId, itemRef, grewNow, value, itemName);
@@ -886,7 +887,7 @@ namespace GoodForBusiness.Slimes
         /// Host only. Feeds scrap value. A hurt grown slime heals first when <paramref name="heals"/> is set,
         /// and only the rest counts toward growth. Returns true when the slime grew on this feed.
         /// </summary>
-        private bool ApplyFed(int value, string note, bool heals)
+        private bool ApplyFed(int value, string note, bool heals, string source = "")
         {
             int rest = value, healed = 0;
             if (heals && Goo != null && Grown.Value)
@@ -899,7 +900,7 @@ namespace GoodForBusiness.Slimes
             bool grewNow = !Grown.Value && Growth.IsGrown(Fed.Value, Cost.Value);
             if (grewNow) Grown.Value = true;
             int gained = Goo != null ? Goo.SetStageFromFed() : 0;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime fed {value}{note}{(healed > 0 ? $", healed {healed}" : "")}, now {Fed.Value} / {Cost.Value}{(grewNow ? " (grown)" : "")}{(gained > 0 ? $" (size stage {Goo!.SizeStage.Value})" : "")}.");
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime fed {value}{source}{note}{(healed > 0 ? $", healed {healed}" : "")}, now {Fed.Value} / {Cost.Value}{(grewNow ? " (grown)" : "")}{(gained > 0 ? $" (size stage {Goo!.SizeStage.Value})" : "")}.");
             return grewNow || gained > 0 || healed > 0;
         }
 
@@ -940,6 +941,15 @@ namespace GoodForBusiness.Slimes
             if (grewNow) GoodForBusinessAPI.RaiseGrew(gameObject, Goo != null ? 1 + Goo.SizeStage.Value : 1);
         }
 
+        /// <summary>Runs on every peer. A slime eats from a giant Medic: the eat show and sound, and a goo blob when it bites from range.</summary>
+        [ClientRpc]
+        public void MedicMealClientRpc(NetworkObjectReference medic, bool ranged)
+        {
+            try { GetComponent<BabySlime>()?.ShowEat(null, false); }
+            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Medic meal show failed: {e.Message}"); }
+            if (ranged && medic.TryGet(out var obj)) MedicGooStrand.Show(obj.transform, transform);
+        }
+
         /// <summary>Runs on every peer. Tosses a spat-out item from the slime to its landing spot, with the given scrap value.</summary>
         [ClientRpc]
         public void SpitItemClientRpc(NetworkObjectReference itemRef, Vector3 startLocal, Vector3 landingLocal, bool aboard, int scrapValue, bool happy)
@@ -949,6 +959,47 @@ namespace GoodForBusiness.Slimes
             if (item == null) return;
             if (happy) PlaySpitSound();
             StartCoroutine(TossItem(item, startLocal, landingLocal, aboard, scrapValue, happy ? GetComponent<BabySlime>() : null));
+        }
+
+        /// <summary>
+        /// Runs on every peer. A too-big slime spits a carried item into the ship. The item leaves the hold, the ship counts it
+        /// (before the toss starts, as the toss sets the ship flags), and it arcs from the mouth to a spot on the ship floor.
+        /// </summary>
+        [ClientRpc]
+        public void SpitCargoClientRpc(NetworkObjectReference itemRef, Vector3 startLocal, Vector3 landingLocal)
+        {
+            try
+            {
+                if (!itemRef.TryGet(out var obj)) return;
+                var item = obj.GetComponent<GrabbableObject>();
+                if (item == null) return;
+                item.parentObject = null;
+                try { item.DiscardItemFromEnemy(); } catch (System.Exception) { /* a Scavenger hold never called GrabItemFromEnemy */ }
+                item.isHeldByEnemy = false;
+                item.EnablePhysics(true);
+                PlaySpitSound();
+                PorterShipCredit.Credit(item);
+                StartCoroutine(TossItem(item, startLocal, landingLocal, true, item.scrapValue, null));
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Spit cargo failed: {e.Message}");
+            }
+        }
+
+        /// <summary>Runs on every peer. A too-big slime spits a crewmate body into the ship. The body gets no arc.</summary>
+        [ClientRpc]
+        public void SpitBodyClientRpc(int playerId, Vector3 landingLocal)
+        {
+            try
+            {
+                PlaySpitSound();
+                SlimeCarry.DropBody(playerId, landingLocal, true);
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Spit body failed: {e.Message}");
+            }
         }
 
         /// <summary>Runs on every peer. A Scavenger Slime takes or puts down an item. A take may first pull the item to a point.</summary>
@@ -999,14 +1050,6 @@ namespace GoodForBusiness.Slimes
             if (IsServer && !IsHost) return;
             if (!itemRef.TryGet(out var obj)) return;
             Compat.LethalCasino.MarkChip(obj.GetComponent<GrabbableObject>());
-        }
-
-        /// <summary>Runs on every peer. Shows or hides the calm mark on a Lethal Gorilla gorilla. The host decides who is calm.</summary>
-        [ClientRpc]
-        public void GorillaCalmClientRpc(NetworkObjectReference gorilla, bool calm, bool ate)
-        {
-            if (!gorilla.TryGet(out var obj)) return;
-            GorillaCalmMark.Set(obj.gameObject, calm, ate);
         }
 
         /// <summary>Runs on every peer. A spider is pulled into the slime and shrinks. The host kills it when the show ends.</summary>
@@ -1287,6 +1330,33 @@ namespace GoodForBusiness.Slimes
             StartCoroutine(TossItem(item, startLocal, landingLocal, aboard, item.scrapValue, null));
         }
 
+        /// <summary>
+        /// A spat item whose target hangs over air falls to the floor below with the game's own fall (the same floor on every peer).
+        /// True when the fall started; false when the target is already on the floor.
+        /// </summary>
+        private static bool TrySettleToGround(GrabbableObject item, Transform? parent, Vector3 targetLocal)
+        {
+            try
+            {
+                var world = parent != null ? parent.TransformPoint(targetLocal) : targetLocal;
+                var floor = item.GetItemFloorPosition(world);
+                var floorLocal = parent != null ? parent.InverseTransformPoint(floor) : floor;
+                if (targetLocal.y - floorLocal.y <= 0.4f) return false;
+                item.transform.localPosition = targetLocal;
+                item.startFallingPosition = targetLocal;
+                item.targetFloorPosition = floorLocal;
+                item.fallTime = 0f;
+                item.reachedFloorTarget = false;
+                item.hasHitGround = false;
+                return true;
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Spit fall to the ground failed: {e.Message}");
+                return false;
+            }
+        }
+
         private static System.Collections.IEnumerator TossItem(GrabbableObject item, Vector3 startLocal, Vector3 landingLocal, bool aboard, int scrapValue, BabySlime? dancer)
         {
             // Wait a frame so GrabbableObject.Start has run on this peer and cannot override the toss.
@@ -1326,6 +1396,7 @@ namespace GoodForBusiness.Slimes
                 yield return null;
             }
             if (item == null || grabbed) yield break;
+            if (!aboard && TrySettleToGround(item, parent, target)) yield break; // over air: the game's own fall brings it down
             item.targetFloorPosition = target;
             item.startFallingPosition = target;
             item.transform.localPosition = target;

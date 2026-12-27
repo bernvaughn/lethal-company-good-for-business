@@ -124,14 +124,150 @@ namespace GoodForBusiness.Logic
             return o;
         }
 
+        /// <summary>The orbits of a crowd in a band, with the numbers for the log.</summary>
+        public sealed class BandLayout
+        {
+            public ShellOrbit[] Orbits = new ShellOrbit[0];
+            public int Shells;
+            public float BandMin, BandMax;
+            public int MaxPerShell;
+            /// <summary>True when the band had to grow past its maximum to hold everyone.</summary>
+            public bool Grown;
+            public string Summary = "";
+        }
+
+        public const float RingMargin = 1f;
+        private const float Golden = 0.6180339887f;
+
+        /// <summary>How many slimes of body radius up to <paramref name="rMax"/> fit on one ring of this shell without closer than the gap.</summary>
+        public static int ShellCapacity(float rho, float height, float rMax)
+        {
+            float h = Math.Max(-rho * 0.9f, Math.Min(rho * 0.9f, height));
+            float rc = (float)Math.Sqrt(Math.Max(0f, rho * rho - h * h));
+            float need = 2f * rMax + OrbitFloat.Gap + 2f * Bob + RingMargin;
+            if (rc * 2f <= need) return 1;
+            return Math.Max(1, (int)Math.Floor(Math.PI / Math.Asin(need / (2f * rc))));
+        }
+
+        private static float Frac(float v) => v - (float)Math.Floor(v);
+
+        private static ShellOrbit RingOrbit(Random rng, float rho, float height, float tilt, float yaw, float sign, float speed, float angle0)
+        {
+            float h = Math.Max(-rho * 0.9f, Math.Min(rho * 0.9f, height));
+            float rc = (float)Math.Sqrt(Math.Max(1f, rho * rho - h * h));
+            float bobPhase = (float)(rng.NextDouble() * Math.PI * 2.0);
+            float bobSpeed = OrbitFloat.MinBobSpeed + (OrbitFloat.MaxBobSpeed - OrbitFloat.MinBobSpeed) * (float)rng.NextDouble();
+            return new ShellOrbit(rho, h, tilt, yaw, sign * speed / rc, angle0, bobPhase, bobSpeed);
+        }
+
+        /// <summary>Counts the shells, the slimes on them and the most on one shell, for the log line.</summary>
+        public static string Summarise(IReadOnlyList<ShellOrbit> orbits, float bandMax)
+        {
+            if (orbits.Count == 0) return "Orbits: 0 slimes";
+            var rhos = new List<float>();
+            var counts = new List<int>();
+            foreach (var o in orbits)
+            {
+                int k = rhos.FindIndex(r => Math.Abs(r - o.Rho) < 0.01f);
+                if (k < 0) { rhos.Add(o.Rho); counts.Add(1); } else counts[k]++;
+            }
+            float lo = float.MaxValue, hi = 0f;
+            int most = 0;
+            foreach (var r in rhos) { lo = Math.Min(lo, r); hi = Math.Max(hi, r); }
+            foreach (var c in counts) most = Math.Max(most, c);
+            return Text(orbits.Count, rhos.Count, lo, hi, most, hi > bandMax + 0.01f, bandMax);
+        }
+
+        private static string Text(int n, int shells, float lo, float hi, int most, bool grown, float bandMax) =>
+            string.Format(System.Globalization.CultureInfo.InvariantCulture, "Orbits: {0} slimes, {1} shells, band {2:0} to {3:0} m, up to {4} per shell{5}",
+                n, shells, lo, hi, most, grown ? string.Format(System.Globalization.CultureInfo.InvariantCulture, " (band grown past OrbitMaxMeters {0:0} m to fit)", bandMax) : "");
+
         /// <summary>
-        /// The orbit of a slime that joins later. It takes the first gap between the existing shells that fits, else the shell
-        /// outside the outermost one. The existing orbits do not change. <paramref name="existing"/> is (shell radius, body radius).
+        /// Lays a crowd out in the band [<paramref name="bandMin"/>, <paramref name="bandMax"/>] (shell radii from the ring centre).
+        /// When one shell each fits the band, it is today's layout. Otherwise slimes share tilted rings, evenly spaced, the big ones
+        /// outside. The band grows past its maximum only as far as needed. <see cref="BandLayout.Orbits"/> keep the order of <paramref name="radii"/>.
         /// </summary>
-        public static ShellOrbit AddJoiner(IReadOnlyList<(float rho, float radius)> existing, float radius, float clear, float spread, int seed)
+        public static BandLayout AssignBand(IReadOnlyList<float> radii, float clear, float bandMin, float bandMax, float spread, int seed)
+        {
+            int n = radii.Count;
+            var layout = new BandLayout { Orbits = new ShellOrbit[n] };
+            if (n == 0) { layout.BandMin = bandMin; layout.BandMax = bandMax; layout.Summary = "Orbits: 0 slimes"; return layout; }
+            var today = AssignShells(radii, clear, spread, seed);
+            if (today[n - 1].Rho <= bandMax)
+            {
+                layout.Orbits = today;
+                layout.Shells = n;
+                layout.BandMin = today[0].Rho; layout.BandMax = today[n - 1].Rho; layout.MaxPerShell = 1;
+                layout.Summary = Text(n, n, layout.BandMin, layout.BandMax, 1, false, bandMax);
+                return layout;
+            }
+            float rMax = 0f;
+            foreach (var r in radii) rMax = Math.Max(rMax, r);
+            float inner = Math.Max(bandMin, clear + OrbitFloat.Gap + Bob + rMax);
+            float step = ShellStep(rMax, rMax, 0f);
+            int inBand = Math.Max(1, (int)Math.Floor((bandMax - inner) / step) + 1);
+            var rng = new Random(seed);
+            float yawSeed = (float)(rng.NextDouble() * Math.PI * 2.0), tiltSeed = (float)rng.NextDouble();
+            int shells = inBand;
+            int[] counts;
+            while (true)
+            {
+                counts = new int[shells];
+                int rem = n;
+                for (int i = 0; i < shells && rem > 0; i++)
+                {
+                    float rho = inner + i * step;
+                    int cap = ShellCapacity(rho, ShellHeight(i, rho, spread), rMax);
+                    int share = (rem + (shells - i) - 1) / (shells - i);
+                    counts[i] = Math.Min(cap, share);
+                    rem -= counts[i];
+                }
+                if (rem == 0) break;
+                shells++;
+            }
+            layout.Grown = shells > inBand || inner > bandMax;
+            var order = new int[n];
+            for (int i = 0; i < n; i++) order[i] = i;
+            Array.Sort(order, (a, b) => radii[a] != radii[b] ? radii[a].CompareTo(radii[b]) : a.CompareTo(b));
+            int next = 0, used = 0, most = 0;
+            for (int i = 0; i < shells; i++)
+            {
+                int k = counts[i];
+                if (k == 0) continue;
+                used++; most = Math.Max(most, k);
+                float rho = inner + i * step;
+                float h = ShellHeight(i, rho, spread);
+                float tilt = (20f + 50f * Frac(tiltSeed + i * Golden)) * (float)Math.PI / 180f;
+                float yaw = yawSeed + i * 2.3999632f;
+                float speed = MinLinearSpeed + (float)rng.NextDouble() * (MaxLinearSpeed - MinLinearSpeed);
+                float a0 = (float)(rng.NextDouble() * Math.PI * 2.0);
+                for (int j = 0; j < k; j++)
+                    layout.Orbits[order[next++]] = RingOrbit(rng, rho, h, tilt, yaw, i % 2 == 0 ? 1f : -1f, speed, a0 + TwoPi * j / k);
+            }
+            layout.Shells = used;
+            layout.BandMin = inner;
+            layout.BandMax = inner + (shells - 1) * step;
+            layout.MaxPerShell = most;
+            layout.Summary = Text(n, used, layout.BandMin, layout.BandMax, most, layout.Grown, bandMax);
+            return layout;
+        }
+
+        private static float ShellHeight(int i, float rho, float spread)
+        {
+            float h = spread * (-1f + 2f * Frac((i + 0.5f) * Golden));
+            return Math.Max(-rho * 0.9f, Math.Min(rho * 0.9f, h));
+        }
+
+        /// <summary>
+        /// The orbit of a slime that joins later. It takes the first gap between the existing shells that fits inside the band, else
+        /// the widest free arc on an existing shell, else a new shell outside the outermost one (the band grows). The existing orbits
+        /// do not change. <paramref name="existing"/> is (orbit, body radius).
+        /// </summary>
+        public static ShellOrbit AddJoiner(IReadOnlyList<(ShellOrbit orbit, float radius)> existing, float radius, float clear, float spread, float bandMax, int seed)
         {
             var rng = new Random(seed);
-            var sorted = new List<(float rho, float radius)>(existing);
+            var sorted = new List<(float rho, float radius)>();
+            foreach (var e in existing) sorted.Add((e.orbit.Rho, e.radius));
             sorted.Sort((a, b) => a.rho.CompareTo(b.rho));
             float lo = clear + OrbitFloat.Gap + Bob + radius;
             float rho = lo;
@@ -146,8 +282,71 @@ namespace GoodForBusiness.Logic
                     if (minRho <= maxRho) { rho = minRho + (maxRho - minRho) * 0.5f; placed = true; }
                 }
             }
-            float h = spread * (2f * (float)rng.NextDouble() - 1f);
-            return MakeOrbit(rng, rho, h, spread, rng.Next(2) == 0 ? 1f : -1f);
+            if (rho <= bandMax || existing.Count == 0)
+            {
+                float hh = spread * (2f * (float)rng.NextDouble() - 1f);
+                return MakeOrbit(rng, rho, hh, spread, rng.Next(2) == 0 ? 1f : -1f);
+            }
+            // Share a shell: group the existing orbits by shell radius and look for the widest arc that fits.
+            var groups = new List<List<(ShellOrbit orbit, float radius)>>();
+            foreach (var e in existing)
+            {
+                var g = groups.Find(x => Math.Abs(x[0].orbit.Rho - e.orbit.Rho) < 0.01f);
+                if (g == null) { g = new List<(ShellOrbit, float)>(); groups.Add(g); }
+                g.Add(e);
+            }
+            float best = 0f;
+            ShellOrbit pick = default;
+            float pickAngle = 0f;
+            bool found = false;
+            foreach (var g in groups)
+            {
+                var o = g[0].orbit;
+                bool apart = true;
+                foreach (var other in groups)
+                {
+                    if (other == g) continue;
+                    float rm = 0f;
+                    foreach (var m in other) rm = Math.Max(rm, m.radius);
+                    if (Math.Abs(other[0].orbit.Rho - o.Rho) < ShellStep(radius, rm, 0f)) { apart = false; break; }
+                }
+                if (!apart) continue;
+                float rhoG = o.Rho;
+                float rcG = (float)Math.Sqrt(Math.Max(1f, rhoG * rhoG - o.Height * o.Height));
+                var list = new List<(float a, float r)>();
+                foreach (var m in g) list.Add((Frac(m.orbit.Angle0 / TwoPi) * TwoPi, m.radius));
+                list.Sort((x, y) => x.a.CompareTo(y.a));
+                for (int i = 0; i < list.Count; i++)
+                {
+                    var cur = list[i];
+                    var nxt = list[(i + 1) % list.Count];
+                    float gap = nxt.a - cur.a;
+                    if (gap <= 0f) gap += TwoPi;
+                    float half = gap / 2f;
+                    float need = 2f * Bob + OrbitFloat.Gap + RingMargin + radius;
+                    float c1 = 2f * rcG * (float)Math.Sin(Math.Min(half, (float)Math.PI) / 2f) - (need + cur.r);
+                    float c2 = 2f * rcG * (float)Math.Sin(Math.Min(half, (float)Math.PI) / 2f) - (need + nxt.r);
+                    float room = Math.Min(c1, c2);
+                    if (room >= 0f && (!found || room > best))
+                    {
+                        found = true; best = room; pick = o; pickAngle = cur.a + half;
+                    }
+                }
+            }
+            if (found)
+            {
+                float sign = pick.Omega < 0f ? -1f : 1f;
+                float rcP = (float)Math.Sqrt(Math.Max(1f, pick.Rho * pick.Rho - pick.Height * pick.Height));
+                return RingOrbit(rng, pick.Rho, pick.Height, pick.Tilt, pick.TiltYaw, sign, Math.Abs(pick.Omega) * rcP, pickAngle);
+            }
+            // No room anywhere: a new shell outside the outermost one. The band grows.
+            float rOuter = 0f, outerRho = 0f;
+            foreach (var s2 in sorted) if (s2.rho >= outerRho) { outerRho = s2.rho; rOuter = s2.radius; }
+            float nr = Math.Max(lo, outerRho + ShellStep(rOuter, radius, 0f));
+            float tilt = (20f + 50f * (float)rng.NextDouble()) * (float)Math.PI / 180f;
+            float spd = MinLinearSpeed + (float)rng.NextDouble() * (MaxLinearSpeed - MinLinearSpeed);
+            return RingOrbit(rng, nr, spread * (2f * (float)rng.NextDouble() - 1f), tilt, (float)(rng.NextDouble() * Math.PI * 2.0),
+                rng.Next(2) == 0 ? 1f : -1f, spd, (float)(rng.NextDouble() * Math.PI * 2.0));
         }
 
         private static float Len((float x, float y, float z) v) => (float)Math.Sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
@@ -263,6 +462,60 @@ namespace GoodForBusiness.Logic
             float m1 = Len(anchor);
             float mag = m0 + (m1 - m0) * v;
             return (dirA.x * mag, dirA.y * mag, dirA.z * mag);
+        }
+
+        /// <summary>Seconds ring mates keep between one slime settling and the next one starting its flight.</summary>
+        public const float RingMateGapSeconds = 1f;
+
+        private static int RingKey(ShellOrbit o) => (int)Math.Round(o.Rho * 100f);
+
+        /// <summary>
+        /// When each slime of a release starts its drift, in seconds from the first. <paramref name="orbits"/> and <paramref name="from"/>
+        /// (offset from the centre) are in release order. Slimes leave <paramref name="interval"/> apart, but a slime waits while a mate on
+        /// its shell is still drifting, so mates never pass each other in transit. The next free slime goes first. Entry i is the start of slime i.
+        /// </summary>
+        public static float[] ReleaseSchedule(IReadOnlyList<ShellOrbit> orbits, IReadOnlyList<(float x, float y, float z)> from, float interval)
+        {
+            int n = orbits.Count;
+            var start = new float[n];
+            var pending = new List<int>();
+            for (int i = 0; i < n; i++) pending.Add(i);
+            var freeAt = new Dictionary<int, float>();
+            float t = 0f;
+            while (pending.Count > 0)
+            {
+                int pick = pending.FindIndex(i => !freeAt.TryGetValue(RingKey(orbits[i]), out float f) || f <= t);
+                if (pick < 0)
+                {
+                    float soon = float.MaxValue;
+                    foreach (var i in pending) soon = Math.Min(soon, freeAt[RingKey(orbits[i])]);
+                    t = soon;
+                    continue;
+                }
+                int idx = pending[pick];
+                pending.RemoveAt(pick);
+                start[idx] = t;
+                freeAt[RingKey(orbits[idx])] = t + DriftSeconds(from[idx], from[idx], orbits[idx], t) + RingMateGapSeconds;
+                t += interval;
+            }
+            return start;
+        }
+
+        /// <summary>
+        /// When each slime starts its gather, in seconds from the first, for slimes in gather order. Ring mates go one after the other
+        /// (each waits for the previous mate's flight to end); slimes on other shells start at once.
+        /// </summary>
+        public static float[] GatherSchedule(IReadOnlyList<ShellOrbit> orbits)
+        {
+            var start = new float[orbits.Count];
+            var freeAt = new Dictionary<int, float>();
+            for (int i = 0; i < orbits.Count; i++)
+            {
+                int key = RingKey(orbits[i]);
+                start[i] = freeAt.TryGetValue(key, out float f) ? f : 0f;
+                freeAt[key] = start[i] + GatherSeconds + RingMateGapSeconds;
+            }
+            return start;
         }
 
         public static float GatherSeconds => GatherASeconds + GatherBSeconds;

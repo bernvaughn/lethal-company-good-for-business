@@ -18,6 +18,13 @@ namespace GoodForBusiness.Logic
             return heldByPlayer || heldByEnemy ? BecomeVerdict.DropFirst : BecomeVerdict.Become;
         }
 
+        /// <summary>
+        /// True when the point is nearer an interior door than an exterior door. Distances are squared; use
+        /// float.MaxValue when there is no door of that kind. A moon with no interior door is outside. A tie is outside.
+        /// </summary>
+        public static bool IsInFacility(float sqrDistToInnerDoor, float sqrDistToOuterDoor)
+            => sqrDistToInnerDoor < sqrDistToOuterDoor;
+
         /// <summary>Adds scrap value to the total fed. Ignores zero and negative scrap. Clamps at int.MaxValue.</summary>
         public static int AddFed(int fed, int scrapValue)
         {
@@ -57,7 +64,6 @@ namespace GoodForBusiness.Logic
                 case SlimeType.Medic: return "Medic Slime";
                 case SlimeType.Lantern: return "Lantern Slime";
                 case SlimeType.Scout: return "Scout Slime";
-                case SlimeType.Banana: return "Banana Slime";
                 case SlimeType.Prospector: return "Prospector Slime";
                 case SlimeType.Battery: return "Battery Slime";
                 case SlimeType.Rescue: return "Rescue Slime";

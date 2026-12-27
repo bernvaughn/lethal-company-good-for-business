@@ -19,7 +19,7 @@ namespace GoodForBusiness.Tests
 
         [Theory]
         [InlineData(SlimeType.Medic)] [InlineData(SlimeType.Equipment)] [InlineData(SlimeType.Cooking)]
-        [InlineData(SlimeType.Casino)] [InlineData(SlimeType.Banana)]
+        [InlineData(SlimeType.Casino)]
         public void OnShipKinds_StayAboard_ExceptOnCompanyMoon(SlimeType kind)
         {
             Assert.Equal(DoorPlan.StayAboard, LaunchRules.DoorSizePlan(kind, false));
@@ -35,7 +35,7 @@ namespace GoodForBusiness.Tests
         {
             foreach (var k in new[] { SlimeType.Distraction, SlimeType.Lantern, SlimeType.Battery, SlimeType.Porter, SlimeType.Scavenger, SlimeType.Cooking, SlimeType.Scout })
                 Assert.Equal(TooBigPlan.NearShip, LaunchRules.TooBigPlanFor(k));
-            foreach (var k in new[] { SlimeType.BeeLover, SlimeType.Banana, SlimeType.Rescue, SlimeType.Medic, SlimeType.Equipment, SlimeType.Casino, SlimeType.Prospector })
+            foreach (var k in new[] { SlimeType.BeeLover, SlimeType.Rescue, SlimeType.Medic, SlimeType.Equipment, SlimeType.Casino, SlimeType.Prospector })
                 Assert.Equal(TooBigPlan.Roam, LaunchRules.TooBigPlanFor(k));
         }
 
@@ -251,22 +251,6 @@ namespace GoodForBusiness.Tests
             Assert.False(LaunchSpots.IsGround(false, 3f, 10f));
         }
 
-        [Fact]
-        public void TooBigTiming_NotDueAtDescentStart_DueAtLead()
-        {
-            Assert.False(TooBigLaunchTiming.Due(false, 0f, 20f, 3f));
-            Assert.False(TooBigLaunchTiming.Due(false, 16.9f, 20f, 3f));
-            Assert.True(TooBigLaunchTiming.Due(false, 17f, 20f, 3f));
-            Assert.True(TooBigLaunchTiming.Due(true, 0f, 20f, 3f));
-        }
-
-        [Fact]
-        public void TooBigTiming_LeadZeroMeansTouchdown()
-        {
-            Assert.False(TooBigLaunchTiming.Due(false, 19.9f, 20f, 0f));
-            Assert.True(TooBigLaunchTiming.Due(false, 20f, 20f, 0f));
-        }
-
         [Theory]
         [InlineData(0f)] [InlineData(1f)] [InlineData(61f)] [InlineData(float.NaN)]
         public void TooBigTiming_BadMeasureUsesDefault(float measured) =>
@@ -320,6 +304,19 @@ namespace GoodForBusiness.Tests
             Assert.True(peak >= LaunchPath.Peak(20f));
             Assert.Equal(LaunchPath.Peak(20f), LaunchPath.PeakClearing(20f, 0f, 0f, 0f));
             Assert.Equal(20f, LaunchPath.PeakClearing(20f, 0f, 0f, 90f));
+        }
+    
+        [Fact]
+        public void AvoidCircles_DropsInsidePoints_FallsBackWhenAllInside()
+        {
+            var circles = new List<((float x, float z) c, float r)> { ((0f, 0f), 12f) };
+            var pts = new List<(float x, float z)> { (1f, 1f), (20f, 0f), (0f, 30f) };
+            var kept = LaunchSpots.AvoidCircles(pts, circles);
+            Assert.Equal(2, kept.Count);
+            Assert.DoesNotContain((1f, 1f), kept);
+            var inside = new List<(float x, float z)> { (1f, 1f), (2f, 2f) };
+            Assert.Equal(2, LaunchSpots.AvoidCircles(inside, circles).Count);
+            Assert.Equal(3, LaunchSpots.AvoidCircles(pts, new List<((float x, float z) c, float r)>()).Count);
         }
     }
 }

@@ -13,8 +13,15 @@ namespace GoodForBusiness.Patches
     [HarmonyPatch(typeof(StartOfRound), "LoadShipGrabbableItems")]
     internal static class GrownSlimeLoadPatch
     {
+        [HarmonyPrefix]
+        private static void Prefix() => KindConverter.BeginLoad();
+
         [HarmonyPostfix]
-        private static void Postfix() => GrownSlimeStore.Load();
+        private static void Postfix()
+        {
+            GrownSlimeStore.Load();
+            KindConverter.EndLoad();
+        }
     }
 
     /// <summary>The game calls this when the crew is fired.</summary>
@@ -22,7 +29,7 @@ namespace GoodForBusiness.Patches
     internal static class GrownSlimeResetSavePatch
     {
         [HarmonyPostfix]
-        private static void Postfix() { GrownSlimeStore.Clear(true); GooBurst.ResetStatics(); }
+        private static void Postfix() { GrownSlimeStore.Clear(true); GooBurst.ResetStatics(); Slimes.BusinessGooAI.HurtGate.Reset(); }
     }
 
     [HarmonyPatch(typeof(StartOfRound), "ResetShip")]

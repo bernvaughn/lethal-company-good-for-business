@@ -22,6 +22,7 @@ namespace GoodForBusiness.Slimes
             public float At;
             public DetourVerdict Verdict;
             public List<(float x, float z)> Threats;
+            public bool KeepClearHold;
         }
 
         private TripGateCache _tripGate;
@@ -51,7 +52,8 @@ namespace GoodForBusiness.Slimes
             var me = Flat2(transform.position);
             foreach (var e in list)
             {
-                if (!IsThreat(e, sets)) continue;
+                bool keep = IsKeepClear(e, sets);
+                if (!keep && !IsThreat(e, sets)) continue;
                 int id = e!.GetInstanceID();
                 bool still = Tracks.Stationary(id, Time.time);
                 result.Add(new TravelThreat
@@ -60,8 +62,16 @@ namespace GoodForBusiness.Slimes
                     Stationary = still,
                     Chasing = !still && Tracks.Closing(id, Time.time, me),
                     Name = e.enemyType != null ? e.enemyType.enemyName : "monster",
+                    KeepClear = keep,
                 });
                 enemies.Add(e);
+            }
+            // Fixed dangers: a bee hive and an active turret. They stand still and are gone around, never turned back from.
+            foreach (var z in DangerScan.Zones(Kind))
+            {
+                if (!z.Fixed) continue;
+                result.Add(new TravelThreat { Pos = z.Pos, Stationary = true, Chasing = false, Name = z.Name, KeepClear = true });
+                enemies.Add(null!);
             }
             return result;
         }
@@ -103,14 +113,19 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             var me = Flat2(transform.position);
             if (route.Count == 0 || Mathf.Abs(route[0].x - me.x) + Mathf.Abs(route[0].z - me.z) > 0.3f) route.Insert(0, me);
-            var v = MonsterDetour.Assess(route, threats, cfg.KeepClearMeters.Value, cfg.FleeMeters.Value, DetourWalkable, DetourLegOk, out detour, out int who, out float extra);
+            var v = MonsterDetour.Assess(route, threats, cfg.KeepClearMeters.Value, cfg.FleeMeters.Value, DetourWalkable, DetourLegOk, out detour, out int who, out float extra, cfg.BraveOnJobs.Value, cfg.AlwaysKeepClearMeters.Value);
             if (v == DetourVerdict.GoAround && who >= 0 && who < enemies.Count)
             {
-                string key = enemies[who].GetInstanceID() + "@" + Mathf.RoundToInt(goal.x / 3f) + "," + Mathf.RoundToInt(goal.z / 3f);
+                string key = (enemies[who] != null ? enemies[who].GetInstanceID().ToString() : threats[who].Name) + "@" + Mathf.RoundToInt(goal.x / 3f) + "," + Mathf.RoundToInt(goal.z / 3f);
                 if (key != _goAroundKey)
                 {
                     _goAroundKey = key;
-                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + MonsterDetour.GoAroundLine(Kind.ToString(), threats[who].Name, Vector3.Distance(enemies[who].transform.position, transform.position), extra));
+                    if (cfg.BraveOnJobs.Value) Porter?.AddDetour(extra);
+                    float dist = enemies[who] != null ? Vector3.Distance(enemies[who].transform.position, transform.position) : MonsterDistance(Flat2(transform.position), threats[who].Pos);
+                    string line = threats[who].KeepClear
+                        ? MonsterDetour.KeepClearLine(Kind.ToString(), threats[who].Name, dist, extra)
+                        : MonsterDetour.GoAroundLine(Kind.ToString(), threats[who].Name, dist, extra);
+                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
                 }
             }
             return v;
@@ -125,7 +140,9 @@ namespace GoodForBusiness.Slimes
         /// <summary>True when the slime travels to a goal (a trip, the facility, the door), so monsters are gone around, not turned back from.</summary>
         private bool TravelsToGoal(StartOfRound round)
         {
-            if (IsTooBig || Captured) return false;
+            if (Captured) return false;
+            // A too-big slime goes around a monster only while its Porter or Scavenger job runs, and only with BraveOnJobs.
+            if (IsTooBig) return GoodForBusinessPlugin.ModConfig.BraveOnJobs.Value && ((Porter != null && Porter.Active) || (Scav != null && Scav.Active));
             if (_mode == Mode.ToDoor || _mode == Mode.Inside) return true;
             var g = CurrentGoal(round, false);
             return g == WanderGoal.Facility || g == WanderGoal.Trip;
@@ -154,7 +171,7 @@ namespace GoodForBusiness.Slimes
                 var v = threats.Count == 0 ? DetourVerdict.Clear : AssessRoute(PathCorners(transform.position, goal.Value), threats, enemies, goal.Value, out _);
                 var pos = new List<(float x, float z)>();
                 foreach (var t in threats) pos.Add(t.Pos);
-                _tripGate = new TripGateCache { Valid = true, Goal = goal.Value, At = Time.time, Verdict = v, Threats = pos };
+                _tripGate = new TripGateCache { Valid = true, Goal = goal.Value, At = Time.time, Verdict = v, Threats = pos, KeepClearHold = v == DetourVerdict.Hold && threats.Exists(t => t.KeepClear) };
             }
             monster = _tripGate.Verdict == DetourVerdict.Hold || _tripGate.Verdict == DetourVerdict.Flee || monster < cfg.FleeMeters.Value ? 0f : float.PositiveInfinity;
         }
@@ -162,11 +179,56 @@ namespace GoodForBusiness.Slimes
         /// <summary>The path bent round dangerous monsters, for a slime that travels to a goal. Any other path comes back as it is.</summary>
         private List<(float x, float z)> AvoidMonsters(StartOfRound round, List<(float x, float z)> corners, Vector3 goal)
         {
-            if (!TravelsToGoal(round) || corners.Count == 0) return corners;
+            if (Captured || corners.Count == 0) return corners;
+            bool travels = TravelsToGoal(round);
             var threats = TravelThreats(out var enemies);
+            if (!travels)
+            {
+                // A slime that does not travel to a goal still goes around a monster on the keep-clear list, never turns back for it.
+                for (int i = threats.Count - 1; i >= 0; i--) if (!threats[i].KeepClear) { threats.RemoveAt(i); enemies.RemoveAt(i); }
+            }
             if (threats.Count == 0) return corners;
             var route = new List<(float x, float z)>(corners);
-            return AssessRoute(route, threats, enemies, goal, out var detour) == DetourVerdict.GoAround && detour != null ? detour : corners;
+            var v = AssessRoute(route, threats, enemies, goal, out var detour);
+            if (v == DetourVerdict.GoAround && detour != null) return detour;
+            if (v == DetourVerdict.Hold && threats.Exists(t => t.KeepClear)) return StopAtKeepClearEdge(corners, threats);
+            return corners;
         }
+
+        /// <summary>The route up to the edge of the first keep-clear circle it enters. The slime waits there. A slime inside stays where it is.</summary>
+        private List<(float x, float z)> StopAtKeepClearEdge(List<(float x, float z)> corners, List<TravelThreat> threats)
+        {
+            float r = Mathf.Max(GoodForBusinessPlugin.ModConfig.KeepClearMeters.Value, GoodForBusinessPlugin.ModConfig.AlwaysKeepClearMeters.Value);
+            var result = new List<(float x, float z)> { corners[0] };
+            for (int k = 0; k + 1 < corners.Count; k++)
+            {
+                var a = corners[k]; var b = corners[k + 1];
+                for (int s = 1; s <= 20; s++)
+                {
+                    float t = s / 20f;
+                    var p = (x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t);
+                    foreach (var th in threats)
+                        if (th.KeepClear && Mathf.Sqrt((p.x - th.Pos.x) * (p.x - th.Pos.x) + (p.z - th.Pos.z) * (p.z - th.Pos.z)) < r) return result;
+                    result.Add(p);
+                }
+            }
+            return result;
+        }
+
+        /// <summary>The keep-clear circles of the listed monsters on the map, for the launch spot filter.</summary>
+        private List<((float x, float z) c, float r)> KeepClearCircles()
+        {
+            var circles = new List<((float x, float z) c, float r)>();
+            var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
+            if (list == null) return circles;
+            var sets = new ThreatSets(GoodForBusinessPlugin.ModConfig);
+            float r = Mathf.Max(GoodForBusinessPlugin.ModConfig.KeepClearMeters.Value, GoodForBusinessPlugin.ModConfig.AlwaysKeepClearMeters.Value);
+            foreach (var e in list)
+                if (IsKeepClear(e, sets)) circles.Add((Flat2(e!.transform.position), r));
+            return circles;
+        }
+
+        /// <summary>True when the point is inside a danger zone this slime keeps clear of: a listed monster, a hive or a turret's front.</summary>
+        private bool InKeepClearCircle(Vector3 p) => !DangerZones.Safe(DangerScan.Zones(Kind), (p.x, p.z), 0f);
     }
 }

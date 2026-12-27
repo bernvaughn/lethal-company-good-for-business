@@ -15,6 +15,7 @@ namespace GoodForBusiness.Tests
 
         [Fact] public void NearMonster_BacksOff() { var i = Base(); i.MonsterDistance = 28f; Assert.Equal(TripHoldStep.BackOff, Step(i)); }
         [Fact] public void GiveUp_UsesFleeDistance_NotHalfTheBackOff() { var i = Base(); i.MonsterDistance = 12f; Assert.NotEqual(TripHoldStep.GiveUp, Step(i)); i.MonsterDistance = 5.9f; Assert.Equal(TripHoldStep.GiveUp, Step(i)); }
+        [Fact] public void GiveUpDistanceZero_NeverGivesUpForMonsterClose() { var i = Base(); i.GiveUpDistance = 0f; i.MonsterDistance = 0.5f; Assert.NotEqual(TripHoldStep.GiveUp, Step(i)); }
         [Fact] public void BackOff_UsesKeepClearDistance() { var i = Base(); i.BackOffDistance = 10f; i.MonsterDistance = 14f; Assert.Equal(TripHoldStep.BackOff, Step(i)); i.MonsterDistance = 15f; Assert.Equal(TripHoldStep.Wait, Step(i)); }
         [Fact] public void BackOffEdge_IsTurnBackPlusMargin() { var i = Base(); i.MonsterDistance = 30f; Assert.Equal(TripHoldStep.Wait, Step(i)); }
         [Fact] public void OutsideMargin_Waits() { var i = Base(); i.SecondsWaiting = 14f; Assert.Equal(TripHoldStep.Wait, Step(i)); }

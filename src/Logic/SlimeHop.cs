@@ -158,6 +158,25 @@ namespace GoodForBusiness.Logic
             return true;
         }
 
+        /// <summary>
+        /// Like <see cref="IsClear"/>, but a disc that <paramref name="from"/> already overlaps is ignored when the spot is farther
+        /// from it than the slime is now. A slime in a pile can hop away; a hop toward or along a disc it overlaps is still refused.
+        /// </summary>
+        public static bool IsClearOrSeparating((float x, float z) from, (float x, float z) spot, float radius, IEnumerable<(float x, float z, float r)> others)
+        {
+            foreach (var o in others)
+            {
+                float fx = from.x - o.x, fz = from.z - o.z;
+                float dx = spot.x - o.x, dz = spot.z - o.z;
+                float r = radius + o.r;
+                if (dx * dx + dz * dz >= r * r) continue;
+                bool overlapsNow = fx * fx + fz * fz < r * r;
+                if (overlapsNow && dx * dx + dz * dz > fx * fx + fz * fz) continue;
+                return false;
+            }
+            return true;
+        }
+
         /// <summary>True when the spot is inside the box, shrunk by margin.</summary>
         public static bool InBox((float x, float z) spot, (float x, float z) min, (float x, float z) max, float margin) =>
             spot.x >= min.x + margin && spot.x <= max.x - margin &&

@@ -77,7 +77,7 @@ namespace GoodForBusiness.Slimes
                 SqueezeClientRpc(ship.InverseTransformPoint(pos), ship.InverseTransformPoint(spot), false, false);
                 return;
             }
-            TeleportClientRpc(ship.InverseTransformPoint(spot), false);
+            Teleport(ship.InverseTransformPoint(spot), false);
         }
     }
 }

@@ -14,7 +14,6 @@ namespace GoodForBusiness.Patches
             SlimeEggRegistration.Register();
             GoodForBusiness.Slimes.BabySlimeRegistration.Register();
             GoodForBusiness.Slimes.DeadSlimeRegistration.Register();
-            if (GoodForBusiness.Compat.LethalGorilla.Loaded) GoodForBusiness.Slimes.SlimeBananaRegistration.Register();
             if (GoodForBusiness.Compat.HungToDry.Loaded) GoodForBusiness.Slimes.SilkBundleRegistration.Register();
             if (GoodForBusiness.Compat.LethalCasino.Loaded) GoodForBusiness.Slimes.LuckyChipRegistration.Register();
             GoodForBusiness.Slimes.GooRegistration.Register();

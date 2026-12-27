@@ -13,7 +13,6 @@ namespace GoodForBusiness.Slimes
     public static class SlimeDangers
     {
         private static readonly HashSet<string> Seen = new HashSet<string>();
-        private static readonly Dictionary<EnemyAI, float> NextHit = new Dictionary<EnemyAI, float>();
 
         public static void Scan(BusinessGooAI goo)
         {
@@ -43,27 +42,24 @@ namespace GoodForBusiness.Slimes
                 flat.y = 0f;
                 float dist = flat.magnitude;
                 if (dist > SlimeCombat.MeetRange) continue;
-                if (!CanSee(monster, pos)) continue;
 
+                // A gorilla that took the slime as target grabs it with its own grab: no hold, knock-back or offer from here.
+                if (Compat.LethalGorilla.IsGorilla(monster) && Compat.LethalGorilla.TargetsSlime(monster, goo)) continue;
                 // A too-big Distraction Slime is held, never hurt, by the monsters it distracts.
                 if (lured && goo.IsTooBig)
                 {
-                    if (dist <= SlimeCombat.Reach(name)) goo.BeginHold(monster);
+                    if (dist <= SlimeCombat.Reach(name) && CanSee(monster, pos)) goo.BeginHold(monster);
                     continue;
                 }
                 if (!attacks) continue;
-                if (!goo.DistractActive) // the job steers the monster itself
-                {
-                    goo.ShowScared();
-                    try { Steer(monster, pos); }
-                    catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Monster steer problem: {e.Message}"); }
-                }
-
-                if (dist > SlimeCombat.Reach(name)) continue;
-                if (NextHit.TryGetValue(monster, out var next) && Time.time < next) continue;
-                NextHit[monster] = Time.time + SlimeCombat.HitCooldownSeconds;
-                goo.TakeHit(cfg.MonsterHitDamage.Value, monster);
-                if (goo.isEnemyDead) return;
+                if (monster is MouthDogAI) continue; // the dog hears the slime's noise and lunges by itself
+                // The monster must notice the slime first. Only an idle monster that is not busy with a player takes it as a target.
+                var profile = MonsterAttack.ProfileFor(name);
+                bool sees = CanSee(monster, pos);
+                var reason = MonsterAttack.Notice(profile, dist, sees, goo.LastNoiseKind, Time.time - goo.LastNoiseAt);
+                if (reason == NoticeReason.None) continue;
+                if (!goo.DistractActive && !MonsterAttacks.IsBusy(monster)) goo.ShowScared();
+                MonsterAttacks.Offer(monster, goo, reason);
             }
         }
 
@@ -83,21 +79,6 @@ namespace GoodForBusiness.Slimes
         {
             var from = monster.eye != null ? monster.eye.position : monster.transform.position + Vector3.up;
             return !Physics.Linecast(from, slimePos + Vector3.up * 0.4f, StartOfRound.Instance.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
-        }
-
-        /// <summary>Best effort. Only a host-owned monster with no player target is steered.</summary>
-        private static void Steer(EnemyAI monster, Vector3 target)
-        {
-            if (!monster.IsOwner) return;
-            if (monster is RadMechAI) return; // its own threat logic moves it
-            if (monster.targetPlayer != null) return;
-            if (monster is MouthDogAI dog)
-            {
-                dog.EnrageDogOnLocalClient(target, 0f, false, false);
-                return;
-            }
-            if (monster is ForestGiantAI giant && giant.chasingPlayer != null) return;
-            monster.SetDestinationToPosition(target);
         }
     }
 }

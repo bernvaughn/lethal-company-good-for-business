@@ -36,6 +36,16 @@ namespace GoodForBusiness.Slimes
         private Vector3 _lastSetDestination;
         private static readonly HashSet<string> CannotRedirectLogged = new HashSet<string>();
 
+        // Host. The verdict on the current draw: made DrawOutcome.CheckSeconds after it starts.
+        private float _outcomeAt = -1f;
+        private float _outcomeSlimeDist;
+        private bool _outcomeLured;
+        private string? _outcomeBlock;
+        // The owner counts the frames in which the monster's own AI replaced our destination.
+        private int _redirFrames, _redirReplaced;
+        private static readonly ChaseTracker Chases = new ChaseTracker();
+        private static float _chaseWatchAt;
+
         private bool DistractDebug => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
 
         /// <summary>Host only. True while this slime leads a monster.</summary>
@@ -52,7 +62,8 @@ namespace GoodForBusiness.Slimes
             return DistractRoute.Draws(NameOf(m), SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value), SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value)), IsTooBig, SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value));
         }
 
-        private static bool IsChasing(EnemyAI m) => m.targetPlayer != null || (m is ForestGiantAI g && g.chasingPlayer != null);
+        // Gorillas: their targetPlayer is always set near players, so the state says whether one chases.
+        private static bool IsChasing(EnemyAI m) => Compat.LethalGorilla.IsGorilla(m) ? Compat.LethalGorilla.ChasesPlayer(m) : Compat.JpogRaptor.IsRaptor(m) ? Compat.JpogRaptor.ChasesPlayer(m) : m.targetPlayer != null || (m is ForestGiantAI g && g.chasingPlayer != null);
 
         private string DrawLine(EnemyAI m, string verb)
         {
@@ -90,10 +101,11 @@ namespace GoodForBusiness.Slimes
             if (!can) { EndDistraction("the ship is not open and landed"); return false; }
             var ignored = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value);
             var never = SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value));
-            var ignoredTooBig = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value);
+            ChaseWatchTick(ignored, never);
+            OutcomeTick();
             if (_dTarget != null)
             {
-                if (_dTarget.isEnemyDead || !_dTarget.isOutside || !DistractRoute.Draws(NameOf(_dTarget), ignored, never, IsTooBig, ignoredTooBig))
+                if (_dTarget.isEnemyDead || !_dTarget.isOutside || !DistractRoute.Draws(NameOf(_dTarget), ignored, never, IsTooBig, SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value)))
                 {
                     EndDistraction("the monster is gone");
                     return false;
@@ -118,6 +130,8 @@ namespace GoodForBusiness.Slimes
                 _mode = Mode.Out;
                 _plan.Rest(0f);
                 if (DistractDebug) GoodForBusinessPlugin.Log.LogInfo(DrawLine(_dTarget, "draws"));
+                NoteGorillaDraw();
+                BeginOutcome();
             }
             // While leading a calm monster, look once per second for one that chases a player, and swap to it.
             if (_dTarget != null && Time.time >= _dNextRepick)
@@ -130,6 +144,8 @@ namespace GoodForBusiness.Slimes
                     _dTarget = other;
                     _dNextLure = 0f;
                     if (DistractDebug) GoodForBusinessPlugin.Log.LogInfo(DrawLine(_dTarget, "draws"));
+                    NoteGorillaDraw();
+                    BeginOutcome();
                 }
             }
             // Quiet while the slime is near the crew or the ship, or the monster would pass a player to reach it.
@@ -140,16 +156,150 @@ namespace GoodForBusiness.Slimes
             if (Time.time >= _dNextLure && _dTarget.NetworkObject != null
                 && (redirect || holdCall || !chasing && DistractRoute.CanLure(Flat2(transform.position), Flat2(_dTarget.transform.position), PlayerSpots(), Flat2(round.elevatorTransform.position), DistractRoute.SafeMeters)))
             {
+                _outcomeBlock = null;
+                if (Compat.LethalGorilla.IsGorilla(_dTarget)) LeadGorillas(round, ignored, never);
+                else if (Compat.JpogRaptor.IsRaptor(_dTarget)) LeadRaptor(_dTarget);
+                _outcomeLured = true;
                 bool siren = Time.time >= _dNextSiren;
                 _dNextLure = Time.time + 1f;
                 if (siren) _dNextSiren = Time.time + 2.5f;
-                LureClientRpc(new NetworkObjectReference(_dTarget.NetworkObject), transform.position, siren, cfg.DistractionNoticeMeters.Value, redirect);
+                LureClientRpc(new NetworkObjectReference(_dTarget.NetworkObject), transform.position, siren, cfg.DistractionNoticeMeters.Value, redirect && !Compat.LethalGorilla.IsGorilla(_dTarget) && !Compat.JpogRaptor.IsRaptor(_dTarget)); // a gorilla and a raptor are steered by their own states
+            }
+            if (!_outcomeLured && Time.time >= _dNextLure) _outcomeBlock = chasing ? "the slime stayed quiet: too near the crew or a player is in the way" : "the slime stayed quiet: too near the crew or the ship";
+            if (!_outcomeLured && _outcomeBlock != null && Time.time >= _dNextLure && Compat.LethalGorilla.IsGorilla(_dTarget) && !Compat.LethalGorilla.TargetsSlime(_dTarget, this) && !_gateShutLogged)
+            {
+                _gateShutLogged = true;
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + GorillaDraw.NotSettable(NameOf(_dTarget), "lure gate shut: " + _outcomeBlock));
             }
             if (_mode != Mode.Out && !_holdHost) _mode = Mode.Out;
             return true;
         }
 
         private float _dNextRepick;
+        private bool _gateShutLogged;
+        private readonly HashSet<ulong> _gorillaLogged = new HashSet<ulong>();
+
+        private static ulong IdOf(EnemyAI m) => m.NetworkObject != null ? m.NetworkObject.NetworkObjectId : (ulong)m.GetInstanceID();
+
+        /// <summary>Host only. A new draw: forget the gorillas logged for the last one, and log the pack when the monster is a gorilla.</summary>
+        private void NoteGorillaDraw()
+        {
+            _gorillaLogged.Clear();
+            _gateShutLogged = false;
+            if (_dTarget == null || !Compat.LethalGorilla.IsGorilla(_dTarget)) return;
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + GorillaDraw.Draws(NameOf(_dTarget), 1 + Compat.LethalGorilla.Pack(_dTarget).Count));
+        }
+
+        /// <summary>Host only, at the lure gate. The drawn gorilla and each pack member that passes the same rules take the slime as target.</summary>
+        private void LeadGorillas(StartOfRound round, ISet<string> ignored, ISet<string> never)
+        {
+            if (_dTarget == null) return;
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            var ignoredTooBig = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value);
+            var here = Flat2(transform.position);
+            var ship = Flat2(round.elevatorTransform.position);
+            var group = new List<EnemyAI> { _dTarget };
+            foreach (var m in Compat.LethalGorilla.Pack(_dTarget))
+            {
+                if (!DistractRoute.Draws(NameOf(m), ignored, never, IsTooBig, ignoredTooBig)) continue;
+                var at = Flat2(m.transform.position);
+                bool ok = Compat.LethalGorilla.ChasesPlayer(m)
+                    ? DistractRoute.CanRedirect(here, at, PlayerSpots(), ship, cfg.DistractionNoticeMeters.Value, DistractRoute.SafeMeters) || DistractRoute.CanCallFromHere(here, at, PlayerSpots(), IsTooBig, DistractRoute.SafeMeters)
+                    : DistractRoute.CanLure(here, at, PlayerSpots(), ship, DistractRoute.SafeMeters);
+                if (ok) group.Add(m);
+            }
+            foreach (var g in group)
+            {
+                if (g.isEnemyDead) continue;
+                bool seen = _gorillaLogged.Contains(IdOf(g));
+                if (!Compat.LethalGorilla.TargetsSlime(g, this))
+                {
+                    bool took = Compat.LethalGorilla.TakeTarget(g, this, out var why);
+                    if (g == _dTarget) _outcomeBlock = took ? null : why ?? "unknown";
+                    if (!seen)
+                    {
+                        _gorillaLogged.Add(IdOf(g));
+                        GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + (took ? GorillaDraw.Takes(NameOf(g)) : GorillaDraw.NotSettable(NameOf(g), why ?? "unknown")));
+                    }
+                }
+                else if (!seen)
+                {
+                    // The gorilla already targets the slime: say so once, so the line is never missing.
+                    _gorillaLogged.Add(IdOf(g));
+                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + GorillaDraw.Already(NameOf(g)));
+                }
+                Compat.LethalGorilla.KeepTarget(g, this);
+            }
+        }
+        /// <summary>Host only, at the lure gate. The raptor walks to the slime through its own help-call mode.</summary>
+        private void LeadRaptor(EnemyAI r)
+        {
+            if (r.isEnemyDead) return;
+            var at = transform.position;
+            if (Compat.JpogRaptor.TargetsSlime(r, at)) { Compat.JpogRaptor.KeepTarget(r, at); return; }
+            bool took = Compat.JpogRaptor.TakeTarget(r, at, out var why);
+            if (r == _dTarget) _outcomeBlock = took ? null : why ?? "unknown";
+            if (!took && why != null && CannotRedirectLogged.Add(NameOf(r)))
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Distraction Slime cannot redirect '{NameOf(r)}': {why}.");
+        }
+
+        /// <summary>Host only. A draw started: check what the monster did after CheckSeconds.</summary>
+        private void BeginOutcome()
+        {
+            if (_dTarget == null) return;
+            _outcomeAt = Time.time + DrawOutcome.CheckSeconds;
+            _outcomeSlimeDist = Vector3.Distance(transform.position, _dTarget.transform.position);
+            _outcomeLured = false;
+            _outcomeBlock = null;
+            _redirFrames = _redirReplaced = 0;
+        }
+
+        /// <summary>Host only. Logs once per draw whether the monster took the slime as target.</summary>
+        private void OutcomeTick()
+        {
+            if (_outcomeAt < 0f || Time.time < _outcomeAt) return;
+            _outcomeAt = -1f;
+            var m = _dTarget;
+            if (m == null || m.isEnemyDead) return;
+            bool? kind = Compat.LethalGorilla.IsGorilla(m) ? Compat.LethalGorilla.TargetsSlime(m, this)
+                : Compat.JpogRaptor.IsRaptor(m) ? Compat.JpogRaptor.TargetsSlime(m, transform.position) : (bool?)null;
+            bool replaced = _redirFrames > 0 && _redirReplaced * 2 > _redirFrames;
+            float delta = Vector3.Distance(transform.position, m.transform.position) - _outcomeSlimeDist;
+            string? player = m.targetPlayer != null ? m.targetPlayer.playerUsername : null;
+            var v = DrawOutcome.Judge(kind, _outcomeBlock, replaced, player, delta);
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + (v.Takes ? DistractStart.Takes(NameOf(m)) : DistractStart.Keeps(NameOf(m), player, v.Reason ?? "unknown")));
+        }
+
+        /// <summary>
+        /// Host only, once per AI tick for all Distraction Slimes (the first caller within a quarter second runs it).
+        /// Finds each chase that starts on a player, and logs once per chase when no slime is within the reach.
+        /// </summary>
+        private void ChaseWatchTick(ISet<string> ignored, ISet<string> never)
+        {
+            if (Time.time < _chaseWatchAt) return;
+            _chaseWatchAt = Time.time + 0.25f;
+            var enemies = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
+            if (enemies == null) return;
+            float reach = GoodForBusinessPlugin.ModConfig.DistractionNoticeMeters.Value;
+            foreach (var e in enemies)
+            {
+                if (e == null) continue;
+                ulong id = IdOf(e);
+                bool chasing = !e.isEnemyDead && e.isOutside && DistractRoute.Draws(NameOf(e), ignored, never) && IsChasing(e);
+                if (!Chases.Update(id, chasing) || !chasing) continue;
+                float best = float.PositiveInfinity;
+                foreach (var g in GooSpawner.Live)
+                {
+                    if (g == null || g.Kind != SlimeType.Distraction || g.isEnemyDead || g.InFacility || g.IsAway || g.Errand != null) continue;
+                    best = Mathf.Min(best, Vector3.Distance(g.transform.position, e.transform.position));
+                }
+                if (float.IsPositiveInfinity(best) || !DistractStart.OutOfReach(best, reach)) continue;
+                if (Chases.TryMarkTooFar(id)) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + DistractStart.TooFar(best));
+            }
+        }
+
+        internal static void ResetChases() => Chases.Reset();
+
         /// <summary>Monsters already logged as skipped this landing. Cleared at take-off.</summary>
         internal static readonly HashSet<ulong> SkipLogged = new HashSet<ulong>();
 
@@ -168,6 +318,7 @@ namespace GoodForBusiness.Slimes
                     Pos = e != null ? Flat2(e.transform.position) : default,
                     Y = e != null ? e.transform.position.y : 0f,
                     Chasing = e != null && IsChasing(e),
+                    Speed = e != null && e.agent != null ? e.agent.speed : 0f,
                 });
             var skips = new List<(int index, DistractSkip why)>();
             var here = Flat2(transform.position);
@@ -176,10 +327,10 @@ namespace GoodForBusiness.Slimes
             if (DistractDebug)
                 foreach (var (idx, why) in skips)
                 {
-                    if (why != DistractSkip.OtherSide && why != DistractSkip.TooFar) continue;
+                    if (why != DistractSkip.OtherSide && why != DistractSkip.TooFar && why != DistractSkip.NoThreat) continue;
                     var e = enemies[idx];
                     if (e == null || !SkipLogged.Add(e.NetworkObject != null ? e.NetworkObject.NetworkObjectId : (ulong)e.GetInstanceID())) continue;
-                    string reason = why == DistractSkip.OtherSide ? "inside or outside the facility, not the slime's side" : $"beyond {notice:0} m";
+                    string reason = why == DistractSkip.OtherSide ? "inside or outside the facility, not the slime's side" : why == DistractSkip.NoThreat ? "no chase and not near a player" : $"beyond {notice:0} m";
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Distraction Slime skips {NameOf(e)}, {DistractRoute.Dist3(here, transform.position.y, ms[idx].Pos, ms[idx].Y):0} m away: {reason}.");
                 }
             return i < 0 ? null : enemies[i];
@@ -188,9 +339,8 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Picks the next hop goal. It is never nearer a player or the ship. With no safe goal it takes the least bad hop or holds.</summary>
         private void PickDistractGoal(StartOfRound round)
         {
-            var door = Door;
             bool aboard = IsAboard(round);
-            Vector3 anchor = aboard && door != null && door.outsideDoorPoint != null ? door.outsideDoorPoint.position : transform.position;
+            Vector3 anchor = aboard && ShipExit.TryOutsideWorld(round, out var exitOut) ? exitOut : transform.position;
             var players = PlayerSpots();
             var ship = Flat2(round.elevatorTransform.position);
             var cands = new List<(float x, float z)>();
@@ -204,7 +354,7 @@ namespace GoodForBusiness.Slimes
                 cands.Add(Flat2(hit.position));
             }
             (float x, float z)? monster = _dTarget != null ? Flat2(_dTarget.transform.position) : ((float, float)?)null;
-            var doorPos = door != null && door.outsideDoorPoint != null ? door.outsideDoorPoint.position : round.elevatorTransform.position;
+            var doorPos = ShipExit.TryOutsideWorld(round, out var exitPoint) ? exitPoint : round.elevatorTransform.position;
             var move = DistractRoute.ChooseMove(Flat2(anchor), monster, players, Flat2(doorPos), cands, DistractRoute.SafeMeters, IsTooBig, out var spot);
             DistractTally.Landing.Add(move);
             if (move == DistractMove.Safe || move == DistractMove.LeastBad) _plan.SetGoal(spot, false);
@@ -278,6 +428,7 @@ namespace GoodForBusiness.Slimes
         internal bool BeginHold(EnemyAI monster)
         {
             if (!IsServer || isEnemyDead || !IsTooBig || _holdHost || Captured || Time.time < _noGrabUntil) return false;
+            if (Compat.LethalGorilla.IsGorilla(monster)) return false; // a gorilla grabs with its own grab
             var round = StartOfRound.Instance;
             if (round == null || monster == null || monster.NetworkObject == null) return false;
             string name = NameOf(monster);
@@ -324,6 +475,8 @@ namespace GoodForBusiness.Slimes
             }
             // Did its own AI replace the destination we set last frame?
             bool replaced = _lastSetDestination != default && Vector3.Distance(m.destination, _lastSetDestination) > 2f;
+            _redirFrames++;
+            if (replaced) _redirReplaced++;
             if (_redirectWatch.Frame(Time.time, replaced)) ReportCannotRedirect(name, "its own AI keeps replacing the destination");
             if (m.targetPlayer != null) m.targetPlayer = null;
             m.movingTowardsTargetPlayer = false;

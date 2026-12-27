@@ -41,17 +41,6 @@ Setup: host plus one client, same modpack and same config file. Turn on `DebugLo
 
 TooManyEmotes: with the mod installed, do one of its emotes near a slime and check that the slime dances and stops when the emote ends. Remove the mod and check that the game starts with no error.
 
-## Lethal Gorilla (Banana Slime)
-
-With the mod installed (owner play test):
-
-1. Hatch a Banana Slime (it must be on in `[Slime Kinds]`) and grow it. Land on a moon and check that it spits out bananas as `BananasPerSizeStage` says.
-2. Pick one up, drop it within 3 m of a gorilla and check that the gorilla eats it, stops chasing and attacking, and shows a banana over its head for `CalmSeconds`. Check that a second player sees the same.
-3. Grow it to a too-big stage and check that gorillas within `PeaceMeters` stay calm, a pack too. Hit a calm gorilla and check that it gets angry.
-4. Turn on `DebugLogging` and check that each banana and each calm writes one log line.
-
-Remove Lethal Gorilla and check that the game starts with no error, the log says the Banana kind needs Lethal Gorilla, and eggs never hatch into it.
-
 Self Sorting Storage: with the mod installed and a storage unit on the ship, land and check that the Equipment Slime hops to the storage and spits the item into it, and that the item can be taken out. Fill the storage and check that the item drops beside the slime. Set `UseSelfSortingStorage` to false and check the item drops beside the slime. Remove the mod and check that the game starts with no error and the item drops beside the slime.
 
 ## Hung to Dry (Rescue Slime)
@@ -93,3 +82,23 @@ With Sell Bodies and Coroner installed (owner play test):
 Remove Sell Bodies and check that the game starts with no error, the log says the Scavenger kind needs Sell Bodies, and eggs never hatch into it.
 | Interactive Terminal API (slimes list) | | Not tested yet | `slimes list` opens an interactive list; select a slime for its details and lore; Back returns. Remove the mod: `slimes list` shows the plain page. |
 | Interactive Terminal API (or another terminal mod) | | Not tested yet | `slimes` and a kind keyword (for example `medic`) still open their pages; scanning a slime unlocks the entry. |
+
+## Lethal Gorilla (Distraction Slime)
+
+With Lethal Gorilla installed (owner play test):
+
+1. The log has one line: `Distraction Slimes can draw Lethal Gorilla gorillas.` Land with one gorilla outside near the crew and a Distraction Slime. Check the log shows `draws <name>, pack of 1` and `gorilla takes the slime as target`, and the gorilla runs to the slime, not a player.
+2. Do the same with a pack. Check the pack size in the log and that the other gorillas follow the slime.
+3. Put the gorilla on `DistractionNeverDistracts`. Check that the slime ignores it.
+4. Check a gorilla holding a player or in a tree hop logs `target not settable: <why>`.
+5. Check the slime is held in the gorilla's grab (no hopping), and a too-big slime is not killed.
+
+Remove Lethal Gorilla and check that the game starts with no error and the log says `Lethal Gorilla not installed; gorilla targeting off.`
+
+## JPOG Raptor (Distraction Slime)
+
+With JPOGRaptor installed (owner play test):
+
+1. The log has one line: `Distraction Slimes can redirect JPOG raptors.` Land with a Raptor outside and a grown Distraction Slime 20 to 40 m from it.
+2. Let the Raptor start a chase on a player. Check the log shows `draws Raptor`, and 3 s later `Raptor takes the slime as target` (or `keeps <player>: <reason>`). The Raptor should walk to the slime.
+3. Stand the slime out of reach (more than `NoticeMeters`) and start a chase. Check the log shows `too far to help` once.

@@ -12,11 +12,19 @@ namespace GoodForBusiness.Logic
         public bool Water;
         /// <summary>Ship, outer deck, sell desk zone or a blocked area. Not ground, but not an edge either.</summary>
         public bool KeepOut;
+        /// <summary>Sea with no floor: a water trigger, or nothing solid within reach, or the top solid far below the landing ground. Only the count uses it.</summary>
+        public bool OpenSea;
     }
 
     public struct ProbeStats
     {
         public int Ground, DroppedEdge, DroppedWater, DroppedKeepOut, DroppedSlope, DroppedIsland;
+        /// <summary>Open sea cells (no hit, or far below the dock) that were dropped. Counted in the water total.</summary>
+        public int OpenSea;
+        /// <summary>Cells with a water trigger.</summary>
+        public int WaterTrigger;
+        /// <summary>Water total: water triggers plus open sea.</summary>
+        public int Water => WaterTrigger + OpenSea;
     }
 
     /// <summary>
@@ -67,8 +75,9 @@ namespace GoodForBusiness.Logic
                 for (int ix = -half; ix <= half; ix++)
                 {
                     var c = cells[g.Idx(ix, iz)];
+                    if (c.OpenSea && !c.Water) st.OpenSea++;
                     if (!c.Hit) continue;
-                    if (c.Water) { st.DroppedWater++; continue; }
+                    if (c.Water) { st.DroppedWater++; st.WaterTrigger++; continue; }
                     if (c.KeepOut) { st.DroppedKeepOut++; continue; }
                     if (c.NormalY < MinNormalY) { st.DroppedSlope++; continue; }
                     bool edge = false;

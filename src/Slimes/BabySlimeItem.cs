@@ -43,6 +43,28 @@ namespace GoodForBusiness.Slimes
             else list.Remove(gameObject);
         }
 
+        public override void OnNetworkSpawn()
+        {
+            base.OnNetworkSpawn();
+            if (_dropOnSpawn && IsServer) StartCoroutine(DespawnNextFrame());
+        }
+
+        private bool _dropOnSpawn;
+
+        /// <summary>A saved item of a removed kind. Log it and despawn it on the host (after the spawn finishes).</summary>
+        private void DropRemovedKind(int saveData)
+        {
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {RemovedKinds.LogLine(RemovedKinds.NameOf(saveData & 0xF))}");
+            _dropOnSpawn = true;
+            if (IsSpawned) StartCoroutine(DespawnNextFrame());
+        }
+
+        private System.Collections.IEnumerator DespawnNextFrame()
+        {
+            yield return null;
+            if (IsSpawned && NetworkObject != null) NetworkObject.Despawn(true);
+        }
+
         public override void OnNetworkDespawn()
         {
             ForgetInBugLists();
@@ -74,10 +96,12 @@ namespace GoodForBusiness.Slimes
             base.LoadItemSaveData(saveData);
             var manager = NetworkManager.Singleton;
             if (manager == null || !manager.IsServer) return;
+            if (BabySlimeSave.IsRemovedKind(saveData)) { DropRemovedKind(saveData); return; }
             var sync = Sync;
             if (sync == null) return;
             if (!BabySlimeSave.TryUnpack(saveData, out var kind, out var fed, out var grown, out var size))
                 GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Baby slime save data {saveData} is not valid. Using an Equipment slime.");
+            KindConverter.TryConvertBaby(ref kind, ref fed, grown, saveData, transform.position);
             sync.SetPendingSave(kind, fed, grown, size);
             GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Baby slime loaded from save: {kind}, fed {fed}, grown {grown}, size factor {size:0.00}.");
         }

@@ -123,7 +123,7 @@ namespace GoodForBusiness.Bees
         {
             if (_sync!.SlimeKind != SlimeType.BeeLover || !_sync.Grown.Value) return;
             if (_goo!.AbilityUsedToday) { HasWork = true; return; }
-            if (_sync.IsCaptured || _goo.IsAway || _goo.isEnemyDead || !Landed()) { HasWork = false; return; }
+            if (_sync.IsCaptured || _goo.IsAway || _goo.isEnemyDead || !Landed() || StartOfRound.Instance.hangarDoorsClosed) { HasWork = false; return; } // a trip starts only once the door is open
             var hives = Hives(out _);
             bool tooBig = _goo.IsTooBig;
             if (tooBig)

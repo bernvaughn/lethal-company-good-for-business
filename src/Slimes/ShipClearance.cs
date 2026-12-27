@@ -24,9 +24,8 @@ namespace GoodForBusiness.Slimes
         /// <summary>True when the body is within the door keep-out. Flat distance to the door.</summary>
         public static bool DoorZone(Vector3 pos, float radius)
         {
-            var door = Door;
-            if (door == null) return false;
-            var d = pos - door.transform.position;
+            if (!ShipExit.TryThresholdWorld(StartOfRound.Instance, out var thr)) return false;
+            var d = pos - thr;
             d.y = 0f;
             return d.magnitude < DoorKeepOut + radius;
         }
@@ -112,8 +111,7 @@ namespace GoodForBusiness.Slimes
             if (round == null || round.shipInnerRoomBounds == null) return false;
             var b = round.shipInnerRoomBounds.bounds;
             if (ShipWalkMap.ShipExtent(out var extent)) b.Encapsulate(extent); // wider and two-storey ships
-            var door = Door;
-            (float, float)? doorPos = door != null && minFromDoor > 0f ? (door.transform.position.x, door.transform.position.z) : ((float, float)?)null;
+            (float, float)? doorPos = minFromDoor > 0f && ShipExit.TryThresholdWorld(round, out var thr) ? (thr.x, thr.z) : ((float, float)?)null;
             float startFloor = near.y;
             bool hasStart = FloorAt(near, ignoreRoot, out float sf, out _);
             if (hasStart) startFloor = sf;
@@ -127,6 +125,8 @@ namespace GoodForBusiness.Slimes
                     if (!HopTargets.IsClear(c, radius, discs)) continue;
                     if (claims != null && !claims.IsFree(c.x, c.z, radius)) continue;
                     if (!FloorAt(new Vector3(c.x, near.y + 0.5f, c.z), ignoreRoot, out float fy, out bool onShip) || !onShip) continue;
+                    var cand = new Vector3(c.x, fy, c.z);
+                    if (ShipDoorGate.IsOuterSpot(cand) || ShipDoorGate.Blocks(round, near, cand, DoorCross.Nudge, false)) continue; // never across a shut door
                     if (pass == 0 && hasStart && Mathf.Abs(fy - startFloor) > SameFloor) continue;
                     if (!IsBodyClear(new Vector3(c.x, fy, c.z), fy, radius, probeHeight, ignoreRoot, out _)) continue;
                     spot = new Vector3(c.x, fy + lift, c.z);
@@ -135,7 +135,7 @@ namespace GoodForBusiness.Slimes
                 }
             }
             if (minMove > 0f) return false; // the caller widens the search or takes a safe floor point, and logs once
-            if (hasStart && ShipWalkMap.NearestShipFloor(near, out var deckFloor))
+            if (hasStart && ShipWalkMap.NearestShipFloor(near, out var deckFloor) && !ShipDoorGate.Blocks(round, near, deckFloor, DoorCross.Nudge, false))
             {
                 spot = new Vector3(deckFloor.x, deckFloor.y + lift, deckFloor.z); // the same deck, before the room centre
                 claims?.Claim(spot.x, spot.z, radius);

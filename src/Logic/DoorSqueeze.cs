@@ -39,6 +39,25 @@ namespace GoodForBusiness.Logic
             return (lateral, height, depth);
         }
 
+        public const float MinDrawnWidthDefault = 0.65f, MinDrawnWidthMin = 0.3f, MinDrawnWidthMax = 1f;
+        public const float MaxDrawnHeightDefault = 1.15f, MaxDrawnHeightMin = 1f, MaxDrawnHeightMax = 2f;
+
+        /// <summary>
+        /// The drawn squeeze scale (lateral, height, depth). Never narrower than <paramref name="minWidth"/>, never taller
+        /// than <paramref name="maxHeight"/>. The volume stays the same; the rest goes along the direction of travel.
+        /// Visual only: it does not change which openings a slime can pass.
+        /// </summary>
+        public static (float lateral, float height, float depth) DrawnScale(float bodyWidth, float openingWidth, float margin, float minWidth, float maxHeight)
+        {
+            minWidth = Math.Min(MinDrawnWidthMax, Math.Max(MinDrawnWidthMin, minWidth));
+            maxHeight = Math.Min(MaxDrawnHeightMax, Math.Max(MaxDrawnHeightMin, maxHeight));
+            float raw = openingWidth <= 0f || bodyWidth <= 0f ? UnknownLateral : Math.Min(1f, Math.Max(0.05f, (openingWidth - margin) / bodyWidth));
+            float lateral = Math.Min(1f, Math.Max(minWidth, raw));
+            float height = Math.Max(1f, Math.Min(maxHeight, 1f / (float)Math.Sqrt(lateral)));
+            float depth = 1f / (lateral * height);
+            return (lateral, height, depth);
+        }
+
         /// <summary>The scale at squeeze weight w: 1 is the full squeeze, 0 is none, below 0 is the pop overshoot.</summary>
         public static (float lateral, float height, float depth) Blend((float lateral, float height, float depth) full, float w)
             => (1f + (full.lateral - 1f) * w, 1f + (full.height - 1f) * w, 1f + (full.depth - 1f) * w);

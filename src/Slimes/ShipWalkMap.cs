@@ -97,7 +97,7 @@ namespace GoodForBusiness.Slimes
         {
             var t0 = Time.realtimeSinceStartup;
             var ship = round.elevatorTransform;
-            var door = ShipClearance.Door;
+            var door = ShipClearance.Door;   // the panels only: they open and close and are not solid
             _doorPanels = door != null && door.shipDoorsAnimator != null ? door.shipDoorsAnimator.transform : null;
 
             // The extent: every solid collider of the ship, in ship-local space, plus a margin for the ground.
@@ -229,7 +229,7 @@ namespace GoodForBusiness.Slimes
             var box = round.shipInnerRoomBounds != null ? (Bounds?)round.shipInnerRoomBounds.bounds : null;
             if (box.HasValue) { var b = box.Value; b.Expand(0.4f); box = b; }
             var ship = _ship;
-            int start = NodeAt(ship.InverseTransformPoint(InsideDoor(round)), 2f);
+            int start = SeedNode(ship.InverseTransformPoint(RawInsideDoor(round)));
             _exit = ExitCrossing.Find(_graph, start, n => box.HasValue ? box.Value.Contains(ship.TransformPoint(new Vector3(n.X, n.Y + 0.5f, n.Z))) : n.Covered);
             return _exit;
         }
@@ -245,10 +245,19 @@ namespace GoodForBusiness.Slimes
             why = "";
             var ex = Exit(round);
             if (_graph == null || _ship == null || ex == null) { why = "no walk map"; return ShotRouteState.NoExit; }
-            if (!ex.Found) { why = ex.Why; return ShotRouteState.NoExit; }
+            // The node just outside the one ship exit comes first; the walk-map crossing is the fallback.
+            var one = ShipExit.Get(round);
+            int target = one != null ? NodeAt(one.Outside, 1.5f) : -1;
+            if (target >= 0 && _graph[target].Kind == FloorKind.Link) target = -1;
+            if (target < 0 && !ex.Found) { why = ex.Why; return ShotRouteState.NoExit; }
             int start = NodeAt(_ship.InverseTransformPoint(fromWorld), 1.5f);
             if (start < 0) { why = "the slime is not on the walk map"; return ShotRouteState.NoPath; }
-            var path = _graph.FindPath(start, ex.ExitNode);
+            var path = target >= 0 ? _graph.FindPath(start, target) : null;
+            if (path == null && ex.Found)
+            {
+                if (target >= 0 && Log) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Shot route: no walk to the ship exit point, using the walk-map crossing.");
+                path = _graph.FindPath(start, ex.ExitNode);
+            }
             if (path == null) { why = "the walk map has no way from the slime to the exit"; return ShotRouteState.NoPath; }
             foreach (var c in _graph.Corners(path)) corners.Add(new P3(c.x, c.y, c.z));
             foreach (int i in path) widths.Add(_graph[i].Width);
@@ -257,10 +266,24 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>The floor just inside the ship door, in world space.</summary>
         public static Vector3 InsideDoor(StartOfRound round)
+            => ShipExit.Get(round) != null ? ShipExit.InsideWorld(round) : RawInsideDoor(round);
+
+        /// <summary>The first guess from the game's door object. Only the exit finder uses it, to seed the walk-map crossing.</summary>
+        private static Vector3 RawInsideDoor(StartOfRound round)
         {
             var door = ShipClearance.Door;
             Vector3 p = door != null ? door.transform.position : round.elevatorTransform.position;
-            if (round.shipInnerRoomBounds != null)
+            if (door != null && door.outsideDoorPoint != null)
+            {
+                // From the outside door point, 2.5 m inward along the hull axis. Never from the door object, which can sit at the ship origin.
+                var ship = round.elevatorTransform;
+                var pl = ship.InverseTransformPoint(door.outsideDoorPoint.position);
+                var b = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds : default;
+                var c = ship.InverseTransformPoint(b.center);
+                var a = GoodForBusiness.Logic.DoorPointExit.SnapAxis(new GoodForBusiness.Logic.P3(pl.x, pl.y, pl.z), new GoodForBusiness.Logic.P3(c.x, c.y, c.z), new GoodForBusiness.Logic.P3(b.extents.x, b.extents.y, b.extents.z));
+                p = ship.TransformPoint(pl - new Vector3(a.x, 0f, a.z) * 2.5f);
+            }
+            else if (round.shipInnerRoomBounds != null)
             {
                 var toCenter = round.shipInnerRoomBounds.bounds.center - p;
                 toCenter.y = 0f;
@@ -273,17 +296,30 @@ namespace GoodForBusiness.Slimes
         private static void RouteAtBuild(StartOfRound round, WalkGraph g, bool withGround, List<FloorNode> list, float ms)
         {
             HasRoute = false;
-            int start = NodeAt(round.elevatorTransform.InverseTransformPoint(InsideDoor(round)), 2f);
+            var seedAt = round.elevatorTransform.InverseTransformPoint(InsideDoor(round));
+            int start = SeedNode(seedAt);
             int ship = 0, ground = 0;
             foreach (var n in list) { if (n.Kind == FloorKind.Ship) ship++; else if (n.Kind == FloorKind.Ground) ground++; }
             string head = $"Walk map built ({(withGround ? "landed" : "orbit")}): {list.Count} nodes ({ship} ship, {ground} ground), {g.DeckCount()} deck(s), dropped {_stats.Thin} thin, {_stats.Roof} roof, {_stats.CutOff} cut off, {ms:0} ms.";
+            if (start >= 0 && Log) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Walk map seed: ship-local ({g[start].X:0.0}, {g[start].Y:0.0}, {g[start].Z:0.0}) from inside door ({seedAt.x:0.0}, {seedAt.y:0.0}, {seedAt.z:0.0}).");
+            Thin = false;
+            if (withGround)
+            {
+                int area = ProbedGround.CountIn(_graphMinX(list), _graphMaxX(list), _graphMinZ(list), _graphMaxZ(list), round) * 4;
+                var why0 = WalkMapHealth.Check(_stats.RawShip, ship, ground, area, ProbedGround.Active(round));
+                if (why0 != null)
+                {
+                    Thin = true;
+                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Walk map thin: {ship} of {_stats.RawShip} ship nodes kept, {ground} ground nodes vs {area} from the ground probe in the same area ({why0}).");
+                }
+            }
             if (!withGround) { NoRouteWhy = "in orbit"; if (Log) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {head}"); return; }
             var path = g.RouteOut(start, out var why);
             string bridge = "";
             if (path == null && why == NoRouteReason.GroundUnreachable && start >= 0)
             {
                 // The ground is there but no walk joins it (a sand bank, a step, a gap). Look wider: bridge the nearest gap of up to 4 m.
-                if (g.FindGroundBridge(start, Margin, 2f, out int from, out int gnd, out float nearest))
+                if (g.FindGroundBridge(start, Margin, 2f, out int from, out int gnd, out float nearest, 3f))
                 {
                     g.AddEdge(from, gnd);
                     path = g.RouteOut(start, out why);
@@ -310,6 +346,16 @@ namespace GoodForBusiness.Slimes
             if (Log)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {head} Route out: {path.Count} nodes, {len:0.0} m, last ship floor ship-local ({s.X:0.0}, {s.Y:0.0}, {s.Z:0.0}), ground ship-local ({last.X:0.0}, {last.Y:0.0}, {last.Z:0.0}).{bridge}");
         }
+
+        /// <summary>True when the last landed walk map was far thinner than the ship and the probed ground.</summary>
+        public static bool Thin;
+
+        private static float _graphMinX(List<FloorNode> l) { float m = float.MaxValue; foreach (var n in l) m = Mathf.Min(m, n.X); return m; }
+        private static float _graphMaxX(List<FloorNode> l) { float m = float.MinValue; foreach (var n in l) m = Mathf.Max(m, n.X); return m; }
+        private static float _graphMinZ(List<FloorNode> l) { float m = float.MaxValue; foreach (var n in l) m = Mathf.Min(m, n.Z); return m; }
+        private static float _graphMaxZ(List<FloorNode> l) { float m = float.MinValue; foreach (var n in l) m = Mathf.Max(m, n.Z); return m; }
+
+        private static int SeedNode(Vector3 local) => _graph != null ? WalkSeed.Pick(_graph, local.x, local.y + 0.1f, local.z) : -1;
 
         private static int NodeAt(Vector3 local, float maxDist) => _graph != null ? _graph.NearestNode(local.x, local.y + 0.1f, local.z, maxDist) : -1;
 
@@ -339,7 +385,7 @@ namespace GoodForBusiness.Slimes
             int n = _graph.NearestNode(_ship.InverseTransformPoint(world).x, _ship.InverseTransformPoint(world).y + 0.1f, _ship.InverseTransformPoint(world).z, 6f);
             if (n < 0 || _graph[n].Kind != FloorKind.Ship) return false;
             floor = _ship.TransformPoint(new Vector3(_graph[n].X, _graph[n].Y, _graph[n].Z));
-            return true;
+            return !ShipDoorGate.IsOuterSpot(floor);
         }
 
         /// <summary>True when the point stands on a floor of the map: a node within 0.55 m flat, the floor up to 0.3 m above and 0.7 m below the point.</summary>
@@ -364,7 +410,7 @@ namespace GoodForBusiness.Slimes
             int n = _graph.ReturnNode(l.x, l.y, l.z, 2f * radius);
             if (n < 0 || _graph[n].Kind != FloorKind.Ship) return false;
             point = _ship.TransformPoint(new Vector3(_graph[n].X, _graph[n].Y, _graph[n].Z));
-            return true;
+            return !ShipDoorGate.IsOuterSpot(point);
         }
 
         /// <summary>The nearest ship floor point at least minMove away that the check accepts. World space. The last step of the unstick search.</summary>
@@ -374,7 +420,7 @@ namespace GoodForBusiness.Slimes
             if (_graph == null || _ship == null) return false;
             var l = _ship.InverseTransformPoint(world);
             int n = _graph.SafeNode(l.x, l.y, l.z, minMove, 2f * radius,
-                node => node.Kind == FloorKind.Ship && isFree(_ship.TransformPoint(new Vector3(node.X, node.Y, node.Z))));
+                node => node.Kind == FloorKind.Ship && !ShipDoorGate.IsOuterSpot(_ship.TransformPoint(new Vector3(node.X, node.Y, node.Z))) && isFree(_ship.TransformPoint(new Vector3(node.X, node.Y, node.Z))));
             if (n < 0) return false;
             point = _ship.TransformPoint(new Vector3(_graph[n].X, _graph[n].Y, _graph[n].Z));
             return true;
@@ -594,6 +640,7 @@ namespace GoodForBusiness.Slimes
                 {
                     if (!_levelNode![idx]) continue; // a stair node is never a goal
                     var n = _graph[idx];
+                    if (ShipDoorGate.IsOuterSpot(_ship.TransformPoint(new Vector3(n.X, n.Y, n.Z)))) continue; // never the deck outside a shut door
                     bool other = FloorJump.OtherFloor(localY, n.Y);
                     if (other != (pick == FloorPick.Other)) continue;
                     if (!other && Mathf.Abs(n.Y - localY) > 0.7f) continue;
@@ -611,6 +658,7 @@ namespace GoodForBusiness.Slimes
                 var n = _graph[list[rng.Next(list.Count)]];
                 var w = _ship.TransformPoint(new Vector3(n.X, n.Y, n.Z));
                 if (sameFloorOnly && Mathf.Abs(w.y - from.y) > 0.7f) continue;
+                if (ShipDoorGate.IsOuterSpot(w)) continue; // never the deck outside a shut door
                 if (Flat(w, from) < minDist) continue;
                 if (door.HasValue && Flat(w, door.Value) < keepOut) continue;
                 spot = w;

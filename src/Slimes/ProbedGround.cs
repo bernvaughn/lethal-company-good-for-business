@@ -14,8 +14,8 @@ namespace GoodForBusiness.Slimes
     /// </summary>
     public static class ProbedGround
     {
-        private const float DeskKeepMeters = 8f;
-        private const int MaxHalf = 70;
+        private const float DeskKeepMeters = 3f;
+        private const int MaxHalf = 110;
         private static readonly RaycastHit[] Hits = new RaycastHit[32];
 
         private static ProbeGrid _grid = ProbeGrid.Empty;
@@ -63,6 +63,22 @@ namespace GoodForBusiness.Slimes
             return _grid.IsGround(p.x, p.z, p.y);
         }
 
+        /// <summary>How many 1 m cells of probed ground lie in a ship-local rectangle (measured in the world, beside the ship). 0 when the probe is off.</summary>
+        public static int CountIn(float minX, float maxX, float minZ, float maxZ, StartOfRound round)
+        {
+            if (!Active(round) || round.elevatorTransform == null) return 0;
+            Ensure(round);
+            var ship = round.elevatorTransform;
+            int count = 0;
+            for (float x = minX; x <= maxX; x += 1f)
+                for (float z = minZ; z <= maxZ; z += 1f)
+                {
+                    var w = ship.TransformPoint(new Vector3(x, 0f, z));
+                    if (_grid.IsGround(w.x, w.z)) count++;
+                }
+            return count;
+        }
+
         /// <summary>The nav mesh point within r of p, else (probe active) the nearest probed ground cell within r.</summary>
         public static bool Sample(Vector3 p, float r, out Vector3 hit)
         {
@@ -92,23 +108,29 @@ namespace GoodForBusiness.Slimes
             var ship = round.elevatorTransform;
             var centre = round.shipLandingPosition != null ? round.shipLandingPosition.position : ship.position;
             var cfg = GoodForBusinessPlugin.ModConfig;
-            float reach = Mathf.Max(cfg.TooBigLandingMeters.Value, Mathf.Max(cfg.LaunchMaxMeters.Value, 40f));
+            float reach = Mathf.Max(cfg.TooBigLaunchMaxMeters.Value, Mathf.Max(cfg.LaunchMaxMeters.Value, 40f));
             float hull = 20f;
             if (ShipHullBox.TryGet(round, out var hmin, out var hmax)) hull = Mathf.Max(hmax.x - hmin.x, hmax.z - hmin.z) * 0.5f;
             int half = Mathf.Min(MaxHalf, Mathf.CeilToInt(hull + reach + 2f));
+            ForeignStructures.Ensure(round);
             var seed = ShipPoint(round);
             var desk = Object.FindObjectOfType<DepositItemsDesk>();
             var deskPoints = DeskPoints(desk);
             int mask = round.collidersAndRoomMaskAndDefault;
             var local = round.shipLandingPosition != null && !landed ? round.shipLandingPosition : ship;
             bool haveHull = ShipHullBox.TryGet(round, out hmin, out hmax);
+            if (landed)
+            {
+                if (deskPoints.Count > 0) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Keep-out: sell counter and wall hatch, {deskPoints.Count} points, {DeskKeepMeters:0} m round each (first at ({deskPoints[0].x:0}, {deskPoints[0].z:0})).");
+                if (haveHull) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Keep-out: ship hull box {hmax.x - hmin.x:0.0} x {hmax.z - hmin.z:0.0} m, plus 0.5 m (the ship's door path and ramp are kept clear in the spot check).");
+            }
 
             var grid = ProbeGrid.Build(half, 1f, centre.x, centre.z, seed.x, seed.z, (ix, iz) =>
             {
                 float x = centre.x + ix, z = centre.z + iz;
                 var origin = new Vector3(x, centre.y + 15f, z);
                 int n = Physics.RaycastNonAlloc(origin, Vector3.down, Hits, 45f, Physics.AllLayers, QueryTriggerInteraction.Collide);
-                bool have = false, water = false;
+                bool have = false, water = false, farBelow = false;
                 float bestY = float.MinValue, waterY = float.MinValue;
                 Vector3 normal = Vector3.up;
                 for (int i = 0; i < n; i++)
@@ -128,7 +150,7 @@ namespace GoodForBusiness.Slimes
                         || col.GetComponentInParent<PlayerControllerB>() != null) continue;
                     if (h.point.y > bestY) { bestY = h.point.y; normal = h.normal; have = true; }
                 }
-                if (!have) return default;
+                if (!have) return new ProbeCell { OpenSea = true };
                 var world = new Vector3(x, bestY, z);
                 bool keep = false;
                 if (haveHull)
@@ -137,12 +159,14 @@ namespace GoodForBusiness.Slimes
                     keep |= ShipHull.Distance((l.x, l.z), hmin, hmax) < 0.5f;
                 }
                 keep |= GoodForBusinessAPI.IsWanderBlocked(world);
+                keep |= ForeignStructures.NearEntrance(x, z); // solid walls and roofs already fail the probe; only the entrance is kept out
+                farBelow = !keep && bestY < centre.y - 4f;
                 for (int k = 0; k < deskPoints.Count && !keep; k++)
                 {
                     float dx = deskPoints[k].x - x, dz = deskPoints[k].z - z;
                     keep = dx * dx + dz * dz < DeskKeepMeters * DeskKeepMeters;
                 }
-                return new ProbeCell { Hit = true, Y = bestY, NormalY = normal.y, Water = water && waterY >= bestY - 0.05f, KeepOut = keep };
+                return new ProbeCell { Hit = true, Y = bestY, NormalY = normal.y, Water = water && waterY >= bestY - 0.05f, KeepOut = keep, OpenSea = farBelow };
             });
 
             _grid = grid;
@@ -152,7 +176,7 @@ namespace GoodForBusiness.Slimes
             {
                 var s = grid.Stats;
                 GoodForBusinessPlugin.Log.LogInfo(
-                    $"[GoodForBusiness] Ground probe used ({(landed ? "landed" : "descent")}): {s.Ground} ground nodes, dropped {s.DroppedEdge} edge, {s.DroppedWater} water, {s.DroppedKeepOut} keep-out, {(Time.realtimeSinceStartup - t0) * 1000f:0} ms.");
+                    $"[GoodForBusiness] Ground probe used ({(landed ? "landed" : "descent")}): {s.Ground} ground nodes, dropped {s.DroppedEdge} edge, {s.Water} water ({s.WaterTrigger} water trigger, {s.OpenSea} open sea), {s.DroppedKeepOut} keep-out, {(Time.realtimeSinceStartup - t0) * 1000f:0} ms.");
             }
         }
 

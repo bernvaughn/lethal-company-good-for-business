@@ -36,6 +36,7 @@ namespace GoodForBusiness.Slimes
             Live.Clear();
             Recreating = false;
             OrbitFloatHost.Reset();
+            MedicMealHost.Reset();
             ShipChainHost.Reset();
         }
 
@@ -49,6 +50,23 @@ namespace GoodForBusiness.Slimes
         }
 
         public static bool Spawn(GrownSlimeRecord record) => SpawnObject(record) != null;
+
+        /// <summary>
+        /// True when the point is nearer an interior door than an exterior door. A spawned item keeps isInFactory
+        /// at its default (true) until a player moves it, so the flag cannot be trusted. A moon with no interior door is outside.
+        /// </summary>
+        internal static bool InFacilityAt(Vector3 pos)
+        {
+            float inner = float.MaxValue, outer = float.MaxValue;
+            foreach (var e in Object.FindObjectsOfType<EntranceTeleport>())
+            {
+                if (e == null || e.entrancePoint == null) continue;
+                float d = (e.entrancePoint.position - pos).sqrMagnitude;
+                if (e.isEntranceToBuilding) { if (d < outer) outer = d; }
+                else if (d < inner) inner = d;
+            }
+            return Growth.IsInFacility(inner, outer);
+        }
 
         /// <summary>The nearest walkable ground within 5 m. When there is none, the same point.</summary>
         internal static Vector3 SnapToWalkable(Vector3 pos)
@@ -80,9 +98,8 @@ namespace GoodForBusiness.Slimes
             else if (SizeConfig.IsTooBig(record.SizeStage))
             {
                 // A too-big slime lives on the deck. Never pull it into the room.
-                var door = Object.FindObjectOfType<HangarShipDoor>();
-                float floorY = door != null ? door.transform.position.y : pos.y;
-                pos = ShipDeck.World(round, door, floorY);
+                float floorY = ShipExit.TryThresholdWorld(round, out var thr) ? thr.y : pos.y;
+                pos = ShipDeck.World(round, floorY);
             }
             else if (bounds != null && !ShipPresence.IsAboard(bounds.bounds.Contains(pos), StandsOnShip(pos, ship)))
             {
@@ -163,8 +180,7 @@ namespace GoodForBusiness.Slimes
             if (created == null) return error == null;
             if (!aboard)
             {
-                var babyItem = baby.GetComponent<GrabbableObject>();
-                created.GetComponent<BusinessGooAI>()?.PlaceAtSpawn(created.transform.position, babyItem != null && babyItem.isInFactory);
+                created.GetComponent<BusinessGooAI>()?.PlaceAtSpawn(created.transform.position, InFacilityAt(here));
             }
             var no = baby.NetworkObject;
             if (no != null && no.IsSpawned)

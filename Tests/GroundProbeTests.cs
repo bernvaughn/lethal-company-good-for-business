@@ -122,5 +122,27 @@ namespace GoodForBusiness.Tests
             var g = Flat((ix, iz) => ix == 0 ? default : default);
             Assert.False(g.Path(-5, 0, 15, 0, out _));
         }
+
+        [Fact]
+        public void NoHitSeaCellsCountAsOpenSea()
+        {
+            var g = ProbeGrid.Build(20, 1f, 0f, 0f, 0f, 0f, (ix, iz) =>
+            {
+                if (ix < -10 || ix > 10 || iz < -10 || iz > 10) return new ProbeCell { OpenSea = true };
+                return Dock();
+            });
+            Assert.True(g.Stats.OpenSea > 0);
+            Assert.Equal(0, g.Stats.WaterTrigger);
+            Assert.Equal(g.Stats.OpenSea, g.Stats.Water);
+            Assert.True(g.IsGround(0, 0));
+        }
+
+        [Fact]
+        public void WaterTriggerCellsAreCountedSeparately()
+        {
+            var g = Flat();
+            Assert.True(g.Stats.WaterTrigger > 0);
+            Assert.Equal(g.Stats.DroppedWater, g.Stats.WaterTrigger);
+        }
     }
 }

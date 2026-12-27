@@ -6,6 +6,12 @@ namespace GoodForBusiness.Tests
 {
     public class GrowthTests
     {
+        [Fact] public void Facility_NearInnerDoorIsInside() => Assert.True(Growth.IsInFacility(4f, 40000f));
+        [Fact] public void Facility_NearOuterDoorIsOutside() => Assert.False(Growth.IsInFacility(40000f, 4f));
+        [Fact] public void Facility_NoInnerDoorIsOutside() => Assert.False(Growth.IsInFacility(float.MaxValue, 100f));
+        [Fact] public void Facility_NoDoorsIsOutside() => Assert.False(Growth.IsInFacility(float.MaxValue, float.MaxValue));
+        [Fact] public void Facility_TieIsOutside() => Assert.False(Growth.IsInFacility(9f, 9f));
+
         [Fact] public void Become_BabyWaits() => Assert.Equal(Growth.BecomeVerdict.Wait, Growth.CheckBecome(false, false, false, false, false));
         [Fact] public void Become_GrownBecomes() => Assert.Equal(Growth.BecomeVerdict.Become, Growth.CheckBecome(true, false, false, false, false));
         [Fact] public void Become_HeldDropsFirst()

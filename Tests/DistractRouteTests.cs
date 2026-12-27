@@ -9,7 +9,7 @@ namespace GoodForBusiness.Tests
         private static readonly ISet<string> Ignored = SlimeCombat.ParseNames(SlimeCombat.DefaultIgnored);
         private static readonly ISet<string> NoNever = SlimeCombat.ParseNames("");
         private static DistractMonster M(string name, float x, float z, bool alive = true, bool outside = true)
-            => new DistractMonster { Name = name, Alive = alive, Outside = outside, Pos = (x, z) };
+            => new DistractMonster { Name = name, Alive = alive, Outside = outside, Pos = (x, z), Speed = 10f }; // fast: the start rule reaches as far as the notice range
         // Old tests measured to the crew; the slime sits at the first player (or the ship) so the range is the same.
         private static int PT(IReadOnlyList<DistractMonster> ms, IReadOnlyList<(float x, float z)> players, (float x, float z)? ship, float notice, ISet<string> ig, ISet<string> nv)
             => DistractRoute.PickTarget(ms, players, ship, players.Count > 0 ? players[0] : ship ?? (0f, 0f), 0f, true, notice, ig, nv);
@@ -28,6 +28,7 @@ namespace GoodForBusiness.Tests
         {
             var ms = new[] { M("MouthDog", 30, 0), M("ForestGiant", 0, 20) };
             Assert.Equal(1, PT(ms, new[] { (0f, 0f) }, null, 40f, Ignored, NoNever));
+            ms[0].Chasing = ms[1].Chasing = true; // with no player there is no start distance: only a chase draws
             Assert.Equal(0, PT(ms, NoPlayers, (30f, 5f), 40f, Ignored, NoNever));
         }
 
