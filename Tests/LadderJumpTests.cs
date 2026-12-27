@@ -178,5 +178,33 @@ namespace GoodForBusiness.Tests
             t.Reset();
             Assert.Equal("Jobs this landing: none", t.Line());
         }
+    
+        [Fact]
+        public void ForcedTargetStaysWithinReachAlongTheRoute()
+        {
+            Assert.True(LadderJump.ForcedTarget((0, 0, 0), Route((0, 0, 0), (40, 0, 0)), 12f, out var t));
+            Assert.InRange(t.x, 11.9f, 12.01f);
+        }
+
+        [Fact]
+        public void ForcedTargetUsesACornerInsideReachAsIs()
+        {
+            Assert.True(LadderJump.ForcedTarget((0, 0, 0), Route((5, 0, 0)), 12f, out var t));
+            Assert.Equal((5f, 0f, 0f), t);
+        }
+
+        [Fact]
+        public void ForcedTargetTakesTheRouteEndWhenInsideReach()
+        {
+            Assert.True(LadderJump.ForcedTarget((0, 0, 0), Route((0, 0, 0), (4, 0, 0), (4, 0, 7)), 12f, out var t));
+            Assert.Equal((4f, 0f, 7f), t);
+        }
+
+        [Fact]
+        public void ForcedTargetFailsWhenNothingFits()
+        {
+            Assert.False(LadderJump.ForcedTarget((0, 0, 0), Route((0.4f, 0, 0)), 12f, out _));
+            Assert.False(LadderJump.ForcedTarget((0, 0, 0), Route(), 12f, out _));
+        }
     }
 }

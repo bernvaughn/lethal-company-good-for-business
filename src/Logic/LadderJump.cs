@@ -56,6 +56,40 @@ namespace GoodForBusiness.Logic
             return false;
         }
 
+        public const float ForcedMinMeters = 1f;
+
+        private static float Flat((float x, float y, float z) a, (float x, float y, float z) b)
+        {
+            float dx = a.x - b.x, dz = a.z - b.z;
+            return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>
+        /// For a stalled slime: the farthest point along the route that lies within the reach (flat) of the slime.
+        /// The last corner inside the reach, or the point on the next segment at the reach limit. False when it is closer than 1 m.
+        /// </summary>
+        public static bool ForcedTarget((float x, float y, float z) from, IReadOnlyList<(float x, float y, float z)> corners, float reach, out (float x, float y, float z) target)
+        {
+            target = default;
+            bool found = false;
+            var prev = from;
+            foreach (var c in corners)
+            {
+                if (Flat(from, c) <= reach) { target = c; found = true; prev = c; continue; }
+                float lo = 0f, hi = 1f;
+                for (int i = 0; i < 20; i++)
+                {
+                    float m = (lo + hi) / 2f;
+                    var p = (prev.x + (c.x - prev.x) * m, prev.y + (c.y - prev.y) * m, prev.z + (c.z - prev.z) * m);
+                    if (Flat(from, p) <= reach) lo = m; else hi = m;
+                }
+                target = (prev.x + (c.x - prev.x) * lo, prev.y + (c.y - prev.y) * lo, prev.z + (c.z - prev.z) * lo);
+                found = true;
+                break;
+            }
+            return found && Flat(from, target) >= ForcedMinMeters;
+        }
+
         public static LadderRefusal CanStart((float x, float y, float z) from, (float x, float y, float z) foot, (float x, float y, float z) top, float reach, float maxRise)
         {
             float dx = from.x - foot.x, dz = from.z - foot.z;

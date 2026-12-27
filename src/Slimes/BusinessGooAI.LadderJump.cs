@@ -69,10 +69,10 @@ namespace GoodForBusiness.Slimes
                 }
             }
             if (!forced) return false;
-            // A stalled slime (NoFloor or FloorStep five times): jump to the next corner of the route that lies away from it.
-            foreach (var c in fwd)
-                if (Flat(c, pos) > 2f) { climb = new Climb { Foot = T3(pos), Top = T3(c), Link = false }; return true; }
-            return false;
+            // A stalled slime (five refusals): jump along the route, never farther than the reach.
+            if (!LadderJump.ForcedTarget(T3(pos), c3, GoodForBusinessPlugin.ModConfig.LadderJumpReachMeters.Value, out var target)) return false;
+            climb = new Climb { Foot = T3(pos), Top = target, Link = false };
+            return true;
         }
 
         /// <summary>Host only. True when the slime jumped, or handled the failure by switching entrance or going home.</summary>
