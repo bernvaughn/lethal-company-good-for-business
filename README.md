@@ -136,6 +136,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `EnablePorter` | true | Porter slimes can hatch. |
 | `GiantsOpenDropship` | true | A too-big Porter opens a landed dropship that nobody opened. |
 | `DropshipOpenDelaySeconds` | 5 | Seconds a landed dropship waits for a player before a giant Porter opens it (0 to 120). |
+| `GiantPorterLeap` | true | A too-big Porter going to open the dropship leaps to it in one arc. false makes it walk. |
 | `PlayerDropWaitSeconds` | 30 | Seconds a player-dropped item lies still before a Porter takes it (0 to 600). |
 | `PlayerDropClearMeters` | 10 | A Porter skips a dropped item while a player is this close (0 to 50). |
 | `EnableScavenger` | true | Scavenger slimes can hatch. Needs Sell Bodies. Without it this kind is off. |
