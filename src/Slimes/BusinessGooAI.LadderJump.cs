@@ -16,6 +16,17 @@ namespace GoodForBusiness.Slimes
         private readonly LadderTries _ladderTries = new LadderTries();
         private Vector3 _ladderGoal;
         private float _nextLadderTry;
+        private bool _doorFallback;
+
+        /// <summary>A slime entering a facility counts once, on foot or by the fallback jump to the door.</summary>
+        private void NoteDoorReached()
+        {
+            JobCourage.Tally.DoorReached(_doorFallback);
+            _doorFallback = false;
+        }
+
+        private bool OnLadderTrip() =>
+            _mode == Mode.Out || _mode == Mode.ToDoor || _mode == Mode.Returning || InFacility || Errand != null || JobBusy || (Porter != null && Porter.Active);
 
         private static (float x, float y, float z) T3(Vector3 v) => (v.x, v.y, v.z);
 
@@ -67,11 +78,11 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. True when the slime jumped, or handled the failure by switching entrance or going home.</summary>
         private bool TryLadderJump(StartOfRound round, Vector3 pos, Vector3 to, bool forced)
         {
-            if (_hopper == null || _hopper.IsHopping || round.elevatorTransform == null || Time.time < _nextLadderTry) return false;
-            if (!FindRouteClimb(pos, to, forced, out var climb)) { _ladderTries.Reset(); return false; }
+            if (_hopper == null || _hopper.IsHopping || round.elevatorTransform == null || (!forced && Time.time < _nextLadderTry)) return false;
+            if (!FindRouteClimb(pos, to, forced, out var climb)) { _ladderTries.Reset(); return forced && LadderFailed(round, new Climb { Foot = T3(pos), Top = T3(to) }, LadderRefusal.NoLanding, true); }
             var cfg = GoodForBusinessPlugin.ModConfig;
             var reason = LadderJump.CanStart(T3(pos), climb.Foot, climb.Top, cfg.LadderJumpReachMeters.Value, cfg.LadderJumpMaxRiseMeters.Value);
-            if (reason == LadderRefusal.TooFar) return false; // keep walking to the foot
+            if (reason == LadderRefusal.TooFar) return forced && LadderFailed(round, climb, reason, true); // keep walking to the foot
             _nextLadderTry = Time.time + 1f;
             var top = new Vector3(climb.Top.x, climb.Top.y, climb.Top.z);
             float r = TargetRadius;
@@ -93,7 +104,7 @@ namespace GoodForBusiness.Slimes
                     break;
                 }
             }
-            if (reason != LadderRefusal.None) return LadderFailed(round, climb, reason);
+            if (reason != LadderRefusal.None) return LadderFailed(round, climb, reason, forced);
             var ship = round.elevatorTransform;
             float rise = landing.y - pos.y;
             string Pt(Vector3 v) { var l = ship.InverseTransformPoint(v); return $"({l.x:0.0}, {l.y:0.0}, {l.z:0.0})"; }
@@ -125,13 +136,20 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>One try failed. After three the slime switches entrance, or goes home. It never stands at the foot.</summary>
-        private bool LadderFailed(StartOfRound round, Climb climb, LadderRefusal reason)
+        private bool LadderFailed(StartOfRound round, Climb climb, LadderRefusal reason, bool forced)
         {
-            if (!_ladderTries.Fail(climb.Top)) return false; // the normal hop moves it, and the next try starts from there
+            // Five refusals in a row never lead to a sixth identical try: a stalled slime goes straight to the fallback.
+            if (!_ladderTries.Fail(climb.Top) && !forced) return false; // the normal hop moves it, and the next try starts from there
             _ladderTries.Reset();
             _ladderStall.Reset();
-            bool homeward = _mode == Mode.Returning;
-            if (homeward) return false; // no other way home; the stuck rescue stays as the net
+            if (!OnLadderTrip()) return false;
+            if (_mode == Mode.Returning)
+            {
+                // No other way home: go home by the ship recall teleport.
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LadderJump.RefusedLine(Kind.ToString(), reason, "home"));
+                TeleportToShipIfOutside("no way past a refused hop");
+                return true;
+            }
             var choice = LadderJump.FallbackChoice(_hasFire, _tripDoorSwap, InFacility);
             string kind = Kind.ToString();
             if (choice == LadderFallback.OtherEntrance)

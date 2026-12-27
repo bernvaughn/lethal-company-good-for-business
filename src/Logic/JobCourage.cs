@@ -104,11 +104,22 @@ namespace GoodForBusiness.Logic
             r.Why[why] = n + 1;
         }
 
-        public void Reset() => _rows.Clear();
+        public int DoorsOnFoot { get; private set; }
+        public int DoorsByFallback { get; private set; }
+
+        /// <summary>A slime reached a facility door: on foot, or by the fallback jump to the door.</summary>
+        public void DoorReached(bool byFallback)
+        {
+            if (byFallback) DoorsByFallback++;
+            else DoorsOnFoot++;
+        }
+
+        public void Reset() { _rows.Clear(); DoorsOnFoot = DoorsByFallback = 0; }
 
         public string Line()
         {
-            if (_rows.Count == 0) return "Jobs this landing: none";
+            string doors = DoorsOnFoot + DoorsByFallback == 0 ? "" : "; doors reached: on foot " + DoorsOnFoot + ", by fallback " + DoorsByFallback;
+            if (_rows.Count == 0) return "Jobs this landing: none" + doors;
             var sb = new StringBuilder("Jobs this landing: ");
             bool first = true;
             foreach (var pair in _rows)
@@ -130,7 +141,7 @@ namespace GoodForBusiness.Logic
                     sb.Append(')');
                 }
             }
-            return sb.ToString();
+            return sb.Append(doors).ToString();
         }
     }
 }

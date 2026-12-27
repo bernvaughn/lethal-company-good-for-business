@@ -135,5 +135,31 @@ namespace GoodForBusiness.Tests
             Assert.NotEmpty(s);
             Assert.Contains(s, p => p.y > 1f);
         }
+    
+        [Fact]
+        public void BlockedRefusalsAlsoCountToFive()
+        {
+            var w = new StallWatch();
+            w.Note(HopRefusal.PathBlocked, (0, 0));
+            w.Note(HopRefusal.BodyBlocked, (0, 0));
+            w.Note(HopRefusal.PathBlocked, (0, 0));
+            w.Note(HopRefusal.NoFloor, (0, 0));
+            Assert.False(w.Due);
+            w.Note(HopRefusal.PathBlocked, (0, 0));
+            Assert.True(w.Due);
+        }
+
+        [Fact]
+        public void LandingLineCountsDoorsOnFootAndByFallbackApart()
+        {
+            var t = new JobTally();
+            t.Start("Lantern");
+            t.DoorReached(false);
+            t.DoorReached(true);
+            t.DoorReached(true);
+            Assert.EndsWith("; doors reached: on foot 1, by fallback 2", t.Line());
+            t.Reset();
+            Assert.Equal("Jobs this landing: none", t.Line());
+        }
     }
 }

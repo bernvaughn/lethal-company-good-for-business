@@ -94,7 +94,7 @@ namespace GoodForBusiness.Logic
             string.Format(CultureInfo.InvariantCulture, "Slime ladder jump refused ({0}): {1}, trying {2}", kind, reason, other);
     }
 
-    /// <summary>Counts NoFloor or FloorStep refusals in a row at one place. Any hop or another refusal resets.</summary>
+    /// <summary>Counts NoFloor, FloorStep, PathBlocked or BodyBlocked (a too narrow opening) refusals in a row at one place. Any hop or another refusal resets.</summary>
     public sealed class StallWatch
     {
         private (float x, float z) _at;
@@ -102,7 +102,7 @@ namespace GoodForBusiness.Logic
 
         public void Note(HopRefusal why, (float x, float z) at)
         {
-            if (why != HopRefusal.NoFloor && why != HopRefusal.FloorStep) { Count = 0; return; }
+            if (why != HopRefusal.NoFloor && why != HopRefusal.FloorStep && why != HopRefusal.PathBlocked && why != HopRefusal.BodyBlocked) { Count = 0; return; }
             if (Count > 0)
             {
                 float dx = at.x - _at.x, dz = at.z - _at.z;

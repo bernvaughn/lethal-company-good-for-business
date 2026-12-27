@@ -690,7 +690,7 @@ namespace GoodForBusiness.Slimes
             if (leg == null && !IsTooBig)
             {
                 _ladderStall.Note(why, (pos.x, pos.z));
-                if (_ladderStall.Due && TryLadderJump(round, pos, _ladderGoal, true)) return;
+                if (_ladderStall.Due && OnLadderTrip() && TryLadderJump(round, pos, _ladderGoal, true)) return;
             }
             bool givingUp = _plan.FailedHops + 1 >= SlimeTravel.MaxFailedHops;
             if (givingUp && IsTooBig && _mode == Mode.Out && AtDeck(round))
@@ -1159,12 +1159,14 @@ namespace GoodForBusiness.Slimes
                 case LanternAction.TeleportToDoor:
                     // Cannot walk out of the ship, and nobody is near to see it. Jump to the outside door.
                     LogWhere("cannot leave the ship, jumping to the main entrance");
+                    _doorFallback = true;
                     _toDoorSince = Time.time;
                     Teleport(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
                     _mode = Mode.ToDoor;
                     return true;
                 case LanternAction.Enter:
                     LogWhere("entering the facility");
+                    NoteDoorReached();
                     _toDoorSince = -1f;
                     Teleport(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
                     Celebrate(DanceReason.LanternInside);
@@ -1273,12 +1275,14 @@ namespace GoodForBusiness.Slimes
                     return true;
                 case ScoutAction.TeleportToDoor:
                     LogWhere("cannot leave the ship, jumping to the entrance");
+                    _doorFallback = true;
                     _toDoorSince = Time.time;
                     Teleport(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
                     _mode = Mode.ToDoor;
                     return true;
                 case ScoutAction.Enter:
                     LogWhere("entering the facility");
+                    NoteDoorReached();
                     _toDoorSince = -1f;
                     Teleport(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
                     SetLeg(ScoutLeg.None);
@@ -1640,12 +1644,14 @@ namespace GoodForBusiness.Slimes
                     return true;
                 case ProspectorAction.TeleportToDoor:
                     LogWhere("cannot leave the ship, jumping to the entrance");
+                    _doorFallback = true;
                     _toDoorSince = Time.time;
                     Teleport(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
                     _mode = Mode.ToDoor;
                     return true;
                 case ProspectorAction.Enter:
                     LogWhere("entering the facility");
+                    NoteDoorReached();
                     _toDoorSince = -1f;
                     _pRoom = -1;
                     _pLeaving = false;
@@ -1877,12 +1883,14 @@ namespace GoodForBusiness.Slimes
                     return true;
                 case RescueAction.TeleportToDoor:
                     LogWhere("cannot leave the ship, jumping to the entrance");
+                    _doorFallback = true;
                     _toDoorSince = Time.time;
                     Teleport(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
                     _mode = Mode.ToDoor;
                     return true;
                 case RescueAction.Enter:
                     LogWhere("entering the facility to rescue");
+                    NoteDoorReached();
                     _toDoorSince = -1f;
                     _rLegSince = Time.time;
                     Teleport(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
