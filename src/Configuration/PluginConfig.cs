@@ -68,6 +68,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> GiantDoorGlow { get; }
         public ConfigEntry<float> SearchlightMeters { get; }
         public ConfigEntry<string> SearchlightIgnore { get; }
+        public ConfigEntry<float> SearchlightBrightness { get; }
 
         // Scout slime
         public ConfigEntry<int> ScoutSlimeWeight { get; }
@@ -556,6 +557,8 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("How far from the ship, in metres, the searchlight finds a monster. Each size stage above the first too-big stage adds half of this.", new AcceptableValueRange<float>(10f, 200f)));
             SearchlightIgnore = config.Bind("Lantern Slime", "SearchlightIgnore", "",
                 "Comma-separated monster names the searchlight never locks on, as well as MonstersThatIgnoreSlimes and HarmlessCreatures.");
+            SearchlightBrightness = config.Bind("Lantern Slime", "SearchlightBrightness", 0.25f,
+                new ConfigDescription("Brightness of the searchlight line and its red landing spot. 1 is the old strength. 0 hides the line.", new AcceptableValueRange<float>(0f, 1f)));
 
             // Scout slime
             ScoutSlimeWeight = config.Bind("Scout Slime", "Weight", 10,
