@@ -183,6 +183,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> LaunchOnLanding { get; }
         public ConfigEntry<string> HeadHomeTime { get; }
         public ConfigEntry<float> TooBigLandingMeters { get; }
+        public ConfigEntry<bool> TooBigFloatInOrbit { get; }
         public ConfigEntry<float> LaunchMinMeters { get; }
         public ConfigEntry<float> LaunchMaxMeters { get; }
         public ConfigEntry<float> TooBigLaunchSecondsBeforeTouchdown { get; }
@@ -387,7 +388,7 @@ namespace GoodForBusiness.Configuration
             SizePerSizeStage = config.Bind("Grown Slime", "SizePerSizeStage", SizeStages.DefaultScales,
                 new ConfigDescription("Comma-separated size per size stage, in baby slime sizes. The first entry is the first grown size. Each entry must be 1 or more. A stage that fits the door is drawn narrower than the door. A too-big stage is drawn at least 1.2 times as wide as the door.", null));
             DoorLimitStage = config.Bind("Grown Slime", "DoorLimitStage", SizeStages.DefaultDoorLimit,
-                new ConfigDescription("From this size stage upward a slime is too big for the ship door. It is squeezed out onto the ship deck, looks sad and stays there. Stage 0 is the first grown size. -1 means no slime is too big.",
+                new ConfigDescription("From this size stage upward a slime is too big for the ship door. It floats around the ship in orbit (looking sad), comes down to roam near the ship on a moon and shows its normal face there. Stage 0 is the first grown size. -1 means no slime is too big.",
                     new AcceptableValueRange<int>(-1, 10)));
 
             // Bee lover slime
@@ -650,6 +651,8 @@ namespace GoodForBusiness.Configuration
             TooBigLandingMeters = config.Bind("Grown Slime", "TooBigLandingMeters", ConfigRules.LandingMetersDefault,
                 new ConfigDescription("How far from the ship's hull a launched too-big slime may land at most, in metres.",
                     new AcceptableValueRange<float>(ConfigRules.LandingMetersMin, ConfigRules.LandingMetersMax)));
+            TooBigFloatInOrbit = config.Bind("Grown Slime", "TooBigFloatInOrbit", true,
+                "While the ship is in orbit, a too-big slime floats in space around the ship, keeps apart from the others and never enters the ship. It comes down beside the ship before landing and follows the ship up at take-off. Nothing can hurt it while it floats. When false, a too-big slime rests on the deck in orbit.");
             LaunchMinMeters = config.Bind("Wander", "LaunchMinMeters", ConfigRules.LaunchMinMetersDefault,
                 new ConfigDescription("A launched slime lands at least this far from the ship's hull (outer deck and ramp included), in metres.",
                     new AcceptableValueRange<float>(ConfigRules.LaunchMinMetersMin, ConfigRules.LaunchMinMetersMax)));

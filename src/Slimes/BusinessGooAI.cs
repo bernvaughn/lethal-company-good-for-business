@@ -313,7 +313,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. The API hurts this slime through the normal hit path.</summary>
         internal void ApiHit(int damage)
         {
-            if (!IsServer || isEnemyDead) return;
+            if (!IsServer || isEnemyDead || IsFloating) return;
             _apiHitting = true;
             try { HitEnemyOnLocalClient(damage); }
             finally { _apiHitting = false; }
@@ -338,8 +338,11 @@ namespace GoodForBusiness.Slimes
             RecallTick();
             if (!isEnemyDead) ClearDoorway(round, false);
             if (isEnemyDead) return;
+            OrbitFloatHost.Tick(round);
             LaunchTick(round);
             if (SlimeLaunch.IsLaunching(_sync)) return;
+            UpdateSad();
+            if (IsFloating) return; // floats in orbit: the drive poses it
             if (ShipMoving()) { _stuck.Reset(); return; }
             _aiTimer += Time.deltaTime;
             if (_aiTimer >= Mathf.Max(0.1f, AIIntervalTime))
@@ -670,6 +673,7 @@ namespace GoodForBusiness.Slimes
                 foreach (var c in path.corners) list.Add((c.x, c.z));
                 list.Add((to.x, to.z));
             }
+            else if (ProbedGround.TryPath(from, to, out var probed)) return probed;
             else list.Add((to.x, to.z));
             return list;
         }
@@ -692,9 +696,9 @@ namespace GoodForBusiness.Slimes
             for (int i = 0; i < 3; i++)
             {
                 var (x, z) = SlimeWander.PickTarget((ramp.x, ramp.z), range, _rng);
-                if (!NavMesh.SamplePosition(new Vector3(x, ramp.y, z), out var hit, 3f, NavMesh.AllAreas)) return false;
-                if (GoodForBusinessAPI.IsWanderBlocked(hit.position)) continue;
-                spot = hit.position;
+                if (!ProbedGround.Sample(new Vector3(x, ramp.y, z), 3f, out var hit)) return false;
+                if (GoodForBusinessAPI.IsWanderBlocked(hit)) continue;
+                spot = hit;
                 return true;
             }
             return false;
@@ -730,10 +734,10 @@ namespace GoodForBusiness.Slimes
             for (int i = 0; i < 3; i++)
             {
                 if (!TooBigRoam.PickSpot((ramp.x, ramp.z), (doorPos.x, doorPos.z), RoamRange(round), keep, keep, others, radius, _rng, out var p)) return false;
-                if (!NavMesh.SamplePosition(new Vector3(p.x, ramp.y, p.z), out var hit, 3f, NavMesh.AllAreas)) continue;
-                if (GoodForBusinessAPI.IsWanderBlocked(hit.position)) continue;
-                if (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(hit.position)) continue;
-                spot = hit.position;
+                if (!ProbedGround.Sample(new Vector3(p.x, ramp.y, p.z), 3f, out var hit)) continue;
+                if (GoodForBusinessAPI.IsWanderBlocked(hit)) continue;
+                if (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(hit)) continue;
+                spot = hit;
                 return true;
             }
             return false;
@@ -1989,6 +1993,7 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (!IsServer || isEnemyDead || Captured || round == null || round.elevatorTransform == null) return;
             if (Scav != null && Scav.Active) Scav.OnRecall(round);
+            if (IsFloating) return; // already flying to, or floating at, its spot outside the ship
             if (IsAboard(round)) return;
             if (ShipRecall.Active && _recallGen == ShipRecall.Generation) return; // moved once in this recall
             LogWhere("leaving the ship (teleport)");
@@ -2122,12 +2127,7 @@ namespace GoodForBusiness.Slimes
         private void UpdateSad()
         {
             if (_sync == null) return;
-            var r = StartOfRound.Instance;
-            bool landed = r != null && r.shipHasLanded && !r.inShipPhase && !r.shipIsLeaving;
-            bool hasWork = Kind == SlimeType.Scout ? _trailActive
-                : Kind == SlimeType.BeeLover ? GoodForBusiness.Bees.BeeLoverAbility.HasWorkFor(this)
-                : true;
-            bool want = TooBigAbility.IsSad(Kind, IsTooBig, landed, hasWork);
+            bool want = TooBigAbility.IsSad(IsTooBig, IsFloating);
             if (want == _sadShown) return;
             _sadShown = want;
             if (want) _sync.SetEmotion(SlimeEmotion.Sad);
@@ -2290,7 +2290,7 @@ namespace GoodForBusiness.Slimes
 
         public override void HitEnemy(int force = 1, PlayerControllerB? playerWhoHit = null, bool playHitSFX = false, int hitID = -1)
         {
-            if (isEnemyDead) return;
+            if (isEnemyDead || IsFloating) return;
             if (IgnoreDistractHit(playerWhoHit)) return;
             enemyHP -= force;
             if (IsServer)
@@ -2407,7 +2407,7 @@ namespace GoodForBusiness.Slimes
 
         public override void KillEnemy(bool destroy = false)
         {
-            if (isEnemyDead) return;
+            if (isEnemyDead || IsFloating) return;
             isEnemyDead = true;
             if (!IsServer) return;
             Scav?.OnDeath();

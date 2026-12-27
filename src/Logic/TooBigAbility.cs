@@ -18,12 +18,7 @@ namespace GoodForBusiness.Logic
             return (float)Math.Pow(StepMultiplier, stage - firstTooBig);
         }
 
-        /// <summary>True when the sad face shows. Lantern, Scout and Bee Lover are sad only when the job has nothing to do. Others are sad whenever too big.</summary>
-        public static bool IsSad(SlimeType kind, bool tooBig, bool landed, bool hasWork)
-        {
-            if (!tooBig) return false;
-            if (kind == SlimeType.Lantern || kind == SlimeType.Scout || kind == SlimeType.BeeLover) return !(landed && hasWork);
-            return true;
-        }
+        /// <summary>True when the sad face shows: only while a too-big slime floats outside the ship in orbit. On a moon it shows its normal face.</summary>
+        public static bool IsSad(bool tooBig, bool floating) => tooBig && floating;
     }
 }

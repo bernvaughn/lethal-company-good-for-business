@@ -93,7 +93,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Called every frame before the ship-moving gate. Starts a launch when one is due.</summary>
         private void LaunchTick(StartOfRound round)
         {
-            if (!LaunchEnabled || isEnemyDead || _sync == null) return;
+            if (!LaunchEnabled || isEnemyDead || _sync == null || IsFloating) return;
             if (round.elevatorTransform == null) return;
             if (IsTooBig)
             {
@@ -108,11 +108,12 @@ namespace GoodForBusiness.Slimes
                 if (!TooBigLaunchTiming.Due(round.shipHasLanded, Time.time - SlimeLaunch.LandingStartTime,
                         TooBigLaunchTiming.ExpectedDescent(SlimeLaunch.LastDescentSeconds),
                         GoodForBusinessPlugin.ModConfig.TooBigLaunchSecondsBeforeTouchdown.Value)) return;
-                if (!AtDeck(round)) { _launchedLanding = id; LogLaunchSkip(id, "too big", "not on the deck"); return; }
+                if (!AtDeck(round) && !_wasFloating) { _launchedLanding = id; LogLaunchSkip(id, "too big", "not on the deck"); return; }
                 var (tmin, tmax) = LaunchRules.TooBigPlanFor(Kind) == TooBigPlan.NearShip ? NearShipBandNow() : LaunchBandNow(true);
                 var spot = FindLaunchSpot(round, tmin, tmax, true, out bool found);
                 if (!found && !round.shipHasLanded) return; // the moon may still be loading: try again, or fall back at landing end
                 _launchedLanding = id;
+                _wasFloating = false;
                 BeginLaunch(round, spot, !found, false);
                 return;
             }
@@ -171,6 +172,7 @@ namespace GoodForBusiness.Slimes
             var valid = new List<(float x, float z)>();
             // The ship is still up in the descent when a too-big slime launches: sample the nav mesh at the landing height.
             float groundY = round.shipHasLanded ? foot.y : LandingCenter(round).y;
+            ProbedGround.Ensure(round);
             if (ShipHullBox.TryGet(round, out var hmin, out var hmax))
             {
                 foreach (var c in ShipHull.RingPoints(hmin, hmax, minD, maxD, 16, 4))
@@ -184,6 +186,8 @@ namespace GoodForBusiness.Slimes
                 TryAddSpot(round, ShipWalkMap.GroundEnd, minD, maxD, ground, valid, keepOffShip);
             var others = LaunchOthers(round);
             Vector3 origin = ShipGroundPoint(round);
+            // With the probe active there is no nav mesh, so haveOrigin stays false and the nav path check is skipped:
+            // the probe grid only holds ground joined to the ship.
             bool haveOrigin = NavMesh.SamplePosition(origin, out var o, 6f, NavMesh.AllAreas);
             var path = new NavMeshPath();
             Func<(float x, float z), float> dist = pt => ShipHullBox.Distance(round, new Vector3(pt.x, foot.y, pt.z));
@@ -219,19 +223,19 @@ namespace GoodForBusiness.Slimes
                         var w = ship.TransformPoint(new Vector3(lf.x + dir.x * t - dir.y * off, 0f, lf.z + dir.y * t + dir.x * off));
                         w.y = groundY;
                         if (ShipHullBox.Distance(round, w) < minD + 1f) continue;
-                        if (NavMesh.SamplePosition(w, out var fh, 6f, NavMesh.AllAreas)
-                            && LaunchSpots.IsGround(IsShipBelow(round, fh.position), ShipHullBox.Distance(round, fh.position), minD)
-                            && !GoodForBusinessAPI.IsWanderBlocked(fh.position) && !WaterSurface.TryFind(fh.position, fh.position.y, out _))
+                        if (ProbedGround.Sample(w, 6f, out var fh)
+                            && LaunchSpots.IsGround(IsShipBelow(round, fh), ShipHullBox.Distance(round, fh), minD)
+                            && !GoodForBusinessAPI.IsWanderBlocked(fh) && !WaterSurface.TryFind(fh, fh.y, out _))
                         {
                             LogFallback(why + (keepOffShip ? ", out beside the door lane" : ", straight out from the door"));
-                            return fh.position;
+                            return fh;
                         }
                         break;
                     }
                 }
             }
             LogFallback(why + ", beside the outside door");
-            return NavMesh.SamplePosition(foot, out var dh, 4f, NavMesh.AllAreas) ? dh.position : foot;
+            return ProbedGround.Sample(foot, 4f, out var dh) ? dh : foot;
         }
 
         private void LogFallback(string why)
@@ -243,8 +247,7 @@ namespace GoodForBusiness.Slimes
         private void TryAddSpot(StartOfRound round, Vector3 candidate, float minD, float maxD,
             Dictionary<(float, float), Vector3> ground, List<(float x, float z)> valid, bool avoidLane)
         {
-            if (!NavMesh.SamplePosition(candidate, out var hit, 6f, NavMesh.AllAreas)) return;
-            var p = hit.position;
+            if (!ProbedGround.Sample(candidate, 6f, out var p)) return;
             if (GoodForBusinessAPI.IsWanderBlocked(p)) return;
             if (WaterSurface.TryFind(p, p.y, out _)) return;
             float hd = ShipHullBox.Distance(round, p); // the nav sample can move the point toward the hull
@@ -412,8 +415,7 @@ namespace GoodForBusiness.Slimes
             }
             foreach (var c in cand)
             {
-                if (!NavMesh.SamplePosition(new Vector3(c.x, foot.y, c.z), out var hit, 3f, NavMesh.AllAreas)) continue;
-                var p = hit.position;
+                if (!ProbedGround.Sample(new Vector3(c.x, foot.y, c.z), 3f, out var p)) continue;
                 if (GoodForBusinessAPI.IsWanderBlocked(p) || WaterSurface.TryFind(p, p.y, out _)) continue;
                 if (InDoorLane(round, p, radius)) continue;
                 if (useHull)

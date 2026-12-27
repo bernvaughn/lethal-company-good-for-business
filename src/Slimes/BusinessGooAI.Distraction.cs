@@ -213,6 +213,7 @@ namespace GoodForBusiness.Slimes
 
         private void LateUpdate()
         {
+            OrbitDrive();
             if (_holdPoint == null) return;
             if (Time.time >= _holdEnd || _holdMonster == null || _holdMonster.isEnemyDead) { _holdPoint = null; return; }
             transform.position = _holdPoint.position;
