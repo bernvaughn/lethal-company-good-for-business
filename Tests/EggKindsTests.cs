@@ -76,7 +76,7 @@ namespace GoodForBusiness.Tests
         [InlineData(0, SlimeType.None)]
         [InlineData(4, SlimeType.Lantern)]
         [InlineData(5, SlimeType.Scout)]
-        [InlineData(6, SlimeType.Banana)]
+        [InlineData(6, SlimeType.None)]
         [InlineData(7, SlimeType.Prospector)]
         [InlineData(8, SlimeType.Battery)]
         [InlineData(9, SlimeType.Rescue)]

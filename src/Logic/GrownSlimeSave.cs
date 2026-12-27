@@ -40,11 +40,14 @@ namespace GoodForBusiness.Logic
     {
         public GrownSlimeRecord[] Records { get; }
         public string? Warning { get; }
+        /// <summary>Kind names of records dropped because the kind was removed, one per record.</summary>
+        public IReadOnlyList<string> Removed { get; }
 
-        public GrownSlimeLoad(GrownSlimeRecord[] records, string? warning)
+        public GrownSlimeLoad(GrownSlimeRecord[] records, string? warning, IReadOnlyList<string>? removed = null)
         {
             Records = records;
             Warning = warning;
+            Removed = removed ?? Array.Empty<string>();
         }
     }
 
@@ -102,11 +105,13 @@ namespace GoodForBusiness.Logic
                 var serializer = JsonSerializer.Create(Settings);
                 var records = new List<GrownSlimeRecord>();
                 var dropped = 0;
+                var removed = new List<string>();
                 foreach (var item in list)
                 {
                     GrownSlimeRecord? rec = null;
                     try { rec = item.ToObject<GrownSlimeRecord>(serializer); }
                     catch (Exception) { }
+                    if (rec != null && RemovedKinds.IsRemoved(rec.Kind)) { removed.Add(rec.Kind!); continue; }
                     if (rec == null || !SlimeKinds.TryParse(rec.Kind, out _)) { dropped++; continue; }
                     if (rec.SizeStage < 0) rec.SizeStage = 0;
                     if (rec.LifetimeFed < 0) rec.LifetimeFed = 0;
@@ -117,7 +122,7 @@ namespace GoodForBusiness.Logic
                 var warning = dropped > 0
                     ? $"Dropped {dropped} grown slime(s) with an unknown kind in the save data."
                     : null;
-                return new GrownSlimeLoad(records.ToArray(), warning);
+                return new GrownSlimeLoad(records.ToArray(), warning, removed);
             }
             catch (Exception)
             {

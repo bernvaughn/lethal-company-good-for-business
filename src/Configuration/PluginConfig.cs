@@ -104,12 +104,6 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> CasinoReactToGames { get; }
         public ConfigEntry<float> CasinoWatchMeters { get; }
 
-        // Banana slime (needs Lethal Gorilla)
-        public ConfigEntry<int> BananaSlimeWeight { get; }
-        public ConfigEntry<int> BananaSlimeGrowthCost { get; }
-        public ConfigEntry<string> BananasPerSizeStage { get; }
-        public ConfigEntry<float> BananaCalmSeconds { get; }
-        public ConfigEntry<float> BananaPeaceMeters { get; }
 
         // Prospector slime
         public ConfigEntry<int> ProspectorSlimeWeight { get; }
@@ -153,7 +147,7 @@ namespace GoodForBusiness.Configuration
 
         /// <summary>Growth cost for a slime kind, from config.</summary>
         public int GrowthCostFor(Core.SlimeType kind)
-            => kind == Core.SlimeType.Cooking ? CookingSlimeGrowthCost.Value : kind == Core.SlimeType.Distraction ? DistractionSlimeGrowthCost.Value : kind == Core.SlimeType.Casino ? CasinoSlimeGrowthCost.Value : kind == Core.SlimeType.Scavenger ? ScavengerSlimeGrowthCost.Value : kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : kind == Core.SlimeType.Banana ? BananaSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value, RescueSlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
+            => kind == Core.SlimeType.Cooking ? CookingSlimeGrowthCost.Value : kind == Core.SlimeType.Distraction ? DistractionSlimeGrowthCost.Value : kind == Core.SlimeType.Casino ? CasinoSlimeGrowthCost.Value : kind == Core.SlimeType.Scavenger ? ScavengerSlimeGrowthCost.Value : kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value, RescueSlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
@@ -291,7 +285,6 @@ namespace GoodForBusiness.Configuration
             (SlimeType.Medic, IsKindOn(SlimeType.Medic), MedicSlimeWeight.Value),
             (SlimeType.Lantern, IsKindOn(SlimeType.Lantern), LanternSlimeWeight.Value),
             (SlimeType.Scout, IsKindOn(SlimeType.Scout), ScoutSlimeWeight.Value),
-            (SlimeType.Banana, IsKindOn(SlimeType.Banana), BananaSlimeWeight.Value),
             (SlimeType.Casino, IsKindOn(SlimeType.Casino), CasinoSlimeWeight.Value),
             (SlimeType.Scavenger, IsKindOn(SlimeType.Scavenger), ScavengerSlimeWeight.Value),
             (SlimeType.Prospector, IsKindOn(SlimeType.Prospector), ProspectorSlimeWeight.Value),
@@ -616,19 +609,6 @@ namespace GoodForBusiness.Configuration
             CasinoWatchMeters = config.Bind("Casino Slime", "WatchMeters", ConfigRules.CasinoWatchMetersDefault,
                 new ConfigDescription("How far from a game a Casino Slime reacts to it, in metres. It reacts to the nearest game that is played.",
                     new AcceptableValueRange<float>(ConfigRules.CasinoWatchMetersMin, ConfigRules.CasinoWatchMetersMax)));
-            // Banana slime
-            BananaSlimeWeight = config.Bind("Banana Slime", "Weight", 10,
-                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind exists only when Lethal Gorilla is installed.",
-                    new AcceptableValueRange<int>(0, 1000000)));
-            BananaSlimeGrowthCost = config.Bind("Banana Slime", "GrowthCost", 300,
-                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
-                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
-            BananasPerSizeStage = config.Bind("Banana Slime", "BananasPerSizeStage", BananaRules.DefaultBananasPerStage,
-                new ConfigDescription("Comma-separated number of bananas per size stage, the first entry for the first grown size. A grown Banana Slime makes this many each time the ship lands on a moon. Each entry must be 0 to 20. A short list uses the default for the missing stages.", null));
-            BananaCalmSeconds = config.Bind("Banana Slime", "CalmSeconds", BananaRules.DefaultCalmSeconds,
-                new ConfigDescription("Seconds a gorilla stays calm after it is given a banana from a Banana Slime. A calm gorilla stops chasing and attacking. A hit on it ends the calm.", new AcceptableValueRange<float>(1f, 3600f)));
-            BananaPeaceMeters = config.Bind("Banana Slime", "PeaceMeters", BananaRules.DefaultPeaceMeters,
-                new ConfigDescription("A too-big Banana Slime keeps every gorilla within this many metres calm. 0 turns the aura off.", new AcceptableValueRange<float>(0f, 200f)));
             // Prospector slime
             ProspectorSlimeWeight = config.Bind("Prospector Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
@@ -924,7 +904,6 @@ namespace GoodForBusiness.Configuration
             HookStageBonus(CookingForageCountPerSizeStage, StageBonus.DefaultForageCounts, 0f, 50f, false);
             HookStageBonus(ScoutSpeedMultiplierPerSizeStage, StageBonus.DefaultScoutSpeedMultipliers, StageBonus.ScoutSpeedMin, float.MaxValue, false);
             HookStageBonus(PorterCarryCountPerSizeStage, PorterRules.DefaultCarryCounts, 1f, PorterRules.MaxCarry, false);
-            HookStageBonus(BananasPerSizeStage, BananaRules.DefaultBananasPerStage, 0f, BananaRules.MaxBananas, false);
             MigrateOldRegrow(config);
             MigrateDangerDefaults(config);
             RetireOldDangerKeys(config);

@@ -15,14 +15,14 @@ namespace GoodForBusiness.Slimes
         {
             var root = new GameObject("LuckyChip");
             root.transform.SetParent(parent, false);
-            _disc ??= BananaLook.ToMesh(ChipMesh.Disc(Radius, Thick, 24), "GoodForBusiness_LuckyChip");
-            _inlay ??= BananaLook.ToMesh(ChipMesh.Disc(Radius * 0.62f, Thick * 1.1f, 24), "GoodForBusiness_LuckyChipInlay");
+            _disc ??= PropLook.ToMesh(ChipMesh.Disc(Radius, Thick, 24), "GoodForBusiness_LuckyChip");
+            _inlay ??= PropLook.ToMesh(ChipMesh.Disc(Radius * 0.62f, Thick * 1.1f, 24), "GoodForBusiness_LuckyChipInlay");
             root.AddComponent<MeshFilter>().sharedMesh = _disc;
-            root.AddComponent<MeshRenderer>().sharedMaterial = BananaLook.Solid(Red);
+            root.AddComponent<MeshRenderer>().sharedMaterial = PropLook.Solid(Red);
             var inlay = new GameObject("Inlay");
             inlay.transform.SetParent(root.transform, false);
             inlay.AddComponent<MeshFilter>().sharedMesh = _inlay;
-            inlay.AddComponent<MeshRenderer>().sharedMaterial = BananaLook.Solid(White);
+            inlay.AddComponent<MeshRenderer>().sharedMaterial = PropLook.Solid(White);
             // Six white stripes on the rim: thin boxes that stand out a little from the side.
             for (int i = 0; i < 6; i++)
             {
@@ -34,7 +34,7 @@ namespace GoodForBusiness.Slimes
                 stripe.transform.localRotation = Quaternion.Euler(0f, ang, 0f);
                 stripe.transform.localPosition = stripe.transform.localRotation * new Vector3(Radius, 0f, 0f);
                 stripe.transform.localScale = new Vector3(0.012f, Thick * 1.05f, 0.03f);
-                stripe.GetComponent<MeshRenderer>().sharedMaterial = BananaLook.Solid(White);
+                stripe.GetComponent<MeshRenderer>().sharedMaterial = PropLook.Solid(White);
             }
             return root;
         }

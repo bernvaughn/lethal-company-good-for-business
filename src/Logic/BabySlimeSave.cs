@@ -24,6 +24,9 @@ namespace GoodForBusiness.Logic
             return ((int)kind & KindMask) | (grown ? GrownBit : 0) | (fed << FedShift) | (SlimeSize.Encode(sizeFactor) << SizeShift);
         }
 
+        /// <summary>True when the saved kind bits hold a removed kind (the data is not negative).</summary>
+        public static bool IsRemovedKind(int data) => data >= 0 && RemovedKinds.IsRemoved(data & KindMask);
+
         /// <summary>
         /// Reads a saved value. A bad value gives false and the Equipment kind, so the slime still builds.
         /// </summary>

@@ -23,6 +23,23 @@ namespace GoodForBusiness.Slimes
             base.OnNetworkSpawn();
             Kind.OnValueChanged += OnKindChanged;
             BuildLook();
+            if (_dropOnSpawn && IsServer) StartCoroutine(DespawnNextFrame());
+        }
+
+        private bool _dropOnSpawn;
+
+        /// <summary>A saved item of a removed kind. Log it and despawn it on the host (after the spawn finishes).</summary>
+        private void DropRemovedKind(int saveData)
+        {
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {RemovedKinds.LogLine(RemovedKinds.NameOf(saveData & 0xF))}");
+            _dropOnSpawn = true;
+            if (IsSpawned) StartCoroutine(DespawnNextFrame());
+        }
+
+        private System.Collections.IEnumerator DespawnNextFrame()
+        {
+            yield return null;
+            if (IsSpawned && NetworkObject != null) NetworkObject.Despawn(true);
         }
 
         public override void OnNetworkDespawn()
@@ -70,6 +87,7 @@ namespace GoodForBusiness.Slimes
             base.LoadItemSaveData(saveData);
             var manager = NetworkManager.Singleton;
             if (manager == null || !manager.IsServer) return;
+            if (RemovedKinds.IsRemoved(saveData)) { DropRemovedKind(saveData); return; }
             var kind = EggKinds.FromSave(saveData);
             if (kind == SlimeType.None) kind = SlimeType.Equipment;
             Kind.Value = (int)kind;

@@ -21,7 +21,7 @@ namespace GoodForBusiness
             Medic = 3,
             Lantern = 4,
             Scout = 5,
-            Banana = 6,
+            // 6 was Banana. It is retired. Never reuse it.
             Prospector = 7,
             Battery = 8,
             Rescue = 9,
@@ -70,7 +70,6 @@ namespace GoodForBusiness
                 case SlimeType.Medic: return SlimeKind.Medic;
                 case SlimeType.Lantern: return SlimeKind.Lantern;
                 case SlimeType.Scout: return SlimeKind.Scout;
-                case SlimeType.Banana: return SlimeKind.Banana;
                 case SlimeType.Prospector: return SlimeKind.Prospector;
                 case SlimeType.Battery: return SlimeKind.Battery;
                 case SlimeType.Rescue: return SlimeKind.Rescue;
