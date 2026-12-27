@@ -157,5 +157,68 @@ namespace GoodForBusiness.Tests
             Assert.False(SlimeCombat.LeavesTooBigAlone("MouthDog", true, Big));
             Assert.False(SlimeCombat.LeavesTooBigAlone(null, true, Big));
         }
+
+        private static readonly System.Collections.Generic.ISet<string> Harm = SlimeCombat.ParseNames(SlimeCombat.DefaultHarmless);
+        private static readonly System.Collections.Generic.ISet<string> TooBigList = SlimeCombat.ParseNames(SlimeCombat.DefaultIgnoredTooBig);
+        private static readonly SlimeType[] Kinds = (SlimeType[])System.Enum.GetValues(typeof(SlimeType));
+
+        [Theory]
+        [InlineData("Manticoil")] [InlineData("Docile Locust Bees")] [InlineData(" manticoil ")]
+        public void HarmlessCreatureNeverThreatensAnyKindOrSize(string name)
+        {
+            foreach (var k in Kinds)
+                foreach (var big in new[] { false, true })
+                {
+                    Assert.False(SlimeCombat.Threatens(name, k, big, Def, TooBigList, Harm));
+                    // Even with empty ignore lists the harmless list wins.
+                    Assert.False(SlimeCombat.Threatens(name, k, big, SlimeCombat.ParseNames(""), SlimeCombat.ParseNames(""), Harm));
+                }
+        }
+
+        [Theory]
+        [InlineData("Flowerman")] [InlineData("Girl")] [InlineData("Masked")] [InlineData("Hoarding bug")] [InlineData("Blob")]
+        public void MonsterOnIgnoreListDoesNotThreaten(string name)
+            => Assert.False(SlimeCombat.Threatens(name, SlimeType.Scout, false, Def, TooBigList, Harm));
+
+        [Fact]
+        public void TooBigIgnoreListOnlySparesTooBigSlimes()
+        {
+            Assert.False(SlimeCombat.Threatens("Raptor", SlimeType.Scout, true, Def, TooBigList, Harm));
+            Assert.False(SlimeCombat.Threatens("Bunker Spider", SlimeType.Scout, true, Def, TooBigList, Harm));
+            Assert.True(SlimeCombat.Threatens("Raptor", SlimeType.Scout, false, Def, TooBigList, Harm));
+            Assert.True(SlimeCombat.Threatens("Red Locust Bees", SlimeType.Scout, false, Def, TooBigList, Harm));
+            Assert.True(SlimeCombat.Threatens("Tulip Snake", SlimeType.Scout, false, Def, TooBigList, Harm));
+            Assert.True(SlimeCombat.Threatens("Trapdoor Spider", SlimeType.Scout, false, Def, TooBigList, Harm));
+        }
+
+        [Fact]
+        public void StegosaurusAlwaysThreatensEvenOnBothIgnoreLists()
+        {
+            var both = SlimeCombat.ParseNames("Stegosaurus");
+            foreach (var big in new[] { false, true })
+                Assert.True(SlimeCombat.Threatens("Stegosaurus", SlimeType.Scout, big, both, both, Harm));
+            Assert.True(SlimeCombat.Threatens("Stegosaurus", SlimeType.Scout, false, Def, TooBigList, Harm));
+        }
+
+        [Fact]
+        public void HarmlessBeatsStegosaurus()
+            => Assert.False(SlimeCombat.Threatens("Stegosaurus", SlimeType.Scout, false, Def, TooBigList, SlimeCombat.ParseNames("Stegosaurus")));
+
+        [Fact]
+        public void NoNameOrASlimeNeverThreatens()
+        {
+            Assert.False(SlimeCombat.Threatens(null, SlimeType.Scout, false, Def, TooBigList, Harm));
+            Assert.False(SlimeCombat.Threatens("", SlimeType.Scout, false, Def, TooBigList, Harm));
+            Assert.False(SlimeCombat.Threatens(GooNames.EnemyName, SlimeType.Scout, false, Def, TooBigList, Harm));
+        }
+
+        [Fact]
+        public void HarmlessNamesAreTrimmedAndCaseInsensitive()
+        {
+            var h = SlimeCombat.ParseNames(" some BIRD , ");
+            Assert.True(SlimeCombat.IsHarmless("Some Bird", h));
+            Assert.True(SlimeCombat.IsHarmless(" some bird ", h));
+            Assert.False(SlimeCombat.Attacks("Some Bird", SlimeType.Scout, false, SlimeCombat.ParseNames(""), SlimeCombat.ParseNames(""), h));
+        }
     }
 }

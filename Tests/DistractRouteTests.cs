@@ -295,5 +295,18 @@ namespace GoodForBusiness.Tests
             t.Reset();
             Assert.Equal(0, t.Total);
         }
+
+        [Fact]
+        public void HarmlessCreaturesAreNeverDrawnOrPicked()
+        {
+            var none = new HashSet<string>();
+            var never = SlimeCombat.Merge(none, SlimeCombat.ParseNames(SlimeCombat.DefaultHarmless));
+            // Even with an empty ignore list, a harmless creature is not drawn.
+            Assert.False(DistractRoute.Draws("Manticoil", none, never));
+            Assert.False(DistractRoute.Draws("Docile Locust Bees", none, never));
+            Assert.True(DistractRoute.Draws("Red Locust Bees", none, never));
+            var ms = new[] { M("Manticoil", 5, 0), M("MouthDog", 30, 0) };
+            Assert.Equal(1, DistractRoute.PickTarget(ms, new[] { (0f, 0f) }, null, (0f, 0f), 0f, true, 40f, none, never));
+        }
     }
 }

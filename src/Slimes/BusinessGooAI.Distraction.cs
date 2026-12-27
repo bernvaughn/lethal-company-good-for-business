@@ -49,7 +49,7 @@ namespace GoodForBusiness.Slimes
         private static bool DrawsMonster(EnemyAI m)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
-            return DistractRoute.Draws(NameOf(m), SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value), SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value));
+            return DistractRoute.Draws(NameOf(m), SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value), SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value)));
         }
 
         private static bool IsChasing(EnemyAI m) => m.targetPlayer != null || (m is ForestGiantAI g && g.chasingPlayer != null);
@@ -89,7 +89,7 @@ namespace GoodForBusiness.Slimes
                 && !InFacility && !IsAway && Errand == null && !TooBigCompany(round) && round.elevatorTransform != null;
             if (!can) { EndDistraction("the ship is not open and landed"); return false; }
             var ignored = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value);
-            var never = SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value);
+            var never = SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value));
             if (_dTarget != null)
             {
                 if (_dTarget.isEnemyDead || !_dTarget.isOutside || !DistractRoute.Draws(NameOf(_dTarget), ignored, never))
