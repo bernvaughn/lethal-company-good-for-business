@@ -19,7 +19,7 @@ namespace GoodForBusiness.Tests
 
         [Theory]
         [InlineData(SlimeType.Medic)] [InlineData(SlimeType.Equipment)] [InlineData(SlimeType.Cooking)]
-        [InlineData(SlimeType.Casino)] [InlineData(SlimeType.Banana)]
+        [InlineData(SlimeType.Casino)]
         public void OnShipKinds_StayAboard_ExceptOnCompanyMoon(SlimeType kind)
         {
             Assert.Equal(DoorPlan.StayAboard, LaunchRules.DoorSizePlan(kind, false));
@@ -35,7 +35,7 @@ namespace GoodForBusiness.Tests
         {
             foreach (var k in new[] { SlimeType.Distraction, SlimeType.Lantern, SlimeType.Battery, SlimeType.Porter, SlimeType.Scavenger, SlimeType.Cooking, SlimeType.Scout })
                 Assert.Equal(TooBigPlan.NearShip, LaunchRules.TooBigPlanFor(k));
-            foreach (var k in new[] { SlimeType.BeeLover, SlimeType.Banana, SlimeType.Rescue, SlimeType.Medic, SlimeType.Equipment, SlimeType.Casino, SlimeType.Prospector })
+            foreach (var k in new[] { SlimeType.BeeLover, SlimeType.Rescue, SlimeType.Medic, SlimeType.Equipment, SlimeType.Casino, SlimeType.Prospector })
                 Assert.Equal(TooBigPlan.Roam, LaunchRules.TooBigPlanFor(k));
         }
 

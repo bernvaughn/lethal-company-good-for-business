@@ -100,6 +100,11 @@ namespace GoodForBusiness.Egg
             // Vanilla calls this before Spawn(), so IsServer on this object is still false. Keep the kind
             // in a plain field. OnNetworkSpawn applies it.
             var kind = EggKinds.FromSave(saveData);
+            if (RemovedKinds.IsRemoved(saveData))
+            {
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {RemovedKinds.LogLine(RemovedKinds.NameOf(saveData))}");
+                return; // an egg is not a slime yet: it picks a new kind
+            }
             if (kind == SlimeType.None)
             {
                 GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Egg save data {saveData} is not a slime kind. Picking a new one.");

@@ -169,9 +169,6 @@ namespace GoodForBusiness.Logic
                 case SlimeType.Medic:
                     // Cake: sponge below a wavy frosting edge, light frosting on top. Texture v is up.
                     return v >= FrostingEdge(u) ? (1f, 0.93f, 0.95f) : (0.85f, 0.6f, 0.35f);
-                case SlimeType.Banana:
-                    // Banana yellow, with a brown stem tip at the top of the texture.
-                    return v >= 0.96f ? (0.4f, 0.27f, 0.1f) : (1f, 0.87f, 0.2f);
                 case SlimeType.Porter:
                     // Tan, with a dark-brown strap band that runs diagonally round the body.
                     return IsStrap(u, v) ? (0.36f, 0.22f, 0.1f) : (0.8f, 0.64f, 0.42f);
