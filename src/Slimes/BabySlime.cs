@@ -148,7 +148,8 @@ namespace GoodForBusiness.Slimes
         private Transform? _bulge;
         private AudioSource? _eatAudio;
         private float _nextRefuse;
-        private bool _refuseOk;
+        private FeedVerdict _lastVerdict = FeedVerdict.NothingHeld;
+        private bool _lastBabyInHand, _lastOtherPrompt;
         private static AudioClip? _crunch;
         private static readonly System.Collections.Generic.Dictionary<SlimeType, Material> BulgeMaterials = new System.Collections.Generic.Dictionary<SlimeType, Material>();
 
@@ -189,21 +190,47 @@ namespace GoodForBusiness.Slimes
         /// <summary>Runs on every peer when a slime refuses an item: mouth closed, one head shake.</summary>
         internal void ShowRefuse()
         {
-            if (!EatingOn || !_built || _pivot == null || _eat.IsActive(Time.time)) return;
+            if (!EatingOn || !_built || _pivot == null || _eat.IsActive(Time.time))
+            {
+                RefuseLog($"Refuse show skipped: eatingOn={EatingOn} built={_built} pivot={_pivot != null} active={_eat.IsActive(Time.time)}");
+                return;
+            }
             _eat.Begin(EatKind.Refuse, Time.time);
             _eatPrev = float.NegativeInfinity;
+        }
+
+        internal SlimeForm Form => _item != null || _sync == null || !_sync.Grown.Value ? SlimeForm.Baby
+            : SizeConfig.IsTooBig(CreatureStage) ? SlimeForm.TooBig : SlimeForm.Grown;
+
+        private static void RefuseLog(string line)
+        {
+            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
         }
 
         /// <summary>The local player pressed interact while looking at this slime. Ask the host to show the refusal.</summary>
         internal void OnRefusePress(PlayerControllerB player)
         {
             var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
-            if (player != local || local == null || _sync == null || !_sync.IsSpawned || !_refuseOk || !EatingOn) return;
-            if (Time.time < _nextRefuse) return;
-            var held = local.currentlyHeldObjectServer;
-            if (held == null) return;
+            string kind = _sync != null ? _sync.SlimeKind.ToString() : "?";
+            var held = local != null ? local.currentlyHeldObjectServer : null;
+            string name = held != null && held.itemProperties != null ? held.itemProperties.itemName : "none";
+            RefuseIgnore reason;
+            if (player != local || local == null) reason = RefuseIgnore.NotLocal;
+            else if (_sync == null || !_sync.IsSpawned) reason = RefuseIgnore.NotSpawned;
+            else
+            {
+                bool interactable = _trigger != null && _trigger.interactable;
+                reason = RefusePress.Decide(EatingOn, interactable, _lastVerdict, _lastBabyInHand, _lastOtherPrompt,
+                    Time.time < _nextRefuse, held != null);
+            }
+            if (reason != RefuseIgnore.None)
+            {
+                RefuseLog(RefusePress.IgnoredLine(kind, Form, name, reason));
+                return;
+            }
+            RefuseLog("Refuse requested: " + RefusePress.ShownLine(kind, Form, name, _lastVerdict));
             _nextRefuse = Time.time + 1f;
-            _sync.RefuseServerRpc(held.NetworkObject);
+            _sync!.RefuseServerRpc(held!.NetworkObject);
         }
 
         private void DropProxy()
@@ -441,7 +468,9 @@ namespace GoodForBusiness.Slimes
             bool biting = medicCreature && !holdingItem;
             var bite = biting ? BiteVerdictFor(local) : BiteVerdict.NotMedic;
             bool creature = _item == null;
-            _refuseOk = false;
+            _lastOtherPrompt = charging || biting;
+            _lastBabyInHand = false;
+            _lastVerdict = FeedVerdict.NothingHeld;
             if (_feedCol != null) _feedCol.enabled = FeedRules.TriggerOn(creature, holdingItem, isHeld, _sync.IsCaptured);
             if (_trigger != null)
             {
@@ -466,7 +495,8 @@ namespace GoodForBusiness.Slimes
                     bool babyInHand = heldNow is BabySlimeItem;
                     if (babyInHand) verdict = FeedVerdict.NothingHeld;
                     _trigger.interactable = verdict == FeedVerdict.Ok;
-                    _refuseOk = !_trigger.interactable && EatShow.ShakeFor(verdict, babyInHand);
+                    _lastVerdict = verdict;
+                    _lastBabyInHand = babyInHand;
                     int feedValue = HeldItems.FeedValue(heldNow);
                     int mult = GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value;
                     bool food = FoodCheck.IsFood(heldNow);

@@ -1068,21 +1068,33 @@ namespace GoodForBusiness.Slimes
         public void RefuseServerRpc(NetworkObjectReference itemRef, ServerRpcParams rpcParams = default)
         {
             var round = StartOfRound.Instance;
-            const string act = "Refuse";
-            if (round == null || IsCaptured || Time.time < _nextRefuse) return;
-            if (!itemRef.TryGet(out var itemObj)) return;
+            bool dbg = GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
+            void Skip(string why) { if (dbg) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Refuse rejected on host: {why}"); }
+            if (round == null) { Skip("no round"); return; }
+            if (IsCaptured) { Skip("captured"); return; }
+            if (Time.time < _nextRefuse) { Skip("cooldown"); return; }
+            if (!itemRef.TryGet(out var itemObj)) { Skip("no item"); return; }
             var item = itemObj.GetComponent<GrabbableObject>();
-            if (item == null) return;
+            if (item == null) { Skip("not an item"); return; }
             PlayerControllerB? sender = null;
             foreach (var p in round.allPlayerScripts)
                 if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
-            if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) return;
-            if (sender.currentlyHeldObjectServer != item) return;
-            if (!InReach(sender, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
-            bool refused;
-            if (CookAccepts(item, true)) refused = CookBusy.Value;
-            else refused = EatShow.ShakeFor(HeldItems.CheckFeed(item, IsFull, SlimeKind), item is BabySlimeItem);
-            if (!refused) return;
+            if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) { Skip("no sender"); return; }
+            if (sender.currentlyHeldObjectServer != item) { Skip("item not held"); return; }
+            if (!InReach(sender, out float dist, out float limit)) { LogRefused("Refuse", "out of reach", dist, limit); return; }
+            var verdict = HeldItems.CheckFeed(item, IsFull, SlimeKind);
+            bool cook = CookAccepts(item, true);
+            if (cook) verdict = CookBusy.Value ? FeedVerdict.AlreadyGrown : FeedVerdict.Ok;
+            bool babyInHand = item is BabySlimeItem;
+            var reason = RefusePress.Decide(true, false, verdict, babyInHand, false, false);
+            var slime = GetComponent<BabySlime>();
+            string name = item.itemProperties != null ? item.itemProperties.itemName : item.name;
+            if (reason != RefuseIgnore.None)
+            {
+                if (dbg) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Refuse rejected on host: " + RefusePress.IgnoredLine(SlimeKind.ToString(), slime != null ? slime.Form : SlimeForm.Grown, name, reason));
+                return;
+            }
+            if (dbg) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + RefusePress.ShownLine(SlimeKind.ToString(), slime != null ? slime.Form : SlimeForm.Grown, name, verdict));
             _nextRefuse = Time.time + 1f;
             RefusedClientRpc();
         }
