@@ -82,7 +82,7 @@ namespace GoodForBusiness.Slimes
             scan.requiresLineOfSight = false;
 
             // Bite trigger for a Medic. BabySlime turns it on only for a grown Medic and scales it with the body.
-            BabySlimeRegistration.AddFeedTrigger(prefab, BabySlimeRegistration.GrabCenter, BabySlimeRegistration.GrabSize);
+            BabySlimeRegistration.AddFeedTrigger(prefab);
 
             prefab.AddComponent<SlimeNetworkSync>();
             prefab.AddComponent<SlimeHopper>();

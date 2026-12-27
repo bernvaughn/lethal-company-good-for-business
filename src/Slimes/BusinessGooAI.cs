@@ -2018,8 +2018,14 @@ namespace GoodForBusiness.Slimes
         private ISet<string>? SparingMonsters() =>
             IsTooBig ? SlimeCombat.ParseNames(GoodForBusinessPlugin.ModConfig.MonstersThatIgnoreTooBigSlimes.Value) : null;
 
-        private bool Spares(EnemyAI e, ISet<string>? spared) =>
-            spared != null && SlimeCombat.LeavesTooBigAlone(e.enemyType != null ? e.enemyType.enemyName : null, true, spared);
+        private bool Spares(EnemyAI e, ISet<string>? spared)
+        {
+            if (spared == null) return false;
+            var name = e.enemyType != null ? e.enemyType.enemyName : null;
+            if (SlimeCombat.LeavesTooBigAlone(name, true, spared)) return true;
+            // A too-big Distraction Slime does not flee from a monster it draws: that monster cannot hurt it.
+            return Kind == SlimeType.Distraction && DrawsMonster(e);
+        }
 
         private float NearestMonster() => NearestMonster(out _);
 
@@ -2521,13 +2527,13 @@ namespace GoodForBusiness.Slimes
             }
         }
 
-        private EnemyAI? NearestMonster(float range)
+        private EnemyAI? NearestMonster(float range, bool includeSpared = false)
         {
             var round = RoundManager.Instance;
             if (round == null || round.SpawnedEnemies == null) return null;
             EnemyAI? best = null;
             float bestSqr = range * range;
-            var spared = SparingMonsters();
+            var spared = includeSpared ? null : SparingMonsters();
             foreach (var e in round.SpawnedEnemies)
             {
                 if (e == null || e == this || e.isEnemyDead || e is BusinessGooAI) continue;

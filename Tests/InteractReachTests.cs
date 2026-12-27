@@ -5,9 +5,9 @@ namespace GoodForBusiness.Tests
 {
     public class InteractReachTests
     {
-        // Feed box: 0.32 x 0.28 x 0.32 m, centre 0.1 m up, scaled by the body scale.
+        // Feed box: encloses the body dome (see FeedBox), scaled by the body scale.
         private static float Dist(float scale, float ex, float ey, float ez)
-            => InteractReach.BoxDistance(ex, ey - 0.1f * scale, ez, 0.16f * scale, 0.14f * scale, 0.16f * scale);
+            => InteractReach.BoxDistance(ex, ey - FeedBox.CenterY(scale), ez, FeedBox.HalfWidth(scale), FeedBox.HalfHeight(scale), FeedBox.HalfWidth(scale));
 
         [Fact] public void Inside_IsZero() => Assert.Equal(0f, InteractReach.BoxDistance(0.1f, 0.1f, 0f, 1f, 1f, 1f));
         [Fact] public void Face_Distance() => Assert.Equal(2f, InteractReach.BoxDistance(3f, 0f, 0f, 1f, 1f, 1f), 3);
@@ -21,20 +21,20 @@ namespace GoodForBusiness.Tests
 
         [Fact] public void LargestStage_OnTop_InReach()
         {
-            // Scale 18: half extents 2.88 / 2.52 / 2.88, centre 1.8 m up, top at 4.32 m. Eye 1.6 m above the top.
-            Assert.True(InteractReach.InReach(Dist(18f, 0f, 4.32f + 1.6f, 0f), 3f));
+            // Scale 18: top at 5.35 m. Eye 1.6 m above the top.
+            Assert.True(InteractReach.InReach(Dist(18f, 0f, FeedBox.BodyHeight(18f) + 1.6f, 0f), 3f));
         }
 
         [Fact] public void LargestStage_BesideAtFloor_InReach()
         {
-            float d = Dist(18f, 2.88f + 2f, 1.6f, 0f);
+            float d = Dist(18f, FeedBox.HalfWidth(18f) + 2f, 1.6f, 0f);
             Assert.True(d <= 2.01f);
             Assert.True(InteractReach.InReach(d, 3f));
             Assert.True(new System.Numerics.Vector2(4.88f, 0f).Length() > 4f);
         }
 
         [Fact] public void LargestStage_FarOff_OutOfReach()
-            => Assert.False(InteractReach.InReach(Dist(18f, 2.88f + 6f, 1.6f, 0f), 3f));
+            => Assert.False(InteractReach.InReach(Dist(18f, FeedBox.HalfWidth(18f) + 6f, 1.6f, 0f), 3f));
 
         [Fact] public void Limit_FallsBack()
         {

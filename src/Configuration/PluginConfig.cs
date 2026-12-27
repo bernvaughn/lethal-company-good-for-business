@@ -125,7 +125,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> DistractionSlimeWeight { get; }
         public ConfigEntry<int> DistractionSlimeGrowthCost { get; }
         public ConfigEntry<float> DistractionNoticeMeters { get; }
-        public ConfigEntry<string> DistractionDistracts { get; }
+        public ConfigEntry<string> DistractionNeverDistracts { get; }
 
         // Cooking slime
         public ConfigEntry<int> CookingSlimeWeight { get; }
@@ -278,7 +278,13 @@ namespace GoodForBusiness.Configuration
                 bool any = false;
                 foreach (var key in ConfigRules.RetiredDangerKeys)
                     any |= orphans.Remove(new ConfigDefinition("Danger", key));
-                if (!any) return;
+                bool distract = false;
+                foreach (var key in ConfigRules.RetiredDistractionKeys)
+                    distract |= orphans.Remove(new ConfigDefinition("Distraction Slime", key));
+                if (distract)
+                    GoodForBusinessPlugin.Log?.LogInfo("[GoodForBusiness] Retired the old [Distraction Slime] Distracts setting. Its value is not used. See NeverDistracts.");
+                if (!any && !distract) return;
+                if (!any) { config.Save(); return; }
                 GoodForBusinessPlugin.Log?.LogInfo("[GoodForBusiness] Retired the old [Danger] MonstersThatAttackSlimes and HungToDrySpidersAttackSlimes settings. Their values are not used. See MonstersThatIgnoreSlimes.");
                 config.Save();
             }
@@ -590,9 +596,9 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
                     new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
             DistractionNoticeMeters = config.Bind("Distraction Slime", "NoticeMeters", 40f,
-                new ConfigDescription("While the ship is landed, a Distraction Slime goes out when a listed outdoor monster is this close to a player or the ship. It then draws the monster away from the crew.", new AcceptableValueRange<float>(5f, 150f)));
-            DistractionDistracts = config.Bind("Distraction Slime", "Distracts", "MouthDog,ForestGiant",
-                "Comma-separated monster names that a Distraction Slime draws away. A too-big one cannot be killed by these monsters: they grab it and let it go. Same name matching as MonstersThatIgnoreSlimes. Other monsters hurt it as normal.");
+                new ConfigDescription("While the ship is landed, a Distraction Slime goes out when a monster that attacks slimes is this close to a player or the ship. It then draws the monster away from the crew.", new AcceptableValueRange<float>(5f, 150f)));
+            DistractionNeverDistracts = config.Bind("Distraction Slime", "NeverDistracts", "",
+                "Comma-separated monster names that a Distraction Slime never draws. Empty by default: it draws every monster that attacks slimes (all but MonstersThatIgnoreSlimes), at any size. Same name matching as MonstersThatIgnoreSlimes. A listed monster still attacks it as normal. A too-big one cannot be killed by the monsters it draws: they grab it and let it go.");
             // Cooking slime (needs the Farming and Cooking mod)
             CookingSlimeWeight = config.Bind("Cooking Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind only exists when the Farming and Cooking mod is installed.",

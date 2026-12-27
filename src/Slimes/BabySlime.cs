@@ -586,7 +586,27 @@ namespace GoodForBusiness.Slimes
                 _grab.center = BabySlimeRegistration.GrabCenter * k;
             }
             if (_trigger != null) _trigger.transform.localScale = Vector3.one * k;
+            LogFeedBox();
             if (_scan != null) _scan.transform.localScale = Vector3.one * k;
+        }
+
+        private float _loggedBoxScale = -1f;
+
+        /// <summary>Debug log: the prompt box in world units, once per settled size.</summary>
+        private void LogFeedBox()
+        {
+            if (_trigger == null || !GoodForBusinessPlugin.ModConfig.DebugLogging.Value) return;
+            if (Mathf.Abs(_scale - TargetScale()) >= 0.01f || Mathf.Abs(_scale - _loggedBoxScale) <= 0.01f) return;
+            var box = _trigger.GetComponent<BoxCollider>();
+            if (box == null) return;
+            _loggedBoxScale = _scale;
+            var t = box.transform;
+            var ls = t.lossyScale;
+            var size = Vector3.Scale(box.size, ls);
+            var centre = t.TransformPoint(box.center);
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Feed box " + (_sync != null ? _sync.SlimeKind.ToString() : "baby") + " " + Form
+                + " stage " + CreatureStage + " scale " + _scale.ToString("0.00") + ": size " + size.ToString("F2")
+                + " centre " + centre.ToString("F2") + " body radius " + FeedBox.BodyRadius(_scale * RootScaleFix() * (_item != null ? transform.lossyScale.x : 1f)).ToString("F2") + " m");
         }
 
         /// <summary>1 divided by the world scale of the item root. Only items need it.</summary>

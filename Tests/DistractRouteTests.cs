@@ -6,7 +6,8 @@ namespace GoodForBusiness.Tests
 {
     public class DistractRouteTests
     {
-        private static readonly ISet<string> List = SlimeCombat.ParseNames("MouthDog,ForestGiant");
+        private static readonly ISet<string> Ignored = SlimeCombat.ParseNames(SlimeCombat.DefaultIgnored);
+        private static readonly ISet<string> NoNever = SlimeCombat.ParseNames("");
         private static DistractMonster M(string name, float x, float z, bool alive = true, bool outside = true)
             => new DistractMonster { Name = name, Alive = alive, Outside = outside, Pos = (x, z) };
         private static readonly (float x, float z)[] NoPlayers = new (float, float)[0];
@@ -15,26 +16,106 @@ namespace GoodForBusiness.Tests
         public void TargetIsListedAliveOutdoorAndInRange()
         {
             var ms = new[] { M("Hoarding bug", 5, 0), M("MouthDog", 10, 0, alive: false), M("ForestGiant", 10, 0, outside: false), M("MouthDog", 60, 0), M("ForestGiant", 30, 0) };
-            Assert.Equal(4, DistractRoute.PickTarget(ms, new[] { (0f, 0f) }, null, 40f, List));
-            Assert.Equal(-1, DistractRoute.PickTarget(ms, new[] { (0f, 0f) }, null, 20f, List));
+            Assert.Equal(4, DistractRoute.PickTarget(ms, new[] { (0f, 0f) }, null, 40f, Ignored, NoNever));
+            Assert.Equal(-1, DistractRoute.PickTarget(ms, new[] { (0f, 0f) }, null, 20f, Ignored, NoNever));
         }
 
         [Fact]
         public void NearestToTheCrewWinsAndTheShipCounts()
         {
             var ms = new[] { M("MouthDog", 30, 0), M("ForestGiant", 0, 20) };
-            Assert.Equal(1, DistractRoute.PickTarget(ms, new[] { (0f, 0f) }, null, 40f, List));
-            Assert.Equal(0, DistractRoute.PickTarget(ms, NoPlayers, (30f, 5f), 40f, List));
-            Assert.Equal(-1, DistractRoute.PickTarget(ms, NoPlayers, null, 40f, List));
+            Assert.Equal(1, DistractRoute.PickTarget(ms, new[] { (0f, 0f) }, null, 40f, Ignored, NoNever));
+            Assert.Equal(0, DistractRoute.PickTarget(ms, NoPlayers, (30f, 5f), 40f, Ignored, NoNever));
+            Assert.Equal(-1, DistractRoute.PickTarget(ms, NoPlayers, null, 40f, Ignored, NoNever));
         }
 
         [Fact]
-        public void DistractsListControlsTheTarget()
+        public void DrawsEveryMonsterThatAttacksSlimes()
         {
+            Assert.True(DistractRoute.Draws("SomeModdedThing", Ignored, NoNever));
+            Assert.True(DistractRoute.Draws("Raptor", Ignored, NoNever)); // on the too-big list, still drawn
+            Assert.False(DistractRoute.Draws("Hoarding bug", Ignored, NoNever));
+            Assert.False(DistractRoute.Draws("", Ignored, NoNever));
+            Assert.False(DistractRoute.Draws(null, Ignored, NoNever));
+        }
+
+        [Fact]
+        public void NeverDistractsOptsOutByName()
+        {
+            var never = SlimeCombat.ParseNames(" mouthdog , Raptor");
+            Assert.False(DistractRoute.Draws("MouthDog", Ignored, never));
+            Assert.False(DistractRoute.Draws("Raptor", Ignored, never));
+            Assert.True(DistractRoute.Draws("ForestGiant", Ignored, never));
             var ms = new[] { M("MouthDog", 10, 0), M("ForestGiant", 12, 0) };
-            var onlyGiant = SlimeCombat.ParseNames("forestgiant");
-            Assert.Equal(1, DistractRoute.PickTarget(ms, new[] { (0f, 0f) }, null, 40f, onlyGiant));
-            Assert.Equal(-1, DistractRoute.PickTarget(ms, new[] { (0f, 0f) }, null, 40f, SlimeCombat.ParseNames("")));
+            Assert.Equal(1, DistractRoute.PickTarget(ms, new[] { (0f, 0f) }, null, 40f, Ignored, never));
+        }
+
+        [Fact]
+        public void ChasingMonsterWinsOverNearerCalmOne()
+        {
+            var calm = M("MouthDog", 10, 0);
+            var far = M("Raptor", 30, 0);
+            far.Chasing = true;
+            var near = M("T-rex", 20, 0);
+            near.Chasing = true;
+            var at = new[] { (0f, 0f) };
+            Assert.Equal(1, DistractRoute.PickTarget(new[] { calm, far }, at, null, 40f, Ignored, NoNever));
+            Assert.Equal(0, DistractRoute.PickTarget(new[] { far, calm }, at, null, 40f, Ignored, NoNever));
+            Assert.Equal(1, DistractRoute.PickTarget(new[] { far, near }, at, null, 40f, Ignored, NoNever));
+        }
+
+        [Fact]
+        public void SwitchesOnlyFromCalmToChasing()
+        {
+            Assert.True(DistractRoute.ShouldSwitch(false, true));
+            Assert.False(DistractRoute.ShouldSwitch(true, true));
+            Assert.False(DistractRoute.ShouldSwitch(false, false));
+            Assert.False(DistractRoute.ShouldSwitch(true, false));
+        }
+
+        [Fact]
+        public void CanRedirectRules()
+        {
+            var players = new[] { (0f, 0f) };
+            Assert.True(DistractRoute.CanRedirect((30, 0), (5, 0), players, null, 40f, 12f)); // player behind the monster
+            Assert.False(DistractRoute.CanRedirect((30, 0), (-5, 0), players, null, 40f, 12f)); // player between monster and slime
+            Assert.False(DistractRoute.CanRedirect((5, 0), (20, 0), players, null, 40f, 12f)); // slime near the crew
+            Assert.False(DistractRoute.CanRedirect((20, 0), (5, 0), NoPlayers, (15, 0), 40f, 12f)); // slime near the ship
+            Assert.False(DistractRoute.CanRedirect((60, 0), (5, 0), players, null, 40f, 12f)); // slime beyond NoticeMeters
+            Assert.True(DistractRoute.CanRedirect((30, 0), (50, 0), players, null, 40f, 12f)); // path passes no player
+        }
+
+        [Fact]
+        public void RedirectWatchReportsOnceWhenTheAiKeepsReplacing()
+        {
+            var w = new RedirectWatch();
+            bool reported = false;
+            int count = 0;
+            for (float t = 0f; t < 6f; t += 0.1f)
+                if (w.Frame(t, true)) { reported = true; count++; }
+            Assert.True(reported);
+            Assert.Equal(1, count);
+            var ok = new RedirectWatch();
+            for (float t = 0f; t < 6f; t += 0.1f) Assert.False(ok.Frame(t, false));
+        }
+
+        [Fact]
+        public void RedirectWatchResetJudgesANewMonsterAlone()
+        {
+            var w = new RedirectWatch();
+            for (float t = 0f; t < 4f; t += 0.1f) w.Frame(t, true);
+            w.ResetAll();
+            bool again = false;
+            for (float t = 10f; t < 14f; t += 0.1f) again |= w.Frame(t, true);
+            Assert.True(again);
+            w.ResetAll();
+            for (float t = 20f; t < 24f; t += 0.1f) Assert.False(w.Frame(t, false));
+        }
+
+        [Fact]
+        public void DistractsKeyIsRetired()
+        {
+            Assert.Contains("Distracts", ConfigRules.RetiredDistractionKeys);
         }
 
         [Fact]
