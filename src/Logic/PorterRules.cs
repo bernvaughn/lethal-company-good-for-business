@@ -11,10 +11,15 @@ namespace GoodForBusiness.Logic
         public string Name;
         public bool Held, HeldByEnemy, Pocketed, Deactivated, HasParent, InContainer, InShipRoom, InFactory;
         public bool HasBeenHeld, FromDropship;
+        /// <summary>The item lies on or near the Company counter.</summary>
+        public bool OnCompanyCounter;
         public bool IsBody, IsSlime, IsEgg;
         /// <summary>A slime already spat it into the ship or left it on the deck this landing. It is never taken again.</summary>
         public bool Finished;
     }
+
+    /// <summary>Where a pile item came from. The pick-up log names it.</summary>
+    public enum PorterItemSource { Dropship, Porter, Player }
 
     /// <summary>What a Porter Slime does next.</summary>
     public enum PorterAction { None, GoToPile, Load, GoToShip, Drop, DropAll, Eat, Refuse, HoldBack }
@@ -61,6 +66,7 @@ namespace GoodForBusiness.Logic
             if (f.HasParent) return "on a parent";
             if (f.InContainer) return "in a container";
             if (f.InShipRoom) return "in the ship";
+            if (f.OnCompanyCounter) return "on the Company counter";
             if (f.InFactory && !(f.FromDropship && !f.HasBeenHeld)) return "in the facility";
             if (f.IsBody) return "body";
             if (f.IsSlime) return "slime";
@@ -69,6 +75,16 @@ namespace GoodForBusiness.Logic
             if (!(f.HasBeenHeld || f.FromDropship)) return "never held";
             return null;
         }
+
+        public static string SourceText(PorterItemSource s)
+            => s == PorterItemSource.Dropship ? "the dropship" : s == PorterItemSource.Porter ? "a Porter" : "a player";
+
+        /// <summary>
+        /// True for an item a player dropped outdoors: untouched for <paramref name="wait"/> seconds and no player within
+        /// <paramref name="clear"/> metres. The location rules are in <see cref="LeftOutWhy"/>.
+        /// </summary>
+        public static bool PlayerDropReady(float untouchedSeconds, float wait, float nearestPlayerMeters, float clear)
+            => untouchedSeconds >= wait && nearestPlayerMeters >= clear;
 
         public static bool IsNeverCarried(string? name)
         {

@@ -97,5 +97,26 @@ namespace GoodForBusiness.Tests
                 if (r.Step == PorterStartStep.Blocked) Assert.False(string.IsNullOrEmpty(r.Reason));
             }
         }
-    }
+    
+        [Fact]
+        public void TooBigOpensTheDropshipWithAnEmptyPile()
+        {
+            var i = Base(); i.Aboard = false; i.TooBig = true; i.PileCount = 0; i.NotedCount = 0; i.OpenDropship = true;
+            Assert.Equal(PorterStartStep.OpenDropship, PorterStart.Decide(i).Step);
+        }
+
+        [Fact]
+        public void DoorSizeNeverOpensTheDropship()
+        {
+            var i = Base(); i.Aboard = false; i.TooBig = false; i.PileCount = 0; i.NotedCount = 0; i.OpenDropship = true;
+            Assert.Equal(PorterStartStep.Blocked, PorterStart.Decide(i).Step);
+        }
+
+        [Fact]
+        public void AMonsterStillBlocksTheOpening()
+        {
+            var i = Base(); i.Aboard = false; i.TooBig = true; i.OpenDropship = true; i.MonsterNear = true;
+            Assert.Equal(PorterStartStep.Blocked, PorterStart.Decide(i).Step);
+        }
+}
 }

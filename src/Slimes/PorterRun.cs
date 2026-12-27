@@ -15,7 +15,7 @@ namespace GoodForBusiness.Slimes
     /// </summary>
     internal sealed class PorterRun
     {
-        private enum Phase { Idle, ToPile, ToCart, ToShip, Spitting }
+        private enum Phase { Idle, ToDropship, ToPile, ToCart, ToShip, Spitting }
 
         private const float ScanSeconds = 3f;
         private const float CartReachMeters = 1.8f;
@@ -24,6 +24,15 @@ namespace GoodForBusiness.Slimes
         private static readonly HashSet<GrabbableObject> Refused = new HashSet<GrabbableObject>();
         /// <summary>Items a Porter dropped on a hit or a time-out. Any later run takes them, like a delivered item.</summary>
         internal static readonly HashSet<GrabbableObject> Dropped = new HashSet<GrabbableObject>();
+
+        /// <summary>Host side: where a player-dropped item lay when it was last seen, and since when it has lain still.</summary>
+        private static readonly Dictionary<GrabbableObject, (Vector3 pos, float since)> SurfaceDrops = new Dictionary<GrabbableObject, (Vector3, float)>();
+        private const float DropMoveMeters = 0.5f;
+
+        private readonly Dictionary<GrabbableObject, PorterItemSource> _source = new Dictionary<GrabbableObject, PorterItemSource>();
+        private bool _tallied;
+        private float _nextPathCheck;
+        private int _pathMisses;
 
         private readonly BusinessGooAI _goo;
         private readonly System.Random _rng = new System.Random();
@@ -106,6 +115,14 @@ namespace GoodForBusiness.Slimes
                     Aboard = aboard, TooBig = _goo.IsTooBig, CanWalkOut = _goo.PorterCanStart(round),
                     LaunchOn = _goo.PorterLaunchOn, LaunchBusy = _goo.PorterLaunchBusy(),
                 };
+                float landedFor = 0f;
+                ItemDropship? ship = null;
+                if (_goo.IsTooBig && !aboard && cfg.GiantsOpenDropship.Value && DropshipOpenPatch.TryGetLanded(out var landed, out landedFor))
+                {
+                    ship = landed;
+                    input.OpenDropship = DropshipOpen.Ready(true, false, false, true, landedFor, cfg.DropshipOpenDelaySeconds.Value)
+                        && DropshipOpenPatch.Claim.CanTake(_goo.GetInstanceID());
+                }
                 var d = PorterStart.Decide(input);
                 if (d.ClearGaveUp) _goo.PorterClearGaveUp();
                 switch (d.Step)
@@ -130,6 +147,10 @@ namespace GoodForBusiness.Slimes
                     case PorterStartStep.Begin:
                         Begin();
                         break;
+                    case PorterStartStep.OpenDropship:
+                        if (ship == null || !DropshipOpenPatch.Claim.TryAssign(_goo.GetInstanceID(), Time.time)) return false;
+                        BeginDropship(landedFor);
+                        break;
                     default:
                         return false;
                 }
@@ -143,11 +164,18 @@ namespace GoodForBusiness.Slimes
                 End(!open ? "the ship door is shut or the ship leaves" : "recall");
                 return false;
             }
-            if (PorterRules.TimedOut(_clock.Active, _limit, CloserLast12s())) { TimeOut(now); return false; }
+            if (PorterRules.TimedOut(_clock.Active, _limit, CloserLast12s()))
+            {
+                if (_phase == Phase.ToDropship) { FailDropship("run timed out"); return false; }
+                TimeOut(now);
+                return false;
+            }
             if (_phase == Phase.Spitting) { TickSpit(round); return _phase != Phase.Idle; }
+            if (_phase == Phase.ToDropship && DropshipOpenPatch.Claim.FleeTick(_goo.GetInstanceID(), _goo.JobFleeActive, now)) { FailDropship("fled for more than 20 s"); return false; }
             if (_goo.Hopping) return true;
             if (_goo.TripGaveUp)
             {
+                if (_phase == Phase.ToDropship) { FailDropship("gave up the trip"); return false; }
                 if (_carried.Count == 0 && !_pushing && _phase != Phase.ToCart) { End("gave up"); return false; }
                 if (_phase == Phase.ToPile) Leave();
                 if (_phase == Phase.Idle) return false;
@@ -161,10 +189,12 @@ namespace GoodForBusiness.Slimes
                     _goo.BeginTripHold(turnBack, GoalPoint);
                     return true;
                 }
+                if (_phase == Phase.ToDropship) { FailDropship("a monster is near"); return false; }
                 if (_phase == Phase.ToPile && CarriedCount == 0) { End("a monster is near"); return false; }
             }
             switch (_phase)
             {
+                case Phase.ToDropship: TickDropship(round, company); break;
                 case Phase.ToPile: TickPile(round); break;
                 case Phase.ToCart: TickCart(round); break;
                 case Phase.ToShip: TickShip(round); break;
@@ -210,7 +240,7 @@ namespace GoodForBusiness.Slimes
             bool complete = UnityEngine.AI.NavMesh.CalculatePath(here, goal, UnityEngine.AI.NavMesh.AllAreas, path) && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete;
             float moved = _samples.Count > 0 ? Flat(here, _samples[0].p) : 0f;
             string blocker = PorterRules.TimeoutBlocker(complete, moved, _goo.Hopping);
-            string phase = _phase == Phase.ToPile ? "to the pile" : _phase == Phase.ToCart ? "to the cart" : "to the ship";
+            string phase = _phase == Phase.ToDropship ? "to the dropship" : _phase == Phase.ToPile ? "to the pile" : _phase == Phase.ToCart ? "to the cart" : "to the ship";
             string line = PorterRules.TimeoutLine(_clock.Active, _limit, _routeMeters, here.x, here.z, phase, goal.x, goal.z, Flat(here, goal), blocker);
             End("run timed out", line);
         }
@@ -241,8 +271,107 @@ namespace GoodForBusiness.Slimes
             var here = _goo.transform.position;
             _routeMeters = Flat(here, _pile[0].transform.position) + Flat(_pile[0].transform.position, _goo.PorterHome(StartOfRound.Instance));
             _limit = PorterRules.RunTimeoutSeconds(_routeMeters);
-            JobCourage.Tally.Start("Porter");
+            if (!_tallied) JobCourage.Tally.Start("Porter");
+            _tallied = true;
             Log($"starts a run, {_pile.Count} item(s) in the pile{(_cart != null ? ", with a cart" : "")}, time limit {_limit:0} s.");
+        }
+
+        private void BeginDropship(float landedFor)
+        {
+            _phase = Phase.ToDropship;
+            _clock.Reset();
+            _samples.Clear();
+            _pile.Clear();
+            _cart = null;
+            _pathMisses = 0;
+            _nextPathCheck = Time.time + 3f;
+            _routeMeters = 0f;
+            _limit = PorterRules.RunTimeoutSeconds(Flat(_goo.transform.position, DropshipPoint()) * 2f);
+            JobCourage.Tally.Start("Porter");
+            _tallied = true;
+            Log(DropshipOpen.GoLine(landedFor));
+        }
+
+        private static Vector3 DropshipPoint()
+        {
+            var d = UnityEngine.Object.FindObjectOfType<ItemDropship>();
+            return d != null ? d.transform.position : Vector3.zero;
+        }
+
+        private void FailDropship(string reason)
+        {
+            DropshipOpenPatch.Claim.Release(_goo.GetInstanceID(), true);
+            Log(DropshipOpen.CannotLine(reason));
+            End("dropship: " + reason);
+        }
+
+        private void TickDropship(StartOfRound round, bool company)
+        {
+            int id = _goo.GetInstanceID();
+            if (!DropshipOpenPatch.TryGetLanded(out var ship, out _))
+            {
+                // A player opened it, or it left.
+                DropshipOpenPatch.Claim.Release(id, false);
+                BuildPile(round, company);
+                if (_pile.Count > 0) Begin();
+                else End("the dropship was opened by a player or left");
+                return;
+            }
+            var here = _goo.transform.position;
+            var spot = ship.transform.position;
+            if (UnityEngine.AI.NavMesh.SamplePosition(spot, out var hit, 8f, UnityEngine.AI.NavMesh.AllAreas)) spot = hit.position;
+            float reach = DropshipOpen.ReachMeters(EquipmentDrop.BodyRadius(_goo));
+            if (Flat(here, ship.transform.position) > reach)
+            {
+                SetGoal(spot, false);
+                if (Time.time >= _nextPathCheck)
+                {
+                    _nextPathCheck = Time.time + 3f;
+                    var path = new UnityEngine.AI.NavMeshPath();
+                    bool ok = UnityEngine.AI.NavMesh.CalculatePath(here, spot, UnityEngine.AI.NavMesh.AllAreas, path) && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete;
+                    _pathMisses = ok ? 0 : _pathMisses + 1;
+                    if (_pathMisses >= 2) FailDropship("no nav path to it");
+                }
+                return;
+            }
+            DropshipOpenPatch.OpenedByPorter = true;
+            try { ship.TryOpeningShip(); }
+            catch (Exception e) { DropshipOpenPatch.OpenedByPorter = false; FailDropship("the open call failed: " + e.Message); return; }
+            DropshipOpenPatch.OpenedByPorter = false;
+            if (!ship.shipDoorsOpened) { FailDropship("the dropship did not open"); return; }
+            Log(DropshipOpen.OpenedLine());
+            DropshipOpenPatch.Claim.Release(id, false);
+            BuildPile(round, company);
+            if (_pile.Count > 0) Begin();
+            else End("opened the dropship, nothing to carry");
+        }
+
+        private float NearestPlayer(Vector3 p)
+        {
+            float best = float.MaxValue;
+            var round = StartOfRound.Instance;
+            if (round == null) return best;
+            foreach (var pl in round.allPlayerScripts)
+            {
+                if (pl == null || !pl.isPlayerControlled || pl.isPlayerDead) continue;
+                best = Math.Min(best, (pl.transform.position - p).magnitude);
+            }
+            return best;
+        }
+
+        /// <summary>Tracks an item a player dropped. True when it has lain still long enough and no player is near.</summary>
+        private bool PlayerDropOk(GrabbableObject g)
+        {
+            float now = Time.time;
+            if (g.isHeld || g.isPocketed || g.isHeldByEnemy) { SurfaceDrops.Remove(g); return false; }
+            var pos = g.transform.position;
+            if (!SurfaceDrops.TryGetValue(g, out var e) || (e.pos - pos).magnitude > DropMoveMeters)
+            {
+                SurfaceDrops[g] = (pos, now);
+                e = (pos, now);
+            }
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            return PorterRules.PlayerDropReady(now - e.since, cfg.PlayerDropWaitSeconds.Value, NearestPlayer(pos), cfg.PlayerDropClearMeters.Value);
         }
 
         private void BuildPile(StartOfRound round, bool company, List<GrabbableObject>? keep = null)
@@ -256,6 +385,10 @@ namespace GoodForBusiness.Slimes
             float pick = cfg.PorterPickupMeters.Value;
             var delivered = DropshipOpenPatch.Delivered;
             delivered.RemoveWhere(d => d == null);
+            if (keep == null) _source.Clear();
+            var gone = new List<GrabbableObject>();
+            foreach (var k in SurfaceDrops.Keys) if (k == null) gone.Add(k);
+            foreach (var k in gone) SurfaceDrops.Remove(k);
             Dropped.RemoveWhere(d => d == null);
             foreach (var g in UnityEngine.Object.FindObjectsOfType<GrabbableObject>())
             {
@@ -267,15 +400,27 @@ namespace GoodForBusiness.Slimes
                 if (Refused.Contains(g)) { if (fromShip) _leftOut.Add(name + " (refused: trap)"); continue; }
                 if (g.NetworkObject == null || !g.NetworkObject.IsSpawned) { if (fromShip) _leftOut.Add(name + " (not spawned)"); continue; }
                 bool atDoor = door.HasValue && Flat(g.transform.position, door.Value) <= pick;
-                if (!fromShip && !atDoor) continue;
+                bool playerDrop = false;
+                if (!fromShip && !atDoor)
+                {
+                    // A player's drop outdoors. Not on the Company moon: the crew lays scrap by the counter to sell it.
+                    if (company || !g.hasBeenHeld || g.isInShipRoom || g.isInElevator) continue;
+                    if (!PlayerDropOk(g)) continue;
+                    playerDrop = true;
+                }
                 string? why = PorterRules.LeftOutWhy(Facts(g, fromShip));
                 if (why != null) { if (fromShip) _leftOut.Add(name + " (" + why + ")"); continue; }
+                _source[g] = delivered.Contains(g) ? PorterItemSource.Dropship : Dropped.Contains(g) ? PorterItemSource.Porter : PorterItemSource.Player;
+                if (playerDrop) _source[g] = PorterItemSource.Player;
                 _pile.Add(g);
             }
             if (_pile.Count > 0 && keep == null) LogTraps();
             var here = _goo.transform.position;
             _pile.Sort((a, b) => Flat(a.transform.position, here).CompareTo(Flat(b.transform.position, here)));
         }
+
+        private PorterItemSource SourceOf(GrabbableObject g)
+            => _source.TryGetValue(g, out var s) ? s : DropshipOpenPatch.Delivered.Contains(g) ? PorterItemSource.Dropship : Dropped.Contains(g) ? PorterItemSource.Porter : PorterItemSource.Player;
 
         private static int _trapLandingLogged = -1;
 
@@ -336,14 +481,14 @@ namespace GoodForBusiness.Slimes
                 }
                 _goo.PorterCartLoadClientRpc(_cart.NetworkObject, target.NetworkObject, ShoppingCart.PlacePoint(_cart, _rng));
                 ShoppingCart.Recount(_cart);
-                Log($"loaded {target.itemProperties.itemName} into the cart.");
+                Log($"loaded {target.itemProperties.itemName} from {PorterRules.SourceText(SourceOf(target))} into the cart.");
             }
             else
             {
                 int slot = _carried.Count;
                 _carried.Add(target);
                 _goo.PorterGrabClientRpc(target.NetworkObject, slot, Limit());
-                Log($"picked up {target.itemProperties.itemName} ({_carried.Count} of {Limit()}).");
+                Log($"picked up {target.itemProperties.itemName} from {PorterRules.SourceText(SourceOf(target))} ({_carried.Count} of {Limit()}).");
             }
             Claimed.Remove(target);
             Dropped.Remove(target);
@@ -587,6 +732,8 @@ namespace GoodForBusiness.Slimes
             ReleaseClaims();
             _pile.Clear();
             _cart = null;
+            DropshipOpenPatch.Claim.Release(_goo.GetInstanceID(), false);
+            _tallied = false;
             if (_phase != Phase.Idle)
             {
                 Log(fullLine ?? $"run ended ({reason}).");

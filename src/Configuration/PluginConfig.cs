@@ -126,6 +126,10 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> PorterSlimeGrowthCost { get; }
         public ConfigEntry<float> PorterPickupMeters { get; }
         public ConfigEntry<string> PorterCarryCountPerSizeStage { get; }
+        public ConfigEntry<bool> GiantsOpenDropship { get; }
+        public ConfigEntry<float> DropshipOpenDelaySeconds { get; }
+        public ConfigEntry<float> PlayerDropWaitSeconds { get; }
+        public ConfigEntry<float> PlayerDropClearMeters { get; }
 
         // Distraction slime
         public ConfigEntry<int> DistractionSlimeWeight { get; }
@@ -662,6 +666,14 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("A Porter Slime goes for scrap that a player has held before, when it lies within this many metres of the main entrance outside.", new AcceptableValueRange<float>(2f, 30f)));
             PorterCarryCountPerSizeStage = config.Bind("Porter Slime", "CarryCountPerSizeStage", PorterRules.DefaultCarryCounts,
                 new ConfigDescription("How many items a Porter Slime carries in one trip, one number per size stage. The last stage is the too-big slime."));
+            GiantsOpenDropship = config.Bind("Porter Slime", "GiantsOpenDropship", true,
+                "A too-big Porter Slime goes to a landed dropship that nobody has opened and opens it, the way a player does. Only a too-big Porter opens it. false leaves the opening to the players.");
+            DropshipOpenDelaySeconds = config.Bind("Porter Slime", "DropshipOpenDelaySeconds", 5f,
+                new ConfigDescription("Seconds a landed dropship waits for a player before a too-big Porter Slime opens it.", new AcceptableValueRange<float>(0f, 120f)));
+            PlayerDropWaitSeconds = config.Bind("Porter Slime", "PlayerDropWaitSeconds", 30f,
+                new ConfigDescription("Seconds an item that a player dropped outdoors must lie untouched before a Porter Slime takes it.", new AcceptableValueRange<float>(0f, 600f)));
+            PlayerDropClearMeters = config.Bind("Porter Slime", "PlayerDropClearMeters", 10f,
+                new ConfigDescription("A Porter Slime does not take a dropped item while a player is within this many metres of it.", new AcceptableValueRange<float>(0f, 50f)));
             // Distraction slime
             DistractionSlimeWeight = config.Bind("Distraction Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",

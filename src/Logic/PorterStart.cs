@@ -1,12 +1,14 @@
 namespace GoodForBusiness.Logic
 {
-    public enum PorterStartStep { Idle, Blocked, Launch, Begin }
+    public enum PorterStartStep { Idle, Blocked, Launch, Begin, OpenDropship }
 
     public struct PorterStartInput
     {
         public bool Open, WanderOn, Recall, GaveUp, Home, Brave, Targeted, MonsterNear;
         public int PileCount, NotedCount;
         public bool Aboard, TooBig, CanWalkOut, LaunchOn;
+        /// <summary>The dropship is ready to open and this Porter may take the job (it owns the claim or it is free).</summary>
+        public bool OpenDropship;
         /// <summary>Why the launch cannot happen now. Empty when it is free.</summary>
         public string LaunchBusy;
     }
@@ -31,6 +33,11 @@ namespace GoodForBusiness.Logic
             if (gaveUp) return Block(r, "gave up a trip, it waits until it is home");
             bool near = i.Brave ? i.Targeted : i.MonsterNear;
             if (near) return Block(r, i.Brave ? "a monster is after it" : "a monster is near");
+            if (i.OpenDropship && i.TooBig)
+            {
+                r.Step = PorterStartStep.OpenDropship;
+                return r;
+            }
             if (i.PileCount <= 0) return Block(r, "no item in the pile (" + i.NotedCount + " noted)");
             if (i.Aboard && !i.TooBig && !i.CanWalkOut)
             {

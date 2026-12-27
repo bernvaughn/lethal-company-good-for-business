@@ -16,11 +16,45 @@ namespace GoodForBusiness.Patches
         public static readonly HashSet<GrabbableObject> Delivered = new HashSet<GrabbableObject>();
         private static int _before;
 
+        /// <summary>One Porter at a time owns the job of opening the landed dropship.</summary>
+        internal static readonly GoodForBusiness.Logic.DropshipClaim Claim = new GoodForBusiness.Logic.DropshipClaim();
+        /// <summary>Set round the Porter's own call, so the open postfix can tell it from a player's.</summary>
+        internal static bool OpenedByPorter;
+        private static float _landedAt = -1f;
+
+        /// <summary>The landed, shut dropship and how long it has lain there. Host only. False when none waits.</summary>
+        internal static bool TryGetLanded(out ItemDropship ship, out float landedFor)
+        {
+            ship = null!;
+            landedFor = 0f;
+            var d = UnityEngine.Object.FindObjectOfType<ItemDropship>();
+            if (d == null || !d.shipLanded || d.shipDoorsOpened || d.deliveringVehicle) { if (d == null || !d.shipLanded) _landedAt = -1f; return false; }
+            if (_landedAt < 0f) { _landedAt = Time.time; Claim.Reset(); }
+            ship = d;
+            landedFor = Time.time - _landedAt;
+            return true;
+        }
+
+        [HarmonyPatch(typeof(ItemDropship), nameof(ItemDropship.ShipLandedAnimationEvent))]
+        internal static class LandedPatch
+        {
+            [HarmonyPostfix]
+            private static void Postfix()
+            {
+                _landedAt = Time.time;
+                Claim.Reset();
+            }
+        }
+
         [HarmonyPrefix]
         private static void Prefix()
         {
             try
             {
+                if (!OpenedByPorter && Claim.Owner.HasValue && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Porter Slime: a player opened the dropship first.");
+                Claim.Reset();
+                _landedAt = -1f;
                 var props = StartOfRound.Instance != null ? StartOfRound.Instance.propsContainer : null;
                 _before = props != null ? props.childCount : 0;
             }

@@ -299,5 +299,40 @@ namespace GoodForBusiness.Tests
                 if (PorterRules.MayCarry(new PorterItemFacts { Name = "Item" + n, FromDropship = true, Finished = n == 0 })) taken++;
             Assert.Equal(3, taken);
         }
+
+        [Fact]
+        public void PlayerDropNeedsBothGuards()
+        {
+            Assert.False(PorterRules.PlayerDropReady(29.9f, 30f, 50f, 10f));
+            Assert.False(PorterRules.PlayerDropReady(60f, 30f, 9.9f, 10f));
+            Assert.True(PorterRules.PlayerDropReady(30f, 30f, 10f, 10f));
+            Assert.True(PorterRules.PlayerDropReady(0f, 0f, 0f, 0f));
+        }
+
+        [Theory]
+        [InlineData("held", "held")]
+        [InlineData("ship", "in the ship")]
+        [InlineData("factory", "in the facility")]
+        [InlineData("counter", "on the Company counter")]
+        [InlineData("cart", "in a container")]
+        public void PlayerDropLocationsAreRefused(string kind, string why)
+        {
+            var f = new PorterItemFacts { Name = "Cup", HasBeenHeld = true };
+            if (kind == "held") f.Held = true;
+            if (kind == "ship") f.InShipRoom = true;
+            if (kind == "factory") f.InFactory = true;
+            if (kind == "counter") f.OnCompanyCounter = true;
+            if (kind == "cart") f.InContainer = true;
+            Assert.Equal(why, PorterRules.LeftOutWhy(f));
+        }
+
+        [Fact]
+        public void PlayerDropOutdoorsMayBeCarriedAndNamesItsSource()
+        {
+            Assert.Null(PorterRules.LeftOutWhy(new PorterItemFacts { Name = "Cup", HasBeenHeld = true }));
+            Assert.Equal("a player", PorterRules.SourceText(PorterItemSource.Player));
+            Assert.Equal("a Porter", PorterRules.SourceText(PorterItemSource.Porter));
+            Assert.Equal("the dropship", PorterRules.SourceText(PorterItemSource.Dropship));
+        }
 }
 }
