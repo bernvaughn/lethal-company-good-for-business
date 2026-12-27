@@ -50,9 +50,8 @@ namespace GoodForBusiness.Slimes
         private float _deathStart;
         private float _deathSeconds = 1f;
         private static AudioClip? _eatClip;
-        internal const float GrownScale = 4f;
         /// <summary>A baby slime item is drawn and grabbed this much bigger than the base body, so a player can see it.</summary>
-        internal const float ItemSizeBoost = 1.8f;
+        internal const float ItemSizeBoost = SlimeBody.BabyBoost;
 
         private int CreatureStage => _item == null && _sync != null && _sync.Goo != null ? _sync.Goo.SizeStage.Value : 0;
 
@@ -61,10 +60,8 @@ namespace GoodForBusiness.Slimes
 
         private float TargetScale()
         {
-            float want = SlimeBody.Scale(
-                SizeConfig.StageScale(CreatureStage), _sync!.PersonalSize, _sync.SizeFill,
-                SizeConfig.IsTooBig(CreatureStage), ShipDoorGauge.Width, _item == null && _sync.Grown.Value);
-            return _item != null ? BabySizeRules.ItemScale(want, GoodForBusinessPlugin.ModConfig.BabySize.Value, ItemSizeBoost) : want;
+            if (_item != null) return BabySizeRules.ItemScale(_sync!.PersonalSize, GoodForBusinessPlugin.ModConfig.BabySize.Value, SlimeBody.BabyBoost);
+            return SlimeBody.Scale(SizeConfig.StageScale(CreatureStage), _sync!.PersonalSize, _sync.SizeFill);
         }
 
         private void Start()
@@ -147,6 +144,8 @@ namespace GoodForBusiness.Slimes
         private Vector3 _proxyFrom, _proxyScale = Vector3.one;
         private Transform? _monster;
         private AudioSource? _eatAudio;
+        private AudioSource? _refuseAudio;
+        private static AudioClip? _refuseClip;
         private float _nextRefuse;
         private FeedVerdict _lastVerdict = FeedVerdict.NothingHeld;
         private bool _lastBabyInHand, _lastOtherPrompt;
@@ -189,12 +188,11 @@ namespace GoodForBusiness.Slimes
         /// <summary>Runs on every peer when a slime refuses an item: mouth closed, one head shake.</summary>
         internal void ShowRefuse()
         {
-            if (!EatingOn || !_built || _pivot == null || _eat.IsActive(Time.time))
+            if (!EatingOn || !_built || _pivot == null || !_eat.TryBeginRefuse(Time.time))
             {
                 RefuseLog($"Refuse show skipped: eatingOn={EatingOn} built={_built} pivot={_pivot != null} active={_eat.IsActive(Time.time)}");
                 return;
             }
-            _eat.Begin(EatKind.Refuse, Time.time);
             _eatPrev = float.NegativeInfinity;
         }
 
@@ -290,11 +288,44 @@ namespace GoodForBusiness.Slimes
             return _eatAudio;
         }
 
+        private AudioSource? RefuseAudio()
+        {
+            if (_refuseAudio != null) return _refuseAudio;
+            var go = new GameObject("RefuseSFX");
+            go.transform.SetParent(transform, false);
+            _refuseAudio = go.AddComponent<AudioSource>();
+            _refuseAudio.playOnAwake = false;
+            _refuseAudio.spatialBlend = 1f;
+            _refuseAudio.rolloffMode = AudioRolloffMode.Linear;
+            _refuseAudio.minDistance = RefuseNote.MinDistance;
+            _refuseAudio.maxDistance = RefuseNote.MaxDistance;
+            _refuseAudio.pitch = 1f;
+            var round = StartOfRound.Instance;
+            if (round != null && round.ship3DAudio != null)
+                _refuseAudio.outputAudioMixerGroup = round.ship3DAudio.outputAudioMixerGroup;
+            return _refuseAudio;
+        }
+
+        private void PlayRefuseNote()
+        {
+            float volume = GoodForBusinessPlugin.ModConfig.RefuseSoundVolume.Value;
+            if (volume <= 0f) return;
+            var src = RefuseAudio();
+            if (src == null) return;
+            if (_refuseClip == null)
+            {
+                var data = RefuseNote.Samples();
+                _refuseClip = AudioClip.Create("GfbRefuseNote", data.Length, 1, RefuseNote.SampleRate, false);
+                _refuseClip.SetData(data, 0);
+            }
+            src.PlayOneShot(_refuseClip, Mathf.Clamp01(volume));
+        }
+
         private void PlayCue(EatCue cue)
         {
             try
             {
-                if (cue == EatCue.No) { _sync?.PlayNoSound(); return; }
+                if (cue == EatCue.No) { PlayRefuseNote(); return; }
                 var src = EatAudio();
                 if (src == null) return;
                 if (_crunch == null)
@@ -569,7 +600,9 @@ namespace GoodForBusiness.Slimes
                 }
             }
             float factor = _sync.PersonalSize;
-            _scale = Mathf.MoveTowards(_scale, TargetScale(), Mathf.Max(1f, SizeConfig.StageScale(CreatureStage) - 1f) * factor * Time.deltaTime);
+            float target = TargetScale();
+            _scale = Mathf.MoveTowards(_scale, target, Mathf.Max(1f, target - 1f) * factor * Time.deltaTime);
+            LogSizeChange(target);
             ApplyScale();
         }
 
@@ -577,8 +610,7 @@ namespace GoodForBusiness.Slimes
         private void ApplyScale()
         {
             // The cloned donor prefab may have a small root scale. Undo it so _scale is the size in the world.
-            float k = _scale * RootScaleFix();
-            if (_dying) k *= DeathFactor();
+            float k = BodyPose.PivotScale(_scale, RootScaleFix(), _dying, _dying ? DeathFactor() : 1f);
             if (_pivot != null) _pivot.localScale = Vector3.one * k;
             if (_grab != null)
             {
@@ -588,6 +620,19 @@ namespace GoodForBusiness.Slimes
             if (_trigger != null) _trigger.transform.localScale = Vector3.one * k;
             LogFeedBox();
             if (_scan != null) _scan.transform.localScale = Vector3.one * k;
+        }
+
+        private float _loggedSizeTarget = -1f;
+
+        /// <summary>Debug log, once per change of the target size: stage, setting, variation and world radius.</summary>
+        private void LogSizeChange(float target)
+        {
+            if (Mathf.Abs(target - _loggedSizeTarget) < 0.001f) return;
+            _loggedSizeTarget = target;
+            if (!GoodForBusinessPlugin.ModConfig.DebugLogging.Value) return;
+            bool baby = _item != null || !_sync!.Grown.Value;
+            float setting = baby ? GoodForBusinessPlugin.ModConfig.BabySize.Value : SizeConfig.StageScale(CreatureStage);
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + SlimeBody.SizeLine(_sync!.SlimeKind + (baby ? " baby" : ""), CreatureStage, setting, _sync.PersonalSize, SlimeBody.Radius(target)));
         }
 
         private float _loggedBoxScale = -1f;
@@ -690,6 +735,18 @@ namespace GoodForBusiness.Slimes
         }
 
         private bool _shaking;
+        private BodyPoseResult _lastPose = BodyPoseResult.Neutral;
+        private static readonly (float, float, float) NoDoor = (1f, 1f, 1f);
+
+        /// <summary>Set the body from its built scale and offset. Nothing else is read, so a pose never sticks.</summary>
+        private void ApplyPose(BodyPoseResult p)
+        {
+            _lastPose = p;
+            if (_body == null) return;
+            var s = BodyPose.Scale((_bodyScaleBase.x, _bodyScaleBase.y, _bodyScaleBase.z), p);
+            _body.localScale = new Vector3(s.x, s.y, s.z);
+            _body.localPosition = new Vector3(_bodyBase.x * p.PosXZ, _bodyBase.y * p.Lift, _bodyBase.z * p.PosXZ);
+        }
 
         /// <summary>
         /// The ship door squeeze and the door fade, on every peer. The body faces the way it slides, then gets narrower across
@@ -703,24 +760,18 @@ namespace GoodForBusiness.Slimes
                 var dir = _hopper.DoorShotDirection;
                 if (dir.sqrMagnitude > 0.01f) _pivot.rotation = Quaternion.LookRotation(dir, Vector3.up);
                 if (!GoodForBusinessPlugin.ModConfig.SlimeSquish.Value) return;
-                var (lateral, height, depth) = _hopper.DoorShotScale;
-                _body.localScale = new Vector3(_bodyScaleBase.x * lateral, _bodyScaleBase.y * height, _bodyScaleBase.z * depth);
-                _body.localPosition = new Vector3(_bodyBase.x, _bodyBase.y * height, _bodyBase.z);
+                ApplyPose(BodyPose.Resolve(BodyEffect.DoorShot, true, 1f, _hopper.DoorShotScale));
             }
             else if (_hopper.DoorSqueezing)
             {
                 var dir = _hopper.HopDirection;
                 if (dir.sqrMagnitude > 0.01f) _pivot.rotation = Quaternion.LookRotation(dir, Vector3.up);
                 if (!GoodForBusinessPlugin.ModConfig.SlimeSquish.Value) return;
-                var (lateral, height, depth) = _hopper.DoorSqueezeScale;
-                _body.localScale = new Vector3(_bodyScaleBase.x * lateral, _bodyScaleBase.y * height, _bodyScaleBase.z * depth);
-                _body.localPosition = new Vector3(_bodyBase.x, _bodyBase.y * height, _bodyBase.z);
+                ApplyPose(BodyPose.Resolve(BodyEffect.DoorSqueeze, true, 1f, _hopper.DoorSqueezeScale));
             }
             else if (_hopper.DoorFading)
             {
-                float f = _hopper.DoorFadeFactor;
-                _body.localScale = _body.localScale * f;
-                _body.localPosition = _body.localPosition * f;
+                ApplyPose(BodyPose.WithFade(_lastPose, _hopper.DoorFadeFactor));
             }
         }
 
@@ -809,35 +860,26 @@ namespace GoodForBusiness.Slimes
             if (dancing)
             {
                 float t = emoteDance ? Time.time - _emoteStart : Time.time - _danceStart;
-                if (!_wiggled) { _bodyRotBase = _body!.localRotation; _wiggled = true; }
+                _wiggled = true; // _bodyRotBase is the built rotation, so a head shake in progress is never captured
                 _body!.localRotation = _bodyRotBase * Quaternion.Euler(0f, emoteDance ? SlimeDance.WiggleOpen(t, emoteEnv) : SlimeDance.WiggleDegrees(t), 0f);
                 if (GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
                 {
                     float sy = emoteDance ? SlimeDance.StretchOpen(t, emoteEnv) : SlimeDance.Stretch(t);
                     float sxz = 1f / Mathf.Sqrt(Mathf.Max(0.1f, sy));
-                    _body.localScale = new Vector3(_bodyScaleBase.x * sxz, _bodyScaleBase.y * sy, _bodyScaleBase.z * sxz);
-                    _body.localPosition = new Vector3(_bodyBase.x, SlimeSquash.BodyLift(_bodyBase.y, sy), _bodyBase.z);
+                    ApplyPose(BodyPose.Resolve(BodyEffect.Dance, true, sy, NoDoor));
                 }
-                else
-                {
-                    _body.localScale = _bodyScaleBase;
-                    _body.localPosition = _bodyBase;
-                }
+                else ApplyPose(BodyPoseResult.Neutral);
                 return;
             }
             if (_pose.Active && _pose.Squash != 1f && GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
             {
-                var (cxz, cy) = SlimeSquash.Scale(_pose.Squash);
-                _body!.localScale = new Vector3(_bodyScaleBase.x * cxz, _bodyScaleBase.y * cy, _bodyScaleBase.z * cxz);
-                _body.localPosition = new Vector3(_bodyBase.x, SlimeSquash.BodyLift(_bodyBase.y, _pose.Squash), _bodyBase.z);
+                ApplyPose(BodyPose.Resolve(BodyEffect.EatSquash, true, _pose.Squash, NoDoor));
                 return;
             }
             if (!GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
             {
-                _body!.localScale = _bodyScaleBase;
-                _body.localPosition = resting
-                    ? _bodyBase + new Vector3(0f, 0.02f * Mathf.Abs(Mathf.Sin(Time.time * 1.5f * Mathf.PI + _phase)), 0f)
-                    : _bodyBase;
+                ApplyPose(BodyPoseResult.Neutral);
+                if (resting) _body!.localPosition = _bodyBase + new Vector3(0f, 0.02f * Mathf.Abs(Mathf.Sin(Time.time * 1.5f * Mathf.PI + _phase)), 0f);
                 return;
             }
             float s = 1f;
@@ -845,9 +887,7 @@ namespace GoodForBusiness.Slimes
                 s = SlimeSquash.Hop(_hopper.Phase, _hopper.PhaseProgress, _hopper.SecondsSinceLanding);
             else if (resting)
                 s = SlimeSquash.Bob(Time.time, _phase);
-            var (xz, y) = SlimeSquash.Scale(s);
-            _body!.localScale = new Vector3(_bodyScaleBase.x * xz, _bodyScaleBase.y * y, _bodyScaleBase.z * xz);
-            _body.localPosition = new Vector3(_bodyBase.x, SlimeSquash.BodyLift(_bodyBase.y, s), _bodyBase.z);
+            ApplyPose(BodyPose.Resolve(hopping ? BodyEffect.Hop : BodyEffect.Bob, true, s, NoDoor));
         }
 
         private void UpdateEmotion()
@@ -874,6 +914,7 @@ namespace GoodForBusiness.Slimes
             _bodyRenderer = body.GetComponent<Renderer>();
             _bodyBase = _body.localPosition;
             _bodyScaleBase = _body.localScale;
+            _bodyRotBase = _body.localRotation;
             if (_item != null) _item.mainObjectRenderer = body.GetComponent<MeshRenderer>();
             if (_sync.SlimeKind == SlimeType.Lantern && GetComponent<LanternGlow>() == null) gameObject.AddComponent<LanternGlow>();
             if (_sync.SlimeKind == SlimeType.Battery && GetComponent<BatteryGlow>() == null) gameObject.AddComponent<BatteryGlow>();

@@ -94,7 +94,7 @@ namespace GoodForBusiness.Slimes
             if (!keepSpot && !SizeConfig.IsTooBig(record.SizeStage))
             {
                 // Room for the whole body at its full size. Covers a loaded slime and one that grew from a baby.
-                float scale = SlimeBody.Scale(SizeConfig.StageScale(record.SizeStage), record.SizeFactor, 1f, false, ShipDoorGauge.Width, true);
+                float scale = SizeConfig.DrawScale(record.SizeStage, record.SizeFactor);
                 float r = SlimeBody.Radius(scale);
                 if (ShipClearance.FindClearSpot(pos, r, SlimeBody.ProbeHeight(scale), replacing, null, 0f, out var spot)) pos = spot;
             }

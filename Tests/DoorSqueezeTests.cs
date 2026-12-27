@@ -14,8 +14,8 @@ namespace GoodForBusiness.Tests
             foreach (var scale in SizeStages.ParseScales(SizeStages.DefaultScales))
                 foreach (var door in Doors)
                 {
-                    float body = scale * SizeStages.BabyWidth;
-                    // A too-big stage is drawn at least 1.2 times the door width, as the game does it.
+                    float body = SlimeBody.WorldRadius(scale, 1f) * 2f;
+                    // The body width and two wider widths.
                     foreach (float width in new[] { body, door * 1.2f, door * 1.5f })
                     {
                         var (lateral, height, depth) = DoorSqueeze.Scale(width, door, DoorSqueeze.Margin);

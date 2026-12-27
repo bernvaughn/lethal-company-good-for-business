@@ -112,6 +112,14 @@ namespace GoodForBusiness.Logic
             return cut;
         }
 
+        /// <summary>Start a head shake only when nothing is running. Never restarts a shake and never cuts an eat.</summary>
+        public bool TryBeginRefuse(float now)
+        {
+            if (IsActive(now)) return false;
+            Begin(EatKind.Refuse, now);
+            return true;
+        }
+
         public void Cancel() => _running = false;
 
         public EatPose Sample(float now)

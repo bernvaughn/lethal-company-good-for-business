@@ -32,7 +32,7 @@ namespace GoodForBusiness.Tests
             {
                 var t = SizeStages.ParseScales(table);
                 for (int s = 0; s < t.Length; s++)
-                    Assert.Equal(t[s], SlimeBody.Scale(SizeStages.ScaleFor(t, s), 1f, 1f, false, 100f, true), 4);
+                    Assert.Equal(t[s] * SlimeBody.BabyBoost, SlimeBody.Scale(SizeStages.ScaleFor(t, s), 1f, 1f), 4);
             }
         }
     }

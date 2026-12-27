@@ -1885,9 +1885,7 @@ namespace GoodForBusiness.Slimes
         {
             get
             {
-                float scale = SlimeBody.Scale(SizeConfig.StageScale(SizeStage.Value), _sync != null ? _sync.PersonalSize : 1f, 1f,
-                    IsTooBig, ShipDoorGauge.Width, true);
-                return Mathf.Max(BodyRadius, SlimeBody.Radius(scale));
+                return Mathf.Max(BodyRadius, SizeConfig.WorldRadius(SizeStage.Value, _sync != null ? _sync.PersonalSize : 1f));
             }
         }
 
