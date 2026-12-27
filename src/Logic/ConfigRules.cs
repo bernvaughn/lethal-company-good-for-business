@@ -40,6 +40,12 @@ namespace GoodForBusiness.Logic
         public const float LaunchMaxMetersMin = 4f;
         public const float LaunchMaxMetersMax = 60f;
         public const float LaunchMaxMetersDefault = 20f;
+        public const int ChainMaxPerStrandMin = 1;
+        public const int ChainMaxPerStrandMax = 12;
+        public const int ChainMaxPerStrandDefault = 4;
+        public const float ChainMaxDepthMin = 6f;
+        public const float ChainMaxDepthMax = 60f;
+        public const float ChainMaxDepthDefault = 18f;
         public const float TooBigLaunchLeadMin = 0f;
         public const float TooBigLaunchLeadMax = 15f;
         public const float TooBigLaunchLeadDefault = 3f;

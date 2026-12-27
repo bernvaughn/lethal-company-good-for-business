@@ -156,14 +156,14 @@ namespace GoodForBusiness.Tests
         }
 
         [Theory]
-        [InlineData(11)] [InlineData(13)]
+        [InlineData(4)] [InlineData(5)] [InlineData(13)] [InlineData(34)]
         public void ReleaseFromEveryStrandLinkStaysOutsideTheHullBox(int n)
         {
             var min = (x: -6f, z: -8f); var max = (x: 6f, z: 8f);
             const float bottom = -4f, top = 4f;
             float hingeY = bottom - ShipChain.PivotGap;
             var r = Radii(n);
-            var slots = new ChainStrands.Layout(n, min, max, (0f, 8f)).AddBatch(r, null);
+            var slots = new ChainStrands.Layout(r, 0f, 4, 18f, min, max, (0f, 8f)).AddBatch(r, null);
             var order = Enumerable.Range(0, n).OrderBy(i => slots[i].Depth).ToArray();
             var orbits = OrbitShells.AssignShells(order.Select(i => r[i]).ToList(), Clear, Spread, 5);
             for (int k = 0; k < n; k++)
@@ -172,7 +172,7 @@ namespace GoodForBusiness.Tests
                 foreach (float fold in new[] { 0.5f, 1f })
                 foreach (float sway in new[] { 0f, 2f, 5f })
                 {
-                    var from = ChainStrands.Pose(slots[i].Side, slots[i].Depth, r[i], fold, sway, (2f, 1f), 4f, min, max, hingeY);
+                    var from = ChainStrands.Pose(slots[i].HingeX, slots[i].HingeZ, slots[i].Side, slots[i].Depth, r[i], fold, sway, (2f, 1f), 4f, hingeY);
                     float start = 100f + (n - 1 - k) * ShipChain.ReleaseIntervalSeconds;
                     float dur = OrbitShells.DriftSeconds(from, from, orbits[k], start);
                     for (float t = start; t <= start + dur + 1f; t += 0.25f)

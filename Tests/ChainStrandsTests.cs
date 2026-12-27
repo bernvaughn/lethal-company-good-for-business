@@ -13,8 +13,16 @@ namespace GoodForBusiness.Tests
 
         private static float[] Radii(int n) => Enumerable.Range(0, n).Select(i => i % 3 == 0 ? 1.4f : i % 3 == 1 ? 2.1f : 3.0f).ToArray();
 
+        private static float[] Stage2(int n) => Enumerable.Range(0, n).Select(i => 1.43f + (2.12f - 1.43f) * (i % 7) / 6f).ToArray();
+
+        private static (ChainStrands.Layout layout, StrandSlot[] slots) Build(float[] r, int maxPer = 4, float maxDepth = 18f)
+        {
+            var layout = new ChainStrands.Layout(r, 0f, maxPer, maxDepth, Min, Max, Door);
+            return (layout, layout.AddBatch(r, null));
+        }
+
         private static (float x, float y, float z)[] Poses(StrandSlot[] slots, float[] r, float fold, float t)
-            => slots.Select((s, i) => ChainStrands.Pose(s.Side, s.Depth, r[i], fold, t, (2f, 1f), 4f, Min, Max, HingeY)).ToArray();
+            => slots.Select((s, i) => ChainStrands.Pose(s.HingeX, s.HingeZ, s.Side, s.Depth, r[i], fold, t, (2f, 1f), 4f, HingeY)).ToArray();
 
         // Distance from a point to the hull box (zero inside).
         private static float HullDistance((float x, float y, float z) p)
@@ -29,39 +37,82 @@ namespace GoodForBusiness.Tests
             => (float)Math.Sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
 
         [Theory]
-        [InlineData(1, 1)] [InlineData(4, 1)] [InlineData(5, 2)] [InlineData(8, 2)] [InlineData(11, 3)] [InlineData(13, 3)]
-        public void StrandCountGrowsWithTheSlimes(int n, int k) => Assert.Equal(k, ChainStrands.StrandCount(n));
-
-        [Theory]
-        [InlineData(11)] [InlineData(13)]
-        public void StrandsAvoidTheDoorSideAndShareTheSlimes(int n)
+        [InlineData(1, 1)] [InlineData(4, 1)] [InlineData(5, 2)] [InlineData(13, 4)] [InlineData(34, 9)]
+        public void StrandsAreSlimesOverMaxPerStrandRoundedUp(int n, int k)
         {
-            var layout = new ChainStrands.Layout(n, Min, Max, Door);
-            var slots = layout.AddBatch(Radii(n), null);
-            Assert.Equal(3, slots.Select(s => s.Side).Distinct().Count());
-            Assert.DoesNotContain(slots, s => s.Side == 3); // +z is the door side
-            var counts = slots.GroupBy(s => s.Side).Select(g => g.Count()).ToArray();
-            Assert.True(counts.Max() - counts.Min() <= 2, string.Join(",", counts));
+            var (layout, slots) = Build(Stage2(n));
+            Assert.Equal(k, layout.Strands);
+            var counts = slots.GroupBy(s => s.Strand).Select(g => g.Count()).ToArray();
+            Assert.True(counts.Max() <= 4, string.Join(",", counts));
+            Assert.True(counts.Max() - counts.Min() <= 1, string.Join(",", counts));
         }
 
         [Theory]
-        [InlineData(11)] [InlineData(13)]
-        public void EveryPlaceIsFreeFromTheStartAndFitsTheSpaceAroundTheShip(int n)
+        [InlineData(2)] [InlineData(3)] [InlineData(6)]
+        public void ChainMaxPerStrandIsRead(int maxPer)
         {
-            var r = Radii(n);
-            var slots = new ChainStrands.Layout(n, Min, Max, Door).AddBatch(r, null);
-            // A place does not depend on another one being filled: the depth of a place is fixed by the sizes alone.
-            foreach (var s in slots) Assert.True(s.Depth > 0f);
-            for (int i = 0; i < n; i++)
-                Assert.True(ChainStrands.RowReach(slots[i].Depth, r[i]) <= ChainStrands.MaxRowReach, $"slime {i} row reach");
+            var r = Stage2(13);
+            var (layout, slots) = Build(r, maxPer, 60f);
+            Assert.Equal((13 + maxPer - 1) / maxPer, layout.Strands);
+            Assert.True(slots.GroupBy(s => s.Strand).All(g => g.Count() <= maxPer));
         }
 
         [Theory]
-        [InlineData(11)] [InlineData(13)]
+        [InlineData(4)] [InlineData(5)] [InlineData(13)] [InlineData(34)]
+        public void BiggestHangNearestTheHullAndNoCentreIsTooDeep(int n)
+        {
+            var r = Stage2(n);
+            var (_, slots) = Build(r);
+            Assert.True(slots.Max(s => s.Depth) <= 18f, "depth cap");
+            foreach (var g in slots.Select((s, i) => (s, r: r[i])).GroupBy(x => x.s.Strand))
+            {
+                var ordered = g.OrderBy(x => x.s.Depth).Select(x => x.r).ToArray();
+                for (int i = 1; i < ordered.Length; i++) Assert.True(ordered[i] <= ordered[i - 1] + 1e-4f);
+            }
+        }
+
+        [Fact]
+        public void BigSlimesForceMoreStrandsUnderTheDepthCap()
+        {
+            var r = Enumerable.Repeat(3f, 13).ToArray(); // 3.0 m: four would hang to 23 m
+            var (layout, slots) = Build(r);
+            Assert.True(layout.Strands > 4);
+            Assert.True(slots.Max(s => s.Depth) <= 18f);
+            Assert.True(slots.GroupBy(s => s.Strand).All(g => g.Count() <= 4));
+            // A smaller cap gives shorter strands, not deeper ones.
+            var (l2, s2) = Build(Stage2(13), 4, 10f);
+            Assert.True(l2.Strands > 4);
+            Assert.True(s2.Max(s => s.Depth) <= 10f);
+        }
+
+        [Theory]
+        [InlineData(1)] [InlineData(2)] [InlineData(4)]
+        public void UpToFourSlimesHangOnOneStrandAtTheMiddleOfTheSideFarthestFromTheDoor(int n)
+        {
+            var (layout, slots) = Build(Stage2(n));
+            Assert.Equal(1, layout.Strands);
+            Assert.All(slots, s => { Assert.Equal(2, s.Side); Assert.Equal(0f, s.HingeX, 3); Assert.Equal(Min.z, s.HingeZ, 3); });
+        }
+
+        [Fact]
+        public void The34SlimesNeedASecondRingAndNoHingeIsInTheDoorLane()
+        {
+            var (layout, slots) = Build(Stage2(34));
+            Assert.Equal(2, layout.Rings);
+            for (int i = 0; i < layout.Strands; i++)
+            {
+                var h = layout.Hinge(i);
+                if (h.Side == 3) Assert.True(Math.Abs(h.X - Door.x) >= ChainStrands.DoorHalfLane);
+            }
+            Assert.All(slots, s => Assert.True(ChainStrands.RowReach(s.Depth, 2.12f) <= ChainStrands.MaxRowReach));
+        }
+
+        [Theory]
+        [InlineData(4)] [InlineData(5)] [InlineData(13)] [InlineData(34)]
         public void NoPlaceTouchesTheHullOrAnotherSlimeAtAnyFold(int n)
         {
-            var r = Radii(n);
-            var slots = new ChainStrands.Layout(n, Min, Max, Door).AddBatch(r, null);
+            var r = Stage2(n);
+            var (_, slots) = Build(r);
             foreach (float fold in new[] { 0f, 0.1f, 0.25f, 0.5f, 0.75f, 0.9f, 1f })
                 for (float t = 0f; t < 60f; t += 1.7f)
                 {
@@ -76,6 +127,32 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void NoPlaceTouchesTheDoorLaneAtAnyFold()
+        {
+            var r = Stage2(34);
+            var (_, slots) = Build(r);
+            foreach (float fold in new[] { 0f, 0.5f, 1f })
+                for (float t = 0f; t < 60f; t += 3.1f)
+                {
+                    var p = Poses(slots, r, fold, t);
+                    for (int i = 0; i < p.Length; i++)
+                        Assert.False(Math.Abs(p[i].x - Door.x) < ChainStrands.DoorHalfLane + r[i] && p[i].z > Max.z - 0.5f && p[i].y < HingeY + 4f && fold < 0.01f, $"slime {i} in the door lane");
+                }
+        }
+
+        [Fact]
+        public void AdoptedSlimesJoinTheShortestStrandAndNeverBreakTheLimits()
+        {
+            var r = Stage2(8);
+            var layout = new ChainStrands.Layout(r, 0f, 4, 18f, Min, Max, Door);
+            layout.AddBatch(r, null);
+            for (int i = 0; i < 5; i++) layout.Add(2f, null);
+            Assert.All(layout.Counts(), c => Assert.True(c <= 4));
+            Assert.Equal(13, layout.Counts().Sum());
+            Assert.True(layout.DeepestCentre() <= 18f);
+        }
+
+        [Fact]
         public void TheFoldMovesFromRowToHangingAndBack()
         {
             Assert.Equal(0f, ChainStrands.Fold(5f, 5f, 1f), 3);
@@ -85,14 +162,14 @@ namespace GoodForBusiness.Tests
             Assert.Equal(0f, ChainStrands.Fold(99f, 0f, 0f));
             // Hanging at fold 1 is the plain chain pose.
             var l = ShipChain.LinkPose(10f, 3f, (0f, 0f), 0f);
-            var p = ChainStrands.Pose(2, 10f, 2f, 1f, 3f, (0f, 0f), 0f, Min, Max, HingeY);
+            var p = ChainStrands.Pose(0f, -8f, 2, 10f, 2f, 1f, 3f, (0f, 0f), 0f, HingeY);
             Assert.Equal(HingeY + l.y, p.y, 3);
         }
 
         [Fact]
         public void ARowLiesFlatBesideTheHull()
         {
-            var p = ChainStrands.Pose(2, 8f, 2f, 0f, 0f, (0f, 0f), 0f, Min, Max, HingeY);
+            var p = ChainStrands.Pose(0f, -8f, 2, 8f, 2f, 0f, 0f, (0f, 0f), 0f, HingeY);
             Assert.True(p.z < Min.z - 7f);
             Assert.InRange(p.y, HingeY, HingeY + 2f + 0.01f);
         }
