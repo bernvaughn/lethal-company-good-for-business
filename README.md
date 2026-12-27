@@ -400,6 +400,7 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | `DeathBurst` | true | A dying slime swells and bursts into goo with a splat sound. An explosive death bursts bigger. False plays the old shrink. Visual only. |
 | `EatingAnimation` | true | A slime opens its mouth, the item flies in, it chews with a crunch. A too-big Rescue Slime lunges at a monster. A refused item gets a head shake. Visual only. False plays the old eat sound. |
 | `RefuseSoundVolume` | 0.25 | Volume of the one soft note a slime makes when it shakes its head at a refused item (0.2 s, heard within about 8 m, gone by 15 m). 0 to 1. 0 turns the sound off, the shake still plays. |
+| `HurtSoundVolume` | 0.3 | Volume of the small falling note a slime makes when it is hit and survives (0.15 s, higher for a small slime, lower for a big one, heard within about 8 m, gone by 15 m). One per slime per 0.5 s, and 3 at a time across all slimes. 0 to 1. 0 turns the sound off for players; monsters still hear a hurt slime (14 m). A killing hit plays the death burst instead. |
 
 ### Behaviour
 

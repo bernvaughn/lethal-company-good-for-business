@@ -22,7 +22,7 @@ namespace GoodForBusiness.Patches
     internal static class GrownSlimeResetSavePatch
     {
         [HarmonyPostfix]
-        private static void Postfix() { GrownSlimeStore.Clear(true); GooBurst.ResetStatics(); }
+        private static void Postfix() { GrownSlimeStore.Clear(true); GooBurst.ResetStatics(); Slimes.BusinessGooAI.HurtGate.Reset(); }
     }
 
     [HarmonyPatch(typeof(StartOfRound), "ResetShip")]

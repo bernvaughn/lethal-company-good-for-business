@@ -2665,6 +2665,7 @@ namespace GoodForBusiness.Slimes
             enemyHP -= force;
             if (IsServer)
             {
+                if (enemyHP > 0) PlayHurtForAll();
                 PublishHealth();
                 _lastCause = playerWhoHit != null ? playerWhoHit.playerUsername
                     : _pendingCause != null ? _pendingCause
