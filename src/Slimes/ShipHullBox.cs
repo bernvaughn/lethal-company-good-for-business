@@ -13,7 +13,7 @@ namespace GoodForBusiness.Slimes
         private static int _builtFor = int.MinValue;
         private static Transform? _builtShip;
         private static (float x, float z) _min, _max;
-        private static float _top;
+        private static float _top, _bottom;
         private static bool _ok;
 
         public static bool TryGet(StartOfRound round, out (float x, float z) min, out (float x, float z) max)
@@ -33,6 +33,15 @@ namespace GoodForBusiness.Slimes
             top = 0f;
             if (!TryGet(round, out _, out _)) return false;
             top = _top;
+            return true;
+        }
+
+        /// <summary>The bottom of the hull box in ship-local y. The chain of too-big slimes hangs from here.</summary>
+        public static bool TryGetBottom(StartOfRound round, out float bottom)
+        {
+            bottom = 0f;
+            if (!TryGet(round, out _, out _)) return false;
+            bottom = _bottom;
             return true;
         }
 
@@ -69,7 +78,7 @@ namespace GoodForBusiness.Slimes
                 }
             }
             if (!any) return;
-            _min = (lo.x, lo.z); _max = (hi.x, hi.z); _top = hi.y; _ok = true;
+            _min = (lo.x, lo.z); _max = (hi.x, hi.z); _top = hi.y; _bottom = lo.y; _ok = true;
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship hull box: {hi.x - lo.x:0.0} x {hi.z - lo.z:0.0} m (landing {id})");
         }

@@ -280,13 +280,13 @@ namespace GoodForBusiness.Slimes
         private Vector3? _launchTo;
 
         /// <summary>Host only. Sends the launch. <paramref name="inward"/> is a return flight into the ship.</summary>
-        private void BeginLaunch(StartOfRound round, Vector3 to, bool fallback, bool inward)
+        private void BeginLaunch(StartOfRound round, Vector3 to, bool fallback, bool inward, float? peakOverride = null)
         {
             var from = transform.position;
             float dist = Vector3.Distance(from, to);
             float duration = LaunchPath.Duration(dist);
-            float peak = LaunchPath.Peak(dist);
-            if (inward && ShipHullBox.TryGetTop(round, out float topLocal) && round.elevatorTransform != null)
+            float peak = peakOverride ?? LaunchPath.Peak(dist);
+            if (inward && peakOverride == null && ShipHullBox.TryGetTop(round, out float topLocal) && round.elevatorTransform != null)
             {
                 // The arc goes over the hull roof, not through it.
                 float topY = round.elevatorTransform.TransformPoint(new Vector3(0f, topLocal, 0f)).y;

@@ -128,3 +128,9 @@ With a host and one client: type `slimes list` on both. Check that both see the 
 3. Save, quit and load in orbit. The slimes float again.
 4. Land. The slimes come down and fly to the ground. Take off (also an early leave). They lift off and follow the ship up.
 5. Scan a floating slime from the ship. Try to feed it: feeding is not expected to work.
+
+## Too-big chain (`TooBigChain`)
+
+- Take-off: every too-big slime outside latches on under the ship in one chain, on host and clients, in the same order. A client that joins late (or while the ship is in orbit) sees the same chain and the same orbits.
+- Orbit: the links let go from the bottom; each slime drifts to its own orbit. Compare two screens: each slime is at the same spot in its orbit.
+- Landing: the slimes gather into the chain and drop off near the ground. Check the log for the `Ship chain: take-off` and `Ship chain: landing` lines and any `could not reach the chain in time` line.

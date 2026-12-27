@@ -358,6 +358,7 @@ namespace GoodForBusiness.Slimes
             if (!isEnemyDead) ClearDoorway(round, false);
             if (isEnemyDead) return;
             ToDeckTick(round);
+            ShipChainHost.Tick(round);
             OrbitFloatHost.Tick(round);
             LaunchTick(round);
             if (SlimeLaunch.IsLaunching(_sync)) return;

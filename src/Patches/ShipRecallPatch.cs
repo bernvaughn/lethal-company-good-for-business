@@ -31,8 +31,12 @@ namespace GoodForBusiness.Patches
             var round = StartOfRound.Instance;
             if (round == null || !IsHost) return;
             // Too-big slimes outside fly back in an arc to their float spot, outside the ship. Never into the room.
-            OrbitFloatHost.MarkLeft();
-            OrbitFloatHost.Tick(round, true);
+            if (ShipChainHost.Enabled) ShipChainHost.Begin(round);
+            else
+            {
+                OrbitFloatHost.MarkLeft();
+                OrbitFloatHost.Tick(round, true);
+            }
             foreach (var goo in GooSpawner.Live.ToArray())
                 if (goo != null && goo.IsSpawned) goo.ClearDoorway(round, true, Claims);
         }
@@ -47,8 +51,12 @@ namespace GoodForBusiness.Patches
         {
             if (IsHost && StartOfRound.Instance != null)
             {
-                OrbitFloatHost.MarkLeft();
-                OrbitFloatHost.Tick(StartOfRound.Instance, true);
+                if (ShipChainHost.Enabled) ShipChainHost.Finish(StartOfRound.Instance);
+                else
+                {
+                    OrbitFloatHost.MarkLeft();
+                    OrbitFloatHost.Tick(StartOfRound.Instance, true);
+                }
             }
             if (IsHost)
                 foreach (var sync in SlimeNetworkSync.All.ToArray())

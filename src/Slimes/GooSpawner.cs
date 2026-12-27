@@ -36,6 +36,7 @@ namespace GoodForBusiness.Slimes
             Live.Clear();
             Recreating = false;
             OrbitFloatHost.Reset();
+            ShipChainHost.Reset();
         }
 
         private static bool IsHost() => NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;

@@ -41,7 +41,7 @@ namespace GoodForBusiness.Slimes
         private Vector4 OrbitSlotValue => new Vector4(OrbitAngle0.Value, OrbitDistance.Value, OrbitPhase.Value, OrbitStart.Value);
         private Vector3 OrbitFromValue => new Vector3(OrbitFromX.Value, OrbitFromY.Value, OrbitFromZ.Value);
 
-        internal bool IsFloating => OrbitDistance.Value > 0f;
+        internal bool IsFloating => OrbitDistance.Value > 0f || ChainState.Value != 0;
 
         internal static bool SyncIsFloating(SlimeNetworkSync? sync) => sync != null && sync.Goo != null && sync.Goo.IsFloating;
 
@@ -93,6 +93,8 @@ namespace GoodForBusiness.Slimes
         {
             if (!IsFloating) return;
             OrbitDistance.Value = 0f;
+            OrbitSpeed.Value = 0f;
+            ChainState.Value = 0;
             _wasFloating = keepForLaunch;
             _plan.Rest(1f);
             if (toDeck && round.elevatorTransform != null)
@@ -106,14 +108,17 @@ namespace GoodForBusiness.Slimes
         private void OrbitDrive()
         {
             var v = OrbitSlotValue;
-            bool floating = v.y > 0f;
-            UpdateOrbitScan(floating, v.y);
+            int chainState = ChainState.Value;
+            bool floating = v.y > 0f || chainState != 0;
+            UpdateOrbitScan(floating, chainState != 0 ? 30f : v.y);
             if (!floating || !IsSpawned || isEnemyDead || Captured) return;
             if (SlimeEjection.IsEjecting(_sync) || SlimeLaunch.IsLaunching(_sync)) return;
             var round = StartOfRound.Instance;
             var net = NetworkManager.Singleton;
             if (round == null || round.elevatorTransform == null || net == null || transform.parent != round.elevatorTransform) return;
             float now = (float)net.ServerTime.Time;
+            if (chainState != 0) { ChainDrive(round, now); return; }
+            if (OrbitSpeed.Value != 0f) { ShellDrive(round, now); return; }
             var slot = new OrbitSlot(v.x, v.y, v.z, OrbitHeight.Value, OrbitBobSpeed.Value);
             var c = OrbitFloatHost.Centre(round);
             float t = now - v.w;
@@ -216,6 +221,13 @@ namespace GoodForBusiness.Slimes
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Orbit float: ship clear radius {_clear:0.0} m around ship-local {_centre} (hull margin {HullMargin} m).");
         }
 
+        /// <summary>Ship-local clear radius around the ring centre.</summary>
+        public static float Clear(StartOfRound round)
+        {
+            Refresh(round);
+            return _clear;
+        }
+
         private static bool OrbitNow(StartOfRound round)
         {
             if (!GoodForBusinessPlugin.ModConfig.TooBigFloatInOrbit.Value) return false;
@@ -226,13 +238,15 @@ namespace GoodForBusiness.Slimes
         public static void Tick(StartOfRound round, bool force = false)
         {
             if (!IsHost || round.elevatorTransform == null) return;
-            bool orbit = OrbitNow(round);
+            bool chain = ShipChainHost.Enabled;
+            bool orbit = chain ? GoodForBusinessPlugin.ModConfig.TooBigFloatInOrbit.Value && round.inShipPhase : OrbitNow(round);
             if (!force && orbit == _lastOrbit && Time.time < _next) return;
             _lastOrbit = orbit;
             _next = Time.time + 1f;
             if (!orbit && _left && _leftLanding != SlimeLaunch.LandingId) _left = false;
             Refresh(round);
 
+            if (chain) { ChainJoiners(round, orbit); return; }
             var want = new List<BusinessGooAI>();
             var all = GooSpawner.Live.ToArray();
             foreach (var g in all)
@@ -281,6 +295,49 @@ namespace GoodForBusiness.Slimes
             }
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Orbit float: {want.Count} too-big slime(s) laid out, ship clear radius {_clear:0.0} m, outermost ring {maxD:0.0} m, lift {OrbitFloat.LiftSeconds:0} s.");
+        }
+
+        /// <summary>
+        /// With the chain on: the chain host moves the slimes at take-off and landing. Here a slime that is free in orbit
+        /// (it grew too big, or waited on the deck through take-off) joins the orbits, in the first gap that fits.
+        /// A slime that floats on the old ring or lost its right to float lets go.
+        /// </summary>
+        private static void ChainJoiners(StartOfRound round, bool orbit)
+        {
+            var joiners = new List<BusinessGooAI>();
+            var existing = new List<(float rho, float radius)>();
+            foreach (var g in GooSpawner.Live.ToArray())
+            {
+                if (g == null || !g.IsSpawned) continue;
+                if (g.IsFloating)
+                {
+                    if (g.InChain) continue; // the chain host owns it
+                    if (!g.CanFloat(round)) { g.ClearOrbitSlot(round, false, false); continue; }
+                    if (!orbit)
+                    {
+                        // No gather (LaunchOnLanding false, or the old ring): glide back to the deck.
+                        g.ClearOrbitSlot(round, false, true);
+                        continue;
+                    }
+                    existing.Add((g.OrbitDistance.Value, g.OrbitRadius));
+                    continue;
+                }
+                if (orbit && !ShipChainHost.Busy && g.CanFloat(round)) joiners.Add(g);
+            }
+            if (joiners.Count == 0) return;
+            joiners.Sort((a, b) => a.NetworkObjectId.CompareTo(b.NetworkObjectId));
+            float now = (float)NetworkManager.Singleton.ServerTime.Time;
+            float spread = GoodForBusinessPlugin.ModConfig.OrbitHeightSpreadMeters.Value;
+            foreach (var g in joiners)
+            {
+                int seed = unchecked((int)g.NetworkObjectId * 7919 + SlimeLaunch.LandingId * 31 + existing.Count);
+                var o = OrbitShells.AddJoiner(existing, g.OrbitRadius, _clear, spread, seed);
+                var from = g.transform.localPosition;
+                g.SetShellOrbit(o, from, g.DriftYaw(round, from, _centre), 0f, now);
+                existing.Add((o.Rho, g.OrbitRadius));
+                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: {g.Kind} joins the orbits, shell {o.Rho:0.0} m.");
+            }
         }
     }
 }

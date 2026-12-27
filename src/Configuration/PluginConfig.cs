@@ -190,6 +190,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> TooBigLandingMeters { get; }
         public ConfigEntry<bool> TooBigFloatInOrbit { get; }
         public ConfigEntry<float> OrbitHeightSpreadMeters { get; }
+        public ConfigEntry<bool> TooBigChain { get; }
         public ConfigEntry<float> LaunchMinMeters { get; }
         public ConfigEntry<float> LaunchMaxMeters { get; }
         public ConfigEntry<float> TooBigLaunchSecondsBeforeTouchdown { get; }
@@ -673,9 +674,11 @@ namespace GoodForBusiness.Configuration
                     new AcceptableValueRange<float>(ConfigRules.LandingMetersMin, ConfigRules.LandingMetersMax)));
             TooBigFloatInOrbit = config.Bind("Grown Slime", "TooBigFloatInOrbit", true,
                 "While the ship is in orbit, a too-big slime floats in space around the ship, keeps apart from the others and never enters the ship. It comes down beside the ship before landing and follows the ship up at take-off. Nothing can hurt it while it floats. When false, a too-big slime rests on the deck in orbit.");
-            OrbitHeightSpreadMeters = config.Bind("Grown Slime", "OrbitHeightSpreadMeters", 6f,
-                new ConfigDescription("Slots on the orbit ring sit up to this many metres above or below the ring's middle height. Bigger slimes spread more. 0 puts every slime at one height.",
+            OrbitHeightSpreadMeters = config.Bind("Grown Slime", "OrbitHeightSpreadMeters", 10f,
+                new ConfigDescription("Each orbit sits up to this many metres above or below the ship's middle height. The orbits use the whole range. 0 puts every slime at one height.",
                     new AcceptableValueRange<float>(0f, 20f)));
+            TooBigChain = config.Bind("Grown Slime", "TooBigChain", true,
+                "Too-big slimes ride in a chain under the ship. At take-off each one outside flies up and latches on under the hull, one under the other, and the chain sways as the ship climbs. In orbit the links let go from the bottom, a moment apart, and each slime drifts to its own orbit. At landing they gather into the chain again and drop off near the ground. Needs TooBigFloatInOrbit. A view only: the slimes count as with the ship the whole time. When false, they fly to a ring slot at take-off and launch in an arc at landing.");
             LaunchMinMeters = config.Bind("Wander", "LaunchMinMeters", ConfigRules.LaunchMinMetersDefault,
                 new ConfigDescription("A launched slime lands at least this far from the ship's hull (outer deck and ramp included), in metres.",
                     new AcceptableValueRange<float>(ConfigRules.LaunchMinMetersMin, ConfigRules.LaunchMinMetersMax)));
