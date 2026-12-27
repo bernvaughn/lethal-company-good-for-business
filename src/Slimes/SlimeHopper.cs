@@ -78,7 +78,7 @@ namespace GoodForBusiness.Slimes
         private P3[] _shotPts = new P3[0];
         private float[] _shotCum = new float[0];
         private int _shotDoorIndex;
-        private float _shotPeak;
+        private float _shotPeak, _shotFirstPeak;
         private float _shotStrain = 1f;
         private Vector3 _shotDir;
 
@@ -288,9 +288,10 @@ namespace GoodForBusiness.Slimes
         /// Runs on every peer. The slime swells in place, then is shot along the ship-local path (the last leg is an arc of height
         /// <paramref name="peak"/>), squashed at the door, and wobbles where it stops.
         /// </summary>
-        internal void PlayDoorShot(Vector3[] points, int count, int doorIndex, Vector3 squeezedScale, float peak, float strain)
+        internal void PlayDoorShot(Vector3[] points, int count, int doorIndex, Vector3 squeezedScale, float peak, float strain, float firstPeak)
         {
             _arcRunning = false;
+            _shotFirstPeak = firstPeak;
             _shotPts = new P3[count];
             for (int i = 0; i < count; i++) _shotPts[i] = new P3(points[i].x, points[i].y, points[i].z);
             _shotCum = DoorShot.Cumulative(_shotPts, count);
@@ -356,7 +357,7 @@ namespace GoodForBusiness.Slimes
             {
                 float length = _shotCum[_shotCum.Length - 1];
                 var frame = DoorShot.Pose(_doorT, length);
-                var p = DoorShot.Position(_shotPts, _shotCum, _shotPts.Length, frame.Along, _shotPeak);
+                var p = DoorShot.Position(_shotPts, _shotCum, _shotPts.Length, frame.Along, _shotPeak, _shotFirstPeak);
                 ApplyLocal?.Invoke(new Vector3(p.X, p.Y, p.Z));
                 if (frame.Phase == ShotPhase.Fly)
                 {

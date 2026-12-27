@@ -174,6 +174,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> TravelPauseMultiplier { get; }
 
         // Danger
+        public ConfigEntry<string> HarmlessCreatures { get; }
         public ConfigEntry<string> MonstersThatIgnoreSlimes { get; }
         public ConfigEntry<string> MonstersThatIgnoreTooBigSlimes { get; }
         public ConfigEntry<bool> HoardingBugsStealBabies { get; }
@@ -724,6 +725,8 @@ namespace GoodForBusiness.Configuration
                 "Slimes dance while the player they face does an emote (game emotes and TooManyEmotes).");
 
             // Danger
+            HarmlessCreatures = config.Bind("Danger", "HarmlessCreatures", SlimeCombat.DefaultHarmless,
+                "Creatures, comma-separated, that can never hurt a slime. A slime never turns back, flees, looks scared or cancels a trip for them. A Distraction Slime never draws them. Same name matching as MonstersThatIgnoreSlimes.");
             MonstersThatIgnoreSlimes = config.Bind("Danger", "MonstersThatIgnoreSlimes", SlimeCombat.DefaultIgnored,
                 "Enemy names, comma-separated, that leave slimes alone. Every other monster attacks a slime it meets, modded monsters included. Red Locust Bees also spare a Bee Lover Slime. A slime never attacks first.");
             MonstersThatIgnoreTooBigSlimes = config.Bind("Danger", "MonstersThatIgnoreTooBigSlimes", SlimeCombat.DefaultIgnoredTooBig,

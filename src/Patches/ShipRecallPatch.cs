@@ -30,6 +30,12 @@ namespace GoodForBusiness.Patches
             Claims.Clear();
             var round = StartOfRound.Instance;
             if (round == null || !IsHost) return;
+            if (DistractTally.Landing.Total > 0)
+            {
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + DistractTally.Landing.Summary());
+                DistractTally.Landing.Reset();
+            }
+            BusinessGooAI.SkipLogged.Clear();
             // Too-big slimes outside fly back in an arc to their float spot, outside the ship. Never into the room.
             if (ShipChainHost.Enabled) ShipChainHost.Begin(round);
             else

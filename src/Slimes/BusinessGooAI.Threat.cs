@@ -40,7 +40,8 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             return !OldBirdAim.Eligible(OldBirdAim.EnemyName, Kind, IsTooBig,
                 SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value),
-                SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value));
+                SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value))
+                || SlimeCombat.IsHarmless(OldBirdAim.EnemyName, SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value));
         }
     }
 }

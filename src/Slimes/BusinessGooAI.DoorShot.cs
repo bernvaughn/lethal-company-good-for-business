@@ -22,7 +22,8 @@ namespace GoodForBusiness.Slimes
         private void BeginDoorShot(StartOfRound round)
         {
             var ship = round.elevatorTransform;
-            string? why = TryPlanShot(round, out var pts, out int count, out int doorIndex, out float peak, out ShotEnd end);
+            string? why = TryPlanShot(round, out var pts, out int count, out int doorIndex, out float peak, out float firstPeak, out ShotEnd end,
+                out var target, out var doorCentre);
             var deckLocal = ship.InverseTransformPoint(DeckWorld(round));
             bool debug = GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
             _mode = Mode.Idle;
@@ -33,7 +34,7 @@ namespace GoodForBusiness.Slimes
                 _squeezeUntil = Time.time + DoorSqueeze.FadeTotalSeconds + 0.1f;
                 _squeezeLog = "faded out of the ship door (no clear shot)";
                 if (debug)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Too-big slime shot out of the ship ({Kind}): from {ship.InverseTransformPoint(transform.position)} to {deckLocal} [deck], fallback: yes ({why})");
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Too-big slime shot out of the ship ({Kind}): from {ship.InverseTransformPoint(transform.position)} to {target} [{end.ToString().ToLowerInvariant()}], doorway {doorCentre}, fallback: yes ({why})");
                 DoorFadeClientRpc(ship.InverseTransformPoint(transform.position), deckLocal);
                 PopClientRpc(DoorSqueeze.FadeOutSeconds);
                 return;
@@ -53,83 +54,77 @@ namespace GoodForBusiness.Slimes
                 _launchedLanding = id; // marks the landing as launched, so LaunchTick does not fly it a second time
             }
             if (debug)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Too-big slime shot out of the ship ({Kind}): from {from} to {to} [{end.ToString().ToLowerInvariant()}], fallback: no");
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Too-big slime shot out of the ship ({Kind}): from {from} to {to} [{end.ToString().ToLowerInvariant()}], first leg peak {firstPeak:0.0}, fallback: no");
             var a = new Vector3[6];
             for (int i = 0; i < 6; i++) a[i] = pts[Math.Min(i, count - 1)];
-            DoorShotClientRpc(a[0], a[1], a[2], a[3], a[4], a[5], count, doorIndex, new Vector3(squeezed.lateral, squeezed.height, squeezed.depth), true, peak, strain);
+            DoorShotClientRpc(a[0], a[1], a[2], a[3], a[4], a[5], count, doorIndex, new Vector3(squeezed.lateral, squeezed.height, squeezed.depth), true, peak, strain, firstPeak);
         }
 
-        /// <summary>Returns null with a ship-local path (start, up to 2 via points, inside door, door plane, end), or the reason it cannot.</summary>
-        private string? TryPlanShot(StartOfRound round, out Vector3[] pts, out int count, out int doorIndex, out float peak, out ShotEnd end)
+        private static int _shotSlot;
+        private static float _shotSlotAt = -100f;
+        private static readonly List<(Vector3 pos, float time)> _recentGround = new List<(Vector3, float)>();
+
+        /// <summary>
+        /// Returns null with a ship-local path (start, up to 2 via points, inside door, doorway, landing), or the reason it cannot.
+        /// Leg 1 (slime to doorway) is checked inside the ship, leg 2 (doorway to landing) outside the door plane.
+        /// </summary>
+        private string? TryPlanShot(StartOfRound round, out Vector3[] pts, out int count, out int doorIndex, out float peak, out float firstPeak,
+            out ShotEnd end, out Vector3 target, out Vector3 doorCentre)
         {
             pts = new Vector3[6];
-            count = 0; doorIndex = 0; peak = 0f; end = ShotEnd.Deck;
+            count = 0; doorIndex = 0; peak = 0f; firstPeak = 0f; end = ShotEnd.Deck; target = default; doorCentre = default;
             var ship = round.elevatorTransform;
             var door = Door;
             if (door == null || _hopper == null) return "no ship door";
-            var insideW = InsideDoorPoint(round);
-            var inside = ship.InverseTransformPoint(insideW);
-            var plane = ship.InverseTransformPoint(door.transform.position);
-            plane.y = inside.y;
-            var normal = plane - inside;
-            normal.y = 0f;
-            if (normal.sqrMagnitude < 0.01f) return "no door direction";
-            normal.Normalize();
-            if (!LocalBox(round, ship, out var roomLo, out var roomHi)) return "no room bounds";
+            float radius = Mathf.Min(0.35f, _hopper.Radius);
+            var doorway = ShipDoorway.Get(round, door);
+            doorCentre = new Vector3(doorway.Centre.X, doorway.Centre.Y, doorway.Centre.Z);
             var startW = transform.position;
             var start = ship.InverseTransformPoint(startW);
 
-            var list = new List<Vector3> { start };
-            float radius = Mathf.Min(0.35f, _hopper.Radius);
-            bool upstairs = start.x < roomLo.x || start.x > roomHi.x || start.y > roomHi.y || start.z < roomLo.z || start.z > roomHi.z;
-            if (upstairs)
-            {
-                if (!ShipWalkMap.Ready || !ShipWalkMap.TryPath(startW, insideW, out var corners, 0f)) return "no walk path from the upper floor";
-                var via = StringPull(round, startW, corners, insideW, radius);
-                if (via.Count > 2) return "path from the upper floor bends too often";
-                foreach (var v in via) list.Add(ship.InverseTransformPoint(v));
-            }
-            list.Add(inside);
-            doorIndex = list.Count;
-            list.Add(plane);
-
-            var endLocal = PickShotEnd(round, ship, plane, normal, out end, out peak);
+            if (Time.time - _shotSlotAt > 30f) _shotSlot = 0;
+            _shotSlotAt = Time.time;
+            int slot = _shotSlot++;
+            var endLocal = PickShotEnd(round, ship, doorway, slot, out end, out peak);
             if (endLocal == null) return "no rest point";
-            list.Add(endLocal.Value);
-            if (list.Count > 6) return "path too long";
+            target = endLocal.Value;
 
-            var p3 = new List<P3>();
-            foreach (var v in list) p3.Add(new P3(v.x, v.y, v.z));
-            float halfWidth = ShipDoorGauge.Width > 0f ? ShipDoorGauge.Width * 0.5f : 1f;
-            if (!DoorShot.CrossesOnlyAtDoor(p3, p3.Count, new P3(roomLo.x, roomLo.y, roomLo.z), new P3(roomHi.x, roomHi.y, roomHi.z),
-                    new P3(plane.x, plane.y, plane.z), (normal.x, normal.z), halfWidth, plane.y - 0.5f, plane.y + 3f, radius))
-                return "path would leave the room through a wall, floor or ceiling";
-            for (int i = 1; i <= doorIndex; i++)
-                if (SegmentBlocked(round, ship, list[i - 1], list[i], radius)) return "something blocks the path to the door";
+            float top = 0f;
+            bool hasHull = ShipHullBox.TryGet(round, out var hmin, out var hmax) && ShipHullBox.TryGetTop(round, out top);
+            if (!hasHull) { hmin = hmax = (0f, 0f); top = doorway.Top + 3f; }
 
-            // Outside the door the arc must not cross the ship. The hull box includes the ramp, so the rest point must be clear of
-            // it, and the arc itself is checked with sphere casts against the real colliders.
-            if (end != ShotEnd.Deck && ShipHullBox.TryGet(round, out var hmin, out var hmax) && ShipHullBox.TryGetTop(round, out float top))
+            var insideW = InsideDoorPoint(round);
+            Func<IList<P3>> via = () =>
             {
-                var rest = new List<P3> { p3[p3.Count - 1] };
-                if (!DoorShot.ClearsHull(rest, new P3(hmin.x, -1000f, hmin.z), new P3(hmax.x, 1000f, hmax.z), top, null, 0f))
-                    return "rest point is not clear of the ship";
-            }
-            var arc = DoorShot.ArcPoints(p3[doorIndex], p3[p3.Count - 1], peak, 14);
-            for (int i = 2; i < arc.Count; i++)
-            {
-                var a = new Vector3(arc[i - 1].X, arc[i - 1].Y, arc[i - 1].Z);
-                var b = new Vector3(arc[i].X, arc[i].Y, arc[i].Z);
-                if (SegmentBlocked(round, ship, a, b, radius, true)) return "something blocks the path outside the door";
-            }
-            count = list.Count;
-            for (int i = 0; i < count; i++) pts[i] = list[i];
+                var list = new List<P3>();
+                if (!ShipWalkMap.Ready || !ShipWalkMap.TryPath(startW, insideW, out var corners, 0f)) return new List<P3> { default, default, default };
+                foreach (var v in StringPull(round, startW, corners, insideW, radius))
+                {
+                    var l = ship.InverseTransformPoint(v);
+                    list.Add(new P3(l.x, l.y, l.z));
+                }
+                return list;
+            };
+            var res = ShotRoute.Plan(new P3(start.x, start.y, start.z), doorway, new P3(target.x, target.y, target.z), end == ShotEnd.Deck, peak,
+                radius, hasHull, new P3(hmin.x, 0f, hmin.z), new P3(hmax.x, 0f, hmax.z), top,
+                (a, b, r, leg) => WorldBlocked(round, ship, new Vector3(a.X, a.Y, a.Z), new Vector3(b.X, b.Y, b.Z), r, leg == 2), via);
+            if (!res.Ok) return res.Describe();
+            if (res.Points.Count > 6) return "path too long";
+            count = res.Points.Count;
+            doorIndex = res.DoorIndex;
+            peak = res.LastPeak;
+            firstPeak = res.FirstPeak;
+            for (int i = 0; i < count; i++) pts[i] = new Vector3(res.Points[i].X, res.Points[i].Y, res.Points[i].Z);
             return null;
         }
 
-        private Vector3? PickShotEnd(StartOfRound round, Transform ship, Vector3 plane, Vector3 normal, out ShotEnd end, out float peak)
+        private Vector3? PickShotEnd(StartOfRound round, Transform ship, ShotDoorway doorway, int slot, out ShotEnd end, out float peak)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
+            var plane = new Vector3(doorway.Centre.X, doorway.Centre.Y, doorway.Centre.Z);
+            var normal = new Vector3(doorway.NormalX, 0f, doorway.NormalZ);
+            var (dx, dz, extra) = ShotRoute.Spread(slot, doorway.NormalX, doorway.NormalZ);
+            var dir = new Vector3(dx, 0f, dz);
             bool orbit = round.inShipPhase && !round.shipHasLanded && cfg.TooBigFloatInOrbit.Value;
             if (orbit)
             {
@@ -138,19 +133,26 @@ namespace GoodForBusiness.Slimes
                 float edge = 6f;
                 if (ShipHullBox.TryGet(round, out var hmin, out var hmax))
                 {
-                    float tx = Mathf.Abs(normal.x) < 1e-3f ? float.MaxValue : ((normal.x > 0f ? hmax.x : hmin.x) - plane.x) / normal.x;
-                    float tz = Mathf.Abs(normal.z) < 1e-3f ? float.MaxValue : ((normal.z > 0f ? hmax.z : hmin.z) - plane.z) / normal.z;
+                    float tx = Mathf.Abs(dir.x) < 1e-3f ? float.MaxValue : ((dir.x > 0f ? hmax.x : hmin.x) - plane.x) / dir.x;
+                    float tz = Mathf.Abs(dir.z) < 1e-3f ? float.MaxValue : ((dir.z > 0f ? hmax.z : hmin.z) - plane.z) / dir.z;
                     edge = Mathf.Max(0f, Mathf.Min(tx, tz));
                 }
-                return plane + normal * (edge + 2f * BodyRadius + 4f);
+                var p = plane + dir * (edge + 2f * BodyRadius + 4f + extra);
+                p.y = plane.y;
+                return p;
             }
             if (round.shipHasLanded && !round.inShipPhase && !round.shipIsLeaving && LaunchEnabled)
             {
                 var (min, max) = LaunchRules.TooBigPlanFor(Kind) == TooBigPlan.NearShip ? NearShipBandNow() : LaunchBandNow(true);
-                for (int tries = 0; tries < 4; tries++)
+                _recentGround.RemoveAll(r => Time.time - r.time > 10f);
+                for (int tries = 0; tries < 6; tries++)
                 {
                     var spot = FindLaunchSpot(round, min, max, true, out bool found);
                     if (!found) break;
+                    bool crowded = false;
+                    foreach (var r in _recentGround)
+                        if ((r.pos - spot).sqrMagnitude < 4f * BodyRadius * BodyRadius) { crowded = true; break; }
+                    if (crowded) continue;
                     var local = ship.InverseTransformPoint(spot);
                     var toSpot = local - plane;
                     toSpot.y = 0f;
@@ -158,12 +160,21 @@ namespace GoodForBusiness.Slimes
                     end = ShotEnd.Ground;
                     float topY = ShipHullBox.TryGetTop(round, out float t) ? t : plane.y + 3f;
                     peak = LaunchPath.PeakClearing(toSpot.magnitude, plane.y, local.y, topY);
+                    _recentGround.Add((spot, Time.time));
                     return local;
                 }
             }
             end = ShotEnd.Deck;
             peak = 0.3f;
-            return ship.InverseTransformPoint(DeckWorld(round));
+            var deck = ship.InverseTransformPoint(DeckWorld(round));
+            // Spread along the walkway, only where ship floor is found below.
+            var lateral = new Vector3(-normal.z, 0f, normal.x);
+            float off = (extra / 6f * 2f - 1f) * (ShipDeck.Radius - 0.5f);
+            var cand = deck + lateral * off;
+            if (Physics.Raycast(ship.TransformPoint(cand) + Vector3.up * 1f, Vector3.down, out var hit, 3f, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)
+                && hit.collider.transform.IsChildOf(ship) && hit.normal.y > 0.7f)
+                return cand;
+            return deck;
         }
 
         /// <summary>Greedy string pull: the fewest corners that still keep a clear line.</summary>
@@ -187,18 +198,22 @@ namespace GoodForBusiness.Slimes
             return result;
         }
 
-        private bool SegmentBlocked(StartOfRound round, Transform ship, Vector3 a, Vector3 b, float radius, bool arc = false)
-            => WorldBlocked(round, ship.TransformPoint(a), ship.TransformPoint(b), radius, arc);
-
         private bool WorldBlocked(StartOfRound round, Vector3 a, Vector3 b, float radius, bool arc = false)
+            => WorldHit(round, round.elevatorTransform, a, b, radius, arc).HasValue;
+
+        private ShotBlocker? WorldBlocked(StartOfRound round, Transform ship, Vector3 localA, Vector3 localB, float radius, bool arc)
+            => WorldHit(round, ship, ship.TransformPoint(localA), ship.TransformPoint(localB), radius, arc);
+
+        private ShotBlocker? WorldHit(StartOfRound round, Transform ship, Vector3 a, Vector3 b, float radius, bool arc)
         {
             var d = b - a;
             float len = d.magnitude;
-            if (len < 0.05f) return false;
+            if (len < 0.05f) return null;
             var door = Door;
             var panels = door != null && door.shipDoorsAnimator != null ? door.shipDoorsAnimator.transform : null;
             var lift = Vector3.up * (radius + 0.1f);
             var hits = Physics.SphereCastAll(a + lift, radius, d / len, len, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            float floorY = Mathf.Min(a.y, b.y) + radius + 0.15f;
             foreach (var h in hits)
             {
                 var c = h.collider;
@@ -206,28 +221,12 @@ namespace GoodForBusiness.Slimes
                 if (panels != null && c.transform.IsChildOf(panels)) continue;
                 if (c.GetComponentInParent<GrabbableObject>() != null || c.GetComponentInParent<EnemyAI>() != null
                     || c.GetComponentInParent<GameNetcodeStuff.PlayerControllerB>() != null || c.GetComponentInParent<SlimeNetworkSync>() != null) continue;
-                if (!arc && h.normal.y > 0.7f) continue; // the floor under the slime
-                return true;
+                // The floor under the slime. A flat top higher than the lowest end of the segment is a slab the path passes through.
+                if (!arc && h.normal.y > 0.7f && h.point.y <= floorY) continue;
+                var lp = ship.InverseTransformPoint(h.point);
+                return new ShotBlocker(c.name, LayerMask.LayerToName(c.gameObject.layer), new P3(lp.x, lp.y, lp.z));
             }
-            return false;
-        }
-
-        /// <summary>The room box in ship-local axes (an axis-aligned box around the world box).</summary>
-        private static bool LocalBox(StartOfRound round, Transform ship, out Vector3 lo, out Vector3 hi)
-        {
-            lo = hi = default;
-            var room = round.shipInnerRoomBounds;
-            if (room == null) return false;
-            var b = room.bounds;
-            for (int i = 0; i < 8; i++)
-            {
-                var c = ship.InverseTransformPoint(new Vector3(
-                    (i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z));
-                if (i == 0) { lo = hi = c; continue; }
-                lo = Vector3.Min(lo, c);
-                hi = Vector3.Max(hi, c);
-            }
-            return true;
+            return null;
         }
 
         /// <summary>The landed shot ended: the slime rests where it stopped, and the launch rules take over.</summary>
@@ -244,7 +243,7 @@ namespace GoodForBusiness.Slimes
 
         [ClientRpc]
         private void DoorShotClientRpc(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 p4, Vector3 p5, int count, int doorIndex,
-            Vector3 squeezedScale, bool openDoorView, float peak, float strain)
+            Vector3 squeezedScale, bool openDoorView, float peak, float strain, float firstPeak)
         {
             SlimeLaunch.Cancel(_sync);
             var round = StartOfRound.Instance;
@@ -252,7 +251,7 @@ namespace GoodForBusiness.Slimes
                 transform.SetParent(round.elevatorTransform, true);
             count = Mathf.Clamp(count, 2, 6);
             var pts = new[] { p0, p1, p2, p3, p4, p5 };
-            if (_hopper != null) _hopper.PlayDoorShot(pts, count, doorIndex, squeezedScale, peak, strain);
+            if (_hopper != null) _hopper.PlayDoorShot(pts, count, doorIndex, squeezedScale, peak, strain, firstPeak);
             var list = new List<P3>();
             for (int i = 0; i < count; i++) list.Add(new P3(pts[i].x, pts[i].y, pts[i].z));
             var cum = DoorShot.Cumulative(list, count);
