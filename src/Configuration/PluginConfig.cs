@@ -312,6 +312,32 @@ namespace GoodForBusiness.Configuration
             }
         }
 
+        private void MigrateDangerDefaults(ConfigFile config)
+        {
+            try
+            {
+                var any = false;
+                any |= MigrateList(MonstersThatIgnoreSlimes, SlimeCombat.DefaultIgnored, SlimeCombat.PreviousIgnored);
+                any |= MigrateList(HarmlessCreatures, SlimeCombat.DefaultHarmless, SlimeCombat.PreviousHarmless);
+                any |= MigrateList(MonstersThatIgnoreTooBigSlimes, SlimeCombat.DefaultIgnoredTooBig, SlimeCombat.PreviousIgnoredTooBig);
+                if (any) config.Save();
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not move the [Danger] name lists to the new defaults. " + e.Message);
+            }
+        }
+
+        private static bool MigrateList(ConfigEntry<string> entry, string newDefault, string[] previous)
+        {
+            var moved = ConfigRules.MigratedNameList(entry.Value, newDefault, previous);
+            if (moved == null) return false;
+            var added = System.Linq.Enumerable.Except(SlimeCombat.ParseNames(moved), SlimeCombat.ParseNames(entry.Value));
+            entry.Value = moved;
+            GoodForBusinessPlugin.Log?.LogInfo($"[GoodForBusiness] Moved [Danger] {entry.Definition.Key} to the new default (added {string.Join(", ", added)}).");
+            return true;
+        }
+
         private void MigrateOldRegrow(ConfigFile config)
         {
             try
@@ -808,6 +834,7 @@ namespace GoodForBusiness.Configuration
             HookStageBonus(PorterCarryCountPerSizeStage, PorterRules.DefaultCarryCounts, 1f, PorterRules.MaxCarry, false);
             HookStageBonus(BananasPerSizeStage, BananaRules.DefaultBananasPerStage, 0f, BananaRules.MaxBananas, false);
             MigrateOldRegrow(config);
+            MigrateDangerDefaults(config);
             RetireOldDangerKeys(config);
             HookStageBonus(BatteryChargePerSizeStage, StageBonus.DefaultBatteryCharge, 1f, float.MaxValue, false);
             OnHealthChanged(GrownSlimeHealthPerSizeStage);
