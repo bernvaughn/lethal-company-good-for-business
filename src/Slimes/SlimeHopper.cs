@@ -136,7 +136,7 @@ namespace GoodForBusiness.Slimes
             }
         }
 
-        private float Scale => _sync != null && _sync.Grown.Value ? SizeConfig.DrawScale(_sync.Goo != null ? _sync.Goo.SizeStage.Value : 0, _sync.PersonalSize) : SlimeBody.BabyBoost * _sync!.PersonalSize;
+        private float Scale => _sync != null && _sync.Grown.Value ? SizeConfig.DrawScale(_sync.Goo != null ? _sync.Goo.SizeStage.Value : 0, _sync.PersonalSize) : SlimeBody.BabyBoost * (_sync != null ? _sync.PersonalSize : 1f);
         private BabySlime? _look;
 
         /// <summary>The drawn scale of the body: stage, personal size, fill and the door clamp.</summary>
