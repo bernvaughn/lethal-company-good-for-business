@@ -28,7 +28,7 @@ namespace GoodForBusiness.Slimes
             _sync = GetComponent<SlimeNetworkSync>();
         }
 
-        private float Scale => _sync != null && _sync.Grown.Value ? SizeConfig.StageScale(_sync.Goo != null ? _sync.Goo.SizeStage.Value : 0) : 1f;
+        private float Scale => _sync != null && _sync.Grown.Value ? SizeConfig.StageScale(_sync.Goo != null ? _sync.Goo.SizeStage.Value : 0) : BabySizeRules.Sanitize(GoodForBusinessPlugin.ModConfig.BabySize.Value);
 
         private bool Skip(StartOfRound round)
         {
