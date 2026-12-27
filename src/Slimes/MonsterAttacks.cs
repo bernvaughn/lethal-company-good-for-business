@@ -19,6 +19,7 @@ namespace GoodForBusiness.Slimes
             public float PhaseStart;
             public NoticeReason Reason;
             public MonsterProfile Profile;
+            public AttackStyle Style;
             public bool Moved;
         }
 
@@ -45,6 +46,8 @@ namespace GoodForBusiness.Slimes
             if (HasPlayerTarget(monster)) return;
             if (Active.ContainsKey(monster)) return;
             Active[monster] = new State { Goo = goo, Phase = AttackPhase.Approach, PhaseStart = Time.time, Reason = reason, Profile = MonsterAttack.ProfileFor(NameOf(monster)) };
+            var st = Active[monster];
+            st.Style = MonsterAttack.ResolveStyle(st.Profile.Style, st.Profile.Style != AttackStyle.SpiderStrike || FindAttackTrigger(monster) != null);
         }
 
         /// <summary>A slime made a noise. Each host-owned dog in hearing range that attacks this slime hears it through its own hearing.</summary>
@@ -167,7 +170,7 @@ namespace GoodForBusiness.Slimes
                     s.PhaseStart = Time.time;
                 }
                 else if (s.Phase == AttackPhase.Approach && alive) SafeDestination(monster, goo!.transform.position);
-                if (hit && alive) DealHit(monster, goo!, s.Reason, s.Profile.Style);
+                if (hit && alive) DealHit(monster, goo!, s.Reason, s.Style);
                 if (next == AttackPhase.Idle) { Release(monster); Dead.Add(monster); }
             }
             foreach (var m in Dead) if (m != null) Active.Remove(m); else CleanNulls();
@@ -201,8 +204,8 @@ namespace GoodForBusiness.Slimes
             {
                 if (next == AttackPhase.Windup && monster.agent != null) monster.agent.isStopped = true;
                 if (goo != null && (next == AttackPhase.Windup || next == AttackPhase.Hit))
-                    goo.ShowMonsterAttack(monster, (int)s.Profile.Style, (int)next);
-                if (next == AttackPhase.Hit && s.Profile.Style == AttackStyle.Generic && monster.agent != null && goo != null)
+                    goo.ShowMonsterAttack(monster, (int)s.Style, (int)next);
+                if (next == AttackPhase.Hit && MonsterAttack.Lunges(s.Style) && monster.agent != null && goo != null)
                 {
                     var d = goo.transform.position - monster.transform.position; d.y = 0f;
                     monster.agent.Move(d.normalized * Mathf.Min(1f, d.magnitude)); // short lunge; the monster's own sync carries it
@@ -213,7 +216,7 @@ namespace GoodForBusiness.Slimes
                     monster.agent.Move(-monster.transform.forward * 0.8f); // and back
                     s.Moved = false;
                 }
-                if (next == AttackPhase.Recover && s.Profile.Style != AttackStyle.GiantGrab && monster.agent != null) monster.agent.isStopped = false;
+                if (next == AttackPhase.Recover && s.Style != AttackStyle.GiantGrab && monster.agent != null) monster.agent.isStopped = false;
             }
             catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Monster attack step problem: {e.Message}"); }
         }
@@ -223,24 +226,39 @@ namespace GoodForBusiness.Slimes
             try { if (monster.agent != null) monster.agent.isStopped = false; } catch { /* best effort */ }
         }
 
+        private static string? FindAttackTrigger(EnemyAI monster)
+        {
+            if (monster.creatureAnimator == null) return null;
+            foreach (var p in monster.creatureAnimator.parameters)
+                if (p.type == AnimatorControllerParameterType.Trigger && p.name.IndexOf("attack", StringComparison.OrdinalIgnoreCase) >= 0)
+                    return p.name;
+            return null;
+        }
+
+        private static readonly HashSet<string> NoClipLogged = new HashSet<string>();
+
+        private static AudioClip? BiteClip(EnemyAI monster, AttackStyle style)
+        {
+            if (monster is MouthDogAI dog) return dog.killPlayerSFX;
+            if (style == AttackStyle.SpiderStrike && monster is SandSpiderAI spider && spider.attackSFX != null) return spider.attackSFX;
+            return monster.enemyType != null ? monster.enemyType.hitBodySFX : null;
+        }
+
         /// <summary>Every peer. Wind-up and bite visuals and sounds.</summary>
         public static void PlayAttackVisual(EnemyAI monster, AttackStyle style, AttackPhase phase)
         {
             if (phase == AttackPhase.Hit)
             {
-                var sfx = monster is MouthDogAI dog ? dog.killPlayerSFX : null;
-                var src = monster.creatureSFX;
-                if (src != null && sfx != null) src.PlayOneShot(sfx);
+                var clip = BiteClip(monster, style);
+                if (clip != null && monster.creatureSFX != null) monster.creatureSFX.PlayOneShot(clip);
+                else if (NoClipLogged.Add(NameOf(monster)))
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] No bite sound found for {NameOf(monster)}.");
                 return;
             }
             if (phase == AttackPhase.Windup && style == AttackStyle.SpiderStrike && monster.creatureAnimator != null)
             {
-                foreach (var p in monster.creatureAnimator.parameters)
-                    if (p.type == AnimatorControllerParameterType.Trigger && p.name.IndexOf("attack", StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        monster.creatureAnimator.SetTrigger(p.name);
-                        break;
-                    }
+                var trigger = FindAttackTrigger(monster);
+                if (trigger != null) monster.creatureAnimator.SetTrigger(trigger);
             }
         }
     }

@@ -496,9 +496,9 @@ A slime never starts a fight and never draws a monster. It does take damage:
 | Monster | Attack | Notices | Reach | Recovery |
 | --- | --- | --- | --- | --- |
 | Eyeless Dog (`MouthDog`) | its own lunge and bite | slime noise | bite reach 2.2 m | its own lunge recovery |
-| Forest Giant | reach and grab, then stands eating | sight, 20 m | 4 m | 5 s |
+| Forest Giant | turn, short lunge and back, bite sound, then stands eating | sight, 20 m | 4 m | 5 s |
 | Bunker Spider, Hung to Dry spiders | spider strike (animation and sound) | sight, 10 m | 2 m | 2 s |
-| Any other monster | turn, short lunge and back, bite sound | sight, 8 m | 2 m | 2.5 s |
+| Any other monster (and a spider with no attack trigger) | turn, short lunge and back, bite sound | sight, 8 m | 2 m | 2.5 s |
 - A hit slime shows the hurt face. A small slime runs away with the scared face. A large slime hits back at a monster. It never hurts a player.
 - The host decides all damage.
 

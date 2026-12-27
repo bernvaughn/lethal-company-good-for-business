@@ -50,6 +50,13 @@ namespace GoodForBusiness.Logic
             return GenericProfile;
         }
 
+        /// <summary>A spider strike needs an attack trigger on the animator. Without one the monster uses the generic attack.</summary>
+        public static AttackStyle ResolveStyle(AttackStyle style, bool hasAttackTrigger)
+            => style == AttackStyle.SpiderStrike && !hasAttackTrigger ? AttackStyle.Generic : style;
+
+        /// <summary>True when the attack shows a short lunge toward the slime and back (generic attack, and the giant, whose reach is not driven).</summary>
+        public static bool Lunges(AttackStyle style) => style == AttackStyle.Generic || style == AttackStyle.GiantGrab;
+
         /// <summary>How far a slime noise carries.</summary>
         public static float HearingRange(SlimeNoise kind)
         {

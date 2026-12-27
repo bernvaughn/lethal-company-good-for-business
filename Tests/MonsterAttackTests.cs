@@ -96,5 +96,22 @@ namespace GoodForBusiness.Tests
             Assert.Equal(-1, MonsterAttack.PickDogBite(d, true));
             Assert.Equal(-1, MonsterAttack.PickDogBite(new[] { 4f }, false));
         }
+    
+        [Fact]
+        public void SpiderWithoutTriggerFallsBackToGeneric()
+        {
+            Assert.Equal(AttackStyle.Generic, MonsterAttack.ResolveStyle(AttackStyle.SpiderStrike, false));
+            Assert.Equal(AttackStyle.SpiderStrike, MonsterAttack.ResolveStyle(AttackStyle.SpiderStrike, true));
+            Assert.Equal(AttackStyle.GiantGrab, MonsterAttack.ResolveStyle(AttackStyle.GiantGrab, false));
+        }
+
+        [Fact]
+        public void GenericAndGiantLunge()
+        {
+            Assert.True(MonsterAttack.Lunges(AttackStyle.Generic));
+            Assert.True(MonsterAttack.Lunges(AttackStyle.GiantGrab));
+            Assert.False(MonsterAttack.Lunges(AttackStyle.SpiderStrike));
+            Assert.False(MonsterAttack.Lunges(AttackStyle.DogLunge));
+        }
     }
 }
