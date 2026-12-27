@@ -673,6 +673,7 @@ namespace GoodForBusiness.Slimes
                 foreach (var c in path.corners) list.Add((c.x, c.z));
                 list.Add((to.x, to.z));
             }
+            else if (ProbedGround.TryPath(from, to, out var probed)) return probed;
             else list.Add((to.x, to.z));
             return list;
         }
@@ -695,9 +696,9 @@ namespace GoodForBusiness.Slimes
             for (int i = 0; i < 3; i++)
             {
                 var (x, z) = SlimeWander.PickTarget((ramp.x, ramp.z), range, _rng);
-                if (!NavMesh.SamplePosition(new Vector3(x, ramp.y, z), out var hit, 3f, NavMesh.AllAreas)) return false;
-                if (GoodForBusinessAPI.IsWanderBlocked(hit.position)) continue;
-                spot = hit.position;
+                if (!ProbedGround.Sample(new Vector3(x, ramp.y, z), 3f, out var hit)) return false;
+                if (GoodForBusinessAPI.IsWanderBlocked(hit)) continue;
+                spot = hit;
                 return true;
             }
             return false;
@@ -733,10 +734,10 @@ namespace GoodForBusiness.Slimes
             for (int i = 0; i < 3; i++)
             {
                 if (!TooBigRoam.PickSpot((ramp.x, ramp.z), (doorPos.x, doorPos.z), RoamRange(round), keep, keep, others, radius, _rng, out var p)) return false;
-                if (!NavMesh.SamplePosition(new Vector3(p.x, ramp.y, p.z), out var hit, 3f, NavMesh.AllAreas)) continue;
-                if (GoodForBusinessAPI.IsWanderBlocked(hit.position)) continue;
-                if (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(hit.position)) continue;
-                spot = hit.position;
+                if (!ProbedGround.Sample(new Vector3(p.x, ramp.y, p.z), 3f, out var hit)) continue;
+                if (GoodForBusinessAPI.IsWanderBlocked(hit)) continue;
+                if (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(hit)) continue;
+                spot = hit;
                 return true;
             }
             return false;

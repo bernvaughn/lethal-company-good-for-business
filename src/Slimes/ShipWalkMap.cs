@@ -106,6 +106,7 @@ namespace GoodForBusiness.Slimes
             }
             if (!any) { _graph = null; NoRouteWhy = "ship has no colliders"; return; }
 
+            if (withGround) ProbedGround.Ensure(round);
             int mask = ShipClearance.BodyMask(round);
             int floorMask = round.collidersAndRoomMaskAndDefault;
             float m = withGround ? Margin : 0.5f;
@@ -128,7 +129,7 @@ namespace GoodForBusiness.Slimes
                         if (!onShip && !withGround) continue;
                         if (Solid(h.point + Vector3.up * 0.05f, h.point + Vector3.up * 0.8f, floorMask)) continue; // under a roof or a low ceiling
                         var kind = FloorKind.Ship;
-                        if (!onShip) kind = NavMesh.SamplePosition(h.point, out _, 0.6f, NavMesh.AllAreas) ? FloorKind.Ground : FloorKind.Link;
+                        if (!onShip) kind = NavMesh.SamplePosition(h.point, out _, 0.6f, NavMesh.AllAreas) || ProbedGround.IsGround(h.point) ? FloorKind.Ground : FloorKind.Link;
                         var l = ship.InverseTransformPoint(h.point);
                         bool covered = onShip && CeilingAbove(h.point, ship, floorMask);
                         nodes.Add(new FloorNode { Ix = ix, Iz = iz, X = l.x, Y = l.y, Z = l.z, Kind = kind, Covered = covered });
