@@ -16,7 +16,7 @@ namespace GoodForBusiness.Logic
 
         public SlimeType Kind { get; }
         public string Title { get; }
-        /// <summary>The word a player types at the terminal.</summary>
+        /// <summary>The kind word a player types after <c>slime</c>.</summary>
         public string Keyword { get; }
         /// <summary>Text parts. A <c>{Key}</c> is a number that comes from the live config.</summary>
         public string Baby { get; }
@@ -136,18 +136,14 @@ namespace GoodForBusiness.Logic
             => entry.Title + "\n\nNo data on this slime yet. Scan one, baby or grown.\n\n";
 
         /// <summary>The page for the <c>slimes</c> command.</summary>
-        public static string ListText(IEnumerable<SlimeLoreEntry> rows, Func<SlimeLoreEntry, bool> isScanned, Func<SlimeLoreEntry, string>? keywordOf = null)
+        public static string ListText(IEnumerable<SlimeLoreEntry> rows, Func<SlimeLoreEntry, bool> isScanned)
         {
-            var sb = new StringBuilder("SLIME FIELD NOTES\n\nScan a slime, baby or grown, to open its entry. Type a word below, or info <word>.\n\n");
+            var sb = new StringBuilder("SLIME FIELD NOTES\n\nScan a slime, baby or grown, to open its entry. Type slime <kind>, for example slime medic.\n\n");
             sb.Append("> SLIMES LIST  see your crew's slimes\n");
             foreach (var e in rows)
-                sb.Append("> ").Append((keywordOf != null ? keywordOf(e) : e.Keyword).ToUpperInvariant()).Append(isScanned(e) ? "" : "  [no data]").Append('\n');
+                sb.Append("> ").Append(SlimeCommand.For(e).ToUpperInvariant()).Append(isScanned(e) ? "" : "  [no data]").Append('\n');
             return sb.Append('\n').ToString();
         }
-
-        /// <summary>The keyword, or the keyword plus "slime" when another mod or the game already owns the word.</summary>
-        public static string KeywordFor(SlimeLoreEntry entry, Func<string, bool> taken)
-            => taken(entry.Keyword) ? entry.Keyword + "slime" : entry.Keyword;
 
         public static int WordCount(string text) => text.Split(new[] { ' ', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries).Length;
 

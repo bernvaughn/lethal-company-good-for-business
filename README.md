@@ -69,12 +69,12 @@ An egg picks its kind by `Weight` (the same for every kind by default). The host
 
 Each slime kind has a bestiary entry at the ship terminal with three parts: Baby, Grown and Too big. An entry unlocks the first time any player scans that kind, baby or grown, with the usual new-creature popup. Before that it shows "No data". Unlocks are saved with the save file and shared with every player.
 
-- `slimes` lists the kinds and which have data.
-- `equipment`, `beelover`, `lantern`, `scout`, `medic`, `prospector`, `battery`, `rescue`, `porter`, `scavenger`, `casino`, `cooking` open one entry. `info <word>` works too.
-- If the game or another mod already uses a word, the entry's word gets `slime` added, for example `batteryslime`. The `slimes` list shows the real words.
+- `slime <kind>` opens one entry: `slime equipment`, `slime beelover`, `slime lantern`, `slime scout`, `slime medic`, `slime prospector`, `slime battery`, `slime rescue`, `slime porter`, `slime scavenger`, `slime casino`, `slime cooking`. `info slime <kind>` works too. This is the only form. The plain words (`medic`, `scout`) belong to the game and other mods, so buying the Medic Bag or an emote works as before.
+- `slime` alone, or with an unknown kind, opens the Slime Field Notes page. `slimes` opens the same page, and `slimes list` shows your crew's slimes.
+- The mod answers `slime <kind>` before the game's store matching and before other mods' matching. At startup it runs each command through the game's parser (nothing is bought). A command that would open something else is logged as a warning with what it opens.
 - `bestiary` lists the entries with the vanilla ones.
 
-The numbers in the text follow your config. Rescue, Scavenger and Cooking entries show only when their required mod is installed. Terminal mods such as Interactive Terminal API still open the entries with these plain commands.
+The numbers in the text follow your config. Rescue, Scavenger and Cooking entries show only when their required mod is installed. Selecting a line on the page in a terminal mod such as Interactive Terminal API still opens the entry.
 
 ### Slimes list
 

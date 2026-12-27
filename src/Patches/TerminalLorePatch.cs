@@ -9,7 +9,7 @@ using UnityEngine;
 namespace GoodForBusiness.Patches
 {
     /// <summary>
-    /// One real bestiary file per slime lore row. The scan node of a slime gets that file id (see BabySlime),
+    /// One real bestiary file per slime lore row. No keyword per entry: see TerminalSlimeCommandPatch. The scan node of a slime gets that file id (see BabySlime),
     /// so the game does the popup, the sync to every client and the save. The text is written when the page opens.
     /// </summary>
     [HarmonyPatch(typeof(Terminal), "Awake")]
@@ -29,16 +29,12 @@ namespace GoodForBusiness.Patches
                     info.compatibleNouns = info.compatibleNouns.Where(n => n == null || n.noun == null || n.noun.name == null || !n.noun.name.StartsWith(SlimeBestiary.NodePrefix)).ToArray();
                 if (__instance.enemyFiles == null) __instance.enemyFiles = new List<TerminalNode>();
                 __instance.enemyFiles.RemoveAll(n => n != null && n.name != null && n.name.StartsWith(SlimeBestiary.NodePrefix));
-                var nouns = new List<CompatibleNoun>();
-                if (info != null && info.compatibleNouns != null) nouns.AddRange(info.compatibleNouns);
 
-                bool Taken(string w) => keywords.Any(k => k != null && k.word == w);
                 var shown = new List<SlimeLoreEntry>();
                 foreach (var entry in SlimeLore.All)
                 {
                     var def = SlimeKindTable.All.FirstOrDefault(d => d.Kind == entry.Kind);
                     if (def != null && def.RequiredModGuid != null && !BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(def.RequiredModGuid)) continue;
-                    var word = SlimeLore.KeywordFor(entry, Taken);
                     var node = ScriptableObject.CreateInstance<TerminalNode>();
                     node.name = SlimeBestiary.NodePrefix + entry.Keyword;
                     node.displayText = SlimeLore.LockedText(entry);
@@ -49,17 +45,6 @@ namespace GoodForBusiness.Patches
                     __instance.enemyFiles.Add(node);
                     SlimeBestiary.Set(entry.Kind, node.creatureFileID);
                     SlimeBestiary.Nodes[node] = entry;
-                    SlimeBestiary.Keywords[entry.Kind] = word;
-                    var keyword = ScriptableObject.CreateInstance<TerminalKeyword>();
-                    keyword.name = SlimeBestiary.NodePrefix + "Keyword_" + entry.Keyword;
-                    keyword.word = word;
-                    if (info != null)
-                    {
-                        keyword.defaultVerb = info;
-                        nouns.Add(new CompatibleNoun(keyword, node));
-                    }
-                    else keyword.specialKeywordResult = node;
-                    keywords.Add(keyword);
                     shown.Add(entry);
                 }
 
@@ -67,7 +52,7 @@ namespace GoodForBusiness.Patches
                 list.name = SlimeBestiary.NodePrefix + "List";
                 list.clearPreviousText = true;
                 list.maxCharactersToType = 25;
-                list.displayText = SlimeLore.ListText(shown, _ => false, SlimeBestiary.KeywordOf);
+                list.displayText = SlimeLore.ListText(shown, _ => false);
                 SlimeBestiary.ListNode = list;
                 var listWord = ScriptableObject.CreateInstance<TerminalKeyword>();
                 listWord.name = SlimeBestiary.NodePrefix + "Keyword_" + SlimeLore.ListKeyword;
@@ -82,7 +67,6 @@ namespace GoodForBusiness.Patches
                 roster.displayText = SlimeRoster.ListText(new SlimeRow[0]);
                 SlimeBestiary.RosterNode = roster;
 
-                if (info != null) info.compatibleNouns = nouns.ToArray();
                 nodes.allKeywords = keywords.ToArray();
             }
             catch (System.Exception e)
@@ -135,7 +119,7 @@ namespace GoodForBusiness.Patches
                 if (node == SlimeBestiary.ListNode)
                 {
                     var rows = SlimeBestiary.Nodes.Values.OrderBy(e => SlimeBestiary.FileId(e.Kind)).ToList();
-                    node.displayText = SlimeLore.ListText(rows, e => SlimeBestiary.IsScanned(__instance, e.Kind), SlimeBestiary.KeywordOf);
+                    node.displayText = SlimeLore.ListText(rows, e => SlimeBestiary.IsScanned(__instance, e.Kind));
                     return;
                 }
                 if (node == SlimeBestiary.RosterNode)
