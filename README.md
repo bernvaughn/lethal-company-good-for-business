@@ -431,7 +431,8 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | Key | Default | Meaning |
 |---|---|---|
 | `SlimesWander` | true | Grown slimes wander near the ship on a moon. |
-| `JumpBetweenFloors` | true | Grown slimes change ship floors by a visible jump, down and up, when their route leads to the other floor. They land on clear map floor near where the route goes on, sized to their body, never on a player, a slime, furniture, a rail, the roof or outside the ship. The stairs stay allowed but nothing depends on them. When false, slimes use the stairs only. |
+| `JumpBetweenFloors` | true | Grown slimes change ship floors by a visible jump, down and up, when their route leads to the other floor. They land on clear map floor near where the route goes on, sized to their body, never on a player, a slime, furniture, a rail, the roof or outside the ship. Idle slimes mostly keep their floor (about one goal in six is on another). The stairs stay allowed but nothing depends on them. When false, slimes use the stairs only. |
+| `LastResortAfterSeconds` | 30 | A slime with a real reason to change floors (leaving the ship, coming home, a job) that has tried this many seconds (5 to 300) and been refused at least 3 times for a reason other than another slime or a player makes one last-resort jump to a random clear open-floor spot. Idle slimes never do. After any floor change a slime makes no last-resort jump for 60 s. |
 | `FloorJumpAfterSeconds` | 10 | A slime that wants another floor and makes no progress for this many seconds (3 to 60) jumps from where it stands. With no clear landing it keeps its floor and picks a goal there. |
 | `LaunchMinMeters` | `10` | A launched slime lands at least this far from the ship's hull, outer deck and ramp included, in metres (2 to 40). |
 | `LaunchMaxMeters` | `20` | A launched door-size slime lands at most this far from the hull, in metres (4 to 60). Always at least 1 m above `LaunchMinMeters`. |

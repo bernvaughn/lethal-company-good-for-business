@@ -6,7 +6,7 @@ namespace GoodForBusiness.Logic
     public struct LandingSpot
     {
         public float X, Y, Z, Width;
-        public bool Roof, InShip, UnderDeck;
+        public bool Roof, InShip, UnderDeck, Open;
         public (float x, float z) Flat => (X, Z);
     }
 
@@ -38,6 +38,12 @@ namespace GoodForBusiness.Logic
         /// <summary>Reach that does not depend on the slime: the upper floor edge to the open lower floor, and back.</summary>
         public const float MinReach = 8f;
         public const int LastResortAfterTries = 3;
+        public const float LastResortCooldownSeconds = 60f;
+        public const float LastResortDefaultSeconds = 30f;
+        public const int LastResortCandidates = 6;
+        /// <summary>One idle goal in six is on another floor.</summary>
+        public const double OtherFloorShare = 1.0 / 6.0;
+        public static bool WantsOtherFloor(double roll) => roll < OtherFloorShare;
         public const float LevelBin = 0.3f;
         public const int LevelMinNodes = 12;
         public static float Reach(float radius) => MinReach + 2f * radius;
@@ -86,22 +92,29 @@ namespace GoodForBusiness.Logic
             return flags;
         }
 
-        /// <summary>The nearest usable spot to the anchor: clear when one is, else the nearest. -1 only when no spot is usable.</summary>
+        /// <summary>
+        /// One of the first few clear open-floor spots on the other floor, nearest the anchor first, picked at random.
+        /// Never a side room, a doorway, a spot under a slime or a player, or a blocked spot. -1 when none is clear.
+        /// </summary>
         public static int LastResort(IReadOnlyList<LandingSpot> spots, (float x, float y, float z) from, (float x, float z) anchor,
-            Func<LandingSpot, bool> bodyClear)
+            float radius, IReadOnlyList<(float x, float z, float r)> slimes, IReadOnlyList<(float x, float z, float r)> players,
+            Func<LandingSpot, bool> bodyClear, Random rng)
         {
             var order = new List<(float d, int i)>();
             for (int i = 0; i < spots.Count; i++)
             {
                 var s = spots[i];
-                if (!OtherFloor(from.y, s.Y) || s.UnderDeck || s.Roof || !s.InShip) continue;
+                if (!OtherFloor(from.y, s.Y) || s.UnderDeck || s.Roof || !s.InShip || !s.Open) continue;
+                if (s.Width < 2f * radius + 0.4f) continue;
+                if (!HopTargets.IsClear(s.Flat, radius + 0.3f, slimes) || !HopTargets.IsClear(s.Flat, radius, players)) continue;
                 order.Add((DistanceSquared(s.Flat, anchor), i));
             }
             if (order.Count == 0) return -1;
             order.Sort((a, b) => a.d.CompareTo(b.d));
-            for (int k = 0; k < order.Count && k < MaxChecks; k++)
-                if (bodyClear(spots[order[k].i])) return order[k].i;
-            return order[0].i;
+            var clear = new List<int>();
+            for (int k = 0; k < order.Count && k < MaxChecks && clear.Count < LastResortCandidates; k++)
+                if (bodyClear(spots[order[k].i])) clear.Add(order[k].i);
+            return clear.Count == 0 ? -1 : clear[rng.Next(clear.Count)];
         }
 
         public static int FirstOtherFloorCorner(float fromY, IReadOnlyList<(float x, float y, float z)> corners)
@@ -164,22 +177,45 @@ namespace GoodForBusiness.Logic
         public static float ArcHeight(float t, float peak) => HopArc.Height(t, peak);
     }
 
-    /// <summary>Counts consecutive failed tries for one floor target. Resets on a jump or a new target.</summary>
-    public sealed class FailedTries
+    public enum FloorChangeReason { Wander, Leaving, Home, Job }
+
+    /// <summary>
+    /// Decides when a slime may make the last-resort floor jump. It needs a real reason, enough counted refusals, enough time
+    /// spent trying, and no floor change in the last minute. A refusal caused by another slime or a player does not count.
+    /// </summary>
+    public sealed class LastResortGate
     {
         private (float x, float z) _target;
         private bool _has;
+        private float _first;
+        private float _lastChange = float.NegativeInfinity;
         public int Count { get; private set; }
+
         public void Reset() { Count = 0; _has = false; }
 
-        /// <summary>Notes one failed try. True when the last resort is due.</summary>
-        public bool Fail((float x, float z) target)
+        public void NoteFloorChange(float now) { _lastChange = now; Reset(); }
+
+        /// <summary>Notes one refused try. A new target restarts the count and the clock.</summary>
+        public void Fail((float x, float z) target, float now, JumpRefusal top)
         {
-            if (!_has || Math.Abs(target.x - _target.x) > 1.5f || Math.Abs(target.z - _target.z) > 1.5f) Count = 0;
+            if (!_has || Math.Abs(target.x - _target.x) > 1.5f || Math.Abs(target.z - _target.z) > 1.5f)
+            {
+                Count = 0;
+                _first = now;
+            }
             _target = target;
             _has = true;
-            return ++Count >= FloorJump.LastResortAfterTries;
+            if (top == JumpRefusal.Slime || top == JumpRefusal.Player) return;
+            Count++;
         }
+
+        public float Seconds(float now) => _has ? now - _first : 0f;
+
+        public bool Due(float now, FloorChangeReason reason, bool headingOutAtDoor, float afterSeconds) =>
+            reason != FloorChangeReason.Wander && !headingOutAtDoor && _has
+            && Count >= FloorJump.LastResortAfterTries
+            && now - _first >= afterSeconds
+            && now - _lastChange >= FloorJump.LastResortCooldownSeconds;
     }
 
     public sealed class FloorStall
