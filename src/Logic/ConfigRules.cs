@@ -44,6 +44,8 @@ namespace GoodForBusiness.Logic
 
         public const int MonsterHitDamageMin = 1;
         public const int MonsterHitDamageMax = 100;
+        public const int ExplosionDamageMin = 0;
+        public const int ExplosionDamageMax = 100;
         public const int FightBackStageMin = 0;
         public const int FightBackStageMax = 10;
         public const int FightBackDamageMin = 0;

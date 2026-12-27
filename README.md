@@ -393,6 +393,7 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | `HoardingBugsStealBabies` | true | Hoarding bugs carry off baby slimes like scrap. |
 | `MonsterHitDamage` | 3 | Damage of one monster hit on a slime. |
 | `FightBackMinStage` | 2 | Smallest size stage that hits back. |
+| `ExplosionDamage` | 6 | Damage of one explosion (Old Bird missile, landmine, lightning, Boomba) on a grown or too-big slime in range. A baby is not hurt. 0 means never. |
 | `FightBackDamage` | 1 | Damage of a slime hit. 0 means never. |
 | `FightBackKinds` | `Equipment,BeeLover` | Kinds that may hit back. |
 | `DeadSlimeValueShare` | 0.8 | Share of everything a grown slime was fed that its Dead Slime is worth (0 to 1). 0 leaves no item. |
@@ -458,11 +459,13 @@ A slime never starts a fight and never draws a monster. It does take damage:
 
 - Hoarding bugs take a baby slime as loot, like scrap (`HoardingBugsStealBabies`). The slime squeaks an alarm when taken. Take it back from the nest, as with other loot, and the bug gets angry. A baby on the ship is safe. A grown slime is never taken.
 
-Config section `Danger`: `MonstersThatIgnoreSlimes`, `MonstersThatIgnoreTooBigSlimes`, `HoardingBugsStealBabies` (default true), `MonsterHitDamage` (default 3), `FightBackMinStage` (default 2), `FightBackDamage` (default 1, 0 means never), `FightBackKinds` (default `Equipment,BeeLover`), `DeadSlimeValueShare` (default 0.8, 0 leaves no item).
+Config section `Danger`: `MonstersThatIgnoreSlimes`, `MonstersThatIgnoreTooBigSlimes`, `HoardingBugsStealBabies` (default true), `MonsterHitDamage` (default 3), `ExplosionDamage` (default 6, 0 means never), `FightBackMinStage` (default 2), `FightBackDamage` (default 1, 0 means never), `FightBackKinds` (default `Equipment,BeeLover`), `DeadSlimeValueShare` (default 0.8, 0 leaves no item).
 
 Turn on `DebugLogging` to log each monster name once, so you can check the names for the list.
 
-**Mines and turrets** need no code from this mod. [FairAI](https://thunderstore.io/c/lethal-company/p/GoldenKitten/FairAI/) decides which enemies set off mines and get shot. FairAI writes `BepInEx/config/GoldenKitten.FairAI.cfg` after you host a lobby once. In section `[Mobs]` it adds these keys for `Business Goo` (FairAI strips spaces): `BusinessGoo.Mine`, `BusinessGoo.Turret Target`, `BusinessGoo.Turret Damage`, `BusinessGoo.Quicksand Kill`, and also `.Boomba`, `.Seamine` and `.Bertha`. All default to true. The master switches `ExplodeAllMobs`, `TurretTargetAllMobs` and `TurretDamageAllMobs` must stay true. `[ExplosionConfig] Damage` sets explosion damage to enemies.
+**Mines and turrets** need no code from this mod. [FairAI](https://thunderstore.io/c/lethal-company/p/GoldenKitten/FairAI/) decides which enemies set off mines and get shot. FairAI writes `BepInEx/config/GoldenKitten.FairAI.cfg` after you host a lobby once. In section `[Mobs]` it adds these keys for `Business Goo` (FairAI strips spaces): `BusinessGoo.Mine`, `BusinessGoo.Turret Target`, `BusinessGoo.Turret Damage`, `BusinessGoo.Quicksand Kill`, and also `.Boomba`, `.Seamine` and `.Bertha`. All default to true. The master switches `ExplodeAllMobs`, `TurretTargetAllMobs` and `TurretDamageAllMobs` must stay true. `[ExplosionConfig] Damage` sets explosion damage to other enemies. It no longer sets slime damage: use `[Danger] ExplosionDamage`.
+
+**Explosions and Old Birds.** An explosion hurts each grown or too-big slime inside its damage range once, by `ExplosionDamage` (6). A baby is not hurt, and a Battery Slime lightning rod takes no damage from its strike. An Old Bird that sees a slime and no player targets the slime and fires missiles at it. It switches to a player as soon as it sees one. It follows `MonstersThatIgnoreSlimes` and `MonstersThatIgnoreTooBigSlimes`, and never carries a slime off. The host decides the target and the damage.
 
 **Water and quicksand.** Slimes float on water and rise with a flood. Vanilla quicksand does not touch them. With FairAI loaded, this mod skips FairAI's quicksand sink and kill for slimes, so no setting is needed. If the log warns that the FairAI hook failed, set `BusinessGoo.Quicksand Kill = false` under `[Mobs]` in `GoldenKitten.FairAI.cfg`. `QuicksandAllMobs = false` also works, but it affects every enemy.
 

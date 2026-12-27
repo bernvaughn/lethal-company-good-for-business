@@ -263,7 +263,7 @@ namespace GoodForBusiness.Slimes
         private bool IgnoreDistractHit(PlayerControllerB? playerWhoHit)
         {
             if (!IsTooBig || Kind != SlimeType.Distraction || playerWhoHit != null || _apiHitting) return false;
-            var attacker = _pendingAttacker ?? NearestMonster(3f);
+            var attacker = _pendingAttacker ?? (_explosionHitting ? null : NearestMonster(3f));
             if (attacker == null || attacker.enemyType == null) return false;
             return SlimeCombat.CanAttack(attacker.enemyType.enemyName, SlimeCombat.ParseNames(GoodForBusinessPlugin.ModConfig.DistractionDistracts.Value));
         }

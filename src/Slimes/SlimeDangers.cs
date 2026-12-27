@@ -88,6 +88,7 @@ namespace GoodForBusiness.Slimes
         private static void Steer(EnemyAI monster, Vector3 target)
         {
             if (!monster.IsOwner) return;
+            if (monster is RadMechAI) return; // its own threat logic moves it
             if (monster.targetPlayer != null) return;
             if (monster is MouthDogAI dog)
             {

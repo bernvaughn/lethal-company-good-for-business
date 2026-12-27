@@ -174,6 +174,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> HoardingBugsStealBabies { get; }
         public ConfigEntry<int> MonsterHitDamage { get; }
         public ConfigEntry<int> FightBackMinStage { get; }
+        public ConfigEntry<int> ExplosionDamage { get; }
         public ConfigEntry<int> FightBackDamage { get; }
         public ConfigEntry<string> FightBackKinds { get; }
         public ConfigEntry<float> DeadSlimeValueShare { get; }
@@ -694,6 +695,9 @@ namespace GoodForBusiness.Configuration
             MonsterHitDamage = config.Bind("Danger", "MonsterHitDamage", 3,
                 new ConfigDescription("Damage of one monster hit on a slime. Slime health per stage is 4,6,9,12 by default.",
                     new AcceptableValueRange<int>(ConfigRules.MonsterHitDamageMin, ConfigRules.MonsterHitDamageMax)));
+            ExplosionDamage = config.Bind("Danger", "ExplosionDamage", 6,
+                new ConfigDescription("Damage of one explosion on a grown or too-big slime inside its damage range: an Old Bird missile, a landmine, lightning, a Boomba. A baby is not hurt. 0 means explosions never hurt slimes.",
+                    new AcceptableValueRange<int>(ConfigRules.ExplosionDamageMin, ConfigRules.ExplosionDamageMax)));
             FightBackMinStage = config.Bind("Danger", "FightBackMinStage", 2,
                 new ConfigDescription("Smallest size stage that hits back at a monster. Smaller slimes flee to the ship. Stage 0 is the first grown size.",
                     new AcceptableValueRange<int>(ConfigRules.FightBackStageMin, ConfigRules.FightBackStageMax)));
