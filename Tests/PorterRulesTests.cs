@@ -20,6 +20,53 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void DeliveredNeverHeldItemIsCarriedEvenWithFactoryFlag()
+            => Assert.True(PorterRules.MayCarry(new PorterItemFacts { Name = "Walkie-talkie", FromDropship = true, InFactory = true }));
+
+        [Fact]
+        public void HeldBeforeItemInFactoryIsRefused()
+        {
+            var f = new PorterItemFacts { Name = "Bottles", HasBeenHeld = true, InFactory = true };
+            Assert.Equal("in the facility", PorterRules.LeftOutWhy(f));
+            Assert.False(PorterRules.MayCarry(f));
+        }
+
+        [Theory]
+        [InlineData("held")]
+        [InlineData("held by a monster")]
+        [InlineData("pocketed")]
+        [InlineData("deactivated")]
+        [InlineData("on a parent")]
+        [InlineData("in a container")]
+        [InlineData("in the ship")]
+        [InlineData("body")]
+        [InlineData("slime")]
+        [InlineData("egg")]
+        [InlineData("never carried (Hive)")]
+        [InlineData("never held")]
+        public void EachReasonIsNamed(string why)
+        {
+            var f = new PorterItemFacts { Name = "Bottles", HasBeenHeld = true };
+            switch (why)
+            {
+                case "held": f.Held = true; break;
+                case "held by a monster": f.HeldByEnemy = true; break;
+                case "pocketed": f.Pocketed = true; break;
+                case "deactivated": f.Deactivated = true; break;
+                case "on a parent": f.HasParent = true; break;
+                case "in a container": f.InContainer = true; break;
+                case "in the ship": f.InShipRoom = true; break;
+                case "body": f.IsBody = true; break;
+                case "slime": f.IsSlime = true; break;
+                case "egg": f.IsEgg = true; break;
+                case "never carried (Hive)": f.Name = "Hive"; break;
+                case "never held": f.HasBeenHeld = false; break;
+            }
+            Assert.Equal(why, PorterRules.LeftOutWhy(f));
+            Assert.Equal(PorterRules.LeftOutWhy(f) == null, PorterRules.MayCarry(f));
+        }
+
+        [Fact]
         public void UntouchedScrapIsNeverCarried() => Assert.False(PorterRules.MayCarry(new PorterItemFacts { Name = "Bottles" }));
 
         [Theory]

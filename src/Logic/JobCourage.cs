@@ -91,6 +91,9 @@ namespace GoodForBusiness.Logic
             return r;
         }
 
+        /// <summary>Makes a zero row, so the line shows a kind that had a chance to work and did not start.</summary>
+        public void Seen(string kind) => For(kind);
+
         public void Start(string kind) => For(kind).Started++;
 
         public void Finish(string kind) => For(kind).Finished++;

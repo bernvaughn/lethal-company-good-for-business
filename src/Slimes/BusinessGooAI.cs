@@ -1385,12 +1385,31 @@ namespace GoodForBusiness.Slimes
         {
             if (!LaunchEnabled) return "aboard with no way out and launch is off";
             if (_sync == null || round.elevatorTransform == null) return "aboard with no way out and no launch";
-            if (IsFloating || Captured || InFacility || Errand != null || SlimeLaunch.IsLaunching(_sync) || Hopping) return ""; // already launching or busy: try again at the next scan
+            string busy = PorterLaunchBusy();
+            if (busy.Length > 0) return "launch busy: " + busy;
             var (min, max) = LaunchBandNow(false);
             var spot = FindLaunchSpot(round, min, max, false, out bool ok);
             BeginLaunch(round, spot, !ok, false);
             return null;
         }
+
+        /// <summary>Why the slime cannot launch now ("" when it can). The start rule logs it.</summary>
+        internal string PorterLaunchBusy()
+        {
+            if (IsFloating) return "floating";
+            if (Captured) return "captured";
+            if (InFacility) return "in the facility";
+            if (Errand != null) return "on an errand";
+            if (_sync != null && SlimeLaunch.IsLaunching(_sync)) return "already launching";
+            if (Hopping) return "hopping";
+            return "";
+        }
+
+        internal bool PorterLaunchOn => LaunchEnabled && _sync != null;
+
+        /// <summary>Host only. The slime is at its home spot: aboard, or (too big) near the ship door.</summary>
+        internal bool PorterAtHome(StartOfRound round)
+            => IsAboard(round) || (IsTooBig && Flat(transform.position, PorterHome(round)) < 15f);
 
         internal void PorterRunEnded()
         {

@@ -27,6 +27,17 @@ namespace GoodForBusiness.Patches
             catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Dropship watch failed: " + e.Message); }
         }
 
+        /// <summary>A new delivery clears an old give-up on every live Porter and shows the Porter in the jobs line.</summary>
+        private static void NoteDelivery()
+        {
+            foreach (var goo in GoodForBusiness.Slimes.GooSpawner.Live)
+            {
+                if (goo == null || goo.Kind != GoodForBusiness.Core.SlimeType.Porter) continue;
+                goo.PorterClearGaveUp();
+                GoodForBusiness.Logic.JobCourage.Tally.Seen("Porter");
+            }
+        }
+
         [HarmonyPostfix]
         private static void Postfix()
         {
@@ -40,6 +51,7 @@ namespace GoodForBusiness.Patches
                     var g = props.GetChild(i).GetComponent<GrabbableObject>();
                     if (g != null && Delivered.Add(g)) added++;
                 }
+                if (added > 0) NoteDelivery();
                 if (added > 0 && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Dropship opened: {added} delivered item(s) noted for Porter Slimes.");
             }
