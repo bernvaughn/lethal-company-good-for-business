@@ -110,6 +110,7 @@ namespace GoodForBusiness.Egg
                 GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Egg save data {saveData} is not a slime kind. Picking a new one.");
                 return;
             }
+            KindConverter.TryConvertEgg(ref kind, saveData, transform.position);
             _savedKind = kind;
             if (IsSpawned && IsServer)
                 ApplySavedKind();

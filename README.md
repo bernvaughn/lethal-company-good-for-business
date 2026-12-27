@@ -40,6 +40,10 @@ Every player in the lobby needs the mod.
 | Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and costs the Medic health, so it looks smaller. It never kills the Medic. |
 | Rescue | Pale silver-white, with a darker silk stripe | 300 | Needs the mod Hung to Dry. A grown one hops to a wrapped or hanging teammate within 40 m and cuts them down after 8 seconds beside them. A too-big one eats a spider that attacks it or comes within 4 m, digests for 120 seconds, then spits out a Silk Bundle (scrap, 40 to 90). |
 
+### Unavailable kinds in a save
+
+A kind is unavailable when its `Enable<Kind>` setting is false or the mod it needs is not installed. When the host loads a save, each egg, baby, grown and too-big slime of an unavailable kind (on the ship, in orbit or outside) becomes an available kind. The new kind is a weighted pick using the egg weights (`Weight` of each kind). It keeps its age, size stage, health fraction, position and fed progress. If the growth cost of the new kind is different, the fed total is set to the new kind's threshold for the same stage plus the same fraction of progress to the next stage. Battery charge and Cooking contents are reset unless the new kind holds them. The pick is seeded from the save, so it is the same on every load, and the result is written to the save. Turning a kind back on does not convert anything back. With no kind available, nothing changes. A setting changed during a session counts at the next load. The host sees one tip, such as "2 Casino slimes became other kinds", and the log names each slime (`Kind unavailable: Casino (required mod missing) -> Lantern, size stage 2`). Clients that join later do not see the tip. Dead Slimes keep their kind. Items held by a storage mod convert only if that mod restores them through the game's own item loader. This was not checked. With `ConvertUnavailableKinds` false, a baby or grown slime keeps its kind (a slime that is off by config still acts; one whose mod is missing has no ability), and an egg keeps its kind and picks a new one when it hatches. With no kind on, the egg stays an egg.
+
 ### Size stages
 
 A grown slime has four size stages (0 to 3). Feeding it up a stage makes its ability better. With the default `DoorLimitStage = 2`, stages 0 and 1 fit the ship door and stages 2 and 3 are too big. The feed tip says "it will be too big for the ship" when an item would take a slime to a too-big stage. The scan text of a slime one stage below the limit says "next size: too big for the ship".
@@ -113,6 +117,7 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 |---|---|---|
 | `EnableMod` | true | Turns the mod on. Needs a restart. Must match on all players. |
 | `DebugLogging` | false | Writes debug lines to the log. |
+| `ConvertUnavailableKinds` | true | When a save loads, a slime or egg of a kind that is turned off or whose required mod is missing becomes a random available kind. False keeps the old behavior (see Unavailable kinds in a save). |
 
 ### Slime Kinds
 
