@@ -14,6 +14,8 @@ namespace GoodForBusiness.Patches
     {
         private static List<KeyValuePair<BusinessGooAI, GrownSlimeRecord>>? _snapshot;
 
+        internal static void Reset() => _snapshot = null;
+
         public static void Before()
         {
             _snapshot = null;

@@ -711,9 +711,17 @@ namespace GoodForBusiness.Slimes
             if (round == null || round.elevatorTransform == null) return;
             var verdict = Growth.CheckBecome(Grown.Value, IsCaptured, SlimeEjection.IsEjecting(this), item.isHeld, item.isHeldByEnemy);
             if (verdict == Growth.BecomeVerdict.Wait) return;
+            if (!_growRetry.CanTry(Time.time)) return;
             if (verdict == Growth.BecomeVerdict.DropFirst) DropHeldClientRpc();
-            GooSpawner.FromBaby(this);
+            if (GooSpawner.FromBaby(this, out var error)) return;
+            _growRetry.RecordFailure(Time.time);
+            string next = _growRetry.GaveUp
+                ? "giving up until the save is loaded again"
+                : $"next try in {GrowRetry.RetryDelaySeconds:0} s";
+            GoodForBusinessPlugin.Log.LogError($"[GoodForBusiness] A {Growth.KindName(SlimeKind)} could not grow into a creature (failure {_growRetry.Failures} of {GrowRetry.MaxFailures}): {error}. The baby stays as it was; {next}.");
         }
+
+        private readonly GrowRetry _growRetry = new GrowRetry();
 
         /// <summary>Runs on every peer. Takes a grown baby out of a player's hand or a hoarding bug's grip before it despawns.</summary>
         [ClientRpc]

@@ -30,6 +30,14 @@ namespace GoodForBusiness.Slimes
             Live.Clear();
         }
 
+        /// <summary>The player left the save: drop every static reference to slimes of that save.</summary>
+        internal static void ResetForLeave()
+        {
+            Live.Clear();
+            Recreating = false;
+            OrbitFloatHost.Reset();
+        }
+
         private static bool IsHost() => NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
 
         private static bool StandsOnShip(Vector3 pos, Transform ship)
@@ -46,7 +54,15 @@ namespace GoodForBusiness.Slimes
             => UnityEngine.AI.NavMesh.SamplePosition(pos, out var hit, 5f, UnityEngine.AI.NavMesh.AllAreas) ? hit.position : pos;
 
         internal static GameObject? SpawnObject(GrownSlimeRecord record, Transform? replacing = null, bool keepSpot = false)
+            => TrySpawnObject(record, replacing, keepSpot, out _);
+
+        /// <summary>
+        /// Spawns a grown slime. When the spawn throws, the half-made object is despawned and destroyed, null is returned
+        /// and <paramref name="error"/> holds the reason. A null with no error means the spawn was not possible (not host and so on).
+        /// </summary>
+        internal static GameObject? TrySpawnObject(GrownSlimeRecord record, Transform? replacing, bool keepSpot, out string? error)
         {
+            error = null;
             var prefab = GooRegistration.Prefab;
             var round = StartOfRound.Instance;
             if (!IsHost() || prefab == null || round == null || round.elevatorTransform == null) return null;
@@ -82,23 +98,52 @@ namespace GoodForBusiness.Slimes
                 if (ShipClearance.FindClearSpot(pos, r, SlimeBody.ProbeHeight(scale), replacing, null, 0f, out var spot)) pos = spot;
             }
 
-            var go = Object.Instantiate(prefab, pos, Quaternion.identity);
-            var sync = go.GetComponent<SlimeNetworkSync>();
-            var ai = go.GetComponent<BusinessGooAI>();
-            // Network variables may not be written before Spawn(). SetPendingSave applies them right after it.
-            sync.SetPendingSave(kind, record.Fed, true, record.SizeFactor, record.LifetimeFed);
-            sync.SetPendingCharge(BatteryCharge.Sanitize(record.Charge));
-            ai.Prepare(record.SizeStage, record.Health, record.AbilityUsedToday);
-            ai.PendingCook = record.CookHeld;
-            go.GetComponent<NetworkObject>().Spawn(true);
-            return go;
+            GameObject? go = null;
+            try
+            {
+                go = Object.Instantiate(prefab, pos, Quaternion.identity);
+                var sync = go.GetComponent<SlimeNetworkSync>();
+                var ai = go.GetComponent<BusinessGooAI>();
+                // Network variables may not be written before Spawn(). SetPendingSave applies them right after it.
+                sync.SetPendingSave(kind, record.Fed, true, record.SizeFactor, record.LifetimeFed);
+                sync.SetPendingCharge(BatteryCharge.Sanitize(record.Charge));
+                ai.Prepare(record.SizeStage, record.Health, record.AbilityUsedToday);
+                ai.PendingCook = record.CookHeld;
+                go.GetComponent<NetworkObject>().Spawn(true);
+                return go;
+            }
+            catch (System.Exception e)
+            {
+                error = e.GetType().Name + ": " + e.Message;
+                CleanUpFailedSpawn(go);
+                return null;
+            }
+        }
+
+        /// <summary>Removes what a failed spawn left behind: the Live entry, a half-spawned network object and the game object.</summary>
+        private static void CleanUpFailedSpawn(GameObject? go)
+        {
+            if (go == null) return;
+            try
+            {
+                var ai = go.GetComponent<BusinessGooAI>();
+                if (ai != null) Live.Remove(ai);
+                var no = go.GetComponent<NetworkObject>();
+                if (no != null && no.IsSpawned)
+                {
+                    try { no.Despawn(true); } catch (System.Exception) { /* destroyed below */ }
+                }
+            }
+            catch (System.Exception) { /* destroyed below */ }
+            if (go != null) Object.Destroy(go);
         }
 
         /// <summary>Replaces a baby slime that grew with a creature at the same spot.</summary>
-        public static void FromBaby(SlimeNetworkSync baby)
+        public static bool FromBaby(SlimeNetworkSync baby, out string? error)
         {
+            error = null;
             var round = StartOfRound.Instance;
-            if (!IsHost() || round == null || round.elevatorTransform == null) return;
+            if (!IsHost() || round == null || round.elevatorTransform == null) return true;
             var local = round.elevatorTransform.InverseTransformPoint(baby.transform.position);
             var record = new GrownSlimeRecord
             {
@@ -113,8 +158,8 @@ namespace GoodForBusiness.Slimes
             var bounds = round.shipInnerRoomBounds;
             var here = baby.transform.position;
             bool aboard = bounds != null && ShipPresence.IsAboard(bounds.bounds.Contains(here), StandsOnShip(here, round.elevatorTransform));
-            var created = SpawnObject(record, baby.transform, !aboard);
-            if (created == null) return;
+            var created = TrySpawnObject(record, baby.transform, !aboard, out error);
+            if (created == null) return error == null;
             if (!aboard)
             {
                 var babyItem = baby.GetComponent<GrabbableObject>();
@@ -126,6 +171,7 @@ namespace GoodForBusiness.Slimes
             created.GetComponent<BusinessGooAI>()?.Celebrate(DanceReason.BecameGrown);
             if (no != null && no.IsSpawned) no.Despawn();
             GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] A {Growth.KindName(baby.SlimeKind)} grew into a creature.");
+            return true;
         }
     }
 }

@@ -13,15 +13,28 @@ namespace GoodForBusiness.Slimes
     /// </summary>
     public partial class BusinessGooAI
     {
-        /// <summary>Angle at time 0, ring distance (0 = not floating), bob phase, and the server time the lift began.</summary>
-        public readonly NetworkVariable<Vector4> OrbitSlotVar = new NetworkVariable<Vector4>(
-            Vector4.zero, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        // Only types the game's Netcode registers a serializer for may be network variables (bool, int, float and so on).
+        // Vector3 and Vector4 are NOT registered in this game, so the orbit state is plain floats.
+        private static NetworkVariable<float> OrbitVar() => new NetworkVariable<float>(
+            0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        /// <summary>Angle at time 0.</summary>
+        public readonly NetworkVariable<float> OrbitAngle0 = OrbitVar();
+        /// <summary>Ring distance (0 = not floating).</summary>
+        public readonly NetworkVariable<float> OrbitDistance = OrbitVar();
+        /// <summary>Bob phase.</summary>
+        public readonly NetworkVariable<float> OrbitPhase = OrbitVar();
+        /// <summary>Server time the lift began.</summary>
+        public readonly NetworkVariable<float> OrbitStart = OrbitVar();
         /// <summary>Ship-local spot where the lift began.</summary>
-        public readonly NetworkVariable<Vector3> OrbitFrom = new NetworkVariable<Vector3>(
-            Vector3.zero, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        public readonly NetworkVariable<float> OrbitFromX = OrbitVar();
+        public readonly NetworkVariable<float> OrbitFromY = OrbitVar();
+        public readonly NetworkVariable<float> OrbitFromZ = OrbitVar();
 
-        internal bool IsFloating => OrbitSlotVar.Value.y > 0f;
+        private Vector4 OrbitSlotValue => new Vector4(OrbitAngle0.Value, OrbitDistance.Value, OrbitPhase.Value, OrbitStart.Value);
+        private Vector3 OrbitFromValue => new Vector3(OrbitFromX.Value, OrbitFromY.Value, OrbitFromZ.Value);
+
+        internal bool IsFloating => OrbitDistance.Value > 0f;
 
         internal static bool SyncIsFloating(SlimeNetworkSync? sync) => sync != null && sync.Goo != null && sync.Goo.IsFloating;
 
@@ -45,10 +58,15 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Sets the slot. A lift (or glide) from the current spot starts now.</summary>
         internal void SetOrbitSlot(OrbitSlot slot, Vector3 fromLocal, float now)
         {
-            if (IsFloating && Mathf.Abs(OrbitSlotVar.Value.y - slot.Distance) < 0.01f
-                && Mathf.Abs(Mathf.DeltaAngle(OrbitSlotVar.Value.x * Mathf.Rad2Deg, slot.Angle0 * Mathf.Rad2Deg)) < 0.1f) return;
-            OrbitFrom.Value = fromLocal;
-            OrbitSlotVar.Value = new Vector4(slot.Angle0, slot.Distance, slot.Phase, now);
+            if (IsFloating && Mathf.Abs(OrbitDistance.Value - slot.Distance) < 0.01f
+                && Mathf.Abs(Mathf.DeltaAngle(OrbitAngle0.Value * Mathf.Rad2Deg, slot.Angle0 * Mathf.Rad2Deg)) < 0.1f) return;
+            OrbitFromX.Value = fromLocal.x;
+            OrbitFromY.Value = fromLocal.y;
+            OrbitFromZ.Value = fromLocal.z;
+            OrbitAngle0.Value = slot.Angle0;
+            OrbitPhase.Value = slot.Phase;
+            OrbitStart.Value = now;
+            OrbitDistance.Value = slot.Distance;
             _mode = Mode.Idle;
             _plan.Rest(1f);
             _hopper?.CancelForCapture();
@@ -58,7 +76,7 @@ namespace GoodForBusiness.Slimes
         internal void ClearOrbitSlot(StartOfRound round, bool keepForLaunch, bool toDeck)
         {
             if (!IsFloating) return;
-            OrbitSlotVar.Value = Vector4.zero;
+            OrbitDistance.Value = 0f;
             _wasFloating = keepForLaunch;
             _plan.Rest(1f);
             if (toDeck && round.elevatorTransform != null)
@@ -71,7 +89,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Every peer, from LateUpdate. Poses a floating slime.</summary>
         private void OrbitDrive()
         {
-            var v = OrbitSlotVar.Value;
+            var v = OrbitSlotValue;
             bool floating = v.y > 0f;
             UpdateOrbitScan(floating, v.y);
             if (!floating || !IsSpawned || isEnemyDead || Captured) return;
@@ -85,7 +103,7 @@ namespace GoodForBusiness.Slimes
             var o = OrbitFloat.Position(slot, now);
             var target = (x: c.x + o.x, y: c.y + o.y, z: c.z + o.z);
             float t = now - v.w;
-            var f = OrbitFrom.Value;
+            var f = OrbitFromValue;
             float far = Vector3.Distance(f, new Vector3(c.x, c.y, c.z));
             float lift = OrbitFloat.LiftDuration(far);
             if (t < lift)
@@ -132,6 +150,17 @@ namespace GoodForBusiness.Slimes
         private static bool _lastOrbit;
         private static bool _left;
         private static int _leftLanding;
+
+        /// <summary>The player left the save. Forget the ship and the float state.</summary>
+        public static void Reset()
+        {
+            _ship = null;
+            _next = 0f;
+            _signature = "";
+            _lastOrbit = false;
+            _left = false;
+            _leftLanding = 0;
+        }
 
         private static bool IsHost => NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
 

@@ -16,6 +16,8 @@ namespace GoodForBusiness.Patches
     {
         private static readonly Dictionary<RadMechAI, BusinessGooAI> Last = new Dictionary<RadMechAI, BusinessGooAI>();
 
+        internal static void Reset() => Last.Clear();
+
         [HarmonyPostfix]
         private static void Postfix(RadMechAI __instance, ref bool __result)
         {
