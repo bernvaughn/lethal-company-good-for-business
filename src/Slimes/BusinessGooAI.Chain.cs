@@ -49,7 +49,7 @@ namespace GoodForBusiness.Slimes
         internal bool IsOrbiting => IsFloating && !IsOnRoof;
         internal bool OnShell => ChainState.Value == 0 && OrbitDistance.Value > 0f && OrbitSpeed.Value != 0f;
 
-        private ShellOrbit ShellOrbitValue => new ShellOrbit(OrbitDistance.Value, OrbitHeight.Value, OrbitTilt.Value, OrbitTiltYaw.Value,
+        internal ShellOrbit ShellOrbitValue => new ShellOrbit(OrbitDistance.Value, OrbitHeight.Value, OrbitTilt.Value, OrbitTiltYaw.Value,
             OrbitSpeed.Value, OrbitAngle0.Value, OrbitPhase.Value, OrbitBobSpeed.Value);
 
         internal bool ChainAlive => IsSpawned && !isEnemyDead && !Captured;
@@ -514,9 +514,13 @@ namespace GoodForBusiness.Slimes
                 int seed = SlimeLaunch.LandingId * 7919;
                 foreach (var g in Chain) seed = unchecked(seed * 31 + (int)g.NetworkObjectId);
                 var clear = OrbitFloatHost.Clear(round);
-                var orbits = OrbitShells.AssignShells(Radii(Chain), clear, GoodForBusinessPlugin.ModConfig.OrbitHeightSpreadMeters.Value, seed);
+                var cfg = GoodForBusinessPlugin.ModConfig;
+                float bandMin = cfg.OrbitMinMeters.Value, bandMax = Math.Max(cfg.OrbitMaxMeters.Value, bandMin + ConfigRules.OrbitBandMinWidth);
+                var band = OrbitShells.AssignBand(Radii(Chain), clear, bandMin, bandMax, cfg.OrbitHeightSpreadMeters.Value, seed);
+                var orbits = band.Orbits;
+                if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {band.Summary}");
                 for (int i = 0; i < Chain.Count; i++) Shells[Chain[i].NetworkObjectId] = orbits[i];
-                if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: releasing {Chain.Count} slime(s) to orbits, outermost shell {orbits[orbits.Length - 1].Rho:0.0} m.");
+                if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: releasing {Chain.Count} slime(s) to orbits, outermost shell {band.BandMax:0.0} m.");
             }
             _phase = Phase.Release;
             _nextRelease = now;

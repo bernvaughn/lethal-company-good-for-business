@@ -81,8 +81,8 @@ namespace GoodForBusiness.Tests
             var r = Radii(4);
             var orbits = OrbitShells.AssignShells(r, Clear, Spread, 5);
             var copy = orbits.ToArray();
-            var existing = orbits.Select((o, i) => (o.Rho, r[i])).ToList();
-            var j = OrbitShells.AddJoiner(existing, 2.5f, Clear, Spread, 11);
+            var existing = orbits.Select((o, i) => (o, r[i])).ToList();
+            var j = OrbitShells.AddJoiner(existing, 2.5f, Clear, Spread, 85f, 11);
             Assert.Equal(copy, orbits);
             for (float t = 0f; t < 500f; t += 4.1f)
             {
@@ -96,8 +96,8 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void AJoinerTakesAGapBetweenShellsWhenOneFits()
         {
-            var existing = new List<(float, float)> { (20f, 1.4f), (60f, 1.4f) };
-            var j = OrbitShells.AddJoiner(existing, 1.4f, Clear, Spread, 1);
+            var existing = new List<(ShellOrbit, float)> { (new ShellOrbit(20f, 0f, 0f, 0f, 0.02f, 0f, 0f, 1f), 1.4f), (new ShellOrbit(60f, 0f, 0f, 0f, 0.02f, 0f, 0f, 1f), 1.4f) };
+            var j = OrbitShells.AddJoiner(existing, 1.4f, Clear, Spread, 85f, 1);
             Assert.InRange(j.Rho, 20f, 60f);
         }
 
