@@ -1,12 +1,13 @@
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
+using System.Linq;
 using Xunit;
 
 namespace GoodForBusiness.Tests
 {
     public class MedicMealTests
     {
-        private static EaterInfo Hurt(SlimeType kind = SlimeType.Porter) => new EaterInfo { Kind = kind, Grown = true, Health = 4, Full = 12, Place = MealPlace.Outdoors };
+        private static EaterInfo Hurt(SlimeType kind = SlimeType.Porter) => new EaterInfo { Kind = kind, Grown = true, Health = 4, Full = 12, BiteHeal = 3, Place = MealPlace.Outdoors };
 
         [Fact] public void Heal_AddsThree_CappedAtFull()
         {
@@ -39,13 +40,35 @@ namespace GoodForBusiness.Tests
             Assert.False(MedicMeal.IsEdible(SlimeType.Porter, true, true, false, true));
         }
 
-        [Fact] public void Medic_DoesNotEatItself_ButEatsFromAnotherMedic()
+        [Fact] public void Medic_NeverBitesMedic()
         {
+            Assert.False(MedicMeal.WantsToEat(Hurt(SlimeType.Medic)));
             Assert.False(MedicMeal.CanEatFrom(5, 5));
-            Assert.True(MedicMeal.CanEatFrom(5, 6));
-            Assert.True(MedicMeal.CanEatFrom(6, 5));
-            Assert.True(MedicMeal.WantsToEat(Hurt(SlimeType.Medic)));
-            Assert.True(MedicMeal.IsEdible(SlimeType.Medic, true, true, false, true));
+            Assert.True(MedicMeal.WantsToEat(Hurt()));
+        }
+
+        [Fact] public void NeedsBite_Threshold()
+        {
+            Assert.False(MedicMeal.NeedsBite(11, 12, 3));
+            Assert.False(MedicMeal.NeedsBite(10, 12, 3));
+            Assert.True(MedicMeal.NeedsBite(9, 12, 3));
+            Assert.False(MedicMeal.NeedsBite(3, 4, 3));
+            Assert.True(MedicMeal.NeedsBite(1, 4, 3));
+            Assert.False(MedicMeal.NeedsBite(12, 12, 3));
+            Assert.False(MedicMeal.NeedsBite(12, 12, 0));
+            Assert.True(MedicMeal.NeedsBite(11, 12, 0));
+        }
+
+        [Fact] public void EatOrder_MostHurtFirst_StableTies()
+        {
+            Assert.Equal(new[] { 3, 0, 1, 2 }, MedicMeal.EatOrder(new[] { (6, 12), (2, 4), (9, 12), (3, 12) }).ToArray());
+            Assert.Equal(new[] { 0, 1, 2 }, MedicMeal.EatOrder(new[] { (6, 12), (3, 6), (6, 12) }).ToArray());
+        }
+
+        [Fact] public void CanGiveBite_NeedsOneHealthLeft()
+        {
+            Assert.True(MedicMeal.CanGiveBite(2, 1));
+            Assert.False(MedicMeal.CanGiveBite(1, 1));
         }
 
         [Fact] public void PlayerBlocks_Rules()
@@ -97,8 +120,8 @@ namespace GoodForBusiness.Tests
         {
             Assert.Equal(1, MedicMeal.PickNearest(new[] { 9f, 2f, 5f }));
             Assert.Equal(-1, MedicMeal.PickNearest(new float[0]));
-            Assert.Equal("Medic Slime: Porter slime bites, +3 health (7/12), Medic 8/12", MedicMeal.LogLine("Porter", 3, 7, 12, 8, 12));
-            Assert.Equal("Medic Slime: Porter slime refused: Too small to bite (Medic 1/12)", MedicMeal.RefusalLine("Porter", 1, 12));
+            Assert.Equal("Medic Slime: Porter Slime bites, +3 health (7/12), Medic 8/12", MedicMeal.LogLine("Porter Slime", 3, 7, 12, 8, 12));
+            Assert.Equal("Medic Slime: Porter Slime refused: Too small to bite (Medic 1/12)", MedicMeal.RefusalLine("Porter Slime", 1, 12));
         }
     }
 }
