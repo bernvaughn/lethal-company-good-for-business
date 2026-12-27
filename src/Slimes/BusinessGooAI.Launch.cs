@@ -40,7 +40,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Called every frame before the ship-moving gate. Starts a launch when one is due.</summary>
         private void LaunchTick(StartOfRound round)
         {
-            if (!LaunchEnabled || Captured || IsAway || InFacility || isEnemyDead || Errand != null || _sync == null) return;
+            if (!LaunchEnabled || Captured || IsAway || InFacility || isEnemyDead || Errand != null || _sync == null || IsFloating) return;
             if (round.elevatorTransform == null || round.inShipPhase || round.shipIsLeaving || ShipRecall.Active) return;
             if (transform.parent != round.elevatorTransform || (_hopper != null && _hopper.IsHopping)) return;
             if (Porter != null && Porter.Active) return;
@@ -50,10 +50,11 @@ namespace GoodForBusiness.Slimes
                 int id = SlimeLaunch.LandingId;
                 if (id == 0 && round.shipHasLanded) id = -1; // joined after the descent: launch once now
                 if (id == 0 || _launchedLanding == id) return;
-                if (!AtDeck(round)) { _launchedLanding = id; return; }
+                if (!AtDeck(round) && !_wasFloating) { _launchedLanding = id; return; }
                 var spot = FindLaunchSpot(round, LandingCenter(round), TooBigMinRing, GoodForBusinessPlugin.ModConfig.TooBigLandingMeters.Value, true, out bool found);
                 if (!found && !round.shipHasLanded) return; // the moon may still be loading: try again, or fall back at landing end
                 _launchedLanding = id;
+                _wasFloating = false;
                 BeginLaunch(round, spot, !found, false);
                 return;
             }

@@ -313,7 +313,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. The API hurts this slime through the normal hit path.</summary>
         internal void ApiHit(int damage)
         {
-            if (!IsServer || isEnemyDead) return;
+            if (!IsServer || isEnemyDead || IsFloating) return;
             _apiHitting = true;
             try { HitEnemyOnLocalClient(damage); }
             finally { _apiHitting = false; }
@@ -338,8 +338,10 @@ namespace GoodForBusiness.Slimes
             RecallTick();
             if (!isEnemyDead) ClearDoorway(round, false);
             if (isEnemyDead) return;
+            OrbitFloatHost.Tick(round);
             LaunchTick(round);
             if (SlimeLaunch.IsLaunching(_sync)) return;
+            if (IsFloating) return; // floats in orbit: the drive poses it
             if (ShipMoving()) { _stuck.Reset(); return; }
             _aiTimer += Time.deltaTime;
             if (_aiTimer >= Mathf.Max(0.1f, AIIntervalTime))
@@ -2280,7 +2282,7 @@ namespace GoodForBusiness.Slimes
 
         public override void HitEnemy(int force = 1, PlayerControllerB? playerWhoHit = null, bool playHitSFX = false, int hitID = -1)
         {
-            if (isEnemyDead) return;
+            if (isEnemyDead || IsFloating) return;
             if (IgnoreDistractHit(playerWhoHit)) return;
             enemyHP -= force;
             if (IsServer)
@@ -2397,7 +2399,7 @@ namespace GoodForBusiness.Slimes
 
         public override void KillEnemy(bool destroy = false)
         {
-            if (isEnemyDead) return;
+            if (isEnemyDead || IsFloating) return;
             isEnemyDead = true;
             if (!IsServer) return;
             Scav?.OnDeath();

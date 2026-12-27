@@ -1,0 +1,96 @@
+using System;
+using System.Collections.Generic;
+using GoodForBusiness.Logic;
+using Xunit;
+
+namespace GoodForBusiness.Tests
+{
+    public class OrbitFloatTests
+    {
+        private const float Clear = 12f;
+
+        private static float[] Radii(int n)
+        {
+            var r = new float[n];
+            for (int i = 0; i < n; i++) r[i] = i % 3 == 0 ? 1.4f : i % 3 == 1 ? 2.1f : 3.0f;
+            return r;
+        }
+
+        private static float Dist((float x, float y, float z) a, (float x, float y, float z) b)
+            => (float)Math.Sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+
+        [Theory]
+        [InlineData(1)] [InlineData(5)] [InlineData(20)]
+        public void SlimesKeepApartAndOutOfTheShip(int n)
+        {
+            var radii = Radii(n);
+            var slots = OrbitFloat.Layout(radii, Clear, OrbitFloat.Gap, 100f);
+            for (float t = 100f; t < 100f + 400f; t += 5f)
+            {
+                var pos = new List<(float x, float y, float z)>();
+                foreach (var s in slots) pos.Add(OrbitFloat.Position(s, t));
+                for (int i = 0; i < n; i++)
+                {
+                    Assert.True(Dist(pos[i], (0, 0, 0)) >= Clear + radii[i] - 0.001f, $"slime {i} inside the ship clear radius at {t}");
+                    for (int j = i + 1; j < n; j++)
+                        Assert.True(Dist(pos[i], pos[j]) >= radii[i] + radii[j] + OrbitFloat.Gap - 0.01f, $"slimes {i} and {j} touch at {t}");
+                }
+            }
+        }
+
+        [Fact]
+        public void BiggerSlimesNeverFloatNearer()
+        {
+            var radii = Radii(20);
+            var slots = OrbitFloat.Layout(radii, Clear, OrbitFloat.Gap, 0f);
+            for (int i = 0; i < radii.Length; i++)
+                for (int j = 0; j < radii.Length; j++)
+                    if (radii[i] < radii[j]) Assert.True(slots[i].Distance <= slots[j].Distance);
+            float min = float.MaxValue, max = 0f;
+            foreach (var sl in slots) { min = Math.Min(min, sl.Distance); max = Math.Max(max, sl.Distance); }
+            Assert.True(min < max); // 20 slimes need more than one ring
+        }
+
+        [Fact]
+        public void LayoutIsTheSameForTheSameInput()
+        {
+            var a = OrbitFloat.Layout(Radii(12), Clear, OrbitFloat.Gap, 50f);
+            var b = OrbitFloat.Layout(Radii(12), Clear, OrbitFloat.Gap, 50f);
+            for (int i = 0; i < a.Length; i++)
+            {
+                Assert.Equal(a[i].Angle0, b[i].Angle0);
+                Assert.Equal(a[i].Distance, b[i].Distance);
+                Assert.Equal(a[i].Phase, b[i].Phase);
+            }
+        }
+
+        [Fact]
+        public void AFarSlimeDriftsAtTheSetSpeed()
+        {
+            var s = OrbitFloat.Layout(new[] { 2.0f }, Clear, OrbitFloat.Gap, 0f)[0];
+            var p0 = OrbitFloat.Position(s, 0f);
+            var p1 = OrbitFloat.Position(s, 1f);
+            float flat = (float)Math.Sqrt((p1.x - p0.x) * (p1.x - p0.x) + (p1.z - p0.z) * (p1.z - p0.z));
+            Assert.InRange(flat, 0.35f, 0.45f);
+        }
+
+        [Fact]
+        public void GlideStartsAtFromAndEndsAtTo()
+        {
+            var from = (1f, 2f, 3f);
+            var to = (11f, 12f, 13f);
+            Assert.Equal(from, OrbitFloat.Glide(from, to, 0f, 4f));
+            Assert.Equal(to, OrbitFloat.Glide(from, to, 9f, 4f));
+        }
+
+        [Fact]
+        public void ClearRadiusAddsTheMargin()
+        {
+            float r = OrbitFloat.ClearRadius(new[] { (3f, 0f, 4f), (1f, 0f, 0f) }, (0f, 0f, 0f), 3f);
+            Assert.Equal(8f, r, 3);
+        }
+
+        [Fact]
+        public void EmptyLayoutIsEmpty() => Assert.Empty(OrbitFloat.Layout(new float[0], Clear, OrbitFloat.Gap, 0f));
+    }
+}

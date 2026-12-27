@@ -184,6 +184,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> LaunchOnLanding { get; }
         public ConfigEntry<string> HeadHomeTime { get; }
         public ConfigEntry<float> TooBigLandingMeters { get; }
+        public ConfigEntry<bool> TooBigFloatInOrbit { get; }
         public ConfigEntry<string> TooBigRoamMetersPerSizeStage { get; }
         public ConfigEntry<string> TurnBackDistancePerSizeStage { get; }
 
@@ -626,6 +627,8 @@ namespace GoodForBusiness.Configuration
             TooBigLandingMeters = config.Bind("Grown Slime", "TooBigLandingMeters", ConfigRules.LandingMetersDefault,
                 new ConfigDescription("How far from the ship's landing spot a launched too-big slime may land, in metres.",
                     new AcceptableValueRange<float>(ConfigRules.LandingMetersMin, ConfigRules.LandingMetersMax)));
+            TooBigFloatInOrbit = config.Bind("Grown Slime", "TooBigFloatInOrbit", true,
+                "While the ship is in orbit, a too-big slime floats in space around the ship, keeps apart from the others and never enters the ship. It comes down beside the ship before landing and follows the ship up at take-off. Nothing can hurt it while it floats. When false, a too-big slime rests on the deck in orbit.");
             CompanyMoonRangeMultiplier = config.Bind("Wander", "CompanyMoonRangeMultiplier", SlimeWander.CompanyRangeMultiplierDefault,
                 new ConfigDescription("On the Company moon a grown slime's wander range is multiplied by this. The Company moon is safe.",
                     new AcceptableValueRange<float>(ConfigRules.CompanyRangeMultiplierMin, ConfigRules.CompanyRangeMultiplierMax)));

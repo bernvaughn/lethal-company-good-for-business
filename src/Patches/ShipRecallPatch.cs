@@ -49,6 +49,12 @@ namespace GoodForBusiness.Patches
                 foreach (var goo in GooSpawner.Live.ToArray())
                     if (goo != null && goo.IsSpawned) goo.TeleportToShipIfOutside();
             End();
+            if (IsHost)
+            {
+                OrbitFloatHost.MarkLeft();
+                var round = StartOfRound.Instance;
+                if (round != null) OrbitFloatHost.Tick(round, true);
+            }
         }
     }
 

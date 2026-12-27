@@ -1,0 +1,238 @@
+using System.Collections.Generic;
+using System.Text;
+using GoodForBusiness.Logic;
+using GoodForBusiness.Patches;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace GoodForBusiness.Slimes
+{
+    /// <summary>
+    /// A too-big slime floats around the ship while it is in orbit. The host writes a ring slot. Every peer draws the
+    /// same spot from the slot and the server clock, in ship-local space, so the slime follows the ship.
+    /// </summary>
+    public partial class BusinessGooAI
+    {
+        /// <summary>Angle at time 0, ring distance (0 = not floating), bob phase, and the server time the lift began.</summary>
+        public readonly NetworkVariable<Vector4> OrbitSlotVar = new NetworkVariable<Vector4>(
+            Vector4.zero, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        /// <summary>Ship-local spot where the lift began.</summary>
+        public readonly NetworkVariable<Vector3> OrbitFrom = new NetworkVariable<Vector3>(
+            Vector3.zero, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        internal bool IsFloating => OrbitSlotVar.Value.y > 0f;
+
+        internal static bool SyncIsFloating(SlimeNetworkSync? sync) => sync != null && sync.Goo != null && sync.Goo.IsFloating;
+
+        /// <summary>Host only. The slime left its float spot for the landing and has not launched yet.</summary>
+        private bool _wasFloating;
+        private ScanNodeProperties? _orbitScan;
+        private int _orbitScanBase = -1;
+
+        internal float OrbitRadius => BodyRadius;
+
+        /// <summary>Host only. A live, free too-big slime on the ship, outside the room, that may float.</summary>
+        internal bool CanFloat(StartOfRound round)
+        {
+            if (!IsTooBig || isEnemyDead || Captured || InFacility || IsAway || round.elevatorTransform == null) return false;
+            if (SlimeEjection.IsEjecting(_sync) || SlimeLaunch.IsLaunching(_sync)) return false;
+            if (transform.parent != round.elevatorTransform) return false;
+            if (!IsFloating && round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(transform.position)) return false;
+            return true;
+        }
+
+        /// <summary>Host only. Sets the slot. A lift (or glide) from the current spot starts now.</summary>
+        internal void SetOrbitSlot(OrbitSlot slot, Vector3 fromLocal, float now)
+        {
+            if (IsFloating && Mathf.Abs(OrbitSlotVar.Value.y - slot.Distance) < 0.01f
+                && Mathf.Abs(Mathf.DeltaAngle(OrbitSlotVar.Value.x * Mathf.Rad2Deg, slot.Angle0 * Mathf.Rad2Deg)) < 0.1f) return;
+            OrbitFrom.Value = fromLocal;
+            OrbitSlotVar.Value = new Vector4(slot.Angle0, slot.Distance, slot.Phase, now);
+            _mode = Mode.Idle;
+            _plan.Rest(1f);
+            _hopper?.CancelForCapture();
+        }
+
+        /// <summary>Host only. The slime stops floating. With <paramref name="toDeck"/> it glides back to the deck.</summary>
+        internal void ClearOrbitSlot(StartOfRound round, bool keepForLaunch, bool toDeck)
+        {
+            if (!IsFloating) return;
+            OrbitSlotVar.Value = Vector4.zero;
+            _wasFloating = keepForLaunch;
+            _plan.Rest(1f);
+            if (toDeck && round.elevatorTransform != null)
+            {
+                var ship = round.elevatorTransform;
+                SqueezeClientRpc(transform.localPosition, ship.InverseTransformPoint(DeckWorld(round)), false, false);
+            }
+        }
+
+        /// <summary>Every peer, from LateUpdate. Poses a floating slime.</summary>
+        private void OrbitDrive()
+        {
+            var v = OrbitSlotVar.Value;
+            bool floating = v.y > 0f;
+            UpdateOrbitScan(floating, v.y);
+            if (!floating || !IsSpawned || isEnemyDead || Captured) return;
+            if (SlimeEjection.IsEjecting(_sync) || SlimeLaunch.IsLaunching(_sync)) return;
+            var round = StartOfRound.Instance;
+            var net = NetworkManager.Singleton;
+            if (round == null || round.elevatorTransform == null || net == null || transform.parent != round.elevatorTransform) return;
+            float now = (float)net.ServerTime.Time;
+            var slot = new OrbitSlot(v.x, v.y, v.z);
+            var c = OrbitFloatHost.Centre(round);
+            var o = OrbitFloat.Position(slot, now);
+            var target = (x: c.x + o.x, y: c.y + o.y, z: c.z + o.z);
+            float t = now - v.w;
+            if (t < OrbitFloat.LiftSeconds)
+            {
+                var f = OrbitFrom.Value;
+                target = OrbitFloat.Glide((f.x, f.y, f.z), target, t, OrbitFloat.LiftSeconds);
+            }
+            transform.localPosition = new Vector3(target.x, target.y, target.z);
+            if (IsServer) serverPosition = transform.position;
+        }
+
+        /// <summary>The scan reaches farther while the slime floats, so a player in the ship can scan it.</summary>
+        private void UpdateOrbitScan(bool floating, float distance)
+        {
+            if (_orbitScan == null)
+            {
+                _orbitScan = GetComponentInChildren<ScanNodeProperties>(true);
+                if (_orbitScan == null) return;
+            }
+            if (floating)
+            {
+                if (_orbitScanBase < 0) _orbitScanBase = _orbitScan.maxRange;
+                _orbitScan.maxRange = Mathf.Max(_orbitScanBase, Mathf.CeilToInt(distance + 10f));
+            }
+            else if (_orbitScanBase >= 0)
+            {
+                _orbitScan.maxRange = _orbitScanBase;
+                _orbitScanBase = -1;
+            }
+        }
+    }
+
+    /// <summary>Host only. Decides who floats and where, once per second, for every too-big slime.</summary>
+    internal static class OrbitFloatHost
+    {
+        private const float HullMargin = 3f;
+        private const float FallbackClear = 14f;
+
+        private static Transform? _ship;
+        private static Vector3 _centre;
+        private static float _clear;
+        private static float _next;
+        private static string _signature = "";
+        private static bool _lastOrbit;
+        private static bool _left;
+        private static int _leftLanding;
+
+        private static bool IsHost => NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
+
+        /// <summary>Take-off finished its teleports. The slimes float until the ship lands again.</summary>
+        public static void MarkLeft()
+        {
+            _left = true;
+            _leftLanding = SlimeLaunch.LandingId;
+            _next = 0f;
+        }
+
+        /// <summary>Ship-local centre of the ring. The same on every peer.</summary>
+        public static Vector3 Centre(StartOfRound round)
+        {
+            Refresh(round);
+            return _centre;
+        }
+
+        private static void Refresh(StartOfRound round)
+        {
+            var ship = round.elevatorTransform;
+            if (ship == _ship) return;
+            _ship = ship;
+            var b = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds : new Bounds(ship.position, new Vector3(8f, 4f, 12f));
+            _centre = ship.InverseTransformPoint(b.center);
+            var pts = new List<(float x, float y, float z)>();
+            for (int i = 0; i < 8; i++)
+            {
+                var corner = new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z);
+                var l = ship.InverseTransformPoint(corner);
+                pts.Add((l.x, l.y, l.z));
+            }
+            var door = Object.FindObjectOfType<HangarShipDoor>();
+            var deck = ShipDeck.Local(round, door, door != null ? door.transform.position.y : ship.position.y);
+            pts.Add((deck.x, deck.y, deck.z));
+            _clear = round.shipInnerRoomBounds != null ? OrbitFloat.ClearRadius(pts, (_centre.x, _centre.y, _centre.z), HullMargin) : FallbackClear;
+            if (IsHost && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Orbit float: ship clear radius {_clear:0.0} m around ship-local {_centre} (hull margin {HullMargin} m).");
+        }
+
+        private static bool OrbitNow(StartOfRound round)
+        {
+            if (!GoodForBusinessPlugin.ModConfig.TooBigFloatInOrbit.Value) return false;
+            if (round.inShipPhase) return true;
+            return _left && _leftLanding == SlimeLaunch.LandingId;
+        }
+
+        public static void Tick(StartOfRound round, bool force = false)
+        {
+            if (!IsHost || round.elevatorTransform == null) return;
+            bool orbit = OrbitNow(round);
+            if (!force && orbit == _lastOrbit && Time.time < _next) return;
+            _lastOrbit = orbit;
+            _next = Time.time + 1f;
+            if (!orbit && _left && _leftLanding != SlimeLaunch.LandingId) _left = false;
+            Refresh(round);
+
+            var want = new List<BusinessGooAI>();
+            var all = GooSpawner.Live.ToArray();
+            foreach (var g in all)
+            {
+                if (g == null || !g.IsSpawned) continue;
+                if (g.IsFloating)
+                {
+                    bool can = g.CanFloat(round);
+                    if (!can) g.ClearOrbitSlot(round, false, false);
+                    else if (!orbit)
+                    {
+                        bool launch = !round.inShipPhase && GoodForBusinessPlugin.ModConfig.LaunchOnLanding.Value;
+                        g.ClearOrbitSlot(round, launch, !launch);
+                    }
+                    if (!orbit || !can) continue;
+                    want.Add(g);
+                    continue;
+                }
+                if (orbit && g.CanFloat(round)) want.Add(g);
+            }
+            if (!orbit) { _signature = ""; return; }
+
+            want.Sort((a, b) => a.NetworkObjectId.CompareTo(b.NetworkObjectId));
+            var sb = new StringBuilder();
+            bool allFloating = true;
+            foreach (var g in want)
+            {
+                sb.Append(g.NetworkObjectId).Append(':').Append(Mathf.RoundToInt(g.OrbitRadius * 10f)).Append(';');
+                if (!g.IsFloating) allFloating = false;
+            }
+            string sig = sb.ToString();
+            if (sig == _signature && allFloating) return;
+            _signature = sig;
+            if (want.Count == 0) return;
+
+            float now = (float)NetworkManager.Singleton.ServerTime.Time;
+            var radii = new List<float>(want.Count);
+            foreach (var g in want) radii.Add(g.OrbitRadius);
+            var slots = OrbitFloat.Layout(radii, _clear, OrbitFloat.Gap, now);
+            float maxD = 0f;
+            for (int i = 0; i < want.Count; i++)
+            {
+                want[i].SetOrbitSlot(slots[i], want[i].transform.localPosition, now);
+                maxD = Mathf.Max(maxD, slots[i].Distance);
+            }
+            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Orbit float: {want.Count} too-big slime(s) laid out, ship clear radius {_clear:0.0} m, outermost ring {maxD:0.0} m, lift {OrbitFloat.LiftSeconds:0} s.");
+        }
+    }
+}
