@@ -195,8 +195,89 @@ namespace GoodForBusiness.Logic
         public static string JumpLine(string kind, string from, string to, float rise, float dist) =>
             string.Format(CultureInfo.InvariantCulture, "Slime ladder jump ({0}): from {1} to {2}, rise {3:0.0} m, {4:0.0} m", kind, from, to, rise, dist);
 
+        public const float WideRadius = 5f, MinClimbRise = 1f, LaterCornerRise = 1f;
+        public const int MaxCandidates = 120;
+
+        /// <summary>The center first, then 8 points on each ring radius, all in the flat plane at the center height.</summary>
+        public static List<(float x, float y, float z)> RingPoints((float x, float y, float z) center, params float[] radii)
+        {
+            var list = new List<(float x, float y, float z)> { center };
+            foreach (float r in radii)
+                for (int k = 0; k < 8; k++)
+                {
+                    double a = k * Math.PI / 4;
+                    list.Add((center.x + (float)Math.Cos(a) * r, center.y, center.z + (float)Math.Sin(a) * r));
+                }
+            return list;
+        }
+
+        /// <summary>
+        /// Where to try to land: the climb end and rings of 1.5, 3 and 5 m round it, then each later route corner
+        /// that is at least 1 m above the start, with the same rings. Capped at 120 points.
+        /// </summary>
+        public static List<(float x, float y, float z)> LandingCandidates((float x, float y, float z) start, (float x, float y, float z) climbEnd, IReadOnlyList<(float x, float y, float z)> corners)
+        {
+            var radii = new[] { 1.5f, LandingRadius, WideRadius };
+            var list = RingPoints(climbEnd, radii);
+            bool past = false;
+            foreach (var c in corners)
+            {
+                if (!past) { if (Flat(c, climbEnd) < 0.5f && Math.Abs(c.y - climbEnd.y) < 0.5f) past = true; continue; }
+                if (c.y < start.y + LaterCornerRise) continue;
+                list.AddRange(RingPoints(c, radii));
+                if (list.Count >= MaxCandidates) break;
+            }
+            if (list.Count > MaxCandidates) list.RemoveRange(MaxCandidates, list.Count - MaxCandidates);
+            return list;
+        }
+
+        /// <summary>A jump at a climb must gain at least 1 m. A drop or a sideways hop is no climb.</summary>
+        public static bool GainsClimb(float rise, bool atClimb) => !atClimb || rise >= MinClimbRise;
+
+        public struct LandingPick
+        {
+            public bool Found;
+            public (float x, float y, float z) Point;
+            public int Tried;
+            public float NearestFloor;
+            public bool SawFloor;
+            public bool ArcRefused;
+        }
+
+        /// <summary>
+        /// The first candidate that has floor (floorAt gives its floor point), gains the climb and has a clear arc.
+        /// Counts the points tried and how near the nearest floor was to the climb end.
+        /// </summary>
+        public static LandingPick PickLanding((float x, float y, float z) start, (float x, float y, float z) climbEnd, IReadOnlyList<(float x, float y, float z)> candidates, bool atClimb,
+            Func<(float x, float y, float z), (float x, float y, float z)?> floorAt, Func<(float x, float y, float z), bool> arcClear)
+        {
+            var pick = new LandingPick { NearestFloor = float.MaxValue };
+            foreach (var c in candidates)
+            {
+                pick.Tried++;
+                var f = floorAt(c);
+                if (!f.HasValue) continue;
+                var land = f.Value;
+                pick.SawFloor = true;
+                float d = Flat(land, climbEnd);
+                if (d < pick.NearestFloor) pick.NearestFloor = d;
+                if (!GainsClimb(land.y - start.y, atClimb)) continue;
+                if (!arcClear(land)) { pick.ArcRefused = true; continue; }
+                pick.Found = true;
+                pick.Point = land;
+                return pick;
+            }
+            return pick;
+        }
+
+        private static string P((float x, float y, float z) v) => string.Format(CultureInfo.InvariantCulture, "({0:0.0}, {1:0.0}, {2:0.0})", v.x, v.y, v.z);
+
         public static string RefusedLine(string kind, LadderRefusal reason, string other) =>
             string.Format(CultureInfo.InvariantCulture, "Slime ladder jump refused ({0}): {1}, trying {2}", kind, reason, other);
+
+        public static string RefusedLine(string kind, LadderRefusal reason, (float x, float y, float z) start, (float x, float y, float z) climbEnd, int tried, float nearestFloor, string other) =>
+            string.Format(CultureInfo.InvariantCulture, "Slime ladder jump refused ({0}): {1}, start {2}, climb end {3}, rise {4:0.0} m, {5} points tried, nearest floor {6}, trying {7}",
+                kind, reason, P(start), P(climbEnd), climbEnd.y - start.y, tried, nearestFloor >= float.MaxValue ? "n/a" : nearestFloor.ToString("0.0", CultureInfo.InvariantCulture) + " m", other);
     }
 
     /// <summary>Counts NoFloor, FloorStep, PathBlocked or BodyBlocked (a too narrow opening) refusals in a row at one place. Any hop or another refusal resets.</summary>

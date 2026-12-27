@@ -35,22 +35,29 @@ namespace GoodForBusiness.Slimes
         {
             partial = false;
             var path = new NavMeshPath();
-            if (!NavMesh.SamplePosition(from, out var a, 2f, NavMesh.AllAreas) || !NavMesh.SamplePosition(to, out var b, 2f, NavMesh.AllAreas)) return null;
+            if (!NavMesh.SamplePosition(from, out var a, 2f, NavMesh.AllAreas)) return null;
+            // The goal may be a door on a ledge: a small radius first, then a taller one.
+            if (!NavMesh.SamplePosition(to, out var b, 2f, NavMesh.AllAreas) && !NavMesh.SamplePosition(to, out b, 6f, NavMesh.AllAreas)) return null;
             if (!NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, path) || path.status == NavMeshPathStatus.PathInvalid) return null;
             partial = path.status == NavMeshPathStatus.PathPartial;
             return new List<Vector3>(path.corners);
         }
 
+        private List<(float x, float y, float z)> _routeCorners = new List<(float x, float y, float z)>();
+        private bool _climbReal;
         private List<(float x, float y, float z)> _forcedTargets = new List<(float x, float y, float z)>();
 
         private bool FindRouteClimb(Vector3 pos, Vector3 to, bool forced, out Climb climb)
         {
             climb = default;
             _forcedTargets.Clear();
+            _routeCorners.Clear();
+            _climbReal = true;
             var fwd = NavCorners3(pos, to, out bool partial);
             if (fwd == null || fwd.Count == 0) return false;
             var c3 = new List<(float x, float y, float z)>();
             foreach (var c in fwd) c3.Add(T3(c));
+            _routeCorners = c3;
             if (!partial)
             {
                 if (LadderJump.FindClimb(c3, LadderJump.StepLimit, out climb)) return true;
@@ -67,6 +74,9 @@ namespace GoodForBusiness.Slimes
                     if (LadderJump.IsSteep(T3(foot), T3(top), LadderJump.StepLimit))
                     {
                         climb = new Climb { Foot = T3(foot), Top = T3(top), Link = false };
+                        var after = new List<(float x, float y, float z)>();
+                        for (int i = back.Count - 1; i >= 0; i--) after.Add(T3(back[i]));
+                        _routeCorners = after;
                         return true;
                     }
                 }
@@ -75,6 +85,7 @@ namespace GoodForBusiness.Slimes
             // A stalled slime (five refusals): jump along the route, never farther than the reach.
             _forcedTargets = LadderJump.ForcedTargets(T3(pos), c3, GoodForBusinessPlugin.ModConfig.LadderJumpReachMeters.Value);
             if (_forcedTargets.Count == 0) return false;
+            _climbReal = to.y - pos.y > LadderJump.StepLimit;
             climb = new Climb { Foot = T3(pos), Top = _forcedTargets[0], Link = false };
             return true;
         }
@@ -96,29 +107,34 @@ namespace GoodForBusiness.Slimes
             if (reason == LadderRefusal.None)
             {
                 reason = LadderRefusal.NoLanding;
-                // A stalled slime tries every route point (farthest first), the landing ring round each, and rising arcs over the obstruction.
+                // The climb end and rings round it, then later route corners with rings: the first with floor, a rise of 1 m at a climb, and a clear arc.
                 bool many = forced && _forcedTargets.Count > 0;
-                var targets = many ? _forcedTargets : new List<(float x, float y, float z)> { climb.Top };
-                foreach (var t in targets)
+                var ends = many ? _forcedTargets : new List<(float x, float y, float z)> { climb.Top };
+                int tried = 0;
+                float nearest = float.MaxValue;
+                bool arcSeen = false;
+                foreach (var t in ends)
                 {
-                    var top = new Vector3(t.x, t.y, t.z);
-                    var ring = LadderJump.LandingRing(t, LadderJump.LandingRadius);
-                    if (many && ring.Count > 5) ring = ring.GetRange(0, 5);
-                    foreach (var (x, z) in ring)
-                    {
-                        if (!NavMesh.SamplePosition(new Vector3(x, top.y, z), out var hit, 1.5f, NavMesh.AllAreas)) continue;
-                        var land = hit.position;
-                        if (Flat(land, top) > LadderJump.LandingRadius || Mathf.Abs(land.y - top.y) > 1f) continue;
-                        if (BuildingProbe.Blocked(land, r, transform, out _)) continue;
-                        var peaks = LadderJump.ArcPeaks(pos.y, land.y);
-                        int k = LadderJump.FirstClearPeak(T3(pos), T3(land), peaks, p => ArcBlockedAt(round, p, arcR));
-                        if (k < 0) { reason = LadderRefusal.Arc; continue; }
-                        landing = land;
-                        peak = peaks[k];
-                        reason = LadderRefusal.None;
-                        break;
-                    }
-                    if (reason == LadderRefusal.None) break;
+                    var cands = LadderJump.LandingCandidates(T3(pos), t, many ? new List<(float x, float y, float z)>() : _routeCorners);
+                    if (many && cands.Count > 17) cands = cands.GetRange(0, 17);
+                    var pick = LadderJump.PickLanding(T3(pos), t, cands, _climbReal,
+                        c => { var f = FloorAt(round, c.x, c.y, c.z); return f.HasValue ? T3(f.Value) : ((float, float, float)?)null; },
+                        l => LadderJump.FirstClearPeak(T3(pos), l, LadderJump.ArcPeaks(pos.y, l.y), p => ArcBlockedAt(round, p, arcR)) >= 0);
+                    tried += pick.Tried;
+                    if (pick.NearestFloor < nearest) nearest = pick.NearestFloor;
+                    arcSeen |= pick.ArcRefused;
+                    if (!pick.Found) continue;
+                    landing = new Vector3(pick.Point.x, pick.Point.y, pick.Point.z);
+                    peak = LadderJump.ArcPeaks(pos.y, landing.y)[LadderJump.FirstClearPeak(T3(pos), pick.Point, LadderJump.ArcPeaks(pos.y, landing.y), p => ArcBlockedAt(round, p, arcR))];
+                    reason = LadderRefusal.None;
+                    break;
+                }
+                if (reason != LadderRefusal.None)
+                {
+                    if (arcSeen) reason = LadderRefusal.Arc;
+                    _refusedTried = tried;
+                    _refusedNearest = nearest;
+                    _refusedEnd = climb.Top;
                 }
             }
             if (reason != LadderRefusal.None) return LadderFailed(round, climb, reason, forced);
@@ -134,6 +150,32 @@ namespace GoodForBusiness.Slimes
             JumpClientRpc(ship.InverseTransformPoint(pos), ship.InverseTransformPoint(landing), peak, FloorJump.Duration(Flat(pos, landing), rise));
             return true;
         }
+
+        /// <summary>Floor near a landing candidate: a nav mesh point within 1.5 m in height, else the highest walkable surface under it (a grated walkway, a ledge, terrain).</summary>
+        private Vector3? FloorAt(StartOfRound round, float x, float y, float z)
+        {
+            if (NavMesh.SamplePosition(new Vector3(x, y, z), out var hit, 1.5f, NavMesh.AllAreas) && Mathf.Abs(hit.position.y - y) <= 1.5f && Flat(hit.position, new Vector3(x, y, z)) <= 1.5f)
+                return hit.position;
+            var hits = Physics.RaycastAll(new Vector3(x, y + 3f, z), Vector3.down, 6f, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            Vector3? best = null;
+            foreach (var h in hits)
+            {
+                if (h.normal.y < 0.6f) continue;
+                var f = BuildingProbe.FactsOf(h.collider, transform, round);
+                if (f.IsShip || f.IsCreature || f.IsItem || f.IsSlime || f.IsOwn || f.IsTrigger) continue;
+                if (!best.HasValue || h.point.y > best.Value.y) best = h.point;
+            }
+            return best;
+        }
+
+        private int _refusedTried;
+        private float _refusedNearest = float.MaxValue;
+        private (float x, float y, float z) _refusedEnd;
+        private int _ladderGaveUpLanding = -1;
+        private bool GaveUpLanding => _ladderGaveUpLanding == SlimeLaunch.LandingId;
+
+        private string Refused(StartOfRound round, Climb climb, LadderRefusal reason, string other) =>
+            LadderJump.RefusedLine(Kind.ToString(), reason, climb.Foot, _refusedEnd.x == 0 && _refusedEnd.z == 0 ? climb.Top : _refusedEnd, _refusedTried, _refusedNearest, other);
 
         /// <summary>Only solid terrain or a building at this arc point blocks the arc.</summary>
         private bool ArcBlockedAt(StartOfRound round, (float x, float y, float z) s, float arcR)
@@ -162,23 +204,25 @@ namespace GoodForBusiness.Slimes
             if (_mode == Mode.Returning)
             {
                 LogStall("going home");
-                // No other way home: go home by the ship recall teleport.
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LadderJump.RefusedLine(Kind.ToString(), reason, "home"));
-                TeleportToShipIfOutside("no way past a refused hop");
+                _ladderGaveUpLanding = SlimeLaunch.LandingId;
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + Refused(round, climb, reason, "home (stays home this landing)"));
+                // Walk home when outside: the ship recall teleport is the last resort, from the trip timer.
+                if (InFacility) TeleportToShipIfOutside("no way past a refused hop");
                 return true;
             }
-            var choice = LadderJump.FallbackChoice(_hasFire, _tripDoorSwap, InFacility);
+            var choice = GaveUpLanding ? LadderFallback.Home : LadderJump.FallbackChoice(_hasFire, _tripDoorSwap, InFacility);
             string kind = Kind.ToString();
             if (choice == LadderFallback.OtherEntrance)
             {
                 string other = Kind == SlimeType.Scout ? "main entrance" : "fire exit";
                 LogStall("trying " + other);
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LadderJump.RefusedLine(kind, reason, other));
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + Refused(round, climb, reason, other));
                 Retry("ladder", true);
                 return true;
             }
             LogStall("going home");
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LadderJump.RefusedLine(kind, reason, "home"));
+            _ladderGaveUpLanding = SlimeLaunch.LandingId;
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + Refused(round, climb, reason, "home (stays home this landing)"));
             if (InFacility) { TeleportToShipIfOutside("no way up the ladder"); return true; }
             _mode = Mode.Returning;
             var g = HomeGoal(round);

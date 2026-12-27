@@ -550,7 +550,7 @@ namespace GoodForBusiness.Slimes
             if (_mode == Mode.ToDoor)
             {
                 var outDoor = TripOutDoor();
-                if (outDoor.HasValue) _plan.SetGoal((outDoor.Value.x, outDoor.Value.z), false);
+                if (outDoor.HasValue) SetGoal3(outDoor.Value, false);
                 else { _mode = Mode.Idle; _plan.Rest(RestSeconds()); }
                 return;
             }
@@ -643,7 +643,7 @@ namespace GoodForBusiness.Slimes
             }
             else
             {
-                var to = new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z);
+                var to = GoalIs3() ? _goal3!.Value : new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z);
                 // Coming home from afar: walk to the foot of the way in, then follow the map.
                 bool flyHome = LaunchEnabled && !IsTooBig && _mode == Mode.Returning && !InFacility;
                 if (_mode == Mode.Returning && !aboard && !flyHome && ShipWalkMap.HasRoute && !(IsTooBig && ShipWalkMap.OnMap(pos, out _))) to = ShipWalkMap.GroundEnd;
@@ -1168,6 +1168,7 @@ namespace GoodForBusiness.Slimes
                     if (_mode == Mode.ToDoor) { _mode = Mode.Idle; _toDoorSince = -1f; _plan.Rest(1f); }
                     return false;
                 case LanternAction.GoToDoor:
+                    if (GaveUpLanding && _mode != Mode.ToDoor) return false;
                     if (_mode != Mode.ToDoor)
                     {
                         LogWhere("going to the main entrance");
@@ -1175,12 +1176,12 @@ namespace GoodForBusiness.Slimes
                         _toDoorSince = Time.time;
                         _movePos = transform.position;
                         _moveAt = Time.time;
-                        if (outDoor.HasValue) _plan.SetGoal((outDoor.Value.x, outDoor.Value.z), false);
+                        if (outDoor.HasValue) SetGoal3(outDoor.Value, false);
                     }
                     return true;
                 case LanternAction.TeleportToDoor:
                     // Cannot walk out of the ship, and nobody is near to see it. Jump to the outside door.
-                    LogWhere("cannot leave the ship, jumping to the main entrance");
+                    LogWhere(IsAboard(round) ? "cannot leave the ship, jumping to the main entrance" : "cannot reach the entrance on foot, jumping to it");
                     _doorFallback = true;
                     _toDoorSince = Time.time;
                     Teleport(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
@@ -1285,6 +1286,7 @@ namespace GoodForBusiness.Slimes
                     if (_mode == Mode.ToDoor) { _mode = Mode.Idle; _toDoorSince = -1f; _plan.Rest(1f); }
                     return false;
                 case ScoutAction.GoToDoor:
+                    if (GaveUpLanding && _mode != Mode.ToDoor) return false;
                     if (_mode != Mode.ToDoor)
                     {
                         LogWhere(_hasFire ? "going to the fire exit" : "going to the main entrance");
@@ -1292,11 +1294,11 @@ namespace GoodForBusiness.Slimes
                         _toDoorSince = Time.time;
                         _movePos = transform.position;
                         _moveAt = Time.time;
-                        if (outDoor.HasValue) _plan.SetGoal((outDoor.Value.x, outDoor.Value.z), false);
+                        if (outDoor.HasValue) SetGoal3(outDoor.Value, false);
                     }
                     return true;
                 case ScoutAction.TeleportToDoor:
-                    LogWhere("cannot leave the ship, jumping to the entrance");
+                    LogWhere(IsAboard(round) ? "cannot leave the ship, jumping to the entrance" : "cannot reach the entrance on foot, jumping to it");
                     _doorFallback = true;
                     _toDoorSince = Time.time;
                     Teleport(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
@@ -1673,6 +1675,7 @@ namespace GoodForBusiness.Slimes
                     if (_mode == Mode.ToDoor) { _mode = Mode.Idle; _toDoorSince = -1f; _plan.Rest(1f); }
                     return false;
                 case ProspectorAction.GoToDoor:
+                    if (GaveUpLanding && _mode != Mode.ToDoor) return false;
                     if (_mode != Mode.ToDoor)
                     {
                         LogWhere("going to the main entrance");
@@ -1680,11 +1683,11 @@ namespace GoodForBusiness.Slimes
                         _toDoorSince = Time.time;
                         _movePos = transform.position;
                         _moveAt = Time.time;
-                        if (outDoor.HasValue) _plan.SetGoal((outDoor.Value.x, outDoor.Value.z), false);
+                        if (outDoor.HasValue) SetGoal3(outDoor.Value, false);
                     }
                     return true;
                 case ProspectorAction.TeleportToDoor:
-                    LogWhere("cannot leave the ship, jumping to the entrance");
+                    LogWhere(IsAboard(round) ? "cannot leave the ship, jumping to the entrance" : "cannot reach the entrance on foot, jumping to it");
                     _doorFallback = true;
                     _toDoorSince = Time.time;
                     Teleport(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
@@ -1912,6 +1915,7 @@ namespace GoodForBusiness.Slimes
                     if (_rActive) ClearRescue();
                     return false;
                 case RescueAction.GoToDoor:
+                    if (GaveUpLanding && _mode != Mode.ToDoor) return false;
                     if (_mode != Mode.ToDoor)
                     {
                         LogWhere("going to the main entrance to rescue");
@@ -1919,11 +1923,11 @@ namespace GoodForBusiness.Slimes
                         _toDoorSince = Time.time;
                         _movePos = transform.position;
                         _moveAt = Time.time;
-                        if (outDoor.HasValue) _plan.SetGoal((outDoor.Value.x, outDoor.Value.z), false);
+                        if (outDoor.HasValue) SetGoal3(outDoor.Value, false);
                     }
                     return true;
                 case RescueAction.TeleportToDoor:
-                    LogWhere("cannot leave the ship, jumping to the entrance");
+                    LogWhere(IsAboard(round) ? "cannot leave the ship, jumping to the entrance" : "cannot reach the entrance on foot, jumping to it");
                     _doorFallback = true;
                     _toDoorSince = Time.time;
                     Teleport(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);

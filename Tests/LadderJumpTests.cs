@@ -274,5 +274,54 @@ namespace GoodForBusiness.Tests
             Assert.False(LadderJump.ForcedTarget((0, 0, 0), Route((0.4f, 0, 0)), 12f, out _));
             Assert.False(LadderJump.ForcedTarget((0, 0, 0), Route(), 12f, out _));
         }
+
+        // The logged Experimentation wall: start near (-75, -2, -18), door at (-113.2, 2.8, -17.7).
+        private static readonly (float x, float y, float z) Start = (-75f, -2f, -18f);
+
+        private static (float x, float y, float z)? TopOnly((float x, float y, float z) c) =>
+            c.x < -78f && c.x > -114f ? (c.x, 2.8f, c.z) : ((float, float, float)?)null;
+
+        [Fact]
+        public void WallLandsOnTopNotAtTheFoot()
+        {
+            var end = (-76f, -1.9f, -18f); // the climb end lies in the wall face
+            var cands = LadderJump.LandingCandidates(Start, end, Route((-76f, -1.9f, -18f), (-90f, 2.8f, -18f), (-113.2f, 2.8f, -17.7f)));
+            var pick = LadderJump.PickLanding(Start, end, cands, true, TopOnly, l => true);
+            Assert.True(pick.Found);
+            Assert.True(pick.Point.y - Start.y >= 1f);
+        }
+
+        [Fact]
+        public void LowGroundIsNeverPickedAtAClimb()
+        {
+            var end = (-76f, -1.9f, -18f);
+            var cands = LadderJump.LandingCandidates(Start, end, Route((-76f, -1.9f, -18f), (-90f, 2.8f, -18f)));
+            var pick = LadderJump.PickLanding(Start, end, cands, true, c => (c.x, -2f, c.z), l => true);
+            Assert.False(pick.Found);
+            Assert.Equal(cands.Count, pick.Tried);
+        }
+
+        [Fact]
+        public void FiveMeterRingIsInTheCandidates()
+        {
+            var cands = LadderJump.LandingCandidates(Start, (0, 0, 0), Route());
+            Assert.Contains(cands, c => Math.Abs(c.x - 5f) < 0.01f && Math.Abs(c.z) < 0.01f);
+            Assert.True(cands.Count <= LadderJump.MaxCandidates);
+        }
+
+        [Fact]
+        public void SidewaysJumpAtAClimbIsRejected()
+        {
+            Assert.False(LadderJump.GainsClimb(-0.4f, true));
+            Assert.True(LadderJump.GainsClimb(-0.4f, false));
+            Assert.True(LadderJump.GainsClimb(1.2f, true));
+        }
+
+        [Fact]
+        public void RefusalLineCarriesTheNumbers()
+        {
+            Assert.Equal("Slime ladder jump refused (Scout): NoLanding, start (-75.0, -2.0, -18.0), climb end (-76.0, -1.9, -18.0), rise 0.1 m, 49 points tried, nearest floor n/a, trying home",
+                LadderJump.RefusedLine("Scout", LadderRefusal.NoLanding, Start, (-76f, -1.9f, -18f), 49, float.MaxValue, "home"));
+        }
     }
 }
