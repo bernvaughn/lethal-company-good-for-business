@@ -27,6 +27,10 @@ namespace GoodForBusiness.Logic
         public const float StallMeters = 0.5f;
         public const float Cooldown = 10f;
 
+        /// <summary>Why a leave launch must wait for the ship, or null when the ship is landed with the door open and no recall.</summary>
+        public static string? ShipWhy(bool landed, bool doorOpen, bool inShipPhase, bool recall)
+            => inShipPhase ? "ship in orbit" : recall ? "recall" : !landed ? "ship not landed" : !doorOpen ? "door shut" : null;
+
         public static (LeaveStep step, LeaveReason reason, string why) Decide(LeaveInput i)
         {
             if (i.TooBig || !i.Aboard || !i.GoalOutside || i.InShipPhase || i.Recall) return (LeaveStep.None, LeaveReason.NoWalkRoute, "");

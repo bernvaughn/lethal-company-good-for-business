@@ -35,6 +35,16 @@ namespace GoodForBusiness.Tests
             Assert.Equal(LeaveStep.Launch, LeaveByLaunch.Decide(i).step);
         }
 
+        [Fact] public void GaveUp_DoorShut_WaitsAndShipWhyNamesIt()
+        {
+            var i = Base(); i.GaveUpLeaving = true; i.DoorOpen = false;
+            Assert.Equal(LeaveStep.Wait, LeaveByLaunch.Decide(i).step);
+            Assert.Equal("door shut", LeaveByLaunch.ShipWhy(true, false, false, false));
+            Assert.Equal("ship in orbit", LeaveByLaunch.ShipWhy(false, true, true, false));
+            Assert.Equal("recall", LeaveByLaunch.ShipWhy(true, true, false, true));
+            Assert.Null(LeaveByLaunch.ShipWhy(true, true, false, false));
+        }
+
         [Fact] public void DoorShutOrNotLanded_Waits()
         {
             var i = Base(); i.HasWalkRoute = false; i.DoorOpen = false;

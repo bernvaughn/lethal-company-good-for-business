@@ -766,7 +766,7 @@ namespace GoodForBusiness.Slimes
                 _mode = Mode.Idle;
                 _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
             }
-            else if (givingUp && aboard && !outside && !IsTooBig && GoalOutside(round)
+            else if (givingUp && aboard && !outside && !IsTooBig && GoalOutside(round) && LeaveShipWhy(round) == null
                      && LeaveByLaunchNow(round, LeaveReason.StuckLeaving, why.ToString()) is var launchFail)
             {
                 // It has a goal outside and could not walk out: leave by launch. Never rest at the door with a job.
@@ -1493,6 +1493,10 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. A Porter run that starts aboard with no walk route leaves by launch.</summary>
         internal string? PorterLaunchOut(StartOfRound round) => LeaveByLaunchNow(round, LeaveReason.NoWalkRoute, "no walk route");
 
+        /// <summary>The ship state that stops a leave launch (shut door, orbit, take-off, recall), or null.</summary>
+        private static string? LeaveShipWhy(StartOfRound round)
+            => LeaveByLaunch.ShipWhy(round.shipHasLanded && !round.shipIsLeaving, !round.hangarDoorsClosed, round.inShipPhase, GoodForBusiness.Patches.ShipRecall.Active);
+
         private float _lastLeaveLaunch = -100f;
         private readonly LeaveStall _leaveStall = new LeaveStall();
 
@@ -1504,6 +1508,8 @@ namespace GoodForBusiness.Slimes
         {
             if (!LaunchEnabled) return "aboard with no way out and launch is off";
             if (_sync == null || round.elevatorTransform == null) return "aboard with no way out and no launch";
+            string? shipWhy = LeaveShipWhy(round);
+            if (shipWhy != null) return shipWhy;
             string busy = PorterLaunchBusy();
             if (busy.Length > 0) return "launch busy: " + busy;
             var (min, max) = LaunchBandNow(false);
