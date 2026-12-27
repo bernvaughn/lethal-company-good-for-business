@@ -155,8 +155,7 @@ namespace GoodForBusiness.Slimes
                 _recentGround.RemoveAll(r => Time.time - r.time > 10f);
                 for (int tries = 0; tries < 6; tries++)
                 {
-                    var spot = FindLaunchSpot(round, min, max, true, out bool found);
-                    if (!found) break;
+                    if (!TryFindLaunchSpot(round, min, max, true, out var spot, out _)) break;
                     bool crowded = false;
                     foreach (var r in _recentGround)
                         if ((r.pos - spot).sqrMagnitude < 4f * BodyRadius * BodyRadius) { crowded = true; break; }

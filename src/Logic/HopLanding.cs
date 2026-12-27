@@ -27,6 +27,9 @@ namespace GoodForBusiness.Logic
         public const float StairBodyFactor = 0.6f;
         public const float StairStep = 0.1f;
 
+        /// <summary>The biggest floor step of a hop outside, for a body of the given scale. The launch floor test uses the same number.</summary>
+        public static float OutsideStepLimit(float scale) => 0.6f * scale;
+
         // The perpendicular distance to the slope is the vertical height times cos(slope).
         public static float OutsideBodyLift(float radius, float maxSlopeDegrees = 35f) =>
             radius / (float)Math.Cos(maxSlopeDegrees * Math.PI / 180d) + 0.05f;

@@ -46,5 +46,13 @@ namespace GoodForBusiness.Tests
             Assert.False(HullBoxRules.IsSane((0f, 0f), (60.5f, 20f)));
             Assert.False(HullBoxRules.IsSane((0f, 0f), (20f, 61f)));
         }
+
+        [Fact]
+        public void GordionSpotOutsideTheMeasuredHullIsNotZero()
+        {
+            // Build c22e3b4: hull x to 14.9, a too-big slime spot at ship-local (24.10, -16.52). The log said 0.0 m.
+            var d = ShipHull.Distance((24.10f, -16.52f), (-11.9f, -12.9f), (14.9f, 12.9f));
+            Assert.True(d > 9f);
+        }
     }
 }

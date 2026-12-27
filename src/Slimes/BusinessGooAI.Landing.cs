@@ -16,6 +16,7 @@ namespace GoodForBusiness.Slimes
         private int _underMapStrikes;
 
         internal float LaunchRadius => BodyRadius;
+        internal float HopScale => _hopper != null ? _hopper.BodyScale : 1f;
         internal Vector3 RampFootWorld(StartOfRound round) => RampFoot(round);
         internal bool BodyBlockedAtRadius(Vector3 ground, float radius) =>
             BuildingProbe.Blocked(ground, BuildingClearance.TestRadius(radius, BuildingProbe.Clearance), transform, out _);
@@ -95,10 +96,14 @@ namespace GoodForBusiness.Slimes
 
         // ---- The launch at the descent start ----
 
+        /// <summary>True on the Company moon for a too-big slime that stays with the ship (every kind but the Casino Slime).</summary>
+        private bool StaysOnCompany(StartOfRound round) => TooBigCompany(round) && !LaunchRules.TooBigLaunchesOnCompany(Kind);
+
         /// <summary>Host only. True when this too-big slime may launch with the others at the descent start.</summary>
         internal bool ReadyForLandingLaunch(StartOfRound round, int id)
         {
             if (!IsSpawned || isEnemyDead || _sync == null || !IsTooBig || Captured || IsAway || InFacility || Errand != null) return false;
+            if (StaysOnCompany(round)) return false;
             if (ShipRecall.Active || _launchedLanding == id || SlimeLaunch.IsLaunching(_sync) || JobBusy) return false;
             if (Porter != null && Porter.Active) return false;
             if (_hopper != null && _hopper.IsHopping) return false;

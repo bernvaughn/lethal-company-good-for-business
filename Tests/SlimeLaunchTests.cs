@@ -318,5 +318,12 @@ namespace GoodForBusiness.Tests
             Assert.Equal(2, LaunchSpots.AvoidCircles(inside, circles).Count);
             Assert.Equal(3, LaunchSpots.AvoidCircles(pts, new List<((float x, float z) c, float r)>()).Count);
         }
+
+        [Fact]
+        public void OnlyTheCasinoSlimeLaunchesTooBigOnCompany()
+        {
+            foreach (SlimeType k in System.Enum.GetValues(typeof(SlimeType)))
+                Assert.Equal(k == SlimeType.Casino, LaunchRules.TooBigLaunchesOnCompany(k));
+        }
     }
 }

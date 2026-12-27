@@ -60,7 +60,12 @@ namespace GoodForBusiness.Slimes
             }
             if (round == null) return;
             var edge = Watch.Update(round.inShipPhase, round.shipHasLanded, round.hangarDoorsClosed, round.shipIsLeaving);
-            if ((edge & ShipEdge.LandingStart) != 0) { LandingId++; LandingStartTime = Time.time; }
+            if ((edge & ShipEdge.LandingStart) != 0)
+            {
+                LandingId++;
+                LandingStartTime = Time.time;
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {LandingLog.Line(LandingId, round.currentLevel != null ? round.currentLevel.PlanetName : null)}");
+            }
             if ((edge & ShipEdge.LandingEnd) != 0 && LandingStartTime >= 0f)
             {
                 LastDescentSeconds = Time.time - LandingStartTime;

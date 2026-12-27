@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.AI;
@@ -64,6 +65,9 @@ namespace GoodForBusiness.Slimes
             float groundY = LandedShipPose.ToWorld(round, lf).y;
             float minD = cfg.LaunchMinMeters.Value, maxD = System.Math.Max(minD, cfg.TooBigLandingMeters.Value);
 
+            float scale = 1f;
+            foreach (var g in list) scale = Mathf.Max(scale, g.HopScale);
+            ForeignStructures.Ensure(round);
             var claimed = BusinessGooAI.OutsideDiscs(round, null, list);
             var cache = new Dictionary<(float, float), (bool ok, Vector3 p)>();
             bool haveOrigin = NavMesh.SamplePosition(LandedShipPose.ToWorld(round, ship.InverseTransformPoint(GroundOrigin(round, lead))), out var o, 6f, NavMesh.AllAreas);
@@ -73,10 +77,11 @@ namespace GoodForBusiness.Slimes
             {
                 if (!cache.TryGetValue(c, out var hit))
                 {
-                    hit = Probe(round, lead, c, groundY, minD, haveOrigin, o.position, path);
+                    hit = Probe(round, lead, c, groundY, minD, haveOrigin, o.position, path, scale);
                     cache[c] = hit;
                 }
                 if (!hit.ok) return false;
+                if (ForeignStructures.Blocks(hit.p, r)) return false;
                 if (ShipHull.Distance(c, hmin, hmax) < r + 2f) return false; // clear of the ship's landing path
                 if (DoorLane.Blocks(c, (lf.x, lf.z), (lane.x, lane.y), r)) return false;
                 return !lead.BodyBlockedAtRadius(hit.p, r);
@@ -87,6 +92,7 @@ namespace GoodForBusiness.Slimes
 
             var spots = new Vector3[n];
             var fallback = new bool[n];
+            var skip = new bool[n];
             var missing = new List<int>();
             for (int i = 0; i < n; i++)
             {
@@ -106,7 +112,9 @@ namespace GoodForBusiness.Slimes
                     if (DoorLane.Blocks(c, (lf.x, lf.z), (lane.x, lane.y), r)) return true;
                     if (!HopTargets.IsClear((w.x, w.z), r, taken)) return true;
                     var probe = new Vector3(w.x, groundY, w.z);
-                    return ProbedGround.Sample(probe, 6f, out var g) && (GoodForBusinessAPI.IsWanderBlocked(g) || WaterSurface.TryFind(g, g.y, out _));
+                    if (!ProbedGround.Sample(probe, 6f, out var g)) return false;
+                    if (GoodForBusinessAPI.IsWanderBlocked(g) || WaterSurface.TryFind(g, g.y, out _) || ForeignStructures.Blocks(g, r)) return true;
+                    return !HopFloorProbe.Passes(round, g, scale, null, "fallback", out _);
                 });
                 for (int k = 0; k < missing.Count; k++)
                 {
@@ -114,6 +122,13 @@ namespace GoodForBusiness.Slimes
                     w.y = groundY;
                     spots[missing[k]] = ProbedGround.Sample(w, 6f, out var g) ? g : w;
                     fallback[missing[k]] = true;
+                    if (!HopFloorProbe.Passes(round, spots[missing[k]], scale, null, "fallback", out _))
+                    {
+                        // A spot the hop would refuse is no spot. The slime stays in its orbit or on the deck.
+                        skip[missing[k]] = true;
+                        GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime launch skipped (too big, {list[missing[k]].Kind}): no ground it can hop from.");
+                        continue;
+                    }
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime launch spot fallback ({list[missing[k]].Kind}): no ground point found, own spread point at ({spots[missing[k]].x:0.0}, {spots[missing[k]].z:0.0}).");
                 }
             }
@@ -121,31 +136,32 @@ namespace GoodForBusiness.Slimes
             // Order: the spot nearest the door first; fallback spots last.
             var foot = LandedShipPose.ToWorld(round, lf);
             var order = new List<int>();
-            for (int i = 0; i < n; i++) order.Add(i);
+            for (int i = 0; i < n; i++) if (!skip[i]) order.Add(i);
             order.Sort((a, b) =>
             {
                 if (fallback[a] != fallback[b]) return fallback[a] ? 1 : -1;
                 int c = Flat(spots[a], foot).CompareTo(Flat(spots[b], foot));
                 return c != 0 ? c : a.CompareTo(b);
             });
-            var flights = new float[n];
-            for (int k = 0; k < n; k++)
+            int go = order.Count;
+            var flights = new float[go];
+            for (int k = 0; k < go; k++)
             {
                 int i = order[k];
                 flights[k] = LaunchPath.Duration(Vector3.Distance(list[i].transform.position, spots[i]));
             }
             var delays = DescentLaunch.Schedule(flights, cfg.LaunchStaggerSeconds.Value, budget, out float gap);
-            for (int k = 0; k < n; k++)
+            for (int k = 0; k < go; k++)
             {
                 int i = order[k];
                 list[i].LaunchFromDescent(round, id, spots[i], fallback[i], delays[k]);
             }
-            float lastLands = n > 0 ? delays[n - 1] + flights[n - 1] : 0f;
+            float lastLands = go > 0 ? delays[go - 1] + flights[go - 1] : 0f;
             float expected = TooBigLaunchTiming.ExpectedDescent(SlimeLaunch.LastDescentSeconds);
             float since = Time.time - LandedShipPose.DescentStartTime;
             string src = ShipHullBox.Source == HullSource.Measured ? "measured" : ShipHullBox.Source == HullSource.LastGood ? "last good" : "default";
             GoodForBusinessPlugin.Log.LogInfo(
-                $"[GoodForBusiness] Landing launch: {n} too-big slimes, hull box {hmax.x - hmin.x:0.0} x {hmax.z - hmin.z:0.0} m ({src}), {n - missing.Count} normal spots, {missing.Count} fallback, gap {gap:0.00} s, last lands {expected - since - lastLands:0.0} s before expected touchdown.");
+                $"[GoodForBusiness] Landing launch: {go} too-big slimes, hull box {hmax.x - hmin.x:0.0} x {hmax.z - hmin.z:0.0} m ({src}), {n - missing.Count} normal spots, {missing.Count - skip.Count(b => b)} fallback, {skip.Count(b => b)} skipped, gap {gap:0.00} s, last lands {expected - since - lastLands:0.0} s before expected touchdown.");
         }
 
         private static Vector3 GroundOrigin(StartOfRound round, BusinessGooAI lead) =>
@@ -159,13 +175,14 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Ground at a ship-local candidate, at the landed height: walkable, dry, not blocked, joined to the ship's ground.</summary>
         private static (bool ok, Vector3 p) Probe(StartOfRound round, BusinessGooAI lead, (float x, float z) c, float groundY, float minD,
-            bool haveOrigin, Vector3 origin, NavMeshPath path)
+            bool haveOrigin, Vector3 origin, NavMeshPath path, float scale)
         {
             var w = LandedShipPose.ToWorld(round, new Vector3(c.x, 0f, c.z));
             w.y = groundY;
             if (!ProbedGround.Sample(w, 6f, out var p)) return (false, default);
             if (GoodForBusinessAPI.IsWanderBlocked(p) || WaterSurface.TryFind(p, p.y, out _)) return (false, default);
             if (haveOrigin && !(NavMesh.CalculatePath(origin, p, NavMesh.AllAreas, path) && path.status == NavMeshPathStatus.PathComplete)) return (false, default);
+            if (!HopFloorProbe.Passes(round, p, scale, null, "too big", out _)) return (false, default); // the hop's own floor test
             return (true, p);
         }
     }

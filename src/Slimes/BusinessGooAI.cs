@@ -680,6 +680,7 @@ namespace GoodForBusiness.Slimes
             if (hopped)
             {
                 _stuck.NoteHop(Time.time);
+                _noFloor.NoteHop();
                 _noSpotLogged = false;
                 _plan.HopStarted();
                 return;
@@ -687,6 +688,7 @@ namespace GoodForBusiness.Slimes
             var why = _hopper != null ? _hopper.LastRefusal : HopRefusal.None;
             _stuck.NoteRefusal(why, Time.time);
             LogBlocked(round, why);
+            NoteNoFloor(round, why, pos);
             if (leg == null)
             {
                 _ladderStall.Note(why, (pos.x, pos.z));
@@ -869,6 +871,12 @@ namespace GoodForBusiness.Slimes
             if (RunLaunchedTooBig(round, monster, turnBack)) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool atDeck = AtDeck(round);
+            if (atDeck && LaunchEnabled && StaysOnCompany(round))
+            {
+                // On the Company moon a too-big slime that is not the Casino Slime stays with the ship.
+                if (_mode != Mode.Idle) { _mode = Mode.Idle; _plan.Rest(1f); }
+                return;
+            }
             float fromRamp = 0f;
             if (!atDeck && ShipExit.TryOutsideWorld(round, out var rampPoint))
             {
@@ -1413,8 +1421,8 @@ namespace GoodForBusiness.Slimes
             string busy = PorterLaunchBusy();
             if (busy.Length > 0) return "launch busy: " + busy;
             var (min, max) = LaunchBandNow(false);
-            var spot = FindLaunchSpot(round, min, max, false, out bool ok);
-            BeginLaunch(round, spot, !ok, false);
+            if (!TryFindLaunchSpot(round, min, max, false, out var spot, out bool usedFallback)) return "no ground it can hop from";
+            BeginLaunch(round, spot, usedFallback, false);
             return null;
         }
 
@@ -2091,6 +2099,7 @@ namespace GoodForBusiness.Slimes
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime moved ({reason}): ship-local {from} -> {to}.");
             _stuck.Reset();
+            _noFloor.Reset();
             if (GoodForBusinessPlugin.ModConfig.JumpBetweenFloors.Value && _hopper != null && !_hopper.IsHopping && FloorJump.OtherFloor(transform.position.y, world.y))
                 JumpClientRpc(from, to, FloorJump.Peak(transform.position.y, world.y), FloorJump.Duration(Flat(transform.position, world), world.y - transform.position.y));
             else if (_hopper != null && !_hopper.IsHopping && (world - transform.position).magnitude <= 3f)

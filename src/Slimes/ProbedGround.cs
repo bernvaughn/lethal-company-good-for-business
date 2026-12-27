@@ -96,6 +96,7 @@ namespace GoodForBusiness.Slimes
             float hull = 20f;
             if (ShipHullBox.TryGet(round, out var hmin, out var hmax)) hull = Mathf.Max(hmax.x - hmin.x, hmax.z - hmin.z) * 0.5f;
             int half = Mathf.Min(MaxHalf, Mathf.CeilToInt(hull + reach + 2f));
+            ForeignStructures.Ensure(round);
             var seed = ShipPoint(round);
             var desk = Object.FindObjectOfType<DepositItemsDesk>();
             var deskPoints = DeskPoints(desk);
@@ -108,7 +109,7 @@ namespace GoodForBusiness.Slimes
                 float x = centre.x + ix, z = centre.z + iz;
                 var origin = new Vector3(x, centre.y + 15f, z);
                 int n = Physics.RaycastNonAlloc(origin, Vector3.down, Hits, 45f, Physics.AllLayers, QueryTriggerInteraction.Collide);
-                bool have = false, water = false;
+                bool have = false, water = false, farBelow = false;
                 float bestY = float.MinValue, waterY = float.MinValue;
                 Vector3 normal = Vector3.up;
                 for (int i = 0; i < n; i++)
@@ -128,7 +129,7 @@ namespace GoodForBusiness.Slimes
                         || col.GetComponentInParent<PlayerControllerB>() != null) continue;
                     if (h.point.y > bestY) { bestY = h.point.y; normal = h.normal; have = true; }
                 }
-                if (!have) return default;
+                if (!have) return new ProbeCell { OpenSea = true };
                 var world = new Vector3(x, bestY, z);
                 bool keep = false;
                 if (haveHull)
@@ -137,12 +138,14 @@ namespace GoodForBusiness.Slimes
                     keep |= ShipHull.Distance((l.x, l.z), hmin, hmax) < 0.5f;
                 }
                 keep |= GoodForBusinessAPI.IsWanderBlocked(world);
+                keep |= ForeignStructures.Blocks(world, 0f);
+                farBelow = !keep && bestY < centre.y - 4f;
                 for (int k = 0; k < deskPoints.Count && !keep; k++)
                 {
                     float dx = deskPoints[k].x - x, dz = deskPoints[k].z - z;
                     keep = dx * dx + dz * dz < DeskKeepMeters * DeskKeepMeters;
                 }
-                return new ProbeCell { Hit = true, Y = bestY, NormalY = normal.y, Water = water && waterY >= bestY - 0.05f, KeepOut = keep };
+                return new ProbeCell { Hit = true, Y = bestY, NormalY = normal.y, Water = water && waterY >= bestY - 0.05f, KeepOut = keep, OpenSea = farBelow };
             });
 
             _grid = grid;
@@ -152,7 +155,7 @@ namespace GoodForBusiness.Slimes
             {
                 var s = grid.Stats;
                 GoodForBusinessPlugin.Log.LogInfo(
-                    $"[GoodForBusiness] Ground probe used ({(landed ? "landed" : "descent")}): {s.Ground} ground nodes, dropped {s.DroppedEdge} edge, {s.DroppedWater} water, {s.DroppedKeepOut} keep-out, {(Time.realtimeSinceStartup - t0) * 1000f:0} ms.");
+                    $"[GoodForBusiness] Ground probe used ({(landed ? "landed" : "descent")}): {s.Ground} ground nodes, dropped {s.DroppedEdge} edge, {s.Water} water ({s.WaterTrigger} water trigger, {s.OpenSea} open sea), {s.DroppedKeepOut} keep-out, {(Time.realtimeSinceStartup - t0) * 1000f:0} ms.");
             }
         }
 

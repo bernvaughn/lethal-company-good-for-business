@@ -573,7 +573,7 @@ namespace GoodForBusiness.Slimes
             k = 1f;
             var elevator = round.elevatorTransform;
             bool outside = rules.Outside;
-            if (!FloorY(worldFrom + Vector3.up, worldFrom.y, 4f, out float floorY, out _)) { _tally.Add(HopRefusal.NoFloor); return false; }
+            if (!FloorY(worldFrom + Vector3.up * HopFloor.StartLift, worldFrom.y, HopFloor.StartSpan, out float floorY, out _)) { _tally.Add(HopRefusal.NoFloor); return false; }
             float lift = worldFrom.y - floorY;
 
             var bounds = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds : new Bounds(worldFrom, Vector3.one * 100f);
@@ -588,7 +588,7 @@ namespace GoodForBusiness.Slimes
                     playerDiscs.Add((pl.transform.position.x, pl.transform.position.z, PlayerRadius));
                 }
 
-            float tolerance = Mathf.Max(rules.MaxRise, outside ? 0.6f * scale : FloorTolerance);
+            float tolerance = Mathf.Max(rules.MaxRise, outside ? HopLanding.OutsideStepLimit(scale) : FloorTolerance);
             bool mapGate = ShipWalkMap.Ready && elevator != null;
             float goalDist = goal.HasValue ? Mathf.Sqrt((goal.Value.x - worldFrom.x) * (goal.Value.x - worldFrom.x) + (goal.Value.z - worldFrom.z) * (goal.Value.z - worldFrom.z)) : 0f;
             float multiplier = GoodForBusinessPlugin.ModConfig.HopLengthMultiplier.Value;
@@ -735,18 +735,8 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Every surface a ray down from the point crosses within span, except this slime's own colliders.</summary>
-        private List<(float y, bool ship)> FloorSurfaces(Vector3 from, float span)
-        {
-            var round = StartOfRound.Instance;
-            var list = new List<(float y, bool ship)>();
-            foreach (var h in Physics.RaycastAll(from, Vector3.down, span, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
-            {
-                if (IsMine(h.collider)) continue;
-                bool onShip = round.elevatorTransform != null && h.collider.transform.IsChildOf(round.elevatorTransform);
-                list.Add((WaterSurface.SupportY(from, h.point.y, Scale), onShip));
-            }
-            return list;
-        }
+        private List<(float y, bool ship)> FloorSurfaces(Vector3 from, float span) =>
+            HopFloorProbe.Surfaces(StartOfRound.Instance, from, span, transform, Scale);
 
         private readonly Dictionary<HopRefusal, string> _blockers = new Dictionary<HopRefusal, string>();
         private int _candidateLogs;

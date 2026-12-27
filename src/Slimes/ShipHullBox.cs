@@ -118,5 +118,17 @@ namespace GoodForBusiness.Slimes
             var l = round.elevatorTransform.InverseTransformPoint(world);
             return ShipHull.Distance((l.x, l.z), min, max);
         }
+
+        /// <summary>
+        /// Like <see cref="Distance"/> but in the descent the ship is still up, so the landed pose is the ship. A spot outside the box
+        /// then reads its true distance, not 0.
+        /// </summary>
+        public static float DistanceLanded(StartOfRound round, Vector3 world)
+        {
+            if (round.shipHasLanded || !LandedShipPose.HasPose) return Distance(round, world);
+            if (!TryGet(round, out var min, out var max)) return Distance(round, world);
+            var l = LandedShipPose.ToLocal(round, world);
+            return ShipHull.Distance((l.x, l.z), min, max);
+        }
     }
 }
