@@ -56,6 +56,7 @@ namespace GoodForBusiness.Slimes
                 var cfg = GoodForBusinessPlugin.ModConfig;
                 if (_goo.IsTooBig) ScavengerDeaths.Poll(round);
                 bool landed = round.shipHasLanded && !round.inShipPhase && !round.shipIsLeaving;
+                if (_phase == ScavPhase.Idle && round.hangarDoorsClosed) landed = false; // a trip starts only once the door is open
                 var i = new ScavengerInput
                 {
                     Phase = _phase,

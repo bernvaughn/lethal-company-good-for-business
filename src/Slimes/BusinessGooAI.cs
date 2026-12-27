@@ -383,6 +383,7 @@ namespace GoodForBusiness.Slimes
             HeadHomeTick(round);
             FlyHomeTick(round);
             UnderHullTick(round);
+            OutsideShutDoorTick(round);
             SeparateTick(round);
             UnderMapTick(round);
             BuildingClearTick(round);
@@ -429,10 +430,48 @@ namespace GoodForBusiness.Slimes
             NoteDoorCrossing();
         }
 
-        /// <summary>With DebugLogging on, one line when this slime crosses the ship door, in either direction.</summary>
+        private Vector3? _lastLandLocal;
+        private float _outsideShutCheckAt;
+        private static P3 P(Vector3 v) => new P3(v.x, v.y, v.z);
+
+        /// <summary>
+        /// Host only. In orbit or on the descent, a door-size slime found outside the hull while the door is shut is put back inside.
+        /// </summary>
+        private void OutsideShutDoorTick(StartOfRound round)
+        {
+            if (Time.time < _outsideShutCheckAt) return;
+            _outsideShutCheckAt = Time.time + 1f;
+            if (!IsServer || IsTooBig || InFacility || IsAway || Captured || isEnemyDead || IsFloating || round.elevatorTransform == null) return;
+            if (round.shipIsLeaving || !(round.inShipPhase || !round.shipHasLanded) || !ShipDoorGate.IsShut(round)) return;
+            if (transform.parent != round.elevatorTransform || SlimeLaunch.IsLaunching(_sync) || (_hopper != null && _hopper.IsHopping)) return;
+            if (Porter != null && Porter.Active) return;
+            if (!ShipDoorGate.OutsideDoorway(round, transform.position)) return;
+            var ship = round.elevatorTransform;
+            var to = InsideDoorPoint(round);
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {DoorGate.ReturnLine(P(ship.InverseTransformPoint(transform.position)), P(ship.InverseTransformPoint(to)))} ({Kind})");
+            _stuck.Reset();
+            Teleport(ship.InverseTransformPoint(to), false);
+        }
+
+        /// <summary>Logs a doorway crossing by this cause (with DebugLogging) and remembers where the slime now stands, ship-local.</summary>
+        private void NoteMove(Vector3 fromWorld, Vector3 toWorld, DoorCross cause)
+        {
+            var round = StartOfRound.Instance;
+            if (round == null || round.elevatorTransform == null || InFacility) return;
+            ShipDoorGate.Note(round, fromWorld, toWorld, cause);
+            _lastLandLocal = round.elevatorTransform.InverseTransformPoint(toWorld);
+        }
+
+        /// <summary>With DebugLogging on, one line when this slime crosses the ship door, in either direction. A hop names its cause.</summary>
         private void NoteDoorCrossing()
         {
             var round = StartOfRound.Instance;
+            if (round != null && round.elevatorTransform != null && !InFacility && !IsTooBig)
+            {
+                var now3 = transform.position;
+                var from3 = _lastLandLocal.HasValue ? round.elevatorTransform.TransformPoint(_lastLandLocal.Value) : now3;
+                NoteMove(from3, now3, _hopper != null && _hopper.LastHopSqueezed ? DoorCross.Squeeze : DoorCross.Hop);
+            }
             if (round == null || InFacility || IsTooBig) return;
             bool now = IsAboard(round);
             bool? before = _lastAboard;
@@ -2182,6 +2221,8 @@ namespace GoodForBusiness.Slimes
             var from = ship.InverseTransformPoint(transform.position);
             var to = ship.InverseTransformPoint(world);
             if ((to - from).magnitude < UnstickSteps.MinMove) return false; // never report or play a move that goes nowhere
+            if (ShipDoorGate.Blocks(round, transform.position, world, DoorCross.Nudge)) return false; // a nudge never crosses a shut door
+            NoteMove(transform.position, world, DoorCross.Nudge);
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime moved ({reason}): ship-local {from} -> {to}.");
             _stuck.Reset();
@@ -2218,7 +2259,8 @@ namespace GoodForBusiness.Slimes
                         return ShipClearance.FindClearSpot(near, r, TargetProbe, transform, claims, fromDoor, out spot, minMove, search);
                     case UnstickStep.SafePoint:
                         return ShipWalkMap.Ready && ShipWalkMap.SafePoint(near, r, minMove,
-                            p => ShipClearance.IsBodyClear(p, p.y, r, TargetProbe, transform, out _) && (fromDoor <= 0f || !ShipClearance.DoorZone(p, r)), out spot);
+                            p => ShipClearance.IsBodyClear(p, p.y, r, TargetProbe, transform, out _) && (fromDoor <= 0f || !ShipClearance.DoorZone(p, r))
+                                && !ShipDoorGate.IsOuterSpot(p) && !ShipDoorGate.Blocks(round, near, p, DoorCross.Nudge, false), out spot);
                     default:
                         if (!ShipWalkMap.Ready || round == null) return false;
                         spot = ShipWalkMap.InsideDoor(round);

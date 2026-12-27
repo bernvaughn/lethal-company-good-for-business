@@ -101,6 +101,7 @@ namespace GoodForBusiness.Slimes
             if (sync == null) return;
             if (!BabySlimeSave.TryUnpack(saveData, out var kind, out var fed, out var grown, out var size))
                 GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Baby slime save data {saveData} is not valid. Using an Equipment slime.");
+            KindConverter.TryConvertBaby(ref kind, ref fed, grown, saveData, transform.position);
             sync.SetPendingSave(kind, fed, grown, size);
             GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Baby slime loaded from save: {kind}, fed {fed}, grown {grown}, size factor {size:0.00}.");
         }

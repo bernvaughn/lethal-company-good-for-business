@@ -92,6 +92,8 @@ namespace GoodForBusiness.Slimes
                     elevatorLocal = ship.InverseTransformPoint(free);
                 }
             }
+            if (!inside && IsServer && round != null && round.elevatorTransform != null)
+                NoteMove(transform.position, round.elevatorTransform.TransformPoint(elevatorLocal), DoorCross.Teleport);
             PlaceClientRpc(elevatorLocal, inside);
         }
 

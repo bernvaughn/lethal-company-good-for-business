@@ -13,6 +13,7 @@ namespace GoodForBusiness.Configuration
         // General
         public ConfigEntry<bool> EnableMod { get; }
         public ConfigEntry<bool> DebugLogging { get; }
+        public ConfigEntry<bool> ConvertUnavailableKinds { get; }
 
         // Slime egg
         public ConfigEntry<int> EggRarity { get; }
@@ -417,6 +418,8 @@ namespace GoodForBusiness.Configuration
             // General
             EnableMod = config.Bind("General", "EnableMod", true, "Enable the GoodForBusiness mod. Needs a game restart. Every player must use the same value: with it off, the mod adds no network prefabs, so that player cannot join a host that has it on.");
             DebugLogging = config.Bind("General", "DebugLogging", false, "Enable debug logging.");
+            ConvertUnavailableKinds = config.Bind("General", "ConvertUnavailableKinds", true,
+                "When a save loads, a slime or egg whose kind is turned off or whose required mod is missing becomes a random available kind. False keeps the old behavior: the slime keeps its kind.");
 
             // Slime kinds
             BindKinds(config);
