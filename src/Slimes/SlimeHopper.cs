@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using GoodForBusiness.Logic;
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace GoodForBusiness.Slimes
 {
@@ -25,8 +26,17 @@ namespace GoodForBusiness.Slimes
         public bool NoSqueeze;
         /// <summary>A too-big slime never squeezes through the ship's exit door by hopping (the door shot does that).</summary>
         public bool NoExitDoorSqueeze;
+        /// <summary>On a bridge strip: hop only along its centre line, and count the nav mesh height as floor.</summary>
+        public StripGuide? Strip;
 
         public static HopRules Default(bool outside) => new HopRules { KeepInBox = !outside, KeepFromDoor = !outside, Outside = outside };
+    }
+
+    /// <summary>The centre line of the bridge strip a slime hops along.</summary>
+    internal sealed class StripGuide
+    {
+        public List<(float x, float y, float z)> Centre = new List<(float x, float y, float z)>();
+        public float HalfWidth;
     }
 
     /// <summary>
@@ -573,7 +583,8 @@ namespace GoodForBusiness.Slimes
             k = 1f;
             var elevator = round.elevatorTransform;
             bool outside = rules.Outside;
-            if (!FloorY(worldFrom + Vector3.up * HopFloor.StartLift, worldFrom.y, HopFloor.StartSpan, out float floorY, out _)) { _tally.Add(HopRefusal.NoFloor); return false; }
+            if (!FloorY(worldFrom + Vector3.up * HopFloor.StartLift, worldFrom.y, HopFloor.StartSpan, out float floorY, out _)
+                && !(rules.Strip != null && NavFloor(worldFrom.x, worldFrom.z, worldFrom.y, out floorY))) { _tally.Add(HopRefusal.NoFloor); return false; }
             float lift = worldFrom.y - floorY;
 
             var bounds = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds : new Bounds(worldFrom, Vector3.one * 100f);
@@ -624,6 +635,8 @@ namespace GoodForBusiness.Slimes
                 float stepLimit = rules.Leg && rules.MaxRise > 0f ? Mathf.Max(tolerance, HopLanding.LegStepLimit(flatHop)) : tolerance;
                 var surfaces = FloorSurfaces(new Vector3(c.x, HopLanding.ProbeTop(floorY, expected, stepLimit), c.z), HopLanding.ProbeSpan(floorY, expected, stepLimit));
                 var cc = c;
+                // On a bridge strip the nav mesh is the floor the route planner used, so it counts here too.
+                if (rules.Strip != null && NavFloor(c.x, c.z, floorY, out float navY)) surfaces.Add((navY, false));
                 var landing = HopLanding.Decide(floorY, expected,
                     new LandingRules { StepLimit = stepLimit, MapGate = mapGate, SkipSweepOnMapStep = rules.Leg },
                     surfaces,
@@ -699,7 +712,16 @@ namespace GoodForBusiness.Slimes
                 resFrom = transform.localPosition;
                 return true;
             }
-            if (!HopLength.Pick((worldFrom.x, worldFrom.z), heading, range, multiplier, _rng, Try, out var spot, out _)) return false;
+            (float x, float z) spot = default;
+            if (rules.Strip != null)
+            {
+                // Only the centre line, never sideways: the tally then holds the real reason the forward spots failed.
+                bool found = false;
+                foreach (var s in StripHop.Spots((worldFrom.x, worldFrom.z), rules.Strip.Centre, HopLength.Range(scale, multiplier).max))
+                    if (Try(s)) { spot = s; found = true; break; }
+                if (!found) return false;
+            }
+            else if (!HopLength.Pick((worldFrom.x, worldFrom.z), heading, range, multiplier, _rng, Try, out spot, out _)) return false;
             k = HopLength.Factor(Mathf.Sqrt((spot.x - worldFrom.x) * (spot.x - worldFrom.x) + (spot.z - worldFrom.z) * (spot.z - worldFrom.z)), scale, multiplier);
             fromLocal = resFrom;
             toLocal = resTo;
@@ -737,6 +759,17 @@ namespace GoodForBusiness.Slimes
         /// <summary>Every surface a ray down from the point crosses within span, except this slime's own colliders.</summary>
         private List<(float y, bool ship)> FloorSurfaces(Vector3 from, float span) =>
             HopFloorProbe.Surfaces(StartOfRound.Instance, from, span, transform, Scale);
+
+        /// <summary>The nav mesh height at a point within 0.3 m flat and 0.6 m in height of nearY.</summary>
+        private static bool NavFloor(float x, float z, float nearY, out float y)
+        {
+            y = 0f;
+            if (!NavMesh.SamplePosition(new Vector3(x, nearY, z), out var hit, 0.6f, NavMesh.AllAreas)) return false;
+            float dx = hit.position.x - x, dz = hit.position.z - z;
+            if (dx * dx + dz * dz > 0.09f || Mathf.Abs(hit.position.y - nearY) > 0.6f) return false;
+            y = hit.position.y;
+            return true;
+        }
 
         private readonly Dictionary<HopRefusal, string> _blockers = new Dictionary<HopRefusal, string>();
         private int _candidateLogs;

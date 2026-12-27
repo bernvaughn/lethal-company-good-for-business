@@ -199,31 +199,40 @@ namespace GoodForBusiness.Slimes
             string stall = forced ? LadderJump.StallLine(Kind.ToString(), _ladderStall.LastKind, _ladderStall.Count, $"({climb.Foot.x:0.0}, {climb.Foot.y:0.0}, {climb.Foot.z:0.0})", "") : "";
             _ladderTries.Reset();
             _ladderStall.Reset();
-            if (GrownHomeInside) { GrownHomeStalled(new Vector3(climb.Foot.x, climb.Foot.y, climb.Foot.z)); return true; } // another route to the door, never a teleport
+            return StallFallback(new Vector3(climb.Foot.x, climb.Foot.y, climb.Foot.z), forced, stall, other => Refused(round, climb, reason, other));
+        }
+
+        /// <summary>
+        /// A route that cannot go on (a refused ladder jump or a refused bridge): the other entrance, then home, then the trip timer.
+        /// stall is the stall line to prefix (empty for none). refusedLine builds the log line for what the slime does next.
+        /// </summary>
+        private bool StallFallback(Vector3 at, bool forced, string stall, System.Func<string, string> refusedLine)
+        {
+            var round = StartOfRound.Instance;
+            if (GrownHomeInside) { GrownHomeStalled(at); return true; } // another route to the door, never a teleport
             if (!OnLadderTrip()) return false;
             void LogStall(string what) { if (forced) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + stall + what); }
             if (_mode == Mode.Returning)
             {
                 LogStall("going home");
                 _ladderGaveUpLanding = SlimeLaunch.LandingId;
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + Refused(round, climb, reason, "home (stays home this landing)"));
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + refusedLine("home (stays home this landing)"));
                 // Walk home when outside: the ship recall teleport is the last resort, from the trip timer.
                 if (InFacility) TeleportToShipIfOutside("no way past a refused hop");
                 return true;
             }
             var choice = GaveUpLanding ? LadderFallback.Home : LadderJump.FallbackChoice(_hasFire, _tripDoorSwap, InFacility);
-            string kind = Kind.ToString();
             if (choice == LadderFallback.OtherEntrance)
             {
                 string other = Kind == SlimeType.Scout ? "main entrance" : "fire exit";
                 LogStall("trying " + other);
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + Refused(round, climb, reason, other));
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + refusedLine(other));
                 Retry("ladder", true);
                 return true;
             }
             LogStall("going home");
             _ladderGaveUpLanding = SlimeLaunch.LandingId;
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + Refused(round, climb, reason, "home (stays home this landing)"));
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + refusedLine("home (stays home this landing)"));
             if (InFacility) { TeleportToShipIfOutside("no way up the ladder"); return true; }
             _mode = Mode.Returning;
             var g = HomeGoal(round);

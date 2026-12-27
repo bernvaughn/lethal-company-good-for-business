@@ -657,13 +657,19 @@ namespace GoodForBusiness.Slimes
                 // Coming home from afar: walk to the foot of the way in, then follow the map.
                 bool flyHome = LaunchEnabled && !IsTooBig && _mode == Mode.Returning && !InFacility;
                 if (_mode == Mode.Returning && !aboard && !flyHome && ShipWalkMap.HasRoute && !(IsTooBig && ShipWalkMap.OnMap(pos, out _))) to = ShipWalkMap.GroundEnd;
-                if (!IsTooBig && TryLadderJump(round, pos, to, false)) return;
+                var bridge = BridgeStep(pos, to, maxHop, ref rules, out var bridgeGoal);
+                if (bridge == BridgeStepResult.Handled) return;
+                if (bridge == BridgeStepResult.None && !IsTooBig && TryLadderJump(round, pos, to, false)) return;
                 _ladderGoal = to;
                 var corners = PathCorners(pos, to);
                 if (!aboard && !InFacility) corners = KeepOffHull(round, corners);
                 if (outside) corners = AvoidMonsters(round, corners, to);
-                if (!SlimeTravel.NextHopPoint((pos.x, pos.z), corners, maxHop, out var next)) { NoHop(pos); return; }
-                hopGoal = new Vector3(next.x, pos.y, next.z);
+                if (bridge == BridgeStepResult.Use) hopGoal = bridgeGoal;
+                else
+                {
+                    if (!SlimeTravel.NextHopPoint((pos.x, pos.z), corners, maxHop, out var next)) { NoHop(pos); return; }
+                    hopGoal = new Vector3(next.x, pos.y, next.z);
+                }
             }
             if (IsTooBig && !rules.Leg && rules.Outside) rules.BuildingClearance = Mathf.Max(0.01f, BuildingProbe.Clearance);
             _hopInfo = $"goal ({_plan.Goal.x:0.0}, {_plan.Goal.z:0.0}), next point {hopGoal}, {Flat(pos, new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z)):0.0} m to goal, {Flat(pos, hopGoal):0.0} m to next point, " +
@@ -672,7 +678,7 @@ namespace GoodForBusiness.Slimes
             rules.NoExitDoorSqueeze = IsTooBig;
             _lastNarrow = 0f;
             bool hopped = _hopper != null && _hopper.TryHopToward(hopGoal, rules);
-            if (!hopped && _hopper != null && (_hopper.LastRefusal == HopRefusal.BodyBlocked || _hopper.LastRefusal == HopRefusal.PathBlocked))
+            if (!hopped && rules.Strip == null && _hopper != null && (_hopper.LastRefusal == HopRefusal.BodyBlocked || _hopper.LastRefusal == HopRefusal.PathBlocked))
             {
                 // The next point can sit inside a doorway, where the whole body never fits. Aim past it, onto the far side.
                 var dir = hopGoal - pos;
@@ -690,6 +696,7 @@ namespace GoodForBusiness.Slimes
             if (hopped)
             {
                 _stuck.NoteHop(Time.time);
+                _stripStall.Reset();
                 _noFloor.NoteHop();
                 _noSpotLogged = false;
                 _plan.HopStarted();
@@ -699,7 +706,8 @@ namespace GoodForBusiness.Slimes
             _stuck.NoteRefusal(why, Time.time);
             LogBlocked(round, why);
             NoteNoFloor(round, why, pos);
-            if (leg == null)
+            if (rules.Strip != null && StripHopRefused(pos)) return;
+            if (leg == null && rules.Strip == null)
             {
                 _ladderStall.Note(why, (pos.x, pos.z));
                 if (_ladderStall.Due && GrownHomeInside) { GrownHomeStalled(pos); return; }
