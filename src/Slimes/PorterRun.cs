@@ -276,8 +276,13 @@ namespace GoodForBusiness.Slimes
             Log($"starts a run, {_pile.Count} item(s) in the pile{(_cart != null ? ", with a cart" : "")}, time limit {_limit:0} s.");
         }
 
+        private bool _leapTried, _leapPending;
+        private Vector3 _lever;
+
         private void BeginDropship(float landedFor)
         {
+            _leapTried = false;
+            _leapPending = false;
             _phase = Phase.ToDropship;
             _clock.Reset();
             _samples.Clear();
@@ -318,11 +323,29 @@ namespace GoodForBusiness.Slimes
                 return;
             }
             var here = _goo.transform.position;
+            _lever = BusinessGooAI.DropshipLever(ship);
+            if (_leapPending && !_goo.Hopping)
+            {
+                _leapPending = false;
+                Log(DropshipLeap.LandLine(Flat(here, _lever)));
+            }
+            if (_leapPending) return;
             var spot = ship.transform.position;
             if (UnityEngine.AI.NavMesh.SamplePosition(spot, out var hit, 8f, UnityEngine.AI.NavMesh.AllAreas)) spot = hit.position;
             float reach = DropshipOpen.ReachMeters(EquipmentDrop.BodyRadius(_goo));
-            if (Flat(here, ship.transform.position) > reach)
+            if (Flat(here, _lever) > reach)
             {
+                if (!_leapTried && GoodForBusinessPlugin.ModConfig.GiantPorterLeap.Value)
+                {
+                    _leapTried = true;
+                    if (_goo.TryDropshipLeap(round, ship, _lever, reach, out float lm, out float ls, out string why))
+                    {
+                        Log(DropshipLeap.LeapLine(lm, ls));
+                        _leapPending = true;
+                        return;
+                    }
+                    Log(DropshipLeap.NoLeapLine(why));
+                }
                 SetGoal(spot, false);
                 if (Time.time >= _nextPathCheck)
                 {

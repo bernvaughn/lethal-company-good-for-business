@@ -133,6 +133,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> PorterCarryCountPerSizeStage { get; }
         public ConfigEntry<bool> GiantsOpenDropship { get; }
         public ConfigEntry<float> DropshipOpenDelaySeconds { get; }
+        public ConfigEntry<bool> GiantPorterLeap { get; }
         public ConfigEntry<float> PlayerDropWaitSeconds { get; }
         public ConfigEntry<float> PlayerDropClearMeters { get; }
 
@@ -690,6 +691,8 @@ namespace GoodForBusiness.Configuration
                 "A too-big Porter Slime goes to a landed dropship that nobody has opened and opens it, the way a player does. Only a too-big Porter opens it. false leaves the opening to the players.");
             DropshipOpenDelaySeconds = config.Bind("Porter Slime", "DropshipOpenDelaySeconds", 5f,
                 new ConfigDescription("Seconds a landed dropship waits for a player before a too-big Porter Slime opens it.", new AcceptableValueRange<float>(0f, 120f)));
+            GiantPorterLeap = config.Bind("Porter Slime", "GiantPorterLeap", true,
+                "A too-big Porter going to open the dropship leaps to it in one arc. false makes it walk.");
             PlayerDropWaitSeconds = config.Bind("Porter Slime", "PlayerDropWaitSeconds", 30f,
                 new ConfigDescription("Seconds an item that a player dropped outdoors must lie untouched before a Porter Slime takes it.", new AcceptableValueRange<float>(0f, 600f)));
             PlayerDropClearMeters = config.Bind("Porter Slime", "PlayerDropClearMeters", 10f,
