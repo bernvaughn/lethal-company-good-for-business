@@ -250,5 +250,67 @@ namespace GoodForBusiness.Tests
             Assert.False(LaunchSpots.IsGround(true, 12f, 10f));
             Assert.False(LaunchSpots.IsGround(false, 3f, 10f));
         }
-}
+
+        [Fact]
+        public void TooBigTiming_NotDueAtDescentStart_DueAtLead()
+        {
+            Assert.False(TooBigLaunchTiming.Due(false, 0f, 20f, 3f));
+            Assert.False(TooBigLaunchTiming.Due(false, 16.9f, 20f, 3f));
+            Assert.True(TooBigLaunchTiming.Due(false, 17f, 20f, 3f));
+            Assert.True(TooBigLaunchTiming.Due(true, 0f, 20f, 3f));
+        }
+
+        [Fact]
+        public void TooBigTiming_LeadZeroMeansTouchdown()
+        {
+            Assert.False(TooBigLaunchTiming.Due(false, 19.9f, 20f, 0f));
+            Assert.True(TooBigLaunchTiming.Due(false, 20f, 20f, 0f));
+        }
+
+        [Theory]
+        [InlineData(0f)] [InlineData(1f)] [InlineData(61f)] [InlineData(float.NaN)]
+        public void TooBigTiming_BadMeasureUsesDefault(float measured) =>
+            Assert.Equal(TooBigLaunchTiming.DefaultDescentSeconds, TooBigLaunchTiming.ExpectedDescent(measured));
+
+        [Fact]
+        public void TooBigTiming_MeasuredWins() => Assert.Equal(25f, TooBigLaunchTiming.ExpectedDescent(25f));
+
+        [Fact]
+        public void NearShipRing_BiggerSlimeStandsFurtherBack()
+        {
+            var small = NearShipRing.Band(15f, 25f, 0.5f);
+            var big = NearShipRing.Band(15f, 25f, 4.5f);
+            Assert.Equal((15.5f, 25.5f), small);
+            Assert.Equal((19.5f, 29.5f), big);
+        }
+
+        [Fact]
+        public void NearShipRing_MaxBelowMinIsRaised() =>
+            Assert.Equal((10f + 2f, 11f + 2f), NearShipRing.Band(10f, 5f, 2f));
+
+        [Fact]
+        public void DoorLane_BlocksStraightOutFromDoor() =>
+            Assert.True(DoorLane.Blocks((20f, 0f), (5f, 0f), (1f, 0f), 1f));
+
+        [Fact]
+        public void DoorLane_EdgeDependsOnRadius()
+        {
+            Assert.True(DoorLane.Blocks((20f, 4f), (5f, 0f), (1f, 0f), 2f));
+            Assert.False(DoorLane.Blocks((20f, 4f), (5f, 0f), (1f, 0f), 0.5f));
+        }
+
+        [Fact]
+        public void DoorLane_BehindShipIsFree() =>
+            Assert.False(DoorLane.Blocks((-20f, 0f), (5f, 0f), (1f, 0f), 1f));
+
+        [Fact]
+        public void DoorLane_FilteredRingPointsLeaveNoneInLane()
+        {
+            var ring = ShipHull.RingPoints((-5f, -3f), (5f, 3f), 15f, 25f, 16, 4);
+            var kept = ring.FindAll(p => !DoorLane.Blocks(p, (5f, 0f), (1f, 0f), 2f));
+            Assert.NotEmpty(kept);
+            Assert.True(kept.Count < ring.Count);
+            foreach (var p in kept) Assert.False(DoorLane.Blocks(p, (5f, 0f), (1f, 0f), 2f));
+        }
+    }
 }
