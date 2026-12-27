@@ -309,13 +309,43 @@ namespace GoodForBusiness.Slimes
                         $"[GoodForBusiness] Slime launched from the ship ({(inward ? "home" : IsTooBig ? "too big" : "door")}, {Kind}): to ({to.x:0.0}, {to.z:0.0}), {away:0.0} m from the landing spot, {hull:0.0} m from the hull{(fallback ? ", fallback" : "")}");
                 }
             }
-            LaunchClientRpc(from, to, duration, peak);
+            LaunchClientRpc(from, to, duration, peak, 0f, false);
+        }
+
+        private bool _takeOffFlight;
+
+        /// <summary>Host only. A door-size slime outside that flies home when the ship starts to leave.</summary>
+        internal bool TakeOffCandidate(StartOfRound r) =>
+            LaunchEnabled && !IsTooBig && !isEnemyDead && !Captured && !IsFloating && !IsAway && !InFacility
+            && _sync != null && r.elevatorTransform != null && !IsAboard(r);
+
+        /// <summary>Host only. Flies this slime home from where it is, in ship-local space, after <paramref name="delay"/> seconds.</summary>
+        internal void BeginTakeOffFlight(StartOfRound r, float distance, float delay, float duration)
+        {
+            _hopper?.CancelForCapture();
+            Errand?.Abort("ship taking off");
+            var from = transform.position;
+            var to = InsideDoorPoint(r);
+            float peak = TakeOffFlight.Peak(distance);
+            if (ShipHullBox.TryGetTop(r, out float topLocal) && r.elevatorTransform != null)
+            {
+                float topY = r.elevatorTransform.TransformPoint(new Vector3(0f, topLocal, 0f)).y;
+                peak = Mathf.Max(peak, LaunchPath.PeakClearing(Vector3.Distance(from, to), from.y, to.y, topY));
+            }
+            _takeOffFlight = true;
+            _launchInward = true;
+            _launchTo = to;
+            _mode = Mode.Idle;
+            _plan.Rest(delay + duration + 1f);
+            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime flies home (take-off, {Kind}): from {distance:0.0} m");
+            LaunchClientRpc(from, to, duration, peak, delay, true);
         }
 
         [ClientRpc]
-        private void LaunchClientRpc(Vector3 from, Vector3 to, float duration, float peak)
+        private void LaunchClientRpc(Vector3 from, Vector3 to, float duration, float peak, float delay, bool local)
         {
-            SlimeLaunch.Begin(_sync!, this, from, to, duration, peak);
+            SlimeLaunch.Begin(_sync!, this, from, to, duration, peak, delay, local);
         }
 
         [ClientRpc]
@@ -350,6 +380,13 @@ namespace GoodForBusiness.Slimes
             }
             _launchInward = false;
             _plan.Rest(1f);
+            if (_takeOffFlight && round != null)
+            {
+                _takeOffFlight = false;
+                _mode = Mode.Idle;
+                Scav?.OnRecall(round);
+                if (Porter != null && Porter.CarriedCount > 0) Porter.End("ship taking off");
+            }
         }
 
         // ---- Ground rules for a launched too-big slime ----
@@ -371,7 +408,7 @@ namespace GoodForBusiness.Slimes
             }
             if (ShipRecall.Active)
             {
-                if (ShipRecall.SecondsLeft <= 0f) TeleportToShipIfOutside();
+                if (ShipRecall.SecondsLeft <= 0f) TeleportToShipIfOutside("too big, window over");
                 return true;
             }
             if (!round.shipHasLanded) return true;
@@ -590,5 +627,34 @@ namespace GoodForBusiness.Slimes
         private bool SkipJobsForHome(StartOfRound round) =>
             LaunchEnabled && !InFacility && HeadHomeNow()
             && !(Porter != null && Porter.Active) && !(Scav != null && Scav.Active);
+    }
+}
+
+namespace GoodForBusiness.Slimes
+{
+    /// <summary>Host only. When the ship starts to leave, every door-size slime outside flies home, nearest first.</summary>
+    internal static class TakeOffFlyHome
+    {
+        public static void Begin(StartOfRound round)
+        {
+            var goos = new List<BusinessGooAI>();
+            var dist = new List<float>();
+            foreach (var g in GooSpawner.Live.ToArray())
+            {
+                if (g == null || !g.IsSpawned || !g.TakeOffCandidate(round)) continue;
+                goos.Add(g);
+                dist.Add(ShipHullBox.Distance(round, g.transform.position));
+            }
+            if (goos.Count == 0) return;
+            var plan = TakeOffFlight.Plan(dist, 0f);
+            int flying = 0, teleported = 0;
+            for (int i = 0; i < goos.Count; i++)
+            {
+                if (plan[i].Fly) { goos[i].BeginTakeOffFlight(round, dist[i], plan[i].Delay, plan[i].Duration); flying++; }
+                else { goos[i].TeleportToShipIfOutside(plan[i].Reason ?? "no time to fly"); teleported++; }
+            }
+            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Take-off fly-home: {flying} flying, {teleported} teleported, stagger {TakeOffFlight.Step(goos.Count):0.00} s");
+        }
     }
 }

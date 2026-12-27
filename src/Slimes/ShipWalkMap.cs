@@ -26,6 +26,7 @@ namespace GoodForBusiness.Slimes
         private static readonly RaycastHit[] Hits = new RaycastHit[48];
         private static readonly RaycastHit[] LineHits = new RaycastHit[32];
         private static Transform? _doorPanels;
+        private static bool[]? _underDeck;
 
         public static bool Ready => _graph != null;
         public static bool HasRoute { get; private set; }
@@ -67,6 +68,7 @@ namespace GoodForBusiness.Slimes
             NoRouteWhy = "not built";
             ShipByComp.Clear();
             DeckNodes.Clear();
+            _underDeck = null;
         }
 
         private static bool Log => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
@@ -185,6 +187,7 @@ namespace GoodForBusiness.Slimes
         private static void LabelComponents(WalkGraph g)
         {
             _comp = new int[g.Count];
+            _underDeck = null;
             ShipByComp.Clear();
             DeckNodes.Clear();
             for (int i = 0; i < _comp.Length; i++) _comp[i] = -1;
@@ -347,23 +350,50 @@ namespace GoodForBusiness.Slimes
             var spots = new List<LandingSpot>();
             if (_graph == null || _ship == null) return spots;
             float highest = float.NegativeInfinity;
+            var ys = new List<float>(DeckNodes.Count);
             foreach (int i in DeckNodes)
             {
                 var n = _graph[i];
                 if (n.Covered) highest = Mathf.Max(highest, n.Y);
+                ys.Add(_ship.TransformPoint(new Vector3(n.X, n.Y, n.Z)).y);
             }
+            if (_underDeck == null)
+            {
+                // A roof is not a deck: it never makes the floor below it "under a deck".
+                var cells = new List<(int, int, float)>(_graph.Count);
+                for (int i = 0; i < _graph.Count; i++)
+                {
+                    var n = _graph[i];
+                    bool roof = !n.Covered && n.Y > highest + MaxStep;
+                    cells.Add((n.Ix, n.Iz, roof ? float.NegativeInfinity : n.Y));
+                }
+                _underDeck = FloorJump.UnderDeckFlags(cells);
+            }
+            // The whole floor level on the far side, not the stair node near a mid-stair route corner.
+            if (!FloorJump.FloorLevel(ys, from.y, target.y, out float level)) return spots;
             foreach (int i in DeckNodes)
             {
                 var n = _graph[i];
                 var w = _ship.TransformPoint(new Vector3(n.X, n.Y, n.Z));
-                if (!FloorJump.OtherFloor(from.y, w.y) || Mathf.Abs(w.y - target.y) > 1f) continue;
+                if (!FloorJump.OtherFloor(from.y, w.y) || Mathf.Abs(w.y - level) > FloorJump.LevelBin) continue;
                 spots.Add(new LandingSpot
                 {
                     X = w.x, Y = w.y, Z = w.z, Width = n.Width,
-                    Roof = !n.Covered && n.Y > highest + MaxStep, InShip = n.Kind == FloorKind.Ship
+                    Roof = !n.Covered && n.Y > highest + MaxStep, InShip = n.Kind == FloorKind.Ship,
+                    UnderDeck = _underDeck[i]
                 });
             }
             return spots;
+        }
+
+        /// <summary>The first point of the walk from here toward dest that is on dest's floor: the stair top going up, the foot going down.</summary>
+        public static bool StairEnd(Vector3 from, Vector3 dest, out Vector3 point)
+        {
+            point = dest;
+            if (!TryPath(from, dest, out var corners)) return false;
+            foreach (var c in corners)
+                if (Mathf.Abs(c.y - dest.y) <= 0.6f) { point = c; return true; }
+            return false;
         }
 
         public static List<Vector3> NodesNear(Vector3 from, float min, float max, float radius)

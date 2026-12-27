@@ -39,6 +39,7 @@ namespace GoodForBusiness.Patches
             }
             foreach (var goo in GooSpawner.Live.ToArray())
                 if (goo != null && goo.IsSpawned) goo.ClearDoorway(round, true, Claims);
+            if (GoodForBusinessPlugin.ModConfig.LaunchOnLanding.Value) TakeOffFlyHome.Begin(round);
         }
 
         public static void End() => Active = false;
@@ -63,7 +64,7 @@ namespace GoodForBusiness.Patches
                     if (sync != null) sync.ResolveCaptureAtTakeoff();
             if (IsHost)
                 foreach (var goo in GooSpawner.Live.ToArray())
-                    if (goo != null && goo.IsSpawned) goo.TeleportToShipIfOutside();
+                    if (goo != null && goo.IsSpawned) goo.TeleportToShipIfOutside(SlimeLaunch.IsLaunching(goo.Sync) ? "flight did not finish before the ship left" : "still outside at ship-has-left");
             End();
         }
     }

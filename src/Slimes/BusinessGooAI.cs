@@ -2064,13 +2064,14 @@ namespace GoodForBusiness.Slimes
             if (!ShipRecall.Active || isEnemyDead) return;
             var round = StartOfRound.Instance;
             if (round == null) return;
-            if (InFacility) { TeleportToShipIfOutside(); return; } // no walk window from inside
+            if (InFacility) { TeleportToShipIfOutside("in facility"); return; } // no walk window from inside
             if (ShipRecall.Walking || IsAboard(round)) return;
-            TeleportToShipIfOutside();
+            if (_takeOffFlight && SlimeLaunch.IsLaunching(_sync)) return; // ShipRecall.Finish handles a flight that is still running
+            TeleportToShipIfOutside("walk window over");
         }
 
         /// <summary>Host only. Puts the slime at the ship doorway when it is not aboard.</summary>
-        public void TeleportToShipIfOutside()
+        public void TeleportToShipIfOutside(string reason = "still outside")
         {
             var round = StartOfRound.Instance;
             if (!IsServer || isEnemyDead || Captured || round == null || round.elevatorTransform == null) return;
@@ -2078,7 +2079,7 @@ namespace GoodForBusiness.Slimes
             if (IsFloating) return; // already flying to, or floating at, its spot outside the ship
             if (IsAboard(round)) return;
             if (ShipRecall.Active && _recallGen == ShipRecall.Generation) return; // moved once in this recall
-            LogWhere("leaving the ship (teleport)");
+            LogWhere($"teleport ({reason})");
             var home = HomePoint(round);
             if (!IsTooBig)
             {
@@ -2088,6 +2089,7 @@ namespace GoodForBusiness.Slimes
             }
             if (ShipRecall.Active) _recallGen = ShipRecall.Generation;
             _launchAnchor = null;
+            _takeOffFlight = false;
             TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(home), false);
         }
 
