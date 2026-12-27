@@ -28,6 +28,13 @@ namespace GoodForBusiness.Tests
             Assert.Equal(LeaveStep.Launch, LeaveByLaunch.Decide(i).step);
         }
 
+        [Fact] public void IdleWithActiveRun_GoalOutside_StalledLaunches()
+        {
+            // Mode Idle at the door with a Porter run active: Leaving mirrors GoalOutside, so the stall counts.
+            var i = Base(); i.Leaving = true; i.StalledSeconds = 13f;
+            Assert.Equal(LeaveStep.Launch, LeaveByLaunch.Decide(i).step);
+        }
+
         [Fact] public void DoorShutOrNotLanded_Waits()
         {
             var i = Base(); i.HasWalkRoute = false; i.DoorOpen = false;

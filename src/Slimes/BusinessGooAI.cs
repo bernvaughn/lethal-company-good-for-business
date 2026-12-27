@@ -766,7 +766,7 @@ namespace GoodForBusiness.Slimes
                 _mode = Mode.Idle;
                 _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
             }
-            else if (givingUp && (_mode == Mode.Out || _mode == Mode.ToDoor) && aboard && !outside && !IsTooBig && GoalOutside(round)
+            else if (givingUp && aboard && !outside && !IsTooBig && GoalOutside(round)
                      && LeaveByLaunchNow(round, LeaveReason.StuckLeaving, why.ToString()) is var launchFail)
             {
                 // It has a goal outside and could not walk out: leave by launch. Never rest at the door with a job.
@@ -1527,7 +1527,8 @@ namespace GoodForBusiness.Slimes
         {
             if (IsTooBig || round.elevatorTransform == null) return;
             bool aboard = IsAboard(round);
-            bool leaving = _mode == Mode.Out || _mode == Mode.ToDoor;
+            // Any mode: a Porter run with its goal outside may sit Idle at the door.
+            bool leaving = aboard && GoalOutside(round);
             var pos = transform.position;
             if (!aboard || !leaving) _leaveStall.Reset();
             else if (ShipExit.TryThresholdWorld(round, out var th)) _leaveStall.Note(Time.time, Flat(pos, th));
