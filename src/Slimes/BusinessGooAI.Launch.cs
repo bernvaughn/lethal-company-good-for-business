@@ -10,7 +10,7 @@ using UnityEngine.AI;
 namespace GoodForBusiness.Slimes
 {
     /// <summary>
-    /// Slimes leave the ship by flight, not by walk route. Too-big slimes fly off when the descent begins. Door-size slimes
+    /// Slimes leave the ship by flight, not by walk route. Too-big slimes fly off shortly before touchdown, so players see the arc. Door-size slimes
     /// with a job away from the ship fly when the door opens. At the head-home time every slime outside comes back.
     /// The host decides. Every peer plays the same arc (see SlimeLaunch).
     /// </summary>
@@ -46,6 +46,32 @@ namespace GoodForBusiness.Slimes
             return ConfigRules.LaunchBand(min, tooBig ? cfg.TooBigLandingMeters.Value : cfg.LaunchMaxMeters.Value);
         }
 
+        /// <summary>The rest ring for a too-big slime that stays near the ship: hull distance of its centre.</summary>
+        private (float min, float max) NearShipBandNow()
+        {
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            var (lo, hi) = ConfigRules.LaunchBand(cfg.TooBigNearShipMinMeters.Value, cfg.TooBigNearShipMaxMeters.Value);
+            return NearShipRing.Band(lo, hi, BodyRadius);
+        }
+
+        /// <summary>True when a slime of this body radius at the world point would overlap the lane out from the door and ramp.</summary>
+        private bool InDoorLane(StartOfRound round, Vector3 world, float radius)
+        {
+            var ship = round.elevatorTransform;
+            if (ship == null || !ShipHullBox.TryGet(round, out var hmin, out var hmax)) return false;
+            var lf = ship.InverseTransformPoint(RampFoot(round));
+            var dir = LaneDir(lf, hmin, hmax);
+            var lp = ship.InverseTransformPoint(world);
+            return DoorLane.Blocks((lp.x, lp.z), (lf.x, lf.z), (dir.x, dir.y), radius);
+        }
+
+        private static Vector2 LaneDir(Vector3 localFoot, (float x, float z) hmin, (float x, float z) hmax)
+        {
+            var dir = new Vector2(localFoot.x - (hmin.x + hmax.x) * 0.5f, localFoot.z - (hmin.z + hmax.z) * 0.5f);
+            if (dir.sqrMagnitude < 1e-4f) dir = Vector2.right;
+            return dir.normalized;
+        }
+
         /// <summary>Logs why a due launch was skipped, once per slime per landing key.</summary>
         private void LogLaunchSkip(int key, string kindOfLaunch, string reason)
         {
@@ -78,8 +104,12 @@ namespace GoodForBusiness.Slimes
                 int id = SlimeLaunch.LandingId;
                 if (id == 0 && round.shipHasLanded) id = -1; // joined after the descent: launch once now
                 if (id == 0 || _launchedLanding == id) return;
+                // Late in the descent, so the arc is seen and the slime lands at about touchdown. A landed ship launches at once.
+                if (!TooBigLaunchTiming.Due(round.shipHasLanded, Time.time - SlimeLaunch.LandingStartTime,
+                        TooBigLaunchTiming.ExpectedDescent(SlimeLaunch.LastDescentSeconds),
+                        GoodForBusinessPlugin.ModConfig.TooBigLaunchSecondsBeforeTouchdown.Value)) return;
                 if (!AtDeck(round)) { _launchedLanding = id; LogLaunchSkip(id, "too big", "not on the deck"); return; }
-                var (tmin, tmax) = LaunchBandNow(true);
+                var (tmin, tmax) = LaunchRules.TooBigPlanFor(Kind) == TooBigPlan.NearShip ? NearShipBandNow() : LaunchBandNow(true);
                 var spot = FindLaunchSpot(round, tmin, tmax, true, out bool found);
                 if (!found && !round.shipHasLanded) return; // the moon may still be loading: try again, or fall back at landing end
                 _launchedLanding = id;
@@ -139,17 +169,19 @@ namespace GoodForBusiness.Slimes
             var ship = round.elevatorTransform;
             var ground = new Dictionary<(float, float), Vector3>();
             var valid = new List<(float x, float z)>();
+            // The ship is still up in the descent when a too-big slime launches: sample the nav mesh at the landing height.
+            float groundY = round.shipHasLanded ? foot.y : LandingCenter(round).y;
             if (ShipHullBox.TryGet(round, out var hmin, out var hmax))
             {
                 foreach (var c in ShipHull.RingPoints(hmin, hmax, minD, maxD, 16, 4))
                 {
                     var w = ship.TransformPoint(new Vector3(c.x, 0f, c.z));
-                    w.y = foot.y;
-                    TryAddSpot(round, w, minD, maxD, ground, valid);
+                    w.y = groundY;
+                    TryAddSpot(round, w, minD, maxD, ground, valid, keepOffShip);
                 }
             }
             if (ShipWalkMap.Ready && ShipWalkMap.HasRoute)
-                TryAddSpot(round, ShipWalkMap.GroundEnd, minD, maxD, ground, valid);
+                TryAddSpot(round, ShipWalkMap.GroundEnd, minD, maxD, ground, valid, keepOffShip);
             var others = LaunchOthers(round);
             Vector3 origin = ShipGroundPoint(round);
             bool haveOrigin = NavMesh.SamplePosition(origin, out var o, 6f, NavMesh.AllAreas);
@@ -176,23 +208,26 @@ namespace GoodForBusiness.Slimes
             if (ShipHullBox.TryGet(round, out hmin, out hmax))
             {
                 var lf = ship.InverseTransformPoint(foot);
-                float cx = (hmin.x + hmax.x) * 0.5f, cz = (hmin.z + hmax.z) * 0.5f;
-                var dir = new Vector2(lf.x - cx, lf.z - cz);
-                if (dir.sqrMagnitude < 1e-4f) dir = Vector2.right;
-                dir.Normalize();
-                for (float t = 0f; t <= 60f; t += 1f)
+                var dir = LaneDir(lf, hmin, hmax);
+                // A too-big slime steps out of the lane first; a door-size slime goes straight out.
+                float side = DoorLane.HalfWidth + radius + 1f;
+                float[] offsets = keepOffShip ? new[] { side, -side } : new[] { 0f };
+                foreach (float off in offsets)
                 {
-                    var w = ship.TransformPoint(new Vector3(lf.x + dir.x * t, 0f, lf.z + dir.y * t));
-                    w.y = foot.y;
-                    if (ShipHullBox.Distance(round, w) < minD + 1f) continue;
-                    if (NavMesh.SamplePosition(w, out var fh, 6f, NavMesh.AllAreas)
-                        && LaunchSpots.IsGround(IsShipBelow(round, fh.position), ShipHullBox.Distance(round, fh.position), minD)
-                        && !GoodForBusinessAPI.IsWanderBlocked(fh.position) && !WaterSurface.TryFind(fh.position, fh.position.y, out _))
+                    for (float t = 0f; t <= 60f; t += 1f)
                     {
-                        LogFallback(why + ", straight out from the door");
-                        return fh.position;
+                        var w = ship.TransformPoint(new Vector3(lf.x + dir.x * t - dir.y * off, 0f, lf.z + dir.y * t + dir.x * off));
+                        w.y = groundY;
+                        if (ShipHullBox.Distance(round, w) < minD + 1f) continue;
+                        if (NavMesh.SamplePosition(w, out var fh, 6f, NavMesh.AllAreas)
+                            && LaunchSpots.IsGround(IsShipBelow(round, fh.position), ShipHullBox.Distance(round, fh.position), minD)
+                            && !GoodForBusinessAPI.IsWanderBlocked(fh.position) && !WaterSurface.TryFind(fh.position, fh.position.y, out _))
+                        {
+                            LogFallback(why + (keepOffShip ? ", out beside the door lane" : ", straight out from the door"));
+                            return fh.position;
+                        }
+                        break;
                     }
-                    break;
                 }
             }
             LogFallback(why + ", beside the outside door");
@@ -206,7 +241,7 @@ namespace GoodForBusiness.Slimes
         }
 
         private void TryAddSpot(StartOfRound round, Vector3 candidate, float minD, float maxD,
-            Dictionary<(float, float), Vector3> ground, List<(float x, float z)> valid)
+            Dictionary<(float, float), Vector3> ground, List<(float x, float z)> valid, bool avoidLane)
         {
             if (!NavMesh.SamplePosition(candidate, out var hit, 6f, NavMesh.AllAreas)) return;
             var p = hit.position;
@@ -215,6 +250,7 @@ namespace GoodForBusiness.Slimes
             float hd = ShipHullBox.Distance(round, p); // the nav sample can move the point toward the hull
             if (hd < minD || hd > maxD) return;
             if (!LaunchSpots.IsGround(IsShipBelow(round, p), hd, minD)) return;
+            if (avoidLane && InDoorLane(round, p, BodyRadius)) return; // a too-big slime never rests in front of the door
             ground[(p.x, p.z)] = p;
             valid.Add((p.x, p.z));
         }
@@ -341,35 +377,68 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
-        /// <summary>Host only. A ground spot for a launched too-big slime: near the ship, or around where it landed.</summary>
+        /// <summary>
+        /// Host only. A ground spot for a launched too-big slime. Near the ship: in the rest ring from the hull to the slime's edge.
+        /// Roaming: around where it landed. Both keep out of the lane in front of the door.
+        /// </summary>
         private bool TryPickLaunchedSpot(StartOfRound round, bool nearShip, out Vector3 spot)
         {
             spot = default;
             var foot = RampFoot(round);
-            Vector3 center = nearShip || !_launchAnchor.HasValue ? foot : _launchAnchor.Value;
-            float min = nearShip ? 6f : 3f;
-            float max = nearShip ? 12f : Mathf.Max(min + 1f, RoamRange(round));
             float radius = BodyRadius;
-            var cand = LaunchSpots.RingPoints((center.x, center.z), min, max, 12, 3);
             var valid = new List<(float x, float z)>();
             var ground = new Dictionary<(float, float), Vector3>();
             Bounds? ship = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds : (Bounds?)null;
+            bool useHull = nearShip && ShipHullBox.TryGet(round, out _, out _);
+            Vector3 center = nearShip || !_launchAnchor.HasValue ? foot : _launchAnchor.Value;
+            float min, max;
+            List<(float x, float z)> cand;
+            if (useHull)
+            {
+                ShipHullBox.TryGet(round, out var hmin, out var hmax);
+                (min, max) = NearShipBandNow();
+                cand = new List<(float x, float z)>();
+                foreach (var c in ShipHull.RingPoints(hmin, hmax, min, max, 16, 4))
+                {
+                    var w = round.elevatorTransform.TransformPoint(new Vector3(c.x, 0f, c.z));
+                    cand.Add((w.x, w.z));
+                }
+            }
+            else
+            {
+                min = nearShip ? 6f : 3f;
+                max = nearShip ? 12f : Mathf.Max(min + 1f, RoamRange(round));
+                cand = LaunchSpots.RingPoints((center.x, center.z), min, max, 12, 3);
+            }
             foreach (var c in cand)
             {
                 if (!NavMesh.SamplePosition(new Vector3(c.x, foot.y, c.z), out var hit, 3f, NavMesh.AllAreas)) continue;
                 var p = hit.position;
                 if (GoodForBusinessAPI.IsWanderBlocked(p) || WaterSurface.TryFind(p, p.y, out _)) continue;
-                if (ship.HasValue)
+                if (InDoorLane(round, p, radius)) continue;
+                if (useHull)
                 {
-                    var b = ship.Value;
-                    b.Expand(new Vector3((radius + 2f) * 2f, 20f, (radius + 2f) * 2f));
-                    if (b.Contains(p)) continue;
+                    if (IsShipBelow(round, p)) continue;
+                    float hd = ShipHullBox.Distance(round, p);
+                    if (hd < min || hd > max) continue;
                 }
-                if (Flat(p, foot) < TooBigRoam.KeepOutMeters + radius) continue;
+                else
+                {
+                    if (ship.HasValue)
+                    {
+                        var b = ship.Value;
+                        b.Expand(new Vector3((radius + 2f) * 2f, 20f, (radius + 2f) * 2f));
+                        if (b.Contains(p)) continue;
+                    }
+                    if (Flat(p, foot) < TooBigRoam.KeepOutMeters + radius) continue;
+                }
                 valid.Add((p.x, p.z));
                 ground[(p.x, p.z)] = p;
             }
-            if (!LaunchSpots.Pick((center.x, center.z), min, max, valid, LaunchOthers(round), radius, _rng, out var s)) return false;
+            bool ok = useHull
+                ? LaunchSpots.Pick(pt => ShipHullBox.Distance(round, new Vector3(pt.x, foot.y, pt.z)), min, max, valid, LaunchOthers(round), radius, _rng, out var s)
+                : LaunchSpots.Pick((center.x, center.z), min, max, valid, LaunchOthers(round), radius, _rng, out s);
+            if (!ok) return false;
             spot = ground[(s.x, s.z)];
             return true;
         }

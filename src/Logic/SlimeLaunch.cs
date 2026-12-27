@@ -116,6 +116,48 @@ namespace GoodForBusiness.Logic
         }
     }
 
+    /// <summary>When the too-big launch fires: late in the descent, so the arc is seen and ends on the ground at about touchdown.</summary>
+    public static class TooBigLaunchTiming
+    {
+        public const float DefaultDescentSeconds = 18f;
+        public const float MinDescentSeconds = 3f;
+        public const float MaxDescentSeconds = 60f;
+
+        /// <summary>The measured descent when it is believable, else the default (first landing of a session).</summary>
+        public static float ExpectedDescent(float lastMeasured) =>
+            lastMeasured >= MinDescentSeconds && lastMeasured <= MaxDescentSeconds ? lastMeasured : DefaultDescentSeconds;
+
+        /// <summary>True from <paramref name="lead"/> seconds before the expected touchdown, or at once when the ship has landed.</summary>
+        public static bool Due(bool landed, float sinceStart, float expected, float lead) =>
+            landed || sinceStart >= expected - Math.Max(0f, lead);
+    }
+
+    /// <summary>The rest ring for a too-big slime that stays near the ship.</summary>
+    public static class NearShipRing
+    {
+        /// <summary>The hull distance of the slime's centre, so that its edge is at minEdge..maxEdge.</summary>
+        public static (float min, float max) Band(float minEdge, float maxEdge, float radius) =>
+            (minEdge + radius, Math.Max(maxEdge, minEdge + 1f) + radius);
+    }
+
+    /// <summary>A clear lane straight out from the door and ramp. No too-big slime rests in it.</summary>
+    public static class DoorLane
+    {
+        public const float HalfWidth = 3f;
+
+        /// <summary>
+        /// True when a slime of this radius at <paramref name="p"/> overlaps the lane. All values are in ship-local XZ.
+        /// <paramref name="dir"/> is a unit vector from the hull centre to the ramp foot.
+        /// </summary>
+        public static bool Blocks((float x, float z) p, (float x, float z) foot, (float x, float z) dir, float radius)
+        {
+            float dx = p.x - foot.x, dz = p.z - foot.z;
+            float along = dx * dir.x + dz * dir.z;
+            float across = dx * dir.z - dz * dir.x;
+            return along > -radius && Math.Abs(across) < HalfWidth + radius;
+        }
+    }
+
     /// <summary>The arc of a slime thrown from the ship. Pure maths, so every peer draws the same flight.</summary>
     public static class LaunchPath
     {

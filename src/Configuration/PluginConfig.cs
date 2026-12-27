@@ -185,6 +185,9 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> TooBigLandingMeters { get; }
         public ConfigEntry<float> LaunchMinMeters { get; }
         public ConfigEntry<float> LaunchMaxMeters { get; }
+        public ConfigEntry<float> TooBigLaunchSecondsBeforeTouchdown { get; }
+        public ConfigEntry<float> TooBigNearShipMinMeters { get; }
+        public ConfigEntry<float> TooBigNearShipMaxMeters { get; }
         public ConfigEntry<string> TooBigRoamMetersPerSizeStage { get; }
         public ConfigEntry<string> TurnBackDistancePerSizeStage { get; }
 
@@ -641,7 +644,7 @@ namespace GoodForBusiness.Configuration
             TooBigRoamMetersPerSizeStage = config.Bind("Wander", "TooBigRoamMetersPerSizeStage", TooBigRoam.DefaultRange,
                 "How far from the ship ramp a slime too big for the ship roams while landed, in metres, one entry per size stage. Only the too-big stages are used. A braver slime goes a little farther.");
             LaunchOnLanding = config.Bind("Wander", "LaunchOnLanding", true,
-                "Slimes fly off the ship in an arc when it lands, so they do not need a walk route to the ground. Too-big slimes go when the descent begins. Slimes with a job away from the ship go on the first door opening after each landing (also when the door is already open). When false, slimes use the walk route.");
+                "Slimes fly off the ship in an arc when it lands, so they do not need a walk route to the ground. Too-big slimes go shortly before touchdown (see TooBigLaunchSecondsBeforeTouchdown). Slimes with a job away from the ship go on the first door opening after each landing (also when the door is already open). When false, slimes use the walk route.");
             HeadHomeTime = config.Bind("Wander", "HeadHomeTime", HeadHome.DefaultTime,
                 "The time of day when every slime outside heads back to the ship, like 9:00 PM or 21:00. Set it before the autopilot ship leaves at midnight.");
             TooBigLandingMeters = config.Bind("Grown Slime", "TooBigLandingMeters", ConfigRules.LandingMetersDefault,
@@ -653,6 +656,15 @@ namespace GoodForBusiness.Configuration
             LaunchMaxMeters = config.Bind("Wander", "LaunchMaxMeters", ConfigRules.LaunchMaxMetersDefault,
                 new ConfigDescription("A launched door-size slime lands at most this far from the ship's hull, in metres. It is always at least 1 m more than LaunchMinMeters.",
                     new AcceptableValueRange<float>(ConfigRules.LaunchMaxMetersMin, ConfigRules.LaunchMaxMetersMax)));
+            TooBigLaunchSecondsBeforeTouchdown = config.Bind("Wander", "TooBigLaunchSecondsBeforeTouchdown", ConfigRules.TooBigLaunchLeadDefault,
+                new ConfigDescription("A too-big slime flies off the ship this many seconds before touchdown, so players see it land on the ground. The mod times the last descent to predict touchdown.",
+                    new AcceptableValueRange<float>(ConfigRules.TooBigLaunchLeadMin, ConfigRules.TooBigLaunchLeadMax)));
+            TooBigNearShipMinMeters = config.Bind("Wander", "TooBigNearShipMinMeters", ConfigRules.NearShipMinMetersDefault,
+                new ConfigDescription("A too-big slime that stays near the ship rests at least this far from the hull (outer deck included) to its edge, in metres. A bigger slime stands further back.",
+                    new AcceptableValueRange<float>(ConfigRules.NearShipMinMetersMin, ConfigRules.NearShipMinMetersMax)));
+            TooBigNearShipMaxMeters = config.Bind("Wander", "TooBigNearShipMaxMeters", ConfigRules.NearShipMaxMetersDefault,
+                new ConfigDescription("A too-big slime that stays near the ship rests at most this far from the hull to its edge, in metres. It is always at least 1 m more than TooBigNearShipMinMeters.",
+                    new AcceptableValueRange<float>(ConfigRules.NearShipMaxMetersMin, ConfigRules.NearShipMaxMetersMax)));
             CompanyMoonRangeMultiplier = config.Bind("Wander", "CompanyMoonRangeMultiplier", SlimeWander.CompanyRangeMultiplierDefault,
                 new ConfigDescription("On the Company moon a grown slime's wander range is multiplied by this. The Company moon is safe.",
                     new AcceptableValueRange<float>(ConfigRules.CompanyRangeMultiplierMin, ConfigRules.CompanyRangeMultiplierMax)));
