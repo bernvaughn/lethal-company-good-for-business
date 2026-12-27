@@ -156,6 +156,7 @@ namespace GoodForBusiness.Configuration
         // Visuals
         public ConfigEntry<bool> SlimesFacePlayers { get; }
         public ConfigEntry<bool> SlimeSquish { get; }
+        public ConfigEntry<bool> DeathBurst { get; }
         public ConfigEntry<bool> EatingAnimation { get; }
         public ConfigEntry<bool> DanceWithEmotes { get; }
         public ConfigEntry<float> SlimeBobAmount { get; }
@@ -622,6 +623,7 @@ namespace GoodForBusiness.Configuration
 
             // Visuals
             SlimesFacePlayers = config.Bind("Visuals", "SlimesFacePlayers", true, "Slimes will face the nearest player.");
+            DeathBurst = config.Bind("Visuals", "DeathBurst", true, "A dying slime swells and bursts into goo. False plays the old shrink. Visual only.");
             SlimeSquish = config.Bind("Visuals", "SlimeSquish", true, "Slimes squash and stretch when they bob and hop. Visual only.");
             EatingAnimation = config.Bind("Visuals", "EatingAnimation", true, "Slimes open the mouth and chew when they eat, and shake the head at a refused item. Visual only. False plays the old eat sound.");
             SlimeBobAmount = config.Bind("Visuals", "SlimeBobAmount", 0.5f,

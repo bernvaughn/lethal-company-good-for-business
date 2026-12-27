@@ -20,7 +20,7 @@ Every player in the lobby needs the mod.
 3. **Carry the baby.** It is a one-hand item. It does not fit in a pocket and the Company desk does not take it.
 4. **Feed it.** Hold an item, look at the slime and press E. It eats the scrap value. Scrap with no value gives 0, so a slime also works as trash disposal (hold E for a moment). A store tool (not scrap, not a key) is refused with "Slime won't eat this". A grown Battery Slime still charges battery items. Food counts double. The slime opens its mouth, the item flies in and it chews with a crunch (set `Visuals.EatingAnimation` to false for the old sound). A refused item gets a head shake and stays in your hand. It never eats eggs, bodies, or items in `Feeding.NeverEatNames` (Apparatus, Shopping Cart, Belt bag, Utility Belt, Key).
 5. **It grows** when it has eaten its growth cost. A baby that reaches its cost becomes a grown creature where it is: off the ship, in water, in the facility, or in a hand (it drops first). A grown slime is never grabbable. It walks, can wander near the ship, and can be killed. It is pulled back to the ship on take-off.
-6. **A dead slime is not a total loss.** A grown slime that dies shrinks away over 1.5 seconds with the hurt face. It leaves a **Dead Slime** scrap item where it died, worth `DeadSlimeValueShare` (default 80%) of everything it was fed, rounded down. It lies flat like a puddle. Sell it at the Company desk, or feed it to another slime (it feeds for its value, with no food bonus). A baby slime that dies leaves nothing, and the fired reset removes slimes without an item.
+6. **A dead slime is not a total loss.** A grown slime that dies swells for a moment and bursts with a wet splat, throwing blobs of goo in its own colour that land and fade after a few seconds (a bigger slime makes a bigger mess; `Visuals.DeathBurst` false plays the old 1.5 second shrink instead). A death by explosion (rocket, landmine, Old Bird missile, or a hit beside a blast) bursts much bigger and throws the Dead Slime a few metres away from the blast. It leaves a **Dead Slime** scrap item where it died, worth `DeadSlimeValueShare` (default 80%) of everything it was fed, rounded down. It lies flat like a puddle. Sell it at the Company desk, or feed it to another slime (it feeds for its value, with no food bonus). A baby slime that dies leaves nothing, and the fired reset removes slimes without an item.
 
 ## Slime kinds
 
@@ -372,6 +372,7 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | `SlimeBobAmount` | 0.5 | How much slimes bob while idle. |
 | `SizeVariation` | 20 | Percent each slime may differ from its stage size. 0 turns it off. |
 | `SlimeSquish` | true | Slimes squash and stretch when they bob and hop. Visual only. |
+| `DeathBurst` | true | A dying slime swells and bursts into goo with a splat sound. An explosive death bursts bigger. False plays the old shrink. Visual only. |
 | `EatingAnimation` | true | A slime opens its mouth, the item flies in, it chews with a crunch. A too-big Rescue Slime lunges at a monster. A refused item gets a head shake. Visual only. False plays the old eat sound. |
 
 ### Behaviour
