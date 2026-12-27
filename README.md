@@ -182,8 +182,13 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `BabyLightLumen` / `GrownLightLumen` | 300 / 12000 | Light strength (lumen) at baby and grown size. |
 | `BabyLightMeters` / `GrownLightMeters` | 6 / 30 | Light range in metres at baby and grown size. |
 | `LightMultiplierPerSizeStage` | 1,1.4,1.4,1.4 | Scales the grown lumen and range per size stage. |
+| `ShipLightFactor` | 0.1 | Factor on the light on the ship (inside, deck, held aboard) and in orbit. |
+| `DaylightFactor` | 0.1 | Factor on the light outside in daylight. It rises to 1 as the day goes dark. |
+| `GlowStrength` | 0.5 | Body glow, 0 to 1. The face stays dark and the body never turns white. |
 | `LighthouseLumen` | 80000 | Light strength of a too-big Lantern on the deck while the ship is landed. |
 | `LighthouseMeters` | 60 | Light range of that lighthouse. |
+
+Light by place: the Lantern's light is full in the facility. On the ship, and for a too-big Lantern floating in orbit, it is `ShipLightFactor`. Outside it is `DaylightFactor` by day and rises to full at night (dusk runs 17:00 to 20:00 on the game clock; eclipse, storm, fog, flood, rain and dust darken the sky by their own amounts). The host works the factor out from the synced clock and weather, not from the sun light (the game dims that for a player who is inside), so every player sees the same level. The light fades over about 1.5 s. The lighthouse follows the outdoor rule and keeps full lumen and range at night. The roof light casts no shadows, so at night it can still light the ship's inside.
 
 ### Scout Slime
 

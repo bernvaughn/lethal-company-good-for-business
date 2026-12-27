@@ -278,9 +278,9 @@ namespace GoodForBusiness.Slimes
             {
                 // The body is the light source: emit its own texture, so the face stays dark.
                 if (mat.HasProperty("_EmissiveColorMap"))
-                    mat.SetTexture("_EmissiveColorMap", kind == SlimeType.Battery ? MakeBatteryEmissiveTexture(kind, emotion, coverage) : tex);
+                    mat.SetTexture("_EmissiveColorMap", MakeGlowEmissiveTexture(kind, emotion, coverage));
                 if (mat.HasProperty("_UseEmissiveIntensity")) mat.SetFloat("_UseEmissiveIntensity", 0f);
-                if (mat.HasProperty("_EmissiveColor")) mat.SetColor("_EmissiveColor", kind == SlimeType.Battery ? BatteryFull() : new Color(3f, 2.8f, 2f));
+                if (mat.HasProperty("_EmissiveColor")) mat.SetColor("_EmissiveColor", kind == SlimeType.Battery ? BatteryFull() : LanternFull());
                 mat.EnableKeyword("_EMISSIVE_COLOR_MAP");
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
@@ -343,14 +343,20 @@ namespace GoodForBusiness.Slimes
             return tex;
         }
 
+        private static Color LanternFull()
+        {
+            var e = LanternDim.BodyEmissive(GoodForBusinessPlugin.ModConfig.LanternGlowStrength.Value);
+            return new Color(e.R, e.G, e.B);
+        }
+
         private static Color BatteryFull()
         {
             var e = BatteryCharge.BodyEmissive(BatteryCharge.Full, GoodForBusinessPlugin.ModConfig.BatteryGlowStrength.Value);
             return new Color(e.R, e.G, e.B);
         }
 
-        /// <summary>Battery emissive map: the body colour, black on the face and a margin around it, so no mip level lights the face.</summary>
-        private static Texture2D MakeBatteryEmissiveTexture(SlimeType kind, SlimeEmotion emotion, float[] coverage)
+        /// <summary>Glow emissive map (Battery and Lantern): the body colour, black on the face and a margin around it, so no mip level lights the face.</summary>
+        private static Texture2D MakeGlowEmissiveTexture(SlimeType kind, SlimeEmotion emotion, float[] coverage)
         {
             var mask = BatteryCharge.EmissiveFaceMask(coverage, TexW, TexH, 6);
             var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)

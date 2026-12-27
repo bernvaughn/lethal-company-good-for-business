@@ -57,7 +57,7 @@ namespace GoodForBusiness.Slimes
             return row;
         }
 
-        private static SlimePlace PlaceOfGrown(SlimeNetworkSync sync, BusinessGooAI goo, StartOfRound? round)
+        internal static SlimePlace PlaceOfGrown(SlimeNetworkSync sync, BusinessGooAI goo, StartOfRound? round)
         {
             var bee = sync.GetComponent<BeeLoverAbility>();
             if (sync.IsCaptured || (bee != null && bee.Away)) return SlimePlace.Away;
@@ -67,7 +67,7 @@ namespace GoodForBusiness.Slimes
             return ShipClearance.InShip(goo.transform.position) ? SlimePlace.Ship : SlimePlace.Outside;
         }
 
-        private static SlimePlace PlaceOfBaby(SlimeNetworkSync sync, BabySlimeItem? item, StartOfRound? round)
+        internal static SlimePlace PlaceOfBaby(SlimeNetworkSync sync, BabySlimeItem? item, StartOfRound? round)
         {
             if (sync.IsCaptured) return SlimePlace.Away;
             if (item == null) return SlimePlace.Outside;
