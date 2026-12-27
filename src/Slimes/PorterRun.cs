@@ -15,7 +15,7 @@ namespace GoodForBusiness.Slimes
     /// </summary>
     internal sealed class PorterRun
     {
-        private enum Phase { Idle, ToPile, ToCart, ToShip }
+        private enum Phase { Idle, ToPile, ToCart, ToShip, Spitting }
 
         private const float ScanSeconds = 3f;
         private const float CartReachMeters = 1.8f;
@@ -41,7 +41,9 @@ namespace GoodForBusiness.Slimes
         private int _noted;
         private List<NetworkObject> _traps = new List<NetworkObject>();
 
-        public PorterRun(BusinessGooAI goo) { _goo = goo; }
+        private readonly CargoSpitter _spitter;
+
+        public PorterRun(BusinessGooAI goo) { _goo = goo; _spitter = new CargoSpitter(goo); }
 
         public bool Active => _phase != Phase.Idle;
         public Vector3? GoalPoint { get; private set; }
@@ -79,6 +81,7 @@ namespace GoodForBusiness.Slimes
                 IsBody = g is RagdollGrabbableObject,
                 IsSlime = g is BabySlimeItem || g is DeadSlimeItem || g.GetComponent<BabySlime>() != null,
                 IsEgg = g is Egg.SlimeEggItem,
+                Finished = FinishedCargo.Contains(g),
             };
         }
 
@@ -132,7 +135,7 @@ namespace GoodForBusiness.Slimes
                 }
             }
             float now = Time.time;
-            _clock.Tick(now, _goo.JobFleeActive); // a hold, a flee, a hop or a detour does not count
+            _clock.Tick(now, _goo.JobFleeActive || _phase == Phase.Spitting); // a hold, a flee, a hop or a detour does not count
             _samples.Add((now, _goo.transform.position));
             while (_samples.Count > 1 && now - _samples[0].t > 12f) _samples.RemoveAt(0);
             if (ShipRecall.Active || !open)
@@ -141,6 +144,7 @@ namespace GoodForBusiness.Slimes
                 return false;
             }
             if (PorterRules.TimedOut(_clock.Active, _limit, CloserLast12s())) { TimeOut(now); return false; }
+            if (_phase == Phase.Spitting) { TickSpit(round); return _phase != Phase.Idle; }
             if (_goo.Hopping) return true;
             if (_goo.TripGaveUp)
             {
@@ -431,6 +435,12 @@ namespace GoodForBusiness.Slimes
         {
             var home = _goo.PorterHome(round);
             var here = _goo.transform.position;
+            if (_goo.IsTooBig && CargoSpit.UseSpit(_goo.IsTooBig) && CargoDoor.TryGet(_goo, round, out _))
+            {
+                if (Flat(here, home) > _goo.CargoStandReach) { SetGoal(home, true); return; }
+                BeginSpit();
+                return;
+            }
             float reach = _goo.IsTooBig ? 3.5f : 1.6f;
             if (Flat(here, home) > reach + EquipmentDrop.BodyRadius(_goo) * 0.5f || (!_goo.IsTooBig && !_goo.AboardNow(round)))
             {
@@ -444,6 +454,34 @@ namespace GoodForBusiness.Slimes
             Log(PorterRules.DeliveredLine(count));
             End("delivered");
         }
+
+        private int _spitCount;
+        private bool _spitCart;
+
+        /// <summary>In front of the doorway: the items go through it one at a time. A cart stays on the deck by the doorway.</summary>
+        private void BeginSpit()
+        {
+            _goo.HaltForSpit();
+            _spitCount = _carried.Count;
+            _spitCart = _pushing && _cart != null;
+            if (_pushing && _cart != null) _spitCount += Math.Max(0, _cart.GetComponentsInChildren<GrabbableObject>().Length - 1);
+            var cargo = new List<Cargo>();
+            foreach (var g in _carried) if (g != null) cargo.Add(new Cargo(g, true));
+            _carried.Clear();
+            _spitter.Begin("Porter", cargo);
+            _phase = Phase.Spitting;
+        }
+
+        private void TickSpit(StartOfRound round)
+        {
+            if (!_spitter.Tick()) return;
+            if (_spitCart && _cart != null) FinishedCargo.Add(_cart);
+            DropAll("delivered"); // only the cart is left to put down
+            Log(PorterRules.DeliveredLine(_spitCount));
+            End("delivered");
+        }
+
+        private static bool TakingOff(StartOfRound round) => ShipRecall.Active || round.shipIsLeaving || round.inShipPhase;
 
         /// <summary>Drops what the slime carries, beside it. Safe to call at any time. Each drop writes one log line.</summary>
         public void DropAll(string reason)
@@ -487,7 +525,13 @@ namespace GoodForBusiness.Slimes
         /// </summary>
         public void OnHit(string attacker)
         {
-            if (_phase == Phase.Idle || (_carried.Count == 0 && !_pushing)) return;
+            if (_phase == Phase.Idle) return;
+            if (_phase == Phase.Spitting)
+            {
+                foreach (var c in _spitter.TakeRemaining()) if (c.Item != null) _carried.Add(c.Item);
+                _phase = Phase.ToShip;
+            }
+            if (_carried.Count == 0 && !_pushing) return;
             var items = new List<GrabbableObject>(_carried);
             Log(PorterRules.HitLine(attacker, items.Count));
             DropAll("hit by " + attacker);
@@ -502,10 +546,44 @@ namespace GoodForBusiness.Slimes
             if (_phase == Phase.Idle) End("hit with nothing left to carry");
         }
 
+        /// <summary>
+        /// What a run still carries when it ends. A too-big slime at take-off places it on ship floor inside the doorway.
+        /// A shut door while landed leaves it on the deck. Both finish the cargo for this landing. The rest drops where the slime stands.
+        /// </summary>
+        private void PutDownCargo(string reason)
+        {
+            var round = StartOfRound.Instance;
+            bool doorShut = round != null && round.hangarDoorsClosed;
+            if (round != null && _goo.IsTooBig && _carried.Count > 0 && (TakingOff(round) || doorShut) && reason != "delivered")
+            {
+                var items = new List<GrabbableObject>(_carried);
+                if (TakingOff(round))
+                {
+                    var cargo = new List<Cargo>();
+                    foreach (var g in items) if (g != null) cargo.Add(new Cargo(g, true));
+                    _spitter.PlaceInsideNow("Porter", cargo, "ship taking off");
+                    foreach (var g in items) { Claimed.Remove(g); Dropped.Remove(g); }
+                    _carried.Clear();
+                    if (_pushing) DropAll(reason);
+                    return;
+                }
+                DropAll(reason);
+                foreach (var g in items)
+                {
+                    FinishedCargo.Add(g);
+                    if (g != null) Log(CargoSpit.DeckLine("Porter", g.itemProperties.itemName, "door shut"));
+                }
+                return;
+            }
+            DropAll(reason);
+        }
+
         /// <summary>Ends the run. What is carried is dropped first.</summary>
         public void End(string reason, string? fullLine = null)
         {
-            if (_carried.Count > 0 || _pushing) DropAll(reason);
+            if (_phase == Phase.Spitting)
+                foreach (var c in _spitter.TakeRemaining()) if (c.Item != null) _carried.Add(c.Item);
+            if (_carried.Count > 0 || _pushing) PutDownCargo(reason);
             ReleaseClaims();
             _pile.Clear();
             _cart = null;

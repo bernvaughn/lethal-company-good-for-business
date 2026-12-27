@@ -65,7 +65,7 @@ namespace GoodForBusiness.Tests
             // The trip itself is the same as with a body: the target is the place of death.
             var i = Base(ScavPhase.ToTarget); i.AtTarget = true;
             Assert.Equal(ScavAction.Take, ScavengerTrip.Decide(i));
-            Assert.Equal("no body and 2 items", ScavengerLoad.Describe(false, 2));
+            Assert.Equal("no body, 2 items", ScavengerLoad.Describe(false, false, 2));
         }
 
         [Fact]
@@ -178,5 +178,14 @@ namespace GoodForBusiness.Tests
             foreach (var k in new[] { GoodForBusiness.Core.SlimeType.Banana, GoodForBusiness.Core.SlimeType.Medic, GoodForBusiness.Core.SlimeType.Scout })
                 Assert.NotEqual(c, SlimeShape.BodyColor(k, 0.3f, 0.3f));
         }
-    }
+    
+        [Fact]
+        public void Describe_NamesTheBodyItCarries()
+        {
+            Assert.Equal("1 monster body, 0 items", ScavengerLoad.Describe(false, true, 0));
+            Assert.Equal("1 crewmate body, 2 items", ScavengerLoad.Describe(true, false, 2));
+            Assert.Equal("1 crewmate body, 1 item", ScavengerLoad.Describe(true, false, 1));
+            Assert.DoesNotContain("no body", ScavengerLoad.Describe(false, true, 3));
+        }
+}
 }
