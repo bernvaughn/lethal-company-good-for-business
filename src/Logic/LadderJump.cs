@@ -135,12 +135,12 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>The index of the first peak whose arc samples are all clear, else -1.</summary>
-        public static int FirstClearPeak((float x, float y, float z) from, (float x, float y, float z) to, IReadOnlyList<float> peaks, Func<(float x, float y, float z), bool> blockedAt)
+        public static int FirstClearPeak((float x, float y, float z) from, (float x, float y, float z) to, IReadOnlyList<float> peaks, Func<(float x, float y, float z), bool> blockedAt, int samples = 12)
         {
             for (int i = 0; i < peaks.Count; i++)
             {
                 bool clear = true;
-                foreach (var s in ArcSamples(from, to, peaks[i]))
+                foreach (var s in ArcSamples(from, to, peaks[i], samples))
                     if (blockedAt(s)) { clear = false; break; }
                 if (clear) return i;
             }
