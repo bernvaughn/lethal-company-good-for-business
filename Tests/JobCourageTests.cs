@@ -36,12 +36,12 @@ namespace GoodForBusiness.Tests
         public void Tally_CountsPerKindAndWhy()
         {
             var t = new JobTally();
-            Assert.Equal("Jobs this landing: none", t.Line());
+            Assert.Equal("Jobs this landing: none; doors reached: on foot 0, by fallback 0", t.Line());
             t.Start("Porter"); t.Start("Porter"); t.Start("Porter"); t.Start("Scout");
             t.Finish("Porter"); t.Finish("Porter"); t.Abandon("Porter", "run timed out");
-            Assert.Equal("Jobs this landing: Porter started 3, finished 2, abandoned 1 (run timed out 1); Scout started 1, finished 0, abandoned 0", t.Line());
+            Assert.Equal("Jobs this landing: Porter started 3, finished 2, abandoned 1 (run timed out 1); Scout started 1, finished 0, abandoned 0; doors reached: on foot 0, by fallback 0", t.Line());
             t.Reset();
-            Assert.Equal("Jobs this landing: none", t.Line());
+            Assert.Equal("Jobs this landing: none; doors reached: on foot 0, by fallback 0", t.Line());
         }
 
         [Fact]
@@ -72,7 +72,7 @@ namespace GoodForBusiness.Tests
         {
             var t = new JobTally();
             t.Seen("Porter");
-            Assert.Equal("Jobs this landing: Porter started 0, finished 0, abandoned 0", t.Line());
+            Assert.Equal("Jobs this landing: Porter started 0, finished 0, abandoned 0; doors reached: on foot 0, by fallback 0", t.Line());
         }
     }
 }

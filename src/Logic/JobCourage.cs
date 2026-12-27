@@ -121,7 +121,7 @@ namespace GoodForBusiness.Logic
 
         public string Line()
         {
-            string doors = DoorsOnFoot + DoorsByFallback == 0 ? "" : "; doors reached: on foot " + DoorsOnFoot + ", by fallback " + DoorsByFallback;
+            string doors = "; doors reached: on foot " + DoorsOnFoot + ", by fallback " + DoorsByFallback;
             if (_rows.Count == 0) return "Jobs this landing: none" + doors;
             var sb = new StringBuilder("Jobs this landing: ");
             bool first = true;

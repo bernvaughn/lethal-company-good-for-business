@@ -41,9 +41,12 @@ namespace GoodForBusiness.Slimes
             return new List<Vector3>(path.corners);
         }
 
+        private List<(float x, float y, float z)> _forcedTargets = new List<(float x, float y, float z)>();
+
         private bool FindRouteClimb(Vector3 pos, Vector3 to, bool forced, out Climb climb)
         {
             climb = default;
+            _forcedTargets.Clear();
             var fwd = NavCorners3(pos, to, out bool partial);
             if (fwd == null || fwd.Count == 0) return false;
             var c3 = new List<(float x, float y, float z)>();
@@ -70,67 +73,78 @@ namespace GoodForBusiness.Slimes
             }
             if (!forced) return false;
             // A stalled slime (five refusals): jump along the route, never farther than the reach.
-            if (!LadderJump.ForcedTarget(T3(pos), c3, GoodForBusinessPlugin.ModConfig.LadderJumpReachMeters.Value, out var target)) return false;
-            climb = new Climb { Foot = T3(pos), Top = target, Link = false };
+            _forcedTargets = LadderJump.ForcedTargets(T3(pos), c3, GoodForBusinessPlugin.ModConfig.LadderJumpReachMeters.Value);
+            if (_forcedTargets.Count == 0) return false;
+            climb = new Climb { Foot = T3(pos), Top = _forcedTargets[0], Link = false };
             return true;
         }
 
         /// <summary>Host only. True when the slime jumped, or handled the failure by switching entrance or going home.</summary>
         private bool TryLadderJump(StartOfRound round, Vector3 pos, Vector3 to, bool forced)
         {
-            if (_hopper == null || _hopper.IsHopping || round.elevatorTransform == null || (!forced && Time.time < _nextLadderTry)) return false;
+            if (_hopper == null || _hopper.IsHopping || round.elevatorTransform == null || (!forced && Time.time < _nextLadderTry))
+                return forced && LadderFailed(round, new Climb { Foot = T3(pos), Top = T3(to) }, LadderRefusal.NoLanding, true);
             if (!FindRouteClimb(pos, to, forced, out var climb)) { _ladderTries.Reset(); return forced && LadderFailed(round, new Climb { Foot = T3(pos), Top = T3(to) }, LadderRefusal.NoLanding, true); }
             var cfg = GoodForBusinessPlugin.ModConfig;
             var reason = LadderJump.CanStart(T3(pos), climb.Foot, climb.Top, cfg.LadderJumpReachMeters.Value, cfg.LadderJumpMaxRiseMeters.Value);
             if (reason == LadderRefusal.TooFar) return forced && LadderFailed(round, climb, reason, true); // keep walking to the foot
             _nextLadderTry = Time.time + 1f;
-            var top = new Vector3(climb.Top.x, climb.Top.y, climb.Top.z);
             float r = TargetRadius;
             float arcR = Squeeze.ArcRadius(r, cfg.SqueezeMinOpening.Value);
-            var round2 = round;
             Vector3 landing = default;
+            float peak = 0f;
             if (reason == LadderRefusal.None)
             {
                 reason = LadderRefusal.NoLanding;
-                foreach (var (x, z) in LadderJump.LandingRing(climb.Top, LadderJump.LandingRadius))
+                // A stalled slime tries every route point (farthest first), the landing ring round each, and rising arcs over the obstruction.
+                bool many = forced && _forcedTargets.Count > 0;
+                var targets = many ? _forcedTargets : new List<(float x, float y, float z)> { climb.Top };
+                foreach (var t in targets)
                 {
-                    if (!NavMesh.SamplePosition(new Vector3(x, top.y, z), out var hit, 1.5f, NavMesh.AllAreas)) continue;
-                    var land = hit.position;
-                    if (Flat(land, top) > LadderJump.LandingRadius || Mathf.Abs(land.y - top.y) > 1f) continue;
-                    if (BuildingProbe.Blocked(land, r, transform, out _)) continue;
-                    if (ArcBlocked(round2, pos, land, arcR)) { reason = LadderRefusal.Arc; continue; }
-                    landing = land;
-                    reason = LadderRefusal.None;
-                    break;
+                    var top = new Vector3(t.x, t.y, t.z);
+                    var ring = LadderJump.LandingRing(t, LadderJump.LandingRadius);
+                    if (many && ring.Count > 5) ring = ring.GetRange(0, 5);
+                    foreach (var (x, z) in ring)
+                    {
+                        if (!NavMesh.SamplePosition(new Vector3(x, top.y, z), out var hit, 1.5f, NavMesh.AllAreas)) continue;
+                        var land = hit.position;
+                        if (Flat(land, top) > LadderJump.LandingRadius || Mathf.Abs(land.y - top.y) > 1f) continue;
+                        if (BuildingProbe.Blocked(land, r, transform, out _)) continue;
+                        var peaks = LadderJump.ArcPeaks(pos.y, land.y);
+                        int k = LadderJump.FirstClearPeak(T3(pos), T3(land), peaks, p => ArcBlockedAt(round, p, arcR));
+                        if (k < 0) { reason = LadderRefusal.Arc; continue; }
+                        landing = land;
+                        peak = peaks[k];
+                        reason = LadderRefusal.None;
+                        break;
+                    }
+                    if (reason == LadderRefusal.None) break;
                 }
             }
             if (reason != LadderRefusal.None) return LadderFailed(round, climb, reason, forced);
             var ship = round.elevatorTransform;
             float rise = landing.y - pos.y;
             string Pt(Vector3 v) { var l = ship.InverseTransformPoint(v); return $"({l.x:0.0}, {l.y:0.0}, {l.z:0.0})"; }
+            if (forced) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LadderJump.StallLine(Kind.ToString(), _ladderStall.LastKind, _ladderStall.Count, Pt(pos), "jumping"));
             GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LadderJump.JumpLine(Kind.ToString(), Pt(pos), Pt(landing), rise, Flat(pos, landing)));
             _ladderTries.Reset();
             _ladderStall.Reset();
             _stuck.NoteHop(Time.time);
             _plan.HopStarted();
-            JumpClientRpc(ship.InverseTransformPoint(pos), ship.InverseTransformPoint(landing), FloorJump.Peak(pos.y, landing.y), FloorJump.Duration(Flat(pos, landing), rise));
+            JumpClientRpc(ship.InverseTransformPoint(pos), ship.InverseTransformPoint(landing), peak, FloorJump.Duration(Flat(pos, landing), rise));
             return true;
         }
 
-        /// <summary>Only solid terrain or a building between the two ends blocks the arc.</summary>
-        private bool ArcBlocked(StartOfRound round, Vector3 from, Vector3 land, float arcR)
+        /// <summary>Only solid terrain or a building at this arc point blocks the arc.</summary>
+        private bool ArcBlockedAt(StartOfRound round, (float x, float y, float z) s, float arcR)
         {
-            float peak = FloorJump.Peak(from.y, land.y);
-            foreach (var s in LadderJump.ArcSamples(T3(from), T3(land), peak))
+            var p = new Vector3(s.x, s.y + arcR, s.z);
+            foreach (var col in Physics.OverlapSphere(p, arcR, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
             {
-                var p = new Vector3(s.x, s.y + arcR, s.z);
-                foreach (var col in Physics.OverlapSphere(p, arcR, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
-                {
-                    var facts = BuildingProbe.FactsOf(col, transform, round);
-                    var size = col.bounds.size;
-                    float mid = size.x + size.y + size.z - Mathf.Max(size.x, Mathf.Max(size.y, size.z)) - Mathf.Min(size.x, Mathf.Min(size.y, size.z));
-                    if (LadderJump.ArcBlocks(facts, mid)) return true;
-                }
+                var facts = BuildingProbe.FactsOf(col, transform, round);
+                var size = col.bounds.size;
+                float mid = size.x + size.y + size.z - Mathf.Max(size.x, Mathf.Max(size.y, size.z)) - Mathf.Min(size.x, Mathf.Min(size.y, size.z));
+                if (LadderJump.ArcBlocks(facts, mid)) return true;
             }
             return false;
         }
@@ -140,11 +154,14 @@ namespace GoodForBusiness.Slimes
         {
             // Five refusals in a row never lead to a sixth identical try: a stalled slime goes straight to the fallback.
             if (!_ladderTries.Fail(climb.Top) && !forced) return false; // the normal hop moves it, and the next try starts from there
+            string stall = forced ? LadderJump.StallLine(Kind.ToString(), _ladderStall.LastKind, _ladderStall.Count, $"({climb.Foot.x:0.0}, {climb.Foot.y:0.0}, {climb.Foot.z:0.0})", "") : "";
             _ladderTries.Reset();
             _ladderStall.Reset();
             if (!OnLadderTrip()) return false;
+            void LogStall(string what) { if (forced) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + stall + what); }
             if (_mode == Mode.Returning)
             {
+                LogStall("going home");
                 // No other way home: go home by the ship recall teleport.
                 GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LadderJump.RefusedLine(Kind.ToString(), reason, "home"));
                 TeleportToShipIfOutside("no way past a refused hop");
@@ -155,10 +172,12 @@ namespace GoodForBusiness.Slimes
             if (choice == LadderFallback.OtherEntrance)
             {
                 string other = Kind == SlimeType.Scout ? "main entrance" : "fire exit";
+                LogStall("trying " + other);
                 GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LadderJump.RefusedLine(kind, reason, other));
                 Retry("ladder", true);
                 return true;
             }
+            LogStall("going home");
             GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LadderJump.RefusedLine(kind, reason, "home"));
             if (InFacility) { TeleportToShipIfOutside("no way up the ladder"); return true; }
             _mode = Mode.Returning;

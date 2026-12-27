@@ -687,10 +687,16 @@ namespace GoodForBusiness.Slimes
             var why = _hopper != null ? _hopper.LastRefusal : HopRefusal.None;
             _stuck.NoteRefusal(why, Time.time);
             LogBlocked(round, why);
-            if (leg == null && !IsTooBig)
+            if (leg == null)
             {
                 _ladderStall.Note(why, (pos.x, pos.z));
-                if (_ladderStall.Due && OnLadderTrip() && TryLadderJump(round, pos, _ladderGoal, true)) return;
+                if (_ladderStall.Due && OnLadderTrip())
+                {
+                    // Five refusals in a row at one place never lead to a sixth identical try. A too big slime never jumps: it goes to the fallback.
+                    bool onJob = Errand != null || JobBusy || (Porter != null && Porter.Active);
+                    if (!IsTooBig && TryLadderJump(round, pos, _ladderGoal, true)) return;
+                    if (IsTooBig && onJob && LadderFailed(round, new Climb { Foot = (pos.x, pos.y, pos.z), Top = (_ladderGoal.x, _ladderGoal.y, _ladderGoal.z) }, LadderRefusal.NoLanding, true)) return;
+                }
             }
             bool givingUp = _plan.FailedHops + 1 >= SlimeTravel.MaxFailedHops;
             if (givingUp && IsTooBig && _mode == Mode.Out && AtDeck(round))

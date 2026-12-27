@@ -90,6 +90,66 @@ namespace GoodForBusiness.Logic
             return found && Flat(from, target) >= ForcedMinMeters;
         }
 
+        /// <summary>Route points within the flat reach, farthest first, every 2 m along the route. The first is the ForcedTarget. None is nearer than ForcedMinMeters.</summary>
+        public static List<(float x, float y, float z)> ForcedTargets((float x, float y, float z) from, IReadOnlyList<(float x, float y, float z)> corners, float reach)
+        {
+            var list = new List<(float x, float y, float z)>();
+            if (!ForcedTarget(from, corners, reach, out var far)) return list;
+            list.Add(far);
+            var prev = from;
+            var all = new List<(float x, float y, float z)>();
+            foreach (var c in corners)
+            {
+                float len = (float)Math.Sqrt((c.x - prev.x) * (c.x - prev.x) + (c.z - prev.z) * (c.z - prev.z));
+                int n = (int)(len / 2f);
+                for (int k = 1; k <= n; k++)
+                {
+                    float m = k * 2f / len;
+                    if (m >= 1f) break;
+                    all.Add((prev.x + (c.x - prev.x) * m, prev.y + (c.y - prev.y) * m, prev.z + (c.z - prev.z) * m));
+                }
+                all.Add(c);
+                prev = c;
+            }
+            for (int i = all.Count - 1; i >= 0; i--)
+            {
+                var p = all[i];
+                float f = Flat(from, p);
+                if (f > reach || f < ForcedMinMeters) continue;
+                if (Flat(p, far) < 1f) continue;
+                list.Add(p);
+            }
+            return list;
+        }
+
+        public const float PeakStep = 2f;
+        public const int PeakCount = 5;
+
+        /// <summary>The base arc height, then four higher ones (+2 m each): the arc goes over an obstruction, not through it.</summary>
+        public static float[] ArcPeaks(float fromY, float toY)
+        {
+            float b = FloorJump.Peak(fromY, toY);
+            var peaks = new float[PeakCount];
+            for (int i = 0; i < PeakCount; i++) peaks[i] = b + i * PeakStep;
+            return peaks;
+        }
+
+        /// <summary>The index of the first peak whose arc samples are all clear, else -1.</summary>
+        public static int FirstClearPeak((float x, float y, float z) from, (float x, float y, float z) to, IReadOnlyList<float> peaks, Func<(float x, float y, float z), bool> blockedAt)
+        {
+            for (int i = 0; i < peaks.Count; i++)
+            {
+                bool clear = true;
+                foreach (var s in ArcSamples(from, to, peaks[i]))
+                    if (blockedAt(s)) { clear = false; break; }
+                if (clear) return i;
+            }
+            return -1;
+        }
+
+        public static string StallLine(string kind, HopRefusal last, int count, string at, string choice) =>
+            string.Format(CultureInfo.InvariantCulture, "Slime stalled ({0}): {1} x {2} at {3}, {4}", kind, count, last, at, choice);
+
         public static LadderRefusal CanStart((float x, float y, float z) from, (float x, float y, float z) foot, (float x, float y, float z) top, float reach, float maxRise)
         {
             float dx = from.x - foot.x, dz = from.z - foot.z;
@@ -144,10 +204,15 @@ namespace GoodForBusiness.Logic
     {
         private (float x, float z) _at;
         public int Count { get; private set; }
+        public HopRefusal LastKind { get; private set; }
+
+        public static bool Counts(HopRefusal why) =>
+            why == HopRefusal.NoFloor || why == HopRefusal.FloorStep || why == HopRefusal.PathBlocked || why == HopRefusal.BodyBlocked;
 
         public void Note(HopRefusal why, (float x, float z) at)
         {
-            if (why != HopRefusal.NoFloor && why != HopRefusal.FloorStep && why != HopRefusal.PathBlocked && why != HopRefusal.BodyBlocked) { Count = 0; return; }
+            if (!Counts(why)) { Count = 0; return; }
+            LastKind = why;
             if (Count > 0)
             {
                 float dx = at.x - _at.x, dz = at.z - _at.z;

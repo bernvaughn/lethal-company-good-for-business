@@ -166,6 +166,74 @@ namespace GoodForBusiness.Tests
             Assert.True(w.Due);
         }
 
+        [Theory]
+        [InlineData(HopRefusal.NoFloor)]
+        [InlineData(HopRefusal.FloorStep)]
+        [InlineData(HopRefusal.PathBlocked)]
+        [InlineData(HopRefusal.BodyBlocked)]
+        public void FiveOfACountedKindMakeTheStallDue(HopRefusal k)
+        {
+            var w = new StallWatch();
+            for (int i = 0; i < 4; i++) w.Note(k, (0, 0));
+            Assert.False(w.Due);
+            w.Note(k, (0, 0));
+            Assert.True(w.Due);
+            Assert.Equal(k, w.LastKind);
+        }
+
+        [Theory]
+        [InlineData(HopRefusal.OtherSlime)]
+        [InlineData(HopRefusal.Player)]
+        [InlineData(HopRefusal.NotCloser)]
+        [InlineData(HopRefusal.OpeningBusy)]
+        public void OtherRefusalsResetTheCount(HopRefusal k)
+        {
+            var w = new StallWatch();
+            for (int i = 0; i < 4; i++) w.Note(HopRefusal.PathBlocked, (0, 0));
+            w.Note(k, (0, 0));
+            Assert.False(StallWatch.Counts(k));
+            Assert.Equal(0, w.Count);
+        }
+
+        [Fact]
+        public void ForcedTargetsAreFarthestFirstWithinReach()
+        {
+            var t = LadderJump.ForcedTargets((0, 0, 0), Route((0, 0, 0), (40, 0, 0)), 12f);
+            Assert.True(t.Count > 2);
+            Assert.True(t[0].x >= 11.9f);
+            Assert.All(t, p => Assert.InRange(p.x, 1f, 12.01f));
+            for (int i = 1; i < t.Count; i++) Assert.True(t[i].x <= t[i - 1].x);
+        }
+
+        [Fact]
+        public void ArcPeaksRiseFromTheBasePeak()
+        {
+            var p = LadderJump.ArcPeaks(0, 0);
+            Assert.Equal(FloorJump.Peak(0, 0), p[0]);
+            Assert.Equal(5, p.Length);
+            for (int i = 1; i < p.Length; i++) Assert.True(p[i] > p[i - 1]);
+        }
+
+        [Fact]
+        public void FirstClearPeakGoesOverAWallNotThroughIt()
+        {
+            var a = (0f, 0f, 0f);
+            var b = (10f, 0f, 0f);
+            var peaks = LadderJump.ArcPeaks(0, 0);
+            bool Wall(float h, (float x, float y, float z) p) => p.x > 4f && p.x < 6f && p.y < h;
+            Assert.Equal(0, LadderJump.FirstClearPeak(a, b, peaks, p => false));
+            int k = LadderJump.FirstClearPeak(a, b, peaks, p => Wall(3f, p));
+            Assert.True(k > 0);
+            Assert.Equal(-1, LadderJump.FirstClearPeak(a, b, peaks, p => Wall(20f, p)));
+        }
+
+        [Fact]
+        public void StallLineFormat()
+        {
+            Assert.Equal("Slime stalled (Lantern): 5 x PathBlocked at (1.0, 2.0, 3.0), jumping",
+                LadderJump.StallLine("Lantern", HopRefusal.PathBlocked, 5, "(1.0, 2.0, 3.0)", "jumping"));
+        }
+
         [Fact]
         public void LandingLineCountsDoorsOnFootAndByFallbackApart()
         {
@@ -176,7 +244,7 @@ namespace GoodForBusiness.Tests
             t.DoorReached(true);
             Assert.EndsWith("; doors reached: on foot 1, by fallback 2", t.Line());
             t.Reset();
-            Assert.Equal("Jobs this landing: none", t.Line());
+            Assert.Equal("Jobs this landing: none; doors reached: on foot 0, by fallback 0", t.Line());
         }
     
         [Fact]
