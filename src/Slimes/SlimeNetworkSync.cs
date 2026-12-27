@@ -816,7 +816,8 @@ namespace GoodForBusiness.Slimes
                 if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Casino Slime lucky feed {itemLabel} -> {value} (stage {stage}, range {range.Min}-{range.Max}).");
             }
-            bool grewNow = ApplyFed(value, note, true);
+            string source = $" by {itemLabel} (slot {HeldSlots.Label(HeldSlots.Find(sender.ItemSlots, sender.ItemOnlySlot, item))})";
+            bool grewNow = ApplyFed(value, note, true, source);
 
             string itemName = item.itemProperties != null ? item.itemProperties.itemName : "item";
             FedClientRpc((int)sender.playerClientId, itemRef, grewNow, value, itemName);
@@ -886,7 +887,7 @@ namespace GoodForBusiness.Slimes
         /// Host only. Feeds scrap value. A hurt grown slime heals first when <paramref name="heals"/> is set,
         /// and only the rest counts toward growth. Returns true when the slime grew on this feed.
         /// </summary>
-        private bool ApplyFed(int value, string note, bool heals)
+        private bool ApplyFed(int value, string note, bool heals, string source = "")
         {
             int rest = value, healed = 0;
             if (heals && Goo != null && Grown.Value)
@@ -899,7 +900,7 @@ namespace GoodForBusiness.Slimes
             bool grewNow = !Grown.Value && Growth.IsGrown(Fed.Value, Cost.Value);
             if (grewNow) Grown.Value = true;
             int gained = Goo != null ? Goo.SetStageFromFed() : 0;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime fed {value}{note}{(healed > 0 ? $", healed {healed}" : "")}, now {Fed.Value} / {Cost.Value}{(grewNow ? " (grown)" : "")}{(gained > 0 ? $" (size stage {Goo!.SizeStage.Value})" : "")}.");
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime fed {value}{source}{note}{(healed > 0 ? $", healed {healed}" : "")}, now {Fed.Value} / {Cost.Value}{(grewNow ? " (grown)" : "")}{(gained > 0 ? $" (size stage {Goo!.SizeStage.Value})" : "")}.");
             return grewNow || gained > 0 || healed > 0;
         }
 

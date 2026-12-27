@@ -1,5 +1,6 @@
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
+using GoodForBusiness.Slimes;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -81,15 +82,7 @@ namespace GoodForBusiness.Egg
             if (IsHatching) return;
             IsHatching = true;
             var holder = playerHeldBy;
-            if (holder == null || holder.ItemSlots == null) return;
-            for (int i = 0; i < holder.ItemSlots.Length; i++)
-            {
-                if (holder.ItemSlots[i] == this)
-                {
-                    holder.DestroyItemInSlot(i);
-                    break;
-                }
-            }
+            HeldItems.RemoveFromHolder(holder, this);
         }
 
         public override int GetItemDataToSave()

@@ -56,6 +56,8 @@ All values are the defaults and can be changed in the config. A short list uses 
 
 A too-big Lantern, Scout or Bee Lover does a different job from the deck (lighthouse, scent trail, all hives). A stage above the first too-big stage makes the lighthouse stronger (the Lantern list ratio when it rises, else x1.4 per stage) and the trail motes live twice as long.
 
+An item in the TAB (utility) slot can be fed like any other held item. With `DebugLogging` on, the feed line names the item and slot: `Slime fed 12 by Weed killer (slot TAB) (food x2), now 30 / 100.` (slot 1 to 4, or TAB).
+
 Health decides how big a grown slime looks. A hurt slime is smaller (down to about baby size just above 0 health) and regrows `[Grown Slime] RegrowPerDay` (default 0.5) of its full health over one in-game day on a moon, smoothly. Nothing regrows in orbit. Feeding a hurt slime heals it first (1 health per point of feed value, and the tip says "Heal"). Only the rest counts toward growth. Being hurt never changes what the slime was fed, its size stage or its sell value as a Dead Slime. At 0 health it dies.
 
 A Medic bite takes the first grown size's full health divided by `BiteSteps` (4 / 3 = 1 health at the defaults) off the Medic. A bite that would take it to 0 is refused ("Too small to bite"). A bigger Medic has more health, so it gives more bites from full health: 3, 5, 8 and 11. At 0.5 per day it regrows 2, 3, 4.5 and 6 health per day.
