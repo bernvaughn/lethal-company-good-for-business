@@ -175,10 +175,14 @@ namespace GoodForBusiness.Logic
             _frames++;
             if (replaced) _replaced++;
             if (now - _start < WatchSeconds) return false;
-            if (_replaced * 2 > _frames) { _reported = true; return true; }
+            bool bad = _replaced * 2 > _frames;
+            Reset(); // judge the next window on its own frames
+            if (bad) { _reported = true; return true; }
             return false;
         }
 
+        /// <summary>Start over for a new monster or a new draw. Clears the one-time report too.</summary>
         public void Reset() { _start = -1f; _frames = 0; _replaced = 0; }
+        public void ResetAll() { Reset(); _reported = false; }
     }
 }

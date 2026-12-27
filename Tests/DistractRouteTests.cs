@@ -100,6 +100,19 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void RedirectWatchResetJudgesANewMonsterAlone()
+        {
+            var w = new RedirectWatch();
+            for (float t = 0f; t < 4f; t += 0.1f) w.Frame(t, true);
+            w.ResetAll();
+            bool again = false;
+            for (float t = 10f; t < 14f; t += 0.1f) again |= w.Frame(t, true);
+            Assert.True(again);
+            w.ResetAll();
+            for (float t = 20f; t < 24f; t += 0.1f) Assert.False(w.Frame(t, false));
+        }
+
+        [Fact]
         public void DistractsKeyIsRetired()
         {
             Assert.Contains("Distracts", ConfigRules.RetiredDistractionKeys);

@@ -199,6 +199,11 @@ namespace GoodForBusiness.Slimes
                 if (!monsterRef.TryGet(out var obj)) return;
                 var monster = obj.GetComponent<EnemyAI>();
                 if (monster == null || monster.isEnemyDead) return;
+                if (_drawMonster != monster || Time.time > _drawUntil + 1f)
+                {
+                    _redirectWatch.ResetAll();
+                    _lastSetDestination = default;
+                }
                 _drawMonster = monster;
                 _drawPos = pos;
                 _drawUntil = Time.time + 1.5f;
