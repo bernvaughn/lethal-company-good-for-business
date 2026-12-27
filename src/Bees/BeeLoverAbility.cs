@@ -9,9 +9,10 @@ using UnityEngine;
 namespace GoodForBusiness.Bees
 {
     /// <summary>
-    /// A grown Bee Lover slime takes one free bee hive a day. The slime hops out, is gone for TripSeconds,
-    /// then the host removes the hive and its bees and the slime spits a Slimed Beehive onto the ship floor.
-    /// Host logic: <see cref="HostTick"/> and <see cref="Trip"/>. Every peer runs the hop, sound and hiding.
+    /// A grown Bee Lover slime takes one free bee hive a day. The slime flies out of the door toward the hive and is hidden once
+    /// it is far away. After TripSeconds it flies back in, the host removes the hive and its bees and the slime spits a Slimed Beehive.
+    /// Host logic: <see cref="HostTick"/> and <see cref="Trip"/>. Every peer reads <see cref="Phase"/> to hide the body and
+    /// switch off the scan node, the feed prompt and the colliders, and shows the HUD tips.
     /// </summary>
     public class BeeLoverAbility : NetworkBehaviour
     {
@@ -19,15 +20,12 @@ namespace GoodForBusiness.Bees
         public static readonly BeeHuntClaims Claims = new BeeHuntClaims();
 
         private const float CheckSeconds = 2f;
-        private const float HopSeconds = 0.3f;
-        private const float HopHeight = 0.8f;
 
         private BusinessGooAI? _goo;
         private SlimeNetworkSync? _sync;
         private Coroutine? _trip;
         private float _nextCheck;
-        private float _hopTimer = -1f;
-        private Transform? _visual;
+        private bool _bodyHidden, _collidersOff;
         private readonly List<Renderer> _hidden = new List<Renderer>();
         private readonly List<Collider> _hiddenCols = new List<Collider>();
 
@@ -46,14 +44,37 @@ namespace GoodForBusiness.Bees
             _sync = GetComponent<SlimeNetworkSync>();
         }
 
+        /// <summary>The trip phase (a <see cref="BeeTripPhase"/>). The host writes it. A client that joins late reads the right state.</summary>
+        public readonly NetworkVariable<int> Phase = new NetworkVariable<int>(
+            0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        public BeeTripPhase PhaseNow => (BeeTripPhase)Phase.Value;
+
+        /// <summary>True on every peer while this slime is on a trip (leaving, away or returning). The terminal roster reads it.</summary>
+        public bool Away => BeeTrip.IsAway(PhaseNow);
+
+        public override void OnNetworkSpawn()
+        {
+            base.OnNetworkSpawn();
+            Phase.OnValueChanged += OnPhaseChanged;
+            ApplyPhase();
+        }
+
+        private void OnPhaseChanged(int previous, int current) => ApplyPhase();
+
         public override void OnNetworkDespawn()
         {
+            Phase.OnValueChanged -= OnPhaseChanged;
             if (IsServer)
             {
                 Claims.Release((int)NetworkObjectId);
                 if (_trip != null) StopCoroutine(_trip);
                 _trip = null;
+                if (_goo != null) _goo.IsAway = false;
+                Phase.Value = (int)BeeTripPhase.Home;
             }
+            SetBodyHidden(false);
+            SetCollidersOff(false);
             base.OnNetworkDespawn();
         }
 
@@ -123,64 +144,116 @@ namespace GoodForBusiness.Bees
             _trip = StartCoroutine(Trip(new List<int> { claimed.Value }));
         }
 
+        private static bool ShipMustReturn()
+        {
+            var round = StartOfRound.Instance;
+            return round == null || BeeTrip.EarlyReturn(round.shipIsLeaving, round.shipHasLanded);
+        }
+
         private IEnumerator Trip(List<int> hiveIds)
         {
             HasWork = true;
             int me = (int)NetworkObjectId;
-            _goo!.IsAway = true;
+            var round = StartOfRound.Instance;
+            bool tooBig = _goo!.IsTooBig;
+            _goo.IsAway = true;
             if (_goo.agent != null && _goo.agent.isOnNavMesh) _goo.agent.ResetPath();
-            LeaveClientRpc();
-            float end = Time.time + GoodForBusinessPlugin.ModConfig.BeeLoverTripSeconds.Value;
-            while (Time.time < end)
+            // A too-big slime that stands outside comes back to that spot. Otherwise it comes back to the deck.
+            Vector3? outsideSpot = tooBig && round != null && !_goo.OnDeck(round) ? transform.position : (Vector3?)null;
+            Hives(out var byId0);
+            Vector3 sum = Vector3.zero;
+            int found = 0;
+            foreach (var id in hiveIds)
+                if (byId0.TryGetValue(id, out var hb) && hb != null) { sum += hb.transform.position; found++; }
+            var away = _goo.BeeAwayPoint(found > 0 ? sum / found : (Vector3?)null);
+
+            Phase.Value = (int)BeeTripPhase.Leaving;
+            TripClientRpc(true, 0, false);
+            _goo.BeeLeaveFlight(away);
+            float guard = Time.time + 40f;
+            bool early = false;
+            while (SlimeLaunch.IsLaunching(_sync) && Time.time < guard)
             {
-                var round = StartOfRound.Instance;
-                if (round == null || round.shipIsLeaving || !round.shipHasLanded) break;
+                if (ShipMustReturn()) { early = true; break; }
                 yield return null;
             }
+            if (SlimeLaunch.IsLaunching(_sync)) SlimeLaunch.Cancel(_sync);
+            _goo.FinishBeeLeave();
 
-            bool spit = false;
+            if (!early)
+            {
+                Phase.Value = (int)BeeTripPhase.Away;
+                float end = Time.time + GoodForBusinessPlugin.ModConfig.BeeLoverTripSeconds.Value;
+                while (Time.time < end && !ShipMustReturn()) yield return null;
+            }
+
+            // Settle the hives exactly as before: the hive goes only when the ship is still landed.
             var views = Hives(out var byId);
             var landed = Landed();
             List<int> free;
-            if (_goo.IsTooBig) free = Claims.FinishAll(me, views);
+            if (tooBig) free = Claims.FinishAll(me, views);
             else
             {
                 free = new List<int>();
                 var now = byId.TryGetValue(hiveIds[0], out var one) ? View(one) : new HiveView { Id = hiveIds[0] };
                 if (Claims.Finish(me, now)) free.Add(hiveIds[0]);
             }
-            int spat = 0;
-            if (landed)
+            int toSpit = 0;
+            if (landed && SlimedBeehiveRegistration.Prefab != null)
             {
                 foreach (var id in free)
                 {
                     if (!byId.TryGetValue(id, out var bees) || bees == null) continue;
-                    if (RemoveHiveAndSpawnBeehive(bees, spat, free.Count)) spat++;
+                    RemoveHive(bees);
+                    toSpit++;
                 }
-                if (spat > 0) { spit = true; _goo.AbilityUsedToday = true; }
             }
-            if (_goo.IsTooBig && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+
+            // Fly home from the hive's direction.
+            round = StartOfRound.Instance;
+            Phase.Value = (int)BeeTripPhase.Returning;
+            float flight = round != null ? _goo.BeeReturnFlight(round, outsideSpot) : 0f;
+            float limit = Time.time + flight + 2f;
+            while (SlimeLaunch.IsLaunching(_sync) && Time.time < limit) yield return null;
+            if (SlimeLaunch.IsLaunching(_sync))
+            {
+                SlimeLaunch.Cancel(_sync);
+                if (!tooBig) _goo.TeleportToShipIfOutside("bee trip landing timed out");
+            }
+            bool outside = tooBig && outsideSpot.HasValue && round != null && !round.shipIsLeaving;
+            _goo.FinishBeeReturn(outside);
+
+            int spat = 0;
+            for (int i = 0; i < toSpit; i++)
+                if (SpawnBeehive(i, toSpit)) spat++;
+            if (spat > 0) _goo.AbilityUsedToday = true;
+            if (tooBig && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Bee Lover (too big) trip ends: {hiveIds.Count} hive(s) claimed, {free.Count} still free, {spat} Slimed Beehive(s) spat.");
             HasWork = true;
             _goo.IsAway = false;
             _trip = null;
-            ReturnClientRpc(spit);
-            if (spit) _goo.Celebrate(DanceReason.BeehiveFound);
+            Phase.Value = (int)BeeTripPhase.Home;
+            TripClientRpc(false, spat, spat > 0);
+            if (spat > 0) _goo.Celebrate(DanceReason.BeehiveFound);
         }
 
-        /// <summary>Despawns the hive and the bees the way the game removes them, then spawns the Slimed Beehive.</summary>
-        private bool RemoveHiveAndSpawnBeehive(RedLocustBees bees, int index = 0, int count = 1)
+        /// <summary>Despawns the hive and the bees the way the game removes them.</summary>
+        private void RemoveHive(RedLocustBees bees)
         {
-            var prefab = SlimedBeehiveRegistration.Prefab;
-            var round = StartOfRound.Instance;
-            if (prefab == null || round == null || round.elevatorTransform == null) return false;
             var hive = bees.hive;
             if (hive != null && hive.NetworkObject != null && hive.NetworkObject.IsSpawned)
                 hive.NetworkObject.Despawn(true);
             // The zap effect and the sounds are children of the bees object, so this removes them too.
             if (RoundManager.Instance != null && bees.NetworkObject != null && bees.NetworkObject.IsSpawned)
                 RoundManager.Instance.DespawnEnemyOnServer(bees.NetworkObject);
+        }
 
+        /// <summary>Spawns one Slimed Beehive on the ship floor beside the slime.</summary>
+        private bool SpawnBeehive(int index, int count)
+        {
+            var prefab = SlimedBeehiveRegistration.Prefab;
+            var round = StartOfRound.Instance;
+            if (prefab == null || round == null || round.elevatorTransform == null) return false;
             var pos = transform.position + transform.forward * 0.6f;
             // A too-big slime that roams outside puts the hive on the deck, so it is not marked in-ship on the ground.
             if (_goo != null && _goo.IsTooBig && !_goo.OnDeck(round)) pos = _goo.DeckPoint(round);
@@ -205,55 +278,56 @@ namespace GoodForBusiness.Bees
             return true;
         }
 
-        /// <summary>True on every peer while this slime is away on a trip. The terminal roster reads it.</summary>
-        public bool Away { get; private set; }
-
+        /// <summary>Every peer. The crew is told when the slime leaves and when it is back. The sound plays with it.</summary>
         [ClientRpc]
-        private void LeaveClientRpc()
+        private void TripClientRpc(bool leaving, int spat, bool spit)
         {
-            Away = true;
-            PlaySound(false);
-            _hopTimer = 0f;
-            StartCoroutine(HideAfterHop());
-        }
-
-        [ClientRpc]
-        private void ReturnClientRpc(bool spit)
-        {
-            Away = false;
-            SetShown(true);
-            _hopTimer = 0f;
             PlaySound(spit);
+            if (HUDManager.Instance != null)
+                HUDManager.Instance.DisplayTip(BeeTrip.TipHeader, leaving ? BeeTrip.LeaveTip : BeeTrip.ReturnTip(spat));
         }
 
-        private IEnumerator HideAfterHop()
+        /// <summary>Hides the body only in the Away phase. Colliders (scan node, feed prompt, body) are off in every phase but Home.</summary>
+        private void ApplyPhase()
         {
-            yield return new WaitForSeconds(HopSeconds);
-            SetShown(false);
+            var ph = PhaseNow;
+            SetBodyHidden(BeeTrip.Hidden(ph));
+            SetCollidersOff(!BeeTrip.CollidersOn(ph));
         }
 
-        private void SetShown(bool shown)
+        private void SetBodyHidden(bool hide)
         {
-            if (shown)
+            if (hide == _bodyHidden) return;
+            _bodyHidden = hide;
+            if (!hide)
             {
                 foreach (var r in _hidden) if (r != null) r.enabled = true;
-                foreach (var c in _hiddenCols) if (c != null) c.enabled = true;
                 _hidden.Clear();
-                _hiddenCols.Clear();
                 return;
             }
             _hidden.Clear();
-            _hiddenCols.Clear();
             foreach (var r in GetComponentsInChildren<Renderer>(false))
             {
                 if (!r.enabled) continue;
                 r.enabled = false;
                 _hidden.Add(r);
             }
+        }
+
+        private void SetCollidersOff(bool off)
+        {
+            if (off == _collidersOff) return;
+            _collidersOff = off;
+            if (!off)
+            {
+                foreach (var c in _hiddenCols) if (c != null) c.enabled = true;
+                _hiddenCols.Clear();
+                return;
+            }
+            _hiddenCols.Clear();
             foreach (var c in GetComponentsInChildren<Collider>(false))
             {
                 if (!c.enabled) continue;
-                if (c.GetComponent<ScanNodeProperties>() == null && c.GetComponent<EnemyAICollisionDetect>() == null) continue;
                 c.enabled = false;
                 _hiddenCols.Add(c);
             }
@@ -267,20 +341,6 @@ namespace GoodForBusiness.Bees
             if (round != null && round.ship3DAudio != null) src.outputAudioMixerGroup = round.ship3DAudio.outputAudioMixerGroup;
             var clip = BabySlime.FindEatClip();
             if (clip != null) src.PlayOneShot(clip, spit ? 1f : 0.8f);
-        }
-
-        // Runs after BabySlime has set the look position, so the hop adds to the bob.
-        private void LateUpdate()
-        {
-            if (_hopTimer < 0f) return;
-            _hopTimer += Time.deltaTime;
-            if (_visual == null) _visual = transform.Find("Visual");
-            if (_visual != null)
-            {
-                float t = Mathf.Clamp01(_hopTimer / HopSeconds);
-                _visual.localPosition += Vector3.up * (Mathf.Sin(t * Mathf.PI) * HopHeight);
-            }
-            if (_hopTimer >= HopSeconds) _hopTimer = -1f;
         }
     }
 }

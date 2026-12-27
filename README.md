@@ -27,7 +27,7 @@ Every player in the lobby needs the mod.
 | Kind | Look | Growth cost | What it gives |
 |---|---|---|---|
 | Equipment | Blue | 300 | One random store item on each day the ship lands on a moon. It has value 0. |
-| Bee Lover | Yellow and black | 400 | Once a day it leaves the ship for 60 seconds. If a free hive is still on the moon, the hive goes and the slime spits out a Slimed Beehive (value 175 at the smallest size). A too-big one takes every free hive on the moon in its trip and spits one Slimed Beehive per hive. |
+| Bee Lover | Yellow and black | 400 | Once a day it flies out of the ship door toward a free hive and is gone for 60 seconds. It flies back in, the hive goes and the slime spits out a Slimed Beehive (value 175 at the smallest size). Every player gets a tip when it leaves and when it is back. While it is away its scan tag, feed prompt and collider are off. A too-big one takes every free hive on the moon in its trip and spits one Slimed Beehive per hive. |
 | Lantern | Amber, glows | 300 | A grown one goes into the facility and lights it. A too-big one is a lighthouse: on the deck, while the ship is landed, it lights the ground around the ship (60 m) and sweeps a beam that shows from far away in fog and at night. |
 | Scout | Mint green | 300 | A grown one walks through the facility to the main entrance. Follow it out. A too-big one cannot enter. When the ship has landed it sheds mint-green motes that drift from the deck toward the facility, and a stream of motes inside runs along the route to the main entrance. Follow the motes to find the way out. |
 | Banana | Banana yellow, brown stem | 300 | Needs the mod Lethal Gorilla. Each landing on a moon a grown one spits out bananas. A gorilla given one is calm for 90 seconds. A too-big one keeps every gorilla within 30 m calm. |
@@ -77,7 +77,7 @@ The numbers in the text follow your config. Rescue, Banana, Scavenger and Cookin
 
 Type `slimes list` at the terminal, or pick the `SLIMES LIST` line on the `slimes` page. It shows one entry per living slime: kind, baby / grown / too big, size "N of 4", health as a bar (a baby has none), fed "x / y", and where it is (ship, deck, outside, facility or away). It reads state that every player already has, so a client sees the same list as the host. A grown slime that the host keeps unspawned in the save is not listed. The list shows 4 slimes per page, in a stable order, with a header like "63 slimes - page 2 of 16". At the plain terminal type `slimes list 2` for page 2 (the page names the next and previous commands). With Interactive Terminal API installed, press `D` for the next page and `A` for the previous one; `Back` from a slime returns to the same page.
 
-With Interactive Terminal API (WhiteSpike) installed, the list is interactive: move the cursor, select a slime to see its details and its lore entry. Without it, the plain page works. The mod builds and runs without that mod. A Bee Lover trip shows as "away" only if a player joined before the trip started.
+With Interactive Terminal API (WhiteSpike) installed, the list is interactive: move the cursor, select a slime to see its details and its lore entry. Without it, the plain page works. The mod builds and runs without that mod. A Bee Lover on a trip shows as "away", also for a player who joined during the trip.
 
 ## Releasing
 
@@ -161,7 +161,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `GrowthCost` | 400 | Scrap value to feed before it grows. |
 | `SlimedBeehiveValue` | 175 | Sell value of a Slimed Beehive. Used only when the per-stage list is empty. |
 | `SlimedBeehiveValuePerSizeStage` | 175,225,275,325 | Value per size stage. Empty uses `SlimedBeehiveValue`. |
-| `TripSeconds` | 60 | Seconds the slime is away. |
+| `TripSeconds` | 60 | Seconds from the end of the flight out to the start of the flight home. |
 
 ### Medic Slime
 
