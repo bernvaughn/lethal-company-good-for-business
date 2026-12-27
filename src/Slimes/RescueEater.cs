@@ -24,7 +24,7 @@ namespace GoodForBusiness.Slimes
             if (cfg.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime ate '{name}' at {dist:0.0} m ({(attacking ? "it attacked" : "in range")}). Digesting for {cfg.RescueDigestSeconds.Value:0} s.");
             goo.Sync.EatSpiderClientRpc(monster.NetworkObject);
-            goo.Sync.HoldHappy(RescueRules.EatShowSeconds + 1f);
+            goo.Sync.HoldHappy(EatShow.MonsterSeconds + 0.5f);
             goo.StartCoroutine(Finish(goo, monster));
             return true;
         }

@@ -14,7 +14,7 @@ namespace GoodForBusiness.Slimes
 
         private static Mesh? _mesh;
         private static float _faceU = 0.5f;
-        private static readonly Dictionary<(SlimeType, SlimeEmotion), Material> Materials = new Dictionary<(SlimeType, SlimeEmotion), Material>();
+        private static readonly Dictionary<(SlimeType, SlimeEmotion, bool), Material> Materials = new Dictionary<(SlimeType, SlimeEmotion, bool), Material>();
 
         /// <summary>Height of the flat bottom below the body centre, in metres.</summary>
         public static float BottomOffset => FloorY * Diameter;
@@ -197,8 +197,30 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Swap the face. Only the material changes, so bobbing, facing and scale are untouched.</summary>
         public static void SetEmotion(Renderer r, SlimeType kind, SlimeEmotion emotion, Material? donor)
+            => SetFace(r, kind, emotion, false, donor);
+
+        /// <summary>Swap the face, with the mouth open or closed. An open mouth shows the Happy eyes.</summary>
+        public static void SetFace(Renderer r, SlimeType kind, SlimeEmotion emotion, bool open, Material? donor)
         {
-            r.sharedMaterial = GetMaterial(kind, emotion, donor);
+            r.sharedMaterial = GetMaterial(kind, emotion, donor, open);
+        }
+
+        /// <summary>Build the open-mouth material once, because a face texture is slow to make.</summary>
+        public static void Prewarm(SlimeType kind, Material? donor) => GetMaterial(kind, SlimeEmotion.Happy, donor, true);
+
+        private static Vector3 _mouthLocal = new Vector3(0f, 0.15f, 0.98f);
+
+        /// <summary>Body-local (mesh space, radius 1) point on the front surface at mouth height.</summary>
+        public static Vector3 MouthLocal { get { GetMesh(); return _mouthLocal; } }
+
+        /// <summary>Body-local point on the front surface, from mouth height (t 0) to the flat bottom (t 1).</summary>
+        public static Vector3 FrontLocal(float t)
+        {
+            GetMesh();
+            float y = Mathf.Lerp(_mouthLocal.y, FloorY + 0.05f, Mathf.Clamp01(t));
+            float ring = Mathf.Sqrt(Mathf.Max(0f, 1f - y * y));
+            float phi = 2f * Mathf.PI * _faceU;
+            return new Vector3(ring * Mathf.Sin(phi), y, ring * Mathf.Cos(phi));
         }
 
         private static Mesh GetMesh()
@@ -221,6 +243,11 @@ namespace GoodForBusiness.Slimes
                     _faceU = uvs[i].x;
                 }
             }
+            {
+                // The face rows centre on texture v 0.55, and the mesh height is y = -cos(pi v).
+                float y = -Mathf.Cos(Mathf.PI * 0.55f), ring = Mathf.Sin(Mathf.PI * 0.55f), phi = 2f * Mathf.PI * _faceU;
+                _mouthLocal = new Vector3(ring * Mathf.Sin(phi), y, ring * Mathf.Cos(phi));
+            }
             var mesh = new Mesh { name = "GoodForBusiness_SlimeMesh" };
             mesh.vertices = verts;
             mesh.uv = uvs;
@@ -231,13 +258,15 @@ namespace GoodForBusiness.Slimes
             return mesh;
         }
 
-        private static Material GetMaterial(SlimeType kind, SlimeEmotion emotion, Material? donor)
+        private static Material GetMaterial(SlimeType kind, SlimeEmotion emotion, Material? donor, bool open = false)
         {
-            if (Materials.TryGetValue((kind, emotion), out var cached) && cached != null) return cached;
+            if (open && emotion != SlimeEmotion.Hurt && emotion != SlimeEmotion.Scared && emotion != SlimeEmotion.Dead) emotion = SlimeEmotion.Happy;
+            else open = false;
+            if (Materials.TryGetValue((kind, emotion, open), out var cached) && cached != null) return cached;
             GetMesh(); // sets the face U
             var shader = Shader.Find("HDRP/Lit");
             Material mat = shader != null ? new Material(shader) : (donor != null ? new Material(donor) : new Material(Shader.Find("Standard")));
-            var coverage = MakeCoverage(emotion);
+            var coverage = MakeCoverage(emotion, open);
             var tex = MakeTexture(kind, emotion, coverage);
             foreach (var n in new[] { "_BaseColorMap", "_MainTex" })
                 if (mat.HasProperty(n)) mat.SetTexture(n, tex);
@@ -266,8 +295,8 @@ namespace GoodForBusiness.Slimes
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
             if (kind == SlimeType.Porter || kind == SlimeType.Scavenger) MakeSeeThrough(mat);
-            mat.name = "GoodForBusiness_Slime_" + kind + "_" + emotion;
-            Materials[(kind, emotion)] = mat;
+            mat.name = "GoodForBusiness_Slime_" + kind + "_" + emotion + (open ? "_open" : "");
+            Materials[(kind, emotion, open)] = mat;
             return mat;
         }
 
@@ -275,7 +304,7 @@ namespace GoodForBusiness.Slimes
         private const float FaceWidth = 0.3f, FaceV0 = 0.25f, FaceV1 = 0.85f;
 
         /// <summary>Face coverage 0..1 for a texel, anti-aliased.</summary>
-        private static float Coverage(int x, int y, SlimeEmotion emotion)
+        private static float Coverage(int x, int y, SlimeEmotion emotion, bool open)
         {
             float u = (x + 0.5f) / TexW, v = (y + 0.5f) / TexH;
             float du = u - _faceU;
@@ -283,15 +312,15 @@ namespace GoodForBusiness.Slimes
             if (du < -0.5f) du += 1f;
             float fu = du / FaceWidth + 0.5f;
             float fv = (v - FaceV0) / (FaceV1 - FaceV0);
-            return SlimeShape.FaceCoverage(fu, fv, 0.5f / TexW / FaceWidth, 0.5f / TexH / (FaceV1 - FaceV0), emotion);
+            return SlimeShape.FaceCoverage(fu, fv, 0.5f / TexW / FaceWidth, 0.5f / TexH / (FaceV1 - FaceV0), emotion, open);
         }
 
-        private static float[] MakeCoverage(SlimeEmotion emotion)
+        private static float[] MakeCoverage(SlimeEmotion emotion, bool open)
         {
             var cov = new float[TexW * TexH];
             for (int y = 0; y < TexH; y++)
                 for (int x = 0; x < TexW; x++)
-                    cov[y * TexW + x] = Coverage(x, y, emotion);
+                    cov[y * TexW + x] = Coverage(x, y, emotion, open);
             return cov;
         }
 

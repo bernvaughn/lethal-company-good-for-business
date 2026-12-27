@@ -86,6 +86,7 @@ namespace GoodForBusiness.Slimes
         private void OnDestroy()
         {
             if (_sync != null) { _sync.FedEvent -= OnFed; _sync.BittenEvent -= OnBitten; }
+            DropProxy();
             if (_trigger != null) _trigger.onInteract.RemoveListener(OnInteract);
         }
 
@@ -136,12 +137,205 @@ namespace GoodForBusiness.Slimes
             return MedicBites.Check(_sync.SlimeKind, _sync.Grown.Value && goo != null, hp, step, local.health, MedicBites.MaxPlayerHealth, local.isPlayerDead);
         }
 
+        // ---- Eat show. A view only: it never touches feed state. ----
+        private readonly EatShowState _eat = new EatShowState();
+        private EatPose _pose = new EatPose { ItemT = -1f, ItemScale = 1f, Squash = 1f, BulgeT = -1f };
+        private bool _eatHandled, _eatWasActive, _growSound, _shownOpen;
+        private float _eatPrev = float.NegativeInfinity;
+        private GameObject? _proxy;
+        private Vector3 _proxyFrom, _proxyScale = Vector3.one;
+        private Transform? _monster;
+        private Transform? _bulge;
+        private AudioSource? _eatAudio;
+        private float _nextRefuse;
+        private bool _refuseOk;
+        private static AudioClip? _crunch;
+        private static readonly System.Collections.Generic.Dictionary<SlimeType, Material> BulgeMaterials = new System.Collections.Generic.Dictionary<SlimeType, Material>();
+
+        /// <summary>World point of the mouth. The Rescue eat pulls the monster here.</summary>
+        internal Vector3 MouthWorld => _body != null ? _body.TransformPoint(SlimeVisualFactory.MouthLocal) : transform.position + Vector3.up * 0.4f;
+
+        private static bool EatingOn => GoodForBusinessPlugin.ModConfig.EatingAnimation.Value;
+
+        /// <summary>Runs on every peer when a slime is fed, before the item leaves the hand. With the animation off, the old sound plays.</summary>
+        internal void ShowEat(GrabbableObject? item, bool grewNow)
+        {
+            if (!EatingOn) return;
+            _eatHandled = true;
+            if (!_built || _pivot == null || _body == null) { PlayEat(grewNow); return; }
+            _eat.Begin(EatKind.Food, Time.time); // a second feed restarts the show; the host already counted both
+            _eatPrev = float.NegativeInfinity;
+            _growSound |= grewNow;
+            _monster = null;
+            DropProxy();
+            if (item != null)
+            {
+                _proxy = EatProxy.Snapshot(item);
+                if (_proxy != null) { _proxyFrom = _proxy.transform.position; _proxyScale = _proxy.transform.localScale; }
+            }
+        }
+
+        /// <summary>Runs on every peer when a too-big Rescue Slime starts to eat a monster.</summary>
+        internal void ShowMonsterEat(GameObject monster)
+        {
+            if (!EatingOn || !_built || _pivot == null) return;
+            _eat.Begin(EatKind.Monster, Time.time);
+            _eatPrev = float.NegativeInfinity;
+            _growSound = false;
+            _monster = monster != null ? monster.transform : null;
+            DropProxy();
+        }
+
+        /// <summary>Runs on every peer when a slime refuses an item: mouth closed, one head shake.</summary>
+        internal void ShowRefuse()
+        {
+            if (!EatingOn || !_built || _pivot == null || _eat.IsActive(Time.time)) return;
+            _eat.Begin(EatKind.Refuse, Time.time);
+            _eatPrev = float.NegativeInfinity;
+        }
+
+        /// <summary>The local player pressed interact while looking at this slime. Ask the host to show the refusal.</summary>
+        internal void OnRefusePress(PlayerControllerB player)
+        {
+            var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+            if (player != local || local == null || _sync == null || !_sync.IsSpawned || !_refuseOk || !EatingOn) return;
+            if (Time.time < _nextRefuse) return;
+            var held = local.currentlyHeldObjectServer;
+            if (held == null) return;
+            _nextRefuse = Time.time + 1f;
+            _sync.RefuseServerRpc(held.NetworkObject);
+        }
+
+        private void DropProxy()
+        {
+            if (_proxy != null) Destroy(_proxy);
+            _proxy = null;
+        }
+
+        private void TickEat()
+        {
+            float now = Time.time;
+            _pose = _eat.Sample(now);
+            foreach (var cue in _eat.Cues(_eatPrev, now)) PlayCue(cue);
+            _eatPrev = now;
+            if (_eatWasActive && !_pose.Active) EndEat();
+            _eatWasActive = _pose.Active;
+            UpdateProxy();
+            UpdateBulge();
+        }
+
+        private void EndEat()
+        {
+            DropProxy();
+            _monster = null;
+            if (_growSound)
+            {
+                _growSound = false;
+                var clip = HUDManager.Instance?.levelIncreaseSFX;
+                var src = EatAudio();
+                if (clip != null && src != null) src.PlayOneShot(clip);
+            }
+        }
+
+        private void UpdateProxy()
+        {
+            if (_proxy == null) return;
+            if (!_pose.Active || _pose.ItemT < 0f || _body == null) { DropProxy(); return; }
+            var to = _body.TransformPoint(SlimeVisualFactory.MouthLocal);
+            float t = _pose.ItemT;
+            var mid = (_proxyFrom + to) * 0.5f + Vector3.up * 0.4f;
+            var pos = Vector3.Lerp(Vector3.Lerp(_proxyFrom, mid, t), Vector3.Lerp(mid, to, t), t);
+            _proxy.transform.position = pos;
+            _proxy.transform.localScale = _proxyScale * Mathf.Max(0.05f, _pose.ItemScale);
+        }
+
+        private void UpdateBulge()
+        {
+            if (_body == null || _sync == null) return;
+            if (_pose.BulgeT < 0f)
+            {
+                if (_bulge != null && _bulge.gameObject.activeSelf) _bulge.gameObject.SetActive(false);
+                return;
+            }
+            if (_bulge == null)
+            {
+                var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                go.name = "EatBulge";
+                var col = go.GetComponent<Collider>();
+                if (col != null) Destroy(col);
+                go.transform.SetParent(_body, false);
+                go.GetComponent<Renderer>().sharedMaterial = BulgeMaterial(_sync.SlimeKind);
+                _bulge = go.transform;
+            }
+            if (!_bulge.gameObject.activeSelf) _bulge.gameObject.SetActive(true);
+            _bulge.localPosition = SlimeVisualFactory.FrontLocal(_pose.BulgeT) * 0.97f;
+            _bulge.localScale = Vector3.one * (0.25f + _pose.BulgeAmp);
+        }
+
+        private static Material BulgeMaterial(SlimeType kind)
+        {
+            if (BulgeMaterials.TryGetValue(kind, out var m) && m != null) return m;
+            var shader = Shader.Find("HDRP/Lit");
+            var mat = shader != null ? new Material(shader) : new Material(Shader.Find("Standard"));
+            var c = SlimeShape.BodyColor(kind, 0.4f);
+            var col = new Color(c.R, c.G, c.B);
+            foreach (var n in new[] { "_BaseColor", "_Color" })
+                if (mat.HasProperty(n)) mat.SetColor(n, col);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.35f);
+            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
+            mat.name = "GoodForBusiness_EatBulge_" + kind;
+            return BulgeMaterials[kind] = mat;
+        }
+
+        private AudioSource? EatAudio()
+        {
+            if (_eatAudio != null) return _eatAudio;
+            var go = new GameObject("EatSFX");
+            go.transform.SetParent(transform, false);
+            _eatAudio = go.AddComponent<AudioSource>();
+            _eatAudio.playOnAwake = false;
+            _eatAudio.spatialBlend = 1f;
+            _eatAudio.minDistance = 3f;
+            _eatAudio.maxDistance = 30f;
+            var round = StartOfRound.Instance;
+            if (round != null && round.ship3DAudio != null)
+                _eatAudio.outputAudioMixerGroup = round.ship3DAudio.outputAudioMixerGroup;
+            return _eatAudio;
+        }
+
+        private void PlayCue(EatCue cue)
+        {
+            try
+            {
+                if (cue == EatCue.No) { _sync?.PlayNoSound(); return; }
+                var src = EatAudio();
+                if (src == null) return;
+                if (_crunch == null)
+                {
+                    var data = CrunchSound.Samples();
+                    _crunch = AudioClip.Create("GfbCrunch", data.Length, 1, CrunchSound.SampleRate, false);
+                    _crunch.SetData(data, 0);
+                }
+                // A monster chew is louder and lower. A separate source, so the pitch does not change other sounds.
+                src.pitch = cue == EatCue.BigChew ? 0.75f : 1f;
+                src.PlayOneShot(_crunch, cue == EatCue.BigChew ? 1f : CrunchSound.Volume);
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Eat sound failed: {e.Message}");
+            }
+        }
+
         private void OnBitten()
         {
             PlayEat(false);
         }
 
-        private void OnFed(bool grewNow) => PlayEat(grewNow);
+        private void OnFed(bool grewNow)
+        {
+            if (_eatHandled) { _eatHandled = false; return; }
+            PlayEat(grewNow);
+        }
 
         private void PlayEat(bool grewNow)
         {
@@ -208,6 +402,8 @@ namespace GoodForBusiness.Slimes
         internal void BeginDeath(float seconds)
         {
             _dying = true;
+            _eat.Cancel();
+            DropProxy();
             _deathStart = Time.time;
             _deathSeconds = Mathf.Max(0.1f, seconds);
             if (_feedCol != null) _feedCol.enabled = false;
@@ -245,6 +441,7 @@ namespace GoodForBusiness.Slimes
             bool biting = medicCreature && !holdingItem;
             var bite = biting ? BiteVerdictFor(local) : BiteVerdict.NotMedic;
             bool creature = _item == null;
+            _refuseOk = false;
             if (_feedCol != null) _feedCol.enabled = FeedRules.TriggerOn(creature, holdingItem, isHeld, _sync.IsCaptured);
             if (_trigger != null)
             {
@@ -269,6 +466,7 @@ namespace GoodForBusiness.Slimes
                     bool babyInHand = heldNow is BabySlimeItem;
                     if (babyInHand) verdict = FeedVerdict.NothingHeld;
                     _trigger.interactable = verdict == FeedVerdict.Ok;
+                    _refuseOk = !_trigger.interactable && EatShow.ShakeFor(verdict, babyInHand);
                     int feedValue = HeldItems.FeedValue(heldNow);
                     int mult = GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value;
                     bool food = FoodCheck.IsFood(heldNow);
@@ -374,6 +572,7 @@ namespace GoodForBusiness.Slimes
             }
 
             UpdateFeedState();
+            TickEat();
             UpdateEmotion();
             DebugLog(round);
 
@@ -395,9 +594,11 @@ namespace GoodForBusiness.Slimes
             if (SlimeEjection.IsEjecting(_sync)) return; // the tumble owns the pose
             bool hopping = _hopper != null && _hopper.IsHopping;
             var target = PlayerEmotes.NearestPlayer(round, transform.position)?.transform.position;
+            bool lungeAtMonster = _pose.Active && _eat.Kind == EatKind.Monster && _monster != null;
+            if (lungeAtMonster) { target = _monster!.position; hopping = false; }
             if (hopping || target.HasValue)
             {
-                // While hopping the slime faces where it goes.
+                // While hopping the slime faces where it goes. While it eats a monster it faces the monster.
                 var flat = hopping ? _hopper!.HopDirection : target!.Value - transform.position;
                 flat.y = 0f;
                 if (flat.sqrMagnitude > 0.01f)
@@ -407,8 +608,30 @@ namespace GoodForBusiness.Slimes
                 }
             }
 
+            if (_pose.Lunge > 0f)
+                _pivot.position += _pivot.forward * (_pose.Lunge * 0.5f * SlimeVisualFactory.Diameter * _scale);
+
             bool resting = (_item == null || _item.hasHitGround) && !hopping;
             if (_body != null) ApplySquash(hopping, resting);
+            ApplyShake();
+        }
+
+        private bool _shaking;
+
+        /// <summary>The head shake turns the body about its own axis, so the face swings left and right.</summary>
+        private void ApplyShake()
+        {
+            if (_body == null) return;
+            if (_pose.ShakeDegrees != 0f)
+            {
+                if (!_wiggled) _body.localRotation = _bodyRotBase * Quaternion.Euler(0f, _pose.ShakeDegrees, 0f);
+                _shaking = true;
+            }
+            else if (_shaking)
+            {
+                _shaking = false;
+                if (!_wiggled) _body.localRotation = _bodyRotBase;
+            }
         }
 
         /// <summary>Vanilla turns the colliders off while held. Make sure the scan node works from the first frame on the floor.</summary>
@@ -437,8 +660,9 @@ namespace GoodForBusiness.Slimes
         /// <summary>Start the happy dance for this long. Debug logs the start.</summary>
         internal void StartDance(float seconds)
         {
-            _danceStart = Time.time;
-            _danceUntil = Time.time + seconds;
+            // A grow dance follows the eat show.
+            _danceStart = Time.time + EatShow.DanceStartDelay(_eat, Time.time);
+            _danceUntil = _danceStart + seconds;
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime dance visual starts ({seconds:0} s) at {transform.position}.");
         }
@@ -469,7 +693,7 @@ namespace GoodForBusiness.Slimes
             bool emoteDance = emoteEnv > 0f && _sync != null
                 && _sync.Emotion.Value != (int)SlimeEmotion.Scared && _sync.Emotion.Value != (int)SlimeEmotion.Hurt;
             bool dancing = emoteDance
-                || (Time.time < _danceUntil && _sync != null && _sync.Emotion.Value == (int)SlimeEmotion.Happy);
+                || (Time.time >= _danceStart && Time.time < _danceUntil && _sync != null && _sync.Emotion.Value == (int)SlimeEmotion.Happy);
             if (_wiggled && !dancing)
             {
                 if (_pivot != null) _body!.localRotation = _bodyRotBase;
@@ -494,6 +718,13 @@ namespace GoodForBusiness.Slimes
                 }
                 return;
             }
+            if (_pose.Active && _pose.Squash != 1f && GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
+            {
+                var (cxz, cy) = SlimeSquash.Scale(_pose.Squash);
+                _body!.localScale = new Vector3(_bodyScaleBase.x * cxz, _bodyScaleBase.y * cy, _bodyScaleBase.z * cxz);
+                _body.localPosition = new Vector3(_bodyBase.x, SlimeSquash.BodyLift(_bodyBase.y, _pose.Squash), _bodyBase.z);
+                return;
+            }
             if (!GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
             {
                 _body!.localScale = _bodyScaleBase;
@@ -516,9 +747,12 @@ namespace GoodForBusiness.Slimes
         {
             if (_sync == null || _bodyRenderer == null) return;
             int e = _sync.Emotion.Value;
-            if (e == _shownEmotion) return;
+            // Hurt and scared faces win over the open mouth.
+            bool open = EatShow.OpenMouthShown((SlimeEmotion)e, _pose.MouthOpen);
+            if (e == _shownEmotion && open == _shownOpen) return;
             _shownEmotion = e;
-            SlimeVisualFactory.SetEmotion(_bodyRenderer, _sync.SlimeKind, (SlimeEmotion)e, BabySlimeRegistration.DonorMaterial);
+            _shownOpen = open;
+            SlimeVisualFactory.SetFace(_bodyRenderer, _sync.SlimeKind, (SlimeEmotion)e, open, BabySlimeRegistration.DonorMaterial);
         }
 
         private void Build(StartOfRound round)
@@ -538,6 +772,8 @@ namespace GoodForBusiness.Slimes
             if (_sync.SlimeKind == SlimeType.Battery && GetComponent<BatteryGlow>() == null) gameObject.AddComponent<BatteryGlow>();
             _scale = TargetScale();
             _built = true;
+            if (GoodForBusinessPlugin.ModConfig.EatingAnimation.Value)
+                SlimeVisualFactory.Prewarm(_sync.SlimeKind, BabySlimeRegistration.DonorMaterial);
         }
     }
 }
