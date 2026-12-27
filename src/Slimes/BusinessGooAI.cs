@@ -1533,11 +1533,9 @@ namespace GoodForBusiness.Slimes
             float best = float.PositiveInfinity;
             var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
             if (list == null) return best;
-            var spared = SparingMonsters();
             foreach (var e in list)
             {
                 if (e == null || e.isEnemyDead || e is BusinessGooAI) continue;
-                if (Spares(e, spared)) continue;
                 float d = Vector3.Distance(e.transform.position, point);
                 if (d < best) best = d;
             }
@@ -1976,9 +1974,11 @@ namespace GoodForBusiness.Slimes
             float best = float.PositiveInfinity;
             var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
             if (list == null) return best;
+            var spared = SparingMonsters();
             foreach (var e in list)
             {
                 if (e == null || e.isEnemyDead || e is BusinessGooAI) continue;
+                if (Spares(e, spared)) continue;
                 float d = Vector3.Distance(e.transform.position, transform.position);
                 if (d < best) best = d;
             }
