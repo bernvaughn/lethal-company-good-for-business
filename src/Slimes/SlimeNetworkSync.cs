@@ -951,6 +951,47 @@ namespace GoodForBusiness.Slimes
             StartCoroutine(TossItem(item, startLocal, landingLocal, aboard, scrapValue, happy ? GetComponent<BabySlime>() : null));
         }
 
+        /// <summary>
+        /// Runs on every peer. A too-big slime spits a carried item into the ship. The item leaves the hold, the ship counts it
+        /// (before the toss starts, as the toss sets the ship flags), and it arcs from the mouth to a spot on the ship floor.
+        /// </summary>
+        [ClientRpc]
+        public void SpitCargoClientRpc(NetworkObjectReference itemRef, Vector3 startLocal, Vector3 landingLocal)
+        {
+            try
+            {
+                if (!itemRef.TryGet(out var obj)) return;
+                var item = obj.GetComponent<GrabbableObject>();
+                if (item == null) return;
+                item.parentObject = null;
+                try { item.DiscardItemFromEnemy(); } catch (System.Exception) { /* a Scavenger hold never called GrabItemFromEnemy */ }
+                item.isHeldByEnemy = false;
+                item.EnablePhysics(true);
+                PlaySpitSound();
+                PorterShipCredit.Credit(item);
+                StartCoroutine(TossItem(item, startLocal, landingLocal, true, item.scrapValue, null));
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Spit cargo failed: {e.Message}");
+            }
+        }
+
+        /// <summary>Runs on every peer. A too-big slime spits a crewmate body into the ship. The body gets no arc.</summary>
+        [ClientRpc]
+        public void SpitBodyClientRpc(int playerId, Vector3 landingLocal)
+        {
+            try
+            {
+                PlaySpitSound();
+                SlimeCarry.DropBody(playerId, landingLocal, true);
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Spit body failed: {e.Message}");
+            }
+        }
+
         /// <summary>Runs on every peer. A Scavenger Slime takes or puts down an item. A take may first pull the item to a point.</summary>
         [ClientRpc]
         public void CarryItemClientRpc(NetworkObjectReference itemRef, bool take, Vector3 spot, bool aboardOrPull)

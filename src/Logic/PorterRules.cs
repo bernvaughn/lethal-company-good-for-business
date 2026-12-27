@@ -12,6 +12,8 @@ namespace GoodForBusiness.Logic
         public bool Held, HeldByEnemy, Pocketed, Deactivated, HasParent, InContainer, InShipRoom, InFactory;
         public bool HasBeenHeld, FromDropship;
         public bool IsBody, IsSlime, IsEgg;
+        /// <summary>A slime already spat it into the ship or left it on the deck this landing. It is never taken again.</summary>
+        public bool Finished;
     }
 
     /// <summary>What a Porter Slime does next.</summary>
@@ -51,6 +53,7 @@ namespace GoodForBusiness.Logic
         /// <summary>Why an item may not be carried, or null when it may.</summary>
         public static string? LeftOutWhy(PorterItemFacts f)
         {
+            if (f.Finished) return "finished this landing";
             if (f.Held) return "held";
             if (f.HeldByEnemy) return "held by a monster";
             if (f.Pocketed) return "pocketed";

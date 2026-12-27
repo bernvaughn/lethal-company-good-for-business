@@ -97,7 +97,7 @@ namespace GoodForBusiness.Slimes
         {
             var t0 = Time.realtimeSinceStartup;
             var ship = round.elevatorTransform;
-            var door = ShipClearance.Door;
+            var door = ShipClearance.Door;   // the panels only: they open and close and are not solid
             _doorPanels = door != null && door.shipDoorsAnimator != null ? door.shipDoorsAnimator.transform : null;
 
             // The extent: every solid collider of the ship, in ship-local space, plus a margin for the ground.
@@ -229,7 +229,7 @@ namespace GoodForBusiness.Slimes
             var box = round.shipInnerRoomBounds != null ? (Bounds?)round.shipInnerRoomBounds.bounds : null;
             if (box.HasValue) { var b = box.Value; b.Expand(0.4f); box = b; }
             var ship = _ship;
-            int start = NodeAt(ship.InverseTransformPoint(InsideDoor(round)), 2f);
+            int start = NodeAt(ship.InverseTransformPoint(RawInsideDoor(round)), 2f);
             _exit = ExitCrossing.Find(_graph, start, n => box.HasValue ? box.Value.Contains(ship.TransformPoint(new Vector3(n.X, n.Y + 0.5f, n.Z))) : n.Covered);
             return _exit;
         }
@@ -245,10 +245,19 @@ namespace GoodForBusiness.Slimes
             why = "";
             var ex = Exit(round);
             if (_graph == null || _ship == null || ex == null) { why = "no walk map"; return ShotRouteState.NoExit; }
-            if (!ex.Found) { why = ex.Why; return ShotRouteState.NoExit; }
+            // The node just outside the one ship exit comes first; the walk-map crossing is the fallback.
+            var one = ShipExit.Get(round);
+            int target = one != null ? NodeAt(one.Outside, 1.5f) : -1;
+            if (target >= 0 && _graph[target].Kind == FloorKind.Link) target = -1;
+            if (target < 0 && !ex.Found) { why = ex.Why; return ShotRouteState.NoExit; }
             int start = NodeAt(_ship.InverseTransformPoint(fromWorld), 1.5f);
             if (start < 0) { why = "the slime is not on the walk map"; return ShotRouteState.NoPath; }
-            var path = _graph.FindPath(start, ex.ExitNode);
+            var path = target >= 0 ? _graph.FindPath(start, target) : null;
+            if (path == null && ex.Found)
+            {
+                if (target >= 0 && Log) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Shot route: no walk to the ship exit point, using the walk-map crossing.");
+                path = _graph.FindPath(start, ex.ExitNode);
+            }
             if (path == null) { why = "the walk map has no way from the slime to the exit"; return ShotRouteState.NoPath; }
             foreach (var c in _graph.Corners(path)) corners.Add(new P3(c.x, c.y, c.z));
             foreach (int i in path) widths.Add(_graph[i].Width);
@@ -257,6 +266,10 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>The floor just inside the ship door, in world space.</summary>
         public static Vector3 InsideDoor(StartOfRound round)
+            => ShipExit.Get(round) != null ? ShipExit.InsideWorld(round) : RawInsideDoor(round);
+
+        /// <summary>The first guess from the game's door object. Only the exit finder uses it, to seed the walk-map crossing.</summary>
+        private static Vector3 RawInsideDoor(StartOfRound round)
         {
             var door = ShipClearance.Door;
             Vector3 p = door != null ? door.transform.position : round.elevatorTransform.position;

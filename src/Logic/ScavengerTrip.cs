@@ -149,6 +149,11 @@ namespace GoodForBusiness.Logic
         /// <summary>The body is fetched only when the game has one. Without it the trip still runs and brings only the items.</summary>
         public static bool FetchBody(bool bodyExists, bool bodyDeactivated) => bodyExists && !bodyDeactivated;
 
-        public static string Describe(bool body, int items) => (body ? "body" : "no body") + " and " + items + " item" + (items == 1 ? "" : "s");
+        /// <summary>What a load holds, by name. A monster body is never called "no body".</summary>
+        public static string Describe(bool playerBody, bool monsterBody, int items)
+        {
+            string body = playerBody ? "1 crewmate body" : monsterBody ? "1 monster body" : "no body";
+            return body + ", " + items + " item" + (items == 1 ? "" : "s");
+        }
     }
 }

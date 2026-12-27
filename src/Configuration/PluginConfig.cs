@@ -233,6 +233,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<UnityEngine.InputSystem.Key> HatchEggsKey { get; }
         public ConfigEntry<UnityEngine.InputSystem.Key> GrowSlimesKey { get; }
         public ConfigEntry<UnityEngine.InputSystem.Key> SpawnBabyKey { get; }
+        public ConfigEntry<UnityEngine.InputSystem.Key> ShowShipExitKey { get; }
 
         /// <summary>One on/off entry per kind, under [Slime Kinds]. Built from SlimeKindTable.</summary>
         public Dictionary<SlimeType, ConfigEntry<bool>> KindEnabled { get; } = new Dictionary<SlimeType, ConfigEntry<bool>>();
@@ -864,6 +865,8 @@ namespace GoodForBusiness.Configuration
                 "For testing only. Key that grows every slime one stage, as feeding it to the cost does. Host only.");
             SpawnBabyKey = config.Bind("Testing", "SpawnBabyKey", UnityEngine.InputSystem.Key.F8,
                 "For testing only. Key that spawns one baby slime of a random kind in front of you. Host only.");
+            ShowShipExitKey = config.Bind("Testing", "ShowShipExitKey", UnityEngine.InputSystem.Key.F7,
+                "For testing only. Key that shows the ship exit for 20 seconds: markers at the inside point, the threshold and the outside point, and an arrow along the normal. Works on every peer.");
 
             HookStageBonus(PriceWeightFactorPerSizeStage, StageBonus.DefaultPriceWeightFactors, 0f, 10f, true);
             HookStageBonus(SlimedBeehiveValuePerSizeStage, StageBonus.DefaultBeehiveValues, ConfigRules.BeehiveValueMin, float.MaxValue, true);
