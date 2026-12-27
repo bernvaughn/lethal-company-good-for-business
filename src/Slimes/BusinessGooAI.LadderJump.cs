@@ -154,7 +154,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Floor near a landing candidate: a nav mesh point within 1.5 m in height, else the highest walkable surface under it (a grated walkway, a ledge, terrain).</summary>
-        private Vector3? FloorAt(StartOfRound round, float x, float y, float z)
+        private Vector3? FloorAt(StartOfRound round, float x, float y, float z, Transform? skip = null)
         {
             if (NavMesh.SamplePosition(new Vector3(x, y, z), out var hit, 1.5f, NavMesh.AllAreas) && Mathf.Abs(hit.position.y - y) <= 1.5f && Flat(hit.position, new Vector3(x, y, z)) <= 1.5f)
                 return hit.position;
@@ -163,6 +163,7 @@ namespace GoodForBusiness.Slimes
             foreach (var h in hits)
             {
                 if (h.normal.y < 0.6f) continue;
+                if (skip != null && h.collider.transform.IsChildOf(skip)) continue;
                 var f = BuildingProbe.FactsOf(h.collider, transform, round);
                 if (f.IsShip || f.IsCreature || f.IsItem || f.IsSlime || f.IsOwn || f.IsTrigger) continue;
                 if (!best.HasValue || h.point.y > best.Value.y) best = h.point;
