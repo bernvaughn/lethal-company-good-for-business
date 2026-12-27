@@ -30,6 +30,15 @@ namespace GoodForBusiness.Logic
         public const float LaunchMaxMetersMin = 4f;
         public const float LaunchMaxMetersMax = 60f;
         public const float LaunchMaxMetersDefault = 20f;
+        public const float TooBigLaunchLeadMin = 0f;
+        public const float TooBigLaunchLeadMax = 15f;
+        public const float TooBigLaunchLeadDefault = 3f;
+        public const float NearShipMinMetersMin = 2f;
+        public const float NearShipMinMetersMax = 60f;
+        public const float NearShipMinMetersDefault = 15f;
+        public const float NearShipMaxMetersMin = 4f;
+        public const float NearShipMaxMetersMax = 100f;
+        public const float NearShipMaxMetersDefault = 25f;
         public const int HopsCountMin = 1;
         public const int HopsCountMax = 20;
 

@@ -103,5 +103,59 @@ namespace GoodForBusiness.Tests
             Assert.False(SlimeCombat.CanAttack("Hoarding bug", list));
             Assert.False(SlimeCombat.CanAttack(null, list));
         }
+
+        private static readonly System.Collections.Generic.ISet<string> Big = SlimeCombat.ParseNames(SlimeCombat.DefaultIgnoredTooBig);
+
+        [Fact] public void DefaultTooBigListHasElevenNames() => Assert.Equal(11, Big.Count);
+
+        [Theory]
+        [InlineData("Raptor")] [InlineData("Bunker Spider")] [InlineData("Centipede")] [InlineData("Baboon hawk")] [InlineData("Puffer")]
+        [InlineData("Old Tarantula")] [InlineData("Orb Weaver")] [InlineData("Ogre-faced Spider")] [InlineData("Trapdoor Spider")]
+        [InlineData("Tarantula Wolf Spider")] [InlineData("Jumping Spider")]
+        public void ListedMonsterAttacksGrownButNotTooBig(string name)
+        {
+            Assert.True(SlimeCombat.Attacks(name, SlimeType.Equipment, false, Def, Big));
+            Assert.False(SlimeCombat.Attacks(name, SlimeType.Equipment, true, Def, Big));
+        }
+
+        [Theory]
+        [InlineData("MouthDog")] [InlineData("ForestGiant")] [InlineData("T-rex")] [InlineData("Crawler")] [InlineData("Stegosaurus")] [InlineData("Some Modded Thing")]
+        public void OtherMonstersAttackBothSizes(string name)
+        {
+            Assert.True(SlimeCombat.Attacks(name, SlimeType.Equipment, false, Def, Big));
+            Assert.True(SlimeCombat.Attacks(name, SlimeType.Equipment, true, Def, Big));
+        }
+
+        [Fact]
+        public void TooBigListMatchesCaseAndSpaces()
+        {
+            Assert.False(SlimeCombat.Attacks(" raptor ", SlimeType.Equipment, true, Def, Big));
+            Assert.False(SlimeCombat.Attacks("Dog", SlimeType.Equipment, true, Def, SlimeCombat.ParseNames(" DOG , ")));
+        }
+
+        [Fact]
+        public void ShrinkingBelowTheLimitMakesItAttackableAgain()
+        {
+            Assert.False(SlimeCombat.Attacks("Raptor", SlimeType.Equipment, true, Def, Big));
+            Assert.True(SlimeCombat.Attacks("Raptor", SlimeType.Equipment, false, Def, Big));
+        }
+
+        [Fact]
+        public void IgnoreListStillWinsAtBothSizes()
+        {
+            Assert.False(SlimeCombat.Attacks("Flowerman", SlimeType.Equipment, false, Def, Big));
+            Assert.False(SlimeCombat.Attacks("Flowerman", SlimeType.Equipment, true, Def, Big));
+            Assert.False(SlimeCombat.Attacks("Red Locust Bees", SlimeType.BeeLover, false, Def, Big));
+            Assert.True(SlimeCombat.Attacks("Red Locust Bees", SlimeType.Equipment, true, Def, Big));
+        }
+
+        [Fact]
+        public void LeavesTooBigAloneOnlyWhenTooBig()
+        {
+            Assert.False(SlimeCombat.LeavesTooBigAlone("Raptor", false, Big));
+            Assert.True(SlimeCombat.LeavesTooBigAlone("Raptor", true, Big));
+            Assert.False(SlimeCombat.LeavesTooBigAlone("MouthDog", true, Big));
+            Assert.False(SlimeCombat.LeavesTooBigAlone(null, true, Big));
+        }
     }
 }

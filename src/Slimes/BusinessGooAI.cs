@@ -1962,14 +1962,23 @@ namespace GoodForBusiness.Slimes
             RescueNear(transform.position, "cleared the doorway", true, claims);
         }
 
+        /// <summary>Monsters that leave this slime alone while it is too big. Null when it is not too big.</summary>
+        private ISet<string>? SparingMonsters() =>
+            IsTooBig ? SlimeCombat.ParseNames(GoodForBusinessPlugin.ModConfig.MonstersThatIgnoreTooBigSlimes.Value) : null;
+
+        private bool Spares(EnemyAI e, ISet<string>? spared) =>
+            spared != null && SlimeCombat.LeavesTooBigAlone(e.enemyType != null ? e.enemyType.enemyName : null, true, spared);
+
         private float NearestMonster()
         {
             float best = float.PositiveInfinity;
             var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
             if (list == null) return best;
+            var spared = SparingMonsters();
             foreach (var e in list)
             {
                 if (e == null || e.isEnemyDead || e is BusinessGooAI) continue;
+                if (Spares(e, spared)) continue;
                 float d = Vector3.Distance(e.transform.position, transform.position);
                 if (d < best) best = d;
             }
@@ -2346,9 +2355,11 @@ namespace GoodForBusiness.Slimes
             if (round == null || round.SpawnedEnemies == null) return null;
             EnemyAI? best = null;
             float bestSqr = range * range;
+            var spared = SparingMonsters();
             foreach (var e in round.SpawnedEnemies)
             {
                 if (e == null || e == this || e.isEnemyDead || e is BusinessGooAI) continue;
+                if (Spares(e, spared)) continue;
                 float d = (e.transform.position - transform.position).sqrMagnitude;
                 if (d < bestSqr) { bestSqr = d; best = e; }
             }
