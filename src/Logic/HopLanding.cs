@@ -27,14 +27,22 @@ namespace GoodForBusiness.Logic
         public const float StairBodyFactor = 0.6f;
         public const float StairStep = 0.1f;
 
-        /// <summary>The probe starts just above the higher of the two floors, so the ray always reaches the lower one.</summary>
-        public static float ProbeTop(float startFloor, float expected) => Math.Max(startFloor, expected) + 0.6f;
-        public static float ProbeSpan(float startFloor, float expected) => ProbeTop(startFloor, expected) - Math.Min(startFloor, expected) + 1f;
+        /// <summary>
+        /// The biggest floor step for a hop of the given flat length on a map leg. One map edge (0.7 m) for the shortest hop,
+        /// then 1 m more per metre: a big slime hops 2 to 3.6 m and crosses several steps of a stair (0.9 m per metre) in one hop,
+        /// but not the 5 m between two decks.
+        /// </summary>
+        public static float LegStepLimit(float flat) => LegStep + Math.Max(0f, flat - 0.5f);
+
+        /// <summary>The probe starts above the highest floor the hop may reach, so the ray crosses every floor within the step limit.</summary>
+        public static float ProbeTop(float startFloor, float expected, float stepLimit = 0f) => Math.Max(startFloor + stepLimit, Math.Max(startFloor, expected)) + 0.6f;
+        public static float ProbeSpan(float startFloor, float expected, float stepLimit = 0f) =>
+            ProbeTop(startFloor, expected, stepLimit) - Math.Min(startFloor - stepLimit, Math.Min(startFloor, expected)) + 0.3f;
 
         /// <summary>The hit nearest the expected height among the surfaces the probe ray crosses. Null when it crosses none.</summary>
-        public static (float y, bool ship)? PickFloor(float startFloor, float expected, IReadOnlyList<(float y, bool ship)> surfaces)
+        public static (float y, bool ship)? PickFloor(float startFloor, float expected, IReadOnlyList<(float y, bool ship)> surfaces, float stepLimit = 0f)
         {
-            float top = ProbeTop(startFloor, expected), bottom = top - ProbeSpan(startFloor, expected);
+            float top = ProbeTop(startFloor, expected, stepLimit), bottom = top - ProbeSpan(startFloor, expected, stepLimit);
             (float y, bool ship)? best = null;
             float bestD = float.MaxValue;
             foreach (var s in surfaces)
@@ -55,7 +63,7 @@ namespace GoodForBusiness.Logic
             Func<float, bool> onMap, Func<float, bool> sweepBlocked, Func<float, float, bool> bodyBlocked, out float floor)
         {
             floor = 0f;
-            var pick = PickFloor(startFloor, expected, surfaces);
+            var pick = PickFloor(startFloor, expected, surfaces, rules.StepLimit);
             if (pick == null) return Landing.NoFloor;
             floor = pick.Value.y;
             if (Math.Abs(floor - startFloor) > rules.StepLimit) return Landing.FloorStep;

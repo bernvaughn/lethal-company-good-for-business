@@ -359,10 +359,13 @@ namespace GoodForBusiness.Slimes
                 // The floor this candidate should have: the start floor. A map leg limits the step to one map edge (see MaxRise),
                 // so a stair is walked one step at a time and the far next point does not bend the expected height.
                 float expected = floorY;
-                var surfaces = FloorSurfaces(new Vector3(c.x, HopLanding.ProbeTop(floorY, expected), c.z), HopLanding.ProbeSpan(floorY, expected));
+                // A map leg's step limit grows with the hop length: a big slime hops 2 to 3.6 m and crosses several stair steps in one hop.
+                float flatHop = Mathf.Sqrt((c.x - worldFrom.x) * (c.x - worldFrom.x) + (c.z - worldFrom.z) * (c.z - worldFrom.z));
+                float stepLimit = rules.Leg && rules.MaxRise > 0f ? Mathf.Max(tolerance, HopLanding.LegStepLimit(flatHop)) : tolerance;
+                var surfaces = FloorSurfaces(new Vector3(c.x, HopLanding.ProbeTop(floorY, expected, stepLimit), c.z), HopLanding.ProbeSpan(floorY, expected, stepLimit));
                 var cc = c;
                 var landing = HopLanding.Decide(floorY, expected,
-                    new LandingRules { StepLimit = tolerance, MapGate = mapGate, SkipSweepOnMapStep = rules.Leg },
+                    new LandingRules { StepLimit = stepLimit, MapGate = mapGate, SkipSweepOnMapStep = rules.Leg },
                     surfaces,
                     y => ShipWalkMap.FloorAt(new Vector3(cc.x, y, cc.z), y, 0.3f, out _),
                     y =>

@@ -48,18 +48,21 @@ namespace GoodForBusiness.Tests
             Assert.Equal(Landing.BodyBlocked, Run(Now, 5f, 5f, Under(4.5f), narrowBodyBlocked: true));
         }
 
-        [Fact] public void LongHopDownTheStair_DropsMoreThanOneEdge_AndIsRefused_ShortOnesPass()
+        [Fact] public void ScaleOneHops_DownTheStair_TheLimitGrowsWithTheHop()
         {
-            // A 0.5 m hop drops 0.45 m. A 0.9 m hop reaches the second step, 0.9 m down: FloorStep. The search then tries a shorter candidate.
-            Assert.Equal(Landing.Ok, Run(Now, 5f, 5f, Under(4.5f)));
-            Assert.Equal(Landing.FloorStep, Run(Now, 5f, 5f, Under(4.1f)));
+            // A 0.5 m hop drops 0.45 m, a 0.9 m hop drops 0.9 m. Both pass; the limit is 0.7 m at 0.5 m and 1.1 m at 0.9 m.
+            var short5 = new LandingRules { StepLimit = HopLanding.LegStepLimit(0.5f), MapGate = true, SkipSweepOnMapStep = true };
+            var long9 = new LandingRules { StepLimit = HopLanding.LegStepLimit(0.9f), MapGate = true, SkipSweepOnMapStep = true };
+            Assert.Equal(Landing.Ok, Run(short5, 5f, 5f, Under(4.55f)));
+            Assert.NotEqual(Landing.Ok, Run(short5, 5f, 5f, Under(4.1f)));
+            Assert.Equal(Landing.Ok, Run(long9, 5f, 5f, Under(4.1f)));
         }
 
         [Fact] public void OverTheStairwell_OrOntoARail_HasNoFloor()
         {
             Assert.Equal(Landing.NoFloor, Run(Now, 5f, 5f, Under()));
             Assert.Equal(Landing.NoFloor, Run(Now, 5f, 5f, Under(0f)));   // the lower deck is 5 m down
-            Assert.Equal(Landing.NoFloor, Run(Now, 5f, 5f, Under(6f)));   // a rail top 1 m up is above the probe
+            Assert.NotEqual(Landing.Ok, Run(Now, 5f, 5f, Under(6f)));   // a rail top 1 m up is a step too big
         }
 
         [Fact] public void RailBesideTheFloor_IsNotPicked()
@@ -72,6 +75,30 @@ namespace GoodForBusiness.Tests
             Assert.Equal(Landing.OffMap, Run(Now, 5f, 5f, Under(5.3f), onMap: false));
             var ground = new List<(float y, bool ship)> { (5f, false) };
             Assert.Equal(Landing.Ok, Run(Now, 5f, 5f, ground, onMap: false));
+        }
+
+        // Stair: 0.45 m rise per 0.5 m run. The upper deck is at 5.0, the lower deck at 0.
+        private static float StairY(float topY, float run) => topY - 0.9f * run;
+
+        [Theory]
+        [InlineData(2.0f)] [InlineData(2.8f)] [InlineData(3.6f)]
+        public void Scale4Slime_HopsDownTheStairOverItsWholeHopLength(float hop)
+        {
+            // A stage-0 slime has scale 4, so its hops are 2.0 to 3.6 m. The rise to the far next point does not matter now.
+            var rules = new LandingRules { StepLimit = HopLanding.LegStepLimit(hop), MapGate = true, SkipSweepOnMapStep = true };
+            var step = Under(StairY(5f, hop));
+            Assert.Equal(Landing.Ok, Run(rules, 5f, 5f, step, sweepBlocked: true, wideBodyBlocked: true));
+            // The rule of the first stairs fix, a flat 0.7 m limit, refuses the same hop.
+            var flat = new LandingRules { StepLimit = HopLanding.LegStep, MapGate = true, SkipSweepOnMapStep = true };
+            Assert.NotEqual(Landing.Ok, Run(flat, 5f, 5f, step)); // out of reach: no floor in its window, or too big a step
+        }
+
+        [Fact] public void Scale4Slime_HopsUpTheStair_AndNotAcrossTheFiveMetreVoid()
+        {
+            float hop = 3.6f;
+            var rules = new LandingRules { StepLimit = HopLanding.LegStepLimit(hop), MapGate = true, SkipSweepOnMapStep = true };
+            Assert.Equal(Landing.Ok, Run(rules, 1.8f, 1.8f, Under(1.8f + 0.9f * hop)));
+            Assert.NotEqual(Landing.Ok, Run(rules, 5f, 5f, Under(0f)));   // the lower deck, 5 m down, is not one hop
         }
     }
 }
