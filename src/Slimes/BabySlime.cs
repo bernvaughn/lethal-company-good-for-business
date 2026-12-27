@@ -666,6 +666,7 @@ namespace GoodForBusiness.Slimes
             if (SlimeEjection.IsEjecting(_sync)) return; // the tumble owns the pose
             bool hopping = _hopper != null && _hopper.IsHopping;
             var target = PlayerEmotes.NearestPlayer(round, transform.position)?.transform.position;
+            if (Time.time < _casinoFaceUntil) target = _casinoPoint; // facing a casino game
             bool lungeAtMonster = _pose.Active && _eat.Kind == EatKind.Monster && _monster != null;
             if (lungeAtMonster) { target = _monster!.position; hopping = false; }
             if (hopping || target.HasValue)
@@ -682,6 +683,8 @@ namespace GoodForBusiness.Slimes
 
             if (_pose.Lunge > 0f)
                 _pivot.position += _pivot.forward * (_pose.Lunge * 0.5f * SlimeVisualFactory.Diameter * _scale);
+            if (Time.time < _casinoLeanUntil)
+                _pivot.position += _pivot.forward * (CasinoLeanMeters * _scale);
 
             bool resting = (_item == null || _item.hasHitGround) && !hopping;
             if (_body != null) ApplySquash(hopping, resting);
@@ -759,6 +762,25 @@ namespace GoodForBusiness.Slimes
             // Put the body centre on the hold point.
             // A little higher than the hold point so the face shows on screen.
             _pivot.position = transform.position + Vector3.up * (0.1f - _bodyBase.y * _scale);
+        }
+
+        private const float CasinoLeanMeters = 0.15f;
+        private Vector3 _casinoPoint;
+        private float _casinoFaceUntil = -1f, _casinoLeanUntil = -1f;
+
+        /// <summary>
+        /// Every peer. A casino reaction: face the game, lean in while it runs, dance on a win. The face is the host's NetworkVariable.
+        /// A held baby shows the face and plays the chime only, because Update returns early for it.
+        /// </summary>
+        internal void ShowCasino(CasinoReact react, float seconds, Vector3 point)
+        {
+            _casinoPoint = point;
+            _casinoFaceUntil = Time.time + Mathf.Max(seconds, react == CasinoReact.None ? seconds : 6f);
+            if (react == CasinoReact.Watch) _casinoLeanUntil = Time.time + seconds;
+            else if (react != CasinoReact.None) _casinoLeanUntil = -1f;
+            if (CasinoReaction.IsWin(react)) StartDance(seconds);
+            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value && react != CasinoReact.Watch && react != CasinoReact.None)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime casino reaction {react} ({seconds:0.0} s) at {transform.position}.");
         }
 
         private float _danceStart, _danceUntil;

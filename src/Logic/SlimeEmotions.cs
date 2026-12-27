@@ -11,7 +11,9 @@ namespace GoodForBusiness.Logic
         Scared = 3,
         Hurt = 4,
         /// <summary>Closed eyes and a dull body. Only the Dead Slime item shows it.</summary>
-        Dead = 5
+        Dead = 5,
+        /// <summary>Round wide eyes and a small flat mouth. A Casino Slime shows it while a game runs.</summary>
+        Watching = 6
     }
 
     /// <summary>Pure rules for slime emotions. No game types.</summary>
@@ -40,14 +42,15 @@ namespace GoodForBusiness.Logic
             return sucking || (cutsceneRunning && secondsSinceCutsceneStart >= FiredAlarmDelaySeconds);
         }
 
-        /// <summary>Higher wins. Order: hurt, scared, sad, excited, happy.</summary>
+        /// <summary>Higher wins. Order: hurt, scared, sad, watching, excited, happy.</summary>
         public static int Priority(SlimeEmotion e)
         {
             switch (e)
             {
-                case SlimeEmotion.Hurt: return 4;
-                case SlimeEmotion.Scared: return 3;
-                case SlimeEmotion.Sad: return 2;
+                case SlimeEmotion.Hurt: return 5;
+                case SlimeEmotion.Scared: return 4;
+                case SlimeEmotion.Sad: return 3;
+                case SlimeEmotion.Watching: return 2;
                 case SlimeEmotion.Excited: return 1;
                 default: return 0;
             }
@@ -56,7 +59,7 @@ namespace GoodForBusiness.Logic
         /// <summary>The emotion to show. A dance hides Sad and Excited, never Hurt or Scared.</summary>
         public static SlimeEmotion Shown(SlimeEmotion current, bool dancing)
         {
-            if (dancing && (current == SlimeEmotion.Sad || current == SlimeEmotion.Excited)) return SlimeEmotion.Happy;
+            if (dancing && (current == SlimeEmotion.Sad || current == SlimeEmotion.Excited || current == SlimeEmotion.Watching)) return SlimeEmotion.Happy;
             return current;
         }
 

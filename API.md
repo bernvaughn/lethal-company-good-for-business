@@ -39,7 +39,7 @@ int v = GoodForBusinessAPI.ApiVersion; // 1
 | `GetSizeFactor(slime)` | The slime's own size, 0.5 to 1.5. 0 for a non-slime. |
 | `IsTooBigForShip(slime)` | Always `false` in version 1. There is no too-big stage yet. |
 | `GetGrowthProgress(slime, out fed, out cost)` | True for a slime. `fed` and `cost` are the host's numbers. |
-| `GetEmotion(slime)` | `SlimeEmotion`: `Happy` (0), `Excited`, `Sad`, `Scared`, `Hurt`. |
+| `GetEmotion(slime)` | `SlimeEmotion`: `Happy` (0), `Excited`, `Sad`, `Scared`, `Hurt`, `Watching` (6, a Casino Slime that watches a game). |
 | `IsCaptured(slime)` | True while another mod holds the slime. |
 | `GetCaptor(slime)` | The captor's plugin GUID, or `null`. |
 | `IsAboardShip(slime)` | True when the slime is inside the ship. |
@@ -95,7 +95,7 @@ All events run on the Unity main thread on every player's game. If a listener th
 | `OnCaptured` | `GameObject slime, string captorId` |
 | `OnReleased` | `GameObject slime, string captorId` |
 | `OnBecameCreature` | `GameObject baby, GameObject creature` |
-| `OnHappyDance` | `GameObject slime, SlimeKind kind, DanceReason reason`. Fires on every player's game when a slime starts the 6 second happy dance. `DanceReason`: `ItemMade` (0, Equipment or Banana), `ProspectorDone` (1), `MedicBite` (2), `ScoutReachedMain` (3), `BeehiveFound` (4, the Bee Lover slimed a hive), `LanternInside` (5), `GrewStage` (6), `BecameGrown` (7), `Rescued` (8, a Rescue Slime cut a player down). New values go at the end. |
+| `OnHappyDance` | `GameObject slime, SlimeKind kind, DanceReason reason`. Fires on every player's game when a slime starts the 6 second happy dance. `DanceReason`: `ItemMade` (0, Equipment or Banana), `ProspectorDone` (1), `MedicBite` (2), `ScoutReachedMain` (3), `BeehiveFound` (4, the Bee Lover slimed a hive), `LanternInside` (5), `GrewStage` (6), `BecameGrown` (7), `Rescued` (8, a Rescue Slime cut a player down), `CasinoJackpot` (9, a Casino Slime cheers a casino jackpot). New values go at the end. |
 
 ## Soft dependency example
 

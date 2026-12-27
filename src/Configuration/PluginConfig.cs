@@ -88,6 +88,9 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> CasinoWorthlessFeedRangePerSizeStage { get; }
         public ConfigEntry<string> CasinoChipValueRangePerSizeStage { get; }
         public ConfigEntry<bool> CasinoEatsKeys { get; }
+        public ConfigEntry<bool> CasinoVisitCasino { get; }
+        public ConfigEntry<bool> CasinoReactToGames { get; }
+        public ConfigEntry<float> CasinoWatchMeters { get; }
 
         // Banana slime (needs Lethal Gorilla)
         public ConfigEntry<int> BananaSlimeWeight { get; }
@@ -514,6 +517,13 @@ namespace GoodForBusiness.Configuration
                 "The value of the chips a too-big Casino Slime spits out each time the ship lands on the Company moon. One min-max range per size stage, comma separated. A range of 0-0 spits nothing. A bad entry uses the default for its stage. Each end is 0 to 10000.");
             CasinoEatsKeys = config.Bind("Casino Slime", "EatsKeys", true,
                 "When true, a Casino Slime eats a key, which is worth 0, so it feeds a random amount. Other kinds still refuse keys. This ignores the Key entry of NeverEatNames for Casino Slimes only.");
+            CasinoVisitCasino = config.Bind("Casino Slime", "VisitCasino", true,
+                "When true, a grown Casino Slime on the Company moon goes to the casino (Lethal Casino) and stands near the game a player uses. It follows a player who walks there, or goes by itself after a while. A too-big one waits by the entrance.");
+            CasinoReactToGames = config.Bind("Casino Slime", "ReactToGames", true,
+                "When true, a Casino Slime cheers when a player wins a casino game, flinches when a player loses, and watches a game that runs. Works with Lethal Casino and Lethal Casino Plus. A baby slime reacts too.");
+            CasinoWatchMeters = config.Bind("Casino Slime", "WatchMeters", ConfigRules.CasinoWatchMetersDefault,
+                new ConfigDescription("How far from a game a Casino Slime reacts to it, in metres. It reacts to the nearest game that is played.",
+                    new AcceptableValueRange<float>(ConfigRules.CasinoWatchMetersMin, ConfigRules.CasinoWatchMetersMax)));
             // Banana slime
             BananaSlimeWeight = config.Bind("Banana Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind exists only when Lethal Gorilla is installed.",

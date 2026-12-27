@@ -75,6 +75,10 @@ With Lethal Casino installed (owner play test):
 2. Grow it to a too-big stage. Land at the Company. Check that the slime spits one Chips bag beside it, with a value in `ChipValueRangePerSizeStage`, and the happy dance, on every screen. Check that the desk buys the bag, and that the casino takes it as a bet like chips from the ATM. Check that a lost bet at 0 value makes the bag vanish.
 3. Turn on `DebugLogging` and check that each lucky feed and each chip writes one log line with its value.
 
+1. Casino visit (Company moon, owner play test): grow a door-size Casino Slime, land on the Company moon and walk to the casino. Check that the slime flies off the ship, hops to the casino, goes in, and stands 1.5 to 3 m from the game you use, facing it, not on the machine's use point. Walk to another game and check that it follows. Leave and check that it leaves too. With no player going, check that it goes by itself after 30 to 60 s. If it never gets in, check the log for the entrance wait and the hop failures. Grow one too big and check that it waits by the casino entrance. Set `VisitCasino` to false and check that it stays out.
+1. Casino reactions: with each game, play and check that the slime watches (wide eyes, leans in) while it runs; wins cheer (happy face, dance and chime, bigger for a bigger win); losses show the scared face for 3 s (6 s for a big loss). Games: slot machine, blackjack, roulette and the wheel; with Lethal Casino Plus, also Mines, Crash, HiLo, Towers, Plinko, Dice, Coin Flip, Death Roulette, Fortune Wheel, Key Master, Cyclone, Claw, Coin Pusher, Stacker and Dance. A second player must see the same reaction. Check a baby slime on the floor and in the hand near a game. With two games played, check that the slime reacts to the nearer one. `ReactToGames` false must give no reaction.
+1. Casino games that cannot be read: the log says once `Casino game <name> cannot be read` and the slime still watches.
+
 Remove Lethal Casino and check that the game starts with no error, the log says the Casino kind needs Lethal Casino, and eggs never hatch into it.
 
 ## Sell Bodies (Scavenger Slime)

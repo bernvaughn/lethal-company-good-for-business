@@ -14,6 +14,8 @@ namespace GoodForBusiness
     [BepInDependency("zigzag.SelfSortingStorage", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.InteractiveTerminalBridge.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("imabatby.lethallevelloader", BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(Compat.LethalCasino.Guid, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(Compat.LethalCasinoPlusGames.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class GoodForBusinessPlugin : BaseUnityPlugin
     {
         public static GoodForBusinessPlugin Instance { get; private set; } = null!;
@@ -46,6 +48,8 @@ namespace GoodForBusiness
             harmony.PatchAll();
             Compat.FairAiQuicksand.TryPatch(harmony);
             Compat.LethalGorilla.TryPatch(harmony);
+            Compat.LethalCasinoGames.TryPatch(harmony);
+            if (Compat.LethalCasino.Loaded) gameObject.AddComponent<Slimes.CasinoWatchTicker>();
             TryRegisterInteractiveTerminal();
 
             var lethalLibVersion = typeof(LethalLib.Plugin).Assembly.GetName().Version;

@@ -131,3 +131,45 @@ namespace GoodForBusiness.Tests
         }
     }
 }
+
+namespace GoodForBusiness.Tests
+{
+    public class WatchingEmotionTests
+    {
+        [Fact]
+        public void WatchingIsBelowScaredAndSadAndAboveExcited()
+        {
+            Assert.True(SlimeEmotions.Priority(SlimeEmotion.Watching) < SlimeEmotions.Priority(SlimeEmotion.Sad));
+            Assert.True(SlimeEmotions.Priority(SlimeEmotion.Watching) < SlimeEmotions.Priority(SlimeEmotion.Scared));
+            Assert.True(SlimeEmotions.Priority(SlimeEmotion.Watching) > SlimeEmotions.Priority(SlimeEmotion.Excited));
+        }
+
+        [Fact]
+        public void ScaredBeatsWatchingInTheState()
+        {
+            var s = new SlimeEmotionState();
+            s.Set(SlimeEmotion.Watching, 0f, 5f);
+            Assert.Equal(SlimeEmotion.Watching, s.Current(1f));
+            s.Set(SlimeEmotion.Scared, 1f, 3f);
+            Assert.Equal(SlimeEmotion.Scared, s.Current(2f));
+            Assert.Equal(SlimeEmotion.Watching, s.Current(4.5f));
+        }
+
+        [Fact]
+        public void DanceHidesWatching() => Assert.Equal(SlimeEmotion.Happy, SlimeEmotions.Shown(SlimeEmotion.Watching, true));
+
+        [Fact]
+        public void WatchingFaceHasWideEyesAndAMouth()
+        {
+            bool eye = false, mouth = false;
+            for (float v = 0f; v <= 1f; v += 0.01f)
+                for (float u = 0f; u <= 1f; u += 0.01f)
+                {
+                    eye |= SlimeShape.IsEye(u, v, SlimeEmotion.Watching);
+                    mouth |= SlimeShape.IsMouth(u, v, SlimeEmotion.Watching);
+                }
+            Assert.True(eye);
+            Assert.True(mouth);
+        }
+    }
+}

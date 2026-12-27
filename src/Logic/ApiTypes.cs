@@ -43,7 +43,8 @@ namespace GoodForBusiness
             LanternInside = 5,
             GrewStage = 6,
             BecameGrown = 7,
-            Rescued = 8
+            Rescued = 8,
+            CasinoJackpot = 9
         }
 
         internal static DanceReason ToApi(Logic.DanceReason reason) => (DanceReason)(int)reason;
@@ -55,7 +56,8 @@ namespace GoodForBusiness
             Excited = 1,
             Sad = 2,
             Scared = 3,
-            Hurt = 4
+            Hurt = 4,
+            Watching = 6
         }
 
         internal static SlimeKind ToApi(SlimeType kind)
@@ -88,6 +90,7 @@ namespace GoodForBusiness
                 case Logic.SlimeEmotion.Sad: return SlimeEmotion.Sad;
                 case Logic.SlimeEmotion.Scared: return SlimeEmotion.Scared;
                 case Logic.SlimeEmotion.Hurt: return SlimeEmotion.Hurt;
+                case Logic.SlimeEmotion.Watching: return SlimeEmotion.Watching;
                 default: return SlimeEmotion.Happy;
             }
         }
@@ -100,6 +103,7 @@ namespace GoodForBusiness
                 case SlimeEmotion.Sad: return Logic.SlimeEmotion.Sad;
                 case SlimeEmotion.Scared: return Logic.SlimeEmotion.Scared;
                 case SlimeEmotion.Hurt: return Logic.SlimeEmotion.Hurt;
+                case SlimeEmotion.Watching: return Logic.SlimeEmotion.Watching;
                 default: return Logic.SlimeEmotion.Happy;
             }
         }

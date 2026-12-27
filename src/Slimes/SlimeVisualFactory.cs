@@ -250,7 +250,7 @@ namespace GoodForBusiness.Slimes
 
         private static Material GetMaterial(SlimeType kind, SlimeEmotion emotion, Material? donor, bool open = false)
         {
-            if (open && emotion != SlimeEmotion.Hurt && emotion != SlimeEmotion.Scared && emotion != SlimeEmotion.Dead) emotion = SlimeEmotion.Happy;
+            if (open && emotion != SlimeEmotion.Hurt && emotion != SlimeEmotion.Scared && emotion != SlimeEmotion.Dead && emotion != SlimeEmotion.Watching) emotion = SlimeEmotion.Happy;
             else open = false;
             if (Materials.TryGetValue((kind, emotion, open), out var cached) && cached != null) return cached;
             GetMesh(); // sets the face U

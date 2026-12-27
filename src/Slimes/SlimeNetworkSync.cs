@@ -1128,6 +1128,88 @@ namespace GoodForBusiness.Slimes
             }
         }
 
+        // ---- Casino reactions (host decides, every peer shows) ----
+
+        private static readonly AudioClip?[] CasinoChimes = new AudioClip?[4];
+
+        /// <summary>
+        /// Host only. A casino game event reaches this slime. The face is set here and goes out with the NetworkVariable. The dance, the lean
+        /// and the chime go out by one RPC, so every player sees the same reaction. Delay is the small random wait of this slime.
+        /// </summary>
+        internal void HostCasinoReact(CasinoReact react, Vector3 point, float delay)
+        {
+            if (!IsServer || !IsSpawned || react == CasinoReact.None) return;
+            if (delay > 0.01f) StartCoroutine(CasinoLater(react, point, delay));
+            else ApplyCasino(react, point);
+        }
+
+        private System.Collections.IEnumerator CasinoLater(CasinoReact react, Vector3 point, float delay)
+        {
+            yield return new WaitForSeconds(delay);
+            if (this != null && IsSpawned) ApplyCasino(react, point);
+        }
+
+        private void ApplyCasino(CasinoReact react, Vector3 point)
+        {
+            float seconds = CasinoReaction.Seconds(react);
+            if (react == CasinoReact.Watch) seconds = 1.2f; // refreshed while the game runs
+            if (CasinoReaction.IsWin(react))
+            {
+                _emotions.Clear(SlimeEmotion.Watching);
+                HoldHappy(seconds);
+            }
+            else if (CasinoReaction.IsLoss(react))
+            {
+                _emotions.Clear(SlimeEmotion.Watching);
+                _emotions.Set(SlimeEmotion.Scared, Time.time, seconds);
+            }
+            else _emotions.Set(SlimeEmotion.Watching, Time.time, seconds);
+            PublishEmotion();
+            CasinoReactClientRpc((int)react, seconds, point);
+            // A grown slime tells the API about its jackpot dance.
+            if (react == CasinoReact.Jackpot) Goo?.Celebrate(DanceReason.CasinoJackpot);
+        }
+
+        /// <summary>Host only. Face a point for a while, with no reaction. A visiting slime faces its game.</summary>
+        internal void HostCasinoFace(Vector3 point, float seconds)
+        {
+            if (!IsServer || !IsSpawned) return;
+            CasinoReactClientRpc((int)CasinoReact.None, seconds, point);
+        }
+
+        /// <summary>Runs on every peer. The dance or lean, the chime and the facing of one casino reaction.</summary>
+        [ClientRpc]
+        internal void CasinoReactClientRpc(int react, float seconds, Vector3 point)
+        {
+            try
+            {
+                var r = (CasinoReact)react;
+                GetComponent<BabySlime>()?.ShowCasino(r, seconds, point);
+                int level = CasinoReaction.ChimeLevel(r);
+                if (level > 0) PlayCasinoChime(level);
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Casino reaction show failed: {e.Message}");
+            }
+        }
+
+        private void PlayCasinoChime(int level)
+        {
+            EnsureSpitAudio();
+            if (_spitAudio == null) return;
+            level = Mathf.Clamp(level, 1, 3);
+            var clip = CasinoChimes[level];
+            if (clip == null)
+            {
+                var data = CasinoChime.Samples(level);
+                clip = AudioClip.Create("GfbCasinoChime" + level, data.Length, 1, CasinoChime.SampleRate, false);
+                clip.SetData(data, 0);
+                CasinoChimes[level] = clip;
+            }
+            _spitAudio.PlayOneShot(clip, CasinoChime.Volume);
+        }
+
         private void EnsureSpitAudio()
         {
             if (_spitAudio != null) return;

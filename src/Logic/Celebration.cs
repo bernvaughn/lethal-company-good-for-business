@@ -11,7 +11,8 @@ namespace GoodForBusiness.Logic
         LanternInside = 5,
         GrewStage = 6,
         BecameGrown = 7,
-        Rescued = 8
+        Rescued = 8,
+        CasinoJackpot = 9
     }
 
     /// <summary>Rules for the happy dance on an ability. Pure logic, no Unity types.</summary>

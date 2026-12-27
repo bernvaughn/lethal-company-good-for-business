@@ -5,6 +5,10 @@ namespace GoodForBusiness.Logic
     /// <summary>Allowed ranges for config values, and clamping.</summary>
     public static class ConfigRules
     {
+        public const float CasinoWatchMetersDefault = 10f;
+        public const float CasinoWatchMetersMin = 2f;
+        public const float CasinoWatchMetersMax = 40f;
+
         /// <summary>Old [Danger] keys that are retired. An old config loads and the keys are dropped.</summary>
         public static readonly string[] RetiredDangerKeys = { "MonstersThatAttackSlimes", "HungToDrySpidersAttackSlimes" };
 

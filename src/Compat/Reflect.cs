@@ -14,6 +14,21 @@ namespace GoodForBusiness.Compat
             return asm?.GetType(typeName, false);
         }
 
+        /// <summary>Finds a type by full name in any loaded assembly, or null. A dynamic assembly that refuses is skipped.</summary>
+        public static Type? FindTypeAnywhere(string fullName)
+        {
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                try
+                {
+                    var t = asm.GetType(fullName, false);
+                    if (t != null) return t;
+                }
+                catch (Exception) { /* a dynamic assembly may refuse */ }
+            }
+            return null;
+        }
+
         public static object? Get(object target, string name)
         {
             var t = target.GetType();

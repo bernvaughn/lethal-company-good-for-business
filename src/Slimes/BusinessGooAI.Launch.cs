@@ -99,7 +99,7 @@ namespace GoodForBusiness.Slimes
                 if (Captured || IsAway || InFacility || Errand != null || round.inShipPhase || round.shipIsLeaving || ShipRecall.Active) return;
                 if (transform.parent != round.elevatorTransform || (_hopper != null && _hopper.IsHopping)) return;
                 if (Porter != null && Porter.Active) return;
-                if (Scav != null && Scav.Active) return;
+                if (JobBusy) return;
                 int id = SlimeLaunch.LandingId;
                 if (id == 0 && round.shipHasLanded) id = -1; // joined after the descent: launch once now
                 if (id == 0 || _launchedLanding == id) return;
@@ -124,7 +124,7 @@ namespace GoodForBusiness.Slimes
                 Aboard = IsAboard(round), Plan = LaunchRules.DoorSizePlan(Kind, OnCompany(round)),
                 Hopping = _hopper != null && _hopper.IsHopping, OnShipParent = transform.parent == round.elevatorTransform,
                 Captured = Captured, Away = IsAway, InFacility = InFacility, Errand = Errand != null,
-                PorterActive = Porter != null && Porter.Active, ScavActive = Scav != null && Scav.Active,
+                PorterActive = Porter != null && Porter.Active, ScavActive = JobBusy,
             };
             var step = DoorLaunch.Decide(input, out var reason);
             if (step == DoorLaunchStep.Wait) return;
@@ -385,6 +385,7 @@ namespace GoodForBusiness.Slimes
                 _takeOffFlight = false;
                 _mode = Mode.Idle;
                 Scav?.OnRecall(round);
+                Casino?.OnRecall(round);
                 if (Porter != null && Porter.CarriedCount > 0) Porter.End("ship taking off");
             }
         }
@@ -523,7 +524,7 @@ namespace GoodForBusiness.Slimes
             var local = new List<(float x, float z)>(corners.Count);
             foreach (var c in corners) { var l = ship.InverseTransformPoint(new Vector3(c.x, transform.position.y, c.z)); local.Add((l.x, l.z)); }
             Func<(float x, float z), (float x, float z), bool>? lane = null;
-            bool walksUp = !LaunchEnabled || (Porter != null && Porter.Active) || (Scav != null && Scav.Active);
+            bool walksUp = !LaunchEnabled || (Porter != null && Porter.Active) || JobBusy;
             if (walksUp)
             {
                 var lf = ship.InverseTransformPoint(RampFoot(round));
@@ -548,7 +549,7 @@ namespace GoodForBusiness.Slimes
             if (!round.shipHasLanded || round.shipIsLeaving || IsAboard(round) || SlimeLaunch.IsLaunching(_sync)) return;
             if (_hopper != null && _hopper.IsHopping) return;
             if (Porter != null && Porter.Active) return;
-            if (Scav != null && Scav.Active) return;
+            if (JobBusy) return;
             float hull = ShipHullBox.Distance(round, transform.position);
             if (HullKeepOut.ShouldFlyIn(hull, GoodForBusinessPlugin.ModConfig.LaunchMaxMeters.Value))
             {
@@ -573,7 +574,7 @@ namespace GoodForBusiness.Slimes
             if (!round.shipHasLanded || round.shipIsLeaving || round.inShipPhase || round.elevatorTransform == null) return;
             if (SlimeLaunch.IsLaunching(_sync) || (_hopper != null && _hopper.IsHopping) || IsAboard(round)) return;
             if (Porter != null && Porter.Active) return;
-            if (Scav != null && Scav.Active) return;
+            if (JobBusy) return;
             _underHullCheckAt = Time.time + 1f;
             if (!ShipHullBox.TryGet(round, out var hmin, out var hmax)) return;
             var ship = round.elevatorTransform;
@@ -613,7 +614,7 @@ namespace GoodForBusiness.Slimes
             if (!LaunchEnabled || IsTooBig || InFacility || IsAway || Captured || Errand != null || _mode == Mode.Returning) return;
             if (!round.shipHasLanded || round.shipIsLeaving || IsAboard(round) || SlimeLaunch.IsLaunching(_sync)) return;
             if (Porter != null && Porter.Active) return;
-            if (Scav != null && Scav.Active) return;
+            if (JobBusy) return;
             if (!HeadHomeNow()) return;
             LogWhere("heading home");
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
@@ -626,7 +627,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>True when the generic wander code, not a job, must run this slime now (head-home time).</summary>
         private bool SkipJobsForHome(StartOfRound round) =>
             LaunchEnabled && !InFacility && HeadHomeNow()
-            && !(Porter != null && Porter.Active) && !(Scav != null && Scav.Active);
+            && !(Porter != null && Porter.Active) && !JobBusy;
     }
 }
 
