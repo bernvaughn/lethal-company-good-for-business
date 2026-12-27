@@ -783,12 +783,10 @@ namespace GoodForBusiness.Slimes
         private bool TryPickMoonSpot(out Vector3 spot)
         {
             spot = default;
-            var door = Door;
             var round = StartOfRound.Instance;
-            if (door == null || door.outsideDoorPoint == null || round == null) return false;
+            if (!ShipExit.TryOutsideWorld(round, out var ramp) || round == null) return false;
             var cfg = GoodForBusinessPlugin.ModConfig;
             float range = WanderRange(round, WanderTable.ParseRange(cfg.WanderRangePerSizeStage.Value), SizeStage.Value, _sync != null ? _sync.PersonalSize : 1f);
-            var ramp = door.outsideDoorPoint.position;
             // A launched slime wanders around where it landed. Nothing under the hull or on the outer deck.
             var center = LaunchEnabled && _launchAnchor.HasValue ? _launchAnchor.Value : ramp;
             bool hull = ShipHullBox.TryGet(round, out var hmin, out var hmax);
@@ -819,12 +817,10 @@ namespace GoodForBusiness.Slimes
         private bool TryPickRoamSpot(out Vector3 spot)
         {
             spot = default;
-            var door = Door;
             var round = StartOfRound.Instance;
-            if (door == null || door.outsideDoorPoint == null || round == null) return false;
+            if (!ShipExit.TryOutsideWorld(round, out var ramp) || round == null) return false;
             if (LaunchEnabled && !AtDeck(round))
                 return TryPickLaunchedSpot(round, LaunchRules.TooBigPlanFor(Kind) == TooBigPlan.NearShip || _nearSet, out spot);
-            var ramp = door.outsideDoorPoint.position;
             float radius = BodyRadius;
             float keep = TooBigRoam.KeepOutMeters + radius;
             var others = new List<(float x, float z, float r)>();
@@ -835,7 +831,7 @@ namespace GoodForBusiness.Slimes
                 others.Add((o.transform.position.x, o.transform.position.z, r));
                 others.Add((o._plan.Goal.x, o._plan.Goal.z, r));
             }
-            var doorPos = door.transform.position;
+            ShipExit.TryThresholdWorld(round, out var doorPos);
             for (int i = 0; i < 6; i++)
             {
                 if (!TooBigRoam.PickSpot((ramp.x, ramp.z), (doorPos.x, doorPos.z), RoamRange(round), keep, keep, others, radius, _rng, out var p)) return false;
@@ -859,10 +855,9 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool atDeck = AtDeck(round);
             float fromRamp = 0f;
-            var door = Door;
-            if (!atDeck && door != null && door.outsideDoorPoint != null)
+            if (!atDeck && ShipExit.TryOutsideWorld(round, out var rampPoint))
             {
-                var d = transform.position - door.outsideDoorPoint.position;
+                var d = transform.position - rampPoint;
                 d.y = 0f;
                 fromRamp = d.magnitude;
             }
@@ -967,8 +962,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Where the ship ramp meets the ground, for route checks.</summary>
         internal Vector3? ScavRamp()
         {
-            var d = Door;
-            return d != null && d.outsideDoorPoint != null ? d.outsideDoorPoint.position : (Vector3?)null;
+            return ShipExit.TryOutsideWorld(StartOfRound.Instance, out var p) ? p : (Vector3?)null;
         }
 
         /// <summary>Sets the travel goal for a trip. Heading out uses the out mode. Carrying uses the return mode.</summary>
@@ -1354,8 +1348,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Where a trip ends: just inside the ship door, or the ground by the door for a too-big slime.</summary>
         internal Vector3 PorterHome(StartOfRound round)
         {
-            var door = Door;
-            if (IsTooBig && door != null && door.outsideDoorPoint != null) return door.outsideDoorPoint.position;
+            if (IsTooBig && ShipExit.TryOutsideWorld(round, out var outside)) return outside;
             return InsideDoorPoint(round);
         }
 
@@ -1940,6 +1933,16 @@ namespace GoodForBusiness.Slimes
         private bool IsAboard(StartOfRound round)
         {
             if (IsTooBig) return AtDeck(round); // a too-big slime is never inside the room
+            // In the doorway the exit plane decides, so a slime on the threshold is not flipped back by the room box.
+            var exit = ShipExit.Get(round);
+            if (exit != null && round.elevatorTransform != null)
+            {
+                var l = round.elevatorTransform.InverseTransformPoint(transform.position);
+                float dx = l.x - exit.Threshold.x, dz = l.z - exit.Threshold.z;
+                float along = dx * exit.Normal.x + dz * exit.Normal.z;
+                float across = Mathf.Abs(-dx * exit.Normal.z + dz * exit.Normal.x);
+                if (Mathf.Abs(along) <= 2f && across <= exit.Width * 0.5f && Mathf.Abs(l.y - exit.Floor) < 2.5f) return along < 0f;
+            }
             bool inBounds = InShip(round, transform.position);
             bool floorIsShip = false;
             if (!inBounds && round.elevatorTransform != null)
@@ -1986,14 +1989,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>The point just inside the ship door, on the nav mesh when it can be found.</summary>
         private Vector3 InsideDoorPoint(StartOfRound round)
         {
-            var door = Door;
-            Vector3 p = door != null ? door.transform.position : transform.position;
-            if (round.shipInnerRoomBounds != null)
-            {
-                var toCenter = round.shipInnerRoomBounds.bounds.center - p;
-                toCenter.y = 0f;
-                if (toCenter.sqrMagnitude > 0.01f) p += toCenter.normalized * 2.5f;
-            }
+            Vector3 p = ShipExit.Get(round) != null ? ShipExit.InsideWorld(round) : transform.position;
             return NavMesh.SamplePosition(p, out var hit, 3f, NavMesh.AllAreas) ? hit.position : p;
         }
 
@@ -2259,7 +2255,7 @@ namespace GoodForBusiness.Slimes
 
         // ---- The deck (host decides, every peer plays) ----
 
-        private Vector3 DeckWorld(StartOfRound round) => ShipDeck.World(round, Door, InsideDoorPoint(round).y);
+        private Vector3 DeckWorld(StartOfRound round) => ShipDeck.World(round, InsideDoorPoint(round).y);
 
         private bool _everTooBig;
 
@@ -2352,7 +2348,7 @@ namespace GoodForBusiness.Slimes
             {
                 var from = transform.localPosition;
                 var to = ship.InverseTransformPoint(deck);
-                var scale = DoorSqueeze.DrawnScale(_hopper.Radius * 2f, ShipDoorGauge.Width, DoorSqueeze.Margin, GoodForBusinessPlugin.ModConfig.SqueezeMinDrawnWidth.Value, GoodForBusinessPlugin.ModConfig.SqueezeMaxDrawnHeight.Value);
+                var scale = DoorSqueeze.DrawnScale(_hopper.Radius * 2f, ShipExit.Width, DoorSqueeze.Margin, GoodForBusinessPlugin.ModConfig.SqueezeMinDrawnWidth.Value, GoodForBusinessPlugin.ModConfig.SqueezeMaxDrawnHeight.Value);
                 _squeezeUntil = Time.time + DoorSqueeze.TotalSeconds + 0.1f;
                 _squeezeLog = "squeezed out through the door";
                 DoorSqueezeClientRpc(from, to, new Vector3(scale.lateral, scale.height, scale.depth));
@@ -2505,7 +2501,6 @@ namespace GoodForBusiness.Slimes
             float monster = NearestMonster(out var monsterWho);
 
             bool inShip = IsAboard(round);
-            var door = Door;
             float fromRamp = 0f;
             // A launched slime measures from where it landed. Being launched is never out of range.
             bool launched = LaunchEnabled && !inShip && _launchAnchor.HasValue;
@@ -2515,9 +2510,9 @@ namespace GoodForBusiness.Slimes
                 d.y = 0f;
                 fromRamp = d.magnitude;
             }
-            else if (!inShip && door != null && door.outsideDoorPoint != null)
+            else if (!inShip && ShipExit.TryOutsideWorld(round, out var rampPoint))
             {
-                var d = transform.position - door.outsideDoorPoint.position;
+                var d = transform.position - rampPoint;
                 d.y = 0f;
                 fromRamp = d.magnitude;
             }

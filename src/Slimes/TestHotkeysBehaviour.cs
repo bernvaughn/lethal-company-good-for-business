@@ -17,6 +17,12 @@ namespace GoodForBusiness.Slimes
             if (cfg == null || !cfg.EnableTestHotkeys.Value || !cfg.EnableMod.Value) return;
             var keyboard = Keyboard.current;
             if (keyboard == null) return;
+            if (keyboard[cfg.ShowShipExitKey.Value].wasPressedThisFrame)
+            {
+                var r = StartOfRound.Instance;
+                var pl = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+                if (r != null && pl != null && !pl.isTypingChat && !pl.inTerminalMenu) ShipExitMarkers.Show(r, 20f);
+            }
             bool hatch = keyboard[cfg.HatchEggsKey.Value].wasPressedThisFrame;
             bool grow = keyboard[cfg.GrowSlimesKey.Value].wasPressedThisFrame;
             bool spawn = keyboard[cfg.SpawnBabyKey.Value].wasPressedThisFrame;

@@ -81,7 +81,7 @@ namespace GoodForBusiness.Slimes
             }
             _stall.Reset();
             if (_mode != Mode.Out && _mode != Mode.ToDoor && _mode != Mode.Returning
-                && ShipWalkMap.TryPickSpot(pos, 1.5f, Door != null ? Door.transform.position : (Vector3?)null, 2f, _rng, out var own, true))
+                && ShipWalkMap.TryPickSpot(pos, 1.5f, ShipExit.TryThresholdWorld(round, out var exitThr) ? exitThr : (Vector3?)null, 2f, _rng, out var own, true))
             {
                 SetGoal3(own, false);
                 return true;

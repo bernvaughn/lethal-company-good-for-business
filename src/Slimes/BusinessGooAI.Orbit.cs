@@ -213,8 +213,8 @@ namespace GoodForBusiness.Slimes
                 var l = ship.InverseTransformPoint(corner);
                 pts.Add((l.x, l.y, l.z));
             }
-            var door = Object.FindObjectOfType<HangarShipDoor>();
-            var deck = ShipDeck.Local(round, door, door != null ? door.transform.position.y : ship.position.y);
+            var exitNow = ShipExit.Get(round);
+            var deck = ShipDeck.Local(round, exitNow != null ? ship.TransformPoint(exitNow.Threshold).y : ship.position.y);
             pts.Add((deck.x, deck.y, deck.z));
             _clear = round.shipInnerRoomBounds != null ? OrbitFloat.ClearRadius(pts, (_centre.x, _centre.y, _centre.z), HullMargin) : FallbackClear;
             if (IsHost && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)

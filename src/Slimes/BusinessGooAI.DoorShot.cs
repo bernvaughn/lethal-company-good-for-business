@@ -41,7 +41,7 @@ namespace GoodForBusiness.Slimes
             }
             var pts = new Vector3[plan.Points.Count];
             for (int i = 0; i < pts.Length; i++) pts[i] = new Vector3(plan.Points[i].X, plan.Points[i].Y, plan.Points[i].Z);
-            var squeezed = DoorSqueeze.Scale(_hopper!.Radius * 2f, ShipDoorGauge.Width, DoorSqueeze.Margin);
+            var squeezed = DoorSqueeze.Scale(_hopper!.Radius * 2f, ShipExit.Width, DoorSqueeze.Margin);
             float roomH = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds.size.y : 0f;
             float strain = DoorShot.StrainFor(roomH, _hopper.Radius * 2f);
             _shotEnd = end;
@@ -88,14 +88,14 @@ namespace GoodForBusiness.Slimes
             plan = null;
             end = ShotEnd.Deck; target = default; doorCentre = default; measure = "";
             var ship = round.elevatorTransform;
-            var door = Door;
-            if (door == null || _hopper == null) return "no ship door";
-            var doorway = ShipDoorway.Get(round, door);
-            measure = ShipDoorway.Measure;
+            var exitNow = ShipExit.Get(round);
+            if (exitNow == null || _hopper == null) return "no ship door";
+            var doorway = exitNow.Doorway;
+            measure = exitNow.Source + (exitNow.Fallback ? ", fallback" : "");
             doorCentre = new Vector3(doorway.Centre.X, doorway.Centre.Y, doorway.Centre.Z);
             var startW = transform.position;
             var start = ship.InverseTransformPoint(startW);
-            var squeezed = DoorSqueeze.Scale(_hopper.Radius * 2f, ShipDoorGauge.Width, DoorSqueeze.Margin);
+            var squeezed = DoorSqueeze.Scale(_hopper.Radius * 2f, ShipExit.Width, DoorSqueeze.Margin);
             float radius = ShotPath.Radius(_hopper.Radius * 2f, squeezed.lateral, doorway.HalfWidth);
 
             if (Time.time - _shotSlotAt > 30f) _shotSlot = 0;
@@ -196,8 +196,8 @@ namespace GoodForBusiness.Slimes
             var d = b - a;
             float len = d.magnitude;
             if (len < 0.05f) return null;
-            var door = Door;
-            var panels = door != null && door.shipDoorsAnimator != null ? door.shipDoorsAnimator.transform : null;
+            ShipExit.Get(round);
+            var panels = ShipExit.Panels;
             var lift = Vector3.up * (radius + 0.1f);
             var hits = Physics.SphereCastAll(a + lift, radius, d / len, len, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
             float floorY = Mathf.Min(a.y, b.y) + radius + 0.15f;

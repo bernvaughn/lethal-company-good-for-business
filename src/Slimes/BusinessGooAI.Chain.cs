@@ -314,8 +314,8 @@ namespace GoodForBusiness.Slimes
             float widest = 0f;
             foreach (var g in GooSpawner.Live.ToArray())
                 if (g != null && g.IsSpawned && g.CanFloat(round)) widest = Math.Max(widest, g.OrbitRadius);
-            var door = UnityEngine.Object.FindObjectOfType<HangarShipDoor>();
-            var d = door != null ? round.elevatorTransform.InverseTransformPoint(door.transform.position) : new Vector3((min.x + max.x) / 2f, 0f, max.z);
+            var exit = ShipExit.Get(round);
+            var d = exit != null ? exit.Threshold : new Vector3((min.x + max.x) / 2f, 0f, max.z);
             var cfg = GoodForBusinessPlugin.ModConfig;
             _layout = new ChainStrands.Layout(expected, widest, cfg.ChainMaxPerStrand.Value, cfg.ChainMaxDepthMeters.Value, min, max, (d.x, d.z));
             _hull = $"{max.x - min.x:0.#} x {max.z - min.z:0.#} m";

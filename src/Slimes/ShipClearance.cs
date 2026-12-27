@@ -24,9 +24,8 @@ namespace GoodForBusiness.Slimes
         /// <summary>True when the body is within the door keep-out. Flat distance to the door.</summary>
         public static bool DoorZone(Vector3 pos, float radius)
         {
-            var door = Door;
-            if (door == null) return false;
-            var d = pos - door.transform.position;
+            if (!ShipExit.TryThresholdWorld(StartOfRound.Instance, out var thr)) return false;
+            var d = pos - thr;
             d.y = 0f;
             return d.magnitude < DoorKeepOut + radius;
         }
@@ -112,8 +111,7 @@ namespace GoodForBusiness.Slimes
             if (round == null || round.shipInnerRoomBounds == null) return false;
             var b = round.shipInnerRoomBounds.bounds;
             if (ShipWalkMap.ShipExtent(out var extent)) b.Encapsulate(extent); // wider and two-storey ships
-            var door = Door;
-            (float, float)? doorPos = door != null && minFromDoor > 0f ? (door.transform.position.x, door.transform.position.z) : ((float, float)?)null;
+            (float, float)? doorPos = minFromDoor > 0f && ShipExit.TryThresholdWorld(round, out var thr) ? (thr.x, thr.z) : ((float, float)?)null;
             float startFloor = near.y;
             bool hasStart = FloorAt(near, ignoreRoot, out float sf, out _);
             if (hasStart) startFloor = sf;

@@ -80,9 +80,8 @@ namespace GoodForBusiness.Slimes
             else if (SizeConfig.IsTooBig(record.SizeStage))
             {
                 // A too-big slime lives on the deck. Never pull it into the room.
-                var door = Object.FindObjectOfType<HangarShipDoor>();
-                float floorY = door != null ? door.transform.position.y : pos.y;
-                pos = ShipDeck.World(round, door, floorY);
+                float floorY = ShipExit.TryThresholdWorld(round, out var thr) ? thr.y : pos.y;
+                pos = ShipDeck.World(round, floorY);
             }
             else if (bounds != null && !ShipPresence.IsAboard(bounds.bounds.Contains(pos), StandsOnShip(pos, ship)))
             {

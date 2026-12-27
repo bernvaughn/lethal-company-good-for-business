@@ -187,9 +187,8 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Picks the next hop goal. It is never nearer a player or the ship. With no safe goal it takes the least bad hop or holds.</summary>
         private void PickDistractGoal(StartOfRound round)
         {
-            var door = Door;
             bool aboard = IsAboard(round);
-            Vector3 anchor = aboard && door != null && door.outsideDoorPoint != null ? door.outsideDoorPoint.position : transform.position;
+            Vector3 anchor = aboard && ShipExit.TryOutsideWorld(round, out var exitOut) ? exitOut : transform.position;
             var players = PlayerSpots();
             var ship = Flat2(round.elevatorTransform.position);
             var cands = new List<(float x, float z)>();
@@ -203,7 +202,7 @@ namespace GoodForBusiness.Slimes
                 cands.Add(Flat2(hit.position));
             }
             (float x, float z)? monster = _dTarget != null ? Flat2(_dTarget.transform.position) : ((float, float)?)null;
-            var doorPos = door != null && door.outsideDoorPoint != null ? door.outsideDoorPoint.position : round.elevatorTransform.position;
+            var doorPos = ShipExit.TryOutsideWorld(round, out var exitPoint) ? exitPoint : round.elevatorTransform.position;
             var move = DistractRoute.ChooseMove(Flat2(anchor), monster, players, Flat2(doorPos), cands, DistractRoute.SafeMeters, IsTooBig, out var spot);
             DistractTally.Landing.Add(move);
             if (move == DistractMove.Safe || move == DistractMove.LeastBad) _plan.SetGoal(spot, false);

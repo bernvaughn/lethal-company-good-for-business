@@ -163,8 +163,7 @@ namespace GoodForBusiness.Slimes
 
         private Vector3 RampFoot(StartOfRound round)
         {
-            var d = Door;
-            if (d != null && d.outsideDoorPoint != null) return d.outsideDoorPoint.position;
+            if (ShipExit.TryOutsideWorld(round, out var outside)) return outside;
             return round.elevatorTransform != null ? round.elevatorTransform.position : transform.position;
         }
 

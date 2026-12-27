@@ -48,7 +48,6 @@ namespace GoodForBusiness.Slimes
         private SlimeNetworkSync? _sync;
         private readonly HopSchedule _schedule = new HopSchedule();
         private readonly System.Random _rng = new System.Random();
-        private HangarShipDoor? _door;
 
         private bool _arcRunning;
         private float _arcT;
@@ -578,9 +577,7 @@ namespace GoodForBusiness.Slimes
             float lift = worldFrom.y - floorY;
 
             var bounds = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds : new Bounds(worldFrom, Vector3.one * 100f);
-            if (_door == null) _door = FindObjectOfType<HangarShipDoor>();
-            bool hasDoor = _door != null;
-            var doorPos = hasDoor ? _door!.transform.position : Vector3.zero;
+            bool hasDoor = ShipExit.TryThresholdWorld(round, out var doorPos);
 
             var slimeDiscs = CollectDiscs(transform);
             var playerDiscs = new List<(float x, float z, float r)>();
@@ -715,10 +712,10 @@ namespace GoodForBusiness.Slimes
         /// <summary>True when the flat path crosses the ship's exit door plane.</summary>
         private bool CrossesExitDoor(StartOfRound round, (float x, float z) a, (float x, float z) b)
         {
-            var door = _door;
             var ship = round.elevatorTransform;
-            if (door == null || ship == null) return false;
-            var way = ShipDoorway.Get(round, door);
+            var exitNow = ShipExit.Get(round);
+            if (exitNow == null || ship == null) return false;
+            var way = exitNow.Doorway;
             var centre = ship.TransformPoint(new Vector3(way.Centre.X, way.Centre.Y, way.Centre.Z));
             var normal = ship.TransformDirection(new Vector3(way.NormalX, 0f, way.NormalZ));
             var side = new Vector3(-normal.z, 0f, normal.x).normalized * way.HalfWidth;

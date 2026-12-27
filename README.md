@@ -466,6 +466,11 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | `HatchEggsKey` | F9 | Hatches every egg in the ship. |
 | `GrowSlimesKey` | F10 | Grows every slime one stage. |
 | `SpawnBabyKey` | F8 | Spawns one baby slime of a random kind in front of you. |
+| `ShowShipExitKey` | F7 | Shows the ship exit for 20 seconds on any peer: a marker at the inside point, the threshold and the outside point, and an arrow along the normal. The same values go to the log. |
+
+### The ship exit
+
+One component (`ShipExit`) finds the real exit opening of the ship in use, once per ship, and every slime job reads only it: the ramp and deck checks, the aboard switch at the door, the door keep-out, launches at landing, the door shot, the too-big home point, the chain release, flying home, Distraction, and the Porter and Scavenger returns. It gathers candidates (the game's door object and outside door point, the door panels, the walk-map crossing, the inner room box face), each also slid along the wall to the real gap, and accepts one only if it is a real opening: not inside a wall, clear from inside to outside, solid jambs on both sides, a width of 1 to 3.5 m, and a normal within 15 degrees of a hull axis. If none passes, the best is used and a warning is logged. The load log has one `Ship exit candidate` line per candidate (pass, or the rule it broke) and one `Ship exit chosen` line. It works on the standard ship and the two-story ship, with no fixed positions.
 
 ## Known limits
 
