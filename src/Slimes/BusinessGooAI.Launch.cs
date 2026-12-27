@@ -224,7 +224,8 @@ namespace GoodForBusiness.Slimes
                         if (ShipHullBox.Distance(round, w) < minD + 1f) continue;
                         if (ProbedGround.Sample(w, 6f, out var fh)
                             && LaunchSpots.IsGround(IsShipBelow(round, fh), ShipHullBox.Distance(round, fh), minD)
-                            && !GoodForBusinessAPI.IsWanderBlocked(fh) && !WaterSurface.TryFind(fh, fh.y, out _))
+                            && !GoodForBusinessAPI.IsWanderBlocked(fh) && !WaterSurface.TryFind(fh, fh.y, out _)
+                            && !BodyBlockedAt(fh))
                         {
                             LogFallback(why + (keepOffShip ? ", out beside the door lane" : ", straight out from the door"));
                             return fh;
@@ -234,7 +235,9 @@ namespace GoodForBusiness.Slimes
                 }
             }
             LogFallback(why + ", beside the outside door");
-            return ProbedGround.Sample(foot, 4f, out var dh) ? dh : foot;
+            var doorSpot = ProbedGround.Sample(foot, 4f, out var dh) ? dh : foot;
+            if (BodyBlockedAt(doorSpot) && NearestClearSpot(doorSpot, out var clear)) return clear;
+            return doorSpot;
         }
 
         private void LogFallback(string why)
@@ -253,6 +256,7 @@ namespace GoodForBusiness.Slimes
             if (hd < minD || hd > maxD) return;
             if (!LaunchSpots.IsGround(IsShipBelow(round, p), hd, minD)) return;
             if (avoidLane && InDoorLane(round, p, BodyRadius)) return; // a too-big slime never rests in front of the door
+            if (BodyBlockedAt(p)) return; // the whole body must fit beside a building
             ground[(p.x, p.z)] = p;
             valid.Add((p.x, p.z));
         }
@@ -463,6 +467,7 @@ namespace GoodForBusiness.Slimes
                 if (!ProbedGround.Sample(new Vector3(c.x, foot.y, c.z), 3f, out var p)) continue;
                 if (GoodForBusinessAPI.IsWanderBlocked(p) || WaterSurface.TryFind(p, p.y, out _)) continue;
                 if (InDoorLane(round, p, radius)) continue;
+                if (BodyBlockedAt(p)) continue;
                 if (ShipHullBox.TryGet(round, out var kmin, out var kmax) && round.elevatorTransform != null)
                 {
                     var kl = round.elevatorTransform.InverseTransformPoint(p);

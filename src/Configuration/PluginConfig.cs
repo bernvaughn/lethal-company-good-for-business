@@ -201,6 +201,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> FloorJumpAfterSeconds { get; }
         public ConfigEntry<string> HeadHomeTime { get; }
         public ConfigEntry<float> TooBigLandingMeters { get; }
+        public ConfigEntry<float> BuildingClearanceMeters { get; }
         public ConfigEntry<bool> TooBigFloatInOrbit { get; }
         public ConfigEntry<float> OrbitHeightSpreadMeters { get; }
         public ConfigEntry<bool> TooBigChain { get; }
@@ -712,6 +713,9 @@ namespace GoodForBusiness.Configuration
             TooBigLandingMeters = config.Bind("Grown Slime", "TooBigLandingMeters", ConfigRules.LandingMetersDefault,
                 new ConfigDescription("How far from the ship's hull a launched too-big slime may land at most, in metres.",
                     new AcceptableValueRange<float>(ConfigRules.LandingMetersMin, ConfigRules.LandingMetersMax)));
+            BuildingClearanceMeters = config.Bind("Grown Slime", "BuildingClearanceMeters", ConfigRules.BuildingClearanceDefault,
+                new ConfigDescription("A too-big slime outside keeps its whole body this many metres away from buildings, walls and large props, also ones added by other mods such as the casino. It lands, rests and roams only where it fits, and moves out when it overlaps one.",
+                    new AcceptableValueRange<float>(ConfigRules.BuildingClearanceMin, ConfigRules.BuildingClearanceMax)));
             TooBigFloatInOrbit = config.Bind("Grown Slime", "TooBigFloatInOrbit", true,
                 "While the ship is in orbit, a too-big slime floats in space around the ship, keeps apart from the others and never enters the ship. It comes down beside the ship before landing and follows the ship up at take-off. Nothing can hurt it while it floats. When false, a too-big slime rests on the deck in orbit.");
             OrbitHeightSpreadMeters = config.Bind("Grown Slime", "OrbitHeightSpreadMeters", 10f,

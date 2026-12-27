@@ -378,6 +378,7 @@ namespace GoodForBusiness.Slimes
             HeadHomeTick(round);
             FlyHomeTick(round);
             UnderHullTick(round);
+            BuildingClearTick(round);
             DriveTick(Time.deltaTime);
         }
 
@@ -638,6 +639,7 @@ namespace GoodForBusiness.Slimes
                 if (!SlimeTravel.NextHopPoint((pos.x, pos.z), corners, maxHop, out var next)) { NoHop(pos); return; }
                 hopGoal = new Vector3(next.x, pos.y, next.z);
             }
+            if (IsTooBig && !rules.Leg && rules.Outside) rules.BuildingClearance = Mathf.Max(0.01f, BuildingProbe.Clearance);
             _hopInfo = $"goal ({_plan.Goal.x:0.0}, {_plan.Goal.z:0.0}), next point {hopGoal}, {Flat(pos, new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z)):0.0} m to goal, {Flat(pos, hopGoal):0.0} m to next point, " +
                 $"{(leg != null ? "map leg" : "nav mesh")}, rules box {rules.KeepInBox} door {rules.KeepFromDoor} rise {rules.MaxRise:0.00} outside {rules.Outside}, {HopTargets.CandidateCount} candidates";
             if (leg != null && ShareNode(pos, ref hopGoal)) return;
@@ -800,12 +802,13 @@ namespace GoodForBusiness.Slimes
                 others.Add((o._plan.Goal.x, o._plan.Goal.z, r));
             }
             var doorPos = door.transform.position;
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < 6; i++)
             {
                 if (!TooBigRoam.PickSpot((ramp.x, ramp.z), (doorPos.x, doorPos.z), RoamRange(round), keep, keep, others, radius, _rng, out var p)) return false;
                 if (!ProbedGround.Sample(new Vector3(p.x, ramp.y, p.z), 3f, out var hit)) continue;
                 if (GoodForBusinessAPI.IsWanderBlocked(hit)) continue;
                 if (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(hit)) continue;
+                if (BodyBlockedAt(hit)) continue; // the whole body must fit, not only the centre
                 spot = hit;
                 return true;
             }

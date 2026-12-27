@@ -31,6 +31,9 @@ namespace GoodForBusiness.Logic
         public const float LandingMetersMin = 10f;
         public const float LandingMetersMax = 100f;
         public const float LandingMetersDefault = 40f;
+        public const float BuildingClearanceMin = 0f;
+        public const float BuildingClearanceMax = 5f;
+        public const float BuildingClearanceDefault = 1f;
         public const float LaunchMinMetersMin = 2f;
         public const float LaunchMinMetersMax = 40f;
         public const float LaunchMinMetersDefault = 10f;

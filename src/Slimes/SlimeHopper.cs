@@ -19,6 +19,8 @@ namespace GoodForBusiness.Slimes
         public bool Leg;
         /// <summary>Refuse a target inside the ship room. A too-big slime roams outside and never enters it.</summary>
         public bool KeepOutOfRoom;
+        /// <summary>A too-big slime outside: the landing body also keeps this margin (metres) from buildings. 0 keeps the plain body test.</summary>
+        public float BuildingClearance;
 
         public static HopRules Default(bool outside) => new HopRules { KeepInBox = !outside, KeepFromDoor = !outside, Outside = outside };
     }
@@ -586,7 +588,11 @@ namespace GoodForBusiness.Slimes
                         if (outside)
                         {
                             var center = new Vector3(cc.x, y + HopLanding.OutsideBodyLift(radius), cc.z);
-                            if (!SphereHitsOther(center, radius, mask, out blocker)) return false;
+                            if (!SphereHitsOther(center, radius, mask, out blocker))
+                            {
+                                if (rules.BuildingClearance <= 0f) return false;
+                                if (!BuildingProbe.Blocked(new Vector3(cc.x, y, cc.z), BuildingClearance.TestRadius(radius, rules.BuildingClearance), transform, out blocker)) return false;
+                            }
                         }
                         else if (ShipClearance.IsBodyClear(new Vector3(cc.x, y, cc.z), y, radius * factor, probe, transform, out blocker)) return false;
                         if (blocker != null) _blockers[HopRefusal.BodyBlocked] = $"{blocker.name} (layer {LayerMask.LayerToName(blocker.gameObject.layer)})";
