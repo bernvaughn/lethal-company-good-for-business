@@ -103,13 +103,14 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             var me = Flat2(transform.position);
             if (route.Count == 0 || Mathf.Abs(route[0].x - me.x) + Mathf.Abs(route[0].z - me.z) > 0.3f) route.Insert(0, me);
-            var v = MonsterDetour.Assess(route, threats, cfg.KeepClearMeters.Value, cfg.FleeMeters.Value, DetourWalkable, DetourLegOk, out detour, out int who, out float extra);
+            var v = MonsterDetour.Assess(route, threats, cfg.KeepClearMeters.Value, cfg.FleeMeters.Value, DetourWalkable, DetourLegOk, out detour, out int who, out float extra, cfg.BraveOnJobs.Value);
             if (v == DetourVerdict.GoAround && who >= 0 && who < enemies.Count)
             {
                 string key = enemies[who].GetInstanceID() + "@" + Mathf.RoundToInt(goal.x / 3f) + "," + Mathf.RoundToInt(goal.z / 3f);
                 if (key != _goAroundKey)
                 {
                     _goAroundKey = key;
+                    if (cfg.BraveOnJobs.Value) Porter?.AddDetour(extra);
                     GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + MonsterDetour.GoAroundLine(Kind.ToString(), threats[who].Name, Vector3.Distance(enemies[who].transform.position, transform.position), extra));
                 }
             }
@@ -125,7 +126,9 @@ namespace GoodForBusiness.Slimes
         /// <summary>True when the slime travels to a goal (a trip, the facility, the door), so monsters are gone around, not turned back from.</summary>
         private bool TravelsToGoal(StartOfRound round)
         {
-            if (IsTooBig || Captured) return false;
+            if (Captured) return false;
+            // A too-big slime goes around a monster only while its Porter or Scavenger job runs, and only with BraveOnJobs.
+            if (IsTooBig) return GoodForBusinessPlugin.ModConfig.BraveOnJobs.Value && ((Porter != null && Porter.Active) || (Scav != null && Scav.Active));
             if (_mode == Mode.ToDoor || _mode == Mode.Inside) return true;
             var g = CurrentGoal(round, false);
             return g == WanderGoal.Facility || g == WanderGoal.Trip;

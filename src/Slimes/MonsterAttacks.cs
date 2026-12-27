@@ -25,6 +25,8 @@ namespace GoodForBusiness.Slimes
 
         private static readonly Dictionary<EnemyAI, State> Active = new Dictionary<EnemyAI, State>();
         private static readonly Dictionary<MouthDogAI, bool> DogBit = new Dictionary<MouthDogAI, bool>();
+        private static readonly Dictionary<BusinessGooAI, (MouthDogAI dog, float at)> DogHeard = new Dictionary<BusinessGooAI, (MouthDogAI, float)>();
+        private const float DogTargetSeconds = 4f;
         private static readonly List<EnemyAI> Dead = new List<EnemyAI>();
         private static int _lastFrame = -1;
 
@@ -34,6 +36,27 @@ namespace GoodForBusiness.Slimes
         {
             if (m.targetPlayer != null) return true;
             return m is ForestGiantAI g && g.chasingPlayer != null;
+        }
+
+        /// <summary>
+        /// The monster that is after this slime: it approaches, winds up or hits. A dog counts while it heard this slime in the last 4 s
+        /// and is hunting or lunging. Null when none.
+        /// </summary>
+        public static EnemyAI? TargetOf(BusinessGooAI goo)
+        {
+            foreach (var pair in Active)
+            {
+                var m = pair.Key;
+                if (m == null || m.isEnemyDead || pair.Value.Goo != goo) continue;
+                var ph = pair.Value.Phase;
+                if (ph == AttackPhase.Approach || ph == AttackPhase.Windup || ph == AttackPhase.Hit) return m;
+            }
+            if (DogHeard.TryGetValue(goo, out var heard))
+            {
+                var dog = heard.dog;
+                if (dog != null && !dog.isEnemyDead && Time.time - heard.at < DogTargetSeconds && (dog.currentBehaviourStateIndex >= 1 || dog.inLunge)) return dog;
+            }
+            return null;
         }
 
         public static bool IsBusy(EnemyAI monster) => Active.ContainsKey(monster);
@@ -65,6 +88,7 @@ namespace GoodForBusiness.Slimes
                 if (Vector3.Distance(dog.transform.position, pos) > range) continue;
                 if (!AttacksSlime(dog, goo)) continue;
                 dog.DetectNoise(pos, 0.6f, 0, 50000 + (int)(goo.NetworkObjectId % 10000));
+                DogHeard[goo] = (dog, Time.time);
             }
         }
 

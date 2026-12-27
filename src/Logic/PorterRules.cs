@@ -109,6 +109,13 @@ namespace GoodForBusiness.Logic
         public static float RunTimeoutSeconds(float routeMeters)
             => Math.Max(TimeoutMin, Math.Min(TimeoutMax, TimeoutBase + TimeoutPerMeter * Math.Max(0f, routeMeters)));
 
+        /// <summary>
+        /// True when the run is past its limit and the slime did not get at least <see cref="JobCourage.ProgressMeters"/> closer to its goal
+        /// in the last 12 s. A run does not time out while it still gets closer. <paramref name="activeSeconds"/> leaves out waits, flees and hops.
+        /// </summary>
+        public static bool TimedOut(float activeSeconds, float limit, float metersCloserLast12s)
+            => activeSeconds > limit && metersCloserLast12s < JobCourage.ProgressMeters;
+
         /// <summary>Why a run is stuck, for the time-out log.</summary>
         public static string TimeoutBlocker(bool pathComplete, float movedLast10s, bool hopping)
         {

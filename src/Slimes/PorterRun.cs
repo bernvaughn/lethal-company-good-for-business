@@ -29,10 +29,11 @@ namespace GoodForBusiness.Slimes
         private readonly System.Random _rng = new System.Random();
         private readonly List<GrabbableObject> _pile = new List<GrabbableObject>();
         private readonly List<GrabbableObject> _carried = new List<GrabbableObject>();
+        private RunClock _clock;
         private Phase _phase = Phase.Idle;
         private GrabbableObject? _cart;
         private bool _pushing;
-        private float _nextScan, _since, _nextTrapScan, _nextRefill, _lastTick, _limit = PorterRules.TimeoutMin, _routeMeters;
+        private float _nextScan, _nextTrapScan, _nextRefill, _limit = PorterRules.TimeoutMin, _routeMeters;
         private readonly List<(float t, Vector3 p)> _samples = new List<(float t, Vector3 p)>();
         private readonly HashSet<string> _diag = new HashSet<string>();
         private int _diagLanding = -1;
@@ -90,6 +91,7 @@ namespace GoodForBusiness.Slimes
             {
                 if (!cfg.SlimesWander.Value || ShipRecall.Active || !open || Time.time < _nextScan) return false;
                 _nextScan = Time.time + ScanSeconds;
+                if (cfg.BraveOnJobs.Value) monsterNear = _goo.TargetedNow; // only a monster after the Porter keeps it from starting
                 string? blocker = StartBlocker(monsterNear, monster, aboard);
                 if (blocker != null && _diag.Contains(DiagKey(blocker))) return false;
                 BuildPile(round, company);
@@ -105,8 +107,7 @@ namespace GoodForBusiness.Slimes
                 Begin();
             }
             float now = Time.time;
-            if (_lastTick > 0f && now - _lastTick > 1.5f) _since += now - _lastTick; // a hold, a flee or a hop does not count
-            _lastTick = now;
+            _clock.Tick(now, _goo.JobFleeActive); // a hold, a flee, a hop or a detour does not count
             _samples.Add((now, _goo.transform.position));
             while (_samples.Count > 1 && now - _samples[0].t > 12f) _samples.RemoveAt(0);
             if (ShipRecall.Active || !open)
@@ -114,7 +115,7 @@ namespace GoodForBusiness.Slimes
                 End(!open ? "the ship door is shut or the ship leaves" : "recall");
                 return false;
             }
-            if (now - _since > _limit) { TimeOut(now); return false; }
+            if (PorterRules.TimedOut(_clock.Active, _limit, CloserLast12s())) { TimeOut(now); return false; }
             if (_goo.Hopping) return true;
             if (_goo.TripGaveUp)
             {
@@ -164,6 +165,19 @@ namespace GoodForBusiness.Slimes
             Log($"cannot start a run ({_pile.Count} item(s) in the pile): {reason}.");
         }
 
+        /// <summary>How many metres closer to its goal the slime got in the last 12 s. A run does not time out while this is 2 m or more.</summary>
+        private float CloserLast12s()
+        {
+            if (_samples.Count == 0 || !GoalPoint.HasValue) return 0f;
+            return Flat(_samples[0].p, GoalPoint.Value) - Flat(_goo.transform.position, GoalPoint.Value);
+        }
+
+        /// <summary>Host only. The route bends round a monster: the run may take as long as the extra walk needs.</summary>
+        public void AddDetour(float extraMeters)
+        {
+            if (_phase != Phase.Idle && extraMeters > 0f) _limit = Math.Min(_limit + extraMeters * PorterRules.TimeoutPerMeter, PorterRules.TimeoutMax * 2f);
+        }
+
         private void TimeOut(float now)
         {
             var here = _goo.transform.position;
@@ -173,15 +187,14 @@ namespace GoodForBusiness.Slimes
             float moved = _samples.Count > 0 ? Flat(here, _samples[0].p) : 0f;
             string blocker = PorterRules.TimeoutBlocker(complete, moved, _goo.Hopping);
             string phase = _phase == Phase.ToPile ? "to the pile" : _phase == Phase.ToCart ? "to the cart" : "to the ship";
-            string line = PorterRules.TimeoutLine(now - _since, _limit, _routeMeters, here.x, here.z, phase, goal.x, goal.z, Flat(here, goal), blocker);
+            string line = PorterRules.TimeoutLine(_clock.Active, _limit, _routeMeters, here.x, here.z, phase, goal.x, goal.z, Flat(here, goal), blocker);
             End("run timed out", line);
         }
 
         private void Begin()
         {
             _phase = Phase.ToPile;
-            _since = Time.time;
-            _lastTick = 0f;
+            _clock.Reset();
             _samples.Clear();
             _cart = null;
             if (ShoppingCart.Usable)
@@ -204,6 +217,7 @@ namespace GoodForBusiness.Slimes
             var here = _goo.transform.position;
             _routeMeters = Flat(here, _pile[0].transform.position) + Flat(_pile[0].transform.position, _goo.PorterHome(StartOfRound.Instance));
             _limit = PorterRules.RunTimeoutSeconds(_routeMeters);
+            JobCourage.Tally.Start("Porter");
             Log($"starts a run, {_pile.Count} item(s) in the pile{(_cart != null ? ", with a cart" : "")}, time limit {_limit:0} s.");
         }
 
@@ -450,10 +464,14 @@ namespace GoodForBusiness.Slimes
             ReleaseClaims();
             _pile.Clear();
             _cart = null;
-            if (_phase != Phase.Idle) Log(fullLine ?? $"run ended ({reason}).");
+            if (_phase != Phase.Idle)
+            {
+                Log(fullLine ?? $"run ended ({reason}).");
+                if (reason == "delivered") JobCourage.Tally.Finish("Porter");
+                else JobCourage.Tally.Abandon("Porter", reason);
+            }
             _phase = Phase.Idle;
             GoalPoint = null;
-            _lastTick = 0f;
             _nextScan = Time.time + ScanSeconds;
             if (_goo.IsTooBig) _goo.PorterClearGaveUp();
             _goo.PorterRunEnded();

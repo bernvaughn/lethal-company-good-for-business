@@ -43,7 +43,7 @@ namespace GoodForBusiness.Logic
         public static DetourVerdict Assess(
             IReadOnlyList<(float x, float z)> route, IReadOnlyList<TravelThreat> threats, float keepClear, float flee,
             Func<(float x, float z), bool> walkable, Func<(float x, float z), (float x, float z), bool> legOk,
-            out List<(float x, float z)>? detour, out int who, out float extra)
+            out List<(float x, float z)>? detour, out int who, out float extra, bool brave = false)
         {
             detour = null; who = -1; extra = 0f;
             if (route == null || route.Count == 0 || threats == null || threats.Count == 0) return DetourVerdict.Clear;
@@ -52,7 +52,8 @@ namespace GoodForBusiness.Logic
             float fleeR = Math.Min(flee, keepClear);
 
             // Flee: too close, or chasing. A monster that stays in one place only flees the slime by being close.
-            for (int i = 0; i < threats.Count; i++)
+            // A brave slime (on a job) never flees from where a monster is. Only a monster that targets it matters, and the caller handles that.
+            for (int i = 0; i < threats.Count && !brave; i++)
             {
                 var t = threats[i];
                 if (Dist(t.Pos, slime) < fleeR || (t.Chasing && !t.Stationary)) { who = i; return DetourVerdict.Flee; }
@@ -69,7 +70,7 @@ namespace GoodForBusiness.Logic
             foreach (var i in near) { circles.Add((threats[i].Pos, keepClear)); if (!threats[i].Stationary) mobile = true; }
 
             var bent = Detour(route, circles, walkable, legOk);
-            if (bent == null && !mobile)
+            if (bent == null && (!mobile || brave))
             {
                 // Monsters that stay put: try again with a smaller circle. With no route, carry on. Only the flee rule stops the slime.
                 circles.Clear();

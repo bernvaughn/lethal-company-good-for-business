@@ -56,6 +56,12 @@ namespace GoodForBusiness.Patches
 
         public static void Finish()
         {
+            if (IsHost)
+            {
+                // The recall has ended every job by now, so the line counts the whole landing.
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + JobCourage.Tally.Line());
+                JobCourage.Tally.Reset();
+            }
             if (IsHost && StartOfRound.Instance != null)
             {
                 if (ShipChainHost.Enabled) ShipChainHost.Finish(StartOfRound.Instance);

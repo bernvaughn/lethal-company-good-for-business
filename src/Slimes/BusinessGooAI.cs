@@ -2524,6 +2524,24 @@ namespace GoodForBusiness.Slimes
             float tripMonster = monster, tripTurn = turnBack;
             TripValues(round, homeNow, ref tripMonster, ref tripTurn);
             bool tripGoal = CurrentGoal(round, homeNow) != WanderGoal.Idle;
+            // A slime on a job is afraid only of a monster that is after it. Any other monster is ignored (and gone around when it can).
+            bool braveJob = cfg.BraveOnJobs.Value && OnJobNow(round, homeNow);
+            if (braveJob)
+            {
+                var target = MonsterAttacks.TargetOf(this);
+                bool hit = Time.time - LastMonsterHitAt < JobCourage.HitRecentSeconds;
+                if (_jf.Active || JobCourage.Stance(true, true, target != null, hit) == ThreatStance.Flee)
+                {
+                    if (!_jf.Active) { BeginJobFlee(round, target); if (!_jf.Active) return; }
+                    if (TickJobFlee(round, target, hit)) return;
+                }
+                if (_hold.Active) { ClearTripHold(false); _sync?.ClearEmotion(SlimeEmotion.Scared); }
+                NoteIgnored(monsterWho, monster, turnBack);
+                tripMonster = float.PositiveInfinity;
+                tripGoal = true;
+            }
+            else if (_jf.Active) { _jf.Active = false; _sync?.ClearEmotion(SlimeEmotion.Scared); }
+            TallyTrip(inShip);
             bool monsterNear = !tripGoal && monster < turnBack;
             if (monsterNear && !ShipRecall.Active) _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
             if (IsTooBig) _everTooBig = true;
@@ -2534,6 +2552,7 @@ namespace GoodForBusiness.Slimes
                 _plan.Rest(1f);
                 return;
             }
+            if (inShip && !(Porter != null && Porter.Active) && !(Scav != null && Scav.Active)) ResetJobCourage();
             if (inShip) { if (_hold.Active || _holdGaveUp || _tripDoorSwap) ClearTripHold(true); }
             else if (TickTripHold(round, tripTurn)) return;
             if (!homeNow && Kind == SlimeType.Porter && RunPorter(round, tripMonster, tripTurn)) return;
@@ -2699,6 +2718,13 @@ namespace GoodForBusiness.Slimes
                     break;
                 case HitReaction.Flee:
                     if (_dTarget != null) break; // a Distraction Slime on the job never runs to the ship
+                    if (GoodForBusinessPlugin.ModConfig.BraveOnJobs.Value && StartOfRound.Instance is StartOfRound jr && OnJobNow(jr, !IsTooBig && SkipJobsForHome(jr)))
+                    {
+                        // A slime on a job keeps the job: the Scavenger lets go of its load, the Porter already dropped its items, then it runs and comes back.
+                        Scav?.OnFlee();
+                        BeginJobFlee(jr, attacker);
+                        break;
+                    }
                     Flee(attacker != null ? attacker.transform.position : _explosionHitting ? _explosionFrom : transform.position);
                     break;
             }

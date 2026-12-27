@@ -132,5 +132,31 @@ namespace GoodForBusiness.Tests
             Assert.True(t.Closing(1, 3f, (0f, 0f)));
             Assert.False(t.Closing(1, 3f, (-40f, 0f)));
         }
+
+        private static DetourVerdict Brave(List<(float x, float z)> route, TravelThreat[] threats, out List<(float x, float z)>? detour, System.Func<(float x, float z), bool>? walk = null)
+            => MonsterDetour.Assess(route, threats, 10f, 6f, walk ?? (_ => true), (a, b) => true, out detour, out _, out _, brave: true);
+
+        [Fact]
+        public void Brave_ChasingOrCloseMonster_IsNotFlee()
+        {
+            var v = Brave(Straight(), new[] { Mon(3f, 1f, chasing: true) }, out _);
+            Assert.NotEqual(DetourVerdict.Flee, v);
+            Assert.NotEqual(DetourVerdict.Hold, v);
+        }
+
+        [Fact]
+        public void Brave_StillBendsRound_WhenARouteExists()
+        {
+            var v = Brave(Straight(), new[] { Mon(30f, 2f) }, out var d);
+            Assert.Equal(DetourVerdict.GoAround, v);
+            Assert.NotNull(d);
+        }
+
+        [Fact]
+        public void Brave_NoRoundRoute_PassesInsteadOfHolding()
+        {
+            var v = Brave(Straight(), new[] { Mon(30f, 0f) }, out _, p => System.Math.Abs(p.z) < 1f);
+            Assert.Equal(DetourVerdict.Clear, v);
+        }
     }
 }

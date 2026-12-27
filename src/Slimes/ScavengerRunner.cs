@@ -60,7 +60,7 @@ namespace GoodForBusiness.Slimes
                     RecallActive = GoodForBusiness.Patches.ShipRecall.Active,
                     SlimeDead = _goo.isEnemyDead,
                     Fleeing = _goo.Captured,
-                    MonsterNear = monster < turnBack,
+                    MonsterNear = cfg.BraveOnJobs.Value && _phase == ScavPhase.Idle ? _goo.TargetedNow : monster < turnBack,
                     GaveUp = _goo.TripGaveUp,
                     ReachSeconds = cfg.ScavengerReachSeconds.Value,
                     ReachElapsed = Time.time - _reachStart,
@@ -251,6 +251,7 @@ namespace GoodForBusiness.Slimes
         private void Begin(StartOfRound round, float routeLength)
         {
             _phase = ScavPhase.ToTarget;
+            JobCourage.Tally.Start("Scavenger");
             _items.Clear();
             _carriedPlayer = -1;
             string what = _death != null ? $"crewmate {_death.Player} ({(_death.Inside ? "died inside" : "died outside")})" : "a monster body";
@@ -340,6 +341,11 @@ namespace GoodForBusiness.Slimes
         {
             if (_phase == ScavPhase.Reach) _goo.Sync?.TendrilClientRpc(_goal, false);
             bool delivered = !abort;
+            if (_phase != ScavPhase.Idle)
+            {
+                if (abort) JobCourage.Tally.Abandon("Scavenger", why);
+                else JobCourage.Tally.Finish("Scavenger");
+            }
             if (abort) { ReleaseCandidate(true); Log("trip ended: " + why + "."); }
             else
             {

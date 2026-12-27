@@ -221,6 +221,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> FleeMeters { get; }
         public ConfigEntry<float> RetryAfterSeconds { get; }
         public ConfigEntry<int> RetryMax { get; }
+        public ConfigEntry<bool> BraveOnJobs { get; }
 
         // Testing
         public ConfigEntry<bool> EnableTestHotkeys { get; }
@@ -794,11 +795,13 @@ namespace GoodForBusiness.Configuration
             RetryMax = config.Bind("Wander", "RetryMax", Logic.TripRetry.RetryMaxDefault,
                 new ConfigDescription("How many times a slime on a trip checks its route again before it goes home. 0 goes home at once.", new AcceptableValueRange<int>(0, 20)));
             TurnBackDistancePerSizeStage = config.Bind("Wander", "TurnBackDistancePerSizeStage", WanderTable.DefaultTurnBack,
-                "How close a monster may come before an idle wandering slime turns back to the ship, in metres, one entry per size stage. A bigger slime is braver, so it lets a monster come closer. A slime on a trip uses KeepClearMeters and FleeMeters.");
+                "How close a monster may come before an idle wandering slime turns back to the ship, in metres, one entry per size stage. A bigger slime is braver, so it lets a monster come closer. A slime on a job uses BraveOnJobs, KeepClearMeters and FleeMeters.");
             KeepClearMeters = config.Bind("Wander", "KeepClearMeters", Logic.MonsterDetour.KeepClearDefault,
-                new ConfigDescription("A slime on its way to a goal goes around a dangerous monster and keeps this far from it, in metres. It waits and retries only when no way around exists.", new AcceptableValueRange<float>(2f, 50f)));
+                new ConfigDescription("A slime on its way to a goal goes around a dangerous monster and keeps this far from it, in metres. With BraveOnJobs on, it passes anyway when no way around exists. With it off, it waits and retries.", new AcceptableValueRange<float>(2f, 50f)));
             FleeMeters = config.Bind("Wander", "FleeMeters", Logic.MonsterDetour.FleeDefault,
-                new ConfigDescription("A dangerous monster this close, or one that chases the slime, makes a slime on a trip flee and give up, in metres.", new AcceptableValueRange<float>(1f, 30f)));
+                new ConfigDescription("A dangerous monster this close, or one that chases the slime, makes a slime on a trip flee and give up, in metres. With BraveOnJobs on, a slime on a job ignores this and flees only from a monster that targets it.", new AcceptableValueRange<float>(1f, 30f)));
+            BraveOnJobs = config.Bind("Wander", "BraveOnJobs", true,
+                "A slime on a job (Porter run, Scavenger trip, Scout, Lantern, Prospector, Rescue, or the way to the facility) is afraid only of a monster that targets it or just hit it. It ignores a monster that has not noticed it, and goes around it when it can. When it flees, it keeps its job and its load, and goes back to the job afterwards. false gives the older behavior: every dangerous monster near makes it wait, turn back or give up.");
 
             SizeVariation = config.Bind("Visuals", "SizeVariation", SlimeSize.VariationDefault,
                 new ConfigDescription("How far each new slime's size may differ from its stage size, in percent. 0 turns it off. A change does not resize slimes that already exist.",
