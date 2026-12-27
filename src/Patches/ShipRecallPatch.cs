@@ -36,6 +36,7 @@ namespace GoodForBusiness.Patches
                 DistractTally.Landing.Reset();
             }
             BusinessGooAI.SkipLogged.Clear();
+            BusinessGooAI.ResetChases();
             // Too-big slimes outside fly back in an arc to their float spot, outside the ship. Never into the room.
             if (ShipChainHost.Enabled) ShipChainHost.Begin(round);
             else
@@ -58,7 +59,9 @@ namespace GoodForBusiness.Patches
         {
             if (IsHost)
             {
-                // The recall has ended every job by now, so the line counts the whole landing.
+                // The recall walk has ended its trips. Any job still open (a Porter run in orbit, a trip that never got home) ends now.
+                foreach (var goo in GooSpawner.Live.ToArray())
+                    if (goo != null && goo.IsSpawned && StartOfRound.Instance != null) goo.EndLeftoverJobs(StartOfRound.Instance, "ship left");
                 GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + JobCourage.Tally.Line());
                 JobCourage.Tally.Reset();
             }

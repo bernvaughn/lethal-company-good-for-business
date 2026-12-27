@@ -147,5 +147,56 @@ namespace GoodForBusiness.Tests
             s.Reset();
             Assert.False(s.Due);
         }
+
+        // Rockwell: deck top spans lateral -2.0..2.0, nav corridor half width 1.15, agent radius 0.35.
+        private static float? RockwellDeck(float lateral) => lateral <= 2.0f ? 0f : (float?)null;
+
+        [Fact]
+        public void RockwellCrossSectionDropsOnBothSides()
+        {
+            Assert.True(SideProbe.Drops(1.15f, 0.35f, RockwellDeck, 0f, out float at));
+            Assert.True(at > 2.0f);
+            // The PR 189 single probe at edge + 0.5 found the deck.
+            Assert.NotNull(RockwellDeck(1.65f));
+        }
+
+        [Fact]
+        public void WideGroundAndShallowStepAreNoDrop()
+        {
+            Assert.False(SideProbe.Drops(1.15f, 0.35f, _ => 0f, 0f, out _));
+            Assert.False(SideProbe.Drops(1.15f, 0.35f, _ => -1f, 0f, out _));
+            Assert.True(SideProbe.Drops(1.15f, 0.35f, _ => -3f, 0f, out _));
+        }
+
+        private static StripSample Rk(float z, float half, bool drop, float width = -1f)
+        {
+            float h = width > 0 ? width / 2f : half;
+            return new StripSample { X = z, Z = 0f, NZ = 1f, Left = h, Right = h, DropLeft = drop, DropRight = drop };
+        }
+
+        [Fact]
+        public void FullRockwellRouteKeepsOneStrip()
+        {
+            var r = new List<StripSample>();
+            float x = 0f;
+            void Add(float len, float width, bool drop, float step = 0.5f)
+            {
+                for (float t = 0; t < len - 1e-4f; t += step) { r.Add(Rk(x, 0, drop, width)); x += step; }
+            }
+            Add(10f, 8f, false);   // ship side ground
+            Add(4f, 3.5f, false);  // approach
+            Add(2f, 3.5f, false);  // abutment
+            Add(55f, 2.3f, true);
+            Add(0.5f, 2.3f, false); // one probe gap mid span
+            Add(56f, 2.3f, true);
+            Add(2f, 3.5f, false);
+            Add(10f, 8f, false);
+            var strips = BridgeStrip.Find(r, out int dropped);
+            Assert.Single(strips);
+            Assert.Equal(0, dropped);
+            Assert.InRange(strips[0].Length, 110f, 113f);
+            Assert.Equal(2.3f, strips[0].Narrowest, 2);
+            Assert.Equal(StripResult.Ok, BridgeStrip.Check(0.22f * 1.5f, 2.3f, 0.35f, false, false, false));
+        }
     }
 }

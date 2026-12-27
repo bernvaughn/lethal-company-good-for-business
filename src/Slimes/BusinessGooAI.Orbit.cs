@@ -306,7 +306,7 @@ namespace GoodForBusiness.Slimes
         private static void ChainJoiners(StartOfRound round, bool orbit)
         {
             var joiners = new List<BusinessGooAI>();
-            var existing = new List<(float rho, float radius)>();
+            var existing = new List<(ShellOrbit orbit, float radius)>();
             foreach (var g in GooSpawner.Live.ToArray())
             {
                 if (g == null || !g.IsSpawned) continue;
@@ -320,10 +320,10 @@ namespace GoodForBusiness.Slimes
                         // No gather (LaunchOnLanding false, or the old ring): glide back to the deck. Only once the ship has
                         // landed: a slime on its orbit while the ship still flies must never be sent to the deck.
                         if (round.shipHasLanded) g.ClearOrbitSlot(round, false, true);
-                        else existing.Add((g.OrbitDistance.Value, g.OrbitRadius));
+                        else existing.Add((g.ShellOrbitValue, g.OrbitRadius));
                         continue;
                     }
-                    existing.Add((g.OrbitDistance.Value, g.OrbitRadius));
+                    existing.Add((g.ShellOrbitValue, g.OrbitRadius));
                     continue;
                 }
                 if (orbit && !ShipChainHost.Busy && !ShipChainHost.Holds(g) && g.CanFloat(round)) joiners.Add(g);
@@ -332,15 +332,42 @@ namespace GoodForBusiness.Slimes
             joiners.Sort((a, b) => a.NetworkObjectId.CompareTo(b.NetworkObjectId));
             float now = (float)NetworkManager.Singleton.ServerTime.Time;
             float spread = GoodForBusinessPlugin.ModConfig.OrbitHeightSpreadMeters.Value;
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            float bandMin = cfg.OrbitMinMeters.Value, bandMax = Mathf.Max(cfg.OrbitMaxMeters.Value, bandMin + ConfigRules.OrbitBandMinWidth);
+            bool debug = cfg.DebugLogging.Value;
+            if (existing.Count == 0)
+            {
+                // Load, or the first joiners: lay the whole crowd out at once in the band.
+                int bseed = SlimeLaunch.LandingId * 31;
+                foreach (var g in joiners) bseed = unchecked(bseed * 31 + (int)g.NetworkObjectId);
+                var radii = new List<float>();
+                foreach (var g in joiners) radii.Add(g.OrbitRadius);
+                var band = OrbitShells.AssignBand(radii, _clear, bandMin, bandMax, spread, bseed);
+                for (int i = 0; i < joiners.Count; i++)
+                {
+                    var g = joiners[i];
+                    var from = g.transform.localPosition;
+                    g.SetShellOrbit(band.Orbits[i], from, g.DriftYaw(round, from, _centre), 0f, now);
+                    existing.Add((band.Orbits[i], g.OrbitRadius));
+                    if (debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: {g.Kind} joins the orbits, shell {band.Orbits[i].Rho:0.0} m.");
+                }
+                if (debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {band.Summary}");
+                return;
+            }
             foreach (var g in joiners)
             {
                 int seed = unchecked((int)g.NetworkObjectId * 7919 + SlimeLaunch.LandingId * 31 + existing.Count);
-                var o = OrbitShells.AddJoiner(existing, g.OrbitRadius, _clear, spread, seed);
+                var o = OrbitShells.AddJoiner(existing, g.OrbitRadius, _clear, spread, bandMax, seed);
                 var from = g.transform.localPosition;
                 g.SetShellOrbit(o, from, g.DriftYaw(round, from, _centre), 0f, now);
-                existing.Add((o.Rho, g.OrbitRadius));
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: {g.Kind} joins the orbits, shell {o.Rho:0.0} m.");
+                existing.Add((o, g.OrbitRadius));
+                if (debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: {g.Kind} joins the orbits, shell {o.Rho:0.0} m.");
+            }
+            if (debug)
+            {
+                var all = new List<ShellOrbit>();
+                foreach (var e in existing) all.Add(e.orbit);
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {OrbitShells.Summarise(all, bandMax)}");
             }
         }
     }

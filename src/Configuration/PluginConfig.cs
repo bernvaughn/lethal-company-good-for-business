@@ -68,6 +68,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> GiantDoorGlow { get; }
         public ConfigEntry<float> SearchlightMeters { get; }
         public ConfigEntry<string> SearchlightIgnore { get; }
+        public ConfigEntry<float> SearchlightBrightness { get; }
 
         // Scout slime
         public ConfigEntry<int> ScoutSlimeWeight { get; }
@@ -132,6 +133,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> PorterCarryCountPerSizeStage { get; }
         public ConfigEntry<bool> GiantsOpenDropship { get; }
         public ConfigEntry<float> DropshipOpenDelaySeconds { get; }
+        public ConfigEntry<bool> GiantPorterLeap { get; }
         public ConfigEntry<float> PlayerDropWaitSeconds { get; }
         public ConfigEntry<float> PlayerDropClearMeters { get; }
 
@@ -222,6 +224,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> BuildingClearanceMeters { get; }
         public ConfigEntry<bool> TooBigFloatInOrbit { get; }
         public ConfigEntry<float> OrbitHeightSpreadMeters { get; }
+        public ConfigEntry<float> OrbitMinMeters { get; }
+        public ConfigEntry<float> OrbitMaxMeters { get; }
         public ConfigEntry<bool> TooBigChain { get; }
         public ConfigEntry<int> ChainMaxPerStrand { get; }
         public ConfigEntry<float> ChainMaxDepthMeters { get; }
@@ -343,6 +347,7 @@ namespace GoodForBusiness.Configuration
                 any |= MigrateList(MonstersThatIgnoreSlimes, SlimeCombat.DefaultIgnored, SlimeCombat.PreviousIgnored);
                 any |= MigrateList(HarmlessCreatures, SlimeCombat.DefaultHarmless, SlimeCombat.PreviousHarmless);
                 any |= MigrateList(MonstersThatIgnoreTooBigSlimes, SlimeCombat.DefaultIgnoredTooBig, SlimeCombat.PreviousIgnoredTooBig);
+                any |= MigrateList(MonstersToAlwaysKeepClearOf, SlimeCombat.DefaultAlwaysKeepClear, SlimeCombat.PreviousAlwaysKeepClear);
                 if (any) config.Save();
             }
             catch (System.Exception e)
@@ -556,6 +561,8 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("How far from the ship, in metres, the searchlight finds a monster. Each size stage above the first too-big stage adds half of this.", new AcceptableValueRange<float>(10f, 200f)));
             SearchlightIgnore = config.Bind("Lantern Slime", "SearchlightIgnore", "",
                 "Comma-separated monster names the searchlight never locks on, as well as MonstersThatIgnoreSlimes and HarmlessCreatures.");
+            SearchlightBrightness = config.Bind("Lantern Slime", "SearchlightBrightness", 0.25f,
+                new ConfigDescription("Brightness of the searchlight line and its red landing spot. 1 is the old strength. 0 hides the line.", new AcceptableValueRange<float>(0f, 1f)));
 
             // Scout slime
             ScoutSlimeWeight = config.Bind("Scout Slime", "Weight", 10,
@@ -685,6 +692,8 @@ namespace GoodForBusiness.Configuration
                 "A too-big Porter Slime goes to a landed dropship that nobody has opened and opens it, the way a player does. Only a too-big Porter opens it. false leaves the opening to the players.");
             DropshipOpenDelaySeconds = config.Bind("Porter Slime", "DropshipOpenDelaySeconds", 5f,
                 new ConfigDescription("Seconds a landed dropship waits for a player before a too-big Porter Slime opens it.", new AcceptableValueRange<float>(0f, 120f)));
+            GiantPorterLeap = config.Bind("Porter Slime", "GiantPorterLeap", true,
+                "A too-big Porter going to open the dropship leaps to it in one arc. false makes it walk.");
             PlayerDropWaitSeconds = config.Bind("Porter Slime", "PlayerDropWaitSeconds", 30f,
                 new ConfigDescription("Seconds an item that a player dropped outdoors must lie untouched before a Porter Slime takes it.", new AcceptableValueRange<float>(0f, 600f)));
             PlayerDropClearMeters = config.Bind("Porter Slime", "PlayerDropClearMeters", 10f,
@@ -697,7 +706,7 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
                     new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
             DistractionNoticeMeters = config.Bind("Distraction Slime", "NoticeMeters", 40f,
-                new ConfigDescription("While the ship is landed, a Distraction Slime goes out when a monster that attacks slimes is this close to a player or the ship. It then draws the monster away from the crew.", new AcceptableValueRange<float>(5f, 150f)));
+                new ConfigDescription("The reach of a Distraction Slime, slime to monster in 3D. While the ship is landed, a slime draws a monster that attacks slimes when the monster chases a player or comes near one (12 m, or 6 s of its own walking), and it is within this reach of the slime. A chase that starts out of reach logs 'too far to help'. The monster is let go beyond 1.5 times this.", new AcceptableValueRange<float>(5f, 150f)));
             DistractionNeverDistracts = config.Bind("Distraction Slime", "NeverDistracts", "",
                 "Comma-separated monster names that a Distraction Slime never draws. Empty by default: it draws every monster that attacks slimes (all but MonstersThatIgnoreSlimes), at any size. Same name matching as MonstersThatIgnoreSlimes. A listed monster still attacks it as normal. A too-big one cannot be killed by the monsters it draws: they grab it and let it go.");
             // Cooking slime (needs the Farming and Cooking mod)
@@ -816,6 +825,12 @@ namespace GoodForBusiness.Configuration
             OrbitHeightSpreadMeters = config.Bind("Grown Slime", "OrbitHeightSpreadMeters", 10f,
                 new ConfigDescription("Each orbit sits up to this many metres above or below the ship's middle height. The orbits use the whole range. 0 puts every slime at one height.",
                     new AcceptableValueRange<float>(0f, 20f)));
+            OrbitMinMeters = config.Bind("Orbit", "OrbitMinMeters", ConfigRules.OrbitMinDefault,
+                new ConfigDescription("Inner edge of the band the too-big slimes orbit in, in metres from the ship's middle. Never inside the ship's keep-out.",
+                    new AcceptableValueRange<float>(ConfigRules.OrbitMinMin, ConfigRules.OrbitMinMax)));
+            OrbitMaxMeters = config.Bind("Orbit", "OrbitMaxMeters", ConfigRules.OrbitMaxDefault,
+                new ConfigDescription("Outer edge of the band, in metres from the ship's middle. It does not grow with the number of slimes: when the shells are full, slimes share a shell and sit evenly round it. Only a band too small for everyone grows, as far as needed, and the log says so.",
+                    new AcceptableValueRange<float>(ConfigRules.OrbitMaxMin, ConfigRules.OrbitMaxMax)));
             TooBigChain = config.Bind("Grown Slime", "TooBigChain", true,
                 "Too-big slimes ride in a chain under the ship. At take-off each one outside flies up and latches on under the hull, one under the other, and the chain sways as the ship climbs. In orbit the links let go from the bottom, a moment apart, and each slime drifts to its own orbit. At landing they gather into the chain again and drop off near the ground. Needs TooBigFloatInOrbit. A view only: the slimes count as with the ship the whole time. When false, they fly to a ring slot at take-off and launch in an arc at landing.");
             ChainMaxPerStrand = config.Bind("Grown Slime", "ChainMaxPerStrand", ConfigRules.ChainMaxPerStrandDefault,
@@ -853,7 +868,7 @@ namespace GoodForBusiness.Configuration
             FleeMeters = config.Bind("Wander", "FleeMeters", Logic.MonsterDetour.FleeDefault,
                 new ConfigDescription("A dangerous monster this close, or one that chases the slime, makes a slime on a trip flee and give up, in metres. With BraveOnJobs on, a slime on a job ignores this and flees only from a monster that targets it.", new AcceptableValueRange<float>(1f, 30f)));
             MonstersToAlwaysKeepClearOf = config.Bind("Wander", "MonstersToAlwaysKeepClearOf", SlimeCombat.DefaultAlwaysKeepClear,
-                "Monsters, comma-separated, that hurt whatever is near them without targeting it (a Stegosaurus tail-whips, Red Locust Bees sting). A slime of any size, on a job or roaming, goes around them and keeps AlwaysKeepClearMeters away, targeted or not. It does not turn back or give up its job for them. MonstersThatIgnoreSlimes, and MonstersThatIgnoreTooBigSlimes for a too-big slime, still win. A Bee Lover Slime is never kept clear of bees.");
+                "Monsters, comma-separated, that hurt whatever is near them without targeting it (a Stegosaurus tail-whips, Red Locust Bees sting). Turret is the name for any active turret, and the slime keeps clear of its line of fire. A slime of any size, on a job or roaming, goes around them and keeps AlwaysKeepClearMeters away, targeted or not. It does not turn back or give up its job for them. MonstersThatIgnoreSlimes still wins. MonstersThatIgnoreTooBigSlimes does not cancel it: a too-big slime keeps clear of bees too. A Bee Lover Slime is never kept clear of bees.");
             AlwaysKeepClearMeters = config.Bind("Wander", "AlwaysKeepClearMeters", Logic.MonsterDetour.AlwaysKeepClearDefault,
                 new ConfigDescription("How far a slime keeps from a monster on MonstersToAlwaysKeepClearOf, in metres. If the goal is inside this circle, the slime waits at its edge and retries.", new AcceptableValueRange<float>(2f, 50f)));
             BraveOnJobs = config.Bind("Wander", "BraveOnJobs", true,

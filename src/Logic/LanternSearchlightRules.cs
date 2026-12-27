@@ -18,6 +18,30 @@ namespace GoodForBusiness.Logic
     public static class LanternSearchlightRules
     {
         public const float SweepDegreesPerSecond = 20f;
+        public const float PulseSeconds = 1f, MinPulse = 0.3f;
+        public static readonly (float r, float g, float b) Red = (1f, 0.1f, 0.05f);
+
+        /// <summary>Blend from gold (t = 0, at the slime) to red (t = 1, at the target). t is clamped to 0..1.</summary>
+        public static (float r, float g, float b) BeamColor((float r, float g, float b) gold, float t)
+        {
+            t = t < 0f ? 0f : t > 1f ? 1f : t;
+            if (t >= 1f) return Red;
+            return (gold.r + (Red.r - gold.r) * t, gold.g + (Red.g - gold.g) * t, gold.b + (Red.b - gold.b) * t);
+        }
+
+        /// <summary>Brightness (clamped to 0..1) times the day/night factor times the size boost.</summary>
+        public static float BeamStrength(float brightness, float factor, float boost)
+        {
+            brightness = brightness < 0f ? 0f : brightness > 1f ? 1f : brightness;
+            return brightness * factor * boost;
+        }
+
+        /// <summary>0..1 alarm pulse, period PulseSeconds, 1 at 0 s.</summary>
+        public static float Pulse(double seconds)
+            => (float)(0.5 + 0.5 * Math.Cos(2.0 * Math.PI * seconds / PulseSeconds));
+
+        /// <summary>The pulse scaled so the spot never goes fully dark.</summary>
+        public static float PulseLevel(double seconds) => MinPulse + (1f - MinPulse) * Pulse(seconds);
 
         /// <summary>
         /// Index of the eligible monster nearest the ship, or -1. Skipped: dead, inside, beyond reach, harmless,

@@ -15,10 +15,12 @@ namespace GoodForBusiness.Logic
         public float Y;
         /// <summary>The monster has a player as its target.</summary>
         public bool Chasing;
+        /// <summary>The monster's walking speed (agent speed). The start distance scales with it.</summary>
+        public float Speed;
     }
 
     /// <summary>Why a monster is not drawn.</summary>
-    public enum DistractSkip { None, Dead, NotDrawn, OtherSide, TooFar }
+    public enum DistractSkip { None, Dead, NotDrawn, OtherSide, TooFar, NoThreat }
 
     /// <summary>What the slime does on one plan tick, and why. Text() is the log reason.</summary>
     public enum DistractMove { Safe, LeastBad, HoldAndCall, HoldClear, HoldQuiet }
@@ -110,6 +112,7 @@ namespace GoodForBusiness.Logic
 
         /// <summary>
         /// The drawn monster within noticeMeters of the slime, on the slime's side of the facility door.
+        /// A monster is drawn only when a chase is on or it is within DistractStart.StartMeters of a player (else NoThreat).
         /// A monster that chases a player wins over a calm one. Then the one nearest the crew wins. Returns the index, or -1.
         /// Skip reasons for the others go to skips when given.
         /// </summary>
@@ -122,6 +125,7 @@ namespace GoodForBusiness.Logic
             {
                 var m = monsters[i];
                 var why = Skip(m, slime, slimeY, slimeOutside, noticeMeters, ignored, never);
+                if (why == DistractSkip.None && !DistractStart.Triggers(m.Chasing, NearestPlayer(m.Pos, players), m.Speed, noticeMeters)) why = DistractSkip.NoThreat;
                 if (why != DistractSkip.None) { skips?.Add((i, why)); continue; }
                 float d = CrewDistance(m.Pos, players, ship);
                 if (best >= 0 && (bestChasing && !m.Chasing || bestChasing == m.Chasing && d >= bestDist)) continue;
@@ -129,6 +133,14 @@ namespace GoodForBusiness.Logic
                 bestDist = d;
                 bestChasing = m.Chasing;
             }
+            return best;
+        }
+
+        /// <summary>Flat distance to the nearest player. Infinity when there are none.</summary>
+        public static float NearestPlayer((float x, float z) p, IReadOnlyList<(float x, float z)> players)
+        {
+            float best = float.PositiveInfinity;
+            foreach (var pl in players) best = Math.Min(best, Dist(p, pl));
             return best;
         }
 

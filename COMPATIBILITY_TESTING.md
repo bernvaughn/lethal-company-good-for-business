@@ -94,3 +94,11 @@ With Lethal Gorilla installed (owner play test):
 5. Check the slime is held in the gorilla's grab (no hopping), and a too-big slime is not killed.
 
 Remove Lethal Gorilla and check that the game starts with no error and the log says `Lethal Gorilla not installed; gorilla targeting off.`
+
+## JPOG Raptor (Distraction Slime)
+
+With JPOGRaptor installed (owner play test):
+
+1. The log has one line: `Distraction Slimes can redirect JPOG raptors.` Land with a Raptor outside and a grown Distraction Slime 20 to 40 m from it.
+2. Let the Raptor start a chase on a player. Check the log shows `draws Raptor`, and 3 s later `Raptor takes the slime as target` (or `keeps <player>: <reason>`). The Raptor should walk to the slime.
+3. Stand the slime out of reach (more than `NoticeMeters`) and start a chase. Check the log shows `too far to help` once.

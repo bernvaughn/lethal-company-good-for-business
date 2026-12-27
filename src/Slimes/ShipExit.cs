@@ -316,7 +316,7 @@ namespace GoodForBusiness.Slimes
         {
             centre = default;
             var lateral = new Vector3(-normal.z, 0f, normal.x);
-            float floor = FloorAt(round, ship, point, point.y - 1f);
+            float floor = FloorAt(round, ship, point, point.y - 0.5f);
             const float step = 0.25f, span = 2.5f;
             int n = Mathf.RoundToInt(span / step);
             var free = new bool[2 * n + 1];
@@ -345,7 +345,7 @@ namespace GoodForBusiness.Slimes
         private static void Add(StartOfRound round, Transform ship, List<ExitCandidate> list, string source, Vector3 point, Vector3 normal, Vector3? doorLocal, Vector3 rawNormal)
         {
             var lateral = new Vector3(-normal.z, 0f, normal.x);
-            float floor = FloorAt(round, ship, point, point.y - 1f);
+            float floor = FloorAt(round, ship, point, point.y - 0.5f);
             var c = new ExitCandidate
             {
                 Source = source,

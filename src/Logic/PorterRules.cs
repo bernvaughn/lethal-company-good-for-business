@@ -53,6 +53,14 @@ namespace GoodForBusiness.Logic
         /// The facility flag does not count for a delivered item that nobody has held: it lies at the dropship, outside,
         /// and the game may leave the flag at its default for a fresh spawn.
         /// </summary>
+        /// <summary>Seconds a Porter leaves an item that lies in a turret's fire.</summary>
+        public const float TurretDeferSeconds = 15f;
+
+        /// <summary>True while the item is still deferred.</summary>
+        public static bool Deferred(float until, float now) => now < until;
+
+        public static string TurretLine(string item) => "Porter leaves " + item + " in a turret's fire; takes it later.";
+
         public static bool MayCarry(PorterItemFacts f) => LeftOutWhy(f) == null;
 
         /// <summary>Why an item may not be carried, or null when it may.</summary>

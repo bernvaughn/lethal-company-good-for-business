@@ -66,6 +66,13 @@ namespace GoodForBusiness.Slimes
                 });
                 enemies.Add(e);
             }
+            // Fixed dangers: a bee hive and an active turret. They stand still and are gone around, never turned back from.
+            foreach (var z in DangerScan.Zones(Kind))
+            {
+                if (!z.Fixed) continue;
+                result.Add(new TravelThreat { Pos = z.Pos, Stationary = true, Chasing = false, Name = z.Name, KeepClear = true });
+                enemies.Add(null!);
+            }
             return result;
         }
 
@@ -109,12 +116,12 @@ namespace GoodForBusiness.Slimes
             var v = MonsterDetour.Assess(route, threats, cfg.KeepClearMeters.Value, cfg.FleeMeters.Value, DetourWalkable, DetourLegOk, out detour, out int who, out float extra, cfg.BraveOnJobs.Value, cfg.AlwaysKeepClearMeters.Value);
             if (v == DetourVerdict.GoAround && who >= 0 && who < enemies.Count)
             {
-                string key = enemies[who].GetInstanceID() + "@" + Mathf.RoundToInt(goal.x / 3f) + "," + Mathf.RoundToInt(goal.z / 3f);
+                string key = (enemies[who] != null ? enemies[who].GetInstanceID().ToString() : threats[who].Name) + "@" + Mathf.RoundToInt(goal.x / 3f) + "," + Mathf.RoundToInt(goal.z / 3f);
                 if (key != _goAroundKey)
                 {
                     _goAroundKey = key;
                     if (cfg.BraveOnJobs.Value) Porter?.AddDetour(extra);
-                    float dist = Vector3.Distance(enemies[who].transform.position, transform.position);
+                    float dist = enemies[who] != null ? Vector3.Distance(enemies[who].transform.position, transform.position) : MonsterDistance(Flat2(transform.position), threats[who].Pos);
                     string line = threats[who].KeepClear
                         ? MonsterDetour.KeepClearLine(Kind.ToString(), threats[who].Name, dist, extra)
                         : MonsterDetour.GoAroundLine(Kind.ToString(), threats[who].Name, dist, extra);
@@ -221,16 +228,7 @@ namespace GoodForBusiness.Slimes
             return circles;
         }
 
-        /// <summary>True when the point is inside the keep-clear circle of a monster this slime keeps clear of.</summary>
-        private bool InKeepClearCircle(Vector3 p)
-        {
-            var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
-            if (list == null) return false;
-            var sets = new ThreatSets(GoodForBusinessPlugin.ModConfig);
-            float r = Mathf.Max(GoodForBusinessPlugin.ModConfig.KeepClearMeters.Value, GoodForBusinessPlugin.ModConfig.AlwaysKeepClearMeters.Value);
-            foreach (var e in list)
-                if (IsKeepClear(e, sets) && Flat(e!.transform.position, p) < r) return true;
-            return false;
-        }
+        /// <summary>True when the point is inside a danger zone this slime keeps clear of: a listed monster, a hive or a turret's front.</summary>
+        private bool InKeepClearCircle(Vector3 p) => !DangerZones.Safe(DangerScan.Zones(Kind), (p.x, p.z), 0f);
     }
 }

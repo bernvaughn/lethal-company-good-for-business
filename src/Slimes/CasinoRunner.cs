@@ -340,7 +340,7 @@ namespace GoodForBusiness.Slimes
 
         public void OnFlee() { if (Active) Finish(true, "fled"); }
         public void OnDeath() { if (Active) Finish(true, "slime died"); }
-        public void OnRecall(StartOfRound round) { if (Active) Finish(true, "ship taking off"); }
+        public void OnRecall(StartOfRound round, string reason = "ship taking off") { if (Active) Finish(true, reason); }
 
         private static float Flat(Vector3 a, Vector3 b)
         {

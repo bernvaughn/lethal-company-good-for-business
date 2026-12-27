@@ -98,14 +98,13 @@ namespace GoodForBusiness.Slimes
             {
                 if (Captured || IsAway || InFacility || Errand != null || round.inShipPhase || round.shipIsLeaving || ShipRecall.Active) return;
                 if (transform.parent != round.elevatorTransform || (_hopper != null && _hopper.IsHopping)) return;
-                if (Porter != null && Porter.Active) return;
-                if (JobBusy) return;
                 int id = SlimeLaunch.LandingId;
                 if (id == 0 && round.shipHasLanded) id = -1; // joined after the descent: launch once now
                 if (id == 0 || _launchedLanding == id) return;
                 // The landing launch (LandingLaunchHost) sends the slimes at the descent start. A slime that was not ready then, or joined late, goes
                 // from here once the descent has started or the ship has landed.
                 if (!LandedShipPose.DescentStarted && !round.shipHasLanded) return;
+                EndLeftoverJobs(round, "landing launch");
                 if (!AtDeck(round) && !_wasFloating) { _launchedLanding = id; LogLaunchSkip(id, "too big", "not on the deck"); return; }
                 var (tmin, tmax) = LaunchRules.TooBigPlanFor(Kind) == TooBigPlan.NearShip ? NearShipBandNow() : LaunchBandNow(true);
                 bool got = TryFindLaunchSpot(round, tmin, tmax, true, out var spot, out bool usedFallback);

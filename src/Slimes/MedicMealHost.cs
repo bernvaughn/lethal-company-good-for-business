@@ -16,7 +16,8 @@ namespace GoodForBusiness.Slimes
 
         private static readonly MedicQueue Queue = new MedicQueue();
         private static readonly Dictionary<ulong, float> NextBite = new Dictionary<ulong, float>();
-        private static readonly HashSet<ulong> Refused = new HashSet<ulong>();
+        private static readonly HashSet<ulong> Refused = new HashSet<ulong>(); // Medics already logged as too small this landing
+        private static readonly Dictionary<ulong, float> MedicNext = new Dictionary<ulong, float>();
         private static readonly List<BusinessGooAI> Medics = new List<BusinessGooAI>();
         private static readonly List<(float, int, bool)> Near = new List<(float, int, bool)>();
         private static int _frame = -1;
@@ -29,6 +30,7 @@ namespace GoodForBusiness.Slimes
         {
             Queue.Clear();
             NextBite.Clear();
+            MedicNext.Clear();
             Refused.Clear();
             _landing = -1;
         }
@@ -40,22 +42,27 @@ namespace GoodForBusiness.Slimes
             if (Time.time < _next) return;
             _next = Time.time + Interval;
             var cfg = GoodForBusinessPlugin.ModConfig;
-            if (_landing != SlimeLaunch.LandingId) { _landing = SlimeLaunch.LandingId; Refused.Clear(); }
+            if (_landing != SlimeLaunch.LandingId) { _landing = SlimeLaunch.LandingId; Refused.Clear(); MedicNext.Clear(); }
 
+            int step = MedicBites.HealthStep(SlimeHealth.ForStage(SlimeHealth.Parse(cfg.GrownSlimeHealthPerSizeStage.Value), 0), cfg.MedicBiteSteps.Value);
             Medics.Clear();
             bool on = cfg.SlimesEatGiantMedic.Value;
             foreach (var g in GooSpawner.Live)
             {
                 if (g == null || !g.IsSpawned) continue;
                 bool grown = g.Sync != null && g.Sync.Grown.Value;
-                if (MedicMeal.IsEdible(g.Kind, grown, g.IsTooBig, g.isEnemyDead, on)) Medics.Add(g);
+                if (MedicMeal.IsEdible(g.Kind, grown, g.IsTooBig, g.isEnemyDead, on) && MedicMeal.CanGiveBite(g.enemyHP, step)) Medics.Add(g);
             }
             var alive = new HashSet<ulong>();
             foreach (var g in GooSpawner.Live) if (g != null && g.IsSpawned && !g.isEnemyDead) alive.Add(g.NetworkObjectId);
             Queue.Prune(alive);
 
-            foreach (var eater in GooSpawner.Live.ToArray())
+            var all = GooSpawner.Live.ToArray();
+            var fractions = new List<(int hp, int full)>();
+            foreach (var g in all) fractions.Add(g == null ? (1, 0) : (g.enemyHP, g.FullHealthNow));
+            foreach (int ei in MedicMeal.EatOrder(fractions))
             {
+                var eater = all[ei];
                 if (eater == null || !eater.IsSpawned) continue;
                 ulong id = eater.NetworkObjectId;
                 var place = PlaceOf(round, eater);
@@ -70,9 +77,10 @@ namespace GoodForBusiness.Slimes
                     Recall = false,
                     Health = eater.enemyHP,
                     Full = eater.FullHealthNow,
+                    BiteHeal = cfg.MedicSlimeBiteHeal.Value,
                     Place = place
                 };
-                if (Medics.Count == 0 || !MedicMeal.WantsToEat(info) || Refused.Contains(id)) { Drop(eater); continue; }
+                if (Medics.Count == 0 || !MedicMeal.WantsToEat(info) ) { Drop(eater); continue; }
 
                 BusinessGooAI? medic = null;
                 float best = float.MaxValue;
@@ -146,6 +154,7 @@ namespace GoodForBusiness.Slimes
         {
             ulong id = eater.NetworkObjectId;
             if (NextBite.TryGetValue(id, out var due) && Time.time < due) return;
+            if (MedicNext.TryGetValue(medic.NetworkObjectId, out var mdue) && Time.time < mdue) return;
             if (PlayerNear(round, medic.transform.position)) return; // players first
             var cfg = GoodForBusinessPlugin.ModConfig;
             int step = MedicBites.HealthStep(SlimeHealth.ForStage(SlimeHealth.Parse(cfg.GrownSlimeHealthPerSizeStage.Value), 0), cfg.MedicBiteSteps.Value);
@@ -155,18 +164,20 @@ namespace GoodForBusiness.Slimes
             string kind = Growth.KindName(eater.Kind);
             if (verdict == SlimeBiteVerdict.TooSmall)
             {
-                if (Refused.Add(id))
+                if (Refused.Add(medic.NetworkObjectId))
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {MedicMeal.RefusalLine(kind, medicBefore, medic.FullHealthNow)}");
                 Drop(eater);
                 return;
             }
             NextBite[id] = Time.time + cfg.SlimeBiteGapSeconds.Value;
+            MedicNext[medic.NetworkObjectId] = Time.time + cfg.SlimeBiteGapSeconds.Value;
             int eaterBefore = eater.enemyHP;
             medic.SetHealth(medicBefore - step, "slime bite");
             eater.SetHealth(MedicBites.HealedHealth(eaterBefore, cfg.MedicSlimeBiteHeal.Value, eater.FullHealthNow), "medic bite");
             if (!ranged) medic.HoldStill(cfg.SlimeBiteGapSeconds.Value + 1f);
             eater.Celebrate(DanceReason.AteFromMedic);
             eater.Sync?.MedicMealClientRpc(medic.NetworkObject, ranged);
+            Release(eater); // the next tick hands the Medic to the most hurt slime
             GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {MedicMeal.LogLine(kind, eater.enemyHP - eaterBefore, eater.enemyHP, eater.FullHealthNow, medic.enemyHP, medic.FullHealthNow)}");
         }
     }
