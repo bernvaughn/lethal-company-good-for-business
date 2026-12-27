@@ -23,6 +23,9 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<int> ChainStrand = new NetworkVariable<int>(
             0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
         /// <summary>Server time the strand began to swing. With <see cref="ChainFoldDir"/> every peer draws the same fold.</summary>
+        /// <summary>Ship-local hinge point of the strand (x, z).</summary>
+        public readonly NetworkVariable<float> ChainHingeX = OrbitVar();
+        public readonly NetworkVariable<float> ChainHingeZ = OrbitVar();
         public readonly NetworkVariable<float> ChainFoldStart = OrbitVar();
         /// <summary>0 lies flat (row), +1 swings down, -1 swings up.</summary>
         public readonly NetworkVariable<float> ChainFoldDir = OrbitVar();
@@ -71,17 +74,29 @@ namespace GoodForBusiness.Slimes
 
         internal float ChainFoldNow(float now) => ChainStrands.Fold(now, ChainFoldStart.Value, ChainFoldDir.Value);
 
-        internal void ChainJoin(int side, float depth, float start, float duration)
+        private void ChainPlace(StrandSlot slot)
         {
-            ChainStrand.Value = side;
-            ChainDepth.Value = depth; ChainStart.Value = start; ChainDuration.Value = duration;
+            ChainStrand.Value = slot.Side;
+            ChainHingeX.Value = slot.HingeX; ChainHingeZ.Value = slot.HingeZ;
+            ChainDepth.Value = slot.Depth;
+        }
+
+        internal void ChainJoin(StrandSlot slot, float start, float duration)
+        {
+            ChainPlace(slot);
+            ChainStart.Value = start; ChainDuration.Value = duration;
             ChainState.Value = ChainJoining;
         }
 
-        internal void ChainLink(int side, float depth)
+        internal void ChainLink(StrandSlot slot)
         {
-            ChainStrand.Value = side;
-            ChainDepth.Value = depth;
+            ChainPlace(slot);
+            ChainLink();
+        }
+
+        /// <summary>Links the slime where it already is.</summary>
+        internal void ChainLink()
+        {
             OrbitDistance.Value = 0f;
             OrbitSpeed.Value = 0f;
             ChainState.Value = ChainLinked;
@@ -131,19 +146,19 @@ namespace GoodForBusiness.Slimes
             {
                 float u = ChainDuration.Value <= 0f ? 1f : Mathf.Clamp01((now - ChainStart.Value) / ChainDuration.Value);
                 u = u * u * (3f - 2f * u);
-                var anchor = ship.TransformPoint(ShipChainView.AnchorLocal(round, ChainStrand.Value, ChainDepth.Value, OrbitRadius, ChainFoldNow(now), now));
+                var anchor = ship.TransformPoint(ShipChainView.AnchorLocal(round, ChainHingeX.Value, ChainHingeZ.Value, ChainStrand.Value, ChainDepth.Value, OrbitRadius, ChainFoldNow(now), now));
                 transform.position = Vector3.Lerp(hold, anchor, u);
             }
             else if (st == ChainGathering)
             {
                 var c = OrbitFloatHost.Centre(round);
-                var a = ShipChainView.AnchorLocal(round, ChainStrand.Value, ChainDepth.Value, OrbitRadius, ChainFoldNow(now), now) - c;
+                var a = ShipChainView.AnchorLocal(round, ChainHingeX.Value, ChainHingeZ.Value, ChainStrand.Value, ChainDepth.Value, OrbitRadius, ChainFoldNow(now), now) - c;
                 var p = OrbitShells.GatherPath(ShellOrbitValue, (a.x, a.y, a.z), ChainStart.Value, now);
                 transform.localPosition = c + new Vector3(p.x, p.y, p.z);
             }
             else
             {
-                transform.localPosition = ShipChainView.AnchorLocal(round, ChainStrand.Value, ChainDepth.Value, OrbitRadius, ChainFoldNow(now), now);
+                transform.localPosition = ShipChainView.AnchorLocal(round, ChainHingeX.Value, ChainHingeZ.Value, ChainStrand.Value, ChainDepth.Value, OrbitRadius, ChainFoldNow(now), now);
             }
             if (IsServer) serverPosition = transform.position;
         }
@@ -202,13 +217,13 @@ namespace GoodForBusiness.Slimes
             hingeY = Pivot(round).y;
         }
 
-        /// <summary>Ship-local centre of the link of strand <paramref name="side"/> at <paramref name="depth"/>, with the strand folded to <paramref name="fold"/>.</summary>
-        public static Vector3 AnchorLocal(StartOfRound round, int side, float depth, float radius, float fold, float now)
+        /// <summary>Ship-local centre of the link of the strand hinged at (<paramref name="hingeX"/>, <paramref name="hingeZ"/>) at <paramref name="depth"/>, with the strand folded to <paramref name="fold"/>.</summary>
+        public static Vector3 AnchorLocal(StartOfRound round, float hingeX, float hingeZ, int side, float depth, float radius, float fold, float now)
         {
             var ship = round.elevatorTransform;
             Measure(ship);
             Hull(round, out var min, out var max, out float hingeY);
-            var p = ChainStrands.Pose(side, depth, radius, fold, now, (_velocity.x, _velocity.z), _velocity.magnitude, min, max, hingeY);
+            var p = ChainStrands.Pose(hingeX, hingeZ, side, depth, radius, fold, now, (_velocity.x, _velocity.z), _velocity.magnitude, hingeY);
             return new Vector3(p.x, p.y, p.z);
         }
     }
@@ -232,6 +247,7 @@ namespace GoodForBusiness.Slimes
         private static readonly List<Released> Releasing = new List<Released>();
         private static readonly Dictionary<ulong, ShellOrbit> Shells = new Dictionary<ulong, ShellOrbit>();
         private static ChainStrands.Layout? _layout;
+        private static string _hull = "";
         private static bool _finished;
         private static float _finishedAt, _began, _nextRelease, _nextRay, _nextScan;
         private static float _foldStart, _foldDir;
@@ -291,12 +307,18 @@ namespace GoodForBusiness.Slimes
             foreach (var g in Chain) ApplyFold(g);
         }
 
-        private static void MakeLayout(StartOfRound round, int expected)
+        private static void MakeLayout(StartOfRound round, List<float> expected)
         {
             ShipChainView.Hull(round, out var min, out var max, out _);
+            // Every live too-big slime counts for the pitch, so a slime adopted later never breaks it.
+            float widest = 0f;
+            foreach (var g in GooSpawner.Live.ToArray())
+                if (g != null && g.IsSpawned && g.CanFloat(round)) widest = Math.Max(widest, g.OrbitRadius);
             var door = UnityEngine.Object.FindObjectOfType<HangarShipDoor>();
             var d = door != null ? round.elevatorTransform.InverseTransformPoint(door.transform.position) : new Vector3((min.x + max.x) / 2f, 0f, max.z);
-            _layout = new ChainStrands.Layout(expected, min, max, (d.x, d.z));
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            _layout = new ChainStrands.Layout(expected, widest, cfg.ChainMaxPerStrand.Value, cfg.ChainMaxDepthMeters.Value, min, max, (d.x, d.z));
+            _hull = $"{max.x - min.x:0.#} x {max.z - min.z:0.#} m";
         }
 
         /// <summary>The ship starts to leave: each too-big slime outside waits for its place.</summary>
@@ -314,7 +336,7 @@ namespace GoodForBusiness.Slimes
                 g.ChainWait(g.transform.position);
                 Waiting.Add(g);
             }
-            MakeLayout(round, Waiting.Count);
+            MakeLayout(round, Radii(Waiting));
             if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: take-off began, {Waiting.Count} slime(s) waiting, {_layout!.Strands} strand(s).");
         }
 
@@ -354,13 +376,14 @@ namespace GoodForBusiness.Slimes
         {
             Waiting.RemoveAll(g => g == null || !g.ChainAlive);
             if (Waiting.Count == 0) return;
-            if (_layout == null) MakeLayout(round, Waiting.Count + Chain.Count);
+            if (_layout == null) MakeLayout(round, Radii(Waiting));
             var ship = round.elevatorTransform;
             var list = new List<BusinessGooAI>(Waiting);
             var radii = Radii(list);
             var from = new List<(float x, float z)>();
             foreach (var g in list) from.Add(Flat(ship.InverseTransformPoint(g.transform.position)));
             var slots = _layout!.AddBatch(radii, from);
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: take-off layout, {Chain.Count + list.Count} slime(s), {_layout.Summary()}, hull {_hull}.");
             float timeLeft = ChainStrands.JoinBudgetSeconds - (now - _began);
             for (int i = 0; i < list.Count; i++)
             {
@@ -369,18 +392,18 @@ namespace GoodForBusiness.Slimes
                 Waiting.Remove(g);
                 Chain.Add(g);
                 ApplyFold(g);
-                var anchor = ship.TransformPoint(ShipChainView.AnchorLocal(round, slot.Side, slot.Depth, g.OrbitRadius, g.ChainFoldNow(now), now));
+                var anchor = ship.TransformPoint(ShipChainView.AnchorLocal(round, slot.HingeX, slot.HingeZ, slot.Side, slot.Depth, g.OrbitRadius, g.ChainFoldNow(now), now));
                 float dist = Vector3.Distance(g.transform.position, anchor);
                 var flight = ChainStrands.JoinFlight(dist, OrbitFloat.FlySpeed, timeLeft);
                 if (flight.Arrives)
                 {
-                    g.ChainJoin(slot.Side, slot.Depth, now, flight.Seconds);
-                    if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: {g.Kind} joins strand {slot.Side} at depth {slot.Depth:0.0} m, {dist:0.0} m away, flight {flight.Seconds:0.0} s, ground {_ground:0.0} m.");
+                    g.ChainJoin(slot, now, flight.Seconds);
+                    if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: {g.Kind} joins strand {slot.Strand} (side {slot.Side}, ring {slot.Ring}) at depth {slot.Depth:0.0} m, {dist:0.0} m away, flight {flight.Seconds:0.0} s, ground {_ground:0.0} m.");
                 }
                 else
                 {
-                    g.ChainLink(slot.Side, slot.Depth);
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: {g.Kind} could not reach the chain in time ({dist:0.0} m, {timeLeft:0.0} s left), teleported to its place on strand {slot.Side}.");
+                    g.ChainLink(slot);
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: {g.Kind} could not reach the chain in time ({dist:0.0} m, {timeLeft:0.0} s left), teleported to its place on strand {slot.Strand}.");
                 }
             }
         }
@@ -390,7 +413,7 @@ namespace GoodForBusiness.Slimes
             foreach (var g in Chain)
             {
                 if (g.ChainState.Value != BusinessGooAI.ChainJoining) continue;
-                g.ChainLink(g.ChainStrand.Value, g.ChainDepth.Value);
+                g.ChainLink();
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: {g.Kind} could not reach the chain in time, teleported to its place.");
             }
             _began = Math.Min(_began, now - ChainStrands.JoinBudgetSeconds); // no time left: a late slime is teleported
@@ -458,7 +481,7 @@ namespace GoodForBusiness.Slimes
         private static void TickTakeOff(StartOfRound round, float now)
         {
             foreach (var g in Chain)
-                if (g.ChainState.Value == BusinessGooAI.ChainJoining && now >= g.ChainStart.Value + g.ChainDuration.Value) g.ChainLink(g.ChainStrand.Value, g.ChainDepth.Value);
+                if (g.ChainState.Value == BusinessGooAI.ChainJoining && now >= g.ChainStart.Value + g.ChainDuration.Value) g.ChainLink();
 
             if (!_finished)
             {
