@@ -312,5 +312,14 @@ namespace GoodForBusiness.Tests
             Assert.True(kept.Count < ring.Count);
             foreach (var p in kept) Assert.False(DoorLane.Blocks(p, (5f, 0f), (1f, 0f), 2f));
         }
+    
+        [Fact] public void PeakClearing_ReachesTheRoofPlusOne()
+        {
+            float peak = LaunchPath.PeakClearing(20f, 0f, 0f, 6f);
+            Assert.True(peak >= 7f);
+            Assert.True(peak >= LaunchPath.Peak(20f));
+            Assert.Equal(LaunchPath.Peak(20f), LaunchPath.PeakClearing(20f, 0f, 0f, 0f));
+            Assert.Equal(20f, LaunchPath.PeakClearing(20f, 0f, 0f, 90f));
+        }
     }
 }

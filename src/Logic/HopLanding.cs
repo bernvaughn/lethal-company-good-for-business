@@ -27,6 +27,10 @@ namespace GoodForBusiness.Logic
         public const float StairBodyFactor = 0.6f;
         public const float StairStep = 0.1f;
 
+        // The perpendicular distance to the slope is the vertical height times cos(slope).
+        public static float OutsideBodyLift(float radius, float maxSlopeDegrees = 35f) =>
+            radius / (float)Math.Cos(maxSlopeDegrees * Math.PI / 180d) + 0.05f;
+
         /// <summary>
         /// The biggest floor step for a hop of the given flat length on a map leg. One map edge (0.7 m) for the shortest hop,
         /// then 1 m more per metre: a big slime hops 2 to 3.6 m and crosses several steps of a stair (0.9 m per metre) in one hop,

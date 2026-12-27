@@ -370,7 +370,8 @@ namespace GoodForBusiness.Slimes
                 catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Goo update problem: {e.Message}"); }
             }
             HeadHomeTick(round);
-            ReturnHopTick(round);
+            FlyHomeTick(round);
+            UnderHullTick(round);
             DriveTick(Time.deltaTime);
         }
 
@@ -547,7 +548,7 @@ namespace GoodForBusiness.Slimes
             }
             if (_mode == Mode.Returning)
             {
-                var d = HomePoint(round);
+                var d = HomeGoal(round);
                 _plan.SetGoal((d.x, d.z), true);
                 return;
             }
@@ -602,8 +603,10 @@ namespace GoodForBusiness.Slimes
             {
                 var to = new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z);
                 // Coming home from afar: walk to the foot of the way in, then follow the map.
-                if (_mode == Mode.Returning && !aboard && ShipWalkMap.HasRoute && !(IsTooBig && ShipWalkMap.OnMap(pos, out _))) to = ShipWalkMap.GroundEnd;
+                bool flyHome = LaunchEnabled && !IsTooBig && _mode == Mode.Returning && !InFacility;
+                if (_mode == Mode.Returning && !aboard && !flyHome && ShipWalkMap.HasRoute && !(IsTooBig && ShipWalkMap.OnMap(pos, out _))) to = ShipWalkMap.GroundEnd;
                 var corners = PathCorners(pos, to);
+                if (!aboard && !InFacility) corners = KeepOffHull(round, corners);
                 if (!SlimeTravel.NextHopPoint((pos.x, pos.z), corners, maxHop, out var next)) { NoHop(pos); return; }
                 hopGoal = new Vector3(next.x, pos.y, next.z);
             }
@@ -714,11 +717,20 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             float range = WanderRange(round, WanderTable.ParseRange(cfg.WanderRangePerSizeStage.Value), SizeStage.Value, _sync != null ? _sync.PersonalSize : 1f);
             var ramp = door.outsideDoorPoint.position;
-            for (int i = 0; i < 3; i++)
+            // A launched slime wanders around where it landed. Nothing under the hull or on the outer deck.
+            var center = LaunchEnabled && _launchAnchor.HasValue ? _launchAnchor.Value : ramp;
+            bool hull = ShipHullBox.TryGet(round, out var hmin, out var hmax);
+            for (int i = 0; i < 6; i++)
             {
-                var (x, z) = SlimeWander.PickTarget((ramp.x, ramp.z), range, _rng);
+                var (x, z) = SlimeWander.PickTarget((center.x, center.z), range, _rng);
                 if (!ProbedGround.Sample(new Vector3(x, ramp.y, z), 3f, out var hit)) return false;
                 if (GoodForBusinessAPI.IsWanderBlocked(hit)) continue;
+                if (hull && round.elevatorTransform != null)
+                {
+                    var l = round.elevatorTransform.InverseTransformPoint(hit);
+                    if (HullKeepOut.Inside((l.x, l.z), hmin, hmax, BodyRadius + HullMargin)) continue;
+                }
+                if (IsShipBelow(round, hit)) continue;
                 spot = hit;
                 return true;
             }
@@ -789,7 +801,7 @@ namespace GoodForBusiness.Slimes
                 RecallActive = ShipRecall.Active,
                 RecallSecondsLeft = ShipRecall.SecondsLeft,
                 AtDeck = atDeck,
-                DistanceFromRamp = fromRamp,
+                DistanceFromAnchor = fromRamp,
                 Range = RoamRange(round),
                 NearestMonsterDistance = monster,
                 TurnBackDistance = turnBack,
@@ -1992,8 +2004,11 @@ namespace GoodForBusiness.Slimes
         private bool Spares(EnemyAI e, ISet<string>? spared) =>
             spared != null && SlimeCombat.LeavesTooBigAlone(e.enemyType != null ? e.enemyType.enemyName : null, true, spared);
 
-        private float NearestMonster()
+        private float NearestMonster() => NearestMonster(out _);
+
+        private float NearestMonster(out EnemyAI? who)
         {
+            who = null;
             float best = float.PositiveInfinity;
             var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
             if (list == null) return best;
@@ -2003,7 +2018,7 @@ namespace GoodForBusiness.Slimes
                 if (e == null || e.isEnemyDead || e is BusinessGooAI) continue;
                 if (Spares(e, spared)) continue;
                 float d = Vector3.Distance(e.transform.position, transform.position);
-                if (d < best) best = d;
+                if (d < best) { best = d; who = e; }
             }
             return best;
         }
@@ -2037,6 +2052,7 @@ namespace GoodForBusiness.Slimes
                     home = spot;
             }
             if (ShipRecall.Active) _recallGen = ShipRecall.Generation;
+            _launchAnchor = null;
             TeleportClientRpc(round.elevatorTransform.InverseTransformPoint(home), false);
         }
 
@@ -2205,17 +2221,26 @@ namespace GoodForBusiness.Slimes
             var rangeTable = WanderTable.ParseRange(cfg.WanderRangePerSizeStage.Value);
             var turnTable = WanderTable.ParseTurnBack(cfg.TurnBackDistancePerSizeStage.Value);
             float turnBack = SlimeWander.TurnBackDistanceFor(turnTable, stage, factor);
-            float monster = NearestMonster();
+            float monster = NearestMonster(out var monsterWho);
 
             bool inShip = IsAboard(round);
             var door = Door;
             float fromRamp = 0f;
-            if (!inShip && door != null && door.outsideDoorPoint != null)
+            // A launched slime measures from where it landed. Being launched is never out of range.
+            bool launched = LaunchEnabled && !inShip && _launchAnchor.HasValue;
+            if (launched)
+            {
+                var d = transform.position - _launchAnchor!.Value;
+                d.y = 0f;
+                fromRamp = d.magnitude;
+            }
+            else if (!inShip && door != null && door.outsideDoorPoint != null)
             {
                 var d = transform.position - door.outsideDoorPoint.position;
                 d.y = 0f;
                 fromRamp = d.magnitude;
             }
+            if (inShip && _mode != Mode.Out && _launchAnchor.HasValue) _launchAnchor = null; // aboard again: wander from the ramp
             bool monsterNear = monster < turnBack;
             if (monsterNear && !ShipRecall.Active) _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
             if (IsTooBig) _everTooBig = true;
@@ -2252,7 +2277,7 @@ namespace GoodForBusiness.Slimes
                     if (cfg.DebugLogging.Value && !LaunchEnabled) LogWhere($"has no route out of the ship ({ShipWalkMap.NoRouteWhy})");
                 }
             }
-            var action = SlimeWander.Decide(new WanderInput
+            var wanderIn = new WanderInput
             {
                 Enabled = cfg.SlimesWander.Value,
                 ShipLanded = round.shipHasLanded,
@@ -2260,7 +2285,7 @@ namespace GoodForBusiness.Slimes
                 RecallActive = ShipRecall.Active,
                 RecallSecondsLeft = ShipRecall.SecondsLeft,
                 IsAboard = inShip && _mode != Mode.Out,
-                DistanceFromRamp = fromRamp,
+                DistanceFromAnchor = fromRamp,
                 Range = WanderRange(round, rangeTable, stage, factor),
                 NearestMonsterDistance = monster,
                 TurnBackDistance = turnBack,
@@ -2269,7 +2294,10 @@ namespace GoodForBusiness.Slimes
                 RollDue = rollDue,
                 NoRouteOut = noRoute,
                 CooldownActive = Time.time < _cooldownUntil,
-            });
+                Launched = launched,
+                HeadHomeTime = LaunchEnabled && HeadHomeNow(),
+            };
+            var action = SlimeWander.Decide(wanderIn, out var turnReason);
 
             switch (action)
             {
@@ -2293,9 +2321,9 @@ namespace GoodForBusiness.Slimes
                 case WanderAction.Return:
                     if (_mode != Mode.Returning || _plan.Mode == TravelMode.Resting)
                     {
-                        if (_mode != Mode.Returning) LogWhere("returning");
+                        if (_mode != Mode.Returning) LogTurnBack(turnReason, wanderIn, monsterWho);
                         _mode = Mode.Returning;
-                        var d = HomePoint(round);
+                        var d = HomeGoal(round);
                         _plan.SetGoal((d.x, d.z), true);
                     }
                     break;

@@ -22,7 +22,6 @@ namespace GoodForBusiness.Slimes
         private int _loggedLanding;
         private bool _launchInward;
         private bool _nearSet;
-        private float _nearRampSince = -1f;
         private Vector3? _launchAnchor;
 
         private static bool LaunchEnabled => GoodForBusinessPlugin.ModConfig.LaunchOnLanding.Value;
@@ -287,11 +286,19 @@ namespace GoodForBusiness.Slimes
             float dist = Vector3.Distance(from, to);
             float duration = LaunchPath.Duration(dist);
             float peak = LaunchPath.Peak(dist);
+            if (inward && ShipHullBox.TryGetTop(round, out float topLocal) && round.elevatorTransform != null)
+            {
+                // The arc goes over the hull roof, not through it.
+                float topY = round.elevatorTransform.TransformPoint(new Vector3(0f, topLocal, 0f)).y;
+                peak = LaunchPath.PeakClearing(dist, from.y, to.y, topY);
+            }
             _launchInward = inward;
             _launchTo = to;
             _mode = Mode.Idle;
             _plan.Rest(duration + 1f);
-            if (LaunchLog.ShouldLog(_loggedLanding, SlimeLaunch.LandingId))
+            if (inward && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime flies home ({Kind}): from {ShipHullBox.Distance(round, from):0.0} m from the hull");
+            if (!inward && LaunchLog.ShouldLog(_loggedLanding, SlimeLaunch.LandingId))
             {
                 _loggedLanding = SlimeLaunch.LandingId;
                 if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
@@ -328,12 +335,12 @@ namespace GoodForBusiness.Slimes
             serverPosition = transform.position;
             _launchTo = null;
             _nearSet = false;
-            _nearRampSince = -1f;
             if (round != null && round.elevatorTransform != null)
                 LaunchSettleClientRpc(round.elevatorTransform.InverseTransformPoint(transform.position));
             if (_launchInward)
             {
                 _mode = Mode.Idle;
+                _launchAnchor = null;
             }
             else
             {
@@ -418,6 +425,11 @@ namespace GoodForBusiness.Slimes
                 if (!ProbedGround.Sample(new Vector3(c.x, foot.y, c.z), 3f, out var p)) continue;
                 if (GoodForBusinessAPI.IsWanderBlocked(p) || WaterSurface.TryFind(p, p.y, out _)) continue;
                 if (InDoorLane(round, p, radius)) continue;
+                if (ShipHullBox.TryGet(round, out var kmin, out var kmax) && round.elevatorTransform != null)
+                {
+                    var kl = round.elevatorTransform.InverseTransformPoint(p);
+                    if (HullKeepOut.Inside((kl.x, kl.z), kmin, kmax, radius)) continue;
+                }
                 if (useHull)
                 {
                     if (IsShipBelow(round, p)) continue;
@@ -447,21 +459,115 @@ namespace GoodForBusiness.Slimes
 
         // ---- Going home ----
 
-        /// <summary>
-        /// Host only. A door-size slime that is outside and returning. At the foot of the ramp it flies in when the walk map has
-        /// no route, or when it makes no progress for five seconds.
-        /// </summary>
-        private void ReturnHopTick(StartOfRound round)
+        private const float HullMargin = 1.5f;
+        private float _underHullCheckAt;
+        private (float x, float z)? _approachSet;
+
+        /// <summary>Host only. Where a returning slime heads: the ship's home point aboard, else a point outside the hull to fly in from.</summary>
+        private Vector3 HomeGoal(StartOfRound round)
         {
-            if (!LaunchEnabled || IsTooBig || _mode != Mode.Returning || InFacility || IsAway || Captured) { _nearRampSince = -1f; return; }
-            if (!round.shipHasLanded || round.shipIsLeaving || IsAboard(round) || SlimeLaunch.IsLaunching(_sync)) { _nearRampSince = -1f; return; }
+            if (!LaunchEnabled || IsTooBig || InFacility || IsAboard(round) || !ShipHullBox.TryGet(round, out var hmin, out var hmax)
+                || round.elevatorTransform == null) return HomePoint(round);
+            var ship = round.elevatorTransform;
+            var l = ship.InverseTransformPoint(transform.position);
+            float stand = Mathf.Max(GoodForBusinessPlugin.ModConfig.LaunchMinMeters.Value, GoodForBusinessPlugin.ModConfig.LaunchMaxMeters.Value - 2f);
+            var a = HullKeepOut.ApproachPoint((l.x, l.z), hmin, hmax, stand);
+            var w = ship.TransformPoint(new Vector3(a.x, l.y, a.z));
+            w.y = transform.position.y;
+            return ProbedGround.Sample(w, 4f, out var g) ? g : w;
+        }
+
+        /// <summary>The path with a way round the hull box. A job slime that walks up the ramp keeps the door lane.</summary>
+        private List<(float x, float z)> KeepOffHull(StartOfRound round, List<(float x, float z)> corners)
+        {
+            var ship = round.elevatorTransform;
+            if (ship == null || corners.Count < 2 || !ShipHullBox.TryGet(round, out var hmin, out var hmax)) return corners;
+            float y = ship.InverseTransformPoint(transform.position).y;
+            var local = new List<(float x, float z)>(corners.Count);
+            foreach (var c in corners) { var l = ship.InverseTransformPoint(new Vector3(c.x, transform.position.y, c.z)); local.Add((l.x, l.z)); }
+            Func<(float x, float z), (float x, float z), bool>? lane = null;
+            bool walksUp = !LaunchEnabled || (Porter != null && Porter.Active) || (Scav != null && Scav.Active);
+            if (walksUp)
+            {
+                var lf = ship.InverseTransformPoint(RampFoot(round));
+                var dir = LaneDir(lf, hmin, hmax);
+                float r = BodyRadius;
+                lane = (a, b) => DoorLane.Blocks(a, (lf.x, lf.z), (dir.x, dir.y), r) && DoorLane.Blocks(b, (lf.x, lf.z), (dir.x, dir.y), r);
+            }
+            var routed = HullKeepOut.Detour(local, hmin, hmax, BodyRadius + HullMargin, lane);
+            if (routed.Count == local.Count) return corners;
+            var world = new List<(float x, float z)>(routed.Count);
+            foreach (var c in routed) { var w = ship.TransformPoint(new Vector3(c.x, y, c.z)); world.Add((w.x, w.z)); }
+            return world;
+        }
+
+        /// <summary>
+        /// Host only. A door-size slime that is outside and returning walks to a point near the hull, then flies in along an arc
+        /// (the launch in reverse). It never walks up to the door from the ground. A job slime that carries loot keeps its own walk.
+        /// </summary>
+        private void FlyHomeTick(StartOfRound round)
+        {
+            if (!LaunchEnabled || IsTooBig || _mode != Mode.Returning || InFacility || IsAway || Captured) return;
+            if (!round.shipHasLanded || round.shipIsLeaving || IsAboard(round) || SlimeLaunch.IsLaunching(_sync)) return;
             if (_hopper != null && _hopper.IsHopping) return;
-            var foot = RampFoot(round);
-            if (Flat(transform.position, foot) > 3.5f) { _nearRampSince = -1f; return; }
-            if (_nearRampSince < 0f) _nearRampSince = Time.time;
-            if (ShipWalkMap.HasRoute && Time.time - _nearRampSince < 5f) return;
-            _nearRampSince = -1f;
-            BeginLaunch(round, InsideDoorPoint(round), false, true);
+            if (Porter != null && Porter.Active) return;
+            if (Scav != null && Scav.Active) return;
+            float hull = ShipHullBox.Distance(round, transform.position);
+            if (HullKeepOut.ShouldFlyIn(hull, GoodForBusinessPlugin.ModConfig.LaunchMaxMeters.Value))
+            {
+                _approachSet = null;
+                BeginLaunch(round, InsideDoorPoint(round), false, true);
+                return;
+            }
+            if (_plan.Mode == TravelMode.Resting || !_approachSet.HasValue)
+            {
+                var g = HomeGoal(round);
+                _approachSet = (g.x, g.z);
+                _plan.SetGoal((g.x, g.z), true);
+            }
+        }
+
+        /// <summary>
+        /// Host only. A slime outside on the ground under the hull or the outer deck flies in when it is going home, else out to a launch spot.
+        /// </summary>
+        private void UnderHullTick(StartOfRound round)
+        {
+            if (!LaunchEnabled || IsTooBig || InFacility || IsAway || Captured || isEnemyDead || Time.time < _underHullCheckAt) return;
+            if (!round.shipHasLanded || round.shipIsLeaving || round.inShipPhase || round.elevatorTransform == null) return;
+            if (SlimeLaunch.IsLaunching(_sync) || (_hopper != null && _hopper.IsHopping) || IsAboard(round)) return;
+            if (Porter != null && Porter.Active) return;
+            if (Scav != null && Scav.Active) return;
+            _underHullCheckAt = Time.time + 1f;
+            if (!ShipHullBox.TryGet(round, out var hmin, out var hmax)) return;
+            var ship = round.elevatorTransform;
+            var l = ship.InverseTransformPoint(transform.position);
+            if (!HullKeepOut.Inside((l.x, l.z), hmin, hmax, 0f)) return;
+            if (InDoorLane(round, transform.position, 0f)) return; // on the ramp
+            bool home = _mode == Mode.Returning || ShipRecall.Active || HeadHomeNow();
+            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime under the hull, flying {(home ? "in" : "out")} ({Kind}): ship-local ({l.x:0.0}, {l.y:0.0}, {l.z:0.0})");
+            if (home) { BeginLaunch(round, InsideDoorPoint(round), false, true); return; }
+            var (min, max) = LaunchBandNow(false);
+            var spot = FindLaunchSpot(round, min, max, false, out _);
+            BeginLaunch(round, spot, false, false);
+        }
+
+        /// <summary>Logs the reason a slime turns for home. One line per turn-back.</summary>
+        private void LogTurnBack(ReturnReason reason, WanderInput i, EnemyAI? monster)
+        {
+            if (!GoodForBusinessPlugin.ModConfig.DebugLogging.Value) return;
+            string detail = reason switch
+            {
+                ReturnReason.Range => $"{i.DistanceFromAnchor:0.0} m from {(i.Launched ? "its landing spot" : "the ramp")}, range {i.Range:0.0} m",
+                ReturnReason.Monster => $"{(monster != null && monster.enemyType != null ? monster.enemyType.enemyName : "a monster")} {i.NearestMonsterDistance:0.0} m away, turn-back distance {i.TurnBackDistance:0.0} m",
+                ReturnReason.Recall => $"ship recall, {Mathf.Max(0f, i.RecallSecondsLeft):0.0} s left",
+                ReturnReason.Time => "head-home time",
+                ReturnReason.NoJob => "nothing left to do",
+                ReturnReason.ShipClosed => "the ship door is shut or the ship is not landed",
+                _ => "unknown",
+            };
+            var p = transform.position;
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime turns back ({reason}, {Kind}): {detail}. at ({p.x:0.0}, {p.z:0.0}), {(Door != null ? "door known" : "no door")}");
         }
 
         /// <summary>Host only. At the head-home time a free door-size slime outside turns for home.</summary>
@@ -473,8 +579,10 @@ namespace GoodForBusiness.Slimes
             if (Scav != null && Scav.Active) return;
             if (!HeadHomeNow()) return;
             LogWhere("heading home");
+            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime turns back (Time, {Kind}): head-home time");
             _mode = Mode.Returning;
-            var d = HomePoint(round);
+            var d = HomeGoal(round);
             _plan.SetGoal((d.x, d.z), true);
         }
 

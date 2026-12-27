@@ -42,7 +42,7 @@ namespace GoodForBusiness.Tests
         private static RoamInput Landed(bool atDeck) => new RoamInput
         {
             Enabled = true, ShipLanded = true, DoorOpen = true, AtDeck = atDeck,
-            Range = 20f, NearestMonsterDistance = 999f, TurnBackDistance = 10f, DistanceFromRamp = 5f,
+            Range = 20f, NearestMonsterDistance = 999f, TurnBackDistance = 10f, DistanceFromAnchor = 5f,
         };
 
         [Fact] public void LandedAtDeckGoesOut() => Assert.Equal(RoamAction.GoOut, TooBigRoam.Decide(Landed(true)));
@@ -94,7 +94,7 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void TooFarSendsItBack()
         {
-            var i = Landed(false); i.DistanceFromRamp = 20f + SlimeWander.RangeSlack + 1f;
+            var i = Landed(false); i.DistanceFromAnchor = 20f + SlimeWander.RangeSlack + 1f;
             Assert.Equal(RoamAction.ToDeck, TooBigRoam.Decide(i));
         }
 

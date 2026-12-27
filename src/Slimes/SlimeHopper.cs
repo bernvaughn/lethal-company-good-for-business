@@ -377,8 +377,13 @@ namespace GoodForBusiness.Slimes
                     },
                     (y, factor) =>
                     {
-                        if (outside) return SphereHitsOther(new Vector3(cc.x, y + radius + 0.05f, cc.z), radius, mask);
-                        if (ShipClearance.IsBodyClear(new Vector3(cc.x, y, cc.z), y, radius * factor, probe, transform, out var blocker)) return false;
+                        Collider? blocker;
+                        if (outside)
+                        {
+                            var center = new Vector3(cc.x, y + HopLanding.OutsideBodyLift(radius), cc.z);
+                            if (!SphereHitsOther(center, radius, mask, out blocker)) return false;
+                        }
+                        else if (ShipClearance.IsBodyClear(new Vector3(cc.x, y, cc.z), y, radius * factor, probe, transform, out blocker)) return false;
                         if (blocker != null) _blockers[HopRefusal.BodyBlocked] = $"{blocker.name} (layer {LayerMask.LayerToName(blocker.gameObject.layer)})";
                         return true;
                     },
@@ -478,10 +483,11 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
-        private bool SphereHitsOther(Vector3 center, float radius, int mask)
+        private bool SphereHitsOther(Vector3 center, float radius, int mask, out Collider? blocker)
         {
             foreach (var col in Physics.OverlapSphere(center, radius, mask, QueryTriggerInteraction.Ignore))
-                if (!IsMine(col)) return true;
+                if (!IsMine(col)) { blocker = col; return true; }
+            blocker = null;
             return false;
         }
     }
