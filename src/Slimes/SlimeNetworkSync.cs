@@ -508,6 +508,7 @@ namespace GoodForBusiness.Slimes
             if (!IsServer || !IsSpawned) return;
             if (IsCaptured) WatchCaptor();
             TickEmotion();
+            ClingerRescueHost.Tick();
             if (Time.time < _nextCheck) return;
             _nextCheck = Time.time + 1f;
             int cost = ConfiguredCost();
@@ -825,6 +826,55 @@ namespace GoodForBusiness.Slimes
             _eating.Remove(itemObj.NetworkObjectId);
         }
 
+        /// <summary>A player asks the slime to eat a Tulip Snake or Snare Flea that clings to them. The host checks reach and picks one creature.</summary>
+        [ServerRpc(RequireOwnership = false)]
+        public void FeedClingerServerRpc(bool flea, ServerRpcParams rpcParams = default)
+        {
+            var round = StartOfRound.Instance;
+            const string act = "Feed clinger";
+            if (round == null) return;
+            PlayerControllerB? sender = null;
+            foreach (var p in round.allPlayerScripts)
+            {
+                if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
+            }
+            if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) { LogRefused(act, "sender missing or dead", -1f, 0f); return; }
+            if (!ClingerReach(sender, flea, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
+            if (!ClingerFeed.TryEat(this, sender, flea ? Clinger.SnareFlea : Clinger.TulipSnake, "prompt")) LogRefused(act, "nothing to eat or slime busy", dist, limit);
+        }
+
+        /// <summary>Host check. A snake uses the normal feed reach. A flea uses SnareFleaReachMeters from the prompt box to the eye.</summary>
+        internal bool ClingerReach(PlayerControllerB player, bool flea, out float distance, out float limit)
+        {
+            if (!flea) return InReach(player, out distance, out limit);
+            var eye = player.gameplayCamera != null ? player.gameplayCamera.transform.position : player.transform.position + Vector3.up * 1.6f;
+            var baby = GetComponent<BabySlime>();
+            float d = baby != null ? baby.ReachDistance(eye) : -1f;
+            if (d < 0f) d = (player.transform.position - transform.position).magnitude;
+            distance = d;
+            limit = GoodForBusinessPlugin.ModConfig.SnareFleaReachMeters.Value;
+            return d <= limit;
+        }
+
+        /// <summary>Host only. The creature is gone: feed the slime, log, and tell every peer.</summary>
+        internal void FinishClingerMeal(int food, Clinger kind, string note, string logLine)
+        {
+            bool grewNow = ApplyFed(food, note, true, " by a clinging " + ClingerMeal.Label(kind));
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {logLine}");
+            FedClingerClientRpc(grewNow, food, ClingerMeal.Label(kind));
+        }
+
+        /// <summary>Runs on every peer. The fed event, without a second eat show: the creature was pulled in already.</summary>
+        [ClientRpc]
+        private void FedClingerClientRpc(bool grewNow, int amount, string creature)
+        {
+            try { GetComponent<BabySlime>()?.NoteClingerFed(grewNow); }
+            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Clinger meal show failed: {e.Message}"); }
+            FedEvent?.Invoke(grewNow);
+            GoodForBusinessAPI.RaiseFed(gameObject, creature, amount);
+            if (grewNow) GoodForBusinessAPI.RaiseGrew(gameObject, Goo != null ? 1 + Goo.SizeStage.Value : 1);
+        }
+
         /// <summary>A player asks to eat a bite. The host checks it, shrinks the slime and tells every peer to heal.</summary>
         [ServerRpc(RequireOwnership = false)]
         public void BiteServerRpc(ServerRpcParams rpcParams = default)
@@ -887,7 +937,7 @@ namespace GoodForBusiness.Slimes
         /// Host only. Feeds scrap value. A hurt grown slime heals first when <paramref name="heals"/> is set,
         /// and only the rest counts toward growth. Returns true when the slime grew on this feed.
         /// </summary>
-        private bool ApplyFed(int value, string note, bool heals, string source = "")
+        internal bool ApplyFed(int value, string note, bool heals, string source = "")
         {
             int rest = value, healed = 0;
             if (heals && Goo != null && Grown.Value)

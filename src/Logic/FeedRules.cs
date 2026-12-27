@@ -37,8 +37,8 @@ namespace GoodForBusiness.Logic
             => !isScrap || deactivated || scrapValue <= 0 ? 0 : scrapValue;
 
         /// <summary>Whether the feed collider is on. A creature always offers it. A baby only while an item is held.</summary>
-        public static bool TriggerOn(bool isCreature, bool holdingItem, bool isHeld, bool captured, bool away = false)
-            => !isHeld && !captured && !away && (isCreature || holdingItem);
+        public static bool TriggerOn(bool isCreature, bool holdingItem, bool isHeld, bool captured, bool away = false, bool clinger = false)
+            => !isHeld && !captured && !away && (isCreature || holdingItem || clinger);
 
         public static string TipFor(FeedVerdict verdict, int feedValue, bool isFood, int multiplier, bool tooBigNext = false, bool heals = false, bool lucky = false)
         {

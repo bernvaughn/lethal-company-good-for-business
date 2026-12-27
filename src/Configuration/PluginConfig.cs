@@ -162,6 +162,12 @@ namespace GoodForBusiness.Configuration
         // Feeding
         public ConfigEntry<bool> AllowSlimedBeehive { get; }
         public ConfigEntry<string> NeverEatNames { get; }
+        public ConfigEntry<int> TulipSnakeFoodMin { get; }
+        public ConfigEntry<int> TulipSnakeFoodMax { get; }
+        public ConfigEntry<int> SnareFleaFoodMin { get; }
+        public ConfigEntry<int> SnareFleaFoodMax { get; }
+        public ConfigEntry<float> SnareFleaAutoRescueSeconds { get; }
+        public ConfigEntry<float> SnareFleaReachMeters { get; }
 
         // Food
         public ConfigEntry<int> FoodMultiplier { get; }
@@ -724,6 +730,25 @@ namespace GoodForBusiness.Configuration
                 "When true, slimes may eat the Slimed Beehive. Slimes never eat eggs or bodies. Scrap from other mods can be fed, whatever its item class.");
             NeverEatNames = config.Bind("Feeding", "NeverEatNames", FoodRules.DefaultNeverEatNames,
                 "Comma-separated words. A slime refuses any item whose name or prefab name contains an entry. Case, spaces and punctuation are ignored. This wins over every other feeding and food setting. The defaults are key objectives or items that hold other items.");
+
+            TulipSnakeFoodMin = config.Bind("Feeding", "TulipSnakeFoodMin", ClingerMeal.TulipSnakeMinDefault,
+                new ConfigDescription("A slime that eats a clinging Tulip Snake grows by a roll between this and TulipSnakeFoodMax. Used only when Sell Bodies is not installed. With it, its own Tulip Snake body prices and multipliers are used.",
+                    new AcceptableValueRange<int>(0, ClingerMeal.PriceMax)));
+            TulipSnakeFoodMax = config.Bind("Feeding", "TulipSnakeFoodMax", ClingerMeal.TulipSnakeMaxDefault,
+                new ConfigDescription("The top of the Tulip Snake food roll. Used only when Sell Bodies is not installed.",
+                    new AcceptableValueRange<int>(0, ClingerMeal.PriceMax)));
+            SnareFleaFoodMin = config.Bind("Feeding", "SnareFleaFoodMin", ClingerMeal.SnareFleaMinDefault,
+                new ConfigDescription("A slime that eats a Snare Flea off a head grows by a roll between this and SnareFleaFoodMax. Used only when Sell Bodies is not installed. With it, its own Centipede body prices and multipliers are used.",
+                    new AcceptableValueRange<int>(0, ClingerMeal.PriceMax)));
+            SnareFleaFoodMax = config.Bind("Feeding", "SnareFleaFoodMax", ClingerMeal.SnareFleaMaxDefault,
+                new ConfigDescription("The top of the Snare Flea food roll. Used only when Sell Bodies is not installed.",
+                    new AcceptableValueRange<int>(0, ClingerMeal.PriceMax)));
+            SnareFleaAutoRescueSeconds = config.Bind("Feeding", "SnareFleaAutoRescueSeconds", ClingerMeal.AutoRescueDefault,
+                new ConfigDescription("A slime within reach of a player with a Snare Flea on the head takes the flea off and eats it after this many seconds, with no key press. 0 turns it off.",
+                    new AcceptableValueRange<float>(0f, ClingerMeal.AutoRescueMax)));
+            SnareFleaReachMeters = config.Bind("Feeding", "SnareFleaReachMeters", ClingerMeal.FleaReachDefault,
+                new ConfigDescription("How far a slime reaches for a Snare Flea, in metres from the slime's prompt box to the player's eye. The box grows with the slime.",
+                    new AcceptableValueRange<float>(ClingerMeal.FleaReachMin, ClingerMeal.FleaReachMax)));
 
             // Food
             FoodMultiplier = config.Bind("Food", "Multiplier", 2,

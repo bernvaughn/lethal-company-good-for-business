@@ -97,6 +97,11 @@ namespace GoodForBusiness.Slimes
             if (_sync == null || !_sync.IsSpawned) return;
             var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
             if (player != local || local == null) return;
+            if (ClingerLocal.Find(local, out bool flea) && ClingerFeed.SlimeFreeLocal(_sync))
+            {
+                _sync.FeedClingerServerRpc(flea);
+                return;
+            }
             var held = local.currentlyHeldObjectServer;
             if (IsChargeable(held))
             {
@@ -186,6 +191,13 @@ namespace GoodForBusiness.Slimes
             _growSound = false;
             _monster = monster != null ? monster.transform : null;
             DropProxy();
+        }
+
+        /// <summary>Runs on every peer when a clinging creature was eaten. The pull-in was the show, so the fed event adds none.</summary>
+        internal void NoteClingerFed(bool grewNow)
+        {
+            _eatHandled = EatingOn;
+            _growSound |= grewNow && EatingOn;
         }
 
         /// <summary>Runs on every peer when a slime refuses an item: mouth closed, one head shake.</summary>
@@ -524,13 +536,21 @@ namespace GoodForBusiness.Slimes
             bool biting = medicCreature && !holdingItem;
             var bite = biting ? BiteVerdictFor(local) : BiteVerdict.NotMedic;
             bool creature = _item == null;
-            _lastOtherPrompt = charging || biting;
+            bool clinger = ClingerMeal.PromptOn(ClingerLocal.Find(local, out bool clingFlea), !isHeld && ClingerFeed.SlimeFreeLocal(_sync) && !(_bee != null && _bee.Away));
+            _lastOtherPrompt = charging || biting || clinger;
             _lastBabyInHand = false;
             _lastVerdict = FeedVerdict.NothingHeld;
-            if (_feedCol != null) _feedCol.enabled = FeedRules.TriggerOn(creature, holdingItem, isHeld, _sync.IsCaptured, _bee != null && _bee.Away);
+            if (_feedCol != null) _feedCol.enabled = FeedRules.TriggerOn(creature, holdingItem, isHeld, _sync.IsCaptured, _bee != null && _bee.Away, clinger);
             if (_trigger != null)
             {
-                if (charging)
+                if (clinger)
+                {
+                    var kind = clingFlea ? Clinger.SnareFlea : Clinger.TulipSnake;
+                    _trigger.holdInteraction = false;
+                    _trigger.interactable = true;
+                    _trigger.hoverTip = _trigger.disabledHoverTip = ClingerMeal.Tip(kind);
+                }
+                else if (charging)
                 {
                     var cv = ChargeVerdictFor(heldNow);
                     _trigger.holdInteraction = false;
@@ -692,6 +712,7 @@ namespace GoodForBusiness.Slimes
             }
 
             UpdateFeedState();
+            FleaPrompt.Tick();
             TickEat();
             UpdateEmotion();
             DebugLog(round);

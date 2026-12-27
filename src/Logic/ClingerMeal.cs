@@ -1,0 +1,85 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+
+namespace GoodForBusiness.Logic
+{
+    public enum Clinger { TulipSnake, SnareFlea }
+
+    /// <summary>
+    /// A slime eats a clinging Tulip Snake or Snare Flea. The food is valued like the body the creature would sell as
+    /// (SellBodiesFixed min and max, with its multipliers). Pure logic. The game code reads the settings.
+    /// </summary>
+    public static class ClingerMeal
+    {
+        public const int PriceMax = 10000;
+        public const int TulipSnakeMinDefault = 25, TulipSnakeMaxDefault = 40;
+        public const int SnareFleaMinDefault = 45, SnareFleaMaxDefault = 70;
+        public const float FleaReachDefault = 4f, FleaReachMin = 1f, FleaReachMax = 20f;
+        public const float AutoRescueDefault = 2f, AutoRescueMax = 60f;
+
+        public static string Label(Clinger c) => c == Clinger.TulipSnake ? "Tulip Snake" : "Snare Flea";
+
+        /// <summary>The creature name in SellBodiesFixed's config keys.</summary>
+        public static string SellBodiesName(Clinger c) => c == Clinger.TulipSnake ? "Tulip Snake" : "Centipede";
+
+        public static string Tip(Clinger c) => $"Feed the {Label(c)} to the slime";
+
+        public static (int Min, int Max) DefaultRange(Clinger c)
+            => c == Clinger.TulipSnake ? (TulipSnakeMinDefault, TulipSnakeMaxDefault) : (SnareFleaMinDefault, SnareFleaMaxDefault);
+
+        /// <summary>A reversed range is swapped. Both ends are kept between 0 and <see cref="PriceMax"/>.</summary>
+        public static (int Min, int Max) Range(int min, int max)
+        {
+            if (min > max) { var t = min; min = max; max = t; }
+            return (Math.Max(0, Math.Min(PriceMax, min)), Math.Max(0, Math.Min(PriceMax, max)));
+        }
+
+        /// <summary>
+        /// The price factor SellBodiesFixed applies to a body. 1 when its multiplier is off.
+        /// Enemy: 1 + (inside power + outside power - 10) / 100. Vanilla: the round's scrap multiplier times 2.5.
+        /// </summary>
+        public static float Multiplier(bool enabled, float value, bool enemyOn, int maxInsidePower, int maxOutsidePower, bool vanillaOn, float scrapMultiplier)
+        {
+            if (!enabled) return 1f;
+            float e = enemyOn ? 1f + (maxInsidePower + maxOutsidePower - 10) / 100f : 1f;
+            float v = vanillaOn ? scrapMultiplier * 2.5f : 1f;
+            return e * v * value;
+        }
+
+        /// <summary>Like Unity's Random.Range(int,int): min up to max - 1. Min when the range is empty. <paramref name="roll01"/> is in 0..1.</summary>
+        public static int Roll(int min, int max, float roll01)
+        {
+            if (max <= min) return min;
+            int n = min + (int)(Math.Max(0f, Math.Min(0.999999f, roll01)) * (max - min));
+            return Math.Min(n, max - 1);
+        }
+
+        /// <summary>The food: the rolled price times the multiplier, cut to a whole number, never negative.</summary>
+        public static int Value(int rolled, float multiplier) => Math.Max(0, (int)(rolled * multiplier));
+
+        public static string LogLine(string creature, string player, int food, int min, int max, float multiplier, bool sellBodies)
+            => string.Format(CultureInfo.InvariantCulture, "Slime ate a clinging {0} off {1}: food {2} ({3} range {4}-{5}, multiplier {6:0.###})",
+                creature, player, food, sellBodies ? "sell-bodies" : "own", min, max, sellBodies ? multiplier : 1f);
+
+        /// <summary>A setting of 0 or less turns the rescue off.</summary>
+        public static bool RescueDue(float secondsInReach, float setting) => setting > 0f && secondsInReach >= setting;
+
+        /// <summary>The index of the snake to eat: a snake that is not a main snake first, then the lowest cling position. -1 for none.</summary>
+        public static int PickSnake(IList<(bool IsMain, float ClingPosition)> snakes)
+        {
+            int best = -1;
+            for (int i = 0; i < snakes.Count; i++)
+            {
+                if (best < 0) { best = i; continue; }
+                var a = snakes[i]; var b = snakes[best];
+                if (a.IsMain != b.IsMain) { if (!a.IsMain) best = i; continue; }
+                if (a.ClingPosition < b.ClingPosition) best = i;
+            }
+            return best;
+        }
+
+        /// <summary>The feed collider is on while the local player has a clinger and this slime is free to eat.</summary>
+        public static bool PromptOn(bool hasClinger, bool slimeFree) => hasClinger && slimeFree;
+    }
+}

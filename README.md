@@ -69,6 +69,16 @@ A hurt grown slime of any kind (not a Medic) with no job, outdoors, on the chain
 
 An egg picks its kind by `Weight` (the same for every kind by default). The host can turn kinds off in `[Slime Kinds]`.
 
+### Feeding a clinging creature
+
+A Tulip Snake latched onto you, or a Snare Flea on your head, can be fed to a slime. Stand within reach of any slime, baby or grown, of any kind. The slime's prompt reads "Feed the Tulip Snake to the slime" or "Feed the Snare Flea to the slime". A flea blinds you, so a large prompt also fills the screen while a slime is in reach. The slime pulls the creature off you and eats it. The creature is removed and leaves no body, so it cannot also be sold. Each press eats one Tulip Snake. The reach grows with the slime's size.
+
+A slime within reach of a Snare Flea takes it off by itself after `SnareFleaAutoRescueSeconds` (2 s). Set it to 0 to turn this off.
+
+The food is what the body would have sold for. With [Sell Bodies](https://thunderstore.io/c/lethal-company/p/Entity378/SellBodiesFixed/) installed, the mod reads its config as it is now: a roll between `Min price of Tulip Snake Bodies` and `Max price of Tulip Snake Bodies` (Snare Flea: the Centipede keys), with its `[Multiplier Options]` applied as it applies them to a body. Without it, the slime uses `TulipSnakeFoodMin/Max` (25 to 40) and `SnareFleaFoodMin/Max` (45 to 70). The food bonus does not apply. The host decides, and it works for every player.
+
+Sell Bodies body items are scrap, so a slime also eats a dead monster body at its scrap value.
+
 ## Terminal
 
 Each slime kind has a bestiary entry at the ship terminal with three parts: Baby, Grown and Too big. An entry unlocks the first time any player scans that kind, baby or grown, with the usual new-creature popup. Before that it shows "No data". Unlocks are saved with the save file and shared with every player.
@@ -395,6 +405,10 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 |---|---|---|
 | `AllowSlimedBeehive` | false | Lets slimes eat the Slimed Beehive. |
 | `NeverEatNames` | `Apparatus, Shopping Cart, Belt bag, Utility Belt, Key` | Items whose name contains an entry are refused. |
+| `TulipSnakeFoodMin` / `TulipSnakeFoodMax` | 25 / 40 | Food from a clinging Tulip Snake. Used only without Sell Bodies. |
+| `SnareFleaFoodMin` / `SnareFleaFoodMax` | 45 / 70 | Food from a Snare Flea on the head. Used only without Sell Bodies. |
+| `SnareFleaAutoRescueSeconds` | 2 | A slime in reach takes a Snare Flea off after this long. 0 turns it off. |
+| `SnareFleaReachMeters` | 4 | How far a slime reaches for a Snare Flea, from its prompt box to the player's eye. |
 
 ### Food
 

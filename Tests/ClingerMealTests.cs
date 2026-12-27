@@ -1,0 +1,115 @@
+using System.Collections.Generic;
+using GoodForBusiness.Logic;
+using Xunit;
+
+namespace GoodForBusiness.Tests
+{
+    public class ClingerMealTests
+    {
+        [Fact] public void Roll_ExcludesMax()
+        {
+            Assert.Equal(25, ClingerMeal.Roll(25, 40, 0f));
+            Assert.Equal(39, ClingerMeal.Roll(25, 40, 1f));
+            Assert.Equal(39, ClingerMeal.Roll(25, 40, 0.999999f));
+        }
+
+        [Fact] public void Roll_EmptyRange_GivesMin()
+        {
+            Assert.Equal(30, ClingerMeal.Roll(30, 30, 0.7f));
+            Assert.Equal(30, ClingerMeal.Roll(30, 10, 0.7f));
+        }
+
+        [Fact] public void Roll_StaysInsideRange()
+        {
+            for (float r = 0f; r <= 1f; r += 0.01f)
+            {
+                int n = ClingerMeal.Roll(45, 70, r);
+                Assert.InRange(n, 45, 69);
+            }
+        }
+
+        [Fact] public void Multiplier_PowerTenAndScrap04_IsOne()
+            => Assert.Equal(1f, ClingerMeal.Multiplier(true, 1f, true, 5, 5, true, 0.4f), 3);
+
+        [Fact] public void Multiplier_Disabled_IsOne()
+            => Assert.Equal(1f, ClingerMeal.Multiplier(false, 3f, true, 50, 50, true, 2f));
+
+        [Fact] public void Multiplier_EnemyOff_UsesVanillaOnly()
+            => Assert.Equal(2.5f, ClingerMeal.Multiplier(true, 1f, false, 50, 50, true, 1f), 3);
+
+        [Fact] public void Multiplier_AllParts()
+            // enemy 1 + (12 + 8 - 10) / 100 = 1.1; vanilla 0.8 * 2.5 = 2; value 1.5
+            => Assert.Equal(3.3f, ClingerMeal.Multiplier(true, 1.5f, true, 12, 8, true, 0.8f), 3);
+
+        [Fact] public void Multiplier_BothOff_IsValue()
+            => Assert.Equal(1.5f, ClingerMeal.Multiplier(true, 1.5f, false, 12, 8, false, 0.8f), 3);
+
+        [Fact] public void Value_CutsToWholeAndNeverNegative()
+        {
+            Assert.Equal(40, ClingerMeal.Value(37, 1.1f));
+            Assert.Equal(0, ClingerMeal.Value(10, -2f));
+            Assert.Equal(30, ClingerMeal.Value(30, 1f));
+        }
+
+        [Fact] public void Fallback_Defaults()
+        {
+            Assert.Equal((25, 40), ClingerMeal.DefaultRange(Clinger.TulipSnake));
+            Assert.Equal((45, 70), ClingerMeal.DefaultRange(Clinger.SnareFlea));
+        }
+
+        [Fact] public void Range_SwapsReversedAndClamps()
+        {
+            Assert.Equal((10, 20), ClingerMeal.Range(20, 10));
+            Assert.Equal((0, ClingerMeal.PriceMax), ClingerMeal.Range(-5, 999999));
+        }
+
+        [Fact] public void Names()
+        {
+            Assert.Equal("Tulip Snake", ClingerMeal.SellBodiesName(Clinger.TulipSnake));
+            Assert.Equal("Centipede", ClingerMeal.SellBodiesName(Clinger.SnareFlea));
+            Assert.Equal("Snare Flea", ClingerMeal.Label(Clinger.SnareFlea));
+        }
+
+        [Fact] public void Tips()
+        {
+            Assert.Equal("Feed the Tulip Snake to the slime", ClingerMeal.Tip(Clinger.TulipSnake));
+            Assert.Equal("Feed the Snare Flea to the slime", ClingerMeal.Tip(Clinger.SnareFlea));
+        }
+
+        [Fact] public void LogLine_SellBodies()
+            => Assert.Equal("Slime ate a clinging Snare Flea off Ana: food 61 (sell-bodies range 45-70, multiplier 1.1)",
+                ClingerMeal.LogLine("Snare Flea", "Ana", 61, 45, 70, 1.1f, true));
+
+        [Fact] public void LogLine_Own()
+            => Assert.Equal("Slime ate a clinging Tulip Snake off Bo: food 30 (own range 25-40, multiplier 1)",
+                ClingerMeal.LogLine("Tulip Snake", "Bo", 30, 25, 40, 2f, false));
+
+        [Fact] public void RescueDue_ZeroIsOff()
+        {
+            Assert.False(ClingerMeal.RescueDue(100f, 0f));
+            Assert.False(ClingerMeal.RescueDue(1.9f, 2f));
+            Assert.True(ClingerMeal.RescueDue(2f, 2f));
+        }
+
+        [Fact] public void PickSnake_NonMainFirstThenLowestPosition()
+        {
+            var list = new List<(bool, float)> { (true, 0f), (false, 3f), (false, 1f) };
+            Assert.Equal(2, ClingerMeal.PickSnake(list));
+            Assert.Equal(-1, ClingerMeal.PickSnake(new List<(bool, float)>()));
+            Assert.Equal(0, ClingerMeal.PickSnake(new List<(bool, float)> { (true, 0f), (true, 2f) }));
+        }
+
+        [Fact] public void Config_RangesAreSane()
+        {
+            Assert.True(ClingerMeal.FleaReachMin < ClingerMeal.FleaReachDefault && ClingerMeal.FleaReachDefault < ClingerMeal.FleaReachMax);
+            Assert.True(ClingerMeal.AutoRescueDefault > 0f && ClingerMeal.AutoRescueDefault <= ClingerMeal.AutoRescueMax);
+        }
+
+        [Fact] public void PromptOn_NeedsClingerAndFreeSlime()
+        {
+            Assert.True(ClingerMeal.PromptOn(true, true));
+            Assert.False(ClingerMeal.PromptOn(false, true));
+            Assert.False(ClingerMeal.PromptOn(true, false));
+        }
+    }
+}

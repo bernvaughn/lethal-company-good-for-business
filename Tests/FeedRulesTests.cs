@@ -69,6 +69,20 @@ namespace GoodForBusiness.Tests
             Assert.Equal(" (food x2)", FeedRules.FedNote(40, true, 2));
             Assert.Equal("", FeedRules.FedNote(20, false, 2));
         }
+        [Fact] public void DeadThumperBody_IsScrap_FeedsAtScrapValue()
+        {
+            // A Sell Bodies body is a PhysicsProp scrap item, not a RagdollGrabbableObject. Found by code reading, not a play test.
+            Assert.Equal(FeedVerdict.Ok, FeedRules.Check(false, false, false, "Dead Thumper", false, false, FeedRules.IsStoreTool(true, false)));
+            Assert.Equal(140, FeedRules.FeedValue(true, 140, false));
+        }
+
+        [Fact] public void TriggerOn_WithClinger()
+        {
+            Assert.True(FeedRules.TriggerOn(false, false, false, false, false, true));
+            Assert.False(FeedRules.TriggerOn(false, false, true, false, false, true));
+            Assert.False(FeedRules.TriggerOn(false, false, false, true, false, true));
+        }
+
         [Fact] public void TriggerOnRule()
         {
             Assert.True(FeedRules.TriggerOn(true, false, false, false));
