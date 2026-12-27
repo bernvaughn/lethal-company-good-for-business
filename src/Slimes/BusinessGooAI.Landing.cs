@@ -169,6 +169,14 @@ namespace GoodForBusiness.Slimes
             if (IsOnRoof) ClearOrbitSlot(round, false, false);
         }
 
+        /// <summary>Host only. Leaves the wait above the roof and flies to a spot found by a retry.</summary>
+        internal void LaunchFromRoof(StartOfRound round, Vector3 spot)
+        {
+            EndRoofWait(round);
+            _wasFloating = false;
+            BeginLaunch(round, spot, false, false);
+        }
+
         // ---- Piles ----
 
         /// <summary>Host only. Every second, a slime outside that overlaps another hops directly away from it.</summary>

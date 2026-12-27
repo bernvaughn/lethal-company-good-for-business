@@ -229,7 +229,7 @@ namespace GoodForBusiness.Slimes
             var box = round.shipInnerRoomBounds != null ? (Bounds?)round.shipInnerRoomBounds.bounds : null;
             if (box.HasValue) { var b = box.Value; b.Expand(0.4f); box = b; }
             var ship = _ship;
-            int start = NodeAt(ship.InverseTransformPoint(RawInsideDoor(round)), 2f);
+            int start = SeedNode(ship.InverseTransformPoint(RawInsideDoor(round)));
             _exit = ExitCrossing.Find(_graph, start, n => box.HasValue ? box.Value.Contains(ship.TransformPoint(new Vector3(n.X, n.Y + 0.5f, n.Z))) : n.Covered);
             return _exit;
         }
@@ -296,17 +296,30 @@ namespace GoodForBusiness.Slimes
         private static void RouteAtBuild(StartOfRound round, WalkGraph g, bool withGround, List<FloorNode> list, float ms)
         {
             HasRoute = false;
-            int start = NodeAt(round.elevatorTransform.InverseTransformPoint(InsideDoor(round)), 2f);
+            var seedAt = round.elevatorTransform.InverseTransformPoint(InsideDoor(round));
+            int start = SeedNode(seedAt);
             int ship = 0, ground = 0;
             foreach (var n in list) { if (n.Kind == FloorKind.Ship) ship++; else if (n.Kind == FloorKind.Ground) ground++; }
             string head = $"Walk map built ({(withGround ? "landed" : "orbit")}): {list.Count} nodes ({ship} ship, {ground} ground), {g.DeckCount()} deck(s), dropped {_stats.Thin} thin, {_stats.Roof} roof, {_stats.CutOff} cut off, {ms:0} ms.";
+            if (start >= 0 && Log) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Walk map seed: ship-local ({g[start].X:0.0}, {g[start].Y:0.0}, {g[start].Z:0.0}) from inside door ({seedAt.x:0.0}, {seedAt.y:0.0}, {seedAt.z:0.0}).");
+            Thin = false;
+            if (withGround)
+            {
+                int area = ProbedGround.CountIn(_graphMinX(list), _graphMaxX(list), _graphMinZ(list), _graphMaxZ(list), round) * 4;
+                var why0 = WalkMapHealth.Check(_stats.RawShip, ship, ground, area, ProbedGround.Active(round));
+                if (why0 != null)
+                {
+                    Thin = true;
+                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Walk map thin: {ship} of {_stats.RawShip} ship nodes kept, {ground} ground nodes vs {area} from the ground probe in the same area ({why0}).");
+                }
+            }
             if (!withGround) { NoRouteWhy = "in orbit"; if (Log) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {head}"); return; }
             var path = g.RouteOut(start, out var why);
             string bridge = "";
             if (path == null && why == NoRouteReason.GroundUnreachable && start >= 0)
             {
                 // The ground is there but no walk joins it (a sand bank, a step, a gap). Look wider: bridge the nearest gap of up to 4 m.
-                if (g.FindGroundBridge(start, Margin, 2f, out int from, out int gnd, out float nearest))
+                if (g.FindGroundBridge(start, Margin, 2f, out int from, out int gnd, out float nearest, 3f))
                 {
                     g.AddEdge(from, gnd);
                     path = g.RouteOut(start, out why);
@@ -333,6 +346,16 @@ namespace GoodForBusiness.Slimes
             if (Log)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {head} Route out: {path.Count} nodes, {len:0.0} m, last ship floor ship-local ({s.X:0.0}, {s.Y:0.0}, {s.Z:0.0}), ground ship-local ({last.X:0.0}, {last.Y:0.0}, {last.Z:0.0}).{bridge}");
         }
+
+        /// <summary>True when the last landed walk map was far thinner than the ship and the probed ground.</summary>
+        public static bool Thin;
+
+        private static float _graphMinX(List<FloorNode> l) { float m = float.MaxValue; foreach (var n in l) m = Mathf.Min(m, n.X); return m; }
+        private static float _graphMaxX(List<FloorNode> l) { float m = float.MinValue; foreach (var n in l) m = Mathf.Max(m, n.X); return m; }
+        private static float _graphMinZ(List<FloorNode> l) { float m = float.MaxValue; foreach (var n in l) m = Mathf.Min(m, n.Z); return m; }
+        private static float _graphMaxZ(List<FloorNode> l) { float m = float.MinValue; foreach (var n in l) m = Mathf.Max(m, n.Z); return m; }
+
+        private static int SeedNode(Vector3 local) => _graph != null ? WalkSeed.Pick(_graph, local.x, local.y + 0.1f, local.z) : -1;
 
         private static int NodeAt(Vector3 local, float maxDist) => _graph != null ? _graph.NearestNode(local.x, local.y + 0.1f, local.z, maxDist) : -1;
 

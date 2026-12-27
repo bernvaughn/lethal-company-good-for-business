@@ -63,6 +63,22 @@ namespace GoodForBusiness.Slimes
             return _grid.IsGround(p.x, p.z, p.y);
         }
 
+        /// <summary>How many 1 m cells of probed ground lie in a ship-local rectangle (measured in the world, beside the ship). 0 when the probe is off.</summary>
+        public static int CountIn(float minX, float maxX, float minZ, float maxZ, StartOfRound round)
+        {
+            if (!Active(round) || round.elevatorTransform == null) return 0;
+            Ensure(round);
+            var ship = round.elevatorTransform;
+            int count = 0;
+            for (float x = minX; x <= maxX; x += 1f)
+                for (float z = minZ; z <= maxZ; z += 1f)
+                {
+                    var w = ship.TransformPoint(new Vector3(x, 0f, z));
+                    if (_grid.IsGround(w.x, w.z)) count++;
+                }
+            return count;
+        }
+
         /// <summary>The nav mesh point within r of p, else (probe active) the nearest probed ground cell within r.</summary>
         public static bool Sample(Vector3 p, float r, out Vector3 hit)
         {
