@@ -28,6 +28,26 @@ namespace GoodForBusiness.Tests
             Func<LandingSpot, bool>? body = null, Func<LandingSpot, bool>? arc = null, float? reach = null, bool stuck = false) =>
             FloorJump.Pick(spots, from, target, r, reach ?? FloorJump.Reach(r), players ?? None, slimes ?? None, body ?? (_ => true), arc ?? (_ => true), tally, stuck);
 
+        [Fact]
+        public void NarrowSpot_PassesWithSqueezeFactor_NotWithStrict()
+        {
+            float r = 0.5f;
+            var spots = Deck(Lower, width: 0.5f);
+            var strict = new JumpTally();
+            Assert.Equal(-1, FloorJump.Pick(spots, StairTop, (-4f, -19f), r, FloorJump.Reach(r), None, None, _ => true, _ => true, strict, false, 1f));
+            Assert.Equal(JumpRefusal.Narrow, strict.Top);
+            Assert.True(FloorJump.Pick(spots, StairTop, (-4f, -19f), r, FloorJump.Reach(r), None, None, _ => true, _ => true, new JumpTally(), false, 0.33f) >= 0);
+        }
+
+        [Fact]
+        public void TooNarrowSpot_StillRefusedWithSqueezeFactor()
+        {
+            var spots = Deck(Lower, width: 0.2f);
+            var t = new JumpTally();
+            Assert.Equal(-1, FloorJump.Pick(spots, StairTop, (-4f, -19f), 0.5f, FloorJump.Reach(0.5f), None, None, _ => true, _ => true, t, false, 0.33f));
+            Assert.Equal(JumpRefusal.Narrow, t.Top);
+        }
+
         [Theory, MemberData(nameof(Radii))]
         public void Down_FindsTheSpotNearestTheTarget(float r)
         {

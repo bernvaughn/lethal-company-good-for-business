@@ -75,6 +75,7 @@ namespace GoodForBusiness.Slimes
             DeckNodes.Clear();
             _underDeck = null;
             _levelNode = null;
+            OpeningClaims.Shared.Clear();
         }
 
         private static bool Log => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;

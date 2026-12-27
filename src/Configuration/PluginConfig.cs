@@ -178,6 +178,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> HopsMin { get; }
         public ConfigEntry<int> HopsMax { get; }
         public ConfigEntry<float> HopLengthMultiplier { get; }
+        public ConfigEntry<float> SqueezeMinOpening { get; }
         public ConfigEntry<float> TravelPauseMultiplier { get; }
 
         // Danger
@@ -214,6 +215,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> TooBigNearShipMaxMeters { get; }
         public ConfigEntry<string> TooBigRoamMetersPerSizeStage { get; }
         public ConfigEntry<string> TurnBackDistancePerSizeStage { get; }
+        public ConfigEntry<float> KeepClearMeters { get; }
+        public ConfigEntry<float> FleeMeters { get; }
         public ConfigEntry<float> RetryAfterSeconds { get; }
         public ConfigEntry<int> RetryMax { get; }
 
@@ -716,6 +719,9 @@ namespace GoodForBusiness.Configuration
             HopLengthMultiplier = config.Bind("Behaviour", "HopLengthMultiplier", ConfigRules.HopLengthMultiplierDefault,
                 new ConfigDescription("Multiplies the length of every hop of baby, grown and too-big slimes. Height and air time grow with it. A hop is shortened when there is no room.",
                     new AcceptableValueRange<float>(ConfigRules.HopLengthMultiplierMin, ConfigRules.HopLengthMultiplierMax)));
+            SqueezeMinOpening = config.Bind("Behaviour", "SqueezeMinOpening", Squeeze.DefaultFactor,
+                new ConfigDescription("A slime squeezes through an opening (door, stair opening, furniture gap) when the far side has room for its whole body and the opening is at least this share of its width. 1 asks for the whole body (the old rule).",
+                    new AcceptableValueRange<float>(Squeeze.MinFactor, Squeeze.MaxFactor)));
             TravelPauseMultiplier = config.Bind("Behaviour", "TravelPauseMultiplier", ConfigRules.TravelPauseMultiplierDefault,
                 new ConfigDescription("Multiplies the pause between hops while a slime travels (trips, the way to the door, going home, fleeing). Idle slimes keep HopsMin, HopsMax and the idle pauses.",
                     new AcceptableValueRange<float>(ConfigRules.TravelPauseMultiplierMin, ConfigRules.TravelPauseMultiplierMax)));
@@ -780,7 +786,11 @@ namespace GoodForBusiness.Configuration
             RetryMax = config.Bind("Wander", "RetryMax", Logic.TripRetry.RetryMaxDefault,
                 new ConfigDescription("How many times a slime on a trip checks its route again before it goes home. 0 goes home at once.", new AcceptableValueRange<int>(0, 20)));
             TurnBackDistancePerSizeStage = config.Bind("Wander", "TurnBackDistancePerSizeStage", WanderTable.DefaultTurnBack,
-                "How close a monster may come before a wandering slime turns back to the ship, in metres, one entry per size stage. A bigger slime is braver, so it lets a monster come closer.");
+                "How close a monster may come before an idle wandering slime turns back to the ship, in metres, one entry per size stage. A bigger slime is braver, so it lets a monster come closer. A slime on a trip uses KeepClearMeters and FleeMeters.");
+            KeepClearMeters = config.Bind("Wander", "KeepClearMeters", Logic.MonsterDetour.KeepClearDefault,
+                new ConfigDescription("A slime on its way to a goal goes around a dangerous monster and keeps this far from it, in metres. It waits and retries only when no way around exists.", new AcceptableValueRange<float>(2f, 50f)));
+            FleeMeters = config.Bind("Wander", "FleeMeters", Logic.MonsterDetour.FleeDefault,
+                new ConfigDescription("A dangerous monster this close, or one that chases the slime, makes a slime on a trip flee and give up, in metres.", new AcceptableValueRange<float>(1f, 30f)));
 
             SizeVariation = config.Bind("Visuals", "SizeVariation", SlimeSize.VariationDefault,
                 new ConfigDescription("How far each new slime's size may differ from its stage size, in percent. 0 turns it off. A change does not resize slimes that already exist.",
