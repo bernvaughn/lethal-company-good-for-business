@@ -17,7 +17,8 @@ namespace GoodForBusiness.Slimes
         private string _lastJumpRefusal = "";
         private Vector3? _floorJumpBlockedGoal;
         private int _nodeWaits;
-        private readonly FailedTries _failedTries = new FailedTries();
+        private readonly LastResortGate _gate = new LastResortGate();
+        private float _anchorY = float.NaN;
         private Vector3 _floorDest;
         private bool _lastResortLogged;
 
@@ -34,7 +35,13 @@ namespace GoodForBusiness.Slimes
                 return i >= 0 ? leg[i] : (Vector3?)null;
             }
             Vector3 target;
-            if (_mode == Mode.Out || _mode == Mode.ToDoor) target = ShipWalkMap.InsideDoor(round);
+            if (_mode == Mode.Out || _mode == Mode.ToDoor)
+            {
+                // A slime heading out only ever drops down. Never back inside from the doorway.
+                target = ShipWalkMap.InsideDoor(round);
+                if (target.y > pos.y || ShipClearance.DoorZone(pos, TargetRadius)) return null;
+                if (round.shipInnerRoomBounds != null && !round.shipInnerRoomBounds.bounds.Contains(pos)) return null;
+            }
             else if (GoalIs3()) target = _goal3!.Value;
             else return null;
             if (!FloorJump.OtherFloor(pos.y, target.y)) return null;
@@ -61,10 +68,10 @@ namespace GoodForBusiness.Slimes
             if (!due)
             {
                 if (TryFloorJump(round, pos, target, FloorJumpReason.Route)) return true;
-                return _failedTries.Count >= FloorJump.LastResortAfterTries && TryLastResort(round, pos, target);
+                return LastResortDue() && TryLastResort(round, pos, target);
             }
             if (TryFloorJump(round, pos, target, FloorJumpReason.Stuck)) return true;
-            if (_failedTries.Count >= FloorJump.LastResortAfterTries && TryLastResort(round, pos, target)) return true;
+            if (LastResortDue() && TryLastResort(round, pos, target)) return true;
             // No clear landing for this size: keep the floor and wander on it.
             if (!_floorJumpBlockedGoal.HasValue || Flat(_floorJumpBlockedGoal.Value, target) > 1.5f)
             {
@@ -88,7 +95,7 @@ namespace GoodForBusiness.Slimes
             bool stuck = reason == FloorJumpReason.Stuck;
             float r = TargetRadius;
             var ship = round.elevatorTransform;
-            var spots = ShipWalkMap.LandingSpots(pos, target);
+            var spots = ShipWalkMap.LandingSpots(pos, target, r);
             var slimes = SlimeHopper.CollectDiscs(transform, target.y);
             var players = new List<(float x, float z, float r)>();
             if (round.allPlayerScripts != null)
@@ -115,7 +122,7 @@ namespace GoodForBusiness.Slimes
             Collider? blocker = null;
             bool Body(LandingSpot s)
             {
-                bool clear = ShipClearance.IsBodyClear(new Vector3(s.X, s.Y, s.Z), s.Y, r, TargetProbe, transform, out var hit);
+                bool clear = ShipClearance.IsBodyClear(new Vector3(s.X, s.Y, s.Z), s.Y, r, TargetProbe, transform, out var hit, ShipWalkMap.StepAllowance);
                 if (!clear && blocker == null) blocker = hit;
                 return clear;
             }
@@ -125,7 +132,7 @@ namespace GoodForBusiness.Slimes
             var local = ship.InverseTransformPoint(pos);
             if (pick < 0)
             {
-                _failedTries.Fail((target.x, target.z));
+                _gate.Fail((target.x, target.z), Time.time, tally.Top);
                 string why = blocker != null ? $", blocker {blocker.name} layer {LayerMask.LayerToName(blocker.gameObject.layer)}" : "";
                 _lastJumpRefusal = $"top reason {tally.Top}, {spots.Count} spots, {tally}";
                 var line = $"[GoodForBusiness] Slime floor jump refused ({tally.Top}): kind {Kind}, size stage {SizeStage.Value}, from {local}, {spots.Count} spots, tally {tally}, reason {reason}{why}.";
@@ -134,7 +141,7 @@ namespace GoodForBusiness.Slimes
                 return false;
             }
             _lastJumpLine = "";
-            _failedTries.Reset();
+            _gate.Reset();
             _lastResortLogged = false;
             var spot = spots[pick];
             var to = new Vector3(spot.X, spot.Y, spot.Z);
@@ -156,32 +163,63 @@ namespace GoodForBusiness.Slimes
         {
             if (_hopper == null || _hopper.IsHopping || round.elevatorTransform == null) return false;
             var ship = round.elevatorTransform;
-            var spots = ShipWalkMap.LandingSpots(pos, target);
             float r = TargetRadius;
+            var spots = ShipWalkMap.LandingSpots(pos, target, r);
             bool down = target.y < pos.y;
             Vector3 anchor = pos;
             if (!down && ShipWalkMap.StairEnd(pos, _floorDest, out var top)) anchor = top;
             else if (!down) anchor = _floorDest;
-            int pick = FloorJump.LastResort(spots, (pos.x, pos.y, pos.z), (anchor.x, anchor.z),
-                s => ShipClearance.IsBodyClear(new Vector3(s.X, s.Y, s.Z), s.Y, r, TargetProbe, transform, out _));
+            var slimes = SlimeHopper.CollectDiscs(transform, target.y);
+            var players = new List<(float x, float z, float r)>();
+            if (round.allPlayerScripts != null)
+                foreach (var pl in round.allPlayerScripts)
+                    if (pl != null && pl.isPlayerControlled && !pl.isPlayerDead && !FloorJump.OtherFloor(target.y, pl.transform.position.y))
+                        players.Add((pl.transform.position.x, pl.transform.position.z, SlimeHopper.PlayerRadius));
+            int pick = FloorJump.LastResort(spots, (pos.x, pos.y, pos.z), (anchor.x, anchor.z), r, slimes, players,
+                s => ShipClearance.IsBodyClear(new Vector3(s.X, s.Y, s.Z), s.Y, r, TargetProbe, transform, out _, ShipWalkMap.StepAllowance), _rng);
             if (pick < 0)
             {
                 if (!_lastResortLogged)
-                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Slime last-resort jump: no spot on the map, kind {Kind}, size stage {SizeStage.Value}.");
+                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Slime last-resort jump: no clear open spot, kind {Kind}, size stage {SizeStage.Value}. It keeps trying.");
                 _lastResortLogged = true;
                 return false;
             }
             var spot = spots[pick];
             var to = new Vector3(spot.X, spot.Y, spot.Z);
             var local = ship.InverseTransformPoint(pos);
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime last-resort jump ({(down ? "drop" : "leap")}): kind {Kind}, size stage {SizeStage.Value}, ship-local {local} -> {ship.InverseTransformPoint(to)}, after {_failedTries.Count} failed tries.");
-            _failedTries.Reset();
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime last-resort jump ({(down ? "drop" : "leap")}): kind {Kind}, size stage {SizeStage.Value}, ship-local {local} -> {ship.InverseTransformPoint(to)}, reason {FloorReason()}, after {_gate.Count} counted refusals over {_gate.Seconds(Time.time):0} s.");
+            _gate.Reset();
             _lastResortLogged = false;
             _stuck.NoteHop(Time.time);
             _plan.HopStarted();
             _stall.Reset();
             JumpClientRpc(local, ship.InverseTransformPoint(to), FloorJump.Peak(pos.y, to.y), FloorJump.Duration(Flat(pos, to), to.y - pos.y));
             return true;
+        }
+
+        /// <summary>Why this slime wants another floor. Idle wandering is never a reason for the last resort.</summary>
+        private FloorChangeReason FloorReason()
+        {
+            if (_mode == Mode.Out || _mode == Mode.ToDoor) return FloorChangeReason.Leaving;
+            if (_mode == Mode.Returning || _mode == Mode.ToDeck) return FloorChangeReason.Home;
+            if (Errand != null || JobBusy || (Porter != null && Porter.Active)) return FloorChangeReason.Job;
+            return FloorChangeReason.Wander;
+        }
+
+        private bool LastResortDue()
+        {
+            bool outMode = _mode == Mode.Out || _mode == Mode.ToDoor;
+            bool atDoor = outMode && ShipClearance.DoorZone(transform.position, TargetRadius);
+            return _gate.Due(Time.time, FloorReason(), atDoor, GoodForBusinessPlugin.ModConfig.LastResortAfterSeconds.Value);
+        }
+
+        /// <summary>Host. Starts the 60 s no-last-resort cooldown when the slime has changed floor level.</summary>
+        private void NoteFloorLevel(float y)
+        {
+            if (float.IsNaN(_anchorY)) { _anchorY = y; return; }
+            if (!FloorJump.OtherFloor(_anchorY, y)) return;
+            _anchorY = y;
+            _gate.NoteFloorChange(Time.time);
         }
 
         [ClientRpc]

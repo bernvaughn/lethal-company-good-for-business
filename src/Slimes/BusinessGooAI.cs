@@ -414,6 +414,7 @@ namespace GoodForBusiness.Slimes
             }
             if (!IsServer) return;
             var p = transform.position;
+            NoteFloorLevel(p.y);
             bool sameLevel = !GoalIs3() || Mathf.Abs(p.y - _goal3!.Value.y) < 1f;
             _plan.HopLanded((p.x, p.z), RestSeconds(), sameLevel);
             if ((p - _movePos).sqrMagnitude > 1f) { _movePos = p; _moveAt = Time.time; }
@@ -595,10 +596,17 @@ namespace GoodForBusiness.Slimes
             }
             var door = Door;
             (float, float)? doorPos = door != null ? (door.transform.position.x, door.transform.position.z) : ((float, float)?)null;
-            if (ShipWalkMap.Ready && ShipWalkMap.TryPickSpot(pos, 1.5f, door != null ? door.transform.position : (Vector3?)null, 2f, _rng, out var deckSpot))
+            if (ShipWalkMap.Ready)
             {
-                SetGoal3(deckSpot, false); // any deck the slime can walk to, so the stairs get used
-                return;
+                // An idle slime keeps its floor. About one goal in six is on another floor, so the stairs still get used.
+                var doorAt = door != null ? door.transform.position : (Vector3?)null;
+                bool other = FloorJump.WantsOtherFloor(_rng.NextDouble());
+                if (ShipWalkMap.TryPickSpot(pos, 1.5f, doorAt, 2f, _rng, out var deckSpot, false, other ? FloorPick.Other : FloorPick.Own)
+                    || ShipWalkMap.TryPickSpot(pos, 1.5f, doorAt, 2f, _rng, out deckSpot, false, other ? FloorPick.Own : FloorPick.Other))
+                {
+                    SetGoal3(deckSpot, false);
+                    return;
+                }
             }
             if (SlimeTravel.PickShipSpot((pos.x, pos.z), (b.min.x, b.min.z), (b.max.x, b.max.z), 0.6f, 1.5f, doorPos, 2f, _rng, out var s))
                 _plan.SetGoal(s, false);
