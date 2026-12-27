@@ -104,7 +104,8 @@ namespace GoodForBusiness.Slimes
                         players.Add((pl.transform.position.x, pl.transform.position.z, SlimeHopper.PlayerRadius));
             int mask = ShipClearance.BodyMask(round);
             var tally = new JumpTally();
-            float arcR = Mathf.Max(0.15f, 0.5f * r);
+            float squeezeFactor = GoodForBusinessPlugin.ModConfig.SqueezeMinOpening.Value;
+            float arcR = Squeeze.ArcRadius(r, squeezeFactor);
             bool Arc(LandingSpot s)
             {
                 var land = new Vector3(s.X, s.Y, s.Z);
@@ -127,7 +128,7 @@ namespace GoodForBusiness.Slimes
                 return clear;
             }
             int pick = FloorJump.Pick(spots, (pos.x, pos.y, pos.z), (_floorDest.x, _floorDest.z), r,
-                stuck ? float.MaxValue : FloorJump.Reach(r), players, slimes, Body, Arc, tally, stuck);
+                stuck ? float.MaxValue : FloorJump.Reach(r), players, slimes, Body, Arc, tally, stuck, squeezeFactor);
             bool log = GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
             var local = ship.InverseTransformPoint(pos);
             if (pick < 0)

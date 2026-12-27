@@ -8,12 +8,14 @@ namespace GoodForBusiness.Tests
     {
         private static TripHoldInput Base() => new TripHoldInput
         {
-            MonsterDistance = 40f, TurnBackDistance = 25f, SecondsWaiting = 0f, RetryAfterSeconds = 15f, Retries = 0, RetryMax = 4,
+            MonsterDistance = 40f, GiveUpDistance = 6f, BackOffDistance = 25f, SecondsWaiting = 0f, RetryAfterSeconds = 15f, Retries = 0, RetryMax = 4,
         };
 
         private static TripHoldStep Step(TripHoldInput i) => TripRetry.Decide(i, out _);
 
         [Fact] public void NearMonster_BacksOff() { var i = Base(); i.MonsterDistance = 28f; Assert.Equal(TripHoldStep.BackOff, Step(i)); }
+        [Fact] public void GiveUp_UsesFleeDistance_NotHalfTheBackOff() { var i = Base(); i.MonsterDistance = 12f; Assert.NotEqual(TripHoldStep.GiveUp, Step(i)); i.MonsterDistance = 5.9f; Assert.Equal(TripHoldStep.GiveUp, Step(i)); }
+        [Fact] public void BackOff_UsesKeepClearDistance() { var i = Base(); i.BackOffDistance = 10f; i.MonsterDistance = 14f; Assert.Equal(TripHoldStep.BackOff, Step(i)); i.MonsterDistance = 15f; Assert.Equal(TripHoldStep.Wait, Step(i)); }
         [Fact] public void BackOffEdge_IsTurnBackPlusMargin() { var i = Base(); i.MonsterDistance = 30f; Assert.Equal(TripHoldStep.Wait, Step(i)); }
         [Fact] public void OutsideMargin_Waits() { var i = Base(); i.SecondsWaiting = 14f; Assert.Equal(TripHoldStep.Wait, Step(i)); }
         [Fact] public void TimeUp_RouteClear_Retries() { var i = Base(); i.SecondsWaiting = 15f; i.RouteClear = true; Assert.Equal(TripHoldStep.Retry, Step(i)); }
@@ -44,7 +46,7 @@ namespace GoodForBusiness.Tests
                 case TripGiveUp.Chased: i.Chased = true; break;
                 case TripGiveUp.HeadHomeTime: i.HeadHomeTime = true; break;
                 case TripGiveUp.Recall: i.RecallActive = true; break;
-                default: i.MonsterDistance = 12f; break;
+                default: i.MonsterDistance = 5f; break;
             }
             Assert.Equal(TripHoldStep.GiveUp, TripRetry.Decide(i, out var why));
             Assert.Equal(reason, why);
