@@ -83,8 +83,8 @@ namespace GoodForBusiness.Logic
             return new ShotFrame(t < Total ? ShotPhase.Wobble : ShotPhase.Done, pathLength, 1f);
         }
 
-        /// <summary>The point at <paramref name="along"/> metres. The last leg (out of the door) rises in an arc of height <paramref name="peak"/>.</summary>
-        public static P3 Position(IList<P3> points, float[] cum, int count, float along, float peak)
+        /// <summary>The point at <paramref name="along"/> metres. The last leg (out of the door) rises in an arc of height <paramref name="peak"/>, and the first leg by <paramref name="firstPeak"/>.</summary>
+        public static P3 Position(IList<P3> points, float[] cum, int count, float along, float peak, float firstPeak = 0f)
         {
             if (count <= 0) return default;
             if (count == 1 || along <= 0f) return points[0];
@@ -94,7 +94,10 @@ namespace GoodForBusiness.Logic
             float len = cum[i] - cum[i - 1];
             float u = len < 1e-4f ? 1f : (along - cum[i - 1]) / len;
             var p = P3.Lerp(points[i - 1], points[i], u);
-            if (i == count - 1 && peak > 0f) p = new P3(p.X, p.Y + peak * 4f * u * (1f - u), p.Z);
+            float rise = 0f;
+            if (i == count - 1 && peak > 0f) rise += peak;
+            if (i == 1 && firstPeak > 0f) rise += firstPeak;
+            if (rise > 0f) p = new P3(p.X, p.Y + rise * 4f * u * (1f - u), p.Z);
             return p;
         }
 
