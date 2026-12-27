@@ -33,10 +33,7 @@ namespace GoodForBusiness.Slimes
     {
         private static readonly List<SlimeHopper> All = new List<SlimeHopper>();
         private const float BaseRadius = 0.12f;
-        private const float MinHop = 0.5f;
-        private const float MaxHop = 0.9f;
-        private const float Peak = 0.25f;
-        private const float Duration = 0.45f;
+        private const float MinHop = HopLength.MinHop;
         internal const float PlayerRadius = 0.4f;
         private const float DoorKeepOut = 1.5f;
         private const float FloorTolerance = 0.1f;
@@ -230,8 +227,11 @@ namespace GoodForBusiness.Slimes
             if (_arcRunning) return; // arc in flight; LateUpdate lands or cancels it on every peer
             var ev = _schedule.Tick(Time.deltaTime, can, Settings(), _rng);
             if (ev != HopEvent.StartHop) return;
-            if (TryFindTarget(round, (float)(_rng.NextDouble() * Math.PI * 2.0), null, HopRules.Default(false), out var from, out var to))
-                HopClientRpc(from, to, Duration * Mathf.Sqrt(Scale), Peak * Scale);
+            if (TryFindTarget(round, (float)(_rng.NextDouble() * Math.PI * 2.0), null, HopRules.Default(false), out var from, out var to, out float k))
+            {
+                var arc = ArcFor(round, from, to, k);
+                HopClientRpc(from, to, arc.duration, arc.peak);
+            }
             else
                 _schedule.NoTarget();
         }
@@ -405,8 +405,9 @@ namespace GoodForBusiness.Slimes
             if (!IsServer || !IsSpawned || _arcRunning || round == null || !CanHop(round)) return false;
             var d = worldGoal - transform.position;
             float heading = Mathf.Atan2(d.x, d.z);
-            if (!TryFindTarget(round, heading, worldGoal, rules, out var from, out var to)) return false;
-            HopClientRpc(from, to, Duration * Mathf.Sqrt(Scale), Peak * Scale);
+            if (!TryFindTarget(round, heading, worldGoal, rules, out var from, out var to, out float k)) return false;
+            var arc = ArcFor(round, from, to, k);
+            HopClientRpc(from, to, arc.duration, arc.peak);
             return true;
         }
 
@@ -473,9 +474,33 @@ namespace GoodForBusiness.Slimes
 
         // ---- Host only: target choice ----
 
-        private bool TryFindTarget(StartOfRound round, float heading, Vector3? goal, HopRules rules, out Vector3 fromLocal, out Vector3 toLocal)
+        /// <summary>
+        /// The arc of a hop with length factor k. Aboard the ship the peak keeps the body under the ceiling,
+        /// but never drops below the plain arc.
+        /// </summary>
+        private (float duration, float peak) ArcFor(StartOfRound round, Vector3 fromLocal, Vector3 toLocal, float k)
+        {
+            float scale = Scale;
+            var arc = HopLength.Arc(scale, k);
+            float peak = arc.peak, plain = HopLength.Peak * scale;
+            var elevator = round.elevatorTransform;
+            if (elevator != null && peak > plain && transform.parent == elevator)
+            {
+                var mid = elevator.TransformPoint((fromLocal + toLocal) * 0.5f) + Vector3.up * 0.1f;
+                float reach = ProbeHeight + peak + 0.5f;
+                foreach (var h in Physics.RaycastAll(mid, Vector3.up, reach, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
+                {
+                    if (IsMine(h.collider)) continue;
+                    peak = Mathf.Max(plain, Mathf.Min(peak, h.distance - ProbeHeight - 0.2f));
+                }
+            }
+            return (arc.duration, peak);
+        }
+
+        private bool TryFindTarget(StartOfRound round, float heading, Vector3? goal, HopRules rules, out Vector3 fromLocal, out Vector3 toLocal, out float k)
         {
             toLocal = default;
+            k = 1f;
             var elevator = round.elevatorTransform;
             fromLocal = transform.localPosition;
             if (elevator == null) return false;
@@ -484,7 +509,7 @@ namespace GoodForBusiness.Slimes
             _tally.Reset();
             _blockers.Clear();
             LastBlocker = "";
-            bool found = SearchTarget(round, heading, goal, rules, scale, radius, probe, worldFrom, ref fromLocal, ref toLocal);
+            bool found = SearchTarget(round, heading, goal, rules, scale, radius, probe, worldFrom, ref fromLocal, ref toLocal, out k);
             LastRefusal = found ? HopRefusal.None : _tally.Top;
             // The blocker belongs to the refusal that is named, not to whichever candidate failed first.
             LastBlocker = !found && _blockers.TryGetValue(LastRefusal, out var named) ? named : "";
@@ -492,8 +517,9 @@ namespace GoodForBusiness.Slimes
         }
 
         private bool SearchTarget(StartOfRound round, float heading, Vector3? goal, HopRules rules, float scale, float radius, float probe,
-            Vector3 worldFrom, ref Vector3 fromLocal, ref Vector3 toLocal)
+            Vector3 worldFrom, ref Vector3 fromLocal, ref Vector3 toLocal, out float k)
         {
+            k = 1f;
             var elevator = round.elevatorTransform;
             bool outside = rules.Outside;
             if (!FloorY(worldFrom + Vector3.up, worldFrom.y, 4f, out float floorY, out _)) { _tally.Add(HopRefusal.NoFloor); return false; }
@@ -516,24 +542,28 @@ namespace GoodForBusiness.Slimes
             float tolerance = Mathf.Max(rules.MaxRise, outside ? 0.6f * scale : FloorTolerance);
             bool mapGate = ShipWalkMap.Ready && elevator != null;
             float goalDist = goal.HasValue ? Mathf.Sqrt((goal.Value.x - worldFrom.x) * (goal.Value.x - worldFrom.x) + (goal.Value.z - worldFrom.z) * (goal.Value.z - worldFrom.z)) : 0f;
-            var cands = HopTargets.Candidates((worldFrom.x, worldFrom.z), heading, MinHop * scale, MaxHop * scale, _rng);
+            float multiplier = GoodForBusinessPlugin.ModConfig.HopLengthMultiplier.Value;
+            // Hops of every size are longer by the multiplier. With a goal, a hop never reaches past it, so it does not bounce around the goal.
+            var range = HopLength.CandidateRange(HopLength.Range(scale, multiplier).min, HopLength.Range(scale, multiplier).max, goal.HasValue ? goalDist : (float?)null);
             int mask = ShipClearance.BodyMask(StartOfRound.Instance);
-            foreach (var c in cands)
+            Vector3 resFrom = fromLocal, resTo = toLocal;
+            // Candidates run at full length first. A hop with no room is shortened (tiers in HopLength) before it is refused.
+            bool Try((float x, float z) c)
             {
                 if (goal.HasValue && !rules.Leg) // a map leg may turn or climb away from its point, so progress is the path's job
                 {
                     float gx = goal.Value.x - c.x, gz = goal.Value.z - c.z;
-                    if (!HopTargets.MakesProgress(goalDist, Mathf.Sqrt(gx * gx + gz * gz), MinHop * scale)) { _tally.Add(HopRefusal.NotCloser); continue; } // every hop must get closer
+                    if (!HopTargets.MakesProgress(goalDist, Mathf.Sqrt(gx * gx + gz * gz), MinHop * scale)) { _tally.Add(HopRefusal.NotCloser); return false; } // every hop must get closer
                 }
-                if (rules.KeepInBox && !HopTargets.InBox(c, (bounds.min.x, bounds.min.z), (bounds.max.x, bounds.max.z), radius)) { _tally.Add(HopRefusal.OutsideShipBox); continue; }
-                if (rules.KeepFromDoor && hasDoor && !HopTargets.OutsideKeepOut(c, (doorPos.x, doorPos.z), DoorKeepOut * Mathf.Max(1f, scale * 0.5f))) { _tally.Add(HopRefusal.DoorKeepOut); continue; }
-                if (rules.KeepOutOfRoom && !bounds.Contains(worldFrom) && bounds.Contains(new Vector3(c.x, bounds.center.y, c.z))) { _tally.Add(HopRefusal.OutsideShipBox); continue; }
-                if (!HopTargets.IsClear(c, radius, slimeDiscs)) { _tally.Add(HopRefusal.OtherSlime); continue; }
-                if (!HopTargets.IsClear(c, radius, playerDiscs)) { _tally.Add(HopRefusal.Player); continue; }
+                if (rules.KeepInBox && !HopTargets.InBox(c, (bounds.min.x, bounds.min.z), (bounds.max.x, bounds.max.z), radius)) { _tally.Add(HopRefusal.OutsideShipBox); return false; }
+                if (rules.KeepFromDoor && hasDoor && !HopTargets.OutsideKeepOut(c, (doorPos.x, doorPos.z), DoorKeepOut * Mathf.Max(1f, scale * 0.5f))) { _tally.Add(HopRefusal.DoorKeepOut); return false; }
+                if (rules.KeepOutOfRoom && !bounds.Contains(worldFrom) && bounds.Contains(new Vector3(c.x, bounds.center.y, c.z))) { _tally.Add(HopRefusal.OutsideShipBox); return false; }
+                if (!HopTargets.IsClear(c, radius, slimeDiscs)) { _tally.Add(HopRefusal.OtherSlime); return false; }
+                if (!HopTargets.IsClear(c, radius, playerDiscs)) { _tally.Add(HopRefusal.Player); return false; }
                 // The floor this candidate should have: the start floor. A map leg limits the step to one map edge (see MaxRise),
                 // so a stair is walked one step at a time and the far next point does not bend the expected height.
                 float expected = floorY;
-                // A map leg's step limit grows with the hop length: a big slime hops 2 to 3.6 m and crosses several stair steps in one hop.
+                // A map leg's step limit grows with the hop length: a long hop crosses several stair steps in one hop.
                 float flatHop = Mathf.Sqrt((c.x - worldFrom.x) * (c.x - worldFrom.x) + (c.z - worldFrom.z) * (c.z - worldFrom.z));
                 float stepLimit = rules.Leg && rules.MaxRise > 0f ? Mathf.Max(tolerance, HopLanding.LegStepLimit(flatHop)) : tolerance;
                 var surfaces = FloorSurfaces(new Vector3(c.x, HopLanding.ProbeTop(floorY, expected, stepLimit), c.z), HopLanding.ProbeSpan(floorY, expected, stepLimit));
@@ -565,13 +595,17 @@ namespace GoodForBusiness.Slimes
                 if (landing != Landing.Ok)
                 {
                     Refuse(ToRefusal(landing), c, expected, cFloor, rules);
-                    continue;
+                    return false;
                 }
-                toLocal = elevator.InverseTransformPoint(new Vector3(c.x, cFloor + lift, c.z));
-                fromLocal = transform.localPosition;
+                resTo = elevator.InverseTransformPoint(new Vector3(c.x, cFloor + lift, c.z));
+                resFrom = transform.localPosition;
                 return true;
             }
-            return false;
+            if (!HopLength.Pick((worldFrom.x, worldFrom.z), heading, range, multiplier, _rng, Try, out var spot, out _)) return false;
+            k = HopLength.Factor(Mathf.Sqrt((spot.x - worldFrom.x) * (spot.x - worldFrom.x) + (spot.z - worldFrom.z) * (spot.z - worldFrom.z)), scale, multiplier);
+            fromLocal = resFrom;
+            toLocal = resTo;
+            return true;
         }
 
         private static HopRefusal ToRefusal(Landing l)
