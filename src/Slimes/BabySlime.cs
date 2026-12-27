@@ -1,4 +1,5 @@
 using GameNetcodeStuff;
+using GoodForBusiness.Bees;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using Unity.Netcode;
@@ -43,6 +44,7 @@ namespace GoodForBusiness.Slimes
         private float _phase;
         private InteractTrigger? _trigger;
         private ScanNodeProperties? _scan;
+        private BeeLoverAbility? _bee;
         private AudioSource? _audio;
         private bool _iconTried;
         private float _scale = 1f;
@@ -74,6 +76,7 @@ namespace GoodForBusiness.Slimes
             _trigger = GetComponentInChildren<InteractTrigger>(true);
             _feedCol = _trigger != null ? _trigger.GetComponent<Collider>() : null;
             _scan = GetComponentInChildren<ScanNodeProperties>(true);
+            _bee = GetComponent<BeeLoverAbility>();
             _audio = GetComponent<AudioSource>();
             if (_trigger != null) _trigger.onInteract.AddListener(OnInteract);
             _sync.FedEvent += OnFed;
@@ -524,7 +527,7 @@ namespace GoodForBusiness.Slimes
             _lastOtherPrompt = charging || biting;
             _lastBabyInHand = false;
             _lastVerdict = FeedVerdict.NothingHeld;
-            if (_feedCol != null) _feedCol.enabled = FeedRules.TriggerOn(creature, holdingItem, isHeld, _sync.IsCaptured);
+            if (_feedCol != null) _feedCol.enabled = FeedRules.TriggerOn(creature, holdingItem, isHeld, _sync.IsCaptured, _bee != null && _bee.Away);
             if (_trigger != null)
             {
                 if (charging)
@@ -797,7 +800,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Vanilla turns the colliders off while held. Make sure the scan node works from the first frame on the floor.</summary>
         private void EnableScanCollider()
         {
-            if (_scan == null) return;
+            if (_scan == null || (_bee != null && _bee.Away)) return; // a Bee Lover on its trip has no scan node
             foreach (var c in _scan.GetComponents<Collider>())
                 if (!c.enabled) c.enabled = true;
         }

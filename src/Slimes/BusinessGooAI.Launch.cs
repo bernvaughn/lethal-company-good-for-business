@@ -411,11 +411,99 @@ namespace GoodForBusiness.Slimes
             serverPosition = transform.position;
         }
 
+        // ---- Bee Lover trip flights (host) ----
+
+        /// <summary>
+        /// A point 30 m toward the hive (or straight out from the door with no hive), lifted so the slime reads as flying off.
+        /// </summary>
+        internal Vector3 BeeAwayPoint(Vector3? hive)
+        {
+            var round = StartOfRound.Instance;
+            var foot = round != null ? RampFoot(round) : transform.position;
+            var origin = IsTooBig ? transform.position : foot;
+            var dir = hive.HasValue ? (x: hive.Value.x - origin.x, z: hive.Value.z - origin.z) : (x: 0f, z: 0f);
+            var lane = round != null && round.elevatorTransform != null
+                ? (x: foot.x - round.elevatorTransform.position.x, z: foot.z - round.elevatorTransform.position.z)
+                : (x: 1f, z: 0f);
+            var p = BeeTrip.AwayPoint((origin.x, origin.y, origin.z), dir, lane);
+            return new Vector3(p.x, p.y, p.z);
+        }
+
+        /// <summary>Host only. The leave flight: a door-size slime hops out of the door first, a too-big one flies from where it stands.</summary>
+        internal void BeeLeaveFlight(Vector3 away)
+        {
+            var round = StartOfRound.Instance;
+            if (round == null || round.elevatorTransform == null) return;
+            _hopper?.CancelForCapture();
+            BeginLaunch(round, away, false, false, null, 0f, !IsTooBig);
+        }
+
+        /// <summary>Host only. The leave flight ended (or was cut short). Nothing else is to run for this slime.</summary>
+        internal void FinishBeeLeave()
+        {
+            _launchTo = null;
+            _launchInward = false;
+            _mode = Mode.Idle;
+            _plan.Rest(1f);
+            serverPosition = transform.position;
+        }
+
+        /// <summary>Host only. Flies the slime home in ship-local space from where it is. Returns the flight time.</summary>
+        internal float BeeReturnFlight(StartOfRound round, Vector3? outsideSpot)
+        {
+            Vector3 to;
+            if (IsTooBig)
+                to = outsideSpot.HasValue && !round.shipIsLeaving ? outsideSpot.Value : DeckPoint(round);
+            else
+            {
+                to = HomePoint(round);
+                float r = TargetRadius;
+                if (ShipClearance.FindClearSpot(to, r, TargetProbe, transform, null, ShipClearance.DoorKeepOut + r, out var spot)) to = spot;
+            }
+            var from = transform.position;
+            float dist = Vector3.Distance(from, to);
+            float duration = LaunchPath.Duration(dist);
+            float peak = LaunchPath.Peak(dist);
+            if (ShipHullBox.TryGetTop(round, out float topLocal) && round.elevatorTransform != null)
+            {
+                float topY = round.elevatorTransform.TransformPoint(new Vector3(0f, topLocal, 0f)).y;
+                peak = LaunchPath.PeakClearing(dist, from.y, to.y, topY);
+            }
+            _launchInward = true;
+            _launchTo = to;
+            _mode = Mode.Idle;
+            _plan.Rest(duration + 3f);
+            LaunchClientRpc(from, to, duration, peak, 0f, true, false, default, default);
+            return duration;
+        }
+
+        /// <summary>Host only. The slime is home. A too-big slime that returns outside goes back to its outside mode.</summary>
+        internal void FinishBeeReturn(bool outside)
+        {
+            _launchTo = null;
+            _launchInward = false;
+            _nearSet = false;
+            serverPosition = transform.position;
+            if (outside)
+            {
+                _mode = Mode.Out;
+                _launchAnchor = transform.position;
+                _outsideUntil = Time.time + 1e6f;
+            }
+            else
+            {
+                _mode = Mode.Idle;
+                _launchAnchor = null;
+            }
+            _plan.Rest(1f);
+        }
+
         /// <summary>Host only. The flight ended and the slime rides the ship again.</summary>
         internal void OnLaunchLanded()
         {
             var round = StartOfRound.Instance;
             serverPosition = transform.position;
+            if (IsAway) { _launchTo = null; return; } // a Bee Lover trip flight: BeeLoverAbility runs the rest
             _launchTo = null;
             _nearSet = false;
             if (round != null && round.elevatorTransform != null)

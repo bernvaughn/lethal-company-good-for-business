@@ -76,6 +76,7 @@ namespace GoodForBusiness.Tests
             Assert.True(FeedRules.TriggerOn(false, true, false, false));
             Assert.False(FeedRules.TriggerOn(true, true, true, false));
             Assert.False(FeedRules.TriggerOn(true, true, false, true));
+            Assert.False(FeedRules.TriggerOn(true, true, false, false, true));
         }
     
         [Theory]

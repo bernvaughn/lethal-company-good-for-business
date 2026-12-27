@@ -27,7 +27,7 @@ Every player in the lobby needs the mod.
 | Kind | Look | Growth cost | What it gives |
 |---|---|---|---|
 | Equipment | Blue | 300 | One random store item on each day the ship lands on a moon. It has value 0. |
-| Bee Lover | Yellow and black | 400 | Once a day it leaves the ship for 60 seconds. If a free hive is still on the moon, the hive goes and the slime spits out a Slimed Beehive (value 175 at the smallest size). A too-big one takes every free hive on the moon in its trip and spits one Slimed Beehive per hive. |
+| Bee Lover | Yellow and black | 400 | Once a day it flies out of the ship door toward a free hive and is gone for 60 seconds. It flies back in, the hive goes and the slime spits out a Slimed Beehive (value 175 at the smallest size). Every player gets a tip when it leaves and when it is back. While it is away its scan tag, feed prompt and collider are off. A too-big one takes every free hive on the moon in its trip and spits one Slimed Beehive per hive. |
 | Lantern | Amber, glows | 300 | A grown one goes into the facility and lights it. A too-big one is a lighthouse: on the deck, while the ship is landed, it lights the ground around the ship (60 m) and sweeps a beam that shows from far away in fog and at night. |
 | Scout | Mint green | 300 | A grown one walks through the facility to the main entrance. Follow it out. A too-big one cannot enter. When the ship has landed it sheds mint-green motes that drift from the deck toward the facility, and a stream of motes inside runs along the route to the main entrance. Follow the motes to find the way out. |
 | Banana | Banana yellow, brown stem | 300 | Needs the mod Lethal Gorilla. Each landing on a moon a grown one spits out bananas. A gorilla given one is calm for 90 seconds. A too-big one keeps every gorilla within 30 m calm. |
@@ -77,7 +77,7 @@ The numbers in the text follow your config. Rescue, Banana, Scavenger and Cookin
 
 Type `slimes list` at the terminal, or pick the `SLIMES LIST` line on the `slimes` page. It shows one entry per living slime: kind, baby / grown / too big, size "N of 4", health as a bar (a baby has none), fed "x / y", and where it is (ship, deck, outside, facility or away). It reads state that every player already has, so a client sees the same list as the host. A grown slime that the host keeps unspawned in the save is not listed. The list shows 4 slimes per page, in a stable order, with a header like "63 slimes - page 2 of 16". At the plain terminal type `slimes list 2` for page 2 (the page names the next and previous commands). With Interactive Terminal API installed, press `D` for the next page and `A` for the previous one; `Back` from a slime returns to the same page.
 
-With Interactive Terminal API (WhiteSpike) installed, the list is interactive: move the cursor, select a slime to see its details and its lore entry. Without it, the plain page works. The mod builds and runs without that mod. A Bee Lover trip shows as "away" only if a player joined before the trip started.
+With Interactive Terminal API (WhiteSpike) installed, the list is interactive: move the cursor, select a slime to see its details and its lore entry. Without it, the plain page works. The mod builds and runs without that mod. A Bee Lover on a trip shows as "away", also for a player who joined during the trip.
 
 ## Releasing
 
@@ -161,7 +161,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `GrowthCost` | 400 | Scrap value to feed before it grows. |
 | `SlimedBeehiveValue` | 175 | Sell value of a Slimed Beehive. Used only when the per-stage list is empty. |
 | `SlimedBeehiveValuePerSizeStage` | 175,225,275,325 | Value per size stage. Empty uses `SlimedBeehiveValue`. |
-| `TripSeconds` | 60 | Seconds the slime is away. |
+| `TripSeconds` | 60 | Seconds from the end of the flight out to the start of the flight home. |
 
 ### Medic Slime
 
@@ -394,7 +394,7 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | `SlimeBobAmount` | 0.5 | How much slimes bob while idle. |
 | `SizeVariation` | 20 | Percent each slime may differ from its stage size. 0 turns it off. |
 | `SlimeSquish` | true | Slimes squash and stretch when they bob and hop. Visual only. |
-| `TooBigEjection` | `true` | A slime that grows too big inside the ship swells for about 1 s with a stretch creak, then is shot through the ship doorway (each slime to its own landing point) with a loud cork pop, squashed thin at the doorway, and wobbles like jelly where it stops. From the upper floor it is flung to the door in the same motion. A closed door is shown opening for the shot (a view only; the real door, its power and the rules are unchanged). A player in the path is pushed aside, not hurt. With no clear path it fades out and in with the pop. False: it walks to the door and squeezes out. |
+| `TooBigEjection` | `true` | A slime that grows too big inside the ship swells for about 1 s with a stretch creak, then is shot out of the ship along its own walking route: through the inner doorways of side rooms, down the stair opening from the upper floor, through the real exit opening (measured from the walk map and the door jambs, not from the door panels), then straight out and to its own landing point, with a loud cork pop. The body stays squeezed thin on the way and wobbles like jelly where it stops. Several slimes leave one after another (`LaunchStaggerSeconds`). A closed door is shown opening for the shot (a view only; the real door, its power and the rules are unchanged). A player in the path is pushed aside, not hurt. With no clear path it fades out and in with the pop. False: it walks to the door and squeezes out. |
 | `DeathBurst` | true | A dying slime swells and bursts into goo with a splat sound. An explosive death bursts bigger. False plays the old shrink. Visual only. |
 | `EatingAnimation` | true | A slime opens its mouth, the item flies in, it chews with a crunch. A too-big Rescue Slime lunges at a monster. A refused item gets a head shake. Visual only. False plays the old eat sound. |
 | `RefuseSoundVolume` | 0.25 | Volume of the one soft note a slime makes when it shakes its head at a refused item (0.2 s, heard within about 8 m, gone by 15 m). 0 to 1. 0 turns the sound off, the shake still plays. |

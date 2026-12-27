@@ -278,6 +278,29 @@ namespace GoodForBusiness.Logic
         }
     }
 
+    /// <summary>
+    /// Lets door shots start one after another. Each take pushes the next start back by <see cref="LaunchStagger.Gap"/>, so a crowd
+    /// of too-big slimes leaves in a stream and the whole stream takes at most <see cref="LaunchStagger.MaxTotalSeconds"/>.
+    /// </summary>
+    public sealed class DoorShotGate
+    {
+        private float _nextAt = float.NegativeInfinity;
+        private int _batch;
+
+        /// <summary>
+        /// True when a shot may start now. <paramref name="waiting"/> counts the slimes that still need the shot. The gap comes from the
+        /// biggest crowd seen in this run of shots, so the whole crowd still leaves inside <see cref="LaunchStagger.MaxTotalSeconds"/>.
+        /// </summary>
+        public bool TryTake(float now, int waiting, float setting)
+        {
+            if (now < _nextAt) return false;
+            if (now > _nextAt + 1f) _batch = 0;
+            _batch = Math.Max(_batch, waiting);
+            _nextAt = now + LaunchStagger.Gap(_batch, setting);
+            return true;
+        }
+    }
+
     /// <summary>Limits the launch pops: at most <see cref="MaxSounds"/> in any <see cref="WindowSeconds"/> window.</summary>
     public static class LaunchSoundGate
     {

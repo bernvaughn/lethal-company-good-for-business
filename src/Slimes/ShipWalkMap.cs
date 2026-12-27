@@ -76,6 +76,7 @@ namespace GoodForBusiness.Slimes
             _underDeck = null;
             _levelNode = null;
             OpeningClaims.Shared.Clear();
+            _exit = null;
         }
 
         private static bool Log => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
@@ -213,6 +214,45 @@ namespace GoodForBusiness.Slimes
                 l.Add(i);
                 DeckNodes.Add(i);
             }
+        }
+
+        private static ExitCrossingResult? _exit;
+
+        /// <summary>
+        /// The real exit of the ship: where the walk route from the inside door leaves the inner room. Cached per build.
+        /// Null when no map is built.
+        /// </summary>
+        public static ExitCrossingResult? Exit(StartOfRound round)
+        {
+            if (_graph == null || _ship == null) return null;
+            if (_exit != null) return _exit;
+            var box = round.shipInnerRoomBounds != null ? (Bounds?)round.shipInnerRoomBounds.bounds : null;
+            if (box.HasValue) { var b = box.Value; b.Expand(0.4f); box = b; }
+            var ship = _ship;
+            int start = NodeAt(ship.InverseTransformPoint(InsideDoor(round)), 2f);
+            _exit = ExitCrossing.Find(_graph, start, n => box.HasValue ? box.Value.Contains(ship.TransformPoint(new Vector3(n.X, n.Y + 0.5f, n.Z))) : n.Covered);
+            return _exit;
+        }
+
+        public enum ShotRouteState { Ok, NoExit, NoPath }
+
+        /// <summary>
+        /// The walk route from a world point to the node outside the exit: ship-local floor corners and the width of every node on the way.
+        /// NoExit means the map has no exit (the caller tries the straight way). NoPath means the point cannot walk to it.
+        /// </summary>
+        public static ShotRouteState TryShotRoute(StartOfRound round, Vector3 fromWorld, List<P3> corners, List<float> widths, out string why)
+        {
+            why = "";
+            var ex = Exit(round);
+            if (_graph == null || _ship == null || ex == null) { why = "no walk map"; return ShotRouteState.NoExit; }
+            if (!ex.Found) { why = ex.Why; return ShotRouteState.NoExit; }
+            int start = NodeAt(_ship.InverseTransformPoint(fromWorld), 1.5f);
+            if (start < 0) { why = "the slime is not on the walk map"; return ShotRouteState.NoPath; }
+            var path = _graph.FindPath(start, ex.ExitNode);
+            if (path == null) { why = "the walk map has no way from the slime to the exit"; return ShotRouteState.NoPath; }
+            foreach (var c in _graph.Corners(path)) corners.Add(new P3(c.x, c.y, c.z));
+            foreach (int i in path) widths.Add(_graph[i].Width);
+            return ShotRouteState.Ok;
         }
 
         /// <summary>The floor just inside the ship door, in world space.</summary>
