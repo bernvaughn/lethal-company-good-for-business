@@ -17,6 +17,10 @@ namespace GoodForBusiness.Patches
         public static bool Active;
         public static Vector3 Position;
         public static float DamageRange;
+        /// <summary>The last blast, kept after the scope closes. A modded rocket may hit a slime as a player hit beside its own blast.</summary>
+        public static Vector3 LastPosition;
+        public static float LastRange;
+        public static float LastTime = -100f;
         public static ExplosionSource Source = ExplosionSource.Unknown;
         public static EnemyAI? SourceEnemy;
 
@@ -77,6 +81,9 @@ namespace GoodForBusiness.Patches
                 ExplosionScope.Active = true;
                 ExplosionScope.Position = explosionPosition;
                 ExplosionScope.DamageRange = damageRange;
+                ExplosionScope.LastPosition = explosionPosition;
+                ExplosionScope.LastRange = damageRange;
+                ExplosionScope.LastTime = Time.time;
                 ExplosionScope.Source = ExplosionScope.Context;
                 ExplosionScope.SourceEnemy = ExplosionScope.ContextEnemy;
             }

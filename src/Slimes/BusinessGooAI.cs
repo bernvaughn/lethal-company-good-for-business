@@ -53,6 +53,8 @@ namespace GoodForBusiness.Slimes
         private string? _pendingCause;
         private Vector3 _explosionFrom;
         private string _lastCause = "unknown";
+        private bool _lastExplosive;
+        private Vector3 _lastBlastFrom;
         /// <summary>Seconds a dying slime shrinks before the Dead Slime appears.</summary>
         public const float DeathSeconds = 1.5f;
         private SlimeHopper? _hopper;
@@ -2120,6 +2122,12 @@ namespace GoodForBusiness.Slimes
             {
                 if (_mode == Mode.ToDeck) return true; // on its way to the door: nothing else runs
                 if (!NeedsDoorSqueeze(round)) return false;
+                if (GoodForBusinessPlugin.ModConfig.TooBigEjection.Value)
+                {
+                    // Swell, then be shot out of the door from where it stands. No walk to the door.
+                    BeginDoorShot(round);
+                    return true;
+                }
                 // Walk to the door first. The squeeze plays when the slime is there, so every player sees it.
                 _mode = Mode.ToDeck;
                 _toDeckSince = Time.time;
@@ -2163,6 +2171,7 @@ namespace GoodForBusiness.Slimes
             {
                 LogWhere(_squeezeLog);
                 _squeezeLog = null;
+                FinishDoorShot();
                 if (_mode == Mode.ToDeck) { _mode = Mode.Idle; _plan.Rest(1f); }
                 return;
             }
@@ -2471,6 +2480,7 @@ namespace GoodForBusiness.Slimes
                     : _pendingCause != null ? _pendingCause
                     : _pendingAttacker != null && _pendingAttacker.enemyType != null ? _pendingAttacker.enemyType.enemyName
                     : _apiHitting ? "API" : "unknown";
+                RecordBlast(playerWhoHit);
                 if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime hit ({(_sync != null ? _sync.SlimeKind : SlimeType.Equipment)} slime, size stage {SizeStage.Value}) by {_lastCause}: {force} damage, {enemyHP} health left.");
             }
@@ -2482,6 +2492,19 @@ namespace GoodForBusiness.Slimes
                 return;
             }
             if (IsServer) React(playerWhoHit);
+        }
+
+        /// <summary>Host only. Note whether this hit is explosive, and where the blast came from.</summary>
+        private void RecordBlast(PlayerControllerB? playerWhoHit)
+        {
+            bool recent = Time.time - ExplosionScope.LastTime <= DeathBurst.BlastWindowSeconds
+                && Vector3.Distance(ExplosionScope.LastPosition, transform.position) <= ExplosionScope.LastRange + 3f;
+            string? held = playerWhoHit != null && playerWhoHit.currentlyHeldObjectServer != null && playerWhoHit.currentlyHeldObjectServer.itemProperties != null
+                ? playerWhoHit.currentlyHeldObjectServer.itemProperties.itemName : null;
+            _lastExplosive = DeathBurst.IsExplosiveDeath(_explosionHitting, recent, held);
+            _lastBlastFrom = _explosionHitting ? _explosionFrom
+                : recent ? ExplosionScope.LastPosition
+                : playerWhoHit != null ? playerWhoHit.transform.position : transform.position;
         }
 
         private void React(PlayerControllerB? playerWhoHit)
@@ -2594,33 +2617,40 @@ namespace GoodForBusiness.Slimes
             GooSpawner.Live.Remove(this);
             GrownSlimeStore.Save();
             _sync?.SetEmotion(SlimeEmotion.Hurt, DeathSeconds + 1f);
-            DiedClientRpc((int)kind);
-            StartCoroutine(FinishDeath(kind));
+            bool burst = GoodForBusinessPlugin.ModConfig.DeathBurst.Value;
+            float bodyScale = GetComponent<BabySlime>() is BabySlime vis ? Mathf.Max(0.1f, vis.BodyScale) : 1f;
+            var away = transform.position - _lastBlastFrom;
+            away.y = 0f;
+            var dir = away.sqrMagnitude > 0.01f ? away.normalized : Vector3.zero;
+            var plan = DeathBurst.Plan(_lastExplosive, bodyScale, 0, DeathBurst.MaxLive);
+            DiedClientRpc((int)kind, burst, _lastExplosive, dir);
+            StartCoroutine(FinishDeath(kind, burst ? plan.SwellSeconds : DeathSeconds, burst, _lastExplosive, bodyScale, dir));
         }
 
         /// <summary>Host only. After the shrink, leave a Dead Slime where the slime died, then remove the slime.</summary>
-        private IEnumerator FinishDeath(SlimeType kind)
+        private IEnumerator FinishDeath(SlimeType kind, float wait, bool burst, bool explosive, float bodyScale, Vector3 dir)
         {
-            yield return new WaitForSeconds(DeathSeconds);
+            yield return new WaitForSeconds(wait);
             if (!NetworkObject.IsSpawned) yield break;
             int lifetime = _sync != null ? _sync.LifetimeFed : 0;
             int value = DeadSlimeRules.Value(lifetime, GoodForBusinessPlugin.ModConfig.DeadSlimeValueShare.Value);
             DeadSlimeItem? item = null;
             if (DeadSlimeRules.LeavesItem(true, value))
             {
-                try { item = SpawnDeadSlime(kind, value); }
+                try { item = SpawnDeadSlime(kind, value, explosive && burst ? DeathBurst.Plan(true, bodyScale, 0, DeathBurst.MaxLive).ItemThrowMeters : 0f, dir); }
                 catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Could not spawn the Dead Slime: {e.Message}"); }
             }
             string itemText = item != null ? $"Dead Slime worth {value}" : "no item";
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime died: {kind}, cause {_lastCause}, total fed {lifetime}, item value {value} ({itemText}).");
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime died: {kind}, cause {_lastCause}, total fed {lifetime}, item value {value} ({itemText}). Burst: {(burst ? "on" : "off (shrink)")}, explosive {explosive}, {DeathBurst.Plan(explosive, bodyScale, 0, DeathBurst.MaxLive).Blobs} blobs, spread {DeathBurst.Plan(explosive, bodyScale, 0, DeathBurst.MaxLive).Spread:0.0} m, throw {(explosive && burst ? DeathBurst.Plan(true, bodyScale, 0, DeathBurst.MaxLive).ItemThrowMeters : 0f):0.0} m.");
             else
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] A {Growth.KindName(kind)} slime died ({itemText}).");
             DeathDoneClientRpc(item != null ? new NetworkObjectReference(item.NetworkObject) : default, item != null, (int)kind);
+            if (burst) yield return new WaitForSeconds(0.3f); // let clients finish the pop first
             if (NetworkObject.IsSpawned) NetworkObject.Despawn();
         }
 
-        private DeadSlimeItem? SpawnDeadSlime(SlimeType kind, int value)
+        private DeadSlimeItem? SpawnDeadSlime(SlimeType kind, int value, float throwMeters, Vector3 dir)
         {
             var prefab = DeadSlimeRegistration.Prefab;
             if (prefab == null) return null;
@@ -2633,11 +2663,33 @@ namespace GoodForBusiness.Slimes
             var no = go.GetComponent<NetworkObject>();
             no.Spawn();
             item.SetKind(kind);
-            item.PlaceClientRpc(pos, aboard);
+            if (throwMeters > 0.1f && dir.sqrMagnitude > 0.01f)
+            {
+                var landing = ThrowLanding(pos, dir, throwMeters, aboard);
+                item.ThrowClientRpc(pos, landing, aboard);
+            }
+            else item.PlaceClientRpc(pos, aboard);
             item.SetScrapValue(value);
             if (RoundManager.Instance != null)
                 RoundManager.Instance.SyncScrapValuesClientRpc(new[] { new NetworkObjectReference(no) }, new[] { value });
             return item;
+        }
+
+        /// <summary>A landing spot a few metres from the blast: shortened by a wall, set on the ground, kept in the ship when aboard.</summary>
+        private static Vector3 ThrowLanding(Vector3 start, Vector3 dir, float meters, bool aboard)
+        {
+            var round = StartOfRound.Instance;
+            int mask = round != null ? round.collidersAndRoomMaskAndDefault : ~0;
+            var from = start + Vector3.up * 0.4f;
+            float len = meters;
+            if (Physics.Raycast(from, dir, out var wall, meters + 0.3f, mask, QueryTriggerInteraction.Ignore))
+                len = Mathf.Max(0f, wall.distance - 0.4f);
+            var spot = start + dir * len;
+            if (Physics.Raycast(spot + Vector3.up * 1f, Vector3.down, out var floor, 5f, mask, QueryTriggerInteraction.Ignore))
+                spot = floor.point + Vector3.up * 0.05f;
+            else spot.y = start.y;
+            if (aboard && !ShipClearance.InShip(spot)) spot = start;
+            return spot;
         }
 
         [ClientRpc]
@@ -2649,11 +2701,11 @@ namespace GoodForBusiness.Slimes
         }
 
         [ClientRpc]
-        public void DiedClientRpc(int kind)
+        public void DiedClientRpc(int kind, bool burst, bool explosive, Vector3 blastDir)
         {
             if (HUDManager.Instance != null)
                 HUDManager.Instance.DisplayTip("Slime died", Growth.DeathMessage((SlimeType)kind), true);
-            GetComponent<BabySlime>()?.BeginDeath(DeathSeconds);
+            GetComponent<BabySlime>()?.BeginDeath(DeathSeconds, burst, explosive, blastDir);
             GoodForBusinessAPI.RaiseDied(gameObject, GoodForBusinessAPI.ToApi((SlimeType)kind));
         }
 

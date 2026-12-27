@@ -211,7 +211,7 @@ namespace GoodForBusiness
         public static event Action<GameObject, string, int>? OnFed;
         public static event Action<GameObject, int>? OnGrew;
         public static event Action<GameObject, int>? OnHurt;
-        /// <summary>Fires when a slime starts to die. It then shrinks away for 1.5 seconds.</summary>
+        /// <summary>Fires when a slime starts to die. It then swells and bursts (or shrinks when DeathBurst is false).</summary>
         public static event Action<GameObject, SlimeKind>? OnDied;
         /// <summary>Fires when the shrink ends. The arguments are the slime, its kind and the Dead Slime item (null when none).</summary>
         public static event Action<GameObject, SlimeKind, GameObject?>? OnDeathFinished;

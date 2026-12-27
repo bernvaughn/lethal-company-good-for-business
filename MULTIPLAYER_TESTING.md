@@ -134,3 +134,4 @@ With a host and one client: type `slimes list` on both. Check that both see the 
 - Take-off: every too-big slime outside latches on under the ship in one chain, on host and clients, in the same order. A client that joins late (or while the ship is in orbit) sees the same chain and the same orbits.
 - Orbit: the links let go from the bottom; each slime drifts to its own orbit. Compare two screens: each slime is at the same spot in its orbit.
 - Landing: the slimes gather into the chain and drop off near the ground. Check the log for the `Ship chain: take-off` and `Ship chain: landing` lines and any `could not reach the chain in time` line.
+6. Kill a grown slime with a client watching: the client sees it swell and pop, sees goo blobs land and fade, and hears the splat. The Dead Slime is grabbable at once. Repeat with a rocket or landmine: a bigger burst, and the Dead Slime lands a few metres away.

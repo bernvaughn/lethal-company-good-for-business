@@ -77,7 +77,9 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Runs on every peer after the slime died. Sets the item down where it died, as a dropped item lands.</summary>
         [ClientRpc]
-        public void PlaceClientRpc(Vector3 position, bool inShip)
+        public void PlaceClientRpc(Vector3 position, bool inShip) => PlaceClientRpc_Local(position, inShip);
+
+        private void PlaceClientRpc_Local(Vector3 position, bool inShip)
         {
             var round = StartOfRound.Instance;
             if (round == null) return;
@@ -92,6 +94,43 @@ namespace GoodForBusiness.Slimes
             reachedFloorTarget = true;
             startFallingPosition = transform.localPosition;
             targetFloorPosition = transform.localPosition;
+        }
+
+        /// <summary>Runs on every peer after an explosive death. The item arcs from where it died to a landing a few metres away, and lies flat.</summary>
+        [ClientRpc]
+        public void ThrowClientRpc(Vector3 startWorld, Vector3 landingWorld, bool inShip)
+        {
+            PlaceClientRpc_Local(startWorld, inShip);
+            StartCoroutine(ThrowArc(startWorld, landingWorld));
+        }
+
+        private System.Collections.IEnumerator ThrowArc(Vector3 start, Vector3 landing)
+        {
+            yield return null; // GrabbableObject.Start has run
+            float dist = Vector3.Distance(start, landing);
+            float dur = Mathf.Max(0.5f, SpitArc.Duration(dist));
+            float peak = Mathf.Max(1.5f, SpitArc.Peak(dist, 1f) * 2f);
+            float t = 0f;
+            while (t < dur)
+            {
+                if (this == null) yield break;
+                if (isHeld || isHeldByEnemy) yield break;
+                float u = t / dur;
+                var pos = Vector3.Lerp(start, landing, u) + Vector3.up * HopArc.Height(u, peak);
+                fallTime = 1f;
+                reachedFloorTarget = true;
+                hasHitGround = true;
+                transform.position = pos;
+                targetFloorPosition = transform.localPosition;
+                t += Time.deltaTime;
+                yield return null;
+            }
+            if (this == null || isHeld || isHeldByEnemy) yield break;
+            transform.position = landing;
+            transform.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f); // land flat
+            targetFloorPosition = transform.localPosition;
+            startFallingPosition = transform.localPosition;
+            try { PlayDropSFX(); } catch { }
         }
     }
 }
