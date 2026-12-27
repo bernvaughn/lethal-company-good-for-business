@@ -2653,6 +2653,7 @@ namespace GoodForBusiness.Slimes
             if (round == null || round.currentLevel == null) return;
             TickScoutTrail(round);
             if (_hopper != null && _hopper.IsHopping) return;
+            if (TickIdleDanger(round)) return;
 
             var cfg = GoodForBusinessPlugin.ModConfig;
             int stage = SizeStage.Value;
@@ -2688,7 +2689,7 @@ namespace GoodForBusiness.Slimes
             bool braveJob = cfg.BraveOnJobs.Value && OnJobNow(round, homeNow);
             if (braveJob)
             {
-                var target = MonsterAttacks.TargetOf(this);
+                var target = MonsterAttacks.TargetOf(this) ?? RecentHitter();
                 bool hit = Time.time - LastMonsterHitAt < JobCourage.HitRecentSeconds;
                 if (_jf.Active || JobCourage.Stance(true, true, target != null, hit) == ThreatStance.Flee)
                 {
@@ -2833,7 +2834,8 @@ namespace GoodForBusiness.Slimes
                 _lastCause = playerWhoHit != null ? playerWhoHit.playerUsername
                     : _pendingCause != null ? _pendingCause
                     : _pendingAttacker != null && _pendingAttacker.enemyType != null ? _pendingAttacker.enemyType.enemyName
-                    : _apiHitting ? "API" : "unknown";
+                    : _apiHitting ? "API" : CauseFromSource();
+                if (playerWhoHit == null && _pendingAttacker != null) { NoteMonsterHit(_pendingAttacker); _hitNote = new HitNote { Name = _lastCause, Pos = _pendingAttacker.transform.position, Enemy = _pendingAttacker, At = Time.time }; }
                 RecordBlast(playerWhoHit);
                 _porter?.OnHit(_lastCause);
                 if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
@@ -2846,7 +2848,14 @@ namespace GoodForBusiness.Slimes
                 if (IsOwner) KillEnemyOnOwnerClient();
                 return;
             }
-            if (IsServer) React(playerWhoHit);
+            if (IsServer)
+            {
+                React(playerWhoHit);
+                // The same source twice within five seconds: out of its reach or sight, monster or not.
+                if (playerWhoHit == null && !_explosionHitting && _pendingCause == null && _hitNote.Known && Time.time - _hitNote.At < 0.5f
+                    && _repeatHits.Note(_hitNote.Name, Time.time) && enemyHP > 0)
+                    MoveOffRepeat(_hitNote.Name, _lastCause, _hitNote.Pos, _lastCause.StartsWith("Turret"));
+            }
         }
 
         /// <summary>Host only. Note whether this hit is explosive, and where the blast came from.</summary>
@@ -2997,7 +3006,13 @@ namespace GoodForBusiness.Slimes
             Errand?.Abort("slime died");
             Porter?.End("slime died");
             var kind = _sync != null ? _sync.SlimeKind : SlimeType.Equipment;
-            if (_lastCause == "unknown") _lastCause = "killed";
+            if (_lastCause == "unknown")
+            {
+                string trap = "";
+                try { foreach (var f in new System.Diagnostics.StackTrace(1, false).GetFrames() ?? new System.Diagnostics.StackFrame[0]) { var n = f.GetMethod()?.DeclaringType?.Name; if (n != null && n.Contains("SpikeRoofTrap")) { trap = "spike trap"; break; } } } catch { }
+                _lastCause = trap.Length > 0 ? trap : CauseFromSource();
+                if (_lastCause == "unknown") _lastCause = "killed";
+            }
             // Unregister first, so the slime is never saved again while it shrinks.
             GrownSlimeStore.Unregister(this);
             GooSpawner.Live.Remove(this);

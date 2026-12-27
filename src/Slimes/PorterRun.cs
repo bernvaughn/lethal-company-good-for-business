@@ -37,6 +37,8 @@ namespace GoodForBusiness.Slimes
         private readonly BusinessGooAI _goo;
         private readonly System.Random _rng = new System.Random();
         private readonly List<GrabbableObject> _pile = new List<GrabbableObject>();
+        /// <summary>Items that lie in an active turret's fire: the time each may be taken.</summary>
+        private static readonly Dictionary<GrabbableObject, float> TurretDeferred = new Dictionary<GrabbableObject, float>();
         private readonly List<GrabbableObject> _carried = new List<GrabbableObject>();
         private RunClock _clock;
         private Phase _phase = Phase.Idle;
@@ -398,6 +400,7 @@ namespace GoodForBusiness.Slimes
                 string name = g.itemProperties != null ? g.itemProperties.itemName : g.name;
                 if (Claimed.Contains(g)) { if (fromShip) _leftOut.Add(name + " (claimed)"); continue; }
                 if (Refused.Contains(g)) { if (fromShip) _leftOut.Add(name + " (refused: trap)"); continue; }
+                if (TurretDeferred.TryGetValue(g, out var defUntil) && PorterRules.Deferred(defUntil, Time.time)) { if (fromShip) _leftOut.Add(name + " (turret fire)"); continue; }
                 if (g.NetworkObject == null || !g.NetworkObject.IsSpawned) { if (fromShip) _leftOut.Add(name + " (not spawned)"); continue; }
                 bool atDoor = door.HasValue && Flat(g.transform.position, door.Value) <= pick;
                 bool playerDrop = false;
@@ -455,6 +458,7 @@ namespace GoodForBusiness.Slimes
                 if (gone != null) Claimed.Remove(gone);
                 _pile.Remove(gone!);
             }
+            DeferTurretItems();
             bool cartMode = _cart != null;
             if (!cartMode && _carried.Count + _pile.Count < Limit() && Time.time >= _nextRefill) Refill(round);
             if (cartMode && (_cart!.isHeld || _cart.isHeldByEnemy)) { _cart = null; cartMode = false; }
@@ -493,6 +497,27 @@ namespace GoodForBusiness.Slimes
             Claimed.Remove(target);
             Dropped.Remove(target);
             _pile.RemoveAt(0);
+        }
+
+        /// <summary>An item in an active turret's fire is left for later. The Porter takes the other items first and tries this one again after a while.</summary>
+        private void DeferTurretItems()
+        {
+            for (int i = _pile.Count - 1; i >= 0; i--)
+            {
+                var g = _pile[i];
+                if (g == null || !DangerScan.ActiveTurretCovers(g.transform.position)) continue;
+                bool first = !TurretDeferred.ContainsKey(g);
+                TurretDeferred[g] = Time.time + PorterRules.TurretDeferSeconds;
+                Claimed.Remove(g);
+                _pile.RemoveAt(i);
+                if (first) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + PorterRules.TurretLine(g.itemProperties != null ? g.itemProperties.itemName : g.name));
+            }
+            if (TurretDeferred.Count > 0)
+            {
+                var old = new List<GrabbableObject>();
+                foreach (var kv in TurretDeferred) if (kv.Key == null || !PorterRules.Deferred(kv.Value, Time.time)) old.Add(kv.Key);
+                foreach (var k in old) TurretDeferred.Remove(k);
+            }
         }
 
         /// <summary>Adds unclaimed items to the pile while this Porter has room. The nearest come first.</summary>

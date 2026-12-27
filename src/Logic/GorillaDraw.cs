@@ -33,6 +33,7 @@ namespace GoodForBusiness.Logic
 
         public static string Draws(string name, int packSize) => $"Distraction Slime: draws {name}, pack of {packSize}";
         public static string Takes(string name) => $"Distraction Slime: {name}: gorilla takes the slime as target";
+        public static string Already(string name) => $"Distraction Slime: {name}: gorilla takes the slime as target (already)";
         public static string NotSettable(string name, string why) => $"Distraction Slime: {name}: target not settable: {why}";
     }
 }

@@ -3,6 +3,7 @@ using System.Linq;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.AI;
+using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 
 namespace GoodForBusiness.Slimes
@@ -77,6 +78,10 @@ namespace GoodForBusiness.Slimes
             bool haveOrigin = NavMesh.SamplePosition(LandedShipPose.ToWorld(round, ship.InverseTransformPoint(GroundOrigin(round, lead))), out var o, 6f, NavMesh.AllAreas);
             var path = new NavMeshPath();
 
+            // Dangers that exist now: no landing spot lies within the keep-clear distance of a hive, a listed monster or a turret's front.
+            var dangers = new List<DangerZone>(DangerScan.Zones(SlimeType.Equipment));
+            if (dangers.Count > 0) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + DangerZones.LandingLine(dangers.Count, DangerZones.Names(dangers)));
+
             bool Valid((float x, float z) c, float r)
             {
                 if (!cache.TryGetValue(c, out var hit))
@@ -86,6 +91,7 @@ namespace GoodForBusiness.Slimes
                 }
                 if (!hit.ok) return false;
                 if (ForeignStructures.Blocks(hit.p, r)) return false;
+                if (dangers.Count > 0 && !DangerZones.Safe(dangers, (hit.p.x, hit.p.z), r)) return false;
                 if (ShipHull.Distance(c, hmin, hmax) < r + 2f) return false; // clear of the ship's landing path
                 if (DoorLane.Blocks(c, (lf.x, lf.z), (lane.x, lane.y), r)) return false;
                 return !lead.BodyBlockedAtRadius(hit.p, r);
