@@ -31,6 +31,13 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<float> OrbitFromY = OrbitVar();
         public readonly NetworkVariable<float> OrbitFromZ = OrbitVar();
 
+        /// <summary>Height of the slot above the ring's middle.</summary>
+        public readonly NetworkVariable<float> OrbitHeight = OrbitVar();
+        /// <summary>Speed of this slime's own bob.</summary>
+        public readonly NetworkVariable<float> OrbitBobSpeed = OrbitVar();
+        /// <summary>Direction of the first leg of the drift, as a flat angle in ship-local space (the door's outward normal).</summary>
+        public readonly NetworkVariable<float> OrbitOutYaw = OrbitVar();
+
         private Vector4 OrbitSlotValue => new Vector4(OrbitAngle0.Value, OrbitDistance.Value, OrbitPhase.Value, OrbitStart.Value);
         private Vector3 OrbitFromValue => new Vector3(OrbitFromX.Value, OrbitFromY.Value, OrbitFromZ.Value);
 
@@ -52,11 +59,17 @@ namespace GoodForBusiness.Slimes
             if (SlimeEjection.IsEjecting(_sync) || SlimeLaunch.IsLaunching(_sync)) return false;
             if (transform.parent != round.elevatorTransform) return false;
             if (!IsFloating && round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(transform.position)) return false;
+            if (!IsFloating)
+            {
+                // It leaves through the door first: never while it walks to the door or squeezes, and never from upstairs.
+                if (_mode == Mode.ToDeck || Time.time < _squeezeUntil || _squeezeLog != null) return false;
+                if (NeedsDoorSqueeze(round)) return false;
+            }
             return true;
         }
 
         /// <summary>Host only. Sets the slot. A lift (or glide) from the current spot starts now.</summary>
-        internal void SetOrbitSlot(OrbitSlot slot, Vector3 fromLocal, float now)
+        internal void SetOrbitSlot(OrbitSlot slot, Vector3 fromLocal, float outYaw, float now)
         {
             if (IsFloating && Mathf.Abs(OrbitDistance.Value - slot.Distance) < 0.01f
                 && Mathf.Abs(Mathf.DeltaAngle(OrbitAngle0.Value * Mathf.Rad2Deg, slot.Angle0 * Mathf.Rad2Deg)) < 0.1f) return;
@@ -65,6 +78,9 @@ namespace GoodForBusiness.Slimes
             OrbitFromZ.Value = fromLocal.z;
             OrbitAngle0.Value = slot.Angle0;
             OrbitPhase.Value = slot.Phase;
+            OrbitHeight.Value = slot.Height;
+            OrbitBobSpeed.Value = slot.BobSpeed;
+            OrbitOutYaw.Value = outYaw;
             OrbitStart.Value = now;
             OrbitDistance.Value = slot.Distance;
             _mode = Mode.Idle;
@@ -98,19 +114,18 @@ namespace GoodForBusiness.Slimes
             var net = NetworkManager.Singleton;
             if (round == null || round.elevatorTransform == null || net == null || transform.parent != round.elevatorTransform) return;
             float now = (float)net.ServerTime.Time;
-            var slot = new OrbitSlot(v.x, v.y, v.z);
+            var slot = new OrbitSlot(v.x, v.y, v.z, OrbitHeight.Value, OrbitBobSpeed.Value);
             var c = OrbitFloatHost.Centre(round);
-            var o = OrbitFloat.Position(slot, now);
-            var target = (x: c.x + o.x, y: c.y + o.y, z: c.z + o.z);
             float t = now - v.w;
             var f = OrbitFromValue;
-            float far = Vector3.Distance(f, new Vector3(c.x, c.y, c.z));
-            float lift = OrbitFloat.LiftDuration(far);
-            if (t < lift)
-            {
-                target = OrbitFloat.Glide((f.x, f.y, f.z), target, t, lift);
-                target.y += OrbitFloat.ArcHeight(far, t, lift);
-            }
+            var from = (x: f.x - c.x, y: f.y - c.y, z: f.z - c.z);
+            var outward = (x: Mathf.Cos(OrbitOutYaw.Value), z: Mathf.Sin(OrbitOutYaw.Value));
+            float drift = OrbitFloat.DriftSeconds(from, outward, slot, v.w);
+            bool drifting = t < drift;
+            var o = drifting ? OrbitFloat.DriftPath(from, outward, slot, v.w, now) : OrbitFloat.Position(slot, now);
+            var target = (x: c.x + o.x, y: c.y + o.y, z: c.z + o.z);
+            float far = Mathf.Sqrt(from.x * from.x + from.z * from.z);
+            if (drifting && far > v.y) target.y += OrbitFloat.ArcHeight(far, t, drift);
             transform.localPosition = new Vector3(target.x, target.y, target.z);
             if (IsServer) serverPosition = transform.position;
         }
@@ -256,11 +271,12 @@ namespace GoodForBusiness.Slimes
             float now = (float)NetworkManager.Singleton.ServerTime.Time;
             var radii = new List<float>(want.Count);
             foreach (var g in want) radii.Add(g.OrbitRadius);
-            var slots = OrbitFloat.Layout(radii, _clear, OrbitFloat.Gap, now);
+            var slots = OrbitFloat.Layout(radii, _clear, OrbitFloat.Gap, now, GoodForBusinessPlugin.ModConfig.OrbitHeightSpreadMeters.Value);
             float maxD = 0f;
             for (int i = 0; i < want.Count; i++)
             {
-                want[i].SetOrbitSlot(slots[i], want[i].transform.localPosition, now);
+                var from = want[i].transform.localPosition;
+                want[i].SetOrbitSlot(slots[i], from, want[i].DriftYaw(round, from, _centre), now);
                 maxD = Mathf.Max(maxD, slots[i].Distance);
             }
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
