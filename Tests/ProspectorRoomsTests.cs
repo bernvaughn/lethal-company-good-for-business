@@ -86,7 +86,10 @@ namespace GoodForBusiness.Tests
         [Fact] public void AtDoor_Enters() { var i = Base(); i.Trip.DistanceToDoor = 1f; Assert.Equal(ProspectorAction.Enter, ProspectorRoute.Decide(i)); }
         [Fact] public void DoneToday_StaysOut() { var i = Base(); i.DoneToday = true; Assert.Equal(ProspectorAction.None, ProspectorRoute.Decide(i)); }
         [Fact] public void NotProspector_Nothing() { var i = Base(); i.IsProspector = false; Assert.Equal(ProspectorAction.None, ProspectorRoute.Decide(i)); }
-        [Fact] public void Monster_FleesInside() { var i = Inside(); i.Trip.NearestMonsterDistance = 3f; Assert.Equal(ProspectorAction.FleeInside, ProspectorRoute.Decide(i)); }
+        [Fact] public void Monster_HoldsBackInside() { var i = Inside(); i.Trip.NearestMonsterDistance = 3f; Assert.Equal(ProspectorAction.HoldBack, ProspectorRoute.Decide(i)); }
+        [Fact] public void Monster_GaveUp_FleesInside() { var i = Inside(); i.Trip.NearestMonsterDistance = 3f; i.Trip.GaveUp = true; Assert.Equal(ProspectorAction.FleeInside, ProspectorRoute.Decide(i)); }
+        [Fact] public void Monster_OnTheWayOut_NotDelayed() { var i = Inside(); i.NothingLeft = true; i.LeavingNow = true; i.Trip.NearestMonsterDistance = 3f; Assert.Equal(ProspectorAction.GoToExit, ProspectorRoute.Decide(i)); }
+        [Fact] public void Monster_OutsideHoldsBack() { var i = Base(); i.Trip.NearestMonsterDistance = 3f; Assert.Equal(ProspectorAction.HoldBack, ProspectorRoute.Decide(i)); i.Trip.GaveUp = true; Assert.Equal(ProspectorAction.None, ProspectorRoute.Decide(i)); }
         [Fact] public void Inside_NoTarget_PicksRoom() => Assert.Equal(ProspectorAction.GoToRoom, ProspectorRoute.Decide(Inside()));
         [Fact] public void Inside_Walking() { var i = Inside(); i.HasTarget = true; Assert.Equal(ProspectorAction.GoToRoom, ProspectorRoute.Decide(i)); }
         [Fact] public void Inside_Arrived_Waits() { var i = Inside(); i.HasTarget = true; i.DistanceToGoal = 1f; Assert.Equal(ProspectorAction.Wait, ProspectorRoute.Decide(i)); }

@@ -203,6 +203,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> TooBigNearShipMaxMeters { get; }
         public ConfigEntry<string> TooBigRoamMetersPerSizeStage { get; }
         public ConfigEntry<string> TurnBackDistancePerSizeStage { get; }
+        public ConfigEntry<float> RetryAfterSeconds { get; }
+        public ConfigEntry<int> RetryMax { get; }
 
         // Testing
         public ConfigEntry<bool> EnableTestHotkeys { get; }
@@ -708,6 +710,10 @@ namespace GoodForBusiness.Configuration
             CompanyMoonRangeMultiplier = config.Bind("Wander", "CompanyMoonRangeMultiplier", SlimeWander.CompanyRangeMultiplierDefault,
                 new ConfigDescription("On the Company moon a grown slime's wander range is multiplied by this. The Company moon is safe.",
                     new AcceptableValueRange<float>(ConfigRules.CompanyRangeMultiplierMin, ConfigRules.CompanyRangeMultiplierMax)));
+            RetryAfterSeconds = config.Bind("Wander", "RetryAfterSeconds", Logic.TripRetry.RetryAfterDefault,
+                new ConfigDescription("Seconds a slime on a trip that backed off from a monster waits before it checks its route again.", new AcceptableValueRange<float>(1f, 120f)));
+            RetryMax = config.Bind("Wander", "RetryMax", Logic.TripRetry.RetryMaxDefault,
+                new ConfigDescription("How many times a slime on a trip checks its route again before it goes home. 0 goes home at once.", new AcceptableValueRange<int>(0, 20)));
             TurnBackDistancePerSizeStage = config.Bind("Wander", "TurnBackDistancePerSizeStage", WanderTable.DefaultTurnBack,
                 "How close a monster may come before a wandering slime turns back to the ship, in metres, one entry per size stage. A bigger slime is braver, so it lets a monster come closer.");
 

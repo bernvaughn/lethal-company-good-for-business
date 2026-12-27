@@ -78,7 +78,7 @@ namespace GoodForBusiness.Logic
             => isScrap && !hasBeenHeld && !isHeld && !deactivated && !isInShipRoom;
     }
 
-    public enum ProspectorAction { None, GoToDoor, TeleportToDoor, Enter, FleeInside, TeleportHome, GoToRoom, Wait, TeleportToGoal, GoToExit, Exit, Done }
+    public enum ProspectorAction { None, GoToDoor, TeleportToDoor, Enter, FleeInside, TeleportHome, GoToRoom, Wait, TeleportToGoal, GoToExit, Exit, Done, HoldBack }
 
     public struct ProspectorInput
     {
@@ -109,12 +109,15 @@ namespace GoodForBusiness.Logic
             if (!i.IsProspector || i.DoneToday) return ProspectorAction.None;
             var trip = i.Trip;
             trip.IsLantern = true;
+            trip.InsideRoute = true;
+            trip.LeavingFacility = i.LeavingNow;
             switch (LanternTrip.Decide(trip))
             {
                 case LanternAction.GoToDoor: return ProspectorAction.GoToDoor;
                 case LanternAction.TeleportToDoor: return ProspectorAction.TeleportToDoor;
                 case LanternAction.Enter: return ProspectorAction.Enter;
                 case LanternAction.FleeInside: return ProspectorAction.FleeInside;
+                case LanternAction.HoldBack: return ProspectorAction.HoldBack;
                 case LanternAction.TeleportHome: return ProspectorAction.TeleportHome;
                 case LanternAction.Wander: return Inside(i);
                 default: return ProspectorAction.None;
