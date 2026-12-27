@@ -12,7 +12,7 @@ namespace GoodForBusiness.Logic
     {
         public SlimeType Kind;
         public bool Grown, Dead, Captured, OnJob, Fleeing, Recall;
-        public int Health, Full;
+        public int Health, Full, BiteHeal;
         public MealPlace Place;
     }
 
@@ -34,7 +34,25 @@ namespace GoodForBusiness.Logic
         {
             if (!e.Grown || e.Dead || e.Captured || e.OnJob || e.Fleeing || e.Recall) return false;
             if (e.Place == MealPlace.Other) return false;
-            return e.Health < e.Full;
+            if (e.Kind == SlimeType.Medic) return false; // a Medic never bites a Medic
+            return NeedsBite(e.Health, e.Full, e.BiteHeal);
+        }
+
+        /// <summary>A bite only for a real wound: missing a bite's heal or more, or below half health.</summary>
+        public static bool NeedsBite(int hp, int full, int biteHeal)
+            => hp < full && (full - hp >= System.Math.Max(1, biteHeal) || hp * 2 < full);
+
+        /// <summary>A Medic can give a bite when it stays at 1 health or more.</summary>
+        public static bool CanGiveBite(int medicHp, int step) => medicHp - step >= 1;
+
+        /// <summary>Indices ordered by health fraction, lowest first; ties keep list order.</summary>
+        public static List<int> EatOrder(IReadOnlyList<(int hp, int full)> eaters)
+        {
+            var idx = new List<int>();
+            for (int i = 0; i < eaters.Count; i++) idx.Add(i);
+            double F(int i) => eaters[i].full <= 0 ? double.MaxValue : (double)eaters[i].hp / eaters[i].full;
+            idx.Sort((a, b) => { int c = F(a).CompareTo(F(b)); return c != 0 ? c : a.CompareTo(b); });
+            return idx;
         }
 
         /// <summary>Only a live, grown, too-big Medic can be eaten, and only when the setting is on.</summary>
@@ -61,7 +79,7 @@ namespace GoodForBusiness.Logic
         public static SlimeBiteVerdict Check(int medicHp, int step, int eaterHp, int eaterFull)
         {
             if (eaterHp >= eaterFull) return SlimeBiteVerdict.Whole;
-            if (medicHp - step < 1) return SlimeBiteVerdict.TooSmall;
+            if (!CanGiveBite(medicHp, step)) return SlimeBiteVerdict.TooSmall;
             return SlimeBiteVerdict.Ok;
         }
 
@@ -75,10 +93,10 @@ namespace GoodForBusiness.Logic
         public static float WaitRing(float medicRadius) => medicRadius + WaitRingExtra;
 
         public static string LogLine(string kind, int heal, int a, int b, int c, int d)
-            => $"Medic Slime: {kind} slime bites, +{heal} health ({a}/{b}), Medic {c}/{d}";
+            => $"Medic Slime: {kind} bites, +{heal} health ({a}/{b}), Medic {c}/{d}";
 
         public static string RefusalLine(string kind, int c, int d)
-            => $"Medic Slime: {kind} slime refused: Too small to bite (Medic {c}/{d})";
+            => $"Medic Slime: {kind} refused: Too small to bite (Medic {c}/{d})";
     }
 
     /// <summary>One slime eats from a Medic at a time.</summary>
