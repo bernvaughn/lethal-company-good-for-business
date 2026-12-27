@@ -366,5 +366,27 @@ namespace GoodForBusiness.Tests
                 if (k != SlimeType.None && k != SlimeType.Cooking)
                     Assert.NotEqual(pot, SlimeShape.BodyColor(k, 0.3f, 0.5f));
         }
+    
+        [Fact]
+        public void OpenMouthIsWideAndBelowTheEyes()
+        {
+            Assert.True(SlimeShape.IsOpenMouth(0.5f, 0.5f));
+            Assert.True(SlimeShape.IsOpenMouth(0.4f, 0.5f));
+            Assert.False(SlimeShape.IsOpenMouth(0.5f, 0.7f));
+            Assert.False(SlimeShape.IsOpenMouth(0.8f, 0.5f));
+            // Bigger than the happy mouth.
+            Assert.True(SlimeShape.IsMouth(0.5f, 0.45f, SlimeEmotion.Happy, true));
+            Assert.False(SlimeShape.IsMouth(0.5f, 0.45f, SlimeEmotion.Happy));
+        }
+
+        [Fact]
+        public void OpenFaceKeepsHappyEyesAndLeavesDefaultsAlone()
+        {
+            Assert.True(SlimeShape.IsFaceFeature(0.26f, 0.64f, SlimeEmotion.Sad, true));
+            Assert.False(SlimeShape.IsFaceFeature(0.5f, 0.45f, SlimeEmotion.Happy));
+            Assert.True(SlimeShape.IsFaceFeature(0.5f, 0.45f, SlimeEmotion.Happy, true));
+            Assert.Equal(1f, SlimeShape.FaceCoverage(0.5f, 0.5f, 0.001f, 0.001f, SlimeEmotion.Happy, true));
+            Assert.Equal(0f, SlimeShape.FaceCoverage(0.5f, 0.5f, 0.001f, 0.001f, SlimeEmotion.Happy));
+        }
     }
 }

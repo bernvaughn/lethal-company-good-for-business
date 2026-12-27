@@ -22,6 +22,8 @@ namespace GoodForBusiness.Logic
         public const string RedLocustBees = "Red Locust Bees";
         /// <summary>Hung to Dry spiders. The Jumping Spider is left out: the crew can adopt it as a pet.</summary>
         public const string HungToDrySpiders = "Old Tarantula,Orb Weaver,Ogre-faced Spider,Trapdoor Spider,Tarantula Wolf Spider";
+        /// <summary>Monsters that attack a door-size grown slime but never a too-big one.</summary>
+        public const string DefaultIgnoredTooBig = "Raptor,Bunker Spider,Centipede,Baboon hawk,Puffer," + HungToDrySpiders + ",Jumping Spider";
         public const float ScaredRefreshSeconds = 1f;
         public const string DefaultKinds = "Equipment,BeeLover,Lantern,Scout";
         public const float MeetRange = 8f;
@@ -67,6 +69,19 @@ namespace GoodForBusiness.Logic
             if (ignored.Contains(name)) return false;
             if (kind == SlimeType.BeeLover && string.Equals(name, RedLocustBees, StringComparison.OrdinalIgnoreCase)) return false;
             return true;
+        }
+
+        /// <summary>True when the slime is too big and the monster is on the too-big ignore list.</summary>
+        public static bool LeavesTooBigAlone(string? enemyName, bool tooBig, ISet<string> ignoredTooBig)
+        {
+            if (!tooBig || string.IsNullOrEmpty(enemyName)) return false;
+            return ignoredTooBig.Contains(enemyName!.Trim());
+        }
+
+        /// <summary>Like the 3-argument rule, and a too-big slime is also spared by the too-big ignore list.</summary>
+        public static bool Attacks(string? enemyName, SlimeType kind, bool tooBig, ISet<string> ignored, ISet<string> ignoredTooBig)
+        {
+            return Attacks(enemyName, kind, ignored) && !LeavesTooBigAlone(enemyName, tooBig, ignoredTooBig);
         }
 
         /// <summary>Slime kinds by name. Unknown names are skipped.</summary>

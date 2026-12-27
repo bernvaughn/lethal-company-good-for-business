@@ -49,6 +49,9 @@ namespace GoodForBusiness.Slimes
         private float _nextFightBack;
         private EnemyAI? _pendingAttacker;
         private bool _apiHitting;
+        private bool _explosionHitting;
+        private string? _pendingCause;
+        private Vector3 _explosionFrom;
         private string _lastCause = "unknown";
         /// <summary>Seconds a dying slime shrinks before the Dead Slime appears.</summary>
         public const float DeathSeconds = 1.5f;
@@ -317,6 +320,21 @@ namespace GoodForBusiness.Slimes
             _apiHitting = true;
             try { HitEnemyOnLocalClient(damage); }
             finally { _apiHitting = false; }
+        }
+
+        /// <summary>True while the explosion rule hurts this slime. The vanilla hit during an explosion is blocked.</summary>
+        internal bool ExplosionHitting => _explosionHitting;
+
+        /// <summary>Host only. An explosion hurts this slime once, through the normal hit path.</summary>
+        internal void ExplosionHit(int damage, string cause, Vector3 from, EnemyAI? source)
+        {
+            if (!IsServer || isEnemyDead || IsFloating) return;
+            _explosionHitting = true;
+            _pendingAttacker = source;
+            _pendingCause = cause;
+            _explosionFrom = from;
+            try { HitEnemyOnLocalClient(damage); }
+            finally { _explosionHitting = false; _pendingAttacker = null; _pendingCause = null; }
         }
 
         public override void Update()
@@ -2021,14 +2039,23 @@ namespace GoodForBusiness.Slimes
             RescueNear(transform.position, "cleared the doorway", true, claims);
         }
 
+        /// <summary>Monsters that leave this slime alone while it is too big. Null when it is not too big.</summary>
+        private ISet<string>? SparingMonsters() =>
+            IsTooBig ? SlimeCombat.ParseNames(GoodForBusinessPlugin.ModConfig.MonstersThatIgnoreTooBigSlimes.Value) : null;
+
+        private bool Spares(EnemyAI e, ISet<string>? spared) =>
+            spared != null && SlimeCombat.LeavesTooBigAlone(e.enemyType != null ? e.enemyType.enemyName : null, true, spared);
+
         private float NearestMonster()
         {
             float best = float.PositiveInfinity;
             var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
             if (list == null) return best;
+            var spared = SparingMonsters();
             foreach (var e in list)
             {
                 if (e == null || e.isEnemyDead || e is BusinessGooAI) continue;
+                if (Spares(e, spared)) continue;
                 float d = Vector3.Distance(e.transform.position, transform.position);
                 if (d < best) best = d;
             }
@@ -2356,6 +2383,7 @@ namespace GoodForBusiness.Slimes
             {
                 PublishHealth();
                 _lastCause = playerWhoHit != null ? playerWhoHit.playerUsername
+                    : _pendingCause != null ? _pendingCause
                     : _pendingAttacker != null && _pendingAttacker.enemyType != null ? _pendingAttacker.enemyType.enemyName
                     : _apiHitting ? "API" : "unknown";
                 if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
@@ -2374,7 +2402,7 @@ namespace GoodForBusiness.Slimes
         private void React(PlayerControllerB? playerWhoHit)
         {
             EnemyAI? attacker = null;
-            if (playerWhoHit == null) attacker = _pendingAttacker ?? NearestMonster(3f);
+            if (playerWhoHit == null) attacker = _pendingAttacker ?? (_explosionHitting ? null : NearestMonster(3f));
             var kind = _sync != null ? _sync.SlimeKind : SlimeType.Equipment;
             var cfg = GoodForBusinessPlugin.ModConfig;
             var settings = new CombatSettings
@@ -2394,7 +2422,7 @@ namespace GoodForBusiness.Slimes
                     break;
                 case HitReaction.Flee:
                     if (_dTarget != null) break; // a Distraction Slime on the job never runs to the ship
-                    Flee(attacker != null ? attacker.transform.position : transform.position);
+                    Flee(attacker != null ? attacker.transform.position : _explosionHitting ? _explosionFrom : transform.position);
                     break;
             }
         }
@@ -2405,9 +2433,11 @@ namespace GoodForBusiness.Slimes
             if (round == null || round.SpawnedEnemies == null) return null;
             EnemyAI? best = null;
             float bestSqr = range * range;
+            var spared = SparingMonsters();
             foreach (var e in round.SpawnedEnemies)
             {
                 if (e == null || e == this || e.isEnemyDead || e is BusinessGooAI) continue;
+                if (Spares(e, spared)) continue;
                 float d = (e.transform.position - transform.position).sqrMagnitude;
                 if (d < bestSqr) { bestSqr = d; best = e; }
             }

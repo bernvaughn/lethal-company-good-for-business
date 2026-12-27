@@ -911,16 +911,18 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
-        /// <summary>Runs on every peer. Removes the item from the holder's slot and plays the sounds.</summary>
+        /// <summary>Runs on every peer. Starts the eat show, removes the item from the holder's slot and plays the sounds.</summary>
         [ClientRpc]
         public void FedClientRpc(int playerIndex, NetworkObjectReference itemRef, bool grewNow, int amount, string itemName)
         {
             var round = StartOfRound.Instance;
+            GrabbableObject? item = null;
             if (round != null && itemRef.TryGet(out var itemObj) && playerIndex >= 0 && playerIndex < round.allPlayerScripts.Length)
-            {
-                var item = itemObj.GetComponent<GrabbableObject>();
-                if (item != null) HeldItems.RemoveFromHolder(round.allPlayerScripts[playerIndex], item);
-            }
+                item = itemObj.GetComponent<GrabbableObject>();
+            // The show copies the item while it is still in the hand. It never changes feed state.
+            try { GetComponent<BabySlime>()?.ShowEat(item, grewNow); }
+            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Eat show failed: {e.Message}"); }
+            if (item != null) HeldItems.RemoveFromHolder(round!.allPlayerScripts[playerIndex], item);
             FedEvent?.Invoke(grewNow);
             GoodForBusinessAPI.RaiseFed(gameObject, itemName, amount);
             if (grewNow) GoodForBusinessAPI.RaiseGrew(gameObject, Goo != null ? 1 + Goo.SizeStage.Value : 1);
@@ -1001,6 +1003,8 @@ namespace GoodForBusiness.Slimes
         {
             if (!enemyRef.TryGet(out var obj)) return;
             PlaySpitSound();
+            try { GetComponent<BabySlime>()?.ShowMonsterEat(obj.gameObject); }
+            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Monster eat show failed: {e.Message}"); }
             StartCoroutine(PullIn(obj.gameObject));
         }
 
@@ -1014,12 +1018,13 @@ namespace GoodForBusiness.Slimes
             foreach (var nt in victim.GetComponents<Unity.Netcode.Components.NetworkTransform>()) nt.enabled = false;
             var from = victim.transform.position;
             var startScale = victim.transform.localScale;
+            var mouth = GetComponent<BabySlime>();
             float seconds = RescueRules.EatShowSeconds;
             for (float t = 0f; t < seconds; t += Time.deltaTime)
             {
                 if (victim == null) yield break;
                 float k = t / seconds;
-                var centre = transform.position + Vector3.up * 0.4f;
+                var centre = mouth != null ? mouth.MouthWorld : transform.position + Vector3.up * 0.4f;
                 victim.transform.position = Vector3.Lerp(from, centre, k * k);
                 victim.transform.localScale = startScale * Mathf.Max(0f, 1f - k);
                 yield return null;
@@ -1046,7 +1051,44 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Runs on every peer. The short "no" sound of a Cooking Slime that found no recipe.</summary>
         [ClientRpc]
-        public void CookRefusedClientRpc()
+        public void CookRefusedClientRpc() => PlayNoSound();
+
+        private float _nextRefuse;
+
+        /// <summary>A player pressed the prompt on a refused item. The host checks it and tells every peer to shake the head. No state changes.</summary>
+        [ServerRpc(RequireOwnership = false)]
+        public void RefuseServerRpc(NetworkObjectReference itemRef, ServerRpcParams rpcParams = default)
+        {
+            var round = StartOfRound.Instance;
+            const string act = "Refuse";
+            if (round == null || IsCaptured || Time.time < _nextRefuse) return;
+            if (!itemRef.TryGet(out var itemObj)) return;
+            var item = itemObj.GetComponent<GrabbableObject>();
+            if (item == null) return;
+            PlayerControllerB? sender = null;
+            foreach (var p in round.allPlayerScripts)
+                if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
+            if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) return;
+            if (sender.currentlyHeldObjectServer != item) return;
+            if (!InReach(sender, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
+            bool refused;
+            if (CookAccepts(item, true)) refused = CookBusy.Value;
+            else refused = EatShow.ShakeFor(HeldItems.CheckFeed(item, IsFull, SlimeKind), item is BabySlimeItem);
+            if (!refused) return;
+            _nextRefuse = Time.time + 1f;
+            RefusedClientRpc();
+        }
+
+        /// <summary>Runs on every peer. The slime shakes its head once. The item stays in the hand.</summary>
+        [ClientRpc]
+        public void RefusedClientRpc()
+        {
+            try { GetComponent<BabySlime>()?.ShowRefuse(); }
+            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Refuse show failed: {e.Message}"); }
+        }
+
+        /// <summary>The short two-note "no" clip, in 3D from the slime. A local sound only.</summary>
+        internal void PlayNoSound()
         {
             try
             {

@@ -18,7 +18,7 @@ Every player in the lobby needs the mod.
 1. **Find an egg.** It is rare scrap in facilities. You can carry, scan and sell it.
 2. **Bring it to the ship.** When the next quota starts, every egg in the ship hatches into a baby slime.
 3. **Carry the baby.** It is a one-hand item. It does not fit in a pocket and the Company desk does not take it.
-4. **Feed it.** Hold an item, look at the slime and press E. It eats the scrap value. Scrap with no value gives 0, so a slime also works as trash disposal (hold E for a moment). A store tool (not scrap, not a key) is refused with "Slime won't eat this". A grown Battery Slime still charges battery items. Food counts double. It never eats eggs, bodies, or items in `Feeding.NeverEatNames` (Apparatus, Shopping Cart, Belt bag, Utility Belt, Key).
+4. **Feed it.** Hold an item, look at the slime and press E. It eats the scrap value. Scrap with no value gives 0, so a slime also works as trash disposal (hold E for a moment). A store tool (not scrap, not a key) is refused with "Slime won't eat this". A grown Battery Slime still charges battery items. Food counts double. The slime opens its mouth, the item flies in and it chews with a crunch (set `Visuals.EatingAnimation` to false for the old sound). A refused item gets a head shake and stays in your hand. It never eats eggs, bodies, or items in `Feeding.NeverEatNames` (Apparatus, Shopping Cart, Belt bag, Utility Belt, Key).
 5. **It grows** when it has eaten its growth cost. A baby that reaches its cost becomes a grown creature where it is: off the ship, in water, in the facility, or in a hand (it drops first). A grown slime is never grabbable. It walks, can wander near the ship, and can be killed. It is pulled back to the ship on take-off.
 6. **A dead slime is not a total loss.** A grown slime that dies shrinks away over 1.5 seconds with the hurt face. It leaves a **Dead Slime** scrap item where it died, worth `DeadSlimeValueShare` (default 80%) of everything it was fed, rounded down. It lies flat like a puddle. Sell it at the Company desk, or feed it to another slime (it feeds for its value, with no food bonus). A baby slime that dies leaves nothing, and the fired reset removes slimes without an item.
 
@@ -372,6 +372,7 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | `SlimeBobAmount` | 0.5 | How much slimes bob while idle. |
 | `SizeVariation` | 20 | Percent each slime may differ from its stage size. 0 turns it off. |
 | `SlimeSquish` | true | Slimes squash and stretch when they bob and hop. Visual only. |
+| `EatingAnimation` | true | A slime opens its mouth, the item flies in, it chews with a crunch and a bulge runs down the body. A too-big Rescue Slime lunges at a monster. A refused item gets a head shake. Visual only. False plays the old eat sound. |
 
 ### Behaviour
 
@@ -387,10 +388,12 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 
 | Key | Default | Meaning |
 |---|---|---|
+| `MonstersThatIgnoreTooBigSlimes` | `Raptor,Bunker Spider,Centipede,Baboon hawk,Puffer,Old Tarantula,Orb Weaver,Ogre-faced Spider,Trapdoor Spider,Tarantula Wolf Spider,Jumping Spider` | Monsters that attack a door-size grown slime but never a too-big one (size stage at or above `DoorLimitStage`). Same name matching as `MonstersThatIgnoreSlimes`. A too-big slime does not flee from them. |
 | `MonstersThatIgnoreSlimes` | `Flowerman,Girl,Masked,Manticoil,Docile Locust Bees,Hoarding bug,Blob` | Monsters that leave slimes alone. Every other monster, modded ones too, attacks a slime it meets. |
 | `HoardingBugsStealBabies` | true | Hoarding bugs carry off baby slimes like scrap. |
 | `MonsterHitDamage` | 3 | Damage of one monster hit on a slime. |
 | `FightBackMinStage` | 2 | Smallest size stage that hits back. |
+| `ExplosionDamage` | 6 | Damage of one explosion (Old Bird missile, landmine, lightning, Boomba) on a grown or too-big slime in range. A baby is not hurt. 0 means never. |
 | `FightBackDamage` | 1 | Damage of a slime hit. 0 means never. |
 | `FightBackKinds` | `Equipment,BeeLover` | Kinds that may hit back. |
 | `DeadSlimeValueShare` | 0.8 | Share of everything a grown slime was fed that its Dead Slime is worth (0 to 1). 0 leaves no item. |
@@ -451,17 +454,19 @@ A grown slime is an enemy type named `Business Goo`, with prefab name `GoodForBu
 A slime never starts a fight and never draws a monster. It does take damage:
 
 - Explosions, shotgun pellets and stray attacks hurt a slime that is in the way.
-- Every monster attacks a slime it meets, modded monsters included, except those in `MonstersThatIgnoreSlimes` (default `Flowerman,Girl,Masked,Manticoil,Docile Locust Bees,Hoarding bug,Blob`). Red Locust Bees never attack a Bee Lover Slime. They attack other kinds. A slime never attacks first, and looks scared while an attacker is near and in sight. The Hung to Dry spiders and Jumping Spider attack too. Steering is best effort: a monster with no player target turns toward a nearby slime. Expect more slime deaths, mostly inside the facility. The old `MonstersThatAttackSlimes` and `HungToDrySpidersAttackSlimes` are retired.
+- Every monster attacks a slime it meets, modded monsters included, except those in `MonstersThatIgnoreSlimes` (default `Flowerman,Girl,Masked,Manticoil,Docile Locust Bees,Hoarding bug,Blob`). Red Locust Bees never attack a Bee Lover Slime. They attack other kinds. A slime never attacks first, and looks scared while an attacker is near and in sight. The Hung to Dry spiders and Jumping Spider attack too. Steering is best effort: a monster with no player target turns toward a nearby slime. Expect more slime deaths, mostly inside the facility. Monsters in `MonstersThatIgnoreTooBigSlimes` (a Raptor, a Bunker Spider and the like) attack a door-size slime but never a too-big one, and a too-big slime does not flee from them. A slime that shrinks below the door limit is attackable again. The old `MonstersThatAttackSlimes` and `HungToDrySpidersAttackSlimes` are retired.
 - A hit slime shows the hurt face. A small slime runs away with the scared face. A large slime hits back at a monster. It never hurts a player.
 - The host decides all damage.
 
 - Hoarding bugs take a baby slime as loot, like scrap (`HoardingBugsStealBabies`). The slime squeaks an alarm when taken. Take it back from the nest, as with other loot, and the bug gets angry. A baby on the ship is safe. A grown slime is never taken.
 
-Config section `Danger`: `MonstersThatIgnoreSlimes`, `HoardingBugsStealBabies` (default true), `MonsterHitDamage` (default 3), `FightBackMinStage` (default 2), `FightBackDamage` (default 1, 0 means never), `FightBackKinds` (default `Equipment,BeeLover`), `DeadSlimeValueShare` (default 0.8, 0 leaves no item).
+Config section `Danger`: `MonstersThatIgnoreSlimes`, `MonstersThatIgnoreTooBigSlimes`, `HoardingBugsStealBabies` (default true), `MonsterHitDamage` (default 3), `ExplosionDamage` (default 6, 0 means never), `FightBackMinStage` (default 2), `FightBackDamage` (default 1, 0 means never), `FightBackKinds` (default `Equipment,BeeLover`), `DeadSlimeValueShare` (default 0.8, 0 leaves no item).
 
 Turn on `DebugLogging` to log each monster name once, so you can check the names for the list.
 
-**Mines and turrets** need no code from this mod. [FairAI](https://thunderstore.io/c/lethal-company/p/GoldenKitten/FairAI/) decides which enemies set off mines and get shot. FairAI writes `BepInEx/config/GoldenKitten.FairAI.cfg` after you host a lobby once. In section `[Mobs]` it adds these keys for `Business Goo` (FairAI strips spaces): `BusinessGoo.Mine`, `BusinessGoo.Turret Target`, `BusinessGoo.Turret Damage`, `BusinessGoo.Quicksand Kill`, and also `.Boomba`, `.Seamine` and `.Bertha`. All default to true. The master switches `ExplodeAllMobs`, `TurretTargetAllMobs` and `TurretDamageAllMobs` must stay true. `[ExplosionConfig] Damage` sets explosion damage to enemies.
+**Mines and turrets** need no code from this mod. [FairAI](https://thunderstore.io/c/lethal-company/p/GoldenKitten/FairAI/) decides which enemies set off mines and get shot. FairAI writes `BepInEx/config/GoldenKitten.FairAI.cfg` after you host a lobby once. In section `[Mobs]` it adds these keys for `Business Goo` (FairAI strips spaces): `BusinessGoo.Mine`, `BusinessGoo.Turret Target`, `BusinessGoo.Turret Damage`, `BusinessGoo.Quicksand Kill`, and also `.Boomba`, `.Seamine` and `.Bertha`. All default to true. The master switches `ExplodeAllMobs`, `TurretTargetAllMobs` and `TurretDamageAllMobs` must stay true. `[ExplosionConfig] Damage` sets explosion damage to other enemies. It no longer sets slime damage: use `[Danger] ExplosionDamage`.
+
+**Explosions and Old Birds.** An explosion hurts each grown or too-big slime inside its damage range once, by `ExplosionDamage` (6). A baby is not hurt, and a Battery Slime lightning rod takes no damage from its strike. An Old Bird that sees a slime and no player targets the slime and fires missiles at it. It switches to a player as soon as it sees one. It follows `MonstersThatIgnoreSlimes` and `MonstersThatIgnoreTooBigSlimes`, and never carries a slime off. The host decides the target and the damage.
 
 **Water and quicksand.** Slimes float on water and rise with a flood. Vanilla quicksand does not touch them. With FairAI loaded, this mod skips FairAI's quicksand sink and kill for slimes, so no setting is needed. If the log warns that the FairAI hook failed, set `BusinessGoo.Quicksand Kill = false` under `[Mobs]` in `GoldenKitten.FairAI.cfg`. `QuicksandAllMobs = false` also works, but it affects every enemy.
 

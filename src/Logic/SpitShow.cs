@@ -81,6 +81,35 @@ namespace GoodForBusiness.Logic
         }
     }
 
+    /// <summary>A short dry crunch for a chew: three noise clicks with a fixed seed. Pure, so a test can check it.</summary>
+    public static class CrunchSound
+    {
+        public const int SampleRate = 22050;
+        public const float Seconds = 0.12f;
+        public const float Volume = 0.7f;
+
+        public static float[] Samples()
+        {
+            int n = (int)(SampleRate * Seconds);
+            var data = new float[n];
+            var rng = new Random(1234);
+            float[] starts = { 0f, 0.04f, 0.08f };
+            foreach (var st in starts)
+            {
+                int from = (int)(st * SampleRate);
+                int len = (int)(0.03f * SampleRate);
+                for (int k = 0; k < len && from + k < n; k++)
+                {
+                    float env = (float)Math.Exp(-6.0 * k / len);
+                    data[from + k] += 0.6f * env * (float)(rng.NextDouble() * 2.0 - 1.0);
+                }
+            }
+            for (int k = 0; k < n; k++) data[k] = Math.Max(-1f, Math.Min(1f, data[k]));
+            data[n - 1] = 0f;
+            return data;
+        }
+    }
+
     /// <summary>The small happy dance after a drop: squash and stretch plus a wiggle.</summary>
     public static class SlimeDance
     {

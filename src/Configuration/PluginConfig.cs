@@ -156,6 +156,7 @@ namespace GoodForBusiness.Configuration
         // Visuals
         public ConfigEntry<bool> SlimesFacePlayers { get; }
         public ConfigEntry<bool> SlimeSquish { get; }
+        public ConfigEntry<bool> EatingAnimation { get; }
         public ConfigEntry<bool> DanceWithEmotes { get; }
         public ConfigEntry<float> SlimeBobAmount { get; }
         public ConfigEntry<int> SizeVariation { get; }
@@ -169,9 +170,11 @@ namespace GoodForBusiness.Configuration
 
         // Danger
         public ConfigEntry<string> MonstersThatIgnoreSlimes { get; }
+        public ConfigEntry<string> MonstersThatIgnoreTooBigSlimes { get; }
         public ConfigEntry<bool> HoardingBugsStealBabies { get; }
         public ConfigEntry<int> MonsterHitDamage { get; }
         public ConfigEntry<int> FightBackMinStage { get; }
+        public ConfigEntry<int> ExplosionDamage { get; }
         public ConfigEntry<int> FightBackDamage { get; }
         public ConfigEntry<string> FightBackKinds { get; }
         public ConfigEntry<float> DeadSlimeValueShare { get; }
@@ -619,6 +622,7 @@ namespace GoodForBusiness.Configuration
             // Visuals
             SlimesFacePlayers = config.Bind("Visuals", "SlimesFacePlayers", true, "Slimes will face the nearest player.");
             SlimeSquish = config.Bind("Visuals", "SlimeSquish", true, "Slimes squash and stretch when they bob and hop. Visual only.");
+            EatingAnimation = config.Bind("Visuals", "EatingAnimation", true, "Slimes open the mouth and chew when they eat, and shake the head at a refused item. Visual only. False plays the old eat sound.");
             SlimeBobAmount = config.Bind("Visuals", "SlimeBobAmount", 0.5f,
                 new ConfigDescription("Amount slimes bob up and down while idle. Must be non-negative.",
                     new AcceptableValueRange<float>(ConfigRules.BobMin, float.MaxValue)));
@@ -687,11 +691,16 @@ namespace GoodForBusiness.Configuration
             // Danger
             MonstersThatIgnoreSlimes = config.Bind("Danger", "MonstersThatIgnoreSlimes", SlimeCombat.DefaultIgnored,
                 "Enemy names, comma-separated, that leave slimes alone. Every other monster attacks a slime it meets, modded monsters included. Red Locust Bees also spare a Bee Lover Slime. A slime never attacks first.");
+            MonstersThatIgnoreTooBigSlimes = config.Bind("Danger", "MonstersThatIgnoreTooBigSlimes", SlimeCombat.DefaultIgnoredTooBig,
+                "Enemy names, comma-separated, that attack a door-size grown slime but never a too-big one (size stage at or above DoorLimitStage). The names match the same way as MonstersThatIgnoreSlimes. A too-big slime does not flee from them. Babies are never attacked.");
             HoardingBugsStealBabies = config.Bind("Danger", "HoardingBugsStealBabies", true,
                 "Hoarding bugs take baby slimes as loot, like scrap. A baby on the ship is safe. A grown slime is never taken.");
             MonsterHitDamage = config.Bind("Danger", "MonsterHitDamage", 3,
                 new ConfigDescription("Damage of one monster hit on a slime. Slime health per stage is 4,6,9,12 by default.",
                     new AcceptableValueRange<int>(ConfigRules.MonsterHitDamageMin, ConfigRules.MonsterHitDamageMax)));
+            ExplosionDamage = config.Bind("Danger", "ExplosionDamage", 6,
+                new ConfigDescription("Damage of one explosion on a grown or too-big slime inside its damage range: an Old Bird missile, a landmine, lightning, a Boomba. A baby is not hurt. 0 means explosions never hurt slimes.",
+                    new AcceptableValueRange<int>(ConfigRules.ExplosionDamageMin, ConfigRules.ExplosionDamageMax)));
             FightBackMinStage = config.Bind("Danger", "FightBackMinStage", 2,
                 new ConfigDescription("Smallest size stage that hits back at a monster. Smaller slimes flee to the ship. Stage 0 is the first grown size.",
                     new AcceptableValueRange<int>(ConfigRules.FightBackStageMin, ConfigRules.FightBackStageMax)));

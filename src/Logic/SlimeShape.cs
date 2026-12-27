@@ -19,9 +19,17 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>True when the pixel at (u, v) is part of the carved face for an emotion. Face space is 0..1, v up.</summary>
-        public static bool IsFaceFeature(float u, float v, SlimeEmotion emotion)
+        public static bool IsFaceFeature(float u, float v, SlimeEmotion emotion, bool open = false)
         {
-            return IsEye(u, v, emotion) || IsMouth(u, v, emotion);
+            // An open mouth keeps the Happy eyes.
+            return IsEye(u, v, open ? SlimeEmotion.Happy : emotion) || IsMouth(u, v, emotion, open);
+        }
+
+        /// <summary>True inside the wide dark mouth of an eating slime. It sits below the eyes.</summary>
+        public static bool IsOpenMouth(float u, float v)
+        {
+            if (u < 0f || u > 1f || v < 0f || v > 1f) return false;
+            return InEllipse(u, v, 0.5f, 0.50f, 0.13f, 0.11f);
         }
 
         /// <summary>True when the pixel at (u, v) is part of an eye for an emotion.</summary>
@@ -48,8 +56,9 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>True when the pixel at (u, v) is part of the mouth for an emotion.</summary>
-        public static bool IsMouth(float u, float v, SlimeEmotion emotion)
+        public static bool IsMouth(float u, float v, SlimeEmotion emotion, bool open = false)
         {
+            if (open) return IsOpenMouth(u, v);
             if (u < 0f || u > 1f || v < 0f || v > 1f) return false;
             switch (emotion)
             {
@@ -86,17 +95,17 @@ namespace GoodForBusiness.Logic
         /// Fraction (0..1) of the pixel centred at (u, v) that is face, for anti-aliasing. The pixel spans
         /// +-halfU and +-halfV. Pixels fully inside or outside are decided from five samples. Edge pixels use a grid.
         /// </summary>
-        public static float FaceCoverage(float u, float v, float halfU, float halfV, SlimeEmotion emotion)
+        public static float FaceCoverage(float u, float v, float halfU, float halfV, SlimeEmotion emotion, bool open = false)
         {
-            bool c = IsFaceFeature(u, v, emotion);
-            if (IsFaceFeature(u - halfU, v - halfV, emotion) == c && IsFaceFeature(u + halfU, v - halfV, emotion) == c
-                && IsFaceFeature(u - halfU, v + halfV, emotion) == c && IsFaceFeature(u + halfU, v + halfV, emotion) == c)
+            bool c = IsFaceFeature(u, v, emotion, open);
+            if (IsFaceFeature(u - halfU, v - halfV, emotion, open) == c && IsFaceFeature(u + halfU, v - halfV, emotion, open) == c
+                && IsFaceFeature(u - halfU, v + halfV, emotion, open) == c && IsFaceFeature(u + halfU, v + halfV, emotion, open) == c)
                 return c ? 1f : 0f;
             const int n = 4;
             int hit = 0;
             for (int j = 0; j < n; j++)
                 for (int i = 0; i < n; i++)
-                    if (IsFaceFeature(u + (2f * (i + 0.5f) / n - 1f) * halfU, v + (2f * (j + 0.5f) / n - 1f) * halfV, emotion)) hit++;
+                    if (IsFaceFeature(u + (2f * (i + 0.5f) / n - 1f) * halfU, v + (2f * (j + 0.5f) / n - 1f) * halfV, emotion, open)) hit++;
             return hit / (float)(n * n);
         }
 
