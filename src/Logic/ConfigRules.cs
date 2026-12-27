@@ -97,5 +97,19 @@ namespace GoodForBusiness.Logic
             if (System.Math.Abs(newValue - newDefault) > 1e-6f) return null;
             return Clamp(old, 0f, 1f);
         }
+
+        /// <summary>
+        /// The new default for a name list that still holds an earlier default (same names, any order, case or spacing).
+        /// Null when the list was edited, is empty, or already is the new default.
+        /// </summary>
+        public static string? MigratedNameList(string? current, string newDefault, System.Collections.Generic.IEnumerable<string> previousDefaults)
+        {
+            if (string.IsNullOrWhiteSpace(current)) return null;
+            var now = SlimeCombat.ParseNames(current);
+            if (now.Count == 0 || now.SetEquals(SlimeCombat.ParseNames(newDefault))) return null;
+            foreach (var prev in previousDefaults)
+                if (now.SetEquals(SlimeCombat.ParseNames(prev))) return newDefault;
+            return null;
+        }
     }
 }

@@ -71,7 +71,7 @@ namespace GoodForBusiness.Slimes
             _stuck.Reset();
             var ship = round.elevatorTransform;
             if (how == ClearMove.Hop && _hopper != null
-                && _hopper.TryHopToward(spot, new HopRules { Outside = true, KeepOutOfRoom = true, BuildingClearance = Mathf.Max(0.01f, BuildingProbe.Clearance) })) return;
+                && _hopper.TryHopToward(spot, new HopRules { Outside = true, KeepOutOfRoom = true, NoSqueeze = true, BuildingClearance = Mathf.Max(0.01f, BuildingProbe.Clearance) })) return;
             if (how != ClearMove.Teleport && _hopper != null)
             {
                 SqueezeClientRpc(ship.InverseTransformPoint(pos), ship.InverseTransformPoint(spot), false, false);

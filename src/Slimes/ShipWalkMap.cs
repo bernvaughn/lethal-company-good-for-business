@@ -10,10 +10,14 @@ namespace GoodForBusiness.Slimes
     /// the nav mesh, so it fits the standard ship, a wider ship and a ship with a second deck. It gives the way out of the ship
     /// and the way up the stairs. Built once when the ship is still, cleared when it moves.
     /// </summary>
+    internal enum FloorPick { Any, Own, Other }
+
     internal static class ShipWalkMap
     {
         private const float Cell = 0.5f;
         private const float MaxStep = 0.55f;
+        /// <summary>The floor steps a landing body check ignores: a step the slime can walk is not furniture.</summary>
+        public const float StepAllowance = MaxStep;
         private const float Margin = 4f;
         private const int StateNone = 0, StateOrbit = 1, StateLanded = 2;
 
@@ -27,6 +31,7 @@ namespace GoodForBusiness.Slimes
         private static readonly RaycastHit[] LineHits = new RaycastHit[32];
         private static Transform? _doorPanels;
         private static bool[]? _underDeck;
+        private static bool[]? _levelNode;
 
         public static bool Ready => _graph != null;
         public static bool HasRoute { get; private set; }
@@ -69,6 +74,8 @@ namespace GoodForBusiness.Slimes
             ShipByComp.Clear();
             DeckNodes.Clear();
             _underDeck = null;
+            _levelNode = null;
+            OpeningClaims.Shared.Clear();
         }
 
         private static bool Log => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
@@ -188,6 +195,7 @@ namespace GoodForBusiness.Slimes
         {
             _comp = new int[g.Count];
             _underDeck = null;
+            _levelNode = null;
             ShipByComp.Clear();
             DeckNodes.Clear();
             for (int i = 0; i < _comp.Length; i++) _comp[i] = -1;
@@ -345,7 +353,7 @@ namespace GoodForBusiness.Slimes
 
         // FloorFilter already removes rails, roofs and cut-off islands. Keep deck heights
         // separate here so that a stair corner can guide a jump without becoming its landing.
-        public static List<LandingSpot> LandingSpots(Vector3 from, Vector3 target)
+        public static List<LandingSpot> LandingSpots(Vector3 from, Vector3 target, float radius = 0f)
         {
             var spots = new List<LandingSpot>();
             if (_graph == null || _ship == null) return spots;
@@ -371,6 +379,7 @@ namespace GoodForBusiness.Slimes
             }
             // The whole floor level on the far side, not the stair node near a mid-stair route corner.
             if (!FloorJump.FloorLevel(ys, from.y, target.y, out float level)) return spots;
+            var picked = new List<int>();
             foreach (int i in DeckNodes)
             {
                 var n = _graph[i];
@@ -382,8 +391,60 @@ namespace GoodForBusiness.Slimes
                     Roof = !n.Covered && n.Y > highest + MaxStep, InShip = n.Kind == FloorKind.Ship,
                     UnderDeck = _underDeck[i]
                 });
+                picked.Add(i);
             }
+            MarkOpen(spots, picked, radius);
             return spots;
+        }
+
+        /// <summary>Open floor: the biggest connected group of this level's nodes wide enough for the body, outside the door zone. A side room behind a narrow door is a small group of its own.</summary>
+        private static void MarkOpen(List<LandingSpot> spots, List<int> nodes, float radius)
+        {
+            var at = new Dictionary<(int, int), int>();
+            for (int k = 0; k < nodes.Count; k++)
+            {
+                var n = _graph![nodes[k]];
+                var s = spots[k];
+                if (n.Width < 2f * radius + 0.4f || ShipClearance.DoorZone(new Vector3(s.X, s.Y, s.Z), radius)) continue;
+                at[(n.Ix, n.Iz)] = k;
+            }
+            var seen = new HashSet<int>();
+            List<int> best = new List<int>();
+            foreach (var kv in at)
+            {
+                if (seen.Contains(kv.Value)) continue;
+                var group = new List<int> { kv.Value };
+                seen.Add(kv.Value);
+                for (int h = 0; h < group.Count; h++)
+                {
+                    var n = _graph![nodes[group[h]]];
+                    for (int dx = -1; dx <= 1; dx++)
+                        for (int dz = -1; dz <= 1; dz++)
+                            if (at.TryGetValue((n.Ix + dx, n.Iz + dz), out int o) && seen.Add(o)) group.Add(o);
+                }
+                if (group.Count > best.Count) best = group;
+            }
+            foreach (int k in best)
+            {
+                var s = spots[k];
+                s.Open = true;
+                spots[k] = s;
+            }
+        }
+
+        private static void EnsureLevelNodes()
+        {
+            if (_levelNode != null || _graph == null) return;
+            _levelNode = new bool[_graph.Count];
+            var bins = new Dictionary<int, int>();
+            foreach (int i in DeckNodes)
+            {
+                int b = Mathf.RoundToInt(_graph[i].Y / FloorJump.LevelBin);
+                bins.TryGetValue(b, out int c);
+                bins[b] = c + 1;
+            }
+            foreach (int i in DeckNodes)
+                _levelNode[i] = bins[Mathf.RoundToInt(_graph[i].Y / FloorJump.LevelBin)] >= FloorJump.LevelMinNodes;
         }
 
         /// <summary>The first point of the walk from here toward dest that is on dest's floor: the stair top going up, the foot going down.</summary>
@@ -475,7 +536,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>A random ship floor, on any deck the slime can reach, at least minDist away and clear of the door.</summary>
-        public static bool TryPickSpot(Vector3 from, float minDist, Vector3? door, float keepOut, System.Random rng, out Vector3 spot, bool sameFloorOnly = false)
+        public static bool TryPickSpot(Vector3 from, float minDist, Vector3? door, float keepOut, System.Random rng, out Vector3 spot, bool sameFloorOnly = false, FloorPick pick = FloorPick.Any)
         {
             spot = default;
             if (_graph == null || _ship == null) return false;
@@ -484,6 +545,27 @@ namespace GoodForBusiness.Slimes
             if (!GoodForBusinessPlugin.ModConfig.JumpBetweenFloors.Value &&
                 (start < 0 || !ShipByComp.TryGetValue(_comp[start], out list))) return false;
             if (list.Count == 0) return false;
+            if (pick != FloorPick.Any)
+            {
+                EnsureLevelNodes();
+                var fit = new List<Vector3>();
+                float localY = _ship.InverseTransformPoint(from).y;
+                foreach (int idx in list)
+                {
+                    if (!_levelNode![idx]) continue; // a stair node is never a goal
+                    var n = _graph[idx];
+                    bool other = FloorJump.OtherFloor(localY, n.Y);
+                    if (other != (pick == FloorPick.Other)) continue;
+                    if (!other && Mathf.Abs(n.Y - localY) > 0.7f) continue;
+                    var w = _ship.TransformPoint(new Vector3(n.X, n.Y, n.Z));
+                    if (Flat(w, from) < minDist) continue;
+                    if (door.HasValue && Flat(w, door.Value) < keepOut) continue;
+                    fit.Add(w);
+                }
+                if (fit.Count == 0) return false;
+                spot = fit[rng.Next(fit.Count)];
+                return true;
+            }
             for (int i = 0; i < 12; i++)
             {
                 var n = _graph[list[rng.Next(list.Count)]];

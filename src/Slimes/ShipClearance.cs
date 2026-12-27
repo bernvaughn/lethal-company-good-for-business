@@ -34,20 +34,22 @@ namespace GoodForBusiness.Slimes
         private static bool IsMine(Collider c, Transform? root) => root != null && c.transform.IsChildOf(root);
 
         /// <summary>
-        /// True when no wall, door, furniture or frame overlaps the body. A box covers the body, then rays from a ring
-        /// toward the centre catch a surface inside the body that a concave mesh hides from the box.
+        /// True when no wall, door, furniture or frame overlaps the body. A capsule covers the body, then rays from a ring
+        /// toward the centre catch a surface inside the body that a concave mesh hides from the capsule.
         /// </summary>
-        public static bool IsBodyClear(Vector3 center, float floorY, float radius, float probeHeight, Transform? ignoreRoot, out Collider? hit)
+        public static bool IsBodyClear(Vector3 center, float floorY, float radius, float probeHeight, Transform? ignoreRoot, out Collider? hit, float stepAllowance = 0f)
         {
             hit = null;
             var round = StartOfRound.Instance;
             if (round == null) return true;
             int mask = BodyMask(round);
-            float bottom = floorY + 0.05f + radius * 0.5f;
+            float bottom = floorY + 0.05f + stepAllowance + radius * 0.5f;
             float top = Mathf.Max(bottom + 0.02f, floorY + probeHeight);
             float half = (top - bottom) * 0.5f;
             var mid = new Vector3(center.x, bottom + half, center.z);
-            foreach (var col in Physics.OverlapBox(mid, new Vector3(radius, half, radius), Quaternion.identity, mask, QueryTriggerInteraction.Ignore))
+            // A vertical capsule: the round body, not a square box whose corners reach 1.41 radii.
+            float lowC = bottom + radius, highC = Mathf.Max(lowC, top - radius);
+            foreach (var col in Physics.OverlapCapsule(new Vector3(center.x, lowC, center.z), new Vector3(center.x, highC, center.z), radius, mask, QueryTriggerInteraction.Ignore))
             {
                 if (IsMine(col, ignoreRoot)) continue;
                 hit = col;

@@ -49,5 +49,32 @@ namespace GoodForBusiness.Tests
         }
         [Fact] public void HeadHomeDefault_Parses() => Assert.True(HeadHome.ParseClock(HeadHome.DefaultTime) >= 0);
         [Fact] public void HeadHomeBad_DoesNotParse() => Assert.True(HeadHome.ParseClock("soon") < 0);
+
+        [Fact]
+        public void MigratedNameList_MovesEveryPreviousDefault()
+        {
+            foreach (var prev in SlimeCombat.PreviousIgnored)
+                Assert.Equal(SlimeCombat.DefaultIgnored, ConfigRules.MigratedNameList(prev, SlimeCombat.DefaultIgnored, SlimeCombat.PreviousIgnored));
+            foreach (var prev in SlimeCombat.PreviousHarmless)
+                Assert.Equal(SlimeCombat.DefaultHarmless, ConfigRules.MigratedNameList(prev, SlimeCombat.DefaultHarmless, SlimeCombat.PreviousHarmless));
+            foreach (var prev in SlimeCombat.PreviousIgnoredTooBig)
+                Assert.Equal(SlimeCombat.DefaultIgnoredTooBig, ConfigRules.MigratedNameList(prev, SlimeCombat.DefaultIgnoredTooBig, SlimeCombat.PreviousIgnoredTooBig));
+        }
+
+        [Fact]
+        public void MigratedNameList_IgnoresOrderCaseAndSpaces()
+        {
+            Assert.Equal(SlimeCombat.DefaultHarmless, ConfigRules.MigratedNameList(" docile locust bees ,MANTICOIL", SlimeCombat.DefaultHarmless, SlimeCombat.PreviousHarmless));
+        }
+
+        [Theory]
+        [InlineData("Manticoil, Docile Locust Bees, Hoarding bug")]
+        [InlineData("")]
+        [InlineData(null)]
+        [InlineData("Manticoil, Docile Locust Bees, Tulip Snake")]
+        public void MigratedNameList_LeavesEditedEmptyAndNewAlone(string? current)
+        {
+            Assert.Null(ConfigRules.MigratedNameList(current, SlimeCombat.DefaultHarmless, SlimeCombat.PreviousHarmless));
+        }
     }
 }

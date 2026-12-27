@@ -21,6 +21,10 @@ namespace GoodForBusiness.Slimes
         public bool KeepOutOfRoom;
         /// <summary>A too-big slime outside: the landing body also keeps this margin (metres) from buildings. 0 keeps the plain body test.</summary>
         public float BuildingClearance;
+        /// <summary>Keep the strict path check: no squeeze through a narrow opening.</summary>
+        public bool NoSqueeze;
+        /// <summary>A too-big slime never squeezes through the ship's exit door by hopping (the door shot does that).</summary>
+        public bool NoExitDoorSqueeze;
 
         public static HopRules Default(bool outside) => new HopRules { KeepInBox = !outside, KeepFromDoor = !outside, Outside = outside };
     }
@@ -231,8 +235,7 @@ namespace GoodForBusiness.Slimes
             if (ev != HopEvent.StartHop) return;
             if (TryFindTarget(round, (float)(_rng.NextDouble() * Math.PI * 2.0), null, HopRules.Default(false), out var from, out var to, out float k))
             {
-                var arc = ArcFor(round, from, to, k);
-                HopClientRpc(from, to, arc.duration, arc.peak);
+                StartHop(round, from, to, k);
             }
             else
                 _schedule.NoTarget();
@@ -409,10 +412,42 @@ namespace GoodForBusiness.Slimes
             var d = worldGoal - transform.position;
             float heading = Mathf.Atan2(d.x, d.z);
             if (!TryFindTarget(round, heading, worldGoal, rules, out var from, out var to, out float k)) return false;
-            var arc = ArcFor(round, from, to, k);
-            HopClientRpc(from, to, arc.duration, arc.peak);
+            StartHop(round, from, to, k);
             return true;
         }
+
+        private bool _foundSqueeze;
+        private float _foundOpening;
+        private Vector3 _foundBlockPoint;
+        private Vector3 _blockPoint;
+        private bool _squeezePass;
+
+        /// <summary>The opening and body width (m) of the last hop that squeezed. Host only.</summary>
+        internal (float opening, float body) LastSqueeze { get; private set; }
+        /// <summary>The narrowest opening (m) that blocked even a squeezed body in the last search. 0 when none.</summary>
+        internal float LastNarrowOpening { get; private set; }
+        private float _narrowest;
+
+        private void StartHop(StartOfRound round, Vector3 from, Vector3 to, float k)
+        {
+            if (_foundSqueeze)
+            {
+                float body = 2f * Radius;
+                LastSqueeze = (_foundOpening, body);
+                OpeningClaims.Shared.TryClaim(GetInstanceID(), _foundBlockPoint.x, _foundBlockPoint.z, Time.time, DoorSqueeze.TotalSeconds + 0.2f);
+                var sc = DoorSqueeze.Scale(body, _foundOpening, DoorSqueeze.Margin);
+                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime squeezes through ({(_sync != null ? _sync.SlimeKind.ToString() : "slime")}): opening {_foundOpening:0.00} m, body {body:0.00} m.");
+                SqueezeHopClientRpc(from, to, new Vector3(sc.lateral, sc.height, sc.depth));
+                return;
+            }
+            var arc = ArcFor(round, from, to, k);
+            HopClientRpc(from, to, arc.duration, arc.peak);
+        }
+
+        /// <summary>Every peer plays the same squeeze as the ship's exit door: narrow, slide, pop back.</summary>
+        [ClientRpc]
+        private void SqueezeHopClientRpc(Vector3 fromLocal, Vector3 toLocal, Vector3 squeezedScale) => PlayDoorSqueeze(fromLocal, toLocal, squeezedScale);
 
         private SlimeNetworkSync? _captureSync;
 
@@ -512,7 +547,21 @@ namespace GoodForBusiness.Slimes
             _tally.Reset();
             _blockers.Clear();
             LastBlocker = "";
+            _foundSqueeze = false;
+            _narrowest = 0f;
+            _squeezePass = false;
             bool found = SearchTarget(round, heading, goal, rules, scale, radius, probe, worldFrom, ref fromLocal, ref toLocal, out k);
+            float factor = Squeeze.ClampFactor(GoodForBusinessPlugin.ModConfig.SqueezeMinOpening.Value);
+            if (!found && !rules.NoSqueeze && factor < 1f)
+            {
+                // Second pass: a hop through a narrow opening is allowed when the far side has room for the whole body.
+                _tally.Reset();
+                _blockers.Clear();
+                _squeezePass = true;
+                found = SearchTarget(round, heading, goal, rules, scale, radius, probe, worldFrom, ref fromLocal, ref toLocal, out k);
+                _squeezePass = false;
+            }
+            LastNarrowOpening = _narrowest;
             LastRefusal = found ? HopRefusal.None : _tally.Top;
             // The blocker belongs to the refusal that is named, not to whichever candidate failed first.
             LastBlocker = !found && _blockers.TryGetValue(LastRefusal, out var named) ? named : "";
@@ -550,9 +599,16 @@ namespace GoodForBusiness.Slimes
             var range = HopLength.CandidateRange(HopLength.Range(scale, multiplier).min, HopLength.Range(scale, multiplier).max, goal.HasValue ? goalDist : (float?)null);
             int mask = ShipClearance.BodyMask(StartOfRound.Instance);
             Vector3 resFrom = fromLocal, resTo = toLocal;
+            bool resSqueeze = false;
+            float resOpening = 0f;
+            var resBlock = Vector3.zero;
+            float factor = Squeeze.ClampFactor(GoodForBusinessPlugin.ModConfig.SqueezeMinOpening.Value);
+            bool squeezed = false;
+            float openHalf = 0f;
             // Candidates run at full length first. A hop with no room is shortened (tiers in HopLength) before it is refused.
             bool Try((float x, float z) c)
             {
+                squeezed = false;
                 if (goal.HasValue && !rules.Leg) // a map leg may turn or climb away from its point, so progress is the path's job
                 {
                     float gx = goal.Value.x - c.x, gz = goal.Value.z - c.z;
@@ -580,7 +636,32 @@ namespace GoodForBusiness.Slimes
                         var lo = worldFrom + Vector3.up * 0.3f * scale;
                         var hi = new Vector3(cc.x, y + 0.3f * scale, cc.z);
                         if (rules.MaxRise > 0f) lo.y = hi.y = Mathf.Max(lo.y, hi.y); // level sweep, so a stair riser does not block it
-                        return BlockedPath(lo, hi, radius, scale, mask);
+                        if (!BlockedPath(lo, hi, radius, scale, mask, 1f)) return false;
+                        if (!_squeezePass) return true;
+                        var blockAt = _blockPoint;
+                        if (BlockedPath(lo, hi, radius, scale, mask, factor))
+                        {
+                            // Even a squeezed body does not fit. Find how wide the opening is, for the log.
+                            float lw = 0f, hw = factor;
+                            for (int i = 0; i < 3; i++)
+                            {
+                                float mw = (lw + hw) * 0.5f;
+                                if (BlockedPath(lo, hi, radius, scale, mask, Mathf.Max(0.05f, mw))) hw = mw; else lw = mw;
+                            }
+                            float w = Squeeze.OpeningWidth(Squeeze.BoxShare * radius * lw);
+                            if (_narrowest <= 0f || w > _narrowest) _narrowest = w;
+                            return true;
+                        }
+                        float loF = factor, hiF = 1f;
+                        for (int i = 0; i < 4; i++)
+                        {
+                            float mid = (loF + hiF) * 0.5f;
+                            if (BlockedPath(lo, hi, radius, scale, mask, mid)) hiF = mid; else loF = mid;
+                        }
+                        openHalf = Squeeze.BoxShare * radius * loF;
+                        squeezed = true;
+                        _blockPoint = blockAt;
+                        return false;
                     },
                     (y, factor) =>
                     {
@@ -604,6 +685,19 @@ namespace GoodForBusiness.Slimes
                     Refuse(ToRefusal(landing), c, expected, cFloor, rules);
                     return false;
                 }
+                resSqueeze = false;
+                if (squeezed)
+                {
+                    var a = (worldFrom.x, worldFrom.z);
+                    var bb = (c.x, c.z);
+                    if (!Squeeze.SegmentClear(a, bb, 0.2f, slimeDiscs)) { _tally.Add(HopRefusal.OtherSlime); return false; }
+                    if (!Squeeze.SegmentClear(a, bb, 0.2f, playerDiscs)) { _tally.Add(HopRefusal.Player); return false; }
+                    if (OpeningClaims.Shared.IsBusy(GetInstanceID(), _blockPoint.x, _blockPoint.z, Time.time)) { _tally.Add(HopRefusal.OpeningBusy); return false; }
+                    if (rules.NoExitDoorSqueeze && hasDoor && CrossesExitDoor(round, a, bb)) { _tally.Add(HopRefusal.ExitDoor); return false; }
+                    resSqueeze = true;
+                    resOpening = Squeeze.OpeningWidth(openHalf);
+                    resBlock = _blockPoint;
+                }
                 resTo = elevator.InverseTransformPoint(new Vector3(c.x, cFloor + lift, c.z));
                 resFrom = transform.localPosition;
                 return true;
@@ -612,7 +706,23 @@ namespace GoodForBusiness.Slimes
             k = HopLength.Factor(Mathf.Sqrt((spot.x - worldFrom.x) * (spot.x - worldFrom.x) + (spot.z - worldFrom.z) * (spot.z - worldFrom.z)), scale, multiplier);
             fromLocal = resFrom;
             toLocal = resTo;
+            _foundSqueeze = resSqueeze;
+            _foundOpening = resOpening;
+            _foundBlockPoint = resBlock;
             return true;
+        }
+
+        /// <summary>True when the flat path crosses the ship's exit door plane.</summary>
+        private bool CrossesExitDoor(StartOfRound round, (float x, float z) a, (float x, float z) b)
+        {
+            var door = _door;
+            var ship = round.elevatorTransform;
+            if (door == null || ship == null) return false;
+            var way = ShipDoorway.Get(round, door);
+            var centre = ship.TransformPoint(new Vector3(way.Centre.X, way.Centre.Y, way.Centre.Z));
+            var normal = ship.TransformDirection(new Vector3(way.NormalX, 0f, way.NormalZ));
+            var side = new Vector3(-normal.z, 0f, normal.x).normalized * way.HalfWidth;
+            return Squeeze.CrossesLine(a, b, (centre.x - side.x, centre.z - side.z), (centre.x + side.x, centre.z + side.z), 0.3f);
         }
 
         private static HopRefusal ToRefusal(Landing l)
@@ -683,15 +793,16 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>A box as wide as the body swept from start to end. Unity ignores what the box starts inside.</summary>
-        private bool BlockedPath(Vector3 a, Vector3 b, float radius, float scale, int mask)
+        private bool BlockedPath(Vector3 a, Vector3 b, float radius, float scale, int mask, float halfFactor = 1f)
         {
             var d = b - a;
             float len = d.magnitude;
             if (len < 0.01f) return false;
-            var half = new Vector3(radius * 0.9f, 0.08f * scale, 0.01f);
+            var half = new Vector3(radius * 0.9f * halfFactor, 0.08f * scale, 0.01f);
             foreach (var h in Physics.BoxCastAll(a, half, d / len, Quaternion.LookRotation(d / len), len, mask, QueryTriggerInteraction.Ignore))
             {
                 if (IsMine(h.collider)) continue;
+                _blockPoint = h.distance > 0f ? h.point : (a + b) * 0.5f;
                 if (!_blockers.ContainsKey(HopRefusal.PathBlocked)) _blockers[HopRefusal.PathBlocked] = $"{h.collider.name} (layer {LayerMask.LayerToName(h.collider.gameObject.layer)})";
                 return true;
             }

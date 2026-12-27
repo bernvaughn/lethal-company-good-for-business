@@ -28,6 +28,26 @@ namespace GoodForBusiness.Tests
             Func<LandingSpot, bool>? body = null, Func<LandingSpot, bool>? arc = null, float? reach = null, bool stuck = false) =>
             FloorJump.Pick(spots, from, target, r, reach ?? FloorJump.Reach(r), players ?? None, slimes ?? None, body ?? (_ => true), arc ?? (_ => true), tally, stuck);
 
+        [Fact]
+        public void NarrowSpot_PassesWithSqueezeFactor_NotWithStrict()
+        {
+            float r = 0.5f;
+            var spots = Deck(Lower, width: 0.5f);
+            var strict = new JumpTally();
+            Assert.Equal(-1, FloorJump.Pick(spots, StairTop, (-4f, -19f), r, FloorJump.Reach(r), None, None, _ => true, _ => true, strict, false, 1f));
+            Assert.Equal(JumpRefusal.Narrow, strict.Top);
+            Assert.True(FloorJump.Pick(spots, StairTop, (-4f, -19f), r, FloorJump.Reach(r), None, None, _ => true, _ => true, new JumpTally(), false, 0.33f) >= 0);
+        }
+
+        [Fact]
+        public void TooNarrowSpot_StillRefusedWithSqueezeFactor()
+        {
+            var spots = Deck(Lower, width: 0.2f);
+            var t = new JumpTally();
+            Assert.Equal(-1, FloorJump.Pick(spots, StairTop, (-4f, -19f), 0.5f, FloorJump.Reach(0.5f), None, None, _ => true, _ => true, t, false, 0.33f));
+            Assert.Equal(JumpRefusal.Narrow, t.Top);
+        }
+
         [Theory, MemberData(nameof(Radii))]
         public void Down_FindsTheSpotNearestTheTarget(float r)
         {
@@ -312,28 +332,84 @@ namespace GoodForBusiness.Tests
             Assert.Equal(JumpRefusal.UnderDeck, t.Top);
         }
 
-        [Fact] public void LastResort_PicksTheNearestOpenSpot_AndNeverGivesUp()
+        private static List<LandingSpot> Open(List<LandingSpot> spots) =>
+            spots.Select(s => { s.Open = true; return s; }).ToList();
+
+        [Fact] public void LastResort_SkipsClosedNarrowAndOccupiedSpots_AndNeverUsesABlockedOne()
         {
             var l = Build();
-            var lower = OnLevel(l, 0f);
-            int i = FloorJump.LastResort(lower, (-4f, Upper, -19f), (-4f, -24f), s => !Furniture(s.X, s.Z));
+            var lower = Open(OnLevel(l, 0f));
+            var r = new Random(1);
+            int i = FloorJump.LastResort(lower, (-4f, Upper, -19f), (-4f, -24f), 0.5f, None, None, s => !Furniture(s.X, s.Z), r);
             Assert.True(i >= 0);
             Assert.False(lower[i].UnderDeck);
-            int none = FloorJump.LastResort(lower, (-4f, Upper, -19f), (-4f, -24f), _ => false);
-            Assert.True(none >= 0);
-            Assert.Equal(-1, FloorJump.LastResort(new List<LandingSpot>(), (0f, Upper, 0f), (0f, 0f), _ => true));
+            Assert.False(Furniture(lower[i].X, lower[i].Z));
+            Assert.Equal(-1, FloorJump.LastResort(lower, (-4f, Upper, -19f), (-4f, -24f), 0.5f, None, None, _ => false, r));
+            var closed = OnLevel(l, 0f);
+            Assert.Equal(-1, FloorJump.LastResort(closed, (-4f, Upper, -19f), (-4f, -24f), 0.5f, None, None, _ => true, r));
+            var narrow = lower.Select(s => { s.Width = 0.8f; return s; }).ToList();
+            Assert.Equal(-1, FloorJump.LastResort(narrow, (-4f, Upper, -19f), (-4f, -24f), 0.5f, None, None, _ => true, r));
+            Assert.Equal(-1, FloorJump.LastResort(new List<LandingSpot>(), (0f, Upper, 0f), (0f, 0f), 0.5f, None, None, _ => true, r));
+            var all = lower.Select(s => (s.X, s.Z, 0.5f)).ToList();
+            Assert.Equal(-1, FloorJump.LastResort(lower, (-4f, Upper, -19f), (-4f, -24f), 0.5f, all, None, _ => true, r));
+            Assert.Equal(-1, FloorJump.LastResort(lower, (-4f, Upper, -19f), (-4f, -24f), 0.5f, None, all, _ => true, r));
         }
 
-        [Fact] public void FailedTries_FireOnTheThirdAndResetOnANewTarget()
+        [Fact] public void LastResort_VariesItsLanding()
         {
-            var t = new FailedTries();
-            Assert.False(t.Fail((1f, 1f)));
-            Assert.False(t.Fail((1f, 1.2f)));
-            Assert.True(t.Fail((1f, 1f)));
-            Assert.False(t.Fail((9f, 9f)));
-            Assert.Equal(1, t.Count);
-            t.Reset();
-            Assert.Equal(0, t.Count);
+            var lower = Open(OnLevel(Build(), 0f));
+            var seen = new HashSet<int>();
+            for (int seed = 0; seed < 40; seed++)
+                seen.Add(FloorJump.LastResort(lower, (-4f, Upper, -19f), (-4f, -24f), 0.5f, None, None, s => !Furniture(s.X, s.Z), new Random(seed)));
+            Assert.True(seen.Count > 1);
+        }
+
+        [Fact] public void Gate_NeverForWanderOrHeadingOutAtTheDoor()
+        {
+            var g = new LastResortGate();
+            for (int k = 0; k < 5; k++) g.Fail((1f, 1f), k * 10f, JumpRefusal.Furniture);
+            Assert.False(g.Due(100f, FloorChangeReason.Wander, false, 30f));
+            Assert.False(g.Due(100f, FloorChangeReason.Leaving, true, 30f));
+            Assert.True(g.Due(100f, FloorChangeReason.Leaving, false, 30f));
+        }
+
+        [Fact] public void Gate_NeedsThreeCountedRefusalsAndTheSeconds()
+        {
+            var g = new LastResortGate();
+            g.Fail((1f, 1f), 0f, JumpRefusal.Furniture);
+            g.Fail((1f, 1f), 1f, JumpRefusal.Furniture);
+            Assert.False(g.Due(40f, FloorChangeReason.Job, false, 30f));
+            g.Fail((1f, 1f), 2f, JumpRefusal.Arc);
+            Assert.False(g.Due(20f, FloorChangeReason.Job, false, 30f));
+            Assert.True(g.Due(32f, FloorChangeReason.Job, false, 30f));
+            g.Fail((9f, 9f), 33f, JumpRefusal.Furniture);
+            Assert.Equal(1, g.Count);
+            Assert.False(g.Due(100f, FloorChangeReason.Job, false, 30f));
+        }
+
+        [Fact] public void Gate_SlimeAndPlayerRefusalsDoNotCount()
+        {
+            var g = new LastResortGate();
+            for (int k = 0; k < 20; k++) g.Fail((1f, 1f), k, k % 2 == 0 ? JumpRefusal.Slime : JumpRefusal.Player);
+            Assert.Equal(0, g.Count);
+            Assert.False(g.Due(100f, FloorChangeReason.Home, false, 30f));
+        }
+
+        [Fact] public void Gate_HasACooldownAfterAFloorChange()
+        {
+            var g = new LastResortGate();
+            g.NoteFloorChange(100f);
+            for (int k = 0; k < 4; k++) g.Fail((1f, 1f), 100f + k, JumpRefusal.Furniture);
+            Assert.False(g.Due(150f, FloorChangeReason.Job, false, 30f));
+            Assert.True(g.Due(161f, FloorChangeReason.Job, false, 30f));
+        }
+
+        [Fact] public void WantsOtherFloor_IsAboutOneInSix()
+        {
+            var rng = new Random(7);
+            int n = 0;
+            for (int k = 0; k < 6000; k++) if (FloorJump.WantsOtherFloor(rng.NextDouble())) n++;
+            Assert.InRange(n, 850, 1150);
         }
 }
 }
