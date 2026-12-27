@@ -52,6 +52,7 @@ namespace GoodForBusiness.Tests
             var e = SlimeLore.ForKind(SlimeType.Medic)!;
             Assert.Contains("heals 55 health", e.Text(new System.Collections.Generic.Dictionary<string, string> { ["BiteHeal"] = "55" }));
             Assert.Contains("heals 20 health", e.Text());
+            Assert.Contains("3 health a bite", SlimeLore.ForKind(SlimeType.Medic)!.Text());
         }
 
         [Fact] public void Scans_RoundTrip_AndSkipUnknown()

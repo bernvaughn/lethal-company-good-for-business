@@ -1,0 +1,173 @@
+using System.Collections.Generic;
+using GoodForBusiness.Logic;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace GoodForBusiness.Slimes
+{
+    /// <summary>
+    /// Host only. A hurt slime with nothing to do eats from a too-big Medic. On a moon the slime walks to the Medic
+    /// (<see cref="BusinessGooAI.MedicTarget"/>); on the chain and in orbit it bites from where it is.
+    /// </summary>
+    internal static class MedicMealHost
+    {
+        private const float ReachMargin = 0.8f;
+        private const float Interval = 0.25f;
+
+        private static readonly MedicQueue Queue = new MedicQueue();
+        private static readonly Dictionary<ulong, float> NextBite = new Dictionary<ulong, float>();
+        private static readonly HashSet<ulong> Refused = new HashSet<ulong>();
+        private static readonly List<BusinessGooAI> Medics = new List<BusinessGooAI>();
+        private static readonly List<(float, int, bool)> Near = new List<(float, int, bool)>();
+        private static int _frame = -1;
+        private static float _next;
+        private static int _landing = -1;
+
+        private static bool IsHost => NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
+
+        public static void Reset()
+        {
+            Queue.Clear();
+            NextBite.Clear();
+            Refused.Clear();
+            _landing = -1;
+        }
+
+        public static void Tick(StartOfRound round)
+        {
+            if (!IsHost || _frame == Time.frameCount) return;
+            _frame = Time.frameCount;
+            if (Time.time < _next) return;
+            _next = Time.time + Interval;
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            if (_landing != SlimeLaunch.LandingId) { _landing = SlimeLaunch.LandingId; Refused.Clear(); }
+
+            Medics.Clear();
+            bool on = cfg.SlimesEatGiantMedic.Value;
+            foreach (var g in GooSpawner.Live)
+            {
+                if (g == null || !g.IsSpawned) continue;
+                bool grown = g.Sync != null && g.Sync.Grown.Value;
+                if (MedicMeal.IsEdible(g.Kind, grown, g.IsTooBig, g.isEnemyDead, on)) Medics.Add(g);
+            }
+            var alive = new HashSet<ulong>();
+            foreach (var g in GooSpawner.Live) if (g != null && g.IsSpawned && !g.isEnemyDead) alive.Add(g.NetworkObjectId);
+            Queue.Prune(alive);
+
+            foreach (var eater in GooSpawner.Live.ToArray())
+            {
+                if (eater == null || !eater.IsSpawned) continue;
+                ulong id = eater.NetworkObjectId;
+                var place = PlaceOf(round, eater);
+                var info = new EaterInfo
+                {
+                    Kind = eater.Kind,
+                    Grown = eater.Sync != null && eater.Sync.Grown.Value,
+                    Dead = eater.isEnemyDead,
+                    Captured = eater.Sync != null && eater.Sync.IsCaptured,
+                    OnJob = !eater.HurtIdle(),
+                    Fleeing = false,
+                    Recall = false,
+                    Health = eater.enemyHP,
+                    Full = eater.FullHealthNow,
+                    Place = place
+                };
+                if (Medics.Count == 0 || !MedicMeal.WantsToEat(info) || Refused.Contains(id)) { Drop(eater); continue; }
+
+                BusinessGooAI? medic = null;
+                float best = float.MaxValue;
+                foreach (var m in Medics)
+                {
+                    if (!MedicMeal.CanEatFrom(id, m.NetworkObjectId)) continue;
+                    float d = (m.transform.position - eater.transform.position).sqrMagnitude;
+                    if (d < best) { best = d; medic = m; }
+                }
+                if (medic == null) { Drop(eater); continue; }
+
+                bool ranged = place != MealPlace.Outdoors || medic.IsFloating;
+                if (ranged)
+                {
+                    eater.MedicTarget = null;
+                    if (place == MealPlace.Outdoors) { Release(eater); continue; } // the Medic is in the air, the eater on the ground
+                    float dist = (medic.transform.position - eater.transform.position).magnitude;
+                    if (!MedicMeal.InOrbitRange(dist, cfg.SlimeBiteOrbitMeters.Value)) { Release(eater); continue; }
+                    if (!Queue.TryClaim(medic.NetworkObjectId, id)) continue;
+                    TryBite(round, eater, medic, true);
+                    continue;
+                }
+
+                // On a moon: walk to the Medic. The nearest to arrive holds the Medic; the others wait at the ring.
+                eater.MedicTarget = medic;
+                float flat = Flat(medic.transform.position, eater.transform.position);
+                float ring = MedicMeal.WaitRing(medic.BodyRadiusPublic);
+                var holder = Queue.HolderOf(medic.NetworkObjectId);
+                if (holder == null && flat <= ring + 0.7f) Queue.TryClaim(medic.NetworkObjectId, id);
+                holder = Queue.HolderOf(medic.NetworkObjectId);
+                eater.MedicWait = holder.HasValue && holder.Value != id;
+                if (holder == id && !eater.Hopping
+                    && MedicMeal.InReach(flat, medic.BodyRadiusPublic, eater.BodyRadiusPublic, ReachMargin))
+                    TryBite(round, eater, medic, false);
+            }
+        }
+
+        private static float Flat(Vector3 a, Vector3 b) { var d = a - b; d.y = 0f; return d.magnitude; }
+
+        private static void Drop(BusinessGooAI eater)
+        {
+            eater.MedicTarget = null;
+            eater.MedicWait = false;
+            Release(eater);
+        }
+
+        private static void Release(BusinessGooAI eater) => Queue.Release(eater.NetworkObjectId);
+
+        private static MealPlace PlaceOf(StartOfRound round, BusinessGooAI g)
+        {
+            if (g.isEnemyDead || g.IsAway || g.InFacility) return MealPlace.Other;
+            if (g.InChain) return MealPlace.Chain;
+            if (g.IsFloating) return MealPlace.Orbit;
+            bool aboard = g.AboardNow(round);
+            if (round.inShipPhase) return aboard ? MealPlace.Orbit : MealPlace.Other;
+            return aboard ? MealPlace.Other : MealPlace.Outdoors;
+        }
+
+        private static bool PlayerNear(StartOfRound round, Vector3 at)
+        {
+            Near.Clear();
+            foreach (var p in round.allPlayerScripts)
+            {
+                if (p == null || !p.isPlayerControlled) continue;
+                Near.Add(((p.transform.position - at).magnitude, p.health, p.isPlayerDead));
+            }
+            return MedicMeal.PlayerBlocks(Near);
+        }
+
+        private static void TryBite(StartOfRound round, BusinessGooAI eater, BusinessGooAI medic, bool ranged)
+        {
+            ulong id = eater.NetworkObjectId;
+            if (NextBite.TryGetValue(id, out var due) && Time.time < due) return;
+            if (PlayerNear(round, medic.transform.position)) return; // players first
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            int step = MedicBites.HealthStep(SlimeHealth.ForStage(SlimeHealth.Parse(cfg.GrownSlimeHealthPerSizeStage.Value), 0), cfg.MedicBiteSteps.Value);
+            int medicBefore = medic.enemyHP;
+            var verdict = MedicMeal.Check(medicBefore, step, eater.enemyHP, eater.FullHealthNow);
+            if (verdict == SlimeBiteVerdict.Whole) { Drop(eater); return; }
+            string kind = Growth.KindName(eater.Kind);
+            if (verdict == SlimeBiteVerdict.TooSmall)
+            {
+                if (Refused.Add(id))
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {MedicMeal.RefusalLine(kind, medicBefore, medic.FullHealthNow)}");
+                Drop(eater);
+                return;
+            }
+            NextBite[id] = Time.time + cfg.SlimeBiteGapSeconds.Value;
+            int eaterBefore = eater.enemyHP;
+            medic.SetHealth(medicBefore - step, "slime bite");
+            eater.SetHealth(MedicBites.HealedHealth(eaterBefore, cfg.MedicSlimeBiteHeal.Value, eater.FullHealthNow), "medic bite");
+            if (!ranged) medic.HoldStill(cfg.SlimeBiteGapSeconds.Value + 1f);
+            eater.Celebrate(DanceReason.AteFromMedic);
+            eater.Sync?.MedicMealClientRpc(medic.NetworkObject, ranged);
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {MedicMeal.LogLine(kind, eater.enemyHP - eaterBefore, eater.enemyHP, eater.FullHealthNow, medic.enemyHP, medic.FullHealthNow)}");
+        }
+    }
+}
