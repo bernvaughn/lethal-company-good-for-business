@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GoodForBusiness.Core;
 
 namespace GoodForBusiness.Logic
 {
@@ -10,12 +11,13 @@ namespace GoodForBusiness.Logic
         public bool Alive;
         public bool Outside;
         public (float x, float z) Pos;
+        /// <summary>The monster has a player as its target.</summary>
+        public bool Chasing;
     }
 
     /// <summary>Pure rules for the Distraction Slime. It never leads a monster toward a player.</summary>
     public static class DistractRoute
     {
-        public const string DefaultDistracts = "MouthDog,ForestGiant";
         public const float DogHoldSeconds = 2.5f;
         public const float GiantHoldSeconds = 3f;
         public const float KnockBackMeters = 3.5f;
@@ -42,23 +44,57 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>
-        /// The listed, living, outdoor monster that is within noticeMeters of a player or the ship.
-        /// With several, the one nearest the crew wins. Returns the index, or -1.
+        /// True when a Distraction Slime draws this monster: it attacks slimes (not on the ignore list) and is not on NeverDistracts.
+        /// The too-big ignore list is never read: the decoy works at any size.
         /// </summary>
-        public static int PickTarget(IReadOnlyList<DistractMonster> monsters, IReadOnlyList<(float x, float z)> players, (float x, float z)? ship, float noticeMeters, ISet<string> list)
+        public static bool Draws(string? name, ISet<string> ignored, ISet<string> never)
+        {
+            if (!SlimeCombat.Attacks(name, SlimeType.Distraction, ignored)) return false;
+            return !never.Contains(name!.Trim());
+        }
+
+        /// <summary>
+        /// The living, outdoor, drawn monster that is within noticeMeters of a player or the ship.
+        /// A monster that chases a player wins over a calm one. Then the one nearest the crew wins. Returns the index, or -1.
+        /// </summary>
+        public static int PickTarget(IReadOnlyList<DistractMonster> monsters, IReadOnlyList<(float x, float z)> players, (float x, float z)? ship, float noticeMeters, ISet<string> ignored, ISet<string> never)
         {
             int best = -1;
             float bestDist = float.PositiveInfinity;
+            bool bestChasing = false;
             for (int i = 0; i < monsters.Count; i++)
             {
                 var m = monsters[i];
-                if (!m.Alive || !m.Outside || !SlimeCombat.CanAttack(m.Name, list)) continue;
+                if (!m.Alive || !m.Outside || !Draws(m.Name, ignored, never)) continue;
                 float d = CrewDistance(m.Pos, players, ship);
-                if (d > noticeMeters || d >= bestDist) continue;
+                if (d > noticeMeters) continue;
+                if (best >= 0 && (bestChasing && !m.Chasing || bestChasing == m.Chasing && d >= bestDist)) continue;
                 best = i;
                 bestDist = d;
+                bestChasing = m.Chasing;
             }
             return best;
+        }
+
+        /// <summary>True when the slime should leave a calm monster for one that chases a player.</summary>
+        public static bool ShouldSwitch(bool currentChasing, bool candidateChasing) => !currentChasing && candidateChasing;
+
+        /// <summary>
+        /// True when the slime may pull the monster off its path. Like CanLure, except a player near the monster who is
+        /// farther from the slime than the monster is does not block: the monster already stands between them.
+        /// The slime must be within noticeMeters of the monster and safeMeters from every player and the ship.
+        /// </summary>
+        public static bool CanRedirect((float x, float z) slime, (float x, float z) monster, IReadOnlyList<(float x, float z)> players, (float x, float z)? ship, float noticeMeters, float safeMeters)
+        {
+            if (Dist(slime, monster) > noticeMeters) return false;
+            if (CrewDistance(slime, players, ship) < safeMeters) return false;
+            float monsterToSlime = Dist(monster, slime);
+            foreach (var pl in players)
+            {
+                if (Dist(pl, monster) < safeMeters && Dist(pl, slime) > monsterToSlime) continue;
+                if (SegmentDistance(pl, monster, slime) < safeMeters) return false;
+            }
+            return true;
         }
 
         /// <summary>Shortest distance from a point to the segment a-b.</summary>
@@ -118,5 +154,31 @@ namespace GoodForBusiness.Logic
         /// <summary>Seconds a too-big slime stays held by this monster.</summary>
         public static float HoldSeconds(string? monsterName)
             => string.Equals(monsterName, "ForestGiant", StringComparison.OrdinalIgnoreCase) ? GiantHoldSeconds : DogHoldSeconds;
+    }
+
+    /// <summary>
+    /// Counts the owner frames in which the monster's own AI replaced the destination we set. After WatchSeconds of draw,
+    /// when more than half of the frames were replaced, it reports once that the monster cannot be redirected.
+    /// </summary>
+    public class RedirectWatch
+    {
+        public const float WatchSeconds = 3f;
+        private float _start = -1f;
+        private int _frames, _replaced;
+        private bool _reported;
+
+        /// <summary>Feed one owner frame. Returns true once, when the monster is judged not redirectable.</summary>
+        public bool Frame(float now, bool replaced)
+        {
+            if (_reported) return false;
+            if (_start < 0f) _start = now;
+            _frames++;
+            if (replaced) _replaced++;
+            if (now - _start < WatchSeconds) return false;
+            if (_replaced * 2 > _frames) { _reported = true; return true; }
+            return false;
+        }
+
+        public void Reset() { _start = -1f; _frames = 0; _replaced = 0; }
     }
 }
