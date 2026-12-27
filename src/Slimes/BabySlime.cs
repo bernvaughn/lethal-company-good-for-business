@@ -147,6 +147,8 @@ namespace GoodForBusiness.Slimes
         private Vector3 _proxyFrom, _proxyScale = Vector3.one;
         private Transform? _monster;
         private AudioSource? _eatAudio;
+        private AudioSource? _refuseAudio;
+        private static AudioClip? _refuseClip;
         private float _nextRefuse;
         private FeedVerdict _lastVerdict = FeedVerdict.NothingHeld;
         private bool _lastBabyInHand, _lastOtherPrompt;
@@ -189,12 +191,11 @@ namespace GoodForBusiness.Slimes
         /// <summary>Runs on every peer when a slime refuses an item: mouth closed, one head shake.</summary>
         internal void ShowRefuse()
         {
-            if (!EatingOn || !_built || _pivot == null || _eat.IsActive(Time.time))
+            if (!EatingOn || !_built || _pivot == null || !_eat.TryBeginRefuse(Time.time))
             {
                 RefuseLog($"Refuse show skipped: eatingOn={EatingOn} built={_built} pivot={_pivot != null} active={_eat.IsActive(Time.time)}");
                 return;
             }
-            _eat.Begin(EatKind.Refuse, Time.time);
             _eatPrev = float.NegativeInfinity;
         }
 
@@ -290,11 +291,44 @@ namespace GoodForBusiness.Slimes
             return _eatAudio;
         }
 
+        private AudioSource? RefuseAudio()
+        {
+            if (_refuseAudio != null) return _refuseAudio;
+            var go = new GameObject("RefuseSFX");
+            go.transform.SetParent(transform, false);
+            _refuseAudio = go.AddComponent<AudioSource>();
+            _refuseAudio.playOnAwake = false;
+            _refuseAudio.spatialBlend = 1f;
+            _refuseAudio.rolloffMode = AudioRolloffMode.Linear;
+            _refuseAudio.minDistance = RefuseNote.MinDistance;
+            _refuseAudio.maxDistance = RefuseNote.MaxDistance;
+            _refuseAudio.pitch = 1f;
+            var round = StartOfRound.Instance;
+            if (round != null && round.ship3DAudio != null)
+                _refuseAudio.outputAudioMixerGroup = round.ship3DAudio.outputAudioMixerGroup;
+            return _refuseAudio;
+        }
+
+        private void PlayRefuseNote()
+        {
+            float volume = GoodForBusinessPlugin.ModConfig.RefuseSoundVolume.Value;
+            if (volume <= 0f) return;
+            var src = RefuseAudio();
+            if (src == null) return;
+            if (_refuseClip == null)
+            {
+                var data = RefuseNote.Samples();
+                _refuseClip = AudioClip.Create("GfbRefuseNote", data.Length, 1, RefuseNote.SampleRate, false);
+                _refuseClip.SetData(data, 0);
+            }
+            src.PlayOneShot(_refuseClip, Mathf.Clamp01(volume));
+        }
+
         private void PlayCue(EatCue cue)
         {
             try
             {
-                if (cue == EatCue.No) { _sync?.PlayNoSound(); return; }
+                if (cue == EatCue.No) { PlayRefuseNote(); return; }
                 var src = EatAudio();
                 if (src == null) return;
                 if (_crunch == null)

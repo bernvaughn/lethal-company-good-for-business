@@ -148,5 +148,49 @@ namespace GoodForBusiness.Tests
             Assert.Equal(0f, d[d.Length - 1]);
             Assert.Contains(d, v => v != 0f);
         }
+
+        [Fact]
+        public void RefuseNoteIsOneSoftFadedTone()
+        {
+            var d = RefuseNote.Samples();
+            Assert.Equal((int)(RefuseNote.SampleRate * RefuseNote.Seconds), d.Length);
+            Assert.Equal(0f, d[0]);
+            Assert.Equal(0f, d[d.Length - 1]);
+            int ms = RefuseNote.SampleRate / 1000;
+            float peak = d.Max(System.Math.Abs);
+            Assert.InRange(peak, 0.1f, RefuseNote.Peak + 1e-4f);
+            Assert.All(d.Take(ms), v => Assert.True(System.Math.Abs(v) < 0.05f * peak));
+            Assert.All(d.Skip(d.Length - ms), v => Assert.True(System.Math.Abs(v) < 0.05f * peak));
+            int Cross(int a, int b) { int c = 0; for (int i = a + 1; i < b; i++) if ((d[i - 1] < 0) != (d[i] < 0)) c++; return c; }
+            int all = Cross(0, d.Length), h1 = Cross(0, d.Length / 2), h2 = Cross(d.Length / 2, d.Length);
+            double expect = 2 * RefuseNote.Hz * RefuseNote.Seconds;
+            Assert.InRange(all, expect * 0.9, expect * 1.1);
+            Assert.InRange(System.Math.Abs(h1 - h2), 0, 2);
+            Assert.True(RefuseNote.Peak * RefuseNote.VolumeDefault < 0.6f * CrunchSound.Volume / 2);
+            Assert.True(RefuseNote.MaxDistance <= 15f && RefuseNote.MinDistance < 8f);
+            Assert.Equal(0.25f, RefuseNote.VolumeDefault);
+            Assert.Equal(0f, RefuseNote.VolumeMin);
+            Assert.Equal(1f, RefuseNote.VolumeMax);
+        }
+
+        [Fact]
+        public void TryBeginRefuseNeverRestartsAShake()
+        {
+            var s = new EatShowState();
+            Assert.True(s.TryBeginRefuse(0f));
+            Assert.False(s.TryBeginRefuse(0.1f));
+            Assert.False(s.TryBeginRefuse(0.5f));
+            Assert.Single(s.Cues(float.NegativeInfinity, 0.6f).Where(c => c == EatCue.No));
+            Assert.True(s.TryBeginRefuse(EatShow.RefuseSeconds + 0.01f));
+        }
+
+        [Fact]
+        public void TryBeginRefuseDoesNotCutAnEat()
+        {
+            var s = new EatShowState();
+            s.Begin(EatKind.Food, 0f);
+            Assert.False(s.TryBeginRefuse(0.1f));
+            Assert.Equal(EatKind.Food, s.Kind);
+        }
     }
 }

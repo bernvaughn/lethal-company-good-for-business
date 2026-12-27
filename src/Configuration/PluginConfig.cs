@@ -160,6 +160,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> TooBigEjection { get; }
         public ConfigEntry<bool> DeathBurst { get; }
         public ConfigEntry<bool> EatingAnimation { get; }
+        public ConfigEntry<float> RefuseSoundVolume { get; }
         public ConfigEntry<bool> DanceWithEmotes { get; }
         public ConfigEntry<float> SlimeBobAmount { get; }
         public ConfigEntry<int> SizeVariation { get; }
@@ -640,6 +641,7 @@ namespace GoodForBusiness.Configuration
             SlimeSquish = config.Bind("Visuals", "SlimeSquish", true, "Slimes squash and stretch when they bob and hop. Visual only.");
             TooBigEjection = config.Bind("Visuals", "TooBigEjection", true, "A slime that grows too big inside the ship swells, then is shot out of the ship door with a pop. False: it walks to the door and squeezes out.");
             EatingAnimation = config.Bind("Visuals", "EatingAnimation", true, "Slimes open the mouth and chew when they eat, and shake the head at a refused item. Visual only. False plays the old eat sound.");
+            RefuseSoundVolume = config.Bind("Visuals", "RefuseSoundVolume", RefuseNote.VolumeDefault, new ConfigDescription("The volume of the soft note a slime makes when it shakes its head at a refused item. 0 turns the sound off. The shake still plays.", new AcceptableValueRange<float>(RefuseNote.VolumeMin, RefuseNote.VolumeMax)));
             SlimeBobAmount = config.Bind("Visuals", "SlimeBobAmount", 0.5f,
                 new ConfigDescription("Amount slimes bob up and down while idle. Must be non-negative.",
                     new AcceptableValueRange<float>(ConfigRules.BobMin, float.MaxValue)));
