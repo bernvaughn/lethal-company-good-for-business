@@ -143,5 +143,174 @@ namespace GoodForBusiness.Tests
             Assert.True(LaunchLog.ShouldLog(1, 2));
             Assert.False(LaunchLog.ShouldLog(0, 0));
         }
+    
+        // ---- Door-size launch per landing ----
+        private static DoorLaunchInput Ready() => new DoorLaunchInput
+        {
+            Enabled = true, Landed = true, DoorsClosed = false, LandingKey = 1, DoneKey = 0, Aboard = true, OnShipParent = true,
+            Plan = DoorPlan.PopOut,
+        };
+
+        [Fact] public void DoorAlreadyOpenAtLanding_Launches() =>
+            Assert.Equal(DoorLaunchStep.Launch, DoorLaunch.Decide(Ready(), out _));
+
+        [Fact] public void DoorClosed_Waits()
+        {
+            var i = Ready(); i.DoorsClosed = true;
+            Assert.Equal(DoorLaunchStep.Wait, DoorLaunch.Decide(i, out _));
+        }
+
+        [Fact] public void SameLandingAfterDone_DoesNotLaunchAgain_NewLandingDoes()
+        {
+            var i = Ready(); i.DoneKey = 1;
+            Assert.Equal(DoorLaunchStep.Wait, DoorLaunch.Decide(i, out _));
+            i.LandingKey = 2;
+            Assert.Equal(DoorLaunchStep.Launch, DoorLaunch.Decide(i, out _));
+        }
+
+        [Fact] public void LandingKey_JoinedLate_IsMinusOne()
+        {
+            Assert.Equal(-1, DoorLaunch.LandingKey(0));
+            Assert.Equal(3, DoorLaunch.LandingKey(3));
+        }
+
+        [Fact] public void NotLanded_OrInOrbit_OrLeaving_Waits()
+        {
+            var i = Ready(); i.Landed = false;
+            Assert.Equal(DoorLaunchStep.Wait, DoorLaunch.Decide(i, out _));
+            i = Ready(); i.InShipPhase = true;
+            Assert.Equal(DoorLaunchStep.Wait, DoorLaunch.Decide(i, out _));
+            i = Ready(); i.Leaving = true;
+            Assert.Equal(DoorLaunchStep.Wait, DoorLaunch.Decide(i, out _));
+        }
+
+        [Fact] public void WaitsWhileHopping()
+        {
+            var i = Ready(); i.Hopping = true;
+            Assert.Equal(DoorLaunchStep.Wait, DoorLaunch.Decide(i, out _));
+        }
+
+        [Fact] public void SkipReasons()
+        {
+            var i = Ready(); i.Plan = DoorPlan.StayAboard;
+            Assert.Equal(DoorLaunchStep.Skip, DoorLaunch.Decide(i, out var r)); Assert.NotNull(r);
+            i = Ready(); i.Aboard = false;
+            Assert.Equal(DoorLaunchStep.Skip, DoorLaunch.Decide(i, out r)); Assert.Equal("not aboard", r);
+            i = Ready(); i.Errand = true;
+            Assert.Equal(DoorLaunchStep.Skip, DoorLaunch.Decide(i, out r)); Assert.Equal("on an errand", r);
+            i = Ready(); i.PorterActive = true;
+            Assert.Equal(DoorLaunchStep.Skip, DoorLaunch.Decide(i, out r)); Assert.NotNull(r);
+        }
+
+        [Fact] public void Pending_FalseForStayAboard_AndAfterDone()
+        {
+            Assert.True(DoorLaunch.Pending(true, DoorPlan.PopOut, false, 1, 0));
+            Assert.False(DoorLaunch.Pending(true, DoorPlan.StayAboard, false, 1, 0));
+            Assert.False(DoorLaunch.Pending(true, DoorPlan.PopOut, false, 1, 1));
+            Assert.False(DoorLaunch.Pending(true, DoorPlan.PopOut, true, 1, 0));
+            Assert.False(DoorLaunch.Pending(false, DoorPlan.PopOut, false, 1, 0));
+        }
+
+        // ---- Ship hull ring ----
+        [Fact] public void HullDistance_InsideEdgeCorner()
+        {
+            var lo = (-3f, -6f); var hi = (3f, 6f);
+            Assert.Equal(0f, ShipHull.Distance((0f, 0f), lo, hi));
+            Assert.Equal(4f, ShipHull.Distance((7f, 0f), lo, hi), 3);
+            Assert.Equal(5f, ShipHull.Distance((6f, 10f), lo, hi), 3);
+        }
+
+        [Theory]
+        [InlineData(-3f, -6f, 3f, 6f)]
+        [InlineData(-8f, -6f, 8f, 14f)]
+        public void HullRing_PointsStayInBand(float x0, float z0, float x1, float z1)
+        {
+            var pts = ShipHull.RingPoints((x0, z0), (x1, z1), 10f, 20f, 16, 4);
+            Assert.Equal(64, pts.Count);
+            foreach (var p in pts)
+            {
+                float d = ShipHull.Distance(p, (x0, z0), (x1, z1));
+                Assert.InRange(d, 9.99f, 20.01f);
+            }
+        }
+
+        [Fact] public void Pick_WithHullDistance_RejectsNearPoint()
+        {
+            var lo = (-3f, -6f); var hi = (3f, 6f);
+            var cand = new List<(float x, float z)> { (6f, 0f), (20f, 0f) }; // 3 m and 17 m from the hull
+            Assert.True(LaunchSpots.Pick(p => ShipHull.Distance(p, lo, hi), 10f, 20f, cand, new List<(float x, float z, float r)>(), 1f, new Random(1), out var spot));
+            Assert.Equal(20f, spot.x);
+            var near = new List<(float x, float z)> { (6f, 0f) };
+            Assert.False(LaunchSpots.Pick(p => ShipHull.Distance(p, lo, hi), 10f, 20f, near, new List<(float x, float z, float r)>(), 1f, new Random(1), out _));
+        }
+
+        [Fact] public void IsGround_RejectsShipAndNearHull()
+        {
+            Assert.True(LaunchSpots.IsGround(false, 12f, 10f));
+            Assert.False(LaunchSpots.IsGround(true, 12f, 10f));
+            Assert.False(LaunchSpots.IsGround(false, 3f, 10f));
+        }
+
+        [Fact]
+        public void TooBigTiming_NotDueAtDescentStart_DueAtLead()
+        {
+            Assert.False(TooBigLaunchTiming.Due(false, 0f, 20f, 3f));
+            Assert.False(TooBigLaunchTiming.Due(false, 16.9f, 20f, 3f));
+            Assert.True(TooBigLaunchTiming.Due(false, 17f, 20f, 3f));
+            Assert.True(TooBigLaunchTiming.Due(true, 0f, 20f, 3f));
+        }
+
+        [Fact]
+        public void TooBigTiming_LeadZeroMeansTouchdown()
+        {
+            Assert.False(TooBigLaunchTiming.Due(false, 19.9f, 20f, 0f));
+            Assert.True(TooBigLaunchTiming.Due(false, 20f, 20f, 0f));
+        }
+
+        [Theory]
+        [InlineData(0f)] [InlineData(1f)] [InlineData(61f)] [InlineData(float.NaN)]
+        public void TooBigTiming_BadMeasureUsesDefault(float measured) =>
+            Assert.Equal(TooBigLaunchTiming.DefaultDescentSeconds, TooBigLaunchTiming.ExpectedDescent(measured));
+
+        [Fact]
+        public void TooBigTiming_MeasuredWins() => Assert.Equal(25f, TooBigLaunchTiming.ExpectedDescent(25f));
+
+        [Fact]
+        public void NearShipRing_BiggerSlimeStandsFurtherBack()
+        {
+            var small = NearShipRing.Band(15f, 25f, 0.5f);
+            var big = NearShipRing.Band(15f, 25f, 4.5f);
+            Assert.Equal((15.5f, 25.5f), small);
+            Assert.Equal((19.5f, 29.5f), big);
+        }
+
+        [Fact]
+        public void NearShipRing_MaxBelowMinIsRaised() =>
+            Assert.Equal((10f + 2f, 11f + 2f), NearShipRing.Band(10f, 5f, 2f));
+
+        [Fact]
+        public void DoorLane_BlocksStraightOutFromDoor() =>
+            Assert.True(DoorLane.Blocks((20f, 0f), (5f, 0f), (1f, 0f), 1f));
+
+        [Fact]
+        public void DoorLane_EdgeDependsOnRadius()
+        {
+            Assert.True(DoorLane.Blocks((20f, 4f), (5f, 0f), (1f, 0f), 2f));
+            Assert.False(DoorLane.Blocks((20f, 4f), (5f, 0f), (1f, 0f), 0.5f));
+        }
+
+        [Fact]
+        public void DoorLane_BehindShipIsFree() =>
+            Assert.False(DoorLane.Blocks((-20f, 0f), (5f, 0f), (1f, 0f), 1f));
+
+        [Fact]
+        public void DoorLane_FilteredRingPointsLeaveNoneInLane()
+        {
+            var ring = ShipHull.RingPoints((-5f, -3f), (5f, 3f), 15f, 25f, 16, 4);
+            var kept = ring.FindAll(p => !DoorLane.Blocks(p, (5f, 0f), (1f, 0f), 2f));
+            Assert.NotEmpty(kept);
+            Assert.True(kept.Count < ring.Count);
+            foreach (var p in kept) Assert.False(DoorLane.Blocks(p, (5f, 0f), (1f, 0f), 2f));
+        }
     }
 }

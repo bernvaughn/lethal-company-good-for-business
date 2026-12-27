@@ -120,3 +120,11 @@ With two players: check that every screen shows the same happy dance (6 seconds)
 ## Slimes list
 
 With a host and one client: type `slimes list` on both. Check that both see the same rows (kind, stage, size, health, fed, place). Feed a slime, hurt one, send one into the facility, and check that the client's list matches the host's after a refresh. Repeat with Interactive Terminal API installed on both and removed from both.
+
+## Too-big slimes float in orbit
+
+1. Host a lobby with 3 or more too-big slimes. Stay in orbit. Look out of the windows: the slimes float around the ship, apart from each other.
+2. A second player joins late, in orbit. They see the slimes floating at the same spots as the host.
+3. Save, quit and load in orbit. The slimes float again.
+4. Land. The slimes come down and fly to the ground. Take off (also an early leave). They lift off and follow the ship up.
+5. Scan a floating slime from the ship. Try to feed it: feeding is not expected to work.

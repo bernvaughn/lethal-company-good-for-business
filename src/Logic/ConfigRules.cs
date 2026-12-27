@@ -1,8 +1,13 @@
+using System;
+
 namespace GoodForBusiness.Logic
 {
     /// <summary>Allowed ranges for config values, and clamping.</summary>
     public static class ConfigRules
     {
+        /// <summary>Old [Danger] keys that are retired. An old config loads and the keys are dropped.</summary>
+        public static readonly string[] RetiredDangerKeys = { "MonstersThatAttackSlimes", "HungToDrySpidersAttackSlimes" };
+
         public const int RarityMin = 0;
         public const int EggValueMin = 1;
         public const int GrowthCostMin = 1;
@@ -19,6 +24,21 @@ namespace GoodForBusiness.Logic
         public const float LandingMetersMin = 10f;
         public const float LandingMetersMax = 100f;
         public const float LandingMetersDefault = 40f;
+        public const float LaunchMinMetersMin = 2f;
+        public const float LaunchMinMetersMax = 40f;
+        public const float LaunchMinMetersDefault = 10f;
+        public const float LaunchMaxMetersMin = 4f;
+        public const float LaunchMaxMetersMax = 60f;
+        public const float LaunchMaxMetersDefault = 20f;
+        public const float TooBigLaunchLeadMin = 0f;
+        public const float TooBigLaunchLeadMax = 15f;
+        public const float TooBigLaunchLeadDefault = 3f;
+        public const float NearShipMinMetersMin = 2f;
+        public const float NearShipMinMetersMax = 60f;
+        public const float NearShipMinMetersDefault = 15f;
+        public const float NearShipMaxMetersMin = 4f;
+        public const float NearShipMaxMetersMax = 100f;
+        public const float NearShipMaxMetersDefault = 25f;
         public const int HopsCountMin = 1;
         public const int HopsCountMax = 20;
 
@@ -28,6 +48,9 @@ namespace GoodForBusiness.Logic
         public const int FightBackStageMax = 10;
         public const int FightBackDamageMin = 0;
         public const int FightBackDamageMax = 10;
+
+        /// <summary>The launch ring from the hull. The far limit is always above the near one.</summary>
+        public static (float min, float max) LaunchBand(float min, float max) => (min, Math.Max(max, min + 1f));
 
         public static int Clamp(int value, int min, int max)
         {

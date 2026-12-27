@@ -65,13 +65,18 @@ namespace GoodForBusiness.Logic
         /// </summary>
         public static bool Pick((float x, float z) center, float minR, float maxR, IReadOnlyList<(float x, float z)> candidates,
             IReadOnlyList<(float x, float z, float r)> others, float myRadius, Random rng, out (float x, float z) spot)
+            => Pick(p => Dist(p, center), minR, maxR, candidates, others, myRadius, rng, out spot);
+
+        /// <summary>Same, with a custom distance (for example the distance from the ship's hull).</summary>
+        public static bool Pick(Func<(float x, float z), float> distance, float minR, float maxR, IReadOnlyList<(float x, float z)> candidates,
+            IReadOnlyList<(float x, float z, float r)> others, float myRadius, Random rng, out (float x, float z) spot)
         {
             spot = default;
             if (candidates == null || candidates.Count == 0 || maxR < minR) return false;
             var fit = new List<(float x, float z)>();
             foreach (var c in candidates)
             {
-                float d = Dist(c, center);
+                float d = distance(c);
                 if (d < minR || d > maxR) continue;
                 bool clear = true;
                 if (others != null)
@@ -101,10 +106,55 @@ namespace GoodForBusiness.Logic
             return list;
         }
 
+        /// <summary>True when a point is ground: the first solid under it is not part of the ship, and it is at least minD from the hull.</summary>
+        public static bool IsGround(bool hitIsShip, float hullDistance, float minD) => !hitIsShip && hullDistance >= minD;
+
         private static float Dist((float x, float z) a, (float x, float z) b)
         {
             float dx = a.x - b.x, dz = a.z - b.z;
             return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+    }
+
+    /// <summary>When the too-big launch fires: late in the descent, so the arc is seen and ends on the ground at about touchdown.</summary>
+    public static class TooBigLaunchTiming
+    {
+        public const float DefaultDescentSeconds = 18f;
+        public const float MinDescentSeconds = 3f;
+        public const float MaxDescentSeconds = 60f;
+
+        /// <summary>The measured descent when it is believable, else the default (first landing of a session).</summary>
+        public static float ExpectedDescent(float lastMeasured) =>
+            lastMeasured >= MinDescentSeconds && lastMeasured <= MaxDescentSeconds ? lastMeasured : DefaultDescentSeconds;
+
+        /// <summary>True from <paramref name="lead"/> seconds before the expected touchdown, or at once when the ship has landed.</summary>
+        public static bool Due(bool landed, float sinceStart, float expected, float lead) =>
+            landed || sinceStart >= expected - Math.Max(0f, lead);
+    }
+
+    /// <summary>The rest ring for a too-big slime that stays near the ship.</summary>
+    public static class NearShipRing
+    {
+        /// <summary>The hull distance of the slime's centre, so that its edge is at minEdge..maxEdge.</summary>
+        public static (float min, float max) Band(float minEdge, float maxEdge, float radius) =>
+            (minEdge + radius, Math.Max(maxEdge, minEdge + 1f) + radius);
+    }
+
+    /// <summary>A clear lane straight out from the door and ramp. No too-big slime rests in it.</summary>
+    public static class DoorLane
+    {
+        public const float HalfWidth = 3f;
+
+        /// <summary>
+        /// True when a slime of this radius at <paramref name="p"/> overlaps the lane. All values are in ship-local XZ.
+        /// <paramref name="dir"/> is a unit vector from the hull centre to the ramp foot.
+        /// </summary>
+        public static bool Blocks((float x, float z) p, (float x, float z) foot, (float x, float z) dir, float radius)
+        {
+            float dx = p.x - foot.x, dz = p.z - foot.z;
+            float along = dx * dir.x + dz * dir.z;
+            float across = dx * dir.z - dz * dir.x;
+            return along > -radius && Math.Abs(across) < HalfWidth + radius;
         }
     }
 
@@ -183,5 +233,86 @@ namespace GoodForBusiness.Logic
     public static class LaunchLog
     {
         public static bool ShouldLog(int lastLoggedLanding, int landingId) => landingId > 0 && landingId != lastLoggedLanding;
+    }
+
+    /// <summary>The ship's footprint in ship-local XZ: a rectangle. Distances are measured from its edge.</summary>
+    public static class ShipHull
+    {
+        /// <summary>0 inside the box, else the flat distance to its nearest edge or corner.</summary>
+        public static float Distance((float x, float z) p, (float x, float z) min, (float x, float z) max)
+        {
+            float dx = Math.Max(Math.Max(min.x - p.x, 0f), p.x - max.x);
+            float dz = Math.Max(Math.Max(min.z - p.z, 0f), p.z - max.z);
+            return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>
+        /// Points around the box at hull distance between minD and maxD. Each ring has one distance; each angle is a ray from
+        /// the box centre, and the point on it is found by bisection so its hull distance is that of the ring.
+        /// </summary>
+        public static List<(float x, float z)> RingPoints((float x, float z) min, (float x, float z) max, float minD, float maxD, int angles, int rings)
+        {
+            var list = new List<(float x, float z)>();
+            if (angles < 1 || rings < 1 || maxD < minD) return list;
+            float cx = (min.x + max.x) * 0.5f, cz = (min.z + max.z) * 0.5f;
+            float reach = Math.Max(max.x - min.x, max.z - min.z) + maxD + 2f;
+            for (int ri = 0; ri < rings; ri++)
+            {
+                float d = rings == 1 ? (minD + maxD) * 0.5f : minD + (maxD - minD) * ri / (rings - 1);
+                for (int ai = 0; ai < angles; ai++)
+                {
+                    double a = Math.PI * 2.0 * (ai + 0.5 * (ri % 2)) / angles;
+                    float dx = (float)Math.Cos(a), dz = (float)Math.Sin(a);
+                    float lo = 0f, hi = reach;
+                    for (int i = 0; i < 40; i++)
+                    {
+                        float mid = (lo + hi) * 0.5f;
+                        if (Distance((cx + dx * mid, cz + dz * mid), min, max) < d) lo = mid; else hi = mid;
+                    }
+                    list.Add((cx + dx * hi, cz + dz * hi));
+                }
+            }
+            return list;
+        }
+    }
+
+    /// <summary>What the door-size launch asks of the rule.</summary>
+    public struct DoorLaunchInput
+    {
+        public bool Enabled, Landed, DoorsClosed, InShipPhase, Leaving, Recall;
+        public int LandingKey, DoneKey;
+        public bool Aboard, Hopping, OnShipParent, Captured, Away, InFacility, Errand, PorterActive, ScavActive;
+        public DoorPlan Plan;
+    }
+
+    public enum DoorLaunchStep { Wait, Launch, Skip }
+
+    /// <summary>The door-size launch rule. It keys on the landing and the door state, not on a door-opening edge.</summary>
+    public static class DoorLaunch
+    {
+        /// <summary>-1 when the slime joined after the descent (no landing was seen), else the landing id.</summary>
+        public static int LandingKey(int landingId) => landingId == 0 ? -1 : landingId;
+
+        public static DoorLaunchStep Decide(DoorLaunchInput i, out string? reason)
+        {
+            reason = null;
+            if (!i.Enabled || !i.Landed || i.DoorsClosed || i.InShipPhase || i.Leaving || i.LandingKey == i.DoneKey) return DoorLaunchStep.Wait;
+            if (i.Hopping || !i.OnShipParent) return DoorLaunchStep.Wait;
+            if (i.Plan == DoorPlan.StayAboard) reason = "kind stays aboard";
+            else if (i.Captured) reason = "captured";
+            else if (i.Away) reason = "away";
+            else if (i.InFacility) reason = "in the facility";
+            else if (i.Errand) reason = "on an errand";
+            else if (i.PorterActive) reason = "Porter job running";
+            else if (i.ScavActive) reason = "Scavenger job running";
+            else if (i.Recall) reason = "ship recall";
+            else if (!i.Aboard) reason = "not aboard";
+            if (reason != null) return DoorLaunchStep.Skip;
+            return DoorLaunchStep.Launch;
+        }
+
+        /// <summary>True while a launch is still due for this slime this landing, so the walk route and jobs must not start.</summary>
+        public static bool Pending(bool enabled, DoorPlan plan, bool inShipPhase, int landingKey, int doneKey) =>
+            enabled && plan != DoorPlan.StayAboard && !inShipPhase && landingKey != doneKey;
     }
 }

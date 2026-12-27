@@ -27,6 +27,10 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Counts landings (descent starts). A slime launches once per landing.</summary>
         public static int LandingId { get; private set; }
+        /// <summary>Time.time when the last descent began.</summary>
+        public static float LandingStartTime { get; private set; } = -1f;
+        /// <summary>Seconds the last descent took (0 until one was measured).</summary>
+        public static float LastDescentSeconds { get; private set; }
         /// <summary>Counts hangar door openings on a landed ship.</summary>
         public static int DoorOpenId { get; private set; }
 
@@ -48,7 +52,13 @@ namespace GoodForBusiness.Slimes
             }
             if (round == null) return;
             var edge = Watch.Update(round.inShipPhase, round.shipHasLanded, round.hangarDoorsClosed, round.shipIsLeaving);
-            if ((edge & ShipEdge.LandingStart) != 0) LandingId++;
+            if ((edge & ShipEdge.LandingStart) != 0) { LandingId++; LandingStartTime = Time.time; }
+            if ((edge & ShipEdge.LandingEnd) != 0 && LandingStartTime >= 0f)
+            {
+                LastDescentSeconds = Time.time - LandingStartTime;
+                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship descent took {LastDescentSeconds:0.0} s");
+            }
             if ((edge & ShipEdge.DoorOpen) != 0) DoorOpenId++;
         }
 

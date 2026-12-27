@@ -22,15 +22,11 @@ namespace GoodForBusiness.Tests
         public void NeverTooBig_IsOne() => Assert.Equal(1f, TooBigAbility.LighthouseMultiplier(Flat, Flat, 3, -1));
 
         [Theory]
-        [InlineData(SlimeType.Lantern, true, true, true, false)]
-        [InlineData(SlimeType.Lantern, true, true, false, true)]
-        [InlineData(SlimeType.Scout, true, false, true, true)]
-        [InlineData(SlimeType.BeeLover, true, true, true, false)]
-        [InlineData(SlimeType.BeeLover, true, true, false, true)]
-        [InlineData(SlimeType.Medic, true, true, true, true)]
-        [InlineData(SlimeType.Equipment, true, false, false, true)]
-        [InlineData(SlimeType.Lantern, false, true, false, false)]
-        public void IsSad_Table(SlimeType kind, bool tooBig, bool landed, bool work, bool sad)
-            => Assert.Equal(sad, TooBigAbility.IsSad(kind, tooBig, landed, work));
+        [InlineData(true, true, true)]
+        [InlineData(true, false, false)]
+        [InlineData(false, true, false)]
+        [InlineData(false, false, false)]
+        public void IsSad_OnlyWhileFloating(bool tooBig, bool floating, bool sad)
+            => Assert.Equal(sad, TooBigAbility.IsSad(tooBig, floating));
     }
 }

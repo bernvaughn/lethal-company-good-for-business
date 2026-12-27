@@ -168,8 +168,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> HopsMax { get; }
 
         // Danger
-        public ConfigEntry<string> MonstersThatAttackSlimes { get; }
-        public ConfigEntry<bool> HungToDrySpidersAttackSlimes { get; }
+        public ConfigEntry<string> MonstersThatIgnoreSlimes { get; }
         public ConfigEntry<bool> HoardingBugsStealBabies { get; }
         public ConfigEntry<int> MonsterHitDamage { get; }
         public ConfigEntry<int> FightBackMinStage { get; }
@@ -185,6 +184,12 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> JumpBetweenFloors { get; }
         public ConfigEntry<string> HeadHomeTime { get; }
         public ConfigEntry<float> TooBigLandingMeters { get; }
+        public ConfigEntry<bool> TooBigFloatInOrbit { get; }
+        public ConfigEntry<float> LaunchMinMeters { get; }
+        public ConfigEntry<float> LaunchMaxMeters { get; }
+        public ConfigEntry<float> TooBigLaunchSecondsBeforeTouchdown { get; }
+        public ConfigEntry<float> TooBigNearShipMinMeters { get; }
+        public ConfigEntry<float> TooBigNearShipMaxMeters { get; }
         public ConfigEntry<string> TooBigRoamMetersPerSizeStage { get; }
         public ConfigEntry<string> TurnBackDistancePerSizeStage { get; }
 
@@ -257,6 +262,26 @@ namespace GoodForBusiness.Configuration
         }
 
         /// <summary>One time, best effort: move the old [Medic Slime] RegrowPerDay value to [Grown Slime] RegrowPerDay.</summary>
+        private void RetireOldDangerKeys(ConfigFile config)
+        {
+            try
+            {
+                var prop = typeof(ConfigFile).GetProperty("OrphanedEntries", Compat.Reflect.All);
+                var orphans = prop?.GetValue(config) as Dictionary<ConfigDefinition, string>;
+                if (orphans == null) return;
+                bool any = false;
+                foreach (var key in ConfigRules.RetiredDangerKeys)
+                    any |= orphans.Remove(new ConfigDefinition("Danger", key));
+                if (!any) return;
+                GoodForBusinessPlugin.Log?.LogInfo("[GoodForBusiness] Retired the old [Danger] MonstersThatAttackSlimes and HungToDrySpidersAttackSlimes settings. Their values are not used. See MonstersThatIgnoreSlimes.");
+                config.Save();
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not drop the retired Danger settings. They are ignored. " + e.Message);
+            }
+        }
+
         private void MigrateOldRegrow(ConfigFile config)
         {
             try
@@ -364,7 +389,7 @@ namespace GoodForBusiness.Configuration
             SizePerSizeStage = config.Bind("Grown Slime", "SizePerSizeStage", SizeStages.DefaultScales,
                 new ConfigDescription("Comma-separated size per size stage, in baby slime sizes. The first entry is the first grown size. Each entry must be 1 or more. A stage that fits the door is drawn narrower than the door. A too-big stage is drawn at least 1.2 times as wide as the door.", null));
             DoorLimitStage = config.Bind("Grown Slime", "DoorLimitStage", SizeStages.DefaultDoorLimit,
-                new ConfigDescription("From this size stage upward a slime is too big for the ship door. It is squeezed out onto the ship deck, looks sad and stays there. Stage 0 is the first grown size. -1 means no slime is too big.",
+                new ConfigDescription("From this size stage upward a slime is too big for the ship door. It floats around the ship in orbit (looking sad), comes down to roam near the ship on a moon and shows its normal face there. Stage 0 is the first grown size. -1 means no slime is too big.",
                     new AcceptableValueRange<int>(-1, 10)));
 
             // Bee lover slime
@@ -539,7 +564,7 @@ namespace GoodForBusiness.Configuration
             SilkBundleValueRange = config.Bind("Rescue Slime", "SilkBundleValueRange", RescueRules.DefaultValueRange,
                 "The scrap value of a Silk Bundle, as min-max. A bad value uses 40-90. Each end is 1 to 10000.");
             RescueEatsMonsters = config.Bind("Rescue Slime", "EatsMonsters", RescueRules.DefaultEats,
-                "Comma-separated monster names a too-big Rescue Slime eats. The names match the same way as MonstersThatAttackSlimes. The defaults are the Bunker Spider and the Hung to Dry spiders.");
+                "Comma-separated monster names a too-big Rescue Slime eats. The names match the same way as MonstersThatIgnoreSlimes. The defaults are the Bunker Spider and the Hung to Dry spiders.");
             // Porter slime
             PorterSlimeWeight = config.Bind("Porter Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
@@ -561,7 +586,7 @@ namespace GoodForBusiness.Configuration
             DistractionNoticeMeters = config.Bind("Distraction Slime", "NoticeMeters", 40f,
                 new ConfigDescription("While the ship is landed, a Distraction Slime goes out when a listed outdoor monster is this close to a player or the ship. It then draws the monster away from the crew.", new AcceptableValueRange<float>(5f, 150f)));
             DistractionDistracts = config.Bind("Distraction Slime", "Distracts", "MouthDog,ForestGiant",
-                "Comma-separated monster names that a Distraction Slime draws away. A too-big one cannot be killed by these monsters: they grab it and let it go. Same name matching as MonstersThatAttackSlimes. Other monsters hurt it as normal.");
+                "Comma-separated monster names that a Distraction Slime draws away. A too-big one cannot be killed by these monsters: they grab it and let it go. Same name matching as MonstersThatIgnoreSlimes. Other monsters hurt it as normal.");
             // Cooking slime (needs the Farming and Cooking mod)
             CookingSlimeWeight = config.Bind("Cooking Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind only exists when the Farming and Cooking mod is installed.",
@@ -621,14 +646,31 @@ namespace GoodForBusiness.Configuration
             TooBigRoamMetersPerSizeStage = config.Bind("Wander", "TooBigRoamMetersPerSizeStage", TooBigRoam.DefaultRange,
                 "How far from the ship ramp a slime too big for the ship roams while landed, in metres, one entry per size stage. Only the too-big stages are used. A braver slime goes a little farther.");
             LaunchOnLanding = config.Bind("Wander", "LaunchOnLanding", true,
-                "Slimes fly off the ship in an arc when it lands, so they do not need a walk route to the ground. Too-big slimes go when the descent begins. Slimes with a job away from the ship go when the door opens. When false, slimes use the walk route.");
+                "Slimes fly off the ship in an arc when it lands, so they do not need a walk route to the ground. Too-big slimes go shortly before touchdown (see TooBigLaunchSecondsBeforeTouchdown). Slimes with a job away from the ship go on the first door opening after each landing (also when the door is already open). When false, slimes use the walk route.");
             JumpBetweenFloors = config.Bind("Wander", "JumpBetweenFloors", true,
                 "A grown slime on the upper floor of a two-story ship may jump down over the rail to the floor below when its route leads down, instead of using the stairs. It lands only on clear floor: never on a player, another slime or furniture. Slimes do not jump up. When false, slimes use the stairs.");
             HeadHomeTime = config.Bind("Wander", "HeadHomeTime", HeadHome.DefaultTime,
                 "The time of day when every slime outside heads back to the ship, like 9:00 PM or 21:00. Set it before the autopilot ship leaves at midnight.");
             TooBigLandingMeters = config.Bind("Grown Slime", "TooBigLandingMeters", ConfigRules.LandingMetersDefault,
-                new ConfigDescription("How far from the ship's landing spot a launched too-big slime may land, in metres.",
+                new ConfigDescription("How far from the ship's hull a launched too-big slime may land at most, in metres.",
                     new AcceptableValueRange<float>(ConfigRules.LandingMetersMin, ConfigRules.LandingMetersMax)));
+            TooBigFloatInOrbit = config.Bind("Grown Slime", "TooBigFloatInOrbit", true,
+                "While the ship is in orbit, a too-big slime floats in space around the ship, keeps apart from the others and never enters the ship. It comes down beside the ship before landing and follows the ship up at take-off. Nothing can hurt it while it floats. When false, a too-big slime rests on the deck in orbit.");
+            LaunchMinMeters = config.Bind("Wander", "LaunchMinMeters", ConfigRules.LaunchMinMetersDefault,
+                new ConfigDescription("A launched slime lands at least this far from the ship's hull (outer deck and ramp included), in metres.",
+                    new AcceptableValueRange<float>(ConfigRules.LaunchMinMetersMin, ConfigRules.LaunchMinMetersMax)));
+            LaunchMaxMeters = config.Bind("Wander", "LaunchMaxMeters", ConfigRules.LaunchMaxMetersDefault,
+                new ConfigDescription("A launched door-size slime lands at most this far from the ship's hull, in metres. It is always at least 1 m more than LaunchMinMeters.",
+                    new AcceptableValueRange<float>(ConfigRules.LaunchMaxMetersMin, ConfigRules.LaunchMaxMetersMax)));
+            TooBigLaunchSecondsBeforeTouchdown = config.Bind("Wander", "TooBigLaunchSecondsBeforeTouchdown", ConfigRules.TooBigLaunchLeadDefault,
+                new ConfigDescription("A too-big slime flies off the ship this many seconds before touchdown, so players see it land on the ground. The mod times the last descent to predict touchdown.",
+                    new AcceptableValueRange<float>(ConfigRules.TooBigLaunchLeadMin, ConfigRules.TooBigLaunchLeadMax)));
+            TooBigNearShipMinMeters = config.Bind("Wander", "TooBigNearShipMinMeters", ConfigRules.NearShipMinMetersDefault,
+                new ConfigDescription("A too-big slime that stays near the ship rests at least this far from the hull (outer deck included) to its edge, in metres. A bigger slime stands further back.",
+                    new AcceptableValueRange<float>(ConfigRules.NearShipMinMetersMin, ConfigRules.NearShipMinMetersMax)));
+            TooBigNearShipMaxMeters = config.Bind("Wander", "TooBigNearShipMaxMeters", ConfigRules.NearShipMaxMetersDefault,
+                new ConfigDescription("A too-big slime that stays near the ship rests at most this far from the hull to its edge, in metres. It is always at least 1 m more than TooBigNearShipMinMeters.",
+                    new AcceptableValueRange<float>(ConfigRules.NearShipMaxMetersMin, ConfigRules.NearShipMaxMetersMax)));
             CompanyMoonRangeMultiplier = config.Bind("Wander", "CompanyMoonRangeMultiplier", SlimeWander.CompanyRangeMultiplierDefault,
                 new ConfigDescription("On the Company moon a grown slime's wander range is multiplied by this. The Company moon is safe.",
                     new AcceptableValueRange<float>(ConfigRules.CompanyRangeMultiplierMin, ConfigRules.CompanyRangeMultiplierMax)));
@@ -643,10 +685,8 @@ namespace GoodForBusiness.Configuration
                 "Slimes dance while the player they face does an emote (game emotes and TooManyEmotes).");
 
             // Danger
-            MonstersThatAttackSlimes = config.Bind("Danger", "MonstersThatAttackSlimes", SlimeCombat.DefaultMonsters,
-                "Enemy names, comma-separated, that attack a slime they meet. Modded names work. A slime never attacks first.");
-            HungToDrySpidersAttackSlimes = config.Bind("Danger", "HungToDrySpidersAttackSlimes", true,
-                "When Hung to Dry is installed, its spiders also attack slimes (not the Jumping Spider). No effect without Hung to Dry.");
+            MonstersThatIgnoreSlimes = config.Bind("Danger", "MonstersThatIgnoreSlimes", SlimeCombat.DefaultIgnored,
+                "Enemy names, comma-separated, that leave slimes alone. Every other monster attacks a slime it meets, modded monsters included. Red Locust Bees also spare a Bee Lover Slime. A slime never attacks first.");
             HoardingBugsStealBabies = config.Bind("Danger", "HoardingBugsStealBabies", true,
                 "Hoarding bugs take baby slimes as loot, like scrap. A baby on the ship is safe. A grown slime is never taken.");
             MonsterHitDamage = config.Bind("Danger", "MonsterHitDamage", 3,
@@ -682,6 +722,7 @@ namespace GoodForBusiness.Configuration
             HookStageBonus(PorterCarryCountPerSizeStage, PorterRules.DefaultCarryCounts, 1f, PorterRules.MaxCarry, false);
             HookStageBonus(BananasPerSizeStage, BananaRules.DefaultBananasPerStage, 0f, BananaRules.MaxBananas, false);
             MigrateOldRegrow(config);
+            RetireOldDangerKeys(config);
             HookStageBonus(BatteryChargePerSizeStage, StageBonus.DefaultBatteryCharge, 1f, float.MaxValue, false);
             OnHealthChanged(GrownSlimeHealthPerSizeStage);
             GrownSlimeHealthPerSizeStage.SettingChanged += (_, __) => OnHealthChanged(GrownSlimeHealthPerSizeStage);
