@@ -9,12 +9,12 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void DurationsMatchTheSpec()
         {
-            Assert.Equal(1.5f, EatShow.FoodSeconds);
-            Assert.Equal(2.5f, EatShow.MonsterSeconds);
+            Assert.Equal(1.2f, EatShow.FoodSeconds);
+            Assert.Equal(2.05f, EatShow.MonsterSeconds);
         }
 
         [Fact]
-        public void FoodOpensTheMouthThenFliesTheItemThenChewsThenBulges()
+        public void FoodOpensTheMouthThenFliesTheItemThenChews()
         {
             var open = EatShow.Sample(EatKind.Food, 0.3f);
             Assert.True(open.MouthOpen);
@@ -24,28 +24,31 @@ namespace GoodForBusiness.Tests
             Assert.False(chew.MouthOpen);
             Assert.Equal(-1f, chew.ItemT);
             Assert.True(chew.Squash < 1f);
-            var bulge = EatShow.Sample(EatKind.Food, 1.28f);
-            Assert.InRange(bulge.BulgeT, 0f, 1f);
-            Assert.True(bulge.BulgeAmp > 0f);
+        }
+
+        [Fact]
+        public void NoPauseAfterTheLastChew()
+        {
+            Assert.True(EatShow.FoodSeconds - 1.15f <= 0.05f + 1e-4f);
+            Assert.True(EatShow.MonsterSeconds - 2.0f <= 0.05f + 1e-4f);
         }
 
         [Fact]
         public void ShowEndsInactive()
         {
-            Assert.False(EatShow.Sample(EatKind.Food, 1.5f).Active);
-            Assert.False(EatShow.Sample(EatKind.Monster, 2.5f).Active);
+            Assert.False(EatShow.Sample(EatKind.Food, 1.2f).Active);
+            Assert.False(EatShow.Sample(EatKind.Monster, 2.05f).Active);
             Assert.False(EatShow.Sample(EatKind.Food, -1f).Active);
         }
 
         [Fact]
-        public void MonsterLungesWithMouthOpenThenChewsBigAndBulges()
+        public void MonsterLungesWithMouthOpenThenChewsBig()
         {
             var lunge = EatShow.Sample(EatKind.Monster, 0.8f);
             Assert.True(lunge.MouthOpen);
             Assert.Equal(1f, lunge.Lunge);
             Assert.True(EatShow.Sample(EatKind.Monster, 1.65f).Squash < 1f);
-            Assert.True(EatShow.Sample(EatKind.Monster, 2.2f).BulgeAmp > 0f);
-            Assert.Equal(0f, EatShow.Sample(EatKind.Monster, 2.4f).Lunge);
+            Assert.Equal(0f, EatShow.Sample(EatKind.Monster, 1.9f).Lunge);
         }
 
         [Fact]
@@ -86,9 +89,9 @@ namespace GoodForBusiness.Tests
             var s = new EatShowState();
             Assert.False(s.Begin(EatKind.Food, 10f));
             Assert.True(s.Begin(EatKind.Food, 10.5f));
-            Assert.True(s.IsActive(11.9f));
-            Assert.False(s.IsActive(12.1f));
-            Assert.Equal(1.0f, s.Remaining(11.0f), 3);
+            Assert.True(s.IsActive(11.6f));
+            Assert.False(s.IsActive(11.8f));
+            Assert.Equal(0.7f, s.Remaining(11.0f), 3);
         }
 
         [Fact]
@@ -108,7 +111,7 @@ namespace GoodForBusiness.Tests
         {
             var s = new EatShowState();
             s.Begin(EatKind.Food, 0f);
-            Assert.Equal(1.2f, EatShow.DanceStartDelay(s, 0.3f), 3);
+            Assert.Equal(0.9f, EatShow.DanceStartDelay(s, 0.3f), 3);
             Assert.Equal(0f, EatShow.DanceStartDelay(s, 2f));
         }
 

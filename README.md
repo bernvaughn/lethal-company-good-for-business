@@ -372,7 +372,7 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | `SlimeBobAmount` | 0.5 | How much slimes bob while idle. |
 | `SizeVariation` | 20 | Percent each slime may differ from its stage size. 0 turns it off. |
 | `SlimeSquish` | true | Slimes squash and stretch when they bob and hop. Visual only. |
-| `EatingAnimation` | true | A slime opens its mouth, the item flies in, it chews with a crunch and a bulge runs down the body. A too-big Rescue Slime lunges at a monster. A refused item gets a head shake. Visual only. False plays the old eat sound. |
+| `EatingAnimation` | true | A slime opens its mouth, the item flies in, it chews with a crunch. A too-big Rescue Slime lunges at a monster. A refused item gets a head shake. Visual only. False plays the old eat sound. |
 
 ### Behaviour
 

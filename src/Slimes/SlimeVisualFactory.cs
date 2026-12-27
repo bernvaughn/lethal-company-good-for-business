@@ -213,16 +213,6 @@ namespace GoodForBusiness.Slimes
         /// <summary>Body-local (mesh space, radius 1) point on the front surface at mouth height.</summary>
         public static Vector3 MouthLocal { get { GetMesh(); return _mouthLocal; } }
 
-        /// <summary>Body-local point on the front surface, from mouth height (t 0) to the flat bottom (t 1).</summary>
-        public static Vector3 FrontLocal(float t)
-        {
-            GetMesh();
-            float y = Mathf.Lerp(_mouthLocal.y, FloorY + 0.05f, Mathf.Clamp01(t));
-            float ring = Mathf.Sqrt(Mathf.Max(0f, 1f - y * y));
-            float phi = 2f * Mathf.PI * _faceU;
-            return new Vector3(ring * Mathf.Sin(phi), y, ring * Mathf.Cos(phi));
-        }
-
         private static Mesh GetMesh()
         {
             if (_mesh != null) return _mesh;

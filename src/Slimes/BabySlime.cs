@@ -139,18 +139,16 @@ namespace GoodForBusiness.Slimes
 
         // ---- Eat show. A view only: it never touches feed state. ----
         private readonly EatShowState _eat = new EatShowState();
-        private EatPose _pose = new EatPose { ItemT = -1f, ItemScale = 1f, Squash = 1f, BulgeT = -1f };
+        private EatPose _pose = new EatPose { ItemT = -1f, ItemScale = 1f, Squash = 1f };
         private bool _eatHandled, _eatWasActive, _growSound, _shownOpen;
         private float _eatPrev = float.NegativeInfinity;
         private GameObject? _proxy;
         private Vector3 _proxyFrom, _proxyScale = Vector3.one;
         private Transform? _monster;
-        private Transform? _bulge;
         private AudioSource? _eatAudio;
         private float _nextRefuse;
         private bool _refuseOk;
         private static AudioClip? _crunch;
-        private static readonly System.Collections.Generic.Dictionary<SlimeType, Material> BulgeMaterials = new System.Collections.Generic.Dictionary<SlimeType, Material>();
 
         /// <summary>World point of the mouth. The Rescue eat pulls the monster here.</summary>
         internal Vector3 MouthWorld => _body != null ? _body.TransformPoint(SlimeVisualFactory.MouthLocal) : transform.position + Vector3.up * 0.4f;
@@ -221,7 +219,6 @@ namespace GoodForBusiness.Slimes
             if (_eatWasActive && !_pose.Active) EndEat();
             _eatWasActive = _pose.Active;
             UpdateProxy();
-            UpdateBulge();
         }
 
         private void EndEat()
@@ -247,44 +244,6 @@ namespace GoodForBusiness.Slimes
             var pos = Vector3.Lerp(Vector3.Lerp(_proxyFrom, mid, t), Vector3.Lerp(mid, to, t), t);
             _proxy.transform.position = pos;
             _proxy.transform.localScale = _proxyScale * Mathf.Max(0.05f, _pose.ItemScale);
-        }
-
-        private void UpdateBulge()
-        {
-            if (_body == null || _sync == null) return;
-            if (_pose.BulgeT < 0f)
-            {
-                if (_bulge != null && _bulge.gameObject.activeSelf) _bulge.gameObject.SetActive(false);
-                return;
-            }
-            if (_bulge == null)
-            {
-                var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                go.name = "EatBulge";
-                var col = go.GetComponent<Collider>();
-                if (col != null) Destroy(col);
-                go.transform.SetParent(_body, false);
-                go.GetComponent<Renderer>().sharedMaterial = BulgeMaterial(_sync.SlimeKind);
-                _bulge = go.transform;
-            }
-            if (!_bulge.gameObject.activeSelf) _bulge.gameObject.SetActive(true);
-            _bulge.localPosition = SlimeVisualFactory.FrontLocal(_pose.BulgeT) * 0.97f;
-            _bulge.localScale = Vector3.one * (0.25f + _pose.BulgeAmp);
-        }
-
-        private static Material BulgeMaterial(SlimeType kind)
-        {
-            if (BulgeMaterials.TryGetValue(kind, out var m) && m != null) return m;
-            var shader = Shader.Find("HDRP/Lit");
-            var mat = shader != null ? new Material(shader) : new Material(Shader.Find("Standard"));
-            var c = SlimeShape.BodyColor(kind, 0.4f);
-            var col = new Color(c.R, c.G, c.B);
-            foreach (var n in new[] { "_BaseColor", "_Color" })
-                if (mat.HasProperty(n)) mat.SetColor(n, col);
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.35f);
-            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
-            mat.name = "GoodForBusiness_EatBulge_" + kind;
-            return BulgeMaterials[kind] = mat;
         }
 
         private AudioSource? EatAudio()

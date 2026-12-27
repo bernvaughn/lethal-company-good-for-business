@@ -18,9 +18,6 @@ namespace GoodForBusiness.Logic
         public float ItemScale;
         /// <summary>Vertical stretch. 1 means none.</summary>
         public float Squash;
-        /// <summary>0 at the mouth, 1 at the bottom. -1 when there is no bulge.</summary>
-        public float BulgeT;
-        public float BulgeAmp;
         public float Lunge;
         public float ShakeDegrees;
     }
@@ -28,14 +25,14 @@ namespace GoodForBusiness.Logic
     /// <summary>Pure timeline of the eating, monster-eating and refusing shows. No game types.</summary>
     public static class EatShow
     {
-        public const float FoodSeconds = 1.5f;
-        public const float MonsterSeconds = 2.5f;
+        public const float FoodSeconds = 1.2f;
+        public const float MonsterSeconds = 2.05f;
         public const float RefuseSeconds = 0.6f;
 
         public static float Duration(EatKind kind)
             => kind == EatKind.Food ? FoodSeconds : kind == EatKind.Monster ? MonsterSeconds : RefuseSeconds;
 
-        private static EatPose Idle => new EatPose { ItemT = -1f, ItemScale = 1f, Squash = 1f, BulgeT = -1f };
+        private static EatPose Idle => new EatPose { ItemT = -1f, ItemScale = 1f, Squash = 1f };
 
         private static float Clamp01(float x) => x < 0f ? 0f : x > 1f ? 1f : x;
 
@@ -61,24 +58,12 @@ namespace GoodForBusiness.Logic
                         p.ItemScale = 1f - 0.9f * p.ItemT;
                     }
                     p.Squash = Chew(t, 0.70f, 1.15f, 0.14f);
-                    if (t >= 1.10f && t <= 1.45f)
-                    {
-                        float k = (t - 1.10f) / 0.35f;
-                        p.BulgeT = k;
-                        p.BulgeAmp = 0.22f * (float)Math.Sin(Math.PI * k);
-                    }
                     break;
                 case EatKind.Monster:
                     p.MouthOpen = t < 1.3f;
                     if (t < 1.2f) { p.ItemT = t / 1.2f; p.ItemScale = 1f - p.ItemT; }
                     p.Lunge = t < 0.4f ? t / 0.4f : t < 1.3f ? 1f : t < 1.6f ? 1f - (t - 1.3f) / 0.3f : 0f;
                     p.Squash = Chew(t, 1.3f, 2.0f, 0.22f);
-                    if (t >= 1.9f)
-                    {
-                        float k = (t - 1.9f) / 0.6f;
-                        p.BulgeT = k;
-                        p.BulgeAmp = 0.4f * (float)Math.Sin(Math.PI * k);
-                    }
                     break;
                 default:
                     p.ShakeDegrees = 20f * (float)Math.Sin(2.0 * Math.PI * t / RefuseSeconds);
