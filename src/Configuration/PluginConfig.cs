@@ -208,6 +208,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> TooBigFloatInOrbit { get; }
         public ConfigEntry<float> OrbitHeightSpreadMeters { get; }
         public ConfigEntry<bool> TooBigChain { get; }
+        public ConfigEntry<int> ChainMaxPerStrand { get; }
+        public ConfigEntry<float> ChainMaxDepthMeters { get; }
         public ConfigEntry<float> LaunchMinMeters { get; }
         public ConfigEntry<float> LaunchMaxMeters { get; }
         public ConfigEntry<float> TooBigLaunchSecondsBeforeTouchdown { get; }
@@ -763,6 +765,12 @@ namespace GoodForBusiness.Configuration
                     new AcceptableValueRange<float>(0f, 20f)));
             TooBigChain = config.Bind("Grown Slime", "TooBigChain", true,
                 "Too-big slimes ride in a chain under the ship. At take-off each one outside flies up and latches on under the hull, one under the other, and the chain sways as the ship climbs. In orbit the links let go from the bottom, a moment apart, and each slime drifts to its own orbit. At landing they gather into the chain again and drop off near the ground. Needs TooBigFloatInOrbit. A view only: the slimes count as with the ship the whole time. When false, they fly to a ring slot at take-off and launch in an arc at landing.");
+            ChainMaxPerStrand = config.Bind("Grown Slime", "ChainMaxPerStrand", ConfigRules.ChainMaxPerStrandDefault,
+                new ConfigDescription("No strand of the chain holds more than this many slimes. The number of strands grows as needed (slimes / this, rounded up). Strands hang from points round the hull, away from the ship door, and a second ring starts farther out when the hull edge is full.",
+                    new AcceptableValueRange<int>(ConfigRules.ChainMaxPerStrandMin, ConfigRules.ChainMaxPerStrandMax)));
+            ChainMaxDepthMeters = config.Bind("Grown Slime", "ChainMaxDepthMeters", ConfigRules.ChainMaxDepthDefault,
+                new ConfigDescription("No slime in the chain hangs with its centre deeper than this many metres below the hull. When big slimes would hang deeper, a strand takes fewer slimes and more strands are used.",
+                    new AcceptableValueRange<float>(ConfigRules.ChainMaxDepthMin, ConfigRules.ChainMaxDepthMax)));
             LaunchMinMeters = config.Bind("Wander", "LaunchMinMeters", ConfigRules.LaunchMinMetersDefault,
                 new ConfigDescription("A launched slime lands at least this far from the ship's hull (outer deck and ramp included), in metres.",
                     new AcceptableValueRange<float>(ConfigRules.LaunchMinMetersMin, ConfigRules.LaunchMinMetersMax)));

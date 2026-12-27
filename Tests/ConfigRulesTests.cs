@@ -49,7 +49,15 @@ namespace GoodForBusiness.Tests
         }
         [Fact] public void HeadHomeDefault_Parses() => Assert.True(HeadHome.ParseClock(HeadHome.DefaultTime) >= 0);
         [Fact] public void HeadHomeBad_DoesNotParse() => Assert.True(HeadHome.ParseClock("soon") < 0);
+        [Fact] public void ChainStrandSettings_DefaultsAreInRange()
+        {
+            Assert.InRange(ConfigRules.ChainMaxPerStrandDefault, ConfigRules.ChainMaxPerStrandMin, ConfigRules.ChainMaxPerStrandMax);
+            Assert.Equal(4, ConfigRules.ChainMaxPerStrandDefault);
+            Assert.InRange(ConfigRules.ChainMaxDepthDefault, ConfigRules.ChainMaxDepthMin, ConfigRules.ChainMaxDepthMax);
+            Assert.Equal(18f, ConfigRules.ChainMaxDepthDefault);
+            Assert.Equal(12, ConfigRules.Clamp(99, 1, 12));
 
+        }
         [Fact]
         public void MigratedNameList_MovesEveryPreviousDefault()
         {
