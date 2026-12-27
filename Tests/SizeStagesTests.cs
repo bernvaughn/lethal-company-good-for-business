@@ -21,7 +21,9 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void ParseScales()
         {
-            Assert.Equal(new[] { 4f, 6f, 9f, 12f }, SizeStages.ParseScales(SizeStages.DefaultScales));
+            Assert.Equal(new[] { 2f, 3f, 4.5f, 6f }, SizeStages.ParseScales(SizeStages.DefaultScales));
+            Assert.Equal(new[] { 1.5f, 4.5f }, SizeStages.ParseScales("1.5, 4.5"));
+            Assert.True(SizeStages.IsValidScales("2,3,4.5,6"));
             Assert.Equal(new[] { 2.5f }, SizeStages.ParseScales("2.5,0.5,x"));
             Assert.False(SizeStages.IsValidScales("2,x"));
             Assert.True(SizeStages.IsValidScales("2,3.5"));

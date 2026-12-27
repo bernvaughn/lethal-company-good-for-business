@@ -391,7 +391,7 @@ namespace GoodForBusiness.Configuration
             StageGrowthCosts = config.Bind("Grown Slime", "StageGrowthCosts", SizeStages.DefaultCosts,
                 new ConfigDescription("Comma-separated extra scrap value per size stage above the first grown size. A grown slime keeps growing when fed. Stage 0 is the first grown size and costs the slime's own GrowthCost. Each entry must be a whole number above 0.", null));
             SizePerSizeStage = config.Bind("Grown Slime", "SizePerSizeStage", SizeStages.DefaultScales,
-                new ConfigDescription("Comma-separated size per size stage, in baby slime sizes. The first entry is the first grown size. Each entry must be 1 or more. A stage that fits the door is drawn narrower than the door. A too-big stage is drawn at least 1.2 times as wide as the door.", null));
+                new ConfigDescription("Comma-separated size per size stage, in baby slime sizes. The first entry is the first grown size. Each entry must be 1 or more. Decimals are allowed (for example 4.5). A stage that fits the door is drawn narrower than the door. A too-big stage is drawn at least 1.2 times as wide as the door.", null));
             DoorLimitStage = config.Bind("Grown Slime", "DoorLimitStage", SizeStages.DefaultDoorLimit,
                 new ConfigDescription("From this size stage upward a slime is too big for the ship door. It floats around the ship in orbit (looking sad), comes down to roam near the ship on a moon and shows its normal face there. Stage 0 is the first grown size. -1 means no slime is too big.",
                     new AcceptableValueRange<int>(-1, 10)));

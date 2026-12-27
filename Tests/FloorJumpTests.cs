@@ -12,7 +12,7 @@ namespace GoodForBusiness.Tests
         private static readonly (float x, float y, float z) StairTop = (-3.98f, 5.24f, -19.75f);
         private static readonly IReadOnlyList<(float x, float z, float r)> None = new List<(float, float, float)>();
 
-        public static IEnumerable<object[]> Radii() => new[] { 0.48f, 0.72f, 1.08f, 1.44f }.Select(r => new object[] { r });
+        public static IEnumerable<object[]> Radii() => SizeStages.ParseScales(SizeStages.DefaultScales).Select(SlimeBody.Radius).Concat(new[] { 0.48f, 1.44f }).Distinct().Select(r => new object[] { r });
 
         private static List<LandingSpot> Deck(float y, float width = 4f, bool roof = false, bool inShip = true)
         {
