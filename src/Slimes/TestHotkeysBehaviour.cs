@@ -21,7 +21,7 @@ namespace GoodForBusiness.Slimes
             {
                 var r = StartOfRound.Instance;
                 var pl = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
-                if (r != null && pl != null && !pl.isTypingChat && !pl.inTerminalMenu) ShipExitMarkers.Show(r, 20f);
+                if (r != null && pl != null && !pl.isTypingChat && !pl.inTerminalMenu) ShipExitMarkers.Show(r, 20f, pl.transform);
             }
             bool hatch = keyboard[cfg.HatchEggsKey.Value].wasPressedThisFrame;
             bool grow = keyboard[cfg.GrowSlimesKey.Value].wasPressedThisFrame;

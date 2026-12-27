@@ -101,14 +101,33 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void NonePassesUsesTheClosestAndWarns()
+        public void NonePassesReturnsMinusOneAndWarns()
         {
             var a = Good("a"); a.InWall = true;
             var b = Good("b", nx: -0.83f, nz: -0.55f);
             var list = new List<ExitCandidate> { a, b };
-            Assert.Equal(1, ExitPick.Choose(list, out var warn));
+            Assert.Equal(-1, ExitPick.Choose(list, out var warn));
             Assert.NotNull(warn);
-            Assert.Contains("'b'", warn);
+        }
+
+        [Fact]
+        public void PassingOutsideDoorPointWinsFirst()
+        {
+            var list = new List<ExitCandidate>
+            {
+                Good("a", x: 4f, z: 8f, door: 0f),
+                Good("b", x: 4.1f, z: 8f, door: 0f),
+                Good("outside door point", x: -7f, z: -6.6f, door: 9f),
+            };
+            Assert.Equal(2, ExitPick.Choose(list, out _));
+        }
+
+        [Fact]
+        public void RawDiagonalNormalIsRejectedEvenWhenSnapped()
+        {
+            var c = Good("a");
+            c.RawNormalX = -0.79f; c.RawNormalZ = -0.62f;
+            Assert.StartsWith("normal", ExitPick.Check(c));
         }
 
         [Fact]

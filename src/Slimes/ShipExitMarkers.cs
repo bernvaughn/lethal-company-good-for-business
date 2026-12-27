@@ -7,8 +7,16 @@ namespace GoodForBusiness.Slimes
     {
         private static GameObject? _root;
 
-        public static void Show(StartOfRound round, float seconds)
+        public static void Show(StartOfRound round, float seconds, Transform? player = null)
         {
+            if (player != null)
+            {
+                var l = round.elevatorTransform.InverseTransformPoint(player.position);
+                var f = round.elevatorTransform.InverseTransformDirection(player.forward);
+                float yaw = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
+                var ax = GoodForBusiness.Logic.DoorPointExit.SnapDir(f.x, f.z);
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Player ship-local ({l.x:0.00}, {l.y:0.00}, {l.z:0.00}), facing ({f.x:0.00}, {f.z:0.00}) yaw {yaw:0} deg, nearest axis ({ax.x:0}, {ax.z:0}).");
+            }
             var exit = ShipExit.Get(round);
             if (exit == null)
             {

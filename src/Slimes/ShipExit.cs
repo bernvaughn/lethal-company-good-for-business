@@ -110,60 +110,85 @@ namespace GoodForBusiness.Slimes
         {
             var door = Object.FindObjectOfType<HangarShipDoor>();
             _panels = door != null && door.shipDoorsAnimator != null ? door.shipDoorsAnimator.transform : null;
-            var roomLocal = round.shipInnerRoomBounds != null ? ship.InverseTransformPoint(round.shipInnerRoomBounds.bounds.center) : Vector3.zero;
             bool hasRoom = round.shipInnerRoomBounds != null;
+            var roomLocal = hasRoom ? ship.InverseTransformPoint(round.shipInnerRoomBounds!.bounds.center) : Vector3.zero;
+            var roomExt = hasRoom ? round.shipInnerRoomBounds!.bounds.extents : Vector3.zero;
+            var roomC = new P3(roomLocal.x, roomLocal.y, roomLocal.z);
+            var roomE = new P3(roomExt.x, roomExt.y, roomExt.z);
             var raws = new List<Raw>();
-            Vector3? doorLocal = null;
-            Vector3 doorNormal = Vector3.right;
-            if (door != null)
+            Vector3? doorLocal = door != null ? ship.InverseTransformPoint(door.transform.position) : (Vector3?)null;
+            Vector3? pointLocal = door != null && door.outsideDoorPoint != null ? ship.InverseTransformPoint(door.outsideDoorPoint.position) : (Vector3?)null;
+
+            // The outward hull axis. From the outside door point against the room box; never from the ship origin or the door object.
+            Vector3 exitAxis;
+            string axisFrom;
+            if (pointLocal.HasValue)
             {
-                doorLocal = ship.InverseTransformPoint(door.transform.position);
-                var n = door.outsideDoorPoint != null ? ship.InverseTransformPoint(door.outsideDoorPoint.position) - doorLocal.Value : ship.InverseTransformDirection(door.transform.forward);
-                n.y = 0f;
-                if (n.sqrMagnitude < 0.01f) n = ship.InverseTransformDirection(door.transform.forward);
-                n.y = 0f;
-                if (n.sqrMagnitude < 0.01f) n = Vector3.right;
-                doorNormal = n.normalized;
-                raws.Add(new Raw { Source = "door object", Point = doorLocal.Value, Normal = doorNormal });
-                if (door.outsideDoorPoint != null)
-                    raws.Add(new Raw { Source = "outside door point", Point = ship.InverseTransformPoint(door.outsideDoorPoint.position) - doorNormal * 1f, Normal = doorNormal });
-                if (_panels != null)
+                var a = DoorPointExit.SnapAxis(new P3(pointLocal.Value.x, pointLocal.Value.y, pointLocal.Value.z), roomC, roomE);
+                exitAxis = new Vector3(a.x, 0f, a.z);
+                axisFrom = "outside door point";
+            }
+            else if (doorLocal.HasValue && door != null)
+            {
+                var f = ship.InverseTransformDirection(door.transform.forward);
+                var a = DoorPointExit.SnapDir(f.x, f.z);
+                exitAxis = new Vector3(a.x, 0f, a.z);
+                axisFrom = "door object forward";
+            }
+            else { exitAxis = Vector3.right; axisFrom = "none"; }
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship exit axis ({axisFrom}): ({exitAxis.x:0}, {exitAxis.z:0}); door point {(pointLocal.HasValue ? Fmt(pointLocal.Value) : "none")}, room centre {Fmt(roomLocal)}, extents {Fmt(roomExt)}.");
+
+            if (doorLocal.HasValue)
+            {
+                var dn = door!.transform.forward;
+                var dl = ship.InverseTransformDirection(dn); dl.y = 0f;
+                raws.Add(new Raw { Source = "door object", Point = doorLocal.Value, Normal = dl.sqrMagnitude > 0.01f ? dl.normalized : exitAxis });
+            }
+            if (pointLocal.HasValue)
+            {
+                var pt = pointLocal.Value;
+                var found = DoorPointExit.Find(new P3(pt.x, pt.y, pt.z), (exitAxis.x, exitAxis.z), DoorPointExit.MaxInward(new P3(pt.x, pt.y, pt.z), (exitAxis.x, exitAxis.z), roomC, roomE),
+                    (o, dx, dz) => ShipDoorProbe.NearestSolid(round, ship.TransformPoint(new Vector3(o.X, o.Y, o.Z)), ship.TransformDirection(new Vector3(dx, 0f, dz)).normalized, _panels, out float d) ? d : (float?)null,
+                    p => AnySolidAt(round, ship.TransformPoint(new Vector3(p.X, p.Y, p.Z)), 0.2f),
+                    p => FloorAt(round, ship, new Vector3(p.X, p.Y, p.Z), pt.y - 0.5f));
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship exit door-point march: {(found.Found ? $"found threshold ({found.Threshold.X:0.00}, {found.Threshold.Y:0.00}, {found.Threshold.Z:0.00}) width {found.Width:0.00} m" : found.Reason)}.");
+                var at = found.Found ? new Vector3(found.Threshold.X, found.Threshold.Y, found.Threshold.Z) : pt - exitAxis * 1f;
+                raws.Add(new Raw { Source = "outside door point", Point = at, Normal = exitAxis });
+            }
+            if (door != null && _panels != null)
+            {
+                Bounds? pb = null;
+                foreach (var r in _panels.GetComponentsInChildren<Renderer>())
                 {
-                    Bounds? pb = null;
-                    foreach (var r in _panels.GetComponentsInChildren<Renderer>())
+                    if (pb == null) pb = r.bounds;
+                    else { var b = pb.Value; b.Encapsulate(r.bounds); pb = b; }
+                }
+                if (pb.HasValue)
+                {
+                    var c = ship.InverseTransformPoint(pb.Value.center);
+                    var e = pb.Value.extents;
+                    var thin = e.x < e.z ? ship.InverseTransformDirection(Vector3.right) : ship.InverseTransformDirection(Vector3.forward);
+                    thin.y = 0f;
+                    if (thin.sqrMagnitude > 0.01f)
                     {
-                        if (pb == null) pb = r.bounds;
-                        else { var b = pb.Value; b.Encapsulate(r.bounds); pb = b; }
-                    }
-                    if (pb.HasValue)
-                    {
-                        var c = ship.InverseTransformPoint(pb.Value.center);
-                        var e = pb.Value.extents;
-                        var thin = e.x < e.z ? ship.InverseTransformDirection(Vector3.right) : ship.InverseTransformDirection(Vector3.forward);
-                        thin.y = 0f;
-                        if (thin.sqrMagnitude > 0.01f)
-                        {
-                            thin.Normalize();
-                            if (Vector3.Dot(thin, doorNormal) < 0f) thin = -thin;
-                            raws.Add(new Raw { Source = "door panels", Point = c, Normal = thin });
-                        }
+                        thin.Normalize();
+                        if (Vector3.Dot(thin, exitAxis) < 0f) thin = -thin;
+                        raws.Add(new Raw { Source = "door panels", Point = c, Normal = thin });
                     }
                 }
             }
             var walk = ShipWalkMap.Exit(round);
             if (walk != null && walk.Found)
                 raws.Add(new Raw { Source = ShipWalkMap.HasRoute ? "walk map (landed)" : "walk map", Point = new Vector3(walk.Point.X, walk.Point.Y, walk.Point.Z), Normal = new Vector3(walk.DirX, 0f, walk.DirZ) });
-            if (hasRoom && doorLocal.HasValue)
+            var basePoint = pointLocal ?? doorLocal;
+            if (hasRoom && basePoint.HasValue)
             {
-                var b = round.shipInnerRoomBounds!.bounds;
-                var c = ship.InverseTransformPoint(b.center);
-                var ex = b.extents;
-                var d = doorLocal.Value - c;
-                // The face of the room box nearest the door object.
-                float dx = ex.x - Mathf.Abs(d.x), dz = ex.z - Mathf.Abs(d.z);
-                Vector3 n = Mathf.Abs(dx) < Mathf.Abs(dz) ? new Vector3(Mathf.Sign(d.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(d.z));
-                var p = n.x != 0f ? new Vector3(c.x + n.x * ex.x, doorLocal.Value.y, Mathf.Clamp(doorLocal.Value.z, c.z - ex.z, c.z + ex.z))
-                                  : new Vector3(Mathf.Clamp(doorLocal.Value.x, c.x - ex.x, c.x + ex.x), doorLocal.Value.y, c.z + n.z * ex.z);
+                var c = roomLocal;
+                var ex = roomExt;
+                var n = exitAxis;
+                var bp = basePoint.Value;
+                var p = n.x != 0f ? new Vector3(c.x + n.x * ex.x, bp.y, Mathf.Clamp(bp.z, c.z - ex.z, c.z + ex.z))
+                                  : new Vector3(Mathf.Clamp(bp.x, c.x - ex.x, c.x + ex.x), bp.y, c.z + n.z * ex.z);
                 raws.Add(new Raw { Source = "room box face", Point = p, Normal = n });
             }
             if (raws.Count == 0) return null;
@@ -172,37 +197,70 @@ namespace GoodForBusiness.Slimes
             foreach (var raw in raws)
             {
                 var n = raw.Normal; n.y = 0f;
-                if (n.sqrMagnitude < 0.01f) n = doorNormal;
+                if (n.sqrMagnitude < 0.01f) n = exitAxis;
                 n.Normalize();
                 if (hasRoom && Vector3.Dot(n, new Vector3(raw.Point.x - roomLocal.x, 0f, raw.Point.z - roomLocal.z)) < 0f) n = -n;
-                Add(round, ship, list, raw.Source, raw.Point, n, doorLocal);
-                // The same point against the nearest hull axis, slid along the wall to the real gap.
-                var axis = Mathf.Abs(n.x) >= Mathf.Abs(n.z) ? new Vector3(Mathf.Sign(n.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(n.z));
-                if (Slide(round, ship, raw.Point, axis, out var slid)) Add(round, ship, list, raw.Source + ", slid", slid, axis, doorLocal);
+                // A normal always snaps to a hull axis. The raw angle stays on the candidate: a diagonal one is rejected, never a fallback.
+                var sn = DoorPointExit.SnapDir(n.x, n.z);
+                var axis = new Vector3(sn.x, 0f, sn.z);
+                Add(round, ship, list, raw.Source, raw.Point, axis, basePoint, n);
+                if (Slide(round, ship, raw.Point, axis, out var slid)) Add(round, ship, list, raw.Source + ", slid", slid, axis, basePoint, n);
             }
 
             int pick = ExitPick.Choose(list, out var warning);
-            if (pick < 0) return null;
             foreach (var c in list)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship exit candidate ({c.Source}): threshold ({c.Threshold.X:0.00}, {c.Threshold.Y:0.00}, {c.Threshold.Z:0.00}), normal ({c.NormalX:0.00}, {c.NormalZ:0.00}), width {c.Width:0.00} m - {(c.Broke ?? "pass")}");
-            var ch = list[pick];
-            var nrm = new Vector3(ch.NormalX, 0f, ch.NormalZ).normalized;
-            var res = new ShipExitResult { Source = ch.Source, Fallback = !ch.Ok, Normal = nrm, Floor = ch.Floor, Top = ch.Top };
-            float width = ch.Width > 0f ? ch.Width : ExitRules.DefaultHalfWidth * 2f;
-            res.Width = width;
-            res.Threshold = new Vector3(ch.Threshold.X, ch.Floor, ch.Threshold.Z);
-            res.Inside = res.Threshold - nrm * Reach;
-            var outside = res.Threshold + nrm * Reach;
-            outside.y = FloorAt(round, ship, outside, ch.Floor);
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship exit candidate ({c.Source}): threshold ({c.Threshold.X:0.00}, {c.Threshold.Y:0.00}, {c.Threshold.Z:0.00}), normal ({c.NormalX:0.00}, {c.NormalZ:0.00}), width {c.Width:0.00} m - {(c.Broke ?? "pass")}; jambs at 1 m: {c.Detail ?? "none"}");
+            ShipExitResult res;
+            if (pick >= 0)
+            {
+                var ch = list[pick];
+                var nrm = new Vector3(ch.NormalX, 0f, ch.NormalZ).normalized;
+                res = new ShipExitResult { Source = ch.Source, Fallback = false, Normal = nrm, Floor = ch.Floor, Top = ch.Top };
+                res.Width = ch.Width > 0f ? ch.Width : ExitRules.DefaultHalfWidth * 2f;
+                res.Threshold = new Vector3(ch.Threshold.X, ch.Floor, ch.Threshold.Z);
+            }
+            else
+            {
+                if (!pointLocal.HasValue)
+                {
+                    GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] No ship exit candidate passed and there is no outside door point; no ship exit.");
+                    return null;
+                }
+                // Never the door object or the ship origin: the outside door point, the snapped axis and a default width.
+                var pt = pointLocal.Value;
+                var (thr, w) = DoorPointExit.Fallback(new P3(pt.x, pt.y, pt.z), (exitAxis.x, exitAxis.z));
+                float fl = FloorAt(round, ship, pt, pt.y - 0.5f);
+                res = new ShipExitResult { Source = "outside door point", Fallback = true, Normal = exitAxis, Floor = fl, Top = fl + 2.4f, Width = w };
+                res.Threshold = new Vector3(thr.X, fl, thr.Z);
+            }
+            var nm = res.Normal;
+            res.Inside = res.Threshold - nm * Reach;
+            var outside = res.Threshold + nm * Reach;
+            outside.y = FloorAt(round, ship, outside, res.Floor);
             res.Outside = outside;
-            res.Doorway = new ShotDoorway(new P3(res.Threshold.x, ch.Floor + 1f, res.Threshold.z), nrm.x, nrm.z, width * 0.5f, ch.Floor, Mathf.Max(ch.Top, ch.Floor + 2f));
+            res.Doorway = new ShotDoorway(new P3(res.Threshold.x, res.Floor + 1f, res.Threshold.z), nm.x, nm.z, res.Width * 0.5f, res.Floor, Mathf.Max(res.Top, res.Floor + 2f));
             _walkSeen = walk;
             GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship exit chosen ({res.Source}{(res.Fallback ? ", fallback" : "")}): {res.Describe()}.");
             if (warning != null) GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] {warning}");
             return res;
         }
 
+        private static string Fmt(Vector3 v) => $"({v.x:0.00}, {v.y:0.00}, {v.z:0.00})";
+
         private static int Mask(StartOfRound round) => round.collidersAndRoomMaskAndDefault;
+
+        private static string Hit(StartOfRound round, Vector3 from, Vector3 dir)
+        {
+            float best = float.MaxValue;
+            string name = "nothing";
+            foreach (var h in Physics.RaycastAll(from, dir, 4f, Mask(round), QueryTriggerInteraction.Ignore))
+            {
+                if (!Solid(h.collider) || h.distance < 0.05f || h.distance >= best) continue;
+                best = h.distance;
+                name = $"'{h.collider.name}' layer {LayerMask.LayerToName(h.collider.gameObject.layer)} at {h.distance:0.00} m";
+            }
+            return name;
+        }
 
         private static bool Solid(Collider c) => !c.isTrigger && !(_panels != null && c.transform.IsChildOf(_panels));
 
@@ -258,7 +316,7 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
-        private static void Add(StartOfRound round, Transform ship, List<ExitCandidate> list, string source, Vector3 point, Vector3 normal, Vector3? doorLocal)
+        private static void Add(StartOfRound round, Transform ship, List<ExitCandidate> list, string source, Vector3 point, Vector3 normal, Vector3? doorLocal, Vector3 rawNormal)
         {
             var lateral = new Vector3(-normal.z, 0f, normal.x);
             float floor = FloorAt(round, ship, point, point.y - 1f);
@@ -266,6 +324,7 @@ namespace GoodForBusiness.Slimes
             {
                 Source = source,
                 NormalX = normal.x, NormalZ = normal.z,
+                RawNormalX = rawNormal.x, RawNormalZ = rawNormal.z,
                 Floor = floor,
                 DoorDistance = doorLocal.HasValue ? Mathf.Sqrt((point.x - doorLocal.Value.x) * (point.x - doorLocal.Value.x) + (point.z - doorLocal.Value.z) * (point.z - doorLocal.Value.z)) : 0f,
             };
@@ -282,6 +341,11 @@ namespace GoodForBusiness.Slimes
                     var o = ship.TransformPoint(thr + Vector3.up * h);
                     bool hl = ShipDoorProbe.NearestSolid(round, o, -lw, _panels, out float l);
                     bool hr = ShipDoorProbe.NearestSolid(round, o, lw, _panels, out float r);
+                    if (h == 1f)
+                    {
+                        var oo = ship.TransformPoint(thr + Vector3.up * h);
+                        c.Detail = $"left {Hit(round, oo, -lw)}, right {Hit(round, oo, lw)}";
+                    }
                     if (hl) anyL = anyL < 0f ? l : Mathf.Min(anyL, l);
                     if (hr) anyR = anyR < 0f ? r : Mathf.Min(anyR, r);
                     if (hl && hr) jambs.Add((l, r));

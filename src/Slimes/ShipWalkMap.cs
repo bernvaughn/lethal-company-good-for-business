@@ -273,7 +273,17 @@ namespace GoodForBusiness.Slimes
         {
             var door = ShipClearance.Door;
             Vector3 p = door != null ? door.transform.position : round.elevatorTransform.position;
-            if (round.shipInnerRoomBounds != null)
+            if (door != null && door.outsideDoorPoint != null)
+            {
+                // From the outside door point, 2.5 m inward along the hull axis. Never from the door object, which can sit at the ship origin.
+                var ship = round.elevatorTransform;
+                var pl = ship.InverseTransformPoint(door.outsideDoorPoint.position);
+                var b = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds : default;
+                var c = ship.InverseTransformPoint(b.center);
+                var a = GoodForBusiness.Logic.DoorPointExit.SnapAxis(new GoodForBusiness.Logic.P3(pl.x, pl.y, pl.z), new GoodForBusiness.Logic.P3(c.x, c.y, c.z), new GoodForBusiness.Logic.P3(b.extents.x, b.extents.y, b.extents.z));
+                p = ship.TransformPoint(pl - new Vector3(a.x, 0f, a.z) * 2.5f);
+            }
+            else if (round.shipInnerRoomBounds != null)
             {
                 var toCenter = round.shipInnerRoomBounds.bounds.center - p;
                 toCenter.y = 0f;
