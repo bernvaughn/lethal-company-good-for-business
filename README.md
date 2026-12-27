@@ -491,6 +491,14 @@ A slime never starts a fight and never draws a monster. It does take damage:
 
 - Explosions, shotgun pellets and stray attacks hurt a slime that is in the way.
 - Every monster attacks a slime it meets, modded monsters included, except those in `MonstersThatIgnoreSlimes` (default `Flowerman,Girl,Masked,Manticoil,Docile Locust Bees,Hoarding bug,Blob,Puffer`). Red Locust Bees never attack a Bee Lover Slime. They attack other kinds. A slime never attacks first, and looks scared while an attacker is near and in sight. The Hung to Dry spiders and Jumping Spider attack too. Steering is best effort: a monster with no player target turns toward a nearby slime. Expect more slime deaths, mostly inside the facility. Monsters in `MonstersThatIgnoreTooBigSlimes` (a Raptor, a Bunker Spider and the like) attack a door-size slime but never a too-big one, and a too-big slime does not flee from them. A slime that shrinks below the door limit is attackable again. A slime turns back from a trip only for a living monster that can hurt it: a monster on `HarmlessCreatures`, on `MonstersThatIgnoreSlimes`, or (for a too-big slime) on `MonstersThatIgnoreTooBigSlimes` never makes it turn back. The Stegosaurus always does, unless it is on `HarmlessCreatures`. The old `MonstersThatAttackSlimes` and `HungToDrySpidersAttackSlimes` are retired.
+- Touching a slime does no damage. A monster hurts a slime only with a real attack it shows: it notices the slime, turns to it, winds up, and hits. After the attack it recovers, and a hit slime has 2 s of grace. The ignore lists are checked first. A sighted monster needs line of sight and range. The Eyeless Dog is blind: it hears a slime noise (hop landing 8 m, spit 10 m, dance 12 m, hurt 14 m) with its own hearing, lunges the normal way, and bites only the first slime it reaches in one lunge. A too-big Distraction Slime the dog bites is held, not hurt. The host runs the attack and every client sees it.
+
+| Monster | Attack | Notices | Reach | Recovery |
+| --- | --- | --- | --- | --- |
+| Eyeless Dog (`MouthDog`) | its own lunge and bite | slime noise | bite reach 2.2 m | its own lunge recovery |
+| Forest Giant | reach and grab, then stands eating | sight, 20 m | 4 m | 5 s |
+| Bunker Spider, Hung to Dry spiders | spider strike (animation and sound) | sight, 10 m | 2 m | 2 s |
+| Any other monster | turn, short lunge and back, bite sound | sight, 8 m | 2 m | 2.5 s |
 - A hit slime shows the hurt face. A small slime runs away with the scared face. A large slime hits back at a monster. It never hurts a player.
 - The host decides all damage.
 

@@ -34,7 +34,6 @@ namespace GoodForBusiness.Logic
         public const float ReachDefault = 2f;
         public const float ReachGiant = 4f;
         public const float ScanSeconds = 0.5f;
-        public const float HitCooldownSeconds = 1.5f;
         public const float FightBackCooldownSeconds = 1f;
         public const float FleeSeconds = 6f;
 

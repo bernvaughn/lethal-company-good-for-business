@@ -351,6 +351,7 @@ namespace GoodForBusiness.Slimes
             }
             if (SlimeEjection.IsEjecting(_sync) || SlimeLaunch.IsLaunching(_sync)) return; // flying out of the ship
             if (!IsServer) return; // clients only play the hop arcs the host sends
+            MonsterAttacks.Tick();
             if (HoldTick()) return;
             if (isEnemyDead) return; // shrinking away
             var round = StartOfRound.Instance;
@@ -413,6 +414,7 @@ namespace GoodForBusiness.Slimes
                 if (ScoutChirp.ShouldPlay(true, false, InFacility, aboard, GoodForBusinessPlugin.ModConfig.ScoutChirpOnShip.Value)) PlayChirp();
             }
             if (!IsServer) return;
+            EmitNoise(SlimeNoise.HopLanding);
             var p = transform.position;
             NoteFloorLevel(p.y);
             bool sameLevel = !GoalIs3() || Mathf.Abs(p.y - _goal3!.Value.y) < 1f;
@@ -1530,6 +1532,7 @@ namespace GoodForBusiness.Slimes
                 return false;
             }
             BeginSpitShow(SlimeDance.Seconds);
+            EmitNoise(SlimeNoise.Dance);
             _sync.HoldHappy(SlimeDance.Seconds);
             DanceClientRpc(SlimeDance.Seconds, (int)reason);
             if (DebugOn) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {Celebration.LogLine(Growth.KindName(Kind), reason, SlimeDance.Seconds)}");
@@ -1953,7 +1956,7 @@ namespace GoodForBusiness.Slimes
         private float _showUntil;
 
         /// <summary>Host only. No new hops for this long, so the slime dances in place. Fleeing still works.</summary>
-        internal void BeginSpitShow(float seconds) => _showUntil = Math.Max(_showUntil, Celebration.Until(Time.time, seconds));
+        internal void BeginSpitShow(float seconds) { EmitNoise(SlimeNoise.Spit); _showUntil = Math.Max(_showUntil, Celebration.Until(Time.time, seconds)); }
 
         /// <summary>True while the slime is on a trip that an emote must not stop. A future hauling kind adds its state here.</summary>
         internal bool OnTrip => Errand != null || (Porter != null && Porter.Active) || IsAway || InFacility || _mode == Mode.ToDoor || _mode == Mode.Inside
@@ -2635,7 +2638,7 @@ namespace GoodForBusiness.Slimes
         {
             if (isEnemyDead || IsFloating) return;
             if (IgnoreDistractHit(playerWhoHit)) return;
-            if (IsServer) _lastHurtAt = Time.time;
+            if (IsServer) { _lastHurtAt = Time.time; EmitNoise(SlimeNoise.Hurt); }
             enemyHP -= force;
             if (IsServer)
             {
