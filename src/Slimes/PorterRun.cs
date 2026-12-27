@@ -37,6 +37,8 @@ namespace GoodForBusiness.Slimes
         private readonly BusinessGooAI _goo;
         private readonly System.Random _rng = new System.Random();
         private readonly List<GrabbableObject> _pile = new List<GrabbableObject>();
+        /// <summary>Items that lie in an active turret's fire: the time each may be taken.</summary>
+        private static readonly Dictionary<GrabbableObject, float> TurretDeferred = new Dictionary<GrabbableObject, float>();
         private readonly List<GrabbableObject> _carried = new List<GrabbableObject>();
         private RunClock _clock;
         private Phase _phase = Phase.Idle;
@@ -276,8 +278,13 @@ namespace GoodForBusiness.Slimes
             Log($"starts a run, {_pile.Count} item(s) in the pile{(_cart != null ? ", with a cart" : "")}, time limit {_limit:0} s.");
         }
 
+        private bool _leapTried, _leapPending;
+        private Vector3 _lever;
+
         private void BeginDropship(float landedFor)
         {
+            _leapTried = false;
+            _leapPending = false;
             _phase = Phase.ToDropship;
             _clock.Reset();
             _samples.Clear();
@@ -318,11 +325,29 @@ namespace GoodForBusiness.Slimes
                 return;
             }
             var here = _goo.transform.position;
+            _lever = BusinessGooAI.DropshipLever(ship);
+            if (_leapPending && !_goo.Hopping)
+            {
+                _leapPending = false;
+                Log(DropshipLeap.LandLine(Flat(here, _lever)));
+            }
+            if (_leapPending) return;
             var spot = ship.transform.position;
             if (UnityEngine.AI.NavMesh.SamplePosition(spot, out var hit, 8f, UnityEngine.AI.NavMesh.AllAreas)) spot = hit.position;
             float reach = DropshipOpen.ReachMeters(EquipmentDrop.BodyRadius(_goo));
-            if (Flat(here, ship.transform.position) > reach)
+            if (Flat(here, _lever) > reach)
             {
+                if (!_leapTried && GoodForBusinessPlugin.ModConfig.GiantPorterLeap.Value)
+                {
+                    _leapTried = true;
+                    if (_goo.TryDropshipLeap(round, ship, _lever, reach, out float lm, out float ls, out string why))
+                    {
+                        Log(DropshipLeap.LeapLine(lm, ls));
+                        _leapPending = true;
+                        return;
+                    }
+                    Log(DropshipLeap.NoLeapLine(why));
+                }
                 SetGoal(spot, false);
                 if (Time.time >= _nextPathCheck)
                 {
@@ -398,6 +423,7 @@ namespace GoodForBusiness.Slimes
                 string name = g.itemProperties != null ? g.itemProperties.itemName : g.name;
                 if (Claimed.Contains(g)) { if (fromShip) _leftOut.Add(name + " (claimed)"); continue; }
                 if (Refused.Contains(g)) { if (fromShip) _leftOut.Add(name + " (refused: trap)"); continue; }
+                if (TurretDeferred.TryGetValue(g, out var defUntil) && PorterRules.Deferred(defUntil, Time.time)) { if (fromShip) _leftOut.Add(name + " (turret fire)"); continue; }
                 if (g.NetworkObject == null || !g.NetworkObject.IsSpawned) { if (fromShip) _leftOut.Add(name + " (not spawned)"); continue; }
                 bool atDoor = door.HasValue && Flat(g.transform.position, door.Value) <= pick;
                 bool playerDrop = false;
@@ -455,6 +481,7 @@ namespace GoodForBusiness.Slimes
                 if (gone != null) Claimed.Remove(gone);
                 _pile.Remove(gone!);
             }
+            DeferTurretItems();
             bool cartMode = _cart != null;
             if (!cartMode && _carried.Count + _pile.Count < Limit() && Time.time >= _nextRefill) Refill(round);
             if (cartMode && (_cart!.isHeld || _cart.isHeldByEnemy)) { _cart = null; cartMode = false; }
@@ -493,6 +520,27 @@ namespace GoodForBusiness.Slimes
             Claimed.Remove(target);
             Dropped.Remove(target);
             _pile.RemoveAt(0);
+        }
+
+        /// <summary>An item in an active turret's fire is left for later. The Porter takes the other items first and tries this one again after a while.</summary>
+        private void DeferTurretItems()
+        {
+            for (int i = _pile.Count - 1; i >= 0; i--)
+            {
+                var g = _pile[i];
+                if (g == null || !DangerScan.ActiveTurretCovers(g.transform.position)) continue;
+                bool first = !TurretDeferred.ContainsKey(g);
+                TurretDeferred[g] = Time.time + PorterRules.TurretDeferSeconds;
+                Claimed.Remove(g);
+                _pile.RemoveAt(i);
+                if (first) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + PorterRules.TurretLine(g.itemProperties != null ? g.itemProperties.itemName : g.name));
+            }
+            if (TurretDeferred.Count > 0)
+            {
+                var old = new List<GrabbableObject>();
+                foreach (var kv in TurretDeferred) if (kv.Key == null || !PorterRules.Deferred(kv.Value, Time.time)) old.Add(kv.Key);
+                foreach (var k in old) TurretDeferred.Remove(k);
+            }
         }
 
         /// <summary>Adds unclaimed items to the pile while this Porter has room. The nearest come first.</summary>

@@ -133,6 +133,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> PorterCarryCountPerSizeStage { get; }
         public ConfigEntry<bool> GiantsOpenDropship { get; }
         public ConfigEntry<float> DropshipOpenDelaySeconds { get; }
+        public ConfigEntry<bool> GiantPorterLeap { get; }
         public ConfigEntry<float> PlayerDropWaitSeconds { get; }
         public ConfigEntry<float> PlayerDropClearMeters { get; }
 
@@ -344,6 +345,7 @@ namespace GoodForBusiness.Configuration
                 any |= MigrateList(MonstersThatIgnoreSlimes, SlimeCombat.DefaultIgnored, SlimeCombat.PreviousIgnored);
                 any |= MigrateList(HarmlessCreatures, SlimeCombat.DefaultHarmless, SlimeCombat.PreviousHarmless);
                 any |= MigrateList(MonstersThatIgnoreTooBigSlimes, SlimeCombat.DefaultIgnoredTooBig, SlimeCombat.PreviousIgnoredTooBig);
+                any |= MigrateList(MonstersToAlwaysKeepClearOf, SlimeCombat.DefaultAlwaysKeepClear, SlimeCombat.PreviousAlwaysKeepClear);
                 if (any) config.Save();
             }
             catch (System.Exception e)
@@ -688,6 +690,8 @@ namespace GoodForBusiness.Configuration
                 "A too-big Porter Slime goes to a landed dropship that nobody has opened and opens it, the way a player does. Only a too-big Porter opens it. false leaves the opening to the players.");
             DropshipOpenDelaySeconds = config.Bind("Porter Slime", "DropshipOpenDelaySeconds", 5f,
                 new ConfigDescription("Seconds a landed dropship waits for a player before a too-big Porter Slime opens it.", new AcceptableValueRange<float>(0f, 120f)));
+            GiantPorterLeap = config.Bind("Porter Slime", "GiantPorterLeap", true,
+                "A too-big Porter going to open the dropship leaps to it in one arc. false makes it walk.");
             PlayerDropWaitSeconds = config.Bind("Porter Slime", "PlayerDropWaitSeconds", 30f,
                 new ConfigDescription("Seconds an item that a player dropped outdoors must lie untouched before a Porter Slime takes it.", new AcceptableValueRange<float>(0f, 600f)));
             PlayerDropClearMeters = config.Bind("Porter Slime", "PlayerDropClearMeters", 10f,
@@ -856,7 +860,7 @@ namespace GoodForBusiness.Configuration
             FleeMeters = config.Bind("Wander", "FleeMeters", Logic.MonsterDetour.FleeDefault,
                 new ConfigDescription("A dangerous monster this close, or one that chases the slime, makes a slime on a trip flee and give up, in metres. With BraveOnJobs on, a slime on a job ignores this and flees only from a monster that targets it.", new AcceptableValueRange<float>(1f, 30f)));
             MonstersToAlwaysKeepClearOf = config.Bind("Wander", "MonstersToAlwaysKeepClearOf", SlimeCombat.DefaultAlwaysKeepClear,
-                "Monsters, comma-separated, that hurt whatever is near them without targeting it (a Stegosaurus tail-whips, Red Locust Bees sting). A slime of any size, on a job or roaming, goes around them and keeps AlwaysKeepClearMeters away, targeted or not. It does not turn back or give up its job for them. MonstersThatIgnoreSlimes, and MonstersThatIgnoreTooBigSlimes for a too-big slime, still win. A Bee Lover Slime is never kept clear of bees.");
+                "Monsters, comma-separated, that hurt whatever is near them without targeting it (a Stegosaurus tail-whips, Red Locust Bees sting). Turret is the name for any active turret, and the slime keeps clear of its line of fire. A slime of any size, on a job or roaming, goes around them and keeps AlwaysKeepClearMeters away, targeted or not. It does not turn back or give up its job for them. MonstersThatIgnoreSlimes still wins. MonstersThatIgnoreTooBigSlimes does not cancel it: a too-big slime keeps clear of bees too. A Bee Lover Slime is never kept clear of bees.");
             AlwaysKeepClearMeters = config.Bind("Wander", "AlwaysKeepClearMeters", Logic.MonsterDetour.AlwaysKeepClearDefault,
                 new ConfigDescription("How far a slime keeps from a monster on MonstersToAlwaysKeepClearOf, in metres. If the goal is inside this circle, the slime waits at its edge and retries.", new AcceptableValueRange<float>(2f, 50f)));
             BraveOnJobs = config.Bind("Wander", "BraveOnJobs", true,

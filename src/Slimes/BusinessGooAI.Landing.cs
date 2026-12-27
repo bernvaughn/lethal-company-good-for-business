@@ -99,15 +99,48 @@ namespace GoodForBusiness.Slimes
 
         // ---- The launch at the descent start ----
 
-        /// <summary>Host only. True when this too-big slime may launch with the others at the descent start.</summary>
-        internal bool ReadyForLandingLaunch(StartOfRound round, int id)
+        /// <summary>Host only. What the landing launch knows about this slime now.</summary>
+        internal LandingLaunchFacts LaunchFacts(StartOfRound round, int id) => new LandingLaunchFacts
         {
-            if (!IsSpawned || isEnemyDead || _sync == null || !IsTooBig || Captured || IsAway || InFacility || Errand != null) return false;
-            if (ShipRecall.Active || _launchedLanding == id || SlimeLaunch.IsLaunching(_sync) || JobBusy) return false;
-            if (Porter != null && Porter.Active) return false;
-            if (_hopper != null && _hopper.IsHopping) return false;
-            if (round.elevatorTransform == null || transform.parent != round.elevatorTransform) return false;
-            return IsFloating || _wasFloating || AtDeck(round);
+            TooBig = IsTooBig,
+            Alive = IsSpawned && !isEnemyDead && _sync != null,
+            Captured = IsSpawned && _sync != null && Captured,
+            Away = IsAway,
+            InFacility = InFacility,
+            OnShip = round.elevatorTransform != null && transform.parent == round.elevatorTransform,
+            AlreadyLaunched = _launchedLanding == id,
+            Launching = _sync != null && SlimeLaunch.IsLaunching(_sync),
+            OnRoof = IsOnRoof,
+            Hopping = _hopper != null && _hopper.IsHopping,
+            Recall = ShipRecall.Active,
+            PorterActive = Porter != null && Porter.Active,
+            JobBusy = JobBusy,
+            Errand = Errand != null,
+            Floating = IsFloating || _wasFloating,
+            AtDeck = AtDeck(round),
+        };
+
+        /// <summary>Host only. Decides for this slime. A leftover job is not a reason to wait: the caller ends it.</summary>
+        internal LaunchGateStep LaunchGate(StartOfRound round, int id, out string reason)
+        {
+            if (!IsSpawned || _sync == null) { reason = "not spawned"; return LaunchGateStep.NotPresent; }
+            return LandingLaunchGate.Decide(LaunchFacts(round, id), out reason, out _);
+        }
+
+        /// <summary>Host only. Missed by the plan: leaves at once, from the orbit or the deck. Returns false when it had to wait.</summary>
+        internal bool LaunchLate(StartOfRound round, int id, string reason)
+        {
+            EndLeftoverJobs(round, "late landing launch");
+            ChainClear();
+            var (tmin, tmax) = LaunchRules.TooBigPlanFor(Kind) == TooBigPlan.NearShip ? NearShipBandNow() : LaunchBandNow(true);
+            bool got = TryFindLaunchSpot(round, tmin, tmax, true, out var spot, out bool usedFallback);
+            if (!got && !round.shipHasLanded) return false; // the moon may still be loading
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LandingLaunchLines.Late(Kind.ToString(), reason));
+            _launchedLanding = id;
+            _wasFloating = false;
+            if (!got) { LandingLaunchHost.PlaceOnRoof(round, id, this); return true; }
+            BeginLaunch(round, spot, usedFallback, false);
+            return true;
         }
 
         /// <summary>Host only. Leaves the orbit or the deck and flies to its landing spot, after <paramref name="delay"/> seconds.</summary>

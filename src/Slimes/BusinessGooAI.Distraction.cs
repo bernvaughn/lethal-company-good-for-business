@@ -166,11 +166,17 @@ namespace GoodForBusiness.Slimes
                 LureClientRpc(new NetworkObjectReference(_dTarget.NetworkObject), transform.position, siren, cfg.DistractionNoticeMeters.Value, redirect && !Compat.LethalGorilla.IsGorilla(_dTarget) && !Compat.JpogRaptor.IsRaptor(_dTarget)); // a gorilla and a raptor are steered by their own states
             }
             if (!_outcomeLured && Time.time >= _dNextLure) _outcomeBlock = chasing ? "the slime stayed quiet: too near the crew or a player is in the way" : "the slime stayed quiet: too near the crew or the ship";
+            if (!_outcomeLured && _outcomeBlock != null && Time.time >= _dNextLure && Compat.LethalGorilla.IsGorilla(_dTarget) && !Compat.LethalGorilla.TargetsSlime(_dTarget, this) && !_gateShutLogged)
+            {
+                _gateShutLogged = true;
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + GorillaDraw.NotSettable(NameOf(_dTarget), "lure gate shut: " + _outcomeBlock));
+            }
             if (_mode != Mode.Out && !_holdHost) _mode = Mode.Out;
             return true;
         }
 
         private float _dNextRepick;
+        private bool _gateShutLogged;
         private readonly HashSet<ulong> _gorillaLogged = new HashSet<ulong>();
 
         private static ulong IdOf(EnemyAI m) => m.NetworkObject != null ? m.NetworkObject.NetworkObjectId : (ulong)m.GetInstanceID();
@@ -179,6 +185,7 @@ namespace GoodForBusiness.Slimes
         private void NoteGorillaDraw()
         {
             _gorillaLogged.Clear();
+            _gateShutLogged = false;
             if (_dTarget == null || !Compat.LethalGorilla.IsGorilla(_dTarget)) return;
             GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + GorillaDraw.Draws(NameOf(_dTarget), 1 + Compat.LethalGorilla.Pack(_dTarget).Count));
         }
@@ -203,13 +210,22 @@ namespace GoodForBusiness.Slimes
             foreach (var g in group)
             {
                 if (g.isEnemyDead) continue;
-                bool first = _gorillaLogged.Add(IdOf(g));
+                bool seen = _gorillaLogged.Contains(IdOf(g));
                 if (!Compat.LethalGorilla.TargetsSlime(g, this))
                 {
                     bool took = Compat.LethalGorilla.TakeTarget(g, this, out var why);
                     if (g == _dTarget) _outcomeBlock = took ? null : why ?? "unknown";
-                    if (took && first) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + GorillaDraw.Takes(NameOf(g)));
-                    else if (!took && first) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + GorillaDraw.NotSettable(NameOf(g), why ?? "unknown"));
+                    if (!seen)
+                    {
+                        _gorillaLogged.Add(IdOf(g));
+                        GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + (took ? GorillaDraw.Takes(NameOf(g)) : GorillaDraw.NotSettable(NameOf(g), why ?? "unknown")));
+                    }
+                }
+                else if (!seen)
+                {
+                    // The gorilla already targets the slime: say so once, so the line is never missing.
+                    _gorillaLogged.Add(IdOf(g));
+                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + GorillaDraw.Already(NameOf(g)));
                 }
                 Compat.LethalGorilla.KeepTarget(g, this);
             }
