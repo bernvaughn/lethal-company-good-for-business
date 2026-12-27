@@ -1000,6 +1000,23 @@ namespace GoodForBusiness.Slimes
         /// <summary>The kinds that walk into the facility by the main entrance and wait there: Lantern and Battery.</summary>
         internal static bool UsesLanternTrip(SlimeType kind) => kind == SlimeType.Lantern || kind == SlimeType.Battery;
 
+        /// <summary>The slime's goal for the wander range. Only an idle slime is held to the range.</summary>
+        private WanderGoal CurrentGoal(StartOfRound round, bool homeNow)
+        {
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            bool tripActive = (Porter != null && Porter.Active) || (Scav != null && Scav.Active);
+            bool inside = cfg.SlimesWander.Value && !IsTooBig && !InFacility && !OnCompany(round);
+            bool facility = inside && Kind switch
+            {
+                SlimeType.Lantern or SlimeType.Battery => GoesInsideFor(Kind),
+                SlimeType.Scout => cfg.ScoutGoesInside.Value,
+                SlimeType.Prospector => cfg.ProspectorGoesInside.Value && !AbilityUsedToday,
+                SlimeType.Rescue => cfg.RescueGoesInside.Value && HungToDryApi.Available,
+                _ => false,
+            };
+            return SlimeWander.GoalFor(_mode == Mode.Returning, homeNow || ShipRecall.Active, tripActive, facility);
+        }
+
         private static bool GoesInsideFor(SlimeType kind)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
@@ -2428,6 +2445,7 @@ namespace GoodForBusiness.Slimes
                 CooldownActive = Time.time < _cooldownUntil,
                 Launched = launched,
                 HeadHomeTime = LaunchEnabled && HeadHomeNow(),
+                Goal = CurrentGoal(round, homeNow),
             };
             var action = SlimeWander.Decide(wanderIn, out var turnReason);
 

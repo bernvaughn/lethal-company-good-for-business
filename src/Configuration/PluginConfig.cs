@@ -666,7 +666,7 @@ namespace GoodForBusiness.Configuration
             SlimesWander = config.Bind("Wander", "SlimesWander", true,
                 "Grown slimes leave the ship and wander near it on a moon.");
             WanderRangePerSizeStage = config.Bind("Wander", "WanderRangePerSizeStage", WanderTable.DefaultRange,
-                "How far a grown slime may wander from its launch landing spot or the ramp, in metres per size stage.");
+                "How far a grown slime may wander from its launch landing spot or the ramp, in metres per size stage. Applies only to an idle slime or one roaming for a job spot; never to a slime travelling to the facility, on a trip or going home.");
             var migratedRange = WanderTable.MigrateRange(WanderRangePerSizeStage.Value);
             if (migratedRange != WanderRangePerSizeStage.Value) WanderRangePerSizeStage.Value = migratedRange;
             TooBigRoamMetersPerSizeStage = config.Bind("Wander", "TooBigRoamMetersPerSizeStage", TooBigRoam.DefaultRange,

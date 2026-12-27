@@ -604,7 +604,7 @@ namespace GoodForBusiness.Slimes
                 _ => "unknown",
             };
             var p = transform.position;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime turns back ({reason}, {Kind}): {detail}. at ({p.x:0.0}, {p.z:0.0}), {(Door != null ? "door known" : "no door")}");
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime turns back ({reason}, {Kind}): {detail}, goal {i.Goal.ToString().ToLowerInvariant()}. at ({p.x:0.0}, {p.z:0.0}), {(Door != null ? "door known" : "no door")}");
         }
 
         /// <summary>Host only. At the head-home time a free door-size slime outside turns for home.</summary>
