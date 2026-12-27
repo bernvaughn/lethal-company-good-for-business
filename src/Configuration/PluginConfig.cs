@@ -53,6 +53,9 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> LanternGrownLightIntensity { get; }
         public ConfigEntry<float> LanternBabyLightRange { get; }
         public ConfigEntry<float> LanternGrownLightRange { get; }
+        public ConfigEntry<float> LanternShipLightFactor { get; }
+        public ConfigEntry<float> LanternDaylightFactor { get; }
+        public ConfigEntry<float> LanternGlowStrength { get; }
         public ConfigEntry<float> LighthouseLumen { get; }
         public ConfigEntry<float> LighthouseMeters { get; }
 
@@ -171,6 +174,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> IdleMaxSeconds { get; }
         public ConfigEntry<int> HopsMin { get; }
         public ConfigEntry<int> HopsMax { get; }
+        public ConfigEntry<float> HopLengthMultiplier { get; }
+        public ConfigEntry<float> TravelPauseMultiplier { get; }
 
         // Danger
         public ConfigEntry<string> HarmlessCreatures { get; }
@@ -461,6 +466,12 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Light range in metres of a baby Lantern Slime.", new AcceptableValueRange<float>(0f, 200f)));
             LanternGrownLightRange = config.Bind("Lantern Slime", "GrownLightMeters", 30f,
                 new ConfigDescription("Light range in metres of a grown Lantern Slime.", new AcceptableValueRange<float>(0f, 200f)));
+            LanternShipLightFactor = config.Bind("Lantern Slime", "ShipLightFactor", 0.1f,
+                new ConfigDescription("Factor on the Lantern's light on the ship (inside, on the deck, held aboard) and for a too-big Lantern floating in orbit. 1 is the full light.", new AcceptableValueRange<float>(0f, 1f)));
+            LanternDaylightFactor = config.Bind("Lantern Slime", "DaylightFactor", 0.1f,
+                new ConfigDescription("Factor on the Lantern's light outside in daylight. It rises to 1 as the day goes dark (and with fog, storm or eclipse), and is 1 at night. Inside the facility the light is always full.", new AcceptableValueRange<float>(0f, 1f)));
+            LanternGlowStrength = config.Bind("Lantern Slime", "GlowStrength", Logic.LanternDim.DefaultGlowStrength,
+                new ConfigDescription("Strength of the Lantern's body glow. 0 turns it off. At most 1, so the body never turns white and the face stays dark.", new AcceptableValueRange<float>(0f, Logic.LanternDim.MaxGlowStrength)));
             LanternLightMultiplierPerSizeStage = config.Bind("Lantern Slime", "LightMultiplierPerSizeStage", StageBonus.DefaultLanternMultipliers,
                 new ConfigDescription("Comma-separated multiplier per size stage, the first entry for the first grown size. It scales the grown lumen and range. Each entry must be 0 or more. A short list uses the default for the missing stages.", null));
             LighthouseLumen = config.Bind("Lantern Slime", "LighthouseLumen", 80000f,
@@ -663,12 +674,18 @@ namespace GoodForBusiness.Configuration
             HopsMax = config.Bind("Behaviour", "HopsMax", 5,
                 new ConfigDescription("Most hops in one hopping spell.",
                     new AcceptableValueRange<int>(ConfigRules.HopsCountMin, ConfigRules.HopsCountMax)));
+            HopLengthMultiplier = config.Bind("Behaviour", "HopLengthMultiplier", ConfigRules.HopLengthMultiplierDefault,
+                new ConfigDescription("Multiplies the length of every hop of baby, grown and too-big slimes. Height and air time grow with it. A hop is shortened when there is no room.",
+                    new AcceptableValueRange<float>(ConfigRules.HopLengthMultiplierMin, ConfigRules.HopLengthMultiplierMax)));
+            TravelPauseMultiplier = config.Bind("Behaviour", "TravelPauseMultiplier", ConfigRules.TravelPauseMultiplierDefault,
+                new ConfigDescription("Multiplies the pause between hops while a slime travels (trips, the way to the door, going home, fleeing). Idle slimes keep HopsMin, HopsMax and the idle pauses.",
+                    new AcceptableValueRange<float>(ConfigRules.TravelPauseMultiplierMin, ConfigRules.TravelPauseMultiplierMax)));
 
             // Wander
             SlimesWander = config.Bind("Wander", "SlimesWander", true,
                 "Grown slimes leave the ship and wander near it on a moon.");
             WanderRangePerSizeStage = config.Bind("Wander", "WanderRangePerSizeStage", WanderTable.DefaultRange,
-                "How far a grown slime may wander from its launch landing spot or the ramp, in metres per size stage.");
+                "How far a grown slime may wander from its launch landing spot or the ramp, in metres per size stage. Applies only to an idle slime or one roaming for a job spot; never to a slime travelling to the facility, on a trip or going home.");
             var migratedRange = WanderTable.MigrateRange(WanderRangePerSizeStage.Value);
             if (migratedRange != WanderRangePerSizeStage.Value) WanderRangePerSizeStage.Value = migratedRange;
             TooBigRoamMetersPerSizeStage = config.Bind("Wander", "TooBigRoamMetersPerSizeStage", TooBigRoam.DefaultRange,

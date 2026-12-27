@@ -44,6 +44,12 @@ namespace GoodForBusiness.Logic
         public const float NearShipMaxMetersDefault = 25f;
         public const int HopsCountMin = 1;
         public const int HopsCountMax = 20;
+        public const float HopLengthMultiplierMin = 0.5f;
+        public const float HopLengthMultiplierMax = 4f;
+        public const float HopLengthMultiplierDefault = 2f;
+        public const float TravelPauseMultiplierMin = 0.1f;
+        public const float TravelPauseMultiplierMax = 1f;
+        public const float TravelPauseMultiplierDefault = 0.4f;
 
         public const int MonsterHitDamageMin = 1;
         public const int MonsterHitDamageMax = 100;

@@ -20,6 +20,34 @@ namespace GoodForBusiness.Tests
         [Fact] public void Aboard_WithRoll_GoesOut() => Assert.Equal(WanderAction.GoOut, SlimeWander.Decide(Aboard()));
         [Fact] public void Aboard_NoRouteOut_Stays() { var i = Aboard(); i.NoRouteOut = true; Assert.Equal(WanderAction.Stay, SlimeWander.Decide(i)); }
 
+        [Theory] [InlineData(WanderGoal.Facility)] [InlineData(WanderGoal.Trip)] [InlineData(WanderGoal.Home)]
+        public void Range_NeverTurnsBackATraveller(WanderGoal goal)
+        {
+            var i = Outside(); i.Range = 30f; i.DistanceFromAnchor = 100f; i.Goal = goal;
+            Assert.Equal(WanderAction.KeepWandering, SlimeWander.Decide(i, out var reason));
+            Assert.Equal(ReturnReason.None, reason);
+        }
+        [Fact] public void Range_TurnsBackAnIdleSlime()
+        {
+            var i = Outside(); i.Range = 30f; i.DistanceFromAnchor = 36f; i.Goal = WanderGoal.Idle;
+            Assert.Equal(WanderAction.Return, SlimeWander.Decide(i, out var reason));
+            Assert.Equal(ReturnReason.Range, reason);
+        }
+        [Fact] public void FacilityGoal_StillTurnsBackForAMonster()
+        {
+            var i = Outside(); i.Goal = WanderGoal.Facility; i.DistanceFromAnchor = 100f; i.NearestMonsterDistance = 5f;
+            Assert.Equal(WanderAction.Return, SlimeWander.Decide(i, out var reason));
+            Assert.Equal(ReturnReason.Monster, reason);
+        }
+        [Fact] public void GoalFor_Priority()
+        {
+            Assert.Equal(WanderGoal.Home, SlimeWander.GoalFor(true, false, true, true));
+            Assert.Equal(WanderGoal.Home, SlimeWander.GoalFor(false, true, true, true));
+            Assert.Equal(WanderGoal.Trip, SlimeWander.GoalFor(false, false, true, true));
+            Assert.Equal(WanderGoal.Facility, SlimeWander.GoalFor(false, false, false, true));
+            Assert.Equal(WanderGoal.Idle, SlimeWander.GoalFor(false, false, false, false));
+        }
+
         [Fact] public void DefaultTables_Parse()
         {
             Assert.Equal(new[] { 25f, 30f, 40f, 50f }, Range);

@@ -43,6 +43,9 @@ namespace GoodForBusiness.Logic
 
     public enum ReturnReason { None, Range, Time, Monster, Recall, NoJob, ShipClosed }
 
+    /// <summary>What the slime is trying to do. The wander range applies only to Idle.</summary>
+    public enum WanderGoal { Idle, Facility, Trip, Home }
+
     public enum WanderAction { Stay, GoOut, KeepWandering, Return, Teleport }
 
     public struct WanderInput
@@ -64,6 +67,8 @@ namespace GoodForBusiness.Logic
         public bool CooldownActive;
         /// <summary>The ship has no walkable way from this slime to the ground, so it cannot leave.</summary>
         public bool NoRouteOut;
+        /// <summary>The slime's goal. Default Idle.</summary>
+        public WanderGoal Goal;
     }
 
     /// <summary>Rules for a grown slime that wanders outside the ship. The game code only reads the answers.</summary>
@@ -104,6 +109,13 @@ namespace GoodForBusiness.Logic
             return range * ConfigRules.Clamp(multiplier, ConfigRules.CompanyRangeMultiplierMin, ConfigRules.CompanyRangeMultiplierMax);
         }
 
+        /// <summary>Home wins over Trip, Trip over Facility, Facility over Idle.</summary>
+        public static WanderGoal GoalFor(bool returning, bool headHome, bool tripActive, bool facilityBound) =>
+            returning || headHome ? WanderGoal.Home
+            : tripActive ? WanderGoal.Trip
+            : facilityBound ? WanderGoal.Facility
+            : WanderGoal.Idle;
+
         public static WanderAction Decide(WanderInput i) => Decide(i, out _);
 
         public static WanderAction Decide(WanderInput i, out ReturnReason reason)
@@ -112,7 +124,7 @@ namespace GoodForBusiness.Logic
             if (i.RecallActive) reason = ReturnReason.Recall;
             else if (!i.Enabled || !i.ShipLanded || !i.DoorOpen) reason = ReturnReason.ShipClosed;
             else if (i.NearestMonsterDistance < i.TurnBackDistance) reason = ReturnReason.Monster;
-            else if (!i.IsAboard && i.DistanceFromAnchor > i.Range + RangeSlack) reason = ReturnReason.Range;
+            else if (!i.IsAboard && i.Goal == WanderGoal.Idle && i.DistanceFromAnchor > i.Range + RangeSlack) reason = ReturnReason.Range;
             else if (!i.IsAboard && (i.HeadHomeTime || i.OutsideSecondsLeft <= 0f))
                 reason = i.HeadHomeTime ? ReturnReason.Time : ReturnReason.NoJob;
 
