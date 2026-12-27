@@ -85,10 +85,13 @@ namespace GoodForBusiness.Slimes
             var o = OrbitFloat.Position(slot, now);
             var target = (x: c.x + o.x, y: c.y + o.y, z: c.z + o.z);
             float t = now - v.w;
-            if (t < OrbitFloat.LiftSeconds)
+            var f = OrbitFrom.Value;
+            float far = Vector3.Distance(f, new Vector3(c.x, c.y, c.z));
+            float lift = OrbitFloat.LiftDuration(far);
+            if (t < lift)
             {
-                var f = OrbitFrom.Value;
-                target = OrbitFloat.Glide((f.x, f.y, f.z), target, t, OrbitFloat.LiftSeconds);
+                target = OrbitFloat.Glide((f.x, f.y, f.z), target, t, lift);
+                target.y += OrbitFloat.ArcHeight(far, t, lift);
             }
             transform.localPosition = new Vector3(target.x, target.y, target.z);
             if (IsServer) serverPosition = transform.position;

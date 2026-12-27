@@ -341,6 +341,7 @@ namespace GoodForBusiness.Slimes
             OrbitFloatHost.Tick(round);
             LaunchTick(round);
             if (SlimeLaunch.IsLaunching(_sync)) return;
+            UpdateSad();
             if (IsFloating) return; // floats in orbit: the drive poses it
             if (ShipMoving()) { _stuck.Reset(); return; }
             _aiTimer += Time.deltaTime;
@@ -1991,6 +1992,7 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (!IsServer || isEnemyDead || Captured || round == null || round.elevatorTransform == null) return;
             if (Scav != null && Scav.Active) Scav.OnRecall(round);
+            if (IsFloating) return; // already flying to, or floating at, its spot outside the ship
             if (IsAboard(round)) return;
             if (ShipRecall.Active && _recallGen == ShipRecall.Generation) return; // moved once in this recall
             LogWhere("leaving the ship (teleport)");
@@ -2124,12 +2126,7 @@ namespace GoodForBusiness.Slimes
         private void UpdateSad()
         {
             if (_sync == null) return;
-            var r = StartOfRound.Instance;
-            bool landed = r != null && r.shipHasLanded && !r.inShipPhase && !r.shipIsLeaving;
-            bool hasWork = Kind == SlimeType.Scout ? _trailActive
-                : Kind == SlimeType.BeeLover ? GoodForBusiness.Bees.BeeLoverAbility.HasWorkFor(this)
-                : true;
-            bool want = TooBigAbility.IsSad(Kind, IsTooBig, landed, hasWork);
+            bool want = TooBigAbility.IsSad(IsTooBig, IsFloating);
             if (want == _sadShown) return;
             _sadShown = want;
             if (want) _sync.SetEmotion(SlimeEmotion.Sad);

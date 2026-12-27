@@ -54,7 +54,7 @@ A grown slime has four size stages (0 to 3). Feeding it up a stage makes its abi
 
 All values are the defaults and can be changed in the config. A short list uses the default for the missing stages.
 
-A too-big Lantern, Scout or Bee Lover does a different job from the deck (lighthouse, scent trail, all hives). It looks sad only in orbit, or on a moon where the job has nothing to do (no facility route for the Scout, no free hive for the Bee Lover). A stage above the first too-big stage makes the lighthouse stronger (the Lantern list ratio when it rises, else x1.4 per stage) and the trail motes live twice as long. Other too-big kinds keep looking sad.
+A too-big Lantern, Scout or Bee Lover does a different job from the deck (lighthouse, scent trail, all hives). A stage above the first too-big stage makes the lighthouse stronger (the Lantern list ratio when it rises, else x1.4 per stage) and the trail motes live twice as long.
 
 Health decides how big a grown slime looks. A hurt slime is smaller (down to about baby size just above 0 health) and regrows `[Grown Slime] RegrowPerDay` (default 0.5) of its full health over one in-game day on a moon, smoothly. Nothing regrows in orbit. Feeding a hurt slime heals it first (1 health per point of feed value, and the tip says "Heal"). Only the rest counts toward growth. Being hurt never changes what the slime was fed, its size stage or its sell value as a Dead Slime. At 0 health it dies.
 
@@ -337,8 +337,8 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | `RegrowPerDay` | 0.5 | Part of its full health a hurt slime of any kind regains over one in-game day on a moon (0 to 1). 0 turns it off. Nothing regrows in orbit. An old `[Medic Slime] RegrowPerDay` value moves here once. |
 | `StageGrowthCosts` | `300,500,800` | Extra scrap per size stage above the first grown size. A grown slime keeps eating up to its top stage. |
 | `SizePerSizeStage` | `4,6,9,12` | Size per stage, in baby slime sizes. A too-big stage is drawn at least 1.2 times the measured door width. A stage that fits is drawn narrower than the door. |
-| `DoorLimitStage` | `2` | From this stage up a slime is too big for the ship door. It looks sad. It floats around the ship in orbit (see `TooBigFloatInOrbit`) and roams on the ground near the ship while landed (see `TooBigRoamMetersPerSizeStage`). Stage 0 is the first grown size. -1 means never. |
-| `TooBigFloatInOrbit` | `true` | While the ship is in orbit, a too-big slime floats in space on a ring around the ship, further out the bigger it is. Floating slimes keep apart, never pass through the ship and cannot be hurt. They come down beside the ship at landing and follow it up at take-off. Scan reaches a floating slime; feeding does not, because the hull blocks the prompt. When false, a too-big slime rests on the deck in orbit. |
+| `DoorLimitStage` | `2` | From this stage up a slime is too big for the ship door. It shows its normal face on a moon and looks sad only while it floats around the ship in orbit (see `TooBigFloatInOrbit`) and roams on the ground near the ship while landed (see `TooBigRoamMetersPerSizeStage`). Stage 0 is the first grown size. -1 means never. |
+| `TooBigFloatInOrbit` | `true` | While the ship is in orbit, a too-big slime floats in space on a ring around the ship, further out the bigger it is. Floating slimes keep apart, never pass through the ship and cannot be hurt. They come down beside the ship at landing. When the ship starts to leave, slimes outside fly back in an arc to their float spot (never into the ship room), and follow the ship up. Scan reaches a floating slime; feeding does not, because the hull blocks the prompt. When false, a too-big slime rests on the deck in orbit. |
 | `TooBigLandingMeters` | `40` | How far from the ship's hull a launched too-big slime may land at most, in metres (10 to 100). It lands at least `[Wander] LaunchMinMeters` from the hull. |
 
 ### Feeding

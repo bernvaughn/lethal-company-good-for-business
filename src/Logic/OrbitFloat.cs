@@ -125,6 +125,21 @@ namespace GoodForBusiness.Logic
             return (from.x + (to.x - from.x) * u, from.y + (to.y - from.y) * u, from.z + (to.z - from.z) * u);
         }
 
+        /// <summary>Metres per second of a lift from far away (a slime flying back from the ground).</summary>
+        public const float FlySpeed = 8f;
+
+        /// <summary>How long a lift takes: at least <see cref="LiftSeconds"/>, longer when it starts far from the ship.</summary>
+        public static float LiftDuration(float distanceFromShip)
+            => Math.Min(14f, Math.Max(LiftSeconds, distanceFromShip / FlySpeed));
+
+        /// <summary>Extra height on a long flight, so the slime flies back in a visible arc. Zero at both ends and for a short lift.</summary>
+        public static float ArcHeight(float distanceFromShip, float t, float duration)
+        {
+            if (distanceFromShip <= 15f || duration <= 0f) return 0f;
+            float u = Math.Max(0f, Math.Min(1f, t / duration));
+            return Math.Min(10f, distanceFromShip * 0.2f) * (float)Math.Sin(Math.PI * u);
+        }
+
         /// <summary>
         /// The ship clear radius: the farthest of the given ship-local points from the centre, plus a margin for the hull.
         /// </summary>

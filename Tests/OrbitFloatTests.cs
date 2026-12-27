@@ -92,5 +92,24 @@ namespace GoodForBusiness.Tests
 
         [Fact]
         public void EmptyLayoutIsEmpty() => Assert.Empty(OrbitFloat.Layout(new float[0], Clear, OrbitFloat.Gap, 0f));
+
+        [Fact]
+        public void ALongFlightTakesLongerAndArcs()
+        {
+            Assert.Equal(OrbitFloat.LiftSeconds, OrbitFloat.LiftDuration(5f));
+            Assert.True(OrbitFloat.LiftDuration(80f) > OrbitFloat.LiftSeconds);
+            Assert.Equal(0f, OrbitFloat.ArcHeight(80f, 0f, 10f), 3);
+            Assert.Equal(0f, OrbitFloat.ArcHeight(80f, 10f, 10f), 3);
+            Assert.True(OrbitFloat.ArcHeight(80f, 5f, 10f) > 5f);
+            Assert.Equal(0f, OrbitFloat.ArcHeight(5f, 2f, 4f));
+        }
+
+        [Fact]
+        public void TheEndOfAFarFlightIsOutsideTheShipClearRadius()
+        {
+            // The slot, not the deck or the room, is where a flight ends: every slot is outside the clear radius.
+            var radii = Radii(7);
+            foreach (var s in OrbitFloat.Layout(radii, Clear, OrbitFloat.Gap, 0f)) Assert.True(s.Distance > Clear);
+        }
     }
 }
