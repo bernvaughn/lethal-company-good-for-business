@@ -15,6 +15,39 @@ namespace GoodForBusiness.Tests
         private static int Pick(List<SearchCandidate> l, ISet<string>? ignored = null, ISet<string>? extra = null)
             => LanternSearchlightRules.Pick(l, l.Count, 60f, ignored ?? None, Harmless, extra ?? None);
 
+        private static readonly (float r, float g, float b) Gold = (1f, 0.8f, 0.45f);
+
+        [Fact]
+        public void BeamColor_GoldToRed_Clamped()
+        {
+            Assert.Equal(Gold, LanternSearchlightRules.BeamColor(Gold, 0f));
+            Assert.Equal(LanternSearchlightRules.Red, LanternSearchlightRules.BeamColor(Gold, 1f));
+            Assert.Equal(LanternSearchlightRules.Red, LanternSearchlightRules.BeamColor(Gold, 5f));
+            Assert.Equal(Gold, LanternSearchlightRules.BeamColor(Gold, -2f));
+            var mid = LanternSearchlightRules.BeamColor(Gold, 0.5f);
+            Assert.Equal(0.45f, mid.g, 3);
+        }
+
+        [Fact]
+        public void BeamStrength_ClampsAndMultiplies()
+        {
+            Assert.Equal(0.25f, LanternSearchlightRules.BeamStrength(0.25f, 1f, 1f), 4);
+            Assert.Equal(1f, LanternSearchlightRules.BeamStrength(7f, 1f, 1f), 4);
+            Assert.Equal(0f, LanternSearchlightRules.BeamStrength(-1f, 1f, 1f), 4);
+            Assert.Equal(0.25f, LanternSearchlightRules.BeamStrength(0.5f, 0.5f, 1f), 4);
+            Assert.Equal(0.7f, LanternSearchlightRules.BeamStrength(0.5f, 1f, 1.4f), 4);
+        }
+
+        [Fact]
+        public void Pulse_PeriodOneSecond()
+        {
+            Assert.Equal(1f, LanternSearchlightRules.Pulse(0), 4);
+            Assert.Equal(0f, LanternSearchlightRules.Pulse(0.5), 4);
+            Assert.Equal(1f, LanternSearchlightRules.Pulse(1), 4);
+            Assert.Equal(LanternSearchlightRules.Pulse(0.3), LanternSearchlightRules.Pulse(7.3), 3);
+            Assert.Equal(LanternSearchlightRules.MinPulse, LanternSearchlightRules.PulseLevel(0.5), 4);
+        }
+
         [Fact]
         public void Nearest_Wins() => Assert.Equal(1, Pick(new List<SearchCandidate> { C("Hoarding bug", 40), C("Nutcracker", 20, 2) }));
 
