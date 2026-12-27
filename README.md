@@ -387,6 +387,7 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 
 | Key | Default | Meaning |
 |---|---|---|
+| `MonstersThatIgnoreTooBigSlimes` | `Raptor,Bunker Spider,Centipede,Baboon hawk,Puffer,Old Tarantula,Orb Weaver,Ogre-faced Spider,Trapdoor Spider,Tarantula Wolf Spider,Jumping Spider` | Monsters that attack a door-size grown slime but never a too-big one (size stage at or above `DoorLimitStage`). Same name matching as `MonstersThatIgnoreSlimes`. A too-big slime does not flee from them. |
 | `MonstersThatIgnoreSlimes` | `Flowerman,Girl,Masked,Manticoil,Docile Locust Bees,Hoarding bug,Blob` | Monsters that leave slimes alone. Every other monster, modded ones too, attacks a slime it meets. |
 | `HoardingBugsStealBabies` | true | Hoarding bugs carry off baby slimes like scrap. |
 | `MonsterHitDamage` | 3 | Damage of one monster hit on a slime. |
@@ -447,13 +448,13 @@ A grown slime is an enemy type named `Business Goo`, with prefab name `GoodForBu
 A slime never starts a fight and never draws a monster. It does take damage:
 
 - Explosions, shotgun pellets and stray attacks hurt a slime that is in the way.
-- Every monster attacks a slime it meets, modded monsters included, except those in `MonstersThatIgnoreSlimes` (default `Flowerman,Girl,Masked,Manticoil,Docile Locust Bees,Hoarding bug,Blob`). Red Locust Bees never attack a Bee Lover Slime. They attack other kinds. A slime never attacks first, and looks scared while an attacker is near and in sight. The Hung to Dry spiders and Jumping Spider attack too. Steering is best effort: a monster with no player target turns toward a nearby slime. Expect more slime deaths, mostly inside the facility. The old `MonstersThatAttackSlimes` and `HungToDrySpidersAttackSlimes` are retired.
+- Every monster attacks a slime it meets, modded monsters included, except those in `MonstersThatIgnoreSlimes` (default `Flowerman,Girl,Masked,Manticoil,Docile Locust Bees,Hoarding bug,Blob`). Red Locust Bees never attack a Bee Lover Slime. They attack other kinds. A slime never attacks first, and looks scared while an attacker is near and in sight. The Hung to Dry spiders and Jumping Spider attack too. Steering is best effort: a monster with no player target turns toward a nearby slime. Expect more slime deaths, mostly inside the facility. Monsters in `MonstersThatIgnoreTooBigSlimes` (a Raptor, a Bunker Spider and the like) attack a door-size slime but never a too-big one, and a too-big slime does not flee from them. A slime that shrinks below the door limit is attackable again. The old `MonstersThatAttackSlimes` and `HungToDrySpidersAttackSlimes` are retired.
 - A hit slime shows the hurt face. A small slime runs away with the scared face. A large slime hits back at a monster. It never hurts a player.
 - The host decides all damage.
 
 - Hoarding bugs take a baby slime as loot, like scrap (`HoardingBugsStealBabies`). The slime squeaks an alarm when taken. Take it back from the nest, as with other loot, and the bug gets angry. A baby on the ship is safe. A grown slime is never taken.
 
-Config section `Danger`: `MonstersThatIgnoreSlimes`, `HoardingBugsStealBabies` (default true), `MonsterHitDamage` (default 3), `FightBackMinStage` (default 2), `FightBackDamage` (default 1, 0 means never), `FightBackKinds` (default `Equipment,BeeLover`), `DeadSlimeValueShare` (default 0.8, 0 leaves no item).
+Config section `Danger`: `MonstersThatIgnoreSlimes`, `MonstersThatIgnoreTooBigSlimes`, `HoardingBugsStealBabies` (default true), `MonsterHitDamage` (default 3), `FightBackMinStage` (default 2), `FightBackDamage` (default 1, 0 means never), `FightBackKinds` (default `Equipment,BeeLover`), `DeadSlimeValueShare` (default 0.8, 0 leaves no item).
 
 Turn on `DebugLogging` to log each monster name once, so you can check the names for the list.
 

@@ -169,6 +169,7 @@ namespace GoodForBusiness.Configuration
 
         // Danger
         public ConfigEntry<string> MonstersThatIgnoreSlimes { get; }
+        public ConfigEntry<string> MonstersThatIgnoreTooBigSlimes { get; }
         public ConfigEntry<bool> HoardingBugsStealBabies { get; }
         public ConfigEntry<int> MonsterHitDamage { get; }
         public ConfigEntry<int> FightBackMinStage { get; }
@@ -672,6 +673,8 @@ namespace GoodForBusiness.Configuration
             // Danger
             MonstersThatIgnoreSlimes = config.Bind("Danger", "MonstersThatIgnoreSlimes", SlimeCombat.DefaultIgnored,
                 "Enemy names, comma-separated, that leave slimes alone. Every other monster attacks a slime it meets, modded monsters included. Red Locust Bees also spare a Bee Lover Slime. A slime never attacks first.");
+            MonstersThatIgnoreTooBigSlimes = config.Bind("Danger", "MonstersThatIgnoreTooBigSlimes", SlimeCombat.DefaultIgnoredTooBig,
+                "Enemy names, comma-separated, that attack a door-size grown slime but never a too-big one (size stage at or above DoorLimitStage). The names match the same way as MonstersThatIgnoreSlimes. A too-big slime does not flee from them. Babies are never attacked.");
             HoardingBugsStealBabies = config.Bind("Danger", "HoardingBugsStealBabies", true,
                 "Hoarding bugs take baby slimes as loot, like scrap. A baby on the ship is safe. A grown slime is never taken.");
             MonsterHitDamage = config.Bind("Danger", "MonsterHitDamage", 3,
