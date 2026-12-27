@@ -71,7 +71,25 @@ namespace GoodForBusiness.Slimes
         /// <summary>Set by a grown slime. Its AI decides when and where to hop, so the idle schedule stays off.</summary>
         public bool Driven;
 
-        public bool IsHopping => _arcRunning;
+        public bool IsHopping => _arcRunning || _doorMode != DoorMode.None;
+
+        private enum DoorMode { None, Squeeze, Fade }
+        private DoorMode _doorMode;
+        private float _doorT;
+        private (float lateral, float height, float depth) _doorScale = (1f, 1f, 1f);
+        private bool _fadeMoved;
+
+        /// <summary>True while the slime squeezes through the ship door.</summary>
+        internal bool DoorSqueezing => _doorMode == DoorMode.Squeeze;
+        /// <summary>True while the slime fades out and in at the door.</summary>
+        internal bool DoorFading => _doorMode == DoorMode.Fade;
+
+        /// <summary>Body scale (lateral, height, depth) during the door squeeze.</summary>
+        internal (float lateral, float height, float depth) DoorSqueezeScale =>
+            _doorMode == DoorMode.Squeeze ? DoorSqueeze.Blend(_doorScale, DoorSqueeze.Pose(_doorT).weight) : (1f, 1f, 1f);
+
+        /// <summary>Size factor of the door fade. 1 when not fading.</summary>
+        internal float DoorFadeFactor => _doorMode == DoorMode.Fade ? DoorSqueeze.Fade(_doorT).factor : 1f;
         public HopPhase Phase => !_arcRunning ? HopPhase.None : _takeOffT < 1f ? (_squeezing ? HopPhase.Squeeze : HopPhase.TakeOff) : HopPhase.Air;
         /// <summary>0..1 within the current phase (take-off or arc).</summary>
         public float PhaseProgress => _takeOffT < 1f ? _takeOffT : Mathf.Clamp01(_arcT);
@@ -224,6 +242,61 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>
+        /// Runs on every peer from a grown slime's own ClientRpc. The slime narrows, slides from one ship-local point to the
+        /// other and pops back to full size. <paramref name="fullScale"/> is the squeezed (lateral, height, depth) scale.
+        /// </summary>
+        internal void PlayDoorSqueeze(Vector3 fromLocal, Vector3 toLocal, Vector3 fullScale)
+        {
+            _arcRunning = false;
+            _from = fromLocal;
+            _to = toLocal;
+            _doorScale = (fullScale.x, fullScale.y, fullScale.z);
+            _doorT = 0f;
+            _doorMode = DoorMode.Squeeze;
+            _hasReserved = true;
+        }
+
+        /// <summary>Runs on every peer. The slime shrinks away where it stands, moves to the door and grows back.</summary>
+        internal void PlayDoorFade(Vector3 fromLocal, Vector3 toLocal)
+        {
+            _arcRunning = false;
+            _from = fromLocal;
+            _to = toLocal;
+            _doorT = 0f;
+            _fadeMoved = false;
+            _doorMode = DoorMode.Fade;
+            _hasReserved = true;
+        }
+
+        private void DoorPlayTick()
+        {
+            _doorT += Time.deltaTime;
+            if (_doorMode == DoorMode.Squeeze)
+            {
+                float progress = DoorSqueeze.Pose(_doorT).progress;
+                ApplyLocal?.Invoke(Vector3.Lerp(_from, _to, progress));
+                if (_doorT < DoorSqueeze.TotalSeconds) return;
+            }
+            else
+            {
+                var fade = DoorSqueeze.Fade(_doorT);
+                if (fade.atDoor && !_fadeMoved) { _fadeMoved = true; ApplyLocal?.Invoke(_to); }
+                if (_doorT < DoorSqueeze.FadeTotalSeconds) return;
+                ApplyLocal?.Invoke(_to);
+            }
+            _doorMode = DoorMode.None;
+            _hasReserved = false;
+            _landedAt = Time.time;
+            if (_item != null)
+            {
+                _item.targetFloorPosition = _to;
+                _item.startFallingPosition = _to;
+            }
+            if (IsServer) _schedule.Landed();
+            Landed?.Invoke();
+        }
+
+        /// <summary>
         /// Host only. A driven slime starts one hop toward a world point. "outside" allows terrain steps and
         /// skips the ship box. Returns false when no clear spot was found.
         /// </summary>
@@ -259,6 +332,7 @@ namespace GoodForBusiness.Slimes
         private void Cancel()
         {
             _arcRunning = false;
+            _doorMode = DoorMode.None;
             _hasReserved = false;
             _squeezing = false;
             _takeOffT = 1f;
@@ -267,10 +341,15 @@ namespace GoodForBusiness.Slimes
 
         private void LateUpdate()
         {
-            if (!_arcRunning) return;
+            if (!_arcRunning && _doorMode == DoorMode.None) return;
             if (IsHeld || IsCaptured || transform.parent == null || SlimeEjection.IsEjecting(_sync) || SlimeLaunch.IsLaunching(_sync) || BusinessGooAI.SyncIsFloating(_sync))
             {
                 Cancel();
+                return;
+            }
+            if (_doorMode != DoorMode.None)
+            {
+                DoorPlayTick();
                 return;
             }
             if (_takeOffT < 1f)
