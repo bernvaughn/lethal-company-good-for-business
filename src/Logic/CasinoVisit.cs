@@ -18,6 +18,9 @@ namespace GoodForBusiness.Logic
         Abort = 5
     }
 
+    /// <summary>Why a slime cannot get inside. None means it can try.</summary>
+    public enum CasinoBlock { None = 0, NoDoor = 1, NoRoute = 2, DoorUnreachable = 3, DoorBlocked = 4 }
+
     public struct CasinoVisitInput
     {
         public CasinoVisitPhase Phase;
@@ -37,6 +40,8 @@ namespace GoodForBusiness.Logic
         /// <summary>Seconds this visit went on with no player inside.</summary>
         public float EmptySeconds;
         public int FailedHops;
+        /// <summary>The runner found that the slime cannot get in (no door, no route, door not reached, door blocked).</summary>
+        public CasinoBlock Block;
         public bool Recall;
         public bool Fleeing;
         public bool MonsterNear;
@@ -58,6 +63,20 @@ namespace GoodForBusiness.Logic
             return AloneMinSeconds + (float)roll * (AloneMaxSeconds - AloneMinSeconds);
         }
 
+        /// <summary>The words for the log when a slime waits at the entrance.</summary>
+        public static string Why(bool tooBig, CasinoBlock block)
+        {
+            if (tooBig) return "too big to fit";
+            switch (block)
+            {
+                case CasinoBlock.NoDoor: return "no door found";
+                case CasinoBlock.NoRoute: return "no route to the casino door";
+                case CasinoBlock.DoorUnreachable: return "could not reach the door";
+                case CasinoBlock.DoorBlocked: return "door blocked";
+                default: return "no way in";
+            }
+        }
+
         public static CasinoVisitAction Decide(CasinoVisitInput i)
         {
             bool active = i.Phase != CasinoVisitPhase.Idle;
@@ -71,11 +90,11 @@ namespace GoodForBusiness.Logic
                     bool players = i.PlayerGoing || i.PlayersInside > 0;
                     bool alone = !i.VisitedThisLanding && i.SecondsSinceLanding >= i.AloneDelaySeconds;
                     if (!players && !alone) return CasinoVisitAction.None;
-                    return (i.TooBig || i.FailedHops >= MaxFailedHops) ? CasinoVisitAction.GoToEntrance : CasinoVisitAction.GoInside;
+                    return (i.TooBig || i.FailedHops >= MaxFailedHops || i.Block != CasinoBlock.None) ? CasinoVisitAction.GoToEntrance : CasinoVisitAction.GoInside;
                 }
                 case CasinoVisitPhase.ToCasino:
                     if (i.MonsterNear) return CasinoVisitAction.Abort;
-                    if (i.TooBig || i.FailedHops >= MaxFailedHops) return CasinoVisitAction.GoToEntrance;
+                    if (i.TooBig || i.FailedHops >= MaxFailedHops || i.Block != CasinoBlock.None) return CasinoVisitAction.GoToEntrance;
                     return CasinoVisitAction.GoInside;
                 default:
                     if (i.SawPlayerInside && i.PlayersInside == 0) return CasinoVisitAction.Leave;

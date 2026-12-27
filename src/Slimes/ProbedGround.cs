@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using GameNetcodeStuff;
+using GoodForBusiness.Compat;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using UnityEngine;
@@ -17,6 +18,7 @@ namespace GoodForBusiness.Slimes
         private const float DeskKeepMeters = 3f;
         private const int MaxHalf = 110;
         private static readonly RaycastHit[] Hits = new RaycastHit[32];
+        private static readonly List<(float y, Vector3 n)> RoomHits = new List<(float y, Vector3 n)>();
 
         private static ProbeGrid _grid = ProbeGrid.Empty;
         private static int _builtId = int.MinValue;
@@ -133,6 +135,8 @@ namespace GoodForBusiness.Slimes
                 bool have = false, water = false, farBelow = false;
                 float bestY = float.MinValue, waterY = float.MinValue;
                 Vector3 normal = Vector3.up;
+                bool inCasino = CasinoWatch.InteriorColumn(x, z, out float roomMin, out float roomMax);
+                RoomHits.Clear();
                 for (int i = 0; i < n; i++)
                 {
                     var h = Hits[i];
@@ -148,7 +152,19 @@ namespace GoodForBusiness.Slimes
                     if ((mask & (1 << col.gameObject.layer)) == 0) continue;
                     if (col.GetComponentInParent<GrabbableObject>() != null || col.GetComponentInParent<EnemyAI>() != null
                         || col.GetComponentInParent<PlayerControllerB>() != null) continue;
+                    if (inCasino) RoomHits.Add((h.point.y, h.normal));
                     if (h.point.y > bestY) { bestY = h.point.y; normal = h.normal; have = true; }
+                }
+                if (inCasino && RoomHits.Count > 0)
+                {
+                    // Under the casino roof the highest hit is the roof. The floor is the lowest hit in the room.
+                    var ys = new List<float>(RoomHits.Count);
+                    foreach (var r in RoomHits) ys.Add(r.y);
+                    if (InteriorFloor.Pick(ys, roomMin, roomMax, out float floorY))
+                    {
+                        bestY = floorY; have = true;
+                        foreach (var r in RoomHits) if (Mathf.Abs(r.y - floorY) < 0.01f) { normal = r.n; break; }
+                    }
                 }
                 if (!have) return new ProbeCell { OpenSea = true };
                 var world = new Vector3(x, bestY, z);
@@ -159,7 +175,6 @@ namespace GoodForBusiness.Slimes
                     keep |= ShipHull.Distance((l.x, l.z), hmin, hmax) < 0.5f;
                 }
                 keep |= GoodForBusinessAPI.IsWanderBlocked(world);
-                keep |= ForeignStructures.NearEntrance(x, z); // solid walls and roofs already fail the probe; only the entrance is kept out
                 farBelow = !keep && bestY < centre.y - 4f;
                 for (int k = 0; k < deskPoints.Count && !keep; k++)
                 {

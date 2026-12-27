@@ -16,31 +16,22 @@ namespace GoodForBusiness.Slimes
     {
         private const float MinSide = 6f;
         private static readonly StructureKeepOut Boxes = new StructureKeepOut();
-        public const float EntranceMeters = 3f;
-        private static readonly List<(float x, float z, string name)> Entrances = new List<(float, float, string)>();
+        public const float EntranceMeters = CasinoWatch.EntranceMeters;
         private static int _builtId = int.MinValue;
         private static bool _builtLanded;
 
+        /// <summary>True inside a structure's footprint, or within the entrance zone of its door (plus the radius).</summary>
         public static bool Blocks(Vector3 p, float radius)
         {
             var round = StartOfRound.Instance;
             if (round == null) return false;
             Ensure(round);
-            return Boxes.Blocks((p.x, p.z), radius);
-        }
-
-        /// <summary>True within <see cref="EntranceMeters"/> of an entrance of another mod's structure.</summary>
-        public static bool NearEntrance(float x, float z)
-        {
-            var round = StartOfRound.Instance;
-            if (round == null) return false;
-            Ensure(round);
-            foreach (var e in Entrances)
-            {
-                float dx = e.x - x, dz = e.z - z;
-                if (dx * dx + dz * dz < EntranceMeters * EntranceMeters) return true;
-            }
-            return false;
+            if (Boxes.Blocks((p.x, p.z), radius)) return true;
+            float reach = EntranceMeters + radius;
+            var door = CasinoWatch.KnownDoor;
+            if (door == null) return false;
+            float dx = door.Center.x - p.x, dz = door.Center.z - p.z;
+            return dx * dx + dz * dz < reach * reach;
         }
 
         /// <summary>Rebuilds when the landing changed, or once more after touchdown.</summary>
@@ -51,7 +42,6 @@ namespace GoodForBusiness.Slimes
             if (_builtId == id && (_builtLanded || !landed)) return;
             _builtId = id; _builtLanded = landed;
             Boxes.Clear();
-            Entrances.Clear();
             try { Build(round); }
             catch (System.Exception ex) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Could not scan for other mods' structures ({ex.GetType().Name}: {ex.Message})."); }
         }
@@ -67,12 +57,7 @@ namespace GoodForBusiness.Slimes
                 Boxes.Add(fp.center.x, fp.center.z, fp.extents.x, fp.extents.z);
                 names.Append($"casino ({fp.center.x:0}, {fp.center.z:0}) {fp.size.x:0} x {fp.size.z:0}; ");
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Keep-out: casino footprint at ({fp.center.x:0}, {fp.center.z:0}), {fp.size.x:0} x {fp.size.z:0} m ({(CasinoWatch.SolidBounds.HasValue ? "solid colliders" : "trigger and hall box")}), no landing spots inside.");
-                var ent = CasinoWatch.EntrancePoint(round.elevatorTransform != null ? round.elevatorTransform.position : Vector3.zero);
-                if (ent.HasValue)
-                {
-                    Entrances.Add((ent.Value.x, ent.Value.z, "casino"));
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Keep-out: casino entrance at ({ent.Value.x:0}, {ent.Value.z:0}), {EntranceMeters:0} m.");
-                }
+                CasinoWatch.Door(); // finds the door and logs its one line; Blocks reads it from there
             }
             var ship = round.elevatorTransform;
             var centre = round.shipLandingPosition != null ? round.shipLandingPosition.position : (ship != null ? ship.position : Vector3.zero);

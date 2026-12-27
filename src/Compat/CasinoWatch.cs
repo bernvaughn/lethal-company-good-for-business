@@ -15,6 +15,15 @@ namespace GoodForBusiness.Compat
         public Transform? Root;
     }
 
+    /// <summary>Where the casino door is: the middle of the gap, a point outside and a point inside, both on the ground.</summary>
+    internal sealed class CasinoDoor
+    {
+        public Vector3 Center, Outside, Inside;
+        public float Width, NormalX, NormalZ;
+        /// <summary>The old nearest-face point: no opening was found in the walls.</summary>
+        public bool Guess;
+    }
+
     /// <summary>A game that runs now. The slimes watch it until a result, an end, or the expiry.</summary>
     internal sealed class CasinoActive
     {
@@ -52,8 +61,9 @@ namespace GoodForBusiness.Compat
         private static float _nextLook;
         private static List<CasinoGame> _games = new List<CasinoGame>();
         private static float _nextGames;
-        private static System.Reflection.FieldInfo? _insideFlag;
-        private static bool _insideFlagLooked;
+        private static List<CasinoInterior> _interiors = new List<CasinoInterior>();
+        private static string _interiorText = "";
+        private static readonly RaycastHit[] RayHits = new RaycastHit[24];
 
         private static bool Debug => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
 
@@ -145,11 +155,11 @@ namespace GoodForBusiness.Compat
             _nextLook = Time.time + 2f;
             try
             {
-                if (!LethalCasino.Loaded) { _building = null; _bounds = null; return; }
+                if (!LethalCasino.Loaded) { _building = null; _bounds = null; _interiors = new List<CasinoInterior>(); return; }
                 _buildingType ??= Reflect.FindTypeAnywhere(BuildingTypeName);
                 if (_buildingType == null) return;
                 if (_building == null) _building = UnityEngine.Object.FindObjectOfType(_buildingType) as Component;
-                if (_building == null) { _bounds = null; _solidBounds = null; return; }
+                if (_building == null) { _bounds = null; _solidBounds = null; _interiors = new List<CasinoInterior>(); return; }
                 Bounds? solid = null;
                 foreach (var c in _building.GetComponentsInChildren<Collider>(true))
                 {
@@ -157,24 +167,40 @@ namespace GoodForBusiness.Compat
                     if (solid.HasValue) { var x = solid.Value; x.Encapsulate(c.bounds); solid = x; } else solid = c.bounds;
                 }
                 _solidBounds = solid;
+                // The interior is the trigger box on the building object itself (Plus grows that same box). Child triggers are not rooms.
+                var boxes = new List<CasinoInterior>();
                 Bounds? b = null;
-                foreach (var c in _building.GetComponentsInChildren<Collider>(true))
+                foreach (var c in _building.GetComponents<BoxCollider>())
                 {
-                    if (c == null || !c.isTrigger) continue;
-                    if (b.HasValue) { var x = b.Value; x.Encapsulate(c.bounds); b = x; } else b = c.bounds;
+                    if (c == null || !c.isTrigger || !c.enabled) continue;
+                    var t = c.transform;
+                    var ls = t.lossyScale;
+                    var centre = t.TransformPoint(c.center);
+                    float hx = c.size.x * 0.5f * Mathf.Abs(ls.x), hy = c.size.y * 0.5f * Mathf.Abs(ls.y), hz = c.size.z * 0.5f * Mathf.Abs(ls.z);
+                    var box = new CasinoInterior(centre.x, centre.z, hx, hz, t.eulerAngles.y, centre.y - hy, centre.y + hy);
+                    boxes.Add(box);
+                    var aabb = box.Aabb();
+                    var bb = new Bounds(new Vector3((aabb.minX + aabb.maxX) * 0.5f, centre.y, (aabb.minZ + aabb.maxZ) * 0.5f),
+                        new Vector3(aabb.maxX - aabb.minX, hy * 2f, aabb.maxZ - aabb.minZ));
+                    if (b.HasValue) { var x = b.Value; x.Encapsulate(bb); b = x; } else b = bb;
                 }
-                // The Plus hall is a child of the building and reaches beyond its trigger.
-                foreach (var t in _building.GetComponentsInChildren<Transform>(true))
+                if (boxes.Count == 0 && solid.HasValue)
                 {
-                    if (t == null || t.name != HallName) continue;
-                    foreach (var r in t.GetComponentsInChildren<Renderer>(true))
-                    {
-                        if (r == null) continue;
-                        if (b.HasValue) { var x = b.Value; x.Encapsulate(r.bounds); b = x; } else b = r.bounds;
-                    }
-                    break;
+                    var sb = solid.Value;
+                    boxes.Add(new CasinoInterior(sb.center.x, sb.center.z, sb.extents.x, sb.extents.z, 0f, sb.min.y, sb.max.y));
+                    b = sb;
                 }
                 _bounds = b;
+                _interiors = boxes;
+                bool hall = false;
+                foreach (var t in _building.GetComponentsInChildren<Transform>(true))
+                    if (t != null && t.name == HallName) { hall = true; break; }
+                var text = Describe(boxes) + $" (from the CasinoBuilding trigger, Plus hall included: {(hall ? "yes" : "no")})";
+                if (text != _interiorText)
+                {
+                    _interiorText = text;
+                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Casino interior: " + text + ".");
+                }
             }
             catch (Exception ex)
             {
@@ -191,38 +217,60 @@ namespace GoodForBusiness.Compat
         /// <summary>The box of the building's solid (non-trigger) colliders: the walls and roof. Null when it has none.</summary>
         public static Bounds? SolidBounds { get { Look(); return _building != null ? _solidBounds : null; } }
 
+        private static string Describe(List<CasinoInterior> boxes)
+        {
+            if (boxes.Count == 0) return "none";
+            var parts = new List<string>();
+            foreach (var x in boxes) parts.Add(x.Describe());
+            return string.Join("; ", parts);
+        }
+
+        /// <summary>True when the point is in an interior box and under the building's roof. Open ground in a grown box fails the roof check.</summary>
         public static bool Inside(Vector3 p)
         {
-            var b = Bounds;
-            if (!b.HasValue) return false;
-            var x = b.Value;
-            return p.x >= x.min.x && p.x <= x.max.x && p.z >= x.min.z && p.z <= x.max.z && p.y >= x.min.y - 1.5f && p.y <= x.max.y + 3f;
+            Look();
+            if (_building == null) return false;
+            CasinoInterior? hit = null;
+            foreach (var box in _interiors)
+                if (box.Contains(p.x, p.y, p.z, 0.3f)) { hit = box; break; }
+            if (!hit.HasValue) return false;
+            return Roofed(p, hit.Value.MaxY + 1f - p.y);
         }
 
-        private static bool FlagInside(PlayerControllerB p)
+        /// <summary>True when a ray up from the point (0.5 m up) meets a solid collider that belongs to the casino building.</summary>
+        private static bool Roofed(Vector3 p, float reach)
         {
-            try
+            if (_building == null) return false;
+            var root = _building.transform;
+            var round = StartOfRound.Instance;
+            int mask = round != null ? round.collidersAndRoomMaskAndDefault : Physics.DefaultRaycastLayers;
+            int n = Physics.RaycastNonAlloc(p + Vector3.up * 0.5f, Vector3.up, RayHits, Mathf.Max(2f, reach), mask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++)
             {
-                if (!_insideFlagLooked)
-                {
-                    _insideFlagLooked = true;
-                    _insideFlag = Reflect.FindTypeAnywhere("LethalCasino.Custom.CustomPlayerController")?.GetField("isInsideCasino", Reflect.All);
-                }
-                if (_insideFlag == null) return false;
-                var comp = p.GetComponent(_insideFlag.DeclaringType);
-                return comp != null && _insideFlag.GetValue(comp) is bool b && b;
+                var c = RayHits[i].collider;
+                if (c != null && !c.isTrigger && c.transform.IsChildOf(root)) return true;
             }
-            catch (Exception) { return false; }
+            return false;
         }
 
-        /// <summary>The living players inside the casino, the Plus hall included.</summary>
+        /// <summary>The height band of the interior box that holds this column. False when the column is outside every box.</summary>
+        public static bool InteriorColumn(float x, float z, out float minY, out float maxY)
+        {
+            minY = maxY = 0f;
+            if (!Present) return false;
+            foreach (var box in _interiors)
+                if (box.ContainsXZ(x, z)) { minY = box.MinY; maxY = box.MaxY; return true; }
+            return false;
+        }
+
+        /// <summary>The living players inside the casino building: in an interior box and under its roof.</summary>
         public static List<PlayerControllerB> PlayersInside()
         {
             var list = new List<PlayerControllerB>();
             var round = StartOfRound.Instance;
             if (round == null || round.allPlayerScripts == null || !Present) return list;
             foreach (var p in round.allPlayerScripts)
-                if (p != null && p.isPlayerControlled && !p.isPlayerDead && (Inside(p.transform.position) || FlagInside(p))) list.Add(p);
+                if (p != null && p.isPlayerControlled && !p.isPlayerDead && Inside(p.transform.position)) list.Add(p);
             return list;
         }
 
@@ -243,11 +291,68 @@ namespace GoodForBusiness.Compat
             return false;
         }
 
+        // ---- The door ----
+
+        private static CasinoDoor? _door;
+        private static string _doorKey = "";
+        private static float _doorSince;
+        private static float _nextDoorTry;
+        private static string _doorLogged = "";
+
         /// <summary>
-        /// The point just outside the casino on the face nearest a point (the ship). The casino has no door transform in its code,
-        /// so the nearest face stands for the entrance.
+        /// The casino door. It is found once per building box by casting rays out from the games and noting where they leave the roof
+        /// without a wall. The guess is the old nearest-face point. Null when there is no casino.
         /// </summary>
-        public static Vector3? EntrancePoint(Vector3 toward)
+        /// <summary>The door found so far. Never searches.</summary>
+        public static CasinoDoor? KnownDoor => _door;
+
+        public static CasinoDoor? Door()
+        {
+            Look();
+            if (_building == null || _interiors.Count == 0) return null;
+            var round = StartOfRound.Instance;
+            string key = _interiorText;
+            if (_door != null && _doorKey == key && (!_door.Guess || Time.time < _nextDoorTry)) return _door;
+            if (_doorKey != key) { _doorKey = key; _doorSince = Time.time; _door = null; _nextDoorTry = 0f; }
+            if (Time.time < _nextDoorTry) return _door;
+            try
+            {
+                var ship = round != null && round.shipLandingPosition != null ? round.shipLandingPosition.position
+                    : (round != null && round.elevatorTransform != null ? round.elevatorTransform.position : Vector3.zero);
+                var found = FindDoor(ship, out string text);
+                if (found != null)
+                {
+                    _door = found;
+                    LogDoor(found, text);
+                    return _door;
+                }
+                // Not found. Look again for 10 s (the games may not exist yet), then use the guess and look again now and then.
+                _nextDoorTry = Time.time + (Time.time - _doorSince < 10f ? 2f : 10f);
+                if (Time.time - _doorSince >= 10f)
+                {
+                    var guess = GuessDoor(ship);
+                    if (guess != null) { _door = guess; LogDoor(guess, text); }
+                }
+            }
+            catch (Exception ex)
+            {
+                _nextDoorTry = Time.time + 10f;
+                if (Members.ShouldLog("Casino door", ex.GetType().Name))
+                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Could not find the casino door ({ex.GetType().Name}: {ex.Message}).");
+            }
+            return _door;
+        }
+
+        private static void LogDoor(CasinoDoor d, string how)
+        {
+            string line = $"Casino entrance at ({d.Center.x:0.0}, {d.Center.y:0.0}, {d.Center.z:0.0}), {d.Width:0.0} m wide, facing ({d.NormalX:0.0}, {d.NormalZ:0.0}): {how}.";
+            // Once per landing, or again only when the door moved by more than 1 m.
+            if (_doorLogged == line) return;
+            _doorLogged = line;
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
+        }
+
+        private static CasinoDoor? GuessDoor(Vector3 toward)
         {
             var b = Bounds;
             if (!b.HasValue) return null;
@@ -258,9 +363,99 @@ namespace GoodForBusiness.Compat
             if (dir.sqrMagnitude < 0.01f) dir = toward - x.center;
             dir.y = 0f;
             dir = dir.sqrMagnitude < 0.01f ? Vector3.forward : dir.normalized;
-            var p = close + dir * 2.5f;
-            p.y = Mathf.Max(x.min.y, p.y);
-            return p;
+            var outside = close + dir * 2.5f;
+            outside.y = Mathf.Max(x.min.y, outside.y);
+            var inside = close - dir * 1.5f;
+            inside.y = outside.y;
+            return new CasinoDoor { Center = close, Outside = outside, Inside = inside, Width = EntranceMeters, NormalX = dir.x, NormalZ = dir.z, Guess = true };
+        }
+
+        public const float EntranceMeters = 3f;
+        private const float DoorStep = 2f;
+        private const float DoorRayMeters = 45f;
+        private const float DoorMarch = 0.5f;
+
+        private static CasinoDoor? FindDoor(Vector3 ship, out string text)
+        {
+            text = "guess: no opening found in the walls";
+            var round = StartOfRound.Instance;
+            if (_building == null || round == null) return null;
+            int mask = round.collidersAndRoomMaskAndDefault;
+            var origins = new List<Vector3>();
+            float sumY = 0f;
+            foreach (var g in Games())
+            {
+                foreach (var box in _interiors)
+                    if (box.Contains(g.Pos.x, g.Pos.y, g.Pos.z, 0.3f)) { origins.Add(g.Pos + Vector3.up); sumY += g.Pos.y + 1f; break; }
+            }
+            if (origins.Count == 0) { text = "guess: no games to cast from"; return null; }
+            float y = sumY / origins.Count;
+            foreach (var box in _interiors) origins.Add(new Vector3(box.CenterX, y, box.CenterZ));
+            var exits = new List<CasinoDoorway.Exit>();
+            bool oldBack = Physics.queriesHitBackfaces;
+            Physics.queriesHitBackfaces = true; // the casino walls are single planes: hit them from either side
+            try
+            {
+                foreach (var o in origins)
+                {
+                    for (float a = 0f; a < 360f; a += DoorStep)
+                    {
+                        float r = a * Mathf.Deg2Rad;
+                        var dir = new Vector3(Mathf.Sin(r), 0f, Mathf.Cos(r));
+                        float wall = WallDistance(o, dir, mask);
+                        if (wall <= 0f) continue; // a wall of the building stops this ray
+                        float reach = wall < DoorRayMeters ? wall : DoorRayMeters;
+                        for (float d = DoorMarch; d <= reach; d += DoorMarch)
+                        {
+                            var pt = o + dir * d;
+                            if (Roofed(pt - Vector3.up * 0.5f, 12f)) continue;
+                            exits.Add(new CasinoDoorway.Exit(pt.x, pt.z, dir.x, dir.z));
+                            break;
+                        }
+                    }
+                }
+            }
+            finally { Physics.queriesHitBackfaces = oldBack; }
+            var openings = CasinoDoorway.Openings(exits);
+            if (!CasinoDoorway.Choose(openings, ship.x, ship.z, out var op))
+            {
+                text = $"guess: no opening found in the walls ({exits.Count} exits)";
+                return null;
+            }
+            var centre = new Vector3(op.X, y, op.Z);
+            var outsideP = Grounded(centre + new Vector3(op.NormalX, 0f, op.NormalZ) * (1.5f + 0.7f), y, mask);
+            var insideP = Grounded(centre - new Vector3(op.NormalX, 0f, op.NormalZ) * 1.5f, y, mask);
+            text = $"found by rays from the games ({openings.Count} openings: {CasinoDoorway.Describe(openings)})";
+            return new CasinoDoor { Center = centre, Outside = outsideP, Inside = insideP, Width = op.Width, NormalX = op.NormalX, NormalZ = op.NormalZ, Guess = false };
+        }
+
+        /// <summary>
+        /// The distance to the first wall of the building on a flat ray. Zero or less means a building wall stops it. A positive value is
+        /// the distance to something else (or the full reach when nothing is hit).
+        /// </summary>
+        private static float WallDistance(Vector3 origin, Vector3 dir, int mask)
+        {
+            int n = Physics.RaycastNonAlloc(origin, dir, RayHits, DoorRayMeters, mask, QueryTriggerInteraction.Ignore);
+            float nearestBuilding = float.MaxValue, nearestOther = DoorRayMeters;
+            for (int i = 0; i < n; i++)
+            {
+                var c = RayHits[i].collider;
+                if (c == null || c.isTrigger) continue;
+                if (c.GetComponentInParent<GrabbableObject>() != null || c.GetComponentInParent<EnemyAI>() != null
+                    || c.GetComponentInParent<PlayerControllerB>() != null) continue;
+                float d = RayHits[i].distance;
+                if (c.transform.IsChildOf(_building!.transform)) nearestBuilding = Mathf.Min(nearestBuilding, d);
+                else nearestOther = Mathf.Min(nearestOther, d);
+            }
+            // The ray stays in the casino's roofed space only until it meets the first building wall; past that it is blocked.
+            if (nearestBuilding < float.MaxValue) return nearestBuilding < nearestOther ? -1f : nearestOther;
+            return nearestOther;
+        }
+
+        private static Vector3 Grounded(Vector3 p, float y, int mask)
+        {
+            if (Physics.Raycast(new Vector3(p.x, y + 0.5f, p.z), Vector3.down, out var hit, 6f, mask, QueryTriggerInteraction.Ignore)) return hit.point;
+            return new Vector3(p.x, y - 1f, p.z);
         }
 
         // ---- All games, played or not ----
@@ -311,6 +506,8 @@ namespace GoodForBusiness.Compat
             Active.Clear();
             _building = null;
             _bounds = null;
+            _door = null; _doorKey = ""; _doorLogged = ""; _interiorText = "";
+            _interiors = new List<CasinoInterior>();
             _nextLook = 0f;
             _games = new List<CasinoGame>();
             _nextGames = 0f;

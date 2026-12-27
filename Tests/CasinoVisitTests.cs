@@ -135,5 +135,44 @@ namespace GoodForBusiness.Tests
         [InlineData(2.0, 60f)]
         [InlineData(-1.0, 30f)]
         public void AloneDelayIsThirtyToSixty(double roll, float expected) => Assert.Equal(expected, CasinoVisit.AloneDelay(roll), 3);
+
+        [Fact]
+        public void StartsWhileAPlayerIsInside()
+        {
+            var i = Base();
+            i.PlayersInside = 1;
+            Assert.Equal(CasinoVisitAction.GoInside, CasinoVisit.Decide(i));
+        }
+
+        [Fact]
+        public void LeavesWhenTheLastPlayerLeavesTheBuilding()
+        {
+            var i = Base();
+            i.Phase = CasinoVisitPhase.Inside;
+            i.SawPlayerInside = true;
+            i.PlayersInside = 1;
+            Assert.Equal(CasinoVisitAction.Stay, CasinoVisit.Decide(i));
+            i.PlayersInside = 0;
+            Assert.Equal(CasinoVisitAction.Leave, CasinoVisit.Decide(i));
+        }
+
+        [Theory]
+        [InlineData(CasinoBlock.NoRoute, "no route to the casino door")]
+        [InlineData(CasinoBlock.DoorBlocked, "door blocked")]
+        [InlineData(CasinoBlock.DoorUnreachable, "could not reach the door")]
+        [InlineData(CasinoBlock.NoDoor, "no door found")]
+        public void WaitsAtTheEntranceWithAReason(CasinoBlock block, string text)
+        {
+            var i = Base();
+            i.PlayersInside = 1;
+            i.Block = block;
+            Assert.Equal(CasinoVisitAction.GoToEntrance, CasinoVisit.Decide(i));
+            i.Phase = CasinoVisitPhase.ToCasino;
+            Assert.Equal(CasinoVisitAction.GoToEntrance, CasinoVisit.Decide(i));
+            Assert.Equal(text, CasinoVisit.Why(false, block));
+        }
+
+        [Fact]
+        public void TooBigKeepsItsOwnReason() => Assert.Equal("too big to fit", CasinoVisit.Why(true, CasinoBlock.NoRoute));
     }
 }
