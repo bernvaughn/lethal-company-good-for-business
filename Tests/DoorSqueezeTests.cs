@@ -8,6 +8,50 @@ namespace GoodForBusiness.Tests
     {
         private static readonly float[] Doors = { 1.5f, 2.0f, 2.5f };
 
+        [Theory]
+        [InlineData(1.63f, 0.3f)]
+        [InlineData(1.63f, 0.5f)]
+        [InlineData(1.63f, 0.8f)]
+        [InlineData(1.63f, 1.0f)]
+        [InlineData(3.2f, 0.3f)]
+        [InlineData(3.2f, 0.5f)]
+        public void DrawnScaleKeepsToTheLimitsAndTheVolume(float body, float share)
+        {
+            var (l, h, d) = DoorSqueeze.DrawnScale(body, body * share, DoorSqueeze.Margin, 0.65f, 1.15f);
+            Assert.True(l >= 0.65f - 1e-4f && l <= 1f);
+            Assert.True(h <= 1.15f + 1e-4f && h >= 1f);
+            Assert.InRange(l * h * d, 0.999f, 1.001f);
+            Assert.True(d >= h - 1e-4f);
+            Assert.True(l >= DoorSqueeze.Scale(body, body * share, DoorSqueeze.Margin).lateral - 1e-4f);
+        }
+
+        [Fact]
+        public void DrawnScaleHonoursCustomLimitsAndClampsBadOnes()
+        {
+            var a = DoorSqueeze.DrawnScale(1.63f, 0.5f, DoorSqueeze.Margin, 0.3f, 2f);
+            Assert.True(a.lateral < 0.5f && a.height > 1.15f);
+            var b = DoorSqueeze.DrawnScale(1.63f, 0.5f, DoorSqueeze.Margin, 0f, 5f);
+            Assert.True(b.lateral >= 0.3f - 1e-4f && b.height <= 2f + 1e-4f);
+            var c = DoorSqueeze.DrawnScale(1.63f, 0.5f, DoorSqueeze.Margin, 5f, 0f);
+            Assert.Equal(1f, c.lateral);
+            Assert.Equal(1f, c.height);
+        }
+
+        [Fact]
+        public void DrawnScaleWithUnknownOpeningIsValid()
+        {
+            var (l, h, d) = DoorSqueeze.DrawnScale(1.63f, 0f, DoorSqueeze.Margin, 0.65f, 1.15f);
+            Assert.True(l >= 0.65f && h <= 1.15f && d > 0f);
+        }
+
+        [Fact]
+        public void TheDeepCrouchIsInsideTheDrawnLimits()
+        {
+            var (xz, y) = SlimeSquash.Scale(SlimeSquash.Hop(HopPhase.Squeeze, 1f, 0f));
+            Assert.True(xz >= 0.65f - 1e-4f || xz >= 1f);
+            Assert.True(y <= 1.15f);
+        }
+
         [Fact]
         public void TheSqueezedBodyFitsTheDoorAtEverySizeStage()
         {
