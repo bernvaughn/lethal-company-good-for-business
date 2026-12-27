@@ -209,6 +209,9 @@ namespace GoodForBusiness.Slimes
         /// <summary>Horizontal radius of the slime's visible body, so the item lands outside it at any size.</summary>
         internal static float BodyRadius(BusinessGooAI goo)
         {
+            // The stage radius times the fill, so a swell or squash never changes it.
+            var hop = goo.GetComponent<SlimeHopper>();
+            if (hop != null) return hop.Radius;
             float r = 0f;
             foreach (var rend in goo.GetComponentsInChildren<Renderer>())
             {
@@ -217,7 +220,7 @@ namespace GoodForBusiness.Slimes
                 r = Mathf.Max(r, Mathf.Max(e.x, e.z));
             }
             if (r <= 0f)
-                r = 0.5f * SizeConfig.StageScale(goo.SizeStage.Value) * (goo.Sync != null ? goo.Sync.PersonalSize : 1f);
+                r = SizeConfig.WorldRadius(goo.SizeStage.Value, goo.Sync != null ? goo.Sync.PersonalSize : 1f);
             return r;
         }
 

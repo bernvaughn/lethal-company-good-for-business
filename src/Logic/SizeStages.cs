@@ -15,13 +15,6 @@ namespace GoodForBusiness.Logic
         public const string DefaultScales = "2,3,4.5,6";
         public const int DefaultDoorLimit = 2;
 
-        /// <summary>Width of a baby slime body in metres. Shown width is this times the scale.</summary>
-        public const float BabyWidth = 0.22f;
-        /// <summary>A stage that fits is drawn at most this much of the door width.</summary>
-        public const float FitsMargin = 0.05f;
-        /// <summary>A too-big stage is drawn at least 1.2 times the door width.</summary>
-        public const float TooBigMargin = 0.20f;
-
         /// <summary>Extra scrap per stage above stage 0. Skips bad and non-positive entries. Falls back to the default.</summary>
         public static int[] ParseCosts(string? text)
         {
@@ -100,11 +93,33 @@ namespace GoodForBusiness.Logic
             return float.IsNaN(w) || float.IsInfinity(w) ? 0f : w;
         }
 
-        /// <summary>The scale to draw. Applies the door clamp so a fitting stage is narrower than the door and a too-big stage is wider.</summary>
-        public static float ClampedScale(float scale, bool tooBig, float doorWidth)
+        /// <summary>Each lifted entry is this much above the one before.</summary>
+        public const float LiftFactor = 1.25f;
+
+        /// <summary>
+        /// The table the game uses: strictly increasing, with maxStage + 1 entries. An entry that is not above the one
+        /// before becomes the previous entry times <see cref="LiftFactor"/>. A missing entry does the same. A valid table is unchanged.
+        /// </summary>
+        public static float[] Effective(float[]? table, int maxStage)
         {
-            float width = SlimeSize.ClampForDoor(scale * BabyWidth, !tooBig, doorWidth, tooBig ? TooBigMargin : FitsMargin);
-            return width / BabyWidth;
+            if (table == null || table.Length == 0) table = ParseScales(DefaultScales);
+            int n = Math.Max(0, maxStage) + 1;
+            var res = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float v = i < table.Length ? table[i] : 0f;
+                if (i > 0 && !(v > res[i - 1])) v = res[i - 1] * LiftFactor;
+                res[i] = v;
+            }
+            return res;
+        }
+
+        /// <summary>True when every entry of a valid list is above the one before.</summary>
+        public static bool IsIncreasing(string? text)
+        {
+            var t = ParseScales(text);
+            for (int i = 1; i < t.Length; i++) if (!(t[i] > t[i - 1])) return false;
+            return true;
         }
 
         /// <summary>Scan text of a grown creature above its first stage, or at it.</summary>

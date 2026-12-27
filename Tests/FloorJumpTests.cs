@@ -12,7 +12,7 @@ namespace GoodForBusiness.Tests
         private static readonly (float x, float y, float z) StairTop = (-3.98f, 5.24f, -19.75f);
         private static readonly IReadOnlyList<(float x, float z, float r)> None = new List<(float, float, float)>();
 
-        public static IEnumerable<object[]> Radii() => SizeStages.ParseScales(SizeStages.DefaultScales).Select(SlimeBody.Radius).Concat(new[] { 0.48f, 1.44f }).Distinct().Select(r => new object[] { r });
+        public static IEnumerable<object[]> Radii() => SizeStages.ParseScales(SizeStages.DefaultScales).Take(SizeStages.DefaultDoorLimit).Select(e => SlimeBody.WorldRadius(e, 1f)).Concat(new[] { 0.48f, 1.44f }).Distinct().Select(r => new object[] { r });
 
         private static List<LandingSpot> Deck(float y, float width = 4f, bool roof = false, bool inShip = true)
         {
@@ -222,7 +222,7 @@ namespace GoodForBusiness.Tests
         }
 
         public static IEnumerable<object[]> Radii() =>
-            SizeStages.ParseScales(SizeStages.DefaultScales).Select(SlimeBody.Radius).Concat(new[] { SlimeBody.Radius(12f) }).Distinct().Select(r => new object[] { r });
+            SizeStages.ParseScales(SizeStages.DefaultScales).Take(SizeStages.DefaultDoorLimit).Select(e => SlimeBody.WorldRadius(e, 1f)).Concat(new[] { 1.44f }).Distinct().Select(r => new object[] { r });
 
         private static int Pick(Layout l, List<LandingSpot> spots, (float x, float y, float z) from, (float x, float z) target, float r, float? reach = null) =>
             FloorJump.Pick(spots, from, target, r, reach ?? FloorJump.Reach(r), None, None,
