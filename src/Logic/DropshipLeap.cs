@@ -88,6 +88,8 @@ namespace GoodForBusiness.Logic
 
         public static string LeapLine(float meters, float seconds) => "leaps to the dropship, " + F(meters) + " m, flight " + F(seconds) + " s";
         public static string LandLine(float meters) => "lands at " + F(meters) + " m from the lever";
+
+        public static string LandLine(float meters, float surface) => "lands at " + F(meters) + " m from the lever, " + F(surface) + " m from the surface";
         public static string NoLeapLine(string reason) => "cannot leap to the dropship: " + reason + ", walks";
 
         private static string F(float v) => v.ToString("0.0", CultureInfo.InvariantCulture);

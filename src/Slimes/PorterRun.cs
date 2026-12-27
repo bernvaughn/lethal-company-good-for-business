@@ -158,6 +158,7 @@ namespace GoodForBusiness.Slimes
                 }
             }
             float now = Time.time;
+            _lastTickTime = now;
             _clock.Tick(now, _goo.JobFleeActive || _phase == Phase.Spitting); // a hold, a flee, a hop or a detour does not count
             _samples.Add((now, _goo.transform.position));
             while (_samples.Count > 1 && now - _samples[0].t > 12f) _samples.RemoveAt(0);
@@ -329,13 +330,13 @@ namespace GoodForBusiness.Slimes
             if (_leapPending && !_goo.Hopping)
             {
                 _leapPending = false;
-                Log(DropshipLeap.LandLine(Flat(here, _lever)));
+                Log(DropshipLeap.LandLine(Flat(here, _lever), DropshipGap(ship, out _, out _, out _)));
             }
             if (_leapPending) return;
             var spot = ship.transform.position;
             if (UnityEngine.AI.NavMesh.SamplePosition(spot, out var hit, 8f, UnityEngine.AI.NavMesh.AllAreas)) spot = hit.position;
             float reach = DropshipOpen.ReachMeters(EquipmentDrop.BodyRadius(_goo));
-            if (Flat(here, _lever) > reach)
+            if (!DropshipOpen.InReach(DropshipGap(ship, out _, out _, out _)))
             {
                 if (!_leapTried && GoodForBusinessPlugin.ModConfig.GiantPorterLeap.Value)
                 {
@@ -369,6 +370,39 @@ namespace GoodForBusiness.Slimes
             BuildPile(round, company);
             if (_pile.Count > 0) Begin();
             else End("opened the dropship, nothing to carry");
+        }
+
+        /// <summary>Metres from the body surface to the nearest part of the dropship: its lever or its hull footprint.</summary>
+        private float DropshipGap(ItemDropship ship, out float lever, out float hull, out float radius)
+        {
+            var here = _goo.transform.position;
+            radius = Math.Max(EquipmentDrop.BodyRadius(_goo), _goo.JobRadius);
+            lever = Flat(here, BusinessGooAI.DropshipLever(ship));
+            var b = BusinessGooAI.DropshipHull(ship);
+            hull = DropshipOpen.FootprintMeters(here.x, here.z, b.min.x, b.max.x, b.min.z, b.max.z);
+            return DropshipOpen.SurfaceMeters(lever, hull, radius);
+        }
+
+        private readonly NearWatch _watch = new NearWatch();
+        private int _watchLanding = -1;
+        private float _lastTickTime = -1f;
+
+        /// <summary>Host only, every AI interval, before any early return. Logs once per landing why an assigned Porter near the dropship has not opened it.</summary>
+        public void WatchDropship(StartOfRound round)
+        {
+            if (_watchLanding != SlimeLaunch.LandingId) { _watchLanding = SlimeLaunch.LandingId; _watch.Reset(); }
+            if (DropshipOpenPatch.Claim.Owner != _goo.GetInstanceID() || !DropshipOpenPatch.TryGetLanded(out var ship, out _)) { _watch.Reset(); return; }
+            float gap = DropshipGap(ship, out float lever, out float hull, out float radius);
+            if (!_watch.Tick(Time.time, gap, false)) return;
+            string blocker;
+            if (_phase != Phase.ToDropship) blocker = "phase is " + _phase;
+            else if (_goo.Hopping || _leapPending) blocker = "mid-hop or mid-leap";
+            else if (_goo.JobFleeActive) blocker = "a flee";
+            else if (_goo.Errand != null) blocker = "an errand";
+            else if (Time.time - _lastTickTime > 1.5f) blocker = "the Porter tick did not run (a hold or another action took the interval)";
+            else if (!DropshipOpen.InReach(gap)) blocker = "gap over reach";
+            else blocker = "unknown";
+            Log(DropshipOpen.StuckLine(gap, lever, hull, radius, blocker));
         }
 
         private float NearestPlayer(Vector3 p)

@@ -17,6 +17,17 @@ namespace GoodForBusiness.Slimes
             return t != null ? t.transform.position : ship.transform.position;
         }
 
+        /// <summary>The solid hull of the dropship (non-trigger colliders).</summary>
+        internal static Bounds DropshipHull(ItemDropship ship)
+        {
+            var bounds = new Bounds(ship.transform.position, Vector3.zero);
+            foreach (var c in ship.GetComponentsInChildren<Collider>()) if (c != null && !c.isTrigger) bounds.Encapsulate(c.bounds);
+            return bounds;
+        }
+
+        /// <summary>The radius the body has when full grown, never less than the current one.</summary>
+        internal float JobRadius => TargetRadius;
+
         /// <summary>Host only. True when a leap started. why says what stopped it when it did not.</summary>
         internal bool TryDropshipLeap(StartOfRound round, ItemDropship ship, Vector3 lever, float reach, out float meters, out float seconds, out string why)
         {
@@ -29,9 +40,7 @@ namespace GoodForBusiness.Slimes
             if (round.allPlayerScripts != null)
                 foreach (var pl in round.allPlayerScripts)
                     if (pl != null && pl.isPlayerControlled && !pl.isPlayerDead) discs.Add((pl.transform.position.x, pl.transform.position.z, 0.6f));
-            var cols = ship.GetComponentsInChildren<Collider>();
-            var bounds = new Bounds(ship.transform.position, Vector3.zero);
-            foreach (var c in cols) if (c != null && !c.isTrigger) bounds.Encapsulate(c.bounds);
+            var bounds = DropshipHull(ship);
             float shipR = Mathf.Min(8f, Mathf.Max(bounds.extents.x, bounds.extents.z));
             var cands = DropshipLeap.Candidates((lever.x, lever.z), (pos.x, pos.z), reach, r);
             var pick = DropshipLeap.Pick(cands, (lever.x, lever.z), (ship.transform.position.x, ship.transform.position.z, shipR), r, discs, p =>

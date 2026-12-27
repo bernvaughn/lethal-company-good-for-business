@@ -2624,6 +2624,7 @@ namespace GoodForBusiness.Slimes
         public override void DoAIInterval()
         {
             if (!IsServer || isEnemyDead || Captured || _holdHost) return;
+            if (Kind == SlimeType.Porter && StartOfRound.Instance != null) Porter?.WatchDropship(StartOfRound.Instance);
             UpdateSad();
             {
                 var r = StartOfRound.Instance;
