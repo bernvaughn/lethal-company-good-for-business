@@ -24,7 +24,7 @@ namespace GoodForBusiness.Slimes
             public List<(float x, float z)> Threats;
         }
 
-        private TripGateCache _gate;
+        private TripGateCache _tripGate;
         private string _goAroundKey = "";
 
         /// <summary>The monsters that can hurt this slime, with what the track says about each.</summary>
@@ -145,18 +145,18 @@ namespace GoodForBusiness.Slimes
             else if (!InFacility && !(Porter != null && Porter.Active) && !(Scav != null && Scav.Active)) goal = TripOutDoor();
             if (!goal.HasValue) return; // no known goal: the nearest monster counts against the keep-clear distance
             var threats = TravelThreats(out var enemies);
-            bool same = _gate.Valid && Vector3.Distance(_gate.Goal, goal.Value) <= 1.5f && Time.time - _gate.At < 1f && _gate.Threats.Count == threats.Count;
+            bool same = _tripGate.Valid && Vector3.Distance(_tripGate.Goal, goal.Value) <= 1.5f && Time.time - _tripGate.At < 1f && _tripGate.Threats.Count == threats.Count;
             if (same)
                 for (int i = 0; i < threats.Count && same; i++)
-                    if (Vector2.Distance(new Vector2(threats[i].Pos.x, threats[i].Pos.z), new Vector2(_gate.Threats[i].x, _gate.Threats[i].z)) > MonsterDetour.ReplanMeters) same = false;
+                    if (Vector2.Distance(new Vector2(threats[i].Pos.x, threats[i].Pos.z), new Vector2(_tripGate.Threats[i].x, _tripGate.Threats[i].z)) > MonsterDetour.ReplanMeters) same = false;
             if (!same)
             {
                 var v = threats.Count == 0 ? DetourVerdict.Clear : AssessRoute(PathCorners(transform.position, goal.Value), threats, enemies, goal.Value, out _);
                 var pos = new List<(float x, float z)>();
                 foreach (var t in threats) pos.Add(t.Pos);
-                _gate = new TripGateCache { Valid = true, Goal = goal.Value, At = Time.time, Verdict = v, Threats = pos };
+                _tripGate = new TripGateCache { Valid = true, Goal = goal.Value, At = Time.time, Verdict = v, Threats = pos };
             }
-            monster = _gate.Verdict == DetourVerdict.Hold || _gate.Verdict == DetourVerdict.Flee || monster < cfg.FleeMeters.Value ? 0f : float.PositiveInfinity;
+            monster = _tripGate.Verdict == DetourVerdict.Hold || _tripGate.Verdict == DetourVerdict.Flee || monster < cfg.FleeMeters.Value ? 0f : float.PositiveInfinity;
         }
 
         /// <summary>The path bent round dangerous monsters, for a slime that travels to a goal. Any other path comes back as it is.</summary>
