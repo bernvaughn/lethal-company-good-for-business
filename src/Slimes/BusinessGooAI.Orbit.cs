@@ -311,18 +311,20 @@ namespace GoodForBusiness.Slimes
                 if (g == null || !g.IsSpawned) continue;
                 if (g.IsFloating)
                 {
-                    if (g.InChain) continue; // the chain host owns it
+                    if (g.InChain || ShipChainHost.Holds(g)) continue; // the chain host owns it
                     if (!g.CanFloat(round)) { g.ClearOrbitSlot(round, false, false); continue; }
                     if (!orbit)
                     {
-                        // No gather (LaunchOnLanding false, or the old ring): glide back to the deck.
-                        g.ClearOrbitSlot(round, false, true);
+                        // No gather (LaunchOnLanding false, or the old ring): glide back to the deck. Only once the ship has
+                        // landed: a slime on its orbit while the ship still flies must never be sent to the deck.
+                        if (round.shipHasLanded) g.ClearOrbitSlot(round, false, true);
+                        else existing.Add((g.OrbitDistance.Value, g.OrbitRadius));
                         continue;
                     }
                     existing.Add((g.OrbitDistance.Value, g.OrbitRadius));
                     continue;
                 }
-                if (orbit && !ShipChainHost.Busy && g.CanFloat(round)) joiners.Add(g);
+                if (orbit && !ShipChainHost.Busy && !ShipChainHost.Holds(g) && g.CanFloat(round)) joiners.Add(g);
             }
             if (joiners.Count == 0) return;
             joiners.Sort((a, b) => a.NetworkObjectId.CompareTo(b.NetworkObjectId));

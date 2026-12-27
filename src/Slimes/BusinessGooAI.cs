@@ -2176,7 +2176,19 @@ namespace GoodForBusiness.Slimes
             if (IsFloating) return; // already flying to, or floating at, its spot outside the ship
             if (IsAboard(round)) return;
             if (ShipRecall.Active && _recallGen == ShipRecall.Generation) return; // moved once in this recall
-            LogWhere($"teleport ({reason})");
+            if (IsTooBig)
+            {
+                // The one place where a slime is teleported aboard. A too-big slime never goes in or to the deck while the chain is on.
+                var decision = TakeOffTeleport.Decide(true, InFacility, ShipChainHost.Holds(this), OnShell, ShipChainHost.Enabled, ShipRecall.Active || ShipChainHost.Busy);
+                if (decision == TakeOffTeleportDecision.HandToChain)
+                {
+                    if (ShipChainHost.Adopt(round, this)) { ShipChainHost.LogRefusal(this, "handed to the chain"); return; }
+                    ShipChainHost.LogRefusal(this, "chain cannot take it now");
+                    return;
+                }
+                if (decision == TakeOffTeleportDecision.Skip) { ShipChainHost.LogRefusal(this, "held by the chain or in orbit"); return; }
+            }
+            LogWhere($"teleport ({reason}; too big {IsTooBig}, stage {SizeStage.Value}, radius {OrbitRadius:0.0} m, chain {ChainState.Value})");
             var home = HomePoint(round);
             if (!IsTooBig)
             {
@@ -2227,7 +2239,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Squeezes a too-big slime out through the door, or hops a shrunk slime back in. Returns true when it started one.</summary>
         private bool TryDeckMove(StartOfRound round)
         {
-            if (_hopper == null || _hopper.IsHopping || Time.time < _squeezeUntil || _mode == Mode.Out || InFacility || IsAway) return false;
+            if (_hopper == null || _hopper.IsHopping || Time.time < _squeezeUntil || _mode == Mode.Out || InFacility || IsAway || ShipChainHost.Holds(this)) return false;
             var bounds = round.shipInnerRoomBounds;
             if (IsTooBig)
             {
@@ -2262,7 +2274,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. A too-big slime in the ship, not yet on the deck, that has to go out through the door.</summary>
         private bool NeedsDoorSqueeze(StartOfRound round)
         {
-            if (IsFloating || AtDeck(round) || _mode == Mode.Returning) return false;
+            if (IsFloating || ShipChainHost.Holds(this) || AtDeck(round) || _mode == Mode.Returning) return false;
             var bounds = round.shipInnerRoomBounds;
             if (bounds != null && bounds.bounds.Contains(transform.position)) return true;
             // Upstairs is outside the room bounds, but it is still on a ship floor.
@@ -2287,7 +2299,7 @@ namespace GoodForBusiness.Slimes
                 return;
             }
             if (_mode != Mode.ToDeck) return;
-            if (isEnemyDead || Captured || IsAway || InFacility || IsFloating || !IsTooBig || SlimeEjection.IsEjecting(_sync) || SlimeLaunch.IsLaunching(_sync))
+            if (isEnemyDead || Captured || IsAway || InFacility || IsFloating || ShipChainHost.Holds(this) || !IsTooBig || SlimeEjection.IsEjecting(_sync) || SlimeLaunch.IsLaunching(_sync))
             {
                 _mode = Mode.Idle;
                 _squeezeLog = null;

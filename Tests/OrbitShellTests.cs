@@ -154,5 +154,38 @@ namespace GoodForBusiness.Tests
                 Assert.True(Dist(OrbitShells.GatherPath(orbits[k], anchor, start, start + 20f), anchor) < 0.01f);
             }
         }
+
+        [Theory]
+        [InlineData(11)] [InlineData(13)]
+        public void ReleaseFromEveryStrandLinkStaysOutsideTheHullBox(int n)
+        {
+            var min = (x: -6f, z: -8f); var max = (x: 6f, z: 8f);
+            const float bottom = -4f, top = 4f;
+            float hingeY = bottom - ShipChain.PivotGap;
+            var r = Radii(n);
+            var slots = new ChainStrands.Layout(n, min, max, (0f, 8f)).AddBatch(r, null);
+            var order = Enumerable.Range(0, n).OrderBy(i => slots[i].Depth).ToArray();
+            var orbits = OrbitShells.AssignShells(order.Select(i => r[i]).ToList(), Clear, Spread, 5);
+            for (int k = 0; k < n; k++)
+            {
+                int i = order[k];
+                foreach (float fold in new[] { 0.5f, 1f })
+                foreach (float sway in new[] { 0f, 2f, 5f })
+                {
+                    var from = ChainStrands.Pose(slots[i].Side, slots[i].Depth, r[i], fold, sway, (2f, 1f), 4f, min, max, hingeY);
+                    float start = 100f + (n - 1 - k) * ShipChain.ReleaseIntervalSeconds;
+                    float dur = OrbitShells.DriftSeconds(from, from, orbits[k], start);
+                    for (float t = start; t <= start + dur + 1f; t += 0.25f)
+                    {
+                        var p = OrbitShells.DriftPath(from, from, orbits[k], start, t);
+                        float dx = Math.Max(Math.Max(min.x - p.x, 0f), p.x - max.x);
+                        float dy = Math.Max(Math.Max(bottom - p.y, 0f), p.y - top);
+                        float dz = Math.Max(Math.Max(min.z - p.z, 0f), p.z - max.z);
+                        float d = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
+                        Assert.True(d >= r[i] * 0.98f, $"link {k} (slime {i}) {d:0.00} m from the hull at t={t}, fold {fold}");
+                    }
+                }
+            }
+        }
     }
 }
