@@ -599,12 +599,12 @@ namespace GoodForBusiness.Slimes
                 _plan.SetGoal((b.center.x, b.center.z), false);
                 return;
             }
-            var door = Door;
-            (float, float)? doorPos = door != null ? (door.transform.position.x, door.transform.position.z) : ((float, float)?)null;
+            bool hasThr = ShipExit.TryThresholdWorld(round, out var thrAt);
+            (float, float)? doorPos = hasThr ? (thrAt.x, thrAt.z) : ((float, float)?)null;
             if (ShipWalkMap.Ready)
             {
                 // An idle slime keeps its floor. About one goal in six is on another floor, so the stairs still get used.
-                var doorAt = door != null ? door.transform.position : (Vector3?)null;
+                var doorAt = hasThr ? thrAt : (Vector3?)null;
                 bool other = FloorJump.WantsOtherFloor(_rng.NextDouble());
                 if (ShipWalkMap.TryPickSpot(pos, 1.5f, doorAt, 2f, _rng, out var deckSpot, false, other ? FloorPick.Other : FloorPick.Own)
                     || ShipWalkMap.TryPickSpot(pos, 1.5f, doorAt, 2f, _rng, out deckSpot, false, other ? FloorPick.Own : FloorPick.Other))
