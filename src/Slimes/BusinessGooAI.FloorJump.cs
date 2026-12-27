@@ -96,6 +96,7 @@ namespace GoodForBusiness.Slimes
             float r = TargetRadius;
             var ship = round.elevatorTransform;
             var spots = ShipWalkMap.LandingSpots(pos, target, r);
+            int behindDoor = spots.RemoveAll(s => ShipDoorGate.Blocks(round, pos, new Vector3(s.X, s.Y, s.Z), stuck ? DoorCross.StuckJump : DoorCross.FloorJump, false));
             var slimes = SlimeHopper.CollectDiscs(transform, target.y);
             var players = new List<(float x, float z, float r)>();
             if (round.allPlayerScripts != null)
@@ -135,7 +136,7 @@ namespace GoodForBusiness.Slimes
             {
                 _gate.Fail((target.x, target.z), Time.time, tally.Top);
                 string why = blocker != null ? $", blocker {blocker.name} layer {LayerMask.LayerToName(blocker.gameObject.layer)}" : "";
-                _lastJumpRefusal = $"top reason {tally.Top}, {spots.Count} spots, {tally}";
+                _lastJumpRefusal = $"top reason {tally.Top}, {spots.Count} spots, {tally}{(behindDoor > 0 ? $", {behindDoor} spots across a shut door" : "")}";
                 var line = $"[GoodForBusiness] Slime floor jump refused ({tally.Top}): kind {Kind}, size stage {SizeStage.Value}, from {local}, {spots.Count} spots, tally {tally}, reason {reason}{why}.";
                 if (log && line != _lastJumpLine) GoodForBusinessPlugin.Log.LogInfo(line);
                 _lastJumpLine = line;
@@ -153,6 +154,7 @@ namespace GoodForBusiness.Slimes
             _stuck.NoteHop(Time.time);
             _plan.HopStarted();
             _stall.Reset();
+            NoteMove(pos, to, stuck ? DoorCross.StuckJump : DoorCross.FloorJump);
             JumpClientRpc(local, ship.InverseTransformPoint(to), FloorJump.Peak(pos.y, to.y), FloorJump.Duration(Flat(pos, to), rise));
             return true;
         }
@@ -166,6 +168,7 @@ namespace GoodForBusiness.Slimes
             var ship = round.elevatorTransform;
             float r = TargetRadius;
             var spots = ShipWalkMap.LandingSpots(pos, target, r);
+            spots.RemoveAll(s => ShipDoorGate.Blocks(round, pos, new Vector3(s.X, s.Y, s.Z), DoorCross.StuckJump, false));
             bool down = target.y < pos.y;
             Vector3 anchor = pos;
             if (!down && ShipWalkMap.StairEnd(pos, _floorDest, out var top)) anchor = top;
@@ -194,6 +197,7 @@ namespace GoodForBusiness.Slimes
             _stuck.NoteHop(Time.time);
             _plan.HopStarted();
             _stall.Reset();
+            NoteMove(pos, to, DoorCross.StuckJump);
             JumpClientRpc(local, ship.InverseTransformPoint(to), FloorJump.Peak(pos.y, to.y), FloorJump.Duration(Flat(pos, to), to.y - pos.y));
             return true;
         }

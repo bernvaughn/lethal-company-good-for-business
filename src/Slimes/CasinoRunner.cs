@@ -69,6 +69,7 @@ namespace GoodForBusiness.Slimes
                     _retryAt = 0f;
                 }
                 bool landed = round.shipHasLanded && !round.inShipPhase && !round.shipIsLeaving;
+                if (!Active && round.hangarDoorsClosed) landed = false; // a visit starts only once the door is open
                 bool present = landed && OnCompany(round) && CasinoWatch.Present;
                 var inside = present ? CasinoWatch.PlayersInside() : new List<PlayerControllerB>();
                 bool going = present && CasinoWatch.PlayerGoing(PlayerGoingMeters);

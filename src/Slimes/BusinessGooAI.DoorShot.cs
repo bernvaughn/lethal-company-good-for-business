@@ -24,6 +24,7 @@ namespace GoodForBusiness.Slimes
             var ship = round.elevatorTransform;
             string? why = TryPlanShot(round, out var plan, out ShotEnd end, out var target, out var doorCentre, out string measure);
             var deckLocal = ship.InverseTransformPoint(DeckWorld(round));
+            NoteMove(transform.position, DeckWorld(round), DoorCross.DoorShot);
             bool debug = GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
             _mode = Mode.Idle;
             _plan.Rest(DoorShot.Total);

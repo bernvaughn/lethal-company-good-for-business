@@ -138,6 +138,7 @@ namespace GoodForBusiness.Slimes
                 }
             }
             if (reason != LadderRefusal.None) return LadderFailed(round, climb, reason, forced);
+            if (ShipDoorGate.Blocks(round, pos, landing, DoorCross.LadderJump)) return LadderFailed(round, climb, LadderRefusal.NoLanding, forced);
             var ship = round.elevatorTransform;
             float rise = landing.y - pos.y;
             string Pt(Vector3 v) { var l = ship.InverseTransformPoint(v); return $"({l.x:0.0}, {l.y:0.0}, {l.z:0.0})"; }
@@ -147,6 +148,7 @@ namespace GoodForBusiness.Slimes
             _ladderStall.Reset();
             _stuck.NoteHop(Time.time);
             _plan.HopStarted();
+            NoteMove(pos, landing, DoorCross.LadderJump);
             JumpClientRpc(ship.InverseTransformPoint(pos), ship.InverseTransformPoint(landing), peak, FloorJump.Duration(Flat(pos, landing), rise));
             return true;
         }

@@ -14,6 +14,10 @@ namespace GoodForBusiness.Slimes
         public Vector3 Normal;
         public float Width, Floor, Top;
         public ShotDoorway Doorway;
+        /// <summary>The measured door panel extent across the exit and its top y (ship-local). 0 when the panels are unknown.</summary>
+        public float PanelWidth, PanelTop;
+        /// <summary>The doorway the shut-door gate guards: the wider of the exit and the panels, plus a pad.</summary>
+        public ShotDoorway GateDoorway;
 
         public string Describe()
             => $"inside {Fmt(Inside)}, threshold {Fmt(Threshold)}, outside {Fmt(Outside)}, normal ({Normal.x:0.00}, {Normal.z:0.00}), width {Width:0.00} m, floor y {Floor:0.00}, top y {Top:0.00}";
@@ -155,6 +159,8 @@ namespace GoodForBusiness.Slimes
                 var at = found.Found ? new Vector3(found.Threshold.X, found.Threshold.Y, found.Threshold.Z) : pt - exitAxis * 1f;
                 raws.Add(new Raw { Source = "outside door point", Point = at, Normal = exitAxis });
             }
+            float panelLat = 0f, panelTopY = 0f;
+            Bounds? panelBox = null;
             if (door != null && _panels != null)
             {
                 Bounds? pb = null;
@@ -165,6 +171,7 @@ namespace GoodForBusiness.Slimes
                 }
                 if (pb.HasValue)
                 {
+                    panelBox = pb;
                     var c = ship.InverseTransformPoint(pb.Value.center);
                     var e = pb.Value.extents;
                     var thin = e.x < e.z ? ship.InverseTransformDirection(Vector3.right) : ship.InverseTransformDirection(Vector3.forward);
@@ -239,6 +246,25 @@ namespace GoodForBusiness.Slimes
             outside.y = FloorAt(round, ship, outside, res.Floor);
             res.Outside = outside;
             res.Doorway = new ShotDoorway(new P3(res.Threshold.x, res.Floor + 1f, res.Threshold.z), nm.x, nm.z, res.Width * 0.5f, res.Floor, Mathf.Max(res.Top, res.Floor + 2f));
+            if (panelBox.HasValue)
+            {
+                // Measure the real opening from the panel renderers: the extent across the exit, and the top.
+                var bx = panelBox.Value;
+                float lo = float.MaxValue, hi = float.MinValue, top = float.MinValue;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = ship.InverseTransformPoint(new Vector3(
+                        (i & 1) == 0 ? bx.min.x : bx.max.x, (i & 2) == 0 ? bx.min.y : bx.max.y, (i & 4) == 0 ? bx.min.z : bx.max.z));
+                    float lat = corner.x * -nm.z + corner.z * nm.x;
+                    lo = Mathf.Min(lo, lat); hi = Mathf.Max(hi, lat); top = Mathf.Max(top, corner.y);
+                }
+                panelLat = hi - lo;
+                panelTopY = top;
+            }
+            res.PanelWidth = panelLat;
+            res.PanelTop = panelTopY;
+            res.GateDoorway = DoorGate.GateDoorway(res.Doorway, res.PanelWidth, res.PanelTop);
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship door gate: exit width {res.Width:0.00} m, door panel width {res.PanelWidth:0.00} m, gate width {res.GateDoorway.HalfWidth * 2f:0.00} m, gate top y {res.GateDoorway.Top:0.00}.");
             _walkSeen = walk;
             GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship exit chosen ({res.Source}{(res.Fallback ? ", fallback" : "")}): {res.Describe()}.");
             if (warning != null) GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] {warning}");

@@ -362,7 +362,7 @@ namespace GoodForBusiness.Slimes
             int n = _graph.NearestNode(_ship.InverseTransformPoint(world).x, _ship.InverseTransformPoint(world).y + 0.1f, _ship.InverseTransformPoint(world).z, 6f);
             if (n < 0 || _graph[n].Kind != FloorKind.Ship) return false;
             floor = _ship.TransformPoint(new Vector3(_graph[n].X, _graph[n].Y, _graph[n].Z));
-            return true;
+            return !ShipDoorGate.IsOuterSpot(floor);
         }
 
         /// <summary>True when the point stands on a floor of the map: a node within 0.55 m flat, the floor up to 0.3 m above and 0.7 m below the point.</summary>
@@ -387,7 +387,7 @@ namespace GoodForBusiness.Slimes
             int n = _graph.ReturnNode(l.x, l.y, l.z, 2f * radius);
             if (n < 0 || _graph[n].Kind != FloorKind.Ship) return false;
             point = _ship.TransformPoint(new Vector3(_graph[n].X, _graph[n].Y, _graph[n].Z));
-            return true;
+            return !ShipDoorGate.IsOuterSpot(point);
         }
 
         /// <summary>The nearest ship floor point at least minMove away that the check accepts. World space. The last step of the unstick search.</summary>
@@ -397,7 +397,7 @@ namespace GoodForBusiness.Slimes
             if (_graph == null || _ship == null) return false;
             var l = _ship.InverseTransformPoint(world);
             int n = _graph.SafeNode(l.x, l.y, l.z, minMove, 2f * radius,
-                node => node.Kind == FloorKind.Ship && isFree(_ship.TransformPoint(new Vector3(node.X, node.Y, node.Z))));
+                node => node.Kind == FloorKind.Ship && !ShipDoorGate.IsOuterSpot(_ship.TransformPoint(new Vector3(node.X, node.Y, node.Z))) && isFree(_ship.TransformPoint(new Vector3(node.X, node.Y, node.Z))));
             if (n < 0) return false;
             point = _ship.TransformPoint(new Vector3(_graph[n].X, _graph[n].Y, _graph[n].Z));
             return true;
@@ -617,6 +617,7 @@ namespace GoodForBusiness.Slimes
                 {
                     if (!_levelNode![idx]) continue; // a stair node is never a goal
                     var n = _graph[idx];
+                    if (ShipDoorGate.IsOuterSpot(_ship.TransformPoint(new Vector3(n.X, n.Y, n.Z)))) continue; // never the deck outside a shut door
                     bool other = FloorJump.OtherFloor(localY, n.Y);
                     if (other != (pick == FloorPick.Other)) continue;
                     if (!other && Mathf.Abs(n.Y - localY) > 0.7f) continue;
@@ -634,6 +635,7 @@ namespace GoodForBusiness.Slimes
                 var n = _graph[list[rng.Next(list.Count)]];
                 var w = _ship.TransformPoint(new Vector3(n.X, n.Y, n.Z));
                 if (sameFloorOnly && Mathf.Abs(w.y - from.y) > 0.7f) continue;
+                if (ShipDoorGate.IsOuterSpot(w)) continue; // never the deck outside a shut door
                 if (Flat(w, from) < minDist) continue;
                 if (door.HasValue && Flat(w, door.Value) < keepOut) continue;
                 spot = w;

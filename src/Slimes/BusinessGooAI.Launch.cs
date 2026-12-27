@@ -358,6 +358,7 @@ namespace GoodForBusiness.Slimes
         {
             var from = transform.position;
             to = RoomFor(to, inward || (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(to))); // never a point another slime holds
+            NoteMove(from, to, inward ? DoorCross.FlyHome : DoorCross.Launch);
             float dist = Vector3.Distance(from, to);
             float duration = LaunchPath.Duration(dist);
             float peak = peakOverride ?? LaunchPath.Peak(dist);
