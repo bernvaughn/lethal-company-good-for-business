@@ -29,7 +29,7 @@ namespace GoodForBusiness.Logic
     /// </summary>
     public static class FloorFilter
     {
-        public const int MaxBlock = 4;
+        public const int MaxBlock = 6; // 3 m at ship resolution, enough for a scale-12 landing
         public const float StairSlope = 0.1f;
 
         public static List<FloorNode> Apply(IReadOnlyList<FloorNode> raw, float cell, float maxStep, Func<FloorNode, FloorNode, bool>? blocked,

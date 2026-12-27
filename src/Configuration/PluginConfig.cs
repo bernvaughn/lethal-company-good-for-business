@@ -185,6 +185,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> CompanyMoonRangeMultiplier { get; }
         public ConfigEntry<bool> LaunchOnLanding { get; }
         public ConfigEntry<bool> JumpBetweenFloors { get; }
+        public ConfigEntry<float> FloorJumpAfterSeconds { get; }
         public ConfigEntry<string> HeadHomeTime { get; }
         public ConfigEntry<float> TooBigLandingMeters { get; }
         public ConfigEntry<bool> TooBigFloatInOrbit { get; }
@@ -652,7 +653,10 @@ namespace GoodForBusiness.Configuration
             LaunchOnLanding = config.Bind("Wander", "LaunchOnLanding", true,
                 "Slimes fly off the ship in an arc when it lands, so they do not need a walk route to the ground. Too-big slimes go shortly before touchdown (see TooBigLaunchSecondsBeforeTouchdown). Slimes with a job away from the ship go on the first door opening after each landing (also when the door is already open). When false, slimes use the walk route.");
             JumpBetweenFloors = config.Bind("Wander", "JumpBetweenFloors", true,
-                "A grown slime on the upper floor of a two-story ship may jump down over the rail to the floor below when its route leads down, instead of using the stairs. It lands only on clear floor: never on a player, another slime or furniture. Slimes do not jump up. When false, slimes use the stairs.");
+                "Grown slimes jump up and down between ship floors to clear map spots that fit their size. Turn off for stairs only.");
+            FloorJumpAfterSeconds = config.Bind("Wander", "FloorJumpAfterSeconds", 10f,
+                new ConfigDescription("Seconds without progress before a slime jumps from its current spot to clear floor on the other deck.",
+                    new AcceptableValueRange<float>(3f, 60f)));
             HeadHomeTime = config.Bind("Wander", "HeadHomeTime", HeadHome.DefaultTime,
                 "The time of day when every slime outside heads back to the ship, like 9:00 PM or 21:00. Set it before the autopilot ship leaves at midnight.");
             TooBigLandingMeters = config.Bind("Grown Slime", "TooBigLandingMeters", ConfigRules.LandingMetersDefault,

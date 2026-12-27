@@ -37,7 +37,7 @@ namespace GoodForBusiness.Slimes
         private const float MaxHop = 0.9f;
         private const float Peak = 0.25f;
         private const float Duration = 0.45f;
-        private const float PlayerRadius = 0.4f;
+        internal const float PlayerRadius = 0.4f;
         private const float DoorKeepOut = 1.5f;
         private const float FloorTolerance = 0.1f;
 
@@ -112,7 +112,7 @@ namespace GoodForBusiness.Slimes
         private readonly RefusalTally _tally = new RefusalTally();
 
         /// <summary>Flat discs of every other slime and its reserved landing spot. The excluded root is left out.</summary>
-        internal static List<(float x, float z, float r)> CollectDiscs(Transform? exclude)
+        internal static List<(float x, float z, float r)> CollectDiscs(Transform? exclude, float? floor = null)
         {
             var list = new List<(float x, float z, float r)>();
             var elevator = StartOfRound.Instance != null ? StartOfRound.Instance.elevatorTransform : null;
@@ -121,11 +121,11 @@ namespace GoodForBusiness.Slimes
                 if (h == null || (exclude != null && h.transform == exclude)) continue;
                 var pos = h.transform.position;
                 float r = h.Radius;
-                list.Add((pos.x, pos.z, r));
+                if (!floor.HasValue || !FloorJump.OtherFloor(floor.Value, pos.y)) list.Add((pos.x, pos.z, r));
                 if (h._hasReserved && elevator != null)
                 {
                     var dest = elevator.TransformPoint(h._to);
-                    list.Add((dest.x, dest.z, r));
+                    if (!floor.HasValue || !FloorJump.OtherFloor(floor.Value, dest.y)) list.Add((dest.x, dest.z, r));
                 }
             }
             return list;

@@ -21,6 +21,7 @@ namespace GoodForBusiness.Slimes
         private static int _state;
         private static Transform? _ship;
         private static int[] _comp = new int[0];
+        private static readonly List<int> DeckNodes = new List<int>();
         private static readonly Dictionary<int, List<int>> ShipByComp = new Dictionary<int, List<int>>();
         private static readonly RaycastHit[] Hits = new RaycastHit[48];
         private static readonly RaycastHit[] LineHits = new RaycastHit[32];
@@ -65,6 +66,7 @@ namespace GoodForBusiness.Slimes
             HasRoute = false;
             NoRouteWhy = "not built";
             ShipByComp.Clear();
+            DeckNodes.Clear();
         }
 
         private static bool Log => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
@@ -184,6 +186,7 @@ namespace GoodForBusiness.Slimes
         {
             _comp = new int[g.Count];
             ShipByComp.Clear();
+            DeckNodes.Clear();
             for (int i = 0; i < _comp.Length; i++) _comp[i] = -1;
             int id = 0;
             for (int i = 0; i < _comp.Length; i++)
@@ -197,6 +200,7 @@ namespace GoodForBusiness.Slimes
                 if (g[i].Kind != FloorKind.Ship || g.Degree(i) < 6) continue;
                 if (!ShipByComp.TryGetValue(_comp[i], out var l)) ShipByComp[_comp[i]] = l = new List<int>();
                 l.Add(i);
+                DeckNodes.Add(i);
             }
         }
 
@@ -336,21 +340,70 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
-        /// <summary>Ship floor points of the map at least minDrop below the point and within flat radius of it. World space.</summary>
-        public static List<Vector3> LandingsBelow(Vector3 world, float radius, float minDrop)
+        // FloorFilter already removes rails, roofs and cut-off islands. Keep deck heights
+        // separate here so that a stair corner can guide a jump without becoming its landing.
+        public static List<LandingSpot> LandingSpots(Vector3 from, Vector3 target)
         {
-            var list = new List<Vector3>();
-            if (_graph == null || _ship == null) return list;
-            var l = _ship.InverseTransformPoint(world);
-            for (int i = 0; i < _graph.Count; i++)
+            var spots = new List<LandingSpot>();
+            if (_graph == null || _ship == null) return spots;
+            float highest = float.NegativeInfinity;
+            foreach (int i in DeckNodes)
             {
                 var n = _graph[i];
-                if (n.Kind != FloorKind.Ship || n.Width < 1f || l.y - n.Y < minDrop) continue;
-                float dx = n.X - l.x, dz = n.Z - l.z;
-                if (dx * dx + dz * dz > radius * radius) continue;
-                list.Add(_ship.TransformPoint(new Vector3(n.X, n.Y, n.Z)));
+                if (n.Covered) highest = Mathf.Max(highest, n.Y);
             }
-            return list;
+            foreach (int i in DeckNodes)
+            {
+                var n = _graph[i];
+                var w = _ship.TransformPoint(new Vector3(n.X, n.Y, n.Z));
+                if (!FloorJump.OtherFloor(from.y, w.y) || Mathf.Abs(w.y - target.y) > 1f) continue;
+                spots.Add(new LandingSpot
+                {
+                    X = w.x, Y = w.y, Z = w.z, Width = n.Width,
+                    Roof = !n.Covered && n.Y > highest + MaxStep, InShip = n.Kind == FloorKind.Ship
+                });
+            }
+            return spots;
+        }
+
+        public static List<Vector3> NodesNear(Vector3 from, float min, float max, float radius)
+        {
+            var result = new List<Vector3>();
+            if (_graph == null || _ship == null) return result;
+            var local = _ship.InverseTransformPoint(from);
+            int start = NodeAt(local, 1.5f);
+            if (start < 0 || !ShipByComp.TryGetValue(_comp[start], out var list)) return result;
+            foreach (int i in list)
+            {
+                var n = _graph[i];
+                if (n.Width < 2f * radius || Mathf.Abs(n.Y - local.y) > 0.7f) continue;
+                var w = _ship.TransformPoint(new Vector3(n.X, n.Y, n.Z));
+                float d = Flat(from, w);
+                if (d >= min && d <= max) result.Add(w);
+            }
+            return result;
+        }
+
+        public static bool Approach(Vector3 from, Vector3 target, out List<Vector3> corners)
+        {
+            corners = new List<Vector3>();
+            if (_graph == null || _ship == null) return false;
+            int start = NodeAt(_ship.InverseTransformPoint(from), 1.5f);
+            if (start < 0 || !ShipByComp.TryGetValue(_comp[start], out var list)) return false;
+            int best = start;
+            float distance = Flat(from, target);
+            foreach (int i in list)
+            {
+                var n = _graph[i];
+                var w = _ship.TransformPoint(new Vector3(n.X, n.Y, n.Z));
+                if (Mathf.Abs(w.y - from.y) > 0.8f || Flat(w, target) >= distance) continue;
+                best = i;
+                distance = Flat(w, target);
+            }
+            var path = _graph.FindPath(start, best);
+            if (path == null) return false;
+            corners = ToWorld(path);
+            return true;
         }
 
         /// <summary>The kind of floor the point stands on, when it is on the map.</summary>
@@ -376,7 +429,9 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>True when a walk from the point to the ground exists.</summary>
-        public static bool CanLeave(Vector3 world) => TryRouteOut(world, out _);
+        public static bool CanLeave(Vector3 world) => TryRouteOut(world, out _)
+            || (HasRoute && GoodForBusinessPlugin.ModConfig.JumpBetweenFloors.Value
+                && FloorJump.OtherFloor(world.y, InsideDoor(StartOfRound.Instance).y));
 
         /// <summary>The way from one point to another on the map, as world corners. False when there is none.</summary>
         public static bool TryPath(Vector3 from, Vector3 to, out List<Vector3> corners, float radius = 0f)
@@ -389,17 +444,21 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
-        /// <summary>A random ship floor, on any deck the slime can walk to, at least minDist away and clear of the door.</summary>
-        public static bool TryPickSpot(Vector3 from, float minDist, Vector3? door, float keepOut, System.Random rng, out Vector3 spot)
+        /// <summary>A random ship floor, on any deck the slime can reach, at least minDist away and clear of the door.</summary>
+        public static bool TryPickSpot(Vector3 from, float minDist, Vector3? door, float keepOut, System.Random rng, out Vector3 spot, bool sameFloorOnly = false)
         {
             spot = default;
             if (_graph == null || _ship == null) return false;
             int start = NodeAt(_ship.InverseTransformPoint(from), 1.5f);
-            if (start < 0 || !ShipByComp.TryGetValue(_comp[start], out var list) || list.Count == 0) return false;
+            var list = DeckNodes;
+            if (!GoodForBusinessPlugin.ModConfig.JumpBetweenFloors.Value &&
+                (start < 0 || !ShipByComp.TryGetValue(_comp[start], out list))) return false;
+            if (list.Count == 0) return false;
             for (int i = 0; i < 12; i++)
             {
                 var n = _graph[list[rng.Next(list.Count)]];
                 var w = _ship.TransformPoint(new Vector3(n.X, n.Y, n.Z));
+                if (sameFloorOnly && Mathf.Abs(w.y - from.y) > 0.7f) continue;
                 if (Flat(w, from) < minDist) continue;
                 if (door.HasValue && Flat(w, door.Value) < keepOut) continue;
                 spot = w;
