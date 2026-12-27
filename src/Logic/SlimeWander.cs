@@ -7,7 +7,10 @@ namespace GoodForBusiness.Logic
     /// <summary>A comma-separated table of distances in metres, one per size stage. Bad entries are skipped.</summary>
     public static class WanderTable
     {
-        public const string DefaultRange = "3,12,24,40";
+        public const string DefaultRange = "25,30,40,50";
+
+        public static string MigrateRange(string text) =>
+            text != null && text.Replace(" ", "").Trim() == "3,12,24,40" ? DefaultRange : text!;
         public const string DefaultTurnBack = "25,18,12,8";
 
         public static float[] Parse(string? text, string fallback)
@@ -38,6 +41,8 @@ namespace GoodForBusiness.Logic
             && !float.IsNaN(f) && !float.IsInfinity(f) && f >= 0f;
     }
 
+    public enum ReturnReason { None, Range, Time, Monster, Recall, NoJob, ShipClosed }
+
     public enum WanderAction { Stay, GoOut, KeepWandering, Return, Teleport }
 
     public struct WanderInput
@@ -48,7 +53,9 @@ namespace GoodForBusiness.Logic
         public bool RecallActive;
         public float RecallSecondsLeft;
         public bool IsAboard;
-        public float DistanceFromRamp;
+        public bool HeadHomeTime;
+        public bool Launched; // the distance is from the landing spot, not the ramp
+        public float DistanceFromAnchor;
         public float Range;
         public float NearestMonsterDistance;
         public float TurnBackDistance;
@@ -69,7 +76,7 @@ namespace GoodForBusiness.Logic
         public const float CooldownMin = 20f;
         public const float CooldownMax = 30f;
 
-        /// <summary>How far from the ramp the slime may go. Stage 0 never goes above its table entry.</summary>
+        /// <summary>How far from the launch spot or ramp the slime may go. Stage 0 never goes above its table entry.</summary>
         public static float RangeFor(IReadOnlyList<float> table, int stage, float factor)
         {
             if (table == null || table.Count == 0) return 0f;
@@ -97,27 +104,30 @@ namespace GoodForBusiness.Logic
             return range * ConfigRules.Clamp(multiplier, ConfigRules.CompanyRangeMultiplierMin, ConfigRules.CompanyRangeMultiplierMax);
         }
 
-        public static WanderAction Decide(WanderInput i)
+        public static WanderAction Decide(WanderInput i) => Decide(i, out _);
+
+        public static WanderAction Decide(WanderInput i, out ReturnReason reason)
         {
-            if (i.RecallActive)
+            reason = ReturnReason.None;
+            if (i.RecallActive) reason = ReturnReason.Recall;
+            else if (!i.Enabled || !i.ShipLanded || !i.DoorOpen) reason = ReturnReason.ShipClosed;
+            else if (i.NearestMonsterDistance < i.TurnBackDistance) reason = ReturnReason.Monster;
+            else if (!i.IsAboard && i.DistanceFromAnchor > i.Range + RangeSlack) reason = ReturnReason.Range;
+            else if (!i.IsAboard && (i.HeadHomeTime || i.OutsideSecondsLeft <= 0f))
+                reason = i.HeadHomeTime ? ReturnReason.Time : ReturnReason.NoJob;
+
+            if (reason != ReturnReason.None)
             {
                 if (i.IsAboard) return WanderAction.Stay;
-                return i.RecallSecondsLeft <= 0f ? WanderAction.Teleport : WanderAction.Return;
+                if (i.RecallActive && i.RecallSecondsLeft <= 0f) return WanderAction.Teleport;
+                return WanderAction.Return;
             }
-            if (!i.Enabled || !i.ShipLanded || !i.DoorOpen)
-                return i.IsAboard ? WanderAction.Stay : WanderAction.Return;
-            if (i.NearestMonsterDistance < i.TurnBackDistance)
-                return i.IsAboard ? WanderAction.Stay : WanderAction.Return;
-            if (!i.IsAboard)
-            {
-                if (i.DistanceFromRamp > i.Range + RangeSlack || i.OutsideSecondsLeft <= 0f) return WanderAction.Return;
-                return WanderAction.KeepWandering;
-            }
+            if (!i.IsAboard) return WanderAction.KeepWandering;
             if (i.RollDue && !i.CooldownActive && i.Range > 0f && !i.NoRouteOut) return WanderAction.GoOut;
             return WanderAction.Stay;
         }
 
-        /// <summary>A random point in a disc around the ramp. The caller puts it on the nav mesh.</summary>
+        /// <summary>A random point in a disc around the wander anchor. The caller puts it on the nav mesh.</summary>
         public static (float x, float z) PickTarget((float x, float z) ramp, float range, Random rng)
         {
             double angle = rng.NextDouble() * Math.PI * 2.0;

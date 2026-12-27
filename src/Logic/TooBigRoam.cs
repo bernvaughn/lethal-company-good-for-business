@@ -13,7 +13,7 @@ namespace GoodForBusiness.Logic
         public bool RecallActive;
         public float RecallSecondsLeft;
         public bool AtDeck;
-        public float DistanceFromRamp;
+        public float DistanceFromAnchor;
         public float Range;
         public float NearestMonsterDistance;
         public float TurnBackDistance;
@@ -52,7 +52,7 @@ namespace GoodForBusiness.Logic
             if (i.NearestMonsterDistance < i.TurnBackDistance)
                 return i.AtDeck ? RoamAction.Stay : RoamAction.ToDeck;
             if (!i.AtDeck)
-                return i.DistanceFromRamp > i.Range + SlimeWander.RangeSlack ? RoamAction.ToDeck : RoamAction.KeepRoaming;
+                return i.DistanceFromAnchor > i.Range + SlimeWander.RangeSlack ? RoamAction.ToDeck : RoamAction.KeepRoaming;
             if (i.CooldownActive || i.Range <= 0f) return RoamAction.Stay;
             return RoamAction.GoOut;
         }

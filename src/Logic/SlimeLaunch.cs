@@ -178,6 +178,10 @@ namespace GoodForBusiness.Logic
             return Math.Min(PeakMax, 2f + distance * 0.2f);
         }
 
+        // Position adds the peak to the mean height of the endpoints at mid-flight.
+        public static float PeakClearing(float distance, float fromY, float toY, float topY) =>
+            Math.Min(20f, Math.Max(Peak(distance), topY + 1f - (fromY + toY) * 0.5f));
+
         public static (float x, float y, float z) Position((float x, float y, float z) from, (float x, float y, float z) to, float t, float duration, float peak)
         {
             float f = duration <= 0f ? 1f : Math.Max(0f, Math.Min(1f, t / duration));

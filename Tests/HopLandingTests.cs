@@ -100,5 +100,14 @@ namespace GoodForBusiness.Tests
             Assert.Equal(Landing.Ok, Run(rules, 1.8f, 1.8f, Under(1.8f + 0.9f * hop)));
             Assert.NotEqual(Landing.Ok, Run(rules, 5f, 5f, Under(0f)));   // the lower deck, 5 m down, is not one hop
         }
+    
+        [Fact] public void OutsideBodyLift_ClearsA30DegreeSlope()
+        {
+            float r = 0.48f, lift = HopLanding.OutsideBodyLift(r);
+            // The distance from the sphere centre to a plane through the foot point on a 30 degree slope.
+            float distance = lift * (float)System.Math.Cos(30d * System.Math.PI / 180d);
+            Assert.True(distance >= r);
+            Assert.True(lift >= 0.05f);
+        }
     }
 }
