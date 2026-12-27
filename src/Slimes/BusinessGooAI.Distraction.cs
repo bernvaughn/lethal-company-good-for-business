@@ -52,7 +52,8 @@ namespace GoodForBusiness.Slimes
             return DistractRoute.Draws(NameOf(m), SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value), SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value)));
         }
 
-        private static bool IsChasing(EnemyAI m) => m.targetPlayer != null || (m is ForestGiantAI g && g.chasingPlayer != null);
+        // Gorillas: their targetPlayer is always set near players, so the state says whether one chases.
+        private static bool IsChasing(EnemyAI m) => Compat.LethalGorilla.IsGorilla(m) ? Compat.LethalGorilla.ChasesPlayer(m) : m.targetPlayer != null || (m is ForestGiantAI g && g.chasingPlayer != null);
 
         private string DrawLine(EnemyAI m, string verb)
         {
@@ -117,6 +118,7 @@ namespace GoodForBusiness.Slimes
                 _mode = Mode.Out;
                 _plan.Rest(0f);
                 if (DistractDebug) GoodForBusinessPlugin.Log.LogInfo(DrawLine(_dTarget, "draws"));
+                NoteGorillaDraw();
             }
             // While leading a calm monster, look once per second for one that chases a player, and swap to it.
             if (_dTarget != null && Time.time >= _dNextRepick)
@@ -129,6 +131,7 @@ namespace GoodForBusiness.Slimes
                     _dTarget = other;
                     _dNextLure = 0f;
                     if (DistractDebug) GoodForBusinessPlugin.Log.LogInfo(DrawLine(_dTarget, "draws"));
+                    NoteGorillaDraw();
                 }
             }
             // Quiet while the slime is near the crew or the ship, or the monster would pass a player to reach it.
@@ -139,16 +142,59 @@ namespace GoodForBusiness.Slimes
             if (Time.time >= _dNextLure && _dTarget.NetworkObject != null
                 && (redirect || holdCall || !chasing && DistractRoute.CanLure(Flat2(transform.position), Flat2(_dTarget.transform.position), PlayerSpots(), Flat2(round.elevatorTransform.position), DistractRoute.SafeMeters)))
             {
+                if (Compat.LethalGorilla.IsGorilla(_dTarget)) LeadGorillas(round, ignored, never);
                 bool siren = Time.time >= _dNextSiren;
                 _dNextLure = Time.time + 1f;
                 if (siren) _dNextSiren = Time.time + 2.5f;
-                LureClientRpc(new NetworkObjectReference(_dTarget.NetworkObject), transform.position, siren, cfg.DistractionNoticeMeters.Value, redirect);
+                LureClientRpc(new NetworkObjectReference(_dTarget.NetworkObject), transform.position, siren, cfg.DistractionNoticeMeters.Value, redirect && !Compat.LethalGorilla.IsGorilla(_dTarget)); // a gorilla steers itself in its enemy-fight state
             }
             if (_mode != Mode.Out && !_holdHost) _mode = Mode.Out;
             return true;
         }
 
         private float _dNextRepick;
+        private readonly HashSet<ulong> _gorillaLogged = new HashSet<ulong>();
+
+        private static ulong IdOf(EnemyAI m) => m.NetworkObject != null ? m.NetworkObject.NetworkObjectId : (ulong)m.GetInstanceID();
+
+        /// <summary>Host only. A new draw: forget the gorillas logged for the last one, and log the pack when the monster is a gorilla.</summary>
+        private void NoteGorillaDraw()
+        {
+            _gorillaLogged.Clear();
+            if (_dTarget == null || !Compat.LethalGorilla.IsGorilla(_dTarget)) return;
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + GorillaDraw.Draws(NameOf(_dTarget), 1 + Compat.LethalGorilla.Pack(_dTarget).Count));
+        }
+
+        /// <summary>Host only, at the lure gate. The drawn gorilla and each pack member that passes the same rules take the slime as target.</summary>
+        private void LeadGorillas(StartOfRound round, ISet<string> ignored, ISet<string> never)
+        {
+            if (_dTarget == null) return;
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            var here = Flat2(transform.position);
+            var ship = Flat2(round.elevatorTransform.position);
+            var group = new List<EnemyAI> { _dTarget };
+            foreach (var m in Compat.LethalGorilla.Pack(_dTarget))
+            {
+                if (!DistractRoute.Draws(NameOf(m), ignored, never)) continue;
+                var at = Flat2(m.transform.position);
+                bool ok = Compat.LethalGorilla.ChasesPlayer(m)
+                    ? DistractRoute.CanRedirect(here, at, PlayerSpots(), ship, cfg.DistractionNoticeMeters.Value, DistractRoute.SafeMeters) || DistractRoute.CanCallFromHere(here, at, PlayerSpots(), IsTooBig, DistractRoute.SafeMeters)
+                    : DistractRoute.CanLure(here, at, PlayerSpots(), ship, DistractRoute.SafeMeters);
+                if (ok) group.Add(m);
+            }
+            foreach (var g in group)
+            {
+                if (g.isEnemyDead) continue;
+                bool first = _gorillaLogged.Add(IdOf(g));
+                if (!Compat.LethalGorilla.TargetsSlime(g, this))
+                {
+                    bool took = Compat.LethalGorilla.TakeTarget(g, this, out var why);
+                    if (took && first) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + GorillaDraw.Takes(NameOf(g)));
+                    else if (!took && first) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + GorillaDraw.NotSettable(NameOf(g), why ?? "unknown"));
+                }
+                Compat.LethalGorilla.KeepTarget(g, this);
+            }
+        }
         /// <summary>Monsters already logged as skipped this landing. Cleared at take-off.</summary>
         internal static readonly HashSet<ulong> SkipLogged = new HashSet<ulong>();
 
@@ -276,6 +322,7 @@ namespace GoodForBusiness.Slimes
         internal bool BeginHold(EnemyAI monster)
         {
             if (!IsServer || isEnemyDead || !IsTooBig || _holdHost || Captured || Time.time < _noGrabUntil) return false;
+            if (Compat.LethalGorilla.IsGorilla(monster)) return false; // a gorilla grabs with its own grab
             var round = StartOfRound.Instance;
             if (round == null || monster == null || monster.NetworkObject == null) return false;
             string name = NameOf(monster);

@@ -43,6 +43,10 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<float> OrbitOutPitch = OrbitVar();
 
         internal bool InChain => ChainState.Value != 0;
+        /// <summary>Every peer. The slime waits on a flat ring above the ship's roof (it found no landing spot on the ground).</summary>
+        internal bool IsOnRoof => OnShell && Mathf.Abs(OrbitTiltYaw.Value - RoofRing.TiltYawMark) < 0.01f;
+        /// <summary>Every peer. Floating in space, not waiting above the roof of a landed ship: the place of the orbit rules.</summary>
+        internal bool IsOrbiting => IsFloating && !IsOnRoof;
         internal bool OnShell => ChainState.Value == 0 && OrbitDistance.Value > 0f && OrbitSpeed.Value != 0f;
 
         private ShellOrbit ShellOrbitValue => new ShellOrbit(OrbitDistance.Value, OrbitHeight.Value, OrbitTilt.Value, OrbitTiltYaw.Value,

@@ -28,8 +28,13 @@ namespace GoodForBusiness.Slimes
                 if (goo == null || !goo.IsSpawned || goo.isEnemyDead) continue;
                 if (goo.Kind != SlimeType.Casino || !goo.IsTooBig || goo.AbilityUsedToday) continue;
                 goo.AbilityUsedToday = true; // mark first, so a reload on the same day cannot retry
-                try { Spit(goo, round, cfg); }
-                catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Casino Slime chip failed: {e.Message}"); }
+                // The chips come once the slime has landed, never during its launch flight.
+                var slime = goo;
+                PendingSpits.Add(slime, () =>
+                {
+                    try { Spit(slime, round, cfg); }
+                    catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Casino Slime chip failed: {e.Message}"); }
+                });
             }
             GrownSlimeStore.Save();
         }

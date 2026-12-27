@@ -154,7 +154,7 @@ namespace GoodForBusiness.Slimes
                 case SlimePlace.Deck: place = LightPlace.Ship; break;
                 default: place = LightPlace.Outside; break;
             }
-            if (place != LightPlace.Facility && ((round != null && round.inShipPhase) || (goo != null && goo.IsFloating))) place = LightPlace.Orbit;
+            if (place != LightPlace.Facility && ((round != null && round.inShipPhase) || (goo != null && goo.IsOrbiting))) place = LightPlace.Orbit;
             float dark = place == LightPlace.Outside || giant ? OutsideDarkness() : 0f;
             // A giant Lantern stands outside, so it follows the outdoor rule, not the ship rule.
             float f = giant

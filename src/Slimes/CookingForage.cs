@@ -27,7 +27,8 @@ namespace GoodForBusiness.Slimes
                 // Mark first, so a reload on the same day cannot repeat it.
                 goo.AbilityUsedToday = true;
                 int count = CookingRules.ForageCount(cfg.CookingForageCountPerSizeStage.Value, goo.SizeStage.Value);
-                if (count > 0) goo.StartCoroutine(Forage(goo, count));
+                var slime = goo;
+                if (count > 0) PendingSpits.Add(slime, () => slime.StartCoroutine(Forage(slime, count)));
             }
             GrownSlimeStore.Save();
         }

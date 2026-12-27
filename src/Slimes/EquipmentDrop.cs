@@ -28,7 +28,8 @@ namespace GoodForBusiness.Slimes
                 if (goo.Kind != SlimeType.Equipment || goo.AbilityUsedToday) continue;
                 // Mark first, even for an empty pool, so a reload on the same day cannot retry.
                 goo.AbilityUsedToday = true;
-                TryDrop(goo, round, cfg, ref warnedEmpty);
+                var slime = goo;
+                PendingSpits.Add(slime, () => { bool w = false; TryDrop(slime, round, cfg, ref w); });
             }
             GrownSlimeStore.Save();
         }
@@ -242,7 +243,8 @@ namespace GoodForBusiness.Slimes
                 return spot;
             }
             index = -1;
-            if (Physics.Raycast(body, Vector3.down, out var under, 2f, mask, QueryTriggerInteraction.Ignore))
+            // The floor below the slime, as far down as the game's own fall for dropped items looks. No floor: at the slime's feet.
+            if (Physics.Raycast(body, Vector3.down, out var under, 60f, mask, QueryTriggerInteraction.Ignore))
                 return under.point + Vector3.up * 0.05f;
             return origin + Vector3.up * 0.05f;
         }

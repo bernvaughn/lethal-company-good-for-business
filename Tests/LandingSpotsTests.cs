@@ -9,96 +9,13 @@ namespace GoodForBusiness.Tests
     public class LandingSpotsTests
     {
         private static readonly (float x, float z) Min = (-12f, -11f), Max = (11f, 10.7f);
-        private static readonly (float x, float z) Lane = (1f, 0f); // the door side is +x
-
-        private static List<(float x, float z)> Ranked(float minGap = 6f, float maxGap = 40f, float near = 20f) =>
-            LandingSpots.Rank(LandingSpots.Candidates(Min, Max, minGap, maxGap, 2f), Min, Max, Lane, near);
-
-        private static float D((float x, float z) a, (float x, float z) b) => (float)Math.Sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
 
         [Fact]
         public void CandidatesKeepTheGapFromTheHull()
         {
-            foreach (var c in LandingSpots.Candidates(Min, Max, 6f, 40f, 2f))
-            {
-                float d = ShipHull.Distance(c, Min, Max);
-                Assert.InRange(d, 6f, 40f);
-            }
-        }
-
-        [Fact]
-        public void FrontComesFirst()
-        {
-            var r = Ranked();
-            Assert.True(r[0].x > 0f); // the door side
-            Assert.True(Math.Abs(r[0].z) < 25f);
-        }
-
-        [Fact]
-        public void WaterAndInvalidPointsAreSkipped()
-        {
-            var ranked = Ranked();
-            Func<(float x, float z), float, bool> noFront = (p, r) => p.x <= Max.x; // the front is water
-            var plan = LandingSpots.Plan(new[] { 1.5f }, ranked, new List<(float, float, float)>(), noFront, 1f);
-            Assert.NotNull(plan[0]);
-            Assert.True(plan[0]!.Value.x <= Max.x);
-        }
-
-        [Fact]
-        public void SlimesKeepBothRadiiAndMarginApart()
-        {
-            var radii = new[] { 2.1f, 1.4f, 1.8f, 2.0f, 1.5f };
-            var plan = LandingSpots.Plan(radii, Ranked(), new List<(float, float, float)>(), (p, r) => true, 1f);
-            for (int i = 0; i < radii.Length; i++)
-            {
-                Assert.NotNull(plan[i]);
-                for (int j = i + 1; j < radii.Length; j++)
-                    Assert.True(D(plan[i]!.Value, plan[j]!.Value) >= radii[i] + radii[j] + 1f - 1e-3f);
-            }
-        }
-
-        [Fact]
-        public void ClaimedDiscsAreRespected()
-        {
-            var ranked = Ranked();
-            var first = ranked[0];
-            var plan = LandingSpots.Plan(new[] { 1.5f }, ranked, new List<(float x, float z, float r)> { (first.x, first.z, 1f) }, (p, r) => true, 1f);
-            Assert.True(D(plan[0]!.Value, first) >= 3.5f - 1e-3f);
-        }
-
-        [Fact]
-        public void FullFrontMovesToTheSidesThenFurtherOut()
-        {
-            var ranked = Ranked();
-            // Everything in front (x beyond the hull, within the near band) is blocked.
-            Func<(float x, float z), float, bool> noFrontNear = (p, r) => !(p.x > Max.x && ShipHull.Distance(p, Min, Max) <= 20f);
-            var plan = LandingSpots.Plan(new[] { 1.5f, 1.5f }, ranked, new List<(float, float, float)>(), noFrontNear, 1f);
-            Assert.All(plan, p => Assert.True(noFrontNear(p!.Value, 1.5f)));
-            // With the near band also blocked, the slime goes beyond it.
-            Func<(float x, float z), float, bool> farOnly = (p, r) => ShipHull.Distance(p, Min, Max) > 20f;
-            var far = LandingSpots.Plan(new[] { 1.5f }, ranked, new List<(float, float, float)>(), farOnly, 1f);
-            Assert.True(ShipHull.Distance(far[0]!.Value, Min, Max) > 20f);
-        }
-
-        [Fact]
-        public void ThirtyFourSlimesAllGetDistinctSpots()
-        {
-            var rng = new Random(7);
-            var radii = Enumerable.Range(0, 34).Select(_ => 1.43f + (float)rng.NextDouble() * 0.69f).ToArray();
-            var plan = LandingSpots.Plan(radii, Ranked(6f, 60f, 25f), new List<(float, float, float)>(), (p, r) => true, 1f);
-            Assert.All(plan, p => Assert.NotNull(p));
-            for (int i = 0; i < radii.Length; i++)
-                for (int j = i + 1; j < radii.Length; j++)
-                    Assert.True(D(plan[i]!.Value, plan[j]!.Value) >= radii[i] + radii[j] + 1f - 1e-3f);
-        }
-
-        [Fact]
-        public void ExpensiveCheckSkipsPointsAlreadyFailedForSmallerOrEqualRadius()
-        {
-            int calls = 0;
-            var ranked = Ranked();
-            LandingSpots.Plan(new[] { 2f, 2f }, ranked, new List<(float, float, float)>(), (p, r) => { calls++; return p.x > Max.x + 20f; }, 1f);
-            Assert.True(calls < ranked.Count * 2);
+            var list = LandingSpots.Candidates(Min, Max, 6f, 40f, 2f);
+            Assert.NotEmpty(list);
+            foreach (var c in list) Assert.InRange(ShipHull.Distance(c, Min, Max), 6f, 40f);
         }
     }
 

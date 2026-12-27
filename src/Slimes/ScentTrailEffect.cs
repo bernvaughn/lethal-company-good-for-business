@@ -130,7 +130,7 @@ namespace GoodForBusiness.Slimes
             if (_hopper == null) _hopper = GetComponent<SlimeHopper>();
             var goo = _goo;
             bool hardOff = round == null || !round.shipHasLanded || round.inShipPhase || round.shipIsLeaving
-                || (goo != null && goo.IsFloating);
+                || (goo != null && goo.IsOrbiting);
             if (hardOff)
             {
                 _cloudAlpha = 0f;

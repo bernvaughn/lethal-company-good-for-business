@@ -1,0 +1,139 @@
+using System;
+using System.Collections.Generic;
+
+namespace GoodForBusiness.Logic
+{
+    /// <summary>
+    /// Landing spots for the too-big slimes, all round the ship (ship-local XZ). The circle round the hull is cut into sectors.
+    /// Slimes take the sectors in turn, spread over the whole circle, and each takes the spot nearest the hull in its sector.
+    /// When the sectors run out of room the search widens in steps, and then the spacing between slimes shrinks to a small gap.
+    /// A slime that still has no spot gets null: it waits above the roof.
+    /// </summary>
+    public static class RingSpots
+    {
+        public const int DefaultSectors = 12;
+        public const float CramGap = 0.2f;
+        public const int CramSteps = 4;
+
+        public sealed class Result
+        {
+            public (float x, float z)?[] Spots = Array.Empty<(float x, float z)?>();
+            public int Sectors;
+            public int SectorsUsed;
+            public int Leftover;
+            /// <summary>The widest band (metres from the hull) that a placed slime needed.</summary>
+            public float BandReached;
+            /// <summary>The smallest spacing between slimes that a placed slime needed.</summary>
+            public float SpacingUsed;
+        }
+
+        /// <summary>The sector (0 is centred on the lane direction) of a point round the hull centre.</summary>
+        public static int SectorOf((float x, float z) p, (float x, float z) centre, float laneAngle, int sectors)
+        {
+            double a = Math.Atan2(p.z - centre.z, p.x - centre.x) - laneAngle;
+            double tau = Math.PI * 2.0;
+            a %= tau;
+            if (a < 0) a += tau;
+            return (int)Math.Floor(a / (tau / sectors) + 0.5) % sectors;
+        }
+
+        /// <summary>The order the sectors are visited in: a stride that is coprime with the count, so neighbours come late.</summary>
+        public static int[] SectorOrder(int sectors)
+        {
+            int stride = Math.Max(1, (int)Math.Round(sectors * 0.4));
+            while (Gcd(stride, sectors) != 1) stride++;
+            var order = new int[sectors];
+            for (int i = 0; i < sectors; i++) order[i] = i * stride % sectors;
+            return order;
+        }
+
+        private static int Gcd(int a, int b) => b == 0 ? a : Gcd(b, a % b);
+
+        public static Result Plan(IReadOnlyList<float> radii, (float x, float z) hullMin, (float x, float z) hullMax, (float x, float z) laneDir,
+            IReadOnlyList<(float x, float z, float r)> claimed, Func<(float x, float z), float, bool> isValid,
+            float minGap, float firstMax, float maxGap, float widenStep, float margin, float cramGap, float step = 2f, int sectors = DefaultSectors)
+        {
+            int n = radii.Count;
+            var res = new Result { Spots = new (float x, float z)?[n], Sectors = sectors, SpacingUsed = margin };
+            if (n == 0) return res;
+            maxGap = Math.Max(maxGap, firstMax);
+            widenStep = Math.Max(1f, widenStep);
+            cramGap = Math.Min(cramGap, margin);
+            var centre = ((hullMin.x + hullMax.x) * 0.5f, (hullMin.z + hullMax.z) * 0.5f);
+            float lane = (float)Math.Atan2(laneDir.z, laneDir.x);
+            var order = new int[n];
+            for (int i = 0; i < n; i++) order[i] = i;
+            Array.Sort(order, (a, b) => radii[a] != radii[b] ? radii[b].CompareTo(radii[a]) : a.CompareTo(b));
+            var sectorOrder = SectorOrder(sectors);
+            var perSector = new List<(float d, float x, float z, int id)>[sectors];
+            for (int s = 0; s < sectors; s++) perSector[s] = new List<(float, float, float, int)>();
+            var failedAt = new List<float>();
+            var taken = new List<(float x, float z, float r)>(claimed ?? new List<(float x, float z, float r)>());
+            var usedSectors = new HashSet<int>();
+            int cursor = 0, left = n;
+
+            void AddBand(float lo, float hi, float st)
+            {
+                foreach (var c in LandingSpots.Candidates(hullMin, hullMax, lo, hi, st))
+                {
+                    float d = ShipHull.Distance(c, hullMin, hullMax);
+                    perSector[SectorOf(c, centre, lane, sectors)].Add((d, c.x, c.z, failedAt.Count));
+                    failedAt.Add(float.MaxValue);
+                }
+                foreach (var l in perSector) l.Sort((a, b) => { int k = a.d.CompareTo(b.d); if (k != 0) return k; k = a.x.CompareTo(b.x); return k != 0 ? k : a.z.CompareTo(b.z); });
+            }
+
+            void Round(float band, float gap)
+            {
+                foreach (int s in order)
+                {
+                    if (res.Spots[s].HasValue) continue;
+                    float r = radii[s];
+                    for (int k = 0; k < sectors; k++)
+                    {
+                        int sec = sectorOrder[(cursor + k) % sectors];
+                        foreach (var c in perSector[sec])
+                        {
+                            if (c.d > band) break;
+                            if (r >= failedAt[c.id]) continue;
+                            bool clear = true;
+                            foreach (var t in taken)
+                            {
+                                float dx = c.x - t.x, dz = c.z - t.z, need = r + t.r + gap;
+                                if (dx * dx + dz * dz < need * need) { clear = false; break; }
+                            }
+                            if (!clear) continue;
+                            if (!isValid((c.x, c.z), r)) { failedAt[c.id] = r; continue; }
+                            res.Spots[s] = (c.x, c.z);
+                            taken.Add((c.x, c.z, r));
+                            usedSectors.Add(sec);
+                            res.BandReached = Math.Max(res.BandReached, band);
+                            res.SpacingUsed = Math.Min(res.SpacingUsed, gap);
+                            cursor = (cursor + k + 1) % sectors;
+                            left--;
+                            goto placed;
+                        }
+                    }
+                placed:;
+                }
+            }
+
+            float prev = minGap, bandMax = Math.Min(firstMax, maxGap);
+            AddBand(prev, bandMax, step);
+            Round(bandMax, margin);
+            while (left > 0 && bandMax < maxGap)
+            {
+                prev = bandMax;
+                bandMax = Math.Min(maxGap, bandMax + widenStep);
+                AddBand(prev + 0.01f, bandMax, step * 1.5f);
+                Round(bandMax, margin);
+            }
+            for (int i = 1; i <= CramSteps && left > 0 && cramGap < margin; i++)
+                Round(bandMax, margin + (cramGap - margin) * i / CramSteps);
+
+            res.SectorsUsed = usedSectors.Count;
+            res.Leftover = left;
+            return res;
+        }
+    }
+}

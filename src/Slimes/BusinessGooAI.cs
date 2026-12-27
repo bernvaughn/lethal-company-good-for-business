@@ -354,6 +354,7 @@ namespace GoodForBusiness.Slimes
             if (!IsServer) return; // clients only play the hop arcs the host sends
             MonsterAttacks.Tick();
             if (HoldTick()) return;
+            if (inSpecialAnimation && !isEnemyDead) { _hopper?.CancelForCapture(); return; } // held in a gorilla's grab: it pins and moves the slime
             if (isEnemyDead) return; // shrinking away
             var round = StartOfRound.Instance;
             if (round == null) return;
@@ -929,12 +930,6 @@ namespace GoodForBusiness.Slimes
             if (RunLaunchedTooBig(round, monster, turnBack)) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool atDeck = AtDeck(round);
-            if (atDeck && LaunchEnabled && StaysOnCompany(round))
-            {
-                // On the Company moon a too-big slime that is not the Casino Slime stays with the ship.
-                if (_mode != Mode.Idle) { _mode = Mode.Idle; _plan.Rest(1f); }
-                return;
-            }
             float fromRamp = 0f;
             if (!atDeck && ShipExit.TryOutsideWorld(round, out var rampPoint))
             {
@@ -2619,7 +2614,7 @@ namespace GoodForBusiness.Slimes
         private void UpdateSad()
         {
             if (_sync == null) return;
-            bool want = TooBigAbility.IsSad(IsTooBig, IsFloating);
+            bool want = TooBigAbility.IsSad(IsTooBig, IsOrbiting);
             if (want == _sadShown) return;
             _sadShown = want;
             if (want) _sync.SetEmotion(SlimeEmotion.Sad);

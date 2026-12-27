@@ -14,6 +14,7 @@ namespace GoodForBusiness
     [BepInDependency(Compat.InteractiveTerminalBridge.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("imabatby.lethallevelloader", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.LethalCasino.Guid, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(Compat.LethalGorilla.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.LethalCasinoPlusGames.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class GoodForBusinessPlugin : BaseUnityPlugin
     {
@@ -46,6 +47,7 @@ namespace GoodForBusiness
             harmony.PatchAll();
             Compat.FairAiQuicksand.TryPatch(harmony);
             Compat.LethalCasinoGames.TryPatch(harmony);
+            Compat.LethalGorilla.Init();
             if (Compat.LethalCasino.Loaded) gameObject.AddComponent<Slimes.CasinoWatchTicker>();
             TryRegisterInteractiveTerminal();
 
