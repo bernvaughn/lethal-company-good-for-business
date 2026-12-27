@@ -35,103 +35,54 @@ namespace GoodForBusiness.Logic
         public int DoorIndex;
         public float FirstPeak, LastPeak;
         public int FailLeg;
+        /// <summary>Flight segments (points minus one) and the inner doorways plus the exit the route passes. For the log.</summary>
+        public int Segments, DoorwaysPassed;
         public string Reason = "";
         public ShotBlocker? Hit;
         public string Describe() => $"leg {FailLeg}: {Reason}" + (Hit.HasValue ? $"; hit {Hit.Value}" : "");
     }
 
-    /// <summary>
-    /// Plans a door shot in two legs: slime to the doorway (checked against the inside of the ship), then doorway to the landing
-    /// point (checked outside the door plane). Pure maths with a pluggable collider check, so tests need no game.
-    /// </summary>
+    /// <summary>The sanity rules for a measured exit doorway. A failed rule means the measure is not used.</summary>
+    public static class ExitRules
+    {
+        public const float MinWidth = 1f, MaxWidth = 3.5f, MaxOffset = 1.5f, MinNormalDot = 0.7071f, DefaultHalfWidth = 0.8f;
+
+        /// <summary>
+        /// The narrowest gap of several jamb measures (distance to the left jamb and to the right jamb at one height each, in metres).
+        /// <paramref name="offset"/> is how far the middle of that gap lies to the right of the measuring point. False when none measured.
+        /// </summary>
+        public static bool Narrowest(IEnumerable<(float left, float right)> hits, out float gap, out float offset)
+        {
+            gap = float.MaxValue; offset = 0f;
+            bool any = false;
+            foreach (var (l, r) in hits)
+            {
+                if (l + r >= gap) continue;
+                gap = l + r; offset = (r - l) * 0.5f; any = true;
+            }
+            return any;
+        }
+
+        /// <summary>Null when the measure is good, else the rule it broke with the value.</summary>
+        public static string? Check(float width, float centreToCrossing, float normalDotRoute)
+        {
+            if (width < MinWidth || width > MaxWidth) return $"width {width:0.00} m is not in {MinWidth:0.0}..{MaxWidth:0.0} m";
+            if (centreToCrossing > MaxOffset) return $"centre {centreToCrossing:0.00} m from the walk-map crossing (max {MaxOffset:0.0} m)";
+            if (normalDotRoute < MinNormalDot) return $"normal turned {normalDotRoute:0.00} from the route (min {MinNormalDot:0.00})";
+            return null;
+        }
+    }
+
+    /// <summary>Shared pieces of the door shot: the points next to the door and the per-slot spread. The route itself is <see cref="ShotPath"/>.</summary>
     public static class ShotRoute
     {
-        private static readonly float[] Peaks = { 0.3f, 1f, 2f, 3f };
-        private const int ArcSamples = 12;
-
         public static P3 InsidePoint(ShotDoorway d, float radius)
             => new P3(d.Centre.X - d.NormalX * (0.5f + radius), d.Bottom, d.Centre.Z - d.NormalZ * (0.5f + radius));
 
         public static P3 DoorPoint(ShotDoorway d, float radius)
             => new P3(d.Centre.X, Math.Min(d.Bottom + radius + 0.1f, d.Top - radius), d.Centre.Z);
 
-        /// <summary>blocked(a, b, radius, leg) returns the first thing the sphere sweep from a to b hits, or null.</summary>
-        public static ShotRouteResult Plan(P3 start, ShotDoorway door, P3 landing, bool deckEnd, float lastPeak, float radius,
-            bool hasHull, P3 hullMin, P3 hullMax, float hullTop, Func<P3, P3, float, int, ShotBlocker?> blocked, Func<IList<P3>>? via)
-        {
-            var inside = InsidePoint(door, radius);
-            var dpt = DoorPoint(door, radius);
-            var res = new ShotRouteResult { LastPeak = lastPeak };
-            ShotRouteResult? firstFail = null;
-            List<P3>? good = null;
-            foreach (float peak in Peaks)
-            {
-                var pts = new List<P3> { start, inside, dpt };
-                var fail = Leg1(pts, peak, door, radius, hasHull, hullTop, blocked);
-                if (fail == null) { good = pts; res.FirstPeak = peak; break; }
-                firstFail ??= fail;
-            }
-            if (good == null && via != null)
-            {
-                var v = via();
-                if (v.Count <= 2)
-                {
-                    var pts = new List<P3> { start };
-                    pts.AddRange(v);
-                    pts.Add(inside);
-                    pts.Add(dpt);
-                    if (Leg1(pts, 0.3f, door, radius, hasHull, hullTop, blocked) == null) { good = pts; res.FirstPeak = 0.3f; }
-                }
-            }
-            if (good == null) return firstFail!;
-
-            var arc = DoorShot.ArcPoints(dpt, landing, lastPeak, 14);
-            for (int i = 0; i < arc.Count; i++)
-            {
-                if (door.Side(arc[i]) < -radius - 0.01f)
-                    return Fail(2, "the outside path turns back into the ship", null);
-            }
-            // The hull box includes the deck and the ramp: the arc may pass over them, but the rest point must be clear of it.
-            if (!deckEnd && hasHull
-                && !DoorShot.ClearsHull(new[] { landing }, new P3(hullMin.X, -1000f, hullMin.Z), new P3(hullMax.X, 1000f, hullMax.Z), hullTop, null, 0f))
-                return Fail(2, "the rest point is not clear of the ship", null);
-            for (int i = 2; i < arc.Count; i++)
-            {
-                var hit = blocked(arc[i - 1], arc[i], radius, 2);
-                if (hit.HasValue) return Fail(2, "something blocks the path outside the door", hit);
-            }
-            res.Ok = true;
-            res.Points = good;
-            res.DoorIndex = good.Count - 1;
-            res.Points.Add(landing);
-            return res;
-        }
-
-        private static ShotRouteResult? Leg1(List<P3> pts, float peak, ShotDoorway door, float radius, bool hasHull, float hullTop,
-            Func<P3, P3, float, int, ShotBlocker?> blocked)
-        {
-            P3? prev = null;
-            for (int s = 1; s < pts.Count; s++)
-            {
-                var samples = DoorShot.ArcPoints(pts[s - 1], pts[s], s == 1 ? peak : 0f, s == 1 ? ArcSamples : 4);
-                for (int i = 0; i < samples.Count; i++)
-                {
-                    var p = samples[i];
-                    if (door.Side(p) > radius + 0.01f) return Fail(1, "the path leaves the room through a wall", null);
-                    if (p.Y < door.Bottom - 0.5f) return Fail(1, "the path goes under the floor", null);
-                    if (hasHull && p.Y > hullTop - radius) return Fail(1, "the path rises through the ceiling", null);
-                    if (prev.HasValue)
-                    {
-                        var hit = blocked(prev.Value, p, radius, 1);
-                        if (hit.HasValue) return Fail(1, "something blocks the path to the door", hit);
-                    }
-                    prev = p;
-                }
-            }
-            return null;
-        }
-
-        private static ShotRouteResult Fail(int leg, string reason, ShotBlocker? hit)
+        internal static ShotRouteResult Fail(int leg, string reason, ShotBlocker? hit)
             => new ShotRouteResult { FailLeg = leg, Reason = reason, Hit = hit };
 
         /// <summary>
