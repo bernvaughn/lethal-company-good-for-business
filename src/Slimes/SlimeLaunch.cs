@@ -17,7 +17,9 @@ namespace GoodForBusiness.Slimes
             public SlimeNetworkSync Sync = null!;
             public BusinessGooAI? Goo;
             public Vector3 From, To;
-            public float Start, Duration, Peak;
+            public float Start, Duration, Peak, Delay;
+            /// <summary>From and To are ship-local. The slime stays a child of the ship.</summary>
+            public bool Local;
         }
 
         private static readonly List<Flight> Active = new List<Flight>();
@@ -38,6 +40,8 @@ namespace GoodForBusiness.Slimes
 
         public static void Clear()
         {
+            _localFlights = 0;
+            _doorHeld = false;
             Active.Clear();
             Members.Clear();
         }
@@ -63,20 +67,55 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Every peer. Starts the arc now.</summary>
-        public static void Begin(SlimeNetworkSync sync, BusinessGooAI? goo, Vector3 from, Vector3 to, float duration, float peak)
+        public static void Begin(SlimeNetworkSync sync, BusinessGooAI? goo, Vector3 from, Vector3 to, float duration, float peak,
+            float delay = 0f, bool local = false)
         {
             if (sync == null) return;
             Cancel(sync);
-            sync.transform.SetParent(null, true);
-            sync.transform.position = from;
-            Active.Add(new Flight { Sync = sync, Goo = goo, From = from, To = to, Start = Time.time, Duration = duration, Peak = peak });
+            var round = StartOfRound.Instance;
+            if (local && round != null && round.elevatorTransform != null)
+            {
+                // Ship-local: the slime keeps riding the ship, so the flight lands inside the door even when the ship moves.
+                var ship = round.elevatorTransform;
+                if (sync.transform.parent != ship) sync.transform.SetParent(ship, true);
+                sync.transform.position = from;
+                from = ship.InverseTransformPoint(from);
+                to = ship.InverseTransformPoint(to);
+                if (_localFlights++ == 0) HoldDoorView(round);
+            }
+            else
+            {
+                local = false;
+                sync.transform.SetParent(null, true);
+                sync.transform.position = from;
+            }
+            Active.Add(new Flight { Sync = sync, Goo = goo, From = from, To = to, Start = Time.time, Duration = duration, Peak = peak, Delay = delay, Local = local });
             Members.Add(sync);
+        }
+
+        private static int _localFlights;
+        private static bool _doorHeld;
+
+        private static void HoldDoorView(StartOfRound round)
+        {
+            if (_doorHeld || !round.hangarDoorsClosed) return;
+            _doorHeld = ShipDoorView.Open(round, Object.FindObjectOfType<HangarShipDoor>());
+        }
+
+        private static void EndLocal(Flight f)
+        {
+            if (!f.Local || _localFlights <= 0) return;
+            if (--_localFlights > 0 || !_doorHeld) return;
+            _doorHeld = false;
+            var round = StartOfRound.Instance;
+            if (round != null) ShipDoorView.Restore(round, Object.FindObjectOfType<HangarShipDoor>());
         }
 
         /// <summary>Every peer. Ends the flight at once and puts the slime back on the ship, keeping its world position.</summary>
         public static void Cancel(SlimeNetworkSync? sync)
         {
             if (sync == null || !Members.Remove(sync)) return;
+            foreach (var f in Active.FindAll(f => f.Sync == sync)) EndLocal(f);
             Active.RemoveAll(f => f.Sync == sync);
             Reparent(sync);
         }
@@ -100,19 +139,22 @@ namespace GoodForBusiness.Slimes
                 if (f.Sync == null || !f.Sync.IsSpawned)
                 {
                     if (f.Sync != null) Members.Remove(f.Sync);
+                    EndLocal(f);
                     Active.RemoveAt(i);
                     continue;
                 }
                 var tr = f.Sync.transform;
-                float t = Time.time - f.Start;
-                var p = LaunchPath.Position((f.From.x, f.From.y, f.From.z), (f.To.x, f.To.y, f.To.z), t, f.Duration, f.Peak);
-                tr.position = new Vector3(p.x, p.y, p.z);
+                float t = Time.time - f.Start - f.Delay;
+                var p = LaunchPath.Position((f.From.x, f.From.y, f.From.z), (f.To.x, f.To.y, f.To.z), Mathf.Max(0f, t), f.Duration, f.Peak);
+                if (f.Local) tr.localPosition = new Vector3(p.x, p.y, p.z);
+                else tr.position = new Vector3(p.x, p.y, p.z);
                 if (host && f.Goo != null) f.Goo.serverPosition = tr.position;
                 if (t < f.Duration) continue;
                 // Down. Wait for the ship to land, then ride it again. A leaving ship ends the flight too.
                 if (!round.shipHasLanded && !round.shipIsLeaving) continue;
                 Members.Remove(f.Sync);
                 Active.RemoveAt(i);
+                EndLocal(f);
                 Reparent(f.Sync);
                 if (host && f.Goo != null) f.Goo.OnLaunchLanded();
             }
