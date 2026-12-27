@@ -46,10 +46,10 @@ namespace GoodForBusiness.Slimes
         private static string NameOf(EnemyAI m) => m.enemyType != null ? m.enemyType.enemyName : m.name;
 
         /// <summary>True when this Distraction Slime draws the monster: it attacks slimes and is not on NeverDistracts.</summary>
-        private static bool DrawsMonster(EnemyAI m)
+        private bool DrawsMonster(EnemyAI m)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
-            return DistractRoute.Draws(NameOf(m), SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value), SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value)));
+            return DistractRoute.Draws(NameOf(m), SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value), SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value)), IsTooBig, SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value));
         }
 
         private static bool IsChasing(EnemyAI m) => m.targetPlayer != null || (m is ForestGiantAI g && g.chasingPlayer != null);
@@ -90,9 +90,10 @@ namespace GoodForBusiness.Slimes
             if (!can) { EndDistraction("the ship is not open and landed"); return false; }
             var ignored = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value);
             var never = SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value));
+            var ignoredTooBig = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value);
             if (_dTarget != null)
             {
-                if (_dTarget.isEnemyDead || !_dTarget.isOutside || !DistractRoute.Draws(NameOf(_dTarget), ignored, never))
+                if (_dTarget.isEnemyDead || !_dTarget.isOutside || !DistractRoute.Draws(NameOf(_dTarget), ignored, never, IsTooBig, ignoredTooBig))
                 {
                     EndDistraction("the monster is gone");
                     return false;
@@ -171,7 +172,7 @@ namespace GoodForBusiness.Slimes
             var skips = new List<(int index, DistractSkip why)>();
             var here = Flat2(transform.position);
             float notice = GoodForBusinessPlugin.ModConfig.DistractionNoticeMeters.Value;
-            int i = DistractRoute.PickTarget(ms, PlayerSpots(), Flat2(round.elevatorTransform.position), here, transform.position.y, !InFacility, notice, ignored, never, skips);
+            int i = DistractRoute.PickTarget(ms, PlayerSpots(), Flat2(round.elevatorTransform.position), here, transform.position.y, !InFacility, notice, ignored, never, skips, IsTooBig, SlimeCombat.ParseNames(GoodForBusinessPlugin.ModConfig.MonstersThatIgnoreTooBigSlimes.Value));
             if (DistractDebug)
                 foreach (var (idx, why) in skips)
                 {

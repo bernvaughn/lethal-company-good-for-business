@@ -86,19 +86,20 @@ namespace GoodForBusiness.Logic
 
         /// <summary>
         /// True when a Distraction Slime draws this monster: it attacks slimes (not on the ignore list) and is not on NeverDistracts.
-        /// The too-big ignore list is never read: the decoy works at any size.
+        /// A too-big decoy also skips monsters on the too-big ignore list; a door-size one still draws them.
         /// </summary>
-        public static bool Draws(string? name, ISet<string> ignored, ISet<string> never)
+        public static bool Draws(string? name, ISet<string> ignored, ISet<string> never, bool tooBig = false, ISet<string>? ignoredTooBig = null)
         {
             if (!SlimeCombat.Attacks(name, SlimeType.Distraction, ignored)) return false;
+            if (tooBig && ignoredTooBig != null && ignoredTooBig.Contains(name!.Trim())) return false;
             return !never.Contains(name!.Trim());
         }
 
         /// <summary>Why the slime does not draw this monster, or None. Range is slime to monster in 3D, chasing or not.</summary>
-        public static DistractSkip Skip(DistractMonster m, (float x, float z) slime, float slimeY, bool slimeOutside, float noticeMeters, ISet<string> ignored, ISet<string> never)
+        public static DistractSkip Skip(DistractMonster m, (float x, float z) slime, float slimeY, bool slimeOutside, float noticeMeters, ISet<string> ignored, ISet<string> never, bool tooBig = false, ISet<string>? ignoredTooBig = null)
         {
             if (!m.Alive) return DistractSkip.Dead;
-            if (!Draws(m.Name, ignored, never)) return DistractSkip.NotDrawn;
+            if (!Draws(m.Name, ignored, never, tooBig, ignoredTooBig)) return DistractSkip.NotDrawn;
             if (m.Outside != slimeOutside) return DistractSkip.OtherSide;
             if (Dist3(slime, slimeY, m.Pos, m.Y) > noticeMeters) return DistractSkip.TooFar;
             return DistractSkip.None;
@@ -113,7 +114,7 @@ namespace GoodForBusiness.Logic
         /// A monster that chases a player wins over a calm one. Then the one nearest the crew wins. Returns the index, or -1.
         /// Skip reasons for the others go to skips when given.
         /// </summary>
-        public static int PickTarget(IReadOnlyList<DistractMonster> monsters, IReadOnlyList<(float x, float z)> players, (float x, float z)? ship, (float x, float z) slime, float slimeY, bool slimeOutside, float noticeMeters, ISet<string> ignored, ISet<string> never, List<(int index, DistractSkip why)>? skips = null)
+        public static int PickTarget(IReadOnlyList<DistractMonster> monsters, IReadOnlyList<(float x, float z)> players, (float x, float z)? ship, (float x, float z) slime, float slimeY, bool slimeOutside, float noticeMeters, ISet<string> ignored, ISet<string> never, List<(int index, DistractSkip why)>? skips = null, bool tooBig = false, ISet<string>? ignoredTooBig = null)
         {
             int best = -1;
             float bestDist = float.PositiveInfinity;
@@ -121,7 +122,7 @@ namespace GoodForBusiness.Logic
             for (int i = 0; i < monsters.Count; i++)
             {
                 var m = monsters[i];
-                var why = Skip(m, slime, slimeY, slimeOutside, noticeMeters, ignored, never);
+                var why = Skip(m, slime, slimeY, slimeOutside, noticeMeters, ignored, never, tooBig, ignoredTooBig);
                 if (why != DistractSkip.None) { skips?.Add((i, why)); continue; }
                 float d = CrewDistance(m.Pos, players, ship);
                 if (best >= 0 && (bestChasing && !m.Chasing || bestChasing == m.Chasing && d >= bestDist)) continue;

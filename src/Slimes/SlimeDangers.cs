@@ -35,7 +35,7 @@ namespace GoodForBusiness.Slimes
                 if (cfg.DebugLogging.Value && name != null && Seen.Add(name))
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Monster seen: '{name}'");
                 if (eater && TryEatSpider(goo, monster, name, ignored, ignoredTooBig, tooBig, pos)) continue;
-                bool lured = never != null && DistractRoute.Draws(name, ignored, never);
+                bool lured = never != null && DistractRoute.Draws(name, ignored, never, tooBig, ignoredTooBig);
                 bool attacks = SlimeCombat.Attacks(name, goo.Kind, tooBig, ignored, ignoredTooBig, harmless);
                 if (!lured && !attacks) continue;
 
