@@ -435,7 +435,7 @@ namespace GoodForBusiness.Slimes
                 float body = 2f * Radius;
                 LastSqueeze = (_foundOpening, body);
                 OpeningClaims.Shared.TryClaim(GetInstanceID(), _foundBlockPoint.x, _foundBlockPoint.z, Time.time, DoorSqueeze.TotalSeconds + 0.2f);
-                var sc = DoorSqueeze.Scale(body, _foundOpening, DoorSqueeze.Margin);
+                var sc = DoorSqueeze.DrawnScale(body, _foundOpening, DoorSqueeze.Margin, GoodForBusinessPlugin.ModConfig.SqueezeMinDrawnWidth.Value, GoodForBusinessPlugin.ModConfig.SqueezeMaxDrawnHeight.Value);
                 if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime squeezes through ({(_sync != null ? _sync.SlimeKind.ToString() : "slime")}): opening {_foundOpening:0.00} m, body {body:0.00} m.");
                 SqueezeHopClientRpc(from, to, new Vector3(sc.lateral, sc.height, sc.depth));

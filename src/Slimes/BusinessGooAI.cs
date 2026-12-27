@@ -2352,7 +2352,7 @@ namespace GoodForBusiness.Slimes
             {
                 var from = transform.localPosition;
                 var to = ship.InverseTransformPoint(deck);
-                var scale = DoorSqueeze.Scale(_hopper.Radius * 2f, ShipDoorGauge.Width, DoorSqueeze.Margin);
+                var scale = DoorSqueeze.DrawnScale(_hopper.Radius * 2f, ShipDoorGauge.Width, DoorSqueeze.Margin, GoodForBusinessPlugin.ModConfig.SqueezeMinDrawnWidth.Value, GoodForBusinessPlugin.ModConfig.SqueezeMaxDrawnHeight.Value);
                 _squeezeUntil = Time.time + DoorSqueeze.TotalSeconds + 0.1f;
                 _squeezeLog = "squeezed out through the door";
                 DoorSqueezeClientRpc(from, to, new Vector3(scale.lateral, scale.height, scale.depth));
