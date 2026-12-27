@@ -941,6 +941,15 @@ namespace GoodForBusiness.Slimes
             if (grewNow) GoodForBusinessAPI.RaiseGrew(gameObject, Goo != null ? 1 + Goo.SizeStage.Value : 1);
         }
 
+        /// <summary>Runs on every peer. A slime eats from a giant Medic: the eat show and sound, and a goo blob when it bites from range.</summary>
+        [ClientRpc]
+        public void MedicMealClientRpc(NetworkObjectReference medic, bool ranged)
+        {
+            try { GetComponent<BabySlime>()?.ShowEat(null, false); }
+            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Medic meal show failed: {e.Message}"); }
+            if (ranged && medic.TryGet(out var obj)) MedicGooStrand.Show(obj.transform, transform);
+        }
+
         /// <summary>Runs on every peer. Tosses a spat-out item from the slime to its landing spot, with the given scrap value.</summary>
         [ClientRpc]
         public void SpitItemClientRpc(NetworkObjectReference itemRef, Vector3 startLocal, Vector3 landingLocal, bool aboard, int scrapValue, bool happy)

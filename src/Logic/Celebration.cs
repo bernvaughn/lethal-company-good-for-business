@@ -12,7 +12,8 @@ namespace GoodForBusiness.Logic
         GrewStage = 6,
         BecameGrown = 7,
         Rescued = 8,
-        CasinoJackpot = 9
+        CasinoJackpot = 9,
+        AteFromMedic = 10
     }
 
     /// <summary>Rules for the happy dance on an ability. Pure logic, no Unity types.</summary>

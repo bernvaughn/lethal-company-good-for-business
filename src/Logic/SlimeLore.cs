@@ -41,7 +41,7 @@ namespace GoodForBusiness.Logic
         public static readonly IReadOnlyDictionary<string, string> Defaults = new Dictionary<string, string>
         {
             ["EquipmentCost"] = "300", ["BeeLoverCost"] = "400", ["LanternCost"] = "300", ["ScoutCost"] = "300",
-            ["MedicCost"] = "300", ["BananaCost"] = "300", ["ProspectorCost"] = "300", ["BatteryCost"] = "300",
+            ["MedicCost"] = "300", ["SlimeBiteHeal"] = "3", ["BananaCost"] = "300", ["ProspectorCost"] = "300", ["BatteryCost"] = "300",
             ["RescueCost"] = "300", ["PorterCost"] = "300", ["ScavengerCost"] = "300", ["CasinoCost"] = "300", ["DistractionCost"] = "300", ["CookingCost"] = "300", ["NoticeMeters"] = "40",
             ["DoorLimitStage"] = "2", ["TripSeconds"] = "60", ["BeehiveValue"] = "175",
             ["GrownLightMeters"] = "30", ["SearchlightMeters"] = "60", ["ScoutWaitSeconds"] = "30",
@@ -71,7 +71,7 @@ namespace GoodForBusiness.Logic
             new SlimeLoreEntry(SlimeType.Medic, "MEDIC SLIME", "medic",
                 "It looks like a cake. It is not a cake. Grows with {MedicCost}.",
                 "Hurt? Press E on it with empty hands. One bite heals {BiteHeal} health and the Medic shrinks a little. It regrows on a moon. Bigger means more bites.",
-                "Same bites, more of them. It will not fit the door."),
+                "Same bites, more of them. Hurt slimes nibble it too, {SlimeBiteHeal} health a bite, and dance. It will not fit the door."),
             new SlimeLoreEntry(SlimeType.Banana, "BANANA SLIME", "banana",
                 "A small yellow slime with a stem on its head. It smells of ripe fruit. Grows with {BananaCost}.",
                 "It spits out bananas each time the ship lands. Hand one to a gorilla and it eats it and stays calm for {BananaCalmSeconds} seconds. A calm gorilla does not chase or hit.",

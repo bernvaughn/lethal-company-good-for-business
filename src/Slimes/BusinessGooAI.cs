@@ -366,6 +366,7 @@ namespace GoodForBusiness.Slimes
             LandingLaunchHost.Tick(round);
             ShipChainHost.Tick(round);
             OrbitFloatHost.Tick(round);
+            MedicMealHost.Tick(round);
             LaunchTick(round);
             if (SlimeLaunch.IsLaunching(_sync)) return;
             UpdateSad();
@@ -524,6 +525,7 @@ namespace GoodForBusiness.Slimes
                 SetGoal3(Errand.Goal, false);
                 return;
             }
+            if (MedicMealTick()) return;
             if (Porter != null && Porter.Active && Porter.GoalPoint.HasValue)
             {
                 SetGoal3(Porter.GoalPoint.Value, Porter.Returning);
@@ -2683,6 +2685,7 @@ namespace GoodForBusiness.Slimes
             if (!jobsOff && UsesLanternTrip(Kind) && !IsTooBig && RunLantern(round, tripMonster, tripTurn, inShip)) return;
             if (!jobsOff && Kind == SlimeType.Rescue && !IsTooBig && HungToDryApi.Available && RunRescue(round, tripMonster, tripTurn)) return;
             if (Kind == SlimeType.Rescue && IsTooBig) RescueEater.Tick(this);
+            if (MedicMealTick()) return;
             if (IsTooBig) { RunTooBig(round, monster, turnBack); return; }
 
             bool rollDue = Time.time >= _nextRoll;

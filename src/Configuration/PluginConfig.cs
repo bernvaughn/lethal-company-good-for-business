@@ -43,6 +43,10 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> MedicSlimeGrowthCost { get; }
         public ConfigEntry<int> MedicBiteHeal { get; }
         public ConfigEntry<int> MedicBiteSteps { get; }
+        public ConfigEntry<bool> SlimesEatGiantMedic { get; }
+        public ConfigEntry<int> MedicSlimeBiteHeal { get; }
+        public ConfigEntry<float> SlimeBiteGapSeconds { get; }
+        public ConfigEntry<float> SlimeBiteOrbitMeters { get; }
         public ConfigEntry<float> GrownSlimeRegrowPerDay { get; }
 
         // Lantern slime
@@ -504,6 +508,17 @@ namespace GoodForBusiness.Configuration
             MedicBiteSteps = config.Bind("Medic Slime", "BiteSteps", 3,
                 new ConfigDescription("One bite takes the first grown size's full health (see [Grown Slime] HealthPerSizeStage) divided by this number off the Medic Slime, rounded down, at least 1. A bite never kills the Medic. A bigger Medic has more health, so it gives more bites.",
                     new AcceptableValueRange<int>(1, 10)));
+            SlimesEatGiantMedic = config.Bind("Medic Slime", "SlimesEatGiantMedic", true,
+                "A hurt slime with nothing else to do eats from a too-big Medic Slime, with the same bite as a player's, and dances. False turns it off. A door-size Medic is never eaten.");
+            MedicSlimeBiteHeal = config.Bind("Medic Slime", "SlimeBiteHeal", 3,
+                new ConfigDescription("Health a slime gains from one bite of a giant Medic, up to its full health.",
+                    new AcceptableValueRange<int>(1, 100)));
+            SlimeBiteGapSeconds = config.Bind("Medic Slime", "SlimeBiteGapSeconds", 8f,
+                new ConfigDescription("Seconds between two bites of one slime. One slime eats from a Medic at a time.",
+                    new AcceptableValueRange<float>(1f, 120f)));
+            SlimeBiteOrbitMeters = config.Bind("Medic Slime", "SlimeBiteOrbitMeters", 40f,
+                new ConfigDescription("On the chain and in orbit a hurt slime within this distance of the Medic eats from where it is.",
+                    new AcceptableValueRange<float>(1f, 200f)));
 
             // Lantern slime
             LanternSlimeWeight = config.Bind("Lantern Slime", "Weight", 10,

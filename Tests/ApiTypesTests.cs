@@ -53,6 +53,7 @@ namespace GoodForBusiness.Tests
             Assert.Equal(3, (int)Api.SlimeEmotion.Scared);
             Assert.Equal(6, (int)Api.SlimeEmotion.Watching);
             Assert.Equal(9, (int)Api.DanceReason.CasinoJackpot);
+            Assert.Equal(10, (int)Api.DanceReason.AteFromMedic);
             Assert.Equal(Api.SlimeEmotion.Watching, Api.ToApi(GoodForBusiness.Logic.SlimeEmotion.Watching));
             Assert.Equal(GoodForBusiness.Logic.SlimeEmotion.Watching, Api.FromApi(Api.SlimeEmotion.Watching));
             Assert.Equal(4, (int)Api.SlimeEmotion.Hurt);

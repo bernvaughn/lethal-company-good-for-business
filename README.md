@@ -49,8 +49,8 @@ A grown slime has four size stages (0 to 3). Feeding it up a stage makes its abi
 |---|---|---|---|---|---|---|---|---|
 | 0 | fits | 4 | 1 | 175 | x1 | x1 | 3 bites from full health | 100% |
 | 1 | fits | 6 | 0.7 | 225 | x1.4 | x1.4 | 5 bites | 150% |
-| 2 | too big | 9 | 0.4 | 275 | x1.4 | x1.4 | 8 bites | 200% |
-| 3 | too big | 12 | 0.1 | 325 | x1.4 | x1.4 | 11 bites | 250% |
+| 2 | too big | 9 | 0.4 | 275 | x1.4 | x1.4 | 8 bites; slimes eat too | 200% |
+| 3 | too big | 12 | 0.1 | 325 | x1.4 | x1.4 | 11 bites; slimes eat too | 250% |
 
 All values are the defaults and can be changed in the config. A short list uses the default for the missing stages.
 
@@ -61,6 +61,8 @@ An item in the TAB (utility) slot can be fed like any other held item. With `Deb
 Health decides how big a grown slime looks. A hurt slime is smaller (down to about baby size just above 0 health) and regrows `[Grown Slime] RegrowPerDay` (default 0.5) of its full health over one in-game day on a moon, smoothly. Nothing regrows in orbit. Feeding a hurt slime heals it first (1 health per point of feed value, and the tip says "Heal"). Only the rest counts toward growth. Being hurt never changes what the slime was fed, its size stage or its sell value as a Dead Slime. At 0 health it dies.
 
 A Medic bite takes the first grown size's full health divided by `BiteSteps` (4 / 3 = 1 health at the defaults) off the Medic. A bite that would take it to 0 is refused ("Too small to bite"). A bigger Medic has more health, so it gives more bites from full health: 3, 5, 8 and 11. At 0.5 per day it regrows 2, 3, 4.5 and 6 health per day.
+
+A hurt grown slime of any kind (not a Medic) with no job, outdoors, on the chain or in orbit, goes to the nearest too-big Medic and bites it. The bite takes the same health off the Medic as a player's bite, so the Medic shrinks. The slime gains `SlimeBiteHeal` health per bite, does the happy dance and eats until it is whole. One slime eats at a time, `SlimeBiteGapSeconds` apart. No slime bites while a hurt player is within 6 m of the Medic. On the chain and in orbit a slime within `SlimeBiteOrbitMeters` eats from where it is, and a goo blob flies between them. A bite that would take the Medic to 0 is refused. Door-size Medics are never eaten.
 
 An egg picks its kind by `Weight` (the same for every kind by default). The host can turn kinds off in `[Slime Kinds]`.
 
@@ -177,6 +179,10 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `GrowthCost` | 300 | Scrap value to feed before it grows. |
 | `BiteHeal` | 20 | Health one bite heals. |
 | `BiteSteps` | 3 | One bite takes the first grown size's full health (`HealthPerSizeStage`) divided by this number off the Medic, at least 1. A bite never kills it. |
+| `SlimesEatGiantMedic` | true | A hurt slime with nothing else to do eats from a too-big Medic. False turns it off. |
+| `SlimeBiteHeal` | 3 | Health a slime gains per bite of a giant Medic. |
+| `SlimeBiteGapSeconds` | 8 | Seconds between two bites of one slime. |
+| `SlimeBiteOrbitMeters` | 40 | On the chain and in orbit a hurt slime within this distance eats from where it is. |
 
 ### Lantern Slime
 
