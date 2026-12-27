@@ -21,7 +21,43 @@ namespace GoodForBusiness.Slimes
         private const float Margin = LaunchSpots.ApartExtra;
         private const float WidenStep = 10f;
 
-        public static void Reset() { _doneFor = 0; _retryAt = 0f; _roofUsed = false; PendingSpits.Reset(); }
+        private static int _backstopFor, _endLoggedFor;
+        private static float _sweepAt;
+        private static int _present, _planned, _roofCount, _late;
+        private static readonly Dictionary<ulong, string> _missed = new Dictionary<ulong, string>();
+
+        public static void Reset()
+        {
+            _doneFor = 0; _retryAt = 0f; _roofUsed = false; PendingSpits.Reset();
+            _backstopFor = 0; _endLoggedFor = 0; _sweepAt = 0f; _present = _planned = _roofCount = _late = 0; _missed.Clear();
+        }
+
+        /// <summary>Host only. Present too-big slimes the plan missed, launched at once while the ship is still coming down.</summary>
+        private static void LateSweep(StartOfRound round, int id)
+        {
+            if (Time.time < _sweepAt) return;
+            _sweepAt = Time.time + RetrySeconds;
+            foreach (var g in GooSpawner.Live.ToArray())
+            {
+                if (g == null || !g.IsSpawned) continue;
+                if (g.LaunchGate(round, id, out _) != LaunchGateStep.Ready) continue;
+                string why = _missed.TryGetValue(g.NetworkObjectId, out var w) ? w : "not present at planning";
+                if (g.LaunchLate(round, id, why)) _late++;
+            }
+        }
+
+        private static void LogEnd(StartOfRound round, int id)
+        {
+            if (_endLoggedFor == id) return;
+            _endLoggedFor = id;
+            var left = new List<string>();
+            foreach (var g in GooSpawner.Live.ToArray())
+            {
+                if (g == null || !g.IsSpawned) continue;
+                if (g.LaunchGate(round, id, out _) == LaunchGateStep.Ready) left.Add(_missed.TryGetValue(g.NetworkObjectId, out var why) ? why : "not present at planning");
+            }
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LandingLaunchLines.End(_present, _planned, _late, _roofCount, left.Count, LandingLaunchLines.Reasons(left)));
+        }
 
         public static void Tick(StartOfRound round)
         {
@@ -31,20 +67,48 @@ namespace GoodForBusiness.Slimes
             PendingSpits.Tick(round);
             if (!GoodForBusinessPlugin.ModConfig.LaunchOnLanding.Value) return;
             int id = SlimeLaunch.LandingId;
-            if (id == 0 || _doneFor == id || round.inShipPhase || round.shipIsLeaving) return;
+            if (id == 0 || round.inShipPhase || round.shipIsLeaving) return;
+            if (_doneFor == id)
+            {
+                if (round.shipHasLanded) LogEnd(round, id);
+                else LateSweep(round, id);
+                return;
+            }
             if (!LandedShipPose.DescentStarted && !round.shipHasLanded) return;
             if (Time.time < _retryAt) return;
+            if (_backstopFor != id)
+            {
+                _backstopFor = id;
+                _present = _planned = _roofCount = _late = 0;
+                _missed.Clear();
+                foreach (var g in GooSpawner.Live.ToArray())
+                    if (g != null && g.IsSpawned && g.IsTooBig) g.EndLeftoverJobs(round, "leftover at landing start");
+            }
             var ready = new List<BusinessGooAI>();
+            var waiting = new List<string>();
+            _missed.Clear();
+            _present = 0;
             foreach (var g in GooSpawner.Live.ToArray())
-                if (g != null && g.ReadyForLandingLaunch(round, id)) ready.Add(g);
-            if (ready.Count == 0) { _doneFor = id; return; }
+            {
+                if (g == null || !g.IsSpawned) continue;
+                var step = g.LaunchGate(round, id, out var why);
+                if (step != LaunchGateStep.NotPresent || why == "already launched" || why == "waiting above the roof") _present++;
+                if (step == LaunchGateStep.Ready) ready.Add(g);
+                else if (step == LaunchGateStep.Wait) { _missed[g.NetworkObjectId] = why; waiting.Add(why); }
+            }
+            if (ready.Count == 0)
+            {
+                _doneFor = id;
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LandingLaunchLines.Plan(_present, 0, 0, waiting.Count, LandingLaunchLines.Reasons(waiting)));
+                return;
+            }
             ready.Sort((a, b) => a.NetworkObjectId.CompareTo(b.NetworkObjectId));
             ProbedGround.Ensure(round);
             // The moon may still be loading: with no ground yet, try again while there is time to spare.
             float budget = DescentLaunch.Budget(TooBigLaunchTiming.ExpectedDescent(SlimeLaunch.LastDescentSeconds), Time.time - LandedShipPose.DescentStartTime);
             if (!HasGround(round, ready[0]) && budget > 3f && !round.shipHasLanded) { _retryAt = Time.time + RetrySeconds; return; }
             _doneFor = id;
-            Run(round, id, ready, budget);
+            Run(round, id, ready, budget, waiting);
         }
 
         private static bool HasGround(StartOfRound round, BusinessGooAI lead)
@@ -53,7 +117,7 @@ namespace GoodForBusiness.Slimes
             return ProbedGround.Sample(foot, 12f, out _);
         }
 
-        private static void Run(StartOfRound round, int id, List<BusinessGooAI> list, float budget)
+        private static void Run(StartOfRound round, int id, List<BusinessGooAI> list, float budget, List<string> waiting)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
             var ship = round.elevatorTransform;
@@ -146,12 +210,14 @@ namespace GoodForBusiness.Slimes
                 int i = order[k];
                 list[i].LaunchFromDescent(round, id, spots[i], false, delays[k]);
             }
+            _planned = go;
+            _roofCount = roof.Count;
             float lastLands = go > 0 ? delays[go - 1] + flights[go - 1] : 0f;
             float expected = TooBigLaunchTiming.ExpectedDescent(SlimeLaunch.LastDescentSeconds);
             float since = Time.time - LandedShipPose.DescentStartTime;
             string src = ShipHullBox.Source == HullSource.Measured ? "measured" : ShipHullBox.Source == HullSource.LastGood ? "last good" : "default";
             GoodForBusinessPlugin.Log.LogInfo(
-                $"[GoodForBusiness] Landing launch: {go} too-big slimes launched, hull box {hmax.x - hmin.x:0.0} x {hmax.z - hmin.z:0.0} m ({src}), sectors {plan.SectorsUsed}/{plan.Sectors}, widened to {plan.BandReached:0} m (limit {wideMax:0} m), spacing {plan.SpacingUsed:0.0} m, {roof.Count} above the roof, planned in {planMs:0} ms, gap {gap:0.00} s, last lands {expected - since - lastLands:0.0} s before expected touchdown.");
+                $"[GoodForBusiness] {LandingLaunchLines.Plan(_present, go, roof.Count, waiting.Count, LandingLaunchLines.Reasons(waiting))}, hull box {hmax.x - hmin.x:0.0} x {hmax.z - hmin.z:0.0} m ({src}), sectors {plan.SectorsUsed}/{plan.Sectors}, widened to {plan.BandReached:0} m (limit {wideMax:0} m), spacing {plan.SpacingUsed:0.0} m, planned in {planMs:0} ms, gap {gap:0.00} s, last lands {expected - since - lastLands:0.0} s before expected touchdown.");
         }
 
         /// <summary>Host only. Lays out the roof ring for these radii: ship-local, relative to the orbit centre.</summary>
