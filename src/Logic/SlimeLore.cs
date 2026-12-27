@@ -63,7 +63,7 @@ namespace GoodForBusiness.Logic
             new SlimeLoreEntry(SlimeType.Lantern, "LANTERN SLIME", "lantern",
                 "Amber, with a faint glow. Grows with {LanternCost}.",
                 "It walks into the facility and lights about {GrownLightMeters} m around it. Bigger means brighter.",
-                "Too big for the door, so it stays near the ship. While we are landed it sends a beam of light straight up, so you can find the ship from anywhere. Its searchlight locks on the monster closest to the ship, within {SearchlightMeters} m, and the doors glow warm."),
+                "Too big for the door, so it stays near the ship. While we are landed it sends a beam of light straight up, so you can find the ship from anywhere. Its thin red searchlight marks the monster closest to the ship, within {SearchlightMeters} m, and the doors glow warm."),
             new SlimeLoreEntry(SlimeType.Scout, "SCOUT SLIME", "scout",
                 "Mint green and nosy. Grows with {ScoutCost}.",
                 "It walks the facility to the main entrance and waits {ScoutWaitSeconds} seconds. Follow it out. Bigger means faster.",
