@@ -174,6 +174,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> IdleMaxSeconds { get; }
         public ConfigEntry<int> HopsMin { get; }
         public ConfigEntry<int> HopsMax { get; }
+        public ConfigEntry<float> HopLengthMultiplier { get; }
+        public ConfigEntry<float> TravelPauseMultiplier { get; }
 
         // Danger
         public ConfigEntry<string> HarmlessCreatures { get; }
@@ -670,6 +672,12 @@ namespace GoodForBusiness.Configuration
             HopsMax = config.Bind("Behaviour", "HopsMax", 5,
                 new ConfigDescription("Most hops in one hopping spell.",
                     new AcceptableValueRange<int>(ConfigRules.HopsCountMin, ConfigRules.HopsCountMax)));
+            HopLengthMultiplier = config.Bind("Behaviour", "HopLengthMultiplier", ConfigRules.HopLengthMultiplierDefault,
+                new ConfigDescription("Multiplies the length of every hop of baby, grown and too-big slimes. Height and air time grow with it. A hop is shortened when there is no room.",
+                    new AcceptableValueRange<float>(ConfigRules.HopLengthMultiplierMin, ConfigRules.HopLengthMultiplierMax)));
+            TravelPauseMultiplier = config.Bind("Behaviour", "TravelPauseMultiplier", ConfigRules.TravelPauseMultiplierDefault,
+                new ConfigDescription("Multiplies the pause between hops while a slime travels (trips, the way to the door, going home, fleeing). Idle slimes keep HopsMin, HopsMax and the idle pauses.",
+                    new AcceptableValueRange<float>(ConfigRules.TravelPauseMultiplierMin, ConfigRules.TravelPauseMultiplierMax)));
 
             // Wander
             SlimesWander = config.Bind("Wander", "SlimesWander", true,

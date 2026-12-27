@@ -399,6 +399,8 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | `IdleMaxSeconds` | 15 | Longest idle spell. |
 | `HopsMin` | 2 | Fewest hops in a spell. |
 | `HopsMax` | 5 | Most hops in a spell. |
+| `HopLengthMultiplier` | 2 | Multiplies the length of every hop (range 0.5 to 4) for babies, grown and too-big slimes. Height and air time grow with it. A hop is shortened where there is no room. |
+| `TravelPauseMultiplier` | 0.4 | Multiplies the pause between hops while a slime travels (range 0.1 to 1). Idle slimes keep `HopsMin`, `HopsMax` and the idle pauses. |
 
 ### Danger
 
