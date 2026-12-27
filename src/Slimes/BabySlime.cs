@@ -635,7 +635,16 @@ namespace GoodForBusiness.Slimes
         private void ApplyDoorPlay()
         {
             if (_hopper == null || _body == null || _pivot == null) return;
-            if (_hopper.DoorSqueezing)
+            if (_hopper.DoorShotting)
+            {
+                var dir = _hopper.DoorShotDirection;
+                if (dir.sqrMagnitude > 0.01f) _pivot.rotation = Quaternion.LookRotation(dir, Vector3.up);
+                if (!GoodForBusinessPlugin.ModConfig.SlimeSquish.Value) return;
+                var (lateral, height, depth) = _hopper.DoorShotScale;
+                _body.localScale = new Vector3(_bodyScaleBase.x * lateral, _bodyScaleBase.y * height, _bodyScaleBase.z * depth);
+                _body.localPosition = new Vector3(_bodyBase.x, _bodyBase.y * height, _bodyBase.z);
+            }
+            else if (_hopper.DoorSqueezing)
             {
                 var dir = _hopper.HopDirection;
                 if (dir.sqrMagnitude > 0.01f) _pivot.rotation = Quaternion.LookRotation(dir, Vector3.up);

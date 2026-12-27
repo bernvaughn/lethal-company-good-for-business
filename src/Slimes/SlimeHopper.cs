@@ -73,11 +73,39 @@ namespace GoodForBusiness.Slimes
 
         public bool IsHopping => _arcRunning || _doorMode != DoorMode.None;
 
-        private enum DoorMode { None, Squeeze, Fade }
+        private enum DoorMode { None, Squeeze, Fade, Shot }
         private DoorMode _doorMode;
         private float _doorT;
         private (float lateral, float height, float depth) _doorScale = (1f, 1f, 1f);
         private bool _fadeMoved;
+        private P3[] _shotPts = new P3[0];
+        private float[] _shotCum = new float[0];
+        private int _shotDoorIndex;
+        private float _shotPeak;
+        private float _shotStrain = 1f;
+        private Vector3 _shotDir;
+
+        /// <summary>True while the slime swells, is shot out of the door and wobbles.</summary>
+        internal bool DoorShotting => _doorMode == DoorMode.Shot;
+
+        /// <summary>Flat world direction the shot slime faces. Zero when none.</summary>
+        internal Vector3 DoorShotDirection
+        {
+            get
+            {
+                var parent = transform.parent;
+                if (parent == null || _doorMode != DoorMode.Shot) return Vector3.zero;
+                var d = parent.TransformVector(_shotDir);
+                d.y = 0f;
+                return d;
+            }
+        }
+
+        /// <summary>Body scale (lateral, height, depth) during the shot: swell, then squash at the door, then wobble.</summary>
+        internal (float lateral, float height, float depth) DoorShotScale =>
+            _doorMode == DoorMode.Shot && _shotPts.Length > 0
+                ? DoorShot.Look(_doorT, _shotCum[_shotCum.Length - 1], _shotCum[_shotDoorIndex], _doorScale, _shotStrain)
+                : (1f, 1f, 1f);
 
         /// <summary>True while the slime squeezes through the ship door.</summary>
         internal bool DoorSqueezing => _doorMode == DoorMode.Squeeze;
@@ -256,6 +284,28 @@ namespace GoodForBusiness.Slimes
             _hasReserved = true;
         }
 
+        /// <summary>
+        /// Runs on every peer. The slime swells in place, then is shot along the ship-local path (the last leg is an arc of height
+        /// <paramref name="peak"/>), squashed at the door, and wobbles where it stops.
+        /// </summary>
+        internal void PlayDoorShot(Vector3[] points, int count, int doorIndex, Vector3 squeezedScale, float peak, float strain)
+        {
+            _arcRunning = false;
+            _shotPts = new P3[count];
+            for (int i = 0; i < count; i++) _shotPts[i] = new P3(points[i].x, points[i].y, points[i].z);
+            _shotCum = DoorShot.Cumulative(_shotPts, count);
+            _shotDoorIndex = Mathf.Clamp(doorIndex, 0, count - 1);
+            _shotPeak = peak;
+            _shotStrain = strain;
+            _doorScale = (squeezedScale.x, squeezedScale.y, squeezedScale.z);
+            _from = points[0];
+            _to = points[count - 1];
+            _shotDir = count > 1 ? points[1] - points[0] : Vector3.zero;
+            _doorT = 0f;
+            _doorMode = DoorMode.Shot;
+            _hasReserved = true;
+        }
+
         /// <summary>Runs on every peer. The slime shrinks away where it stands, moves to the door and grows back.</summary>
         internal void PlayDoorFade(Vector3 fromLocal, Vector3 toLocal)
         {
@@ -268,10 +318,55 @@ namespace GoodForBusiness.Slimes
             _hasReserved = true;
         }
 
+        private void SetShotDirection(float along)
+        {
+            int i = 1;
+            while (i < _shotCum.Length - 1 && _shotCum[i] < along) i++;
+            var a = _shotPts[i - 1];
+            var b = _shotPts[i];
+            var d = new Vector3(b.X - a.X, b.Y - a.Y, b.Z - a.Z);
+            if (d.sqrMagnitude > 1e-4f) _shotDir = d;
+        }
+
+        /// <summary>
+        /// Each peer pushes only its own player, sideways and square to the path, while the shot slime flies past. Never damage.
+        /// Items are not touched.
+        /// </summary>
+        private void PushLocalPlayer()
+        {
+            var player = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+            if (player == null || player.isPlayerDead || !player.isPlayerControlled) return;
+            var dir = DoorShotDirection;
+            if (dir.sqrMagnitude < 1e-4f) return;
+            dir.Normalize();
+            var rel = player.transform.position - transform.position;
+            float ahead = Vector3.Dot(rel, dir);
+            var flat = new Vector3(rel.x, 0f, rel.z);
+            if (flat.magnitude > Radius + 0.7f || Mathf.Abs(rel.y) > 2.5f || ahead < -Radius || ahead > 3f) return;
+            var side = Vector3.Cross(Vector3.up, dir);
+            float sign = Vector3.Dot(rel, side) >= 0f ? 1f : -1f;
+            var push = player.externalForces + side * sign * 40f * Time.deltaTime;
+            player.externalForces = Vector3.ClampMagnitude(push, 10f);
+        }
+
         private void DoorPlayTick()
         {
             _doorT += Time.deltaTime;
-            if (_doorMode == DoorMode.Squeeze)
+            if (_doorMode == DoorMode.Shot)
+            {
+                float length = _shotCum[_shotCum.Length - 1];
+                var frame = DoorShot.Pose(_doorT, length);
+                var p = DoorShot.Position(_shotPts, _shotCum, _shotPts.Length, frame.Along, _shotPeak);
+                ApplyLocal?.Invoke(new Vector3(p.X, p.Y, p.Z));
+                if (frame.Phase == ShotPhase.Fly)
+                {
+                    SetShotDirection(frame.Along);
+                    PushLocalPlayer();
+                }
+                if (frame.Phase != ShotPhase.Done) return;
+                ApplyLocal?.Invoke(_to);
+            }
+            else if (_doorMode == DoorMode.Squeeze)
             {
                 float progress = DoorSqueeze.Pose(_doorT).progress;
                 ApplyLocal?.Invoke(Vector3.Lerp(_from, _to, progress));
