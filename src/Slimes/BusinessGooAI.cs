@@ -306,6 +306,7 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (round == null || round.elevatorTransform == null) return;
             Teleport(round.elevatorTransform.InverseTransformPoint(world), inside);
+            if (inside && IsServer) BeginGrownHome(round);
         }
 
         /// <summary>Host only. A captured slime left outside at take-off. It is gone, like a death with no message.</summary>
@@ -561,6 +562,13 @@ namespace GoodForBusiness.Slimes
                 else _plan.Rest(RestSeconds());
                 return;
             }
+            if (GrownHomeInside)
+            {
+                // A slime that grew inside walks to its door. It never picks a random inside spot.
+                if (TryEntrance(_gh.Door, out var ghDoor)) SetGoal3(_gh.Waypoint ?? ghDoor.inside, false);
+                else _plan.Rest(1f);
+                return;
+            }
             if (_mode == Mode.Inside && Kind == SlimeType.Prospector && (_pRoom >= 0 || _pLeaving))
             {
                 var g = _pLeaving ? _doorIn : ProspectorRoomMap.GoalIn(_pRoom, pos);
@@ -692,6 +700,7 @@ namespace GoodForBusiness.Slimes
             if (leg == null)
             {
                 _ladderStall.Note(why, (pos.x, pos.z));
+                if (_ladderStall.Due && GrownHomeInside) { GrownHomeStalled(pos); return; }
                 if (_ladderStall.Due && OnLadderTrip())
                 {
                     // Five refusals in a row at one place never lead to a sixth identical try. A too big slime never jumps: it goes to the fallback.
@@ -1044,7 +1053,7 @@ namespace GoodForBusiness.Slimes
             bool landed = wanted && round.shipHasLanded && !round.inShipPhase && RoundManager.Instance != null;
             if (!DoorCache.ShouldLookup(landed, Time.time))
             {
-                if (!landed) { _doorOut = null; _doorIn = null; _fireOut = null; _fireIn = null; _hasFire = false; }
+                if (!landed) { _doorOut = null; _doorIn = null; _fireOut = null; _fireIn = null; _hasFire = false; _entrances.Clear(); }
                 return;
             }
             var o = RoundManager.FindMainEntranceScript(true);
@@ -1055,6 +1064,17 @@ namespace GoodForBusiness.Slimes
             var all = FindObjectsOfType<EntranceTeleport>();
             var ids = new System.Collections.Generic.List<int>();
             foreach (var e in all) if (e != null) ids.Add(e.entranceId);
+            _entrances.Clear();
+            foreach (int id in new System.Collections.Generic.SortedSet<int>(ids))
+            {
+                Vector3? eo = null, ei = null;
+                foreach (var e in all)
+                {
+                    if (e == null || e.entranceId != id || e.entrancePoint == null) continue;
+                    if (e.isEntranceToBuilding) eo = e.entrancePoint.position; else ei = e.entrancePoint.position;
+                }
+                if (eo.HasValue && ei.HasValue) _entrances.Add((id, ei.Value, eo.Value));
+            }
             int fire = ScoutRoute.PickEntrance(ids);
             if (fire >= 1)
             {
@@ -2323,6 +2343,7 @@ namespace GoodForBusiness.Slimes
             _launchAnchor = null;
             _takeOffFlight = false;
             Teleport(round.elevatorTransform.InverseTransformPoint(home), false);
+            _gh = new GrownHomeState();
         }
 
         [ClientRpc]
@@ -2645,15 +2666,18 @@ namespace GoodForBusiness.Slimes
             if (inShip && !(Porter != null && Porter.Active) && !(Scav != null && Scav.Active)) ResetJobCourage();
             if (inShip) { if (_hold.Active || _holdGaveUp || _tripDoorSwap) ClearTripHold(true); }
             else if (TickTripHold(round, tripTurn)) return;
-            if (!homeNow && Kind == SlimeType.Porter && RunPorter(round, tripMonster, tripTurn)) return;
+            if (!IsTooBig && GrownHomeTick(round, tripMonster, tripTurn)) return;
+            // A slime that grew inside runs no job on its way out, outdoors too.
+            bool jobsOff = homeNow || _gh.Active;
+            if (!jobsOff && Kind == SlimeType.Porter && RunPorter(round, tripMonster, tripTurn)) return;
             if (homeNow && Casino != null && Casino.Active) Casino.OnRecall(round);
-            if (!homeNow && Kind == SlimeType.Casino && RunCasino(round, tripMonster, tripTurn)) return;
-            if (!homeNow && Kind == SlimeType.Scavenger && RunScavenger(round, tripMonster, tripTurn)) return;
-            if (!homeNow && Kind == SlimeType.Distraction && RunDistraction(round)) return;
-            if (!homeNow && Kind == SlimeType.Scout && !IsTooBig && RunScout(round, tripMonster, tripTurn)) return;
-            if (!homeNow && Kind == SlimeType.Prospector && !IsTooBig && !AbilityUsedToday && RunProspector(round, tripMonster, tripTurn)) return;
-            if (!homeNow && UsesLanternTrip(Kind) && !IsTooBig && RunLantern(round, tripMonster, tripTurn, inShip)) return;
-            if (!homeNow && Kind == SlimeType.Rescue && !IsTooBig && HungToDryApi.Available && RunRescue(round, tripMonster, tripTurn)) return;
+            if (!jobsOff && Kind == SlimeType.Casino && RunCasino(round, tripMonster, tripTurn)) return;
+            if (!jobsOff && Kind == SlimeType.Scavenger && RunScavenger(round, tripMonster, tripTurn)) return;
+            if (!jobsOff && Kind == SlimeType.Distraction && RunDistraction(round)) return;
+            if (!jobsOff && Kind == SlimeType.Scout && !IsTooBig && RunScout(round, tripMonster, tripTurn)) return;
+            if (!jobsOff && Kind == SlimeType.Prospector && !IsTooBig && !AbilityUsedToday && RunProspector(round, tripMonster, tripTurn)) return;
+            if (!jobsOff && UsesLanternTrip(Kind) && !IsTooBig && RunLantern(round, tripMonster, tripTurn, inShip)) return;
+            if (!jobsOff && Kind == SlimeType.Rescue && !IsTooBig && HungToDryApi.Available && RunRescue(round, tripMonster, tripTurn)) return;
             if (Kind == SlimeType.Rescue && IsTooBig) RescueEater.Tick(this);
             if (IsTooBig) { RunTooBig(round, monster, turnBack); return; }
 

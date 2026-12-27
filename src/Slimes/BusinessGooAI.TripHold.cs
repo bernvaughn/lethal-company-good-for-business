@@ -219,6 +219,13 @@ namespace GoodForBusiness.Slimes
             if (_tallyOpen) { _tallyOpen = false; JobCourage.Tally.Abandon(kind, why.Text()); }
             if (why == TripGiveUp.Recall) return; // the recall already pulls the slime back
             _holdGaveUp = true;
+            if (GrownHomeInside)
+            {
+                // It keeps walking to its door. Only the 60 s rule teleports it.
+                _mode = Mode.Inside;
+                _plan.Rest(0.1f);
+                return;
+            }
             if (InFacility) { TeleportToShipIfOutside("gave up"); return; }
             _mode = Mode.Returning;
             var g = HomeGoal(round);

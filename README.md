@@ -437,6 +437,8 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 
 ### Wander
 
+A door-size slime that grows inside the facility goes home. It walks to the nearest entrance on the indoor nav mesh, leaves by it (it reaches the inside door point and appears at the outside door point), then walks or flies to the ship. The wander range does not apply and it starts no job on the way. A stalled slime tries another route to the same door, then the other entrance. Only 60 s with no progress sends it to the ship by teleport (and the log says why). A slime within 5 m of an inside door uses the door instead. The log line is `Slime grown inside, going home (<kind>): via <main entrance | fire exit n>`.
+
 | Key | Default | Meaning |
 |---|---|---|
 | `SlimesWander` | true | Grown slimes wander near the ship on a moon. |

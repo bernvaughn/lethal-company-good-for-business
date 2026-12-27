@@ -157,6 +157,7 @@ namespace GoodForBusiness.Slimes
             string stall = forced ? LadderJump.StallLine(Kind.ToString(), _ladderStall.LastKind, _ladderStall.Count, $"({climb.Foot.x:0.0}, {climb.Foot.y:0.0}, {climb.Foot.z:0.0})", "") : "";
             _ladderTries.Reset();
             _ladderStall.Reset();
+            if (GrownHomeInside) { GrownHomeStalled(new Vector3(climb.Foot.x, climb.Foot.y, climb.Foot.z)); return true; } // another route to the door, never a teleport
             if (!OnLadderTrip()) return false;
             void LogStall(string what) { if (forced) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + stall + what); }
             if (_mode == Mode.Returning)
