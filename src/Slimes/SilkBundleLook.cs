@@ -14,17 +14,17 @@ namespace GoodForBusiness.Slimes
         {
             var root = new GameObject("SilkBundle");
             root.transform.SetParent(parent, false);
-            _body ??= BananaLook.ToMesh(SilkBundleMesh.Spindle(0.3f, 0.07f, 0.6f, 14, 12), "GoodForBusiness_SilkBundle");
-            _ring ??= BananaLook.ToMesh(SilkBundleMesh.Spindle(0.05f, 0.078f, 0.2f, 4, 12), "GoodForBusiness_SilkBand");
+            _body ??= PropLook.ToMesh(SilkBundleMesh.Spindle(0.3f, 0.07f, 0.6f, 14, 12), "GoodForBusiness_SilkBundle");
+            _ring ??= PropLook.ToMesh(SilkBundleMesh.Spindle(0.05f, 0.078f, 0.2f, 4, 12), "GoodForBusiness_SilkBand");
             root.AddComponent<MeshFilter>().sharedMesh = _body;
-            root.AddComponent<MeshRenderer>().sharedMaterial = BananaLook.Solid(Silk);
+            root.AddComponent<MeshRenderer>().sharedMaterial = PropLook.Solid(Silk);
             foreach (var x in new[] { -0.07f, 0f, 0.07f })
             {
                 var ring = new GameObject("Band");
                 ring.transform.SetParent(root.transform, false);
                 ring.transform.localPosition = new Vector3(x, 0f, 0f);
                 ring.AddComponent<MeshFilter>().sharedMesh = _ring;
-                ring.AddComponent<MeshRenderer>().sharedMaterial = BananaLook.Solid(Band);
+                ring.AddComponent<MeshRenderer>().sharedMaterial = PropLook.Solid(Band);
             }
             return root;
         }

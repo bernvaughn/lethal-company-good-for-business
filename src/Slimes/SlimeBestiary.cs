@@ -58,7 +58,6 @@ namespace GoodForBusiness.Slimes
                 case "LanternCost": return N(c.GrowthCostFor(SlimeType.Lantern));
                 case "ScoutCost": return N(c.GrowthCostFor(SlimeType.Scout));
                 case "MedicCost": return N(c.GrowthCostFor(SlimeType.Medic));
-                case "BananaCost": return N(c.GrowthCostFor(SlimeType.Banana));
                 case "ProspectorCost": return N(c.GrowthCostFor(SlimeType.Prospector));
                 case "BatteryCost": return N(c.GrowthCostFor(SlimeType.Battery));
                 case "RescueCost": return N(c.GrowthCostFor(SlimeType.Rescue));
@@ -75,8 +74,6 @@ namespace GoodForBusiness.Slimes
                 case "LighthouseMeters": return N(c.LighthouseMeters.Value);
                 case "ScoutWaitSeconds": return N(c.ScoutWaitSeconds.Value);
                 case "BiteHeal": return N(c.MedicBiteHeal.Value);
-                case "BananaCalmSeconds": return N(c.BananaCalmSeconds.Value);
-                case "BananaPeaceMeters": return N(c.BananaPeaceMeters.Value);
                 case "RescueSeconds": return N(c.RescueSeconds.Value);
                 case "DigestSeconds": return N(c.RescueDigestSeconds.Value);
                 case "HaulRangeMeters": return N(c.ScavengerHaulRangeMeters.Value);

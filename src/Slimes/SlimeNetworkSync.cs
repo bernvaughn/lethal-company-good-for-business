@@ -1043,14 +1043,6 @@ namespace GoodForBusiness.Slimes
             Compat.LethalCasino.MarkChip(obj.GetComponent<GrabbableObject>());
         }
 
-        /// <summary>Runs on every peer. Shows or hides the calm mark on a Lethal Gorilla gorilla. The host decides who is calm.</summary>
-        [ClientRpc]
-        public void GorillaCalmClientRpc(NetworkObjectReference gorilla, bool calm, bool ate)
-        {
-            if (!gorilla.TryGet(out var obj)) return;
-            GorillaCalmMark.Set(obj.gameObject, calm, ate);
-        }
-
         /// <summary>Runs on every peer. A spider is pulled into the slime and shrinks. The host kills it when the show ends.</summary>
         [ClientRpc]
         public void EatSpiderClientRpc(NetworkObjectReference enemyRef)

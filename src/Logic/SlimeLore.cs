@@ -41,11 +41,11 @@ namespace GoodForBusiness.Logic
         public static readonly IReadOnlyDictionary<string, string> Defaults = new Dictionary<string, string>
         {
             ["EquipmentCost"] = "300", ["BeeLoverCost"] = "400", ["LanternCost"] = "300", ["ScoutCost"] = "300",
-            ["MedicCost"] = "300", ["BananaCost"] = "300", ["ProspectorCost"] = "300", ["BatteryCost"] = "300",
+            ["MedicCost"] = "300", ["ProspectorCost"] = "300", ["BatteryCost"] = "300",
             ["RescueCost"] = "300", ["PorterCost"] = "300", ["ScavengerCost"] = "300", ["CasinoCost"] = "300", ["DistractionCost"] = "300", ["CookingCost"] = "300", ["NoticeMeters"] = "40",
             ["DoorLimitStage"] = "2", ["TripSeconds"] = "60", ["BeehiveValue"] = "175",
             ["GrownLightMeters"] = "30", ["LighthouseMeters"] = "60", ["ScoutWaitSeconds"] = "30",
-            ["BiteHeal"] = "20", ["BananaCalmSeconds"] = "90", ["BananaPeaceMeters"] = "30",
+            ["BiteHeal"] = "20",
             ["RescueSeconds"] = "8", ["DigestSeconds"] = "120", ["HaulRangeMeters"] = "60",
             ["ReachSeconds"] = "20", ["RodRangeMeters"] = "25", ["PickupMeters"] = "8",
         };
@@ -72,10 +72,6 @@ namespace GoodForBusiness.Logic
                 "It looks like a cake. It is not a cake. Grows with {MedicCost}.",
                 "Hurt? Press E on it with empty hands. One bite heals {BiteHeal} health and the Medic shrinks a little. It regrows on a moon. Bigger means more bites.",
                 "Same bites, more of them. It will not fit the door."),
-            new SlimeLoreEntry(SlimeType.Banana, "BANANA SLIME", "banana",
-                "A small yellow slime with a stem on its head. It smells of ripe fruit. Grows with {BananaCost}.",
-                "It spits out bananas each time the ship lands. Hand one to a gorilla and it eats it and stays calm for {BananaCalmSeconds} seconds. A calm gorilla does not chase or hit.",
-                "Too big for the door. Gorillas within {BananaPeaceMeters} m stay calm without a banana, even a whole pack. Needs Lethal Gorilla."),
             new SlimeLoreEntry(SlimeType.Prospector, "PROSPECTOR SLIME", "prospector",
                 "A pup that sniffs at everything. Feed it {ProspectorCost} and it learns to find more scrap.",
                 "It follows its nose into the facility. It stops in the nearest room that still holds scrap nobody has touched, and waits for you to follow.",
