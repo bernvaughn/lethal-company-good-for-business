@@ -116,7 +116,18 @@ namespace GoodForBusiness.Slimes
                 BeginLaunch(round, spot, !found, false);
                 return;
             }
-            int key = DoorLaunch.LandingKey(SlimeLaunch.LandingId);
+            var step = DoorLaunchDecide(round, out int key, out var reason);
+            if (step == DoorLaunchStep.Wait) return;
+            if (step == DoorLaunchStep.Skip) { _doorLaunched = key; LogLaunchSkip(key, "door", reason ?? "skipped"); return; }
+            DoorLaunchBatch.Run(round, key);
+        }
+
+        /// <summary>Host only. What the door-size launch rule says for this slime now. It changes nothing.</summary>
+        internal DoorLaunchStep DoorLaunchDecide(StartOfRound round, out int key, out string? reason)
+        {
+            key = DoorLaunch.LandingKey(SlimeLaunch.LandingId);
+            reason = null;
+            if (!LaunchEnabled || isEnemyDead || _sync == null || IsFloating || IsTooBig || round.elevatorTransform == null) return DoorLaunchStep.Wait;
             var input = new DoorLaunchInput
             {
                 Enabled = true, Landed = round.shipHasLanded, DoorsClosed = round.hangarDoorsClosed, InShipPhase = round.inShipPhase,
@@ -126,13 +137,23 @@ namespace GoodForBusiness.Slimes
                 Captured = Captured, Away = IsAway, InFacility = InFacility, Errand = Errand != null,
                 PorterActive = Porter != null && Porter.Active, ScavActive = JobBusy,
             };
-            var step = DoorLaunch.Decide(input, out var reason);
-            if (step == DoorLaunchStep.Wait) return;
+            return DoorLaunch.Decide(input, out reason);
+        }
+
+        /// <summary>Host only. Launches this slime out of the door after <paramref name="delay"/> seconds. Marks the landing as done.</summary>
+        internal void LaunchThroughDoor(StartOfRound round, int key, float delay)
+        {
             _doorLaunched = key;
-            if (step == DoorLaunchStep.Skip) { LogLaunchSkip(key, "door", reason ?? "skipped"); return; }
             var (min, max) = LaunchBandNow(false);
             var pop = FindLaunchSpot(round, min, max, false, out bool ok);
-            BeginLaunch(round, pop, !ok, false);
+            BeginLaunch(round, pop, !ok, false, null, delay, true);
+        }
+
+        /// <summary>Host only. Flat distance to the inside door point, for the launch order.</summary>
+        internal float DoorDistance(StartOfRound round)
+        {
+            var d = InsideDoorPoint(round) - transform.position;
+            return Mathf.Sqrt(d.x * d.x + d.z * d.z);
         }
 
         private Vector3 LandingCenter(StartOfRound round)
@@ -284,7 +305,7 @@ namespace GoodForBusiness.Slimes
         private Vector3? _launchTo;
 
         /// <summary>Host only. Sends the launch. <paramref name="inward"/> is a return flight into the ship.</summary>
-        private void BeginLaunch(StartOfRound round, Vector3 to, bool fallback, bool inward, float? peakOverride = null)
+        private void BeginLaunch(StartOfRound round, Vector3 to, bool fallback, bool inward, float? peakOverride = null, float delay = 0f, bool doorRoute = false)
         {
             var from = transform.position;
             float dist = Vector3.Distance(from, to);
@@ -299,7 +320,19 @@ namespace GoodForBusiness.Slimes
             _launchInward = inward;
             _launchTo = to;
             _mode = Mode.Idle;
-            _plan.Rest(duration + 1f);
+            Vector3 via1 = default, via2 = default;
+            float restFor = duration;
+            if (doorRoute)
+            {
+                // Hop to the inside door point, glide out through the doorway, then the arc from the outside door point.
+                via1 = InsideDoorPoint(round);
+                via2 = RampFoot(round);
+                float arc = Vector3.Distance(via2, to);
+                duration = LaunchPath.Duration(arc);
+                peak = LaunchPath.Peak(arc);
+                restFor = DoorRoute.Total(DoorRoute.Durations((from.x, from.y, from.z), (via1.x, via1.y, via1.z), duration));
+            }
+            _plan.Rest(delay + restFor + 1f);
             if (inward && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime flies home ({Kind}): from {ShipHullBox.Distance(round, from):0.0} m from the hull");
             if (!inward && LaunchLog.ShouldLog(_loggedLanding, SlimeLaunch.LandingId))
@@ -313,7 +346,7 @@ namespace GoodForBusiness.Slimes
                         $"[GoodForBusiness] Slime launched from the ship ({(inward ? "home" : IsTooBig ? "too big" : "door")}, {Kind}): to ({to.x:0.0}, {to.z:0.0}), {away:0.0} m from the landing spot, {hull:0.0} m from the hull{(fallback ? ", fallback" : "")}");
                 }
             }
-            LaunchClientRpc(from, to, duration, peak, 0f, false);
+            LaunchClientRpc(from, to, duration, peak, delay, false, doorRoute, via1, via2);
         }
 
         private bool _takeOffFlight;
@@ -343,13 +376,13 @@ namespace GoodForBusiness.Slimes
             _plan.Rest(delay + duration + 1f);
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime flies home (take-off, {Kind}): from {distance:0.0} m");
-            LaunchClientRpc(from, to, duration, peak, delay, true);
+            LaunchClientRpc(from, to, duration, peak, delay, true, false, default, default);
         }
 
         [ClientRpc]
-        private void LaunchClientRpc(Vector3 from, Vector3 to, float duration, float peak, float delay, bool local)
+        private void LaunchClientRpc(Vector3 from, Vector3 to, float duration, float peak, float delay, bool local, bool route, Vector3 via1, Vector3 via2)
         {
-            SlimeLaunch.Begin(_sync!, this, from, to, duration, peak, delay, local);
+            SlimeLaunch.Begin(_sync!, this, from, to, duration, peak, delay, local, route, via1, via2);
         }
 
         [ClientRpc]
@@ -661,6 +694,45 @@ namespace GoodForBusiness.Slimes
             }
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Take-off fly-home: {flying} flying, {teleported} teleported, stagger {TakeOffFlight.Step(goos.Count):0.00} s");
+        }
+    }
+}
+
+namespace GoodForBusiness.Slimes
+{
+    /// <summary>Host only. At landing the door-size slimes that are due fly out one after another, nearest the door first.</summary>
+    internal static class DoorLaunchBatch
+    {
+        private static int _cursorKey;
+        private static float _cursor;
+
+        public static void Run(StartOfRound round, int key)
+        {
+            var goos = new List<BusinessGooAI>();
+            var dist = new List<float>();
+            foreach (var g in GooSpawner.Live.ToArray())
+            {
+                if (g == null || !g.IsSpawned) continue;
+                if (g.DoorLaunchDecide(round, out int k, out _) != DoorLaunchStep.Launch || k != key) continue;
+                goos.Add(g);
+                dist.Add(g.DoorDistance(round));
+            }
+            if (goos.Count == 0) return;
+            float setting = GoodForBusinessPlugin.ModConfig.LaunchStaggerSeconds.Value;
+            float offset = _cursorKey == key ? Mathf.Clamp(_cursor - Time.time, 0f, LaunchStagger.MaxTotalSeconds) : 0f;
+            var delays = LaunchStagger.Plan(dist, setting, offset);
+            float gap = LaunchStagger.Gap(goos.Count, setting);
+            float last = 0f;
+            foreach (float d in delays) last = Mathf.Max(last, d);
+            _cursorKey = key;
+            _cursor = Time.time + last + gap;
+            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Door launch: {goos.Count} slimes, gap {gap:0.00} s, total {last:0.0} s, setting {setting:0.00} s");
+            // Nearest first, so each landing spot is picked with the earlier ones in place.
+            var order = new List<int>();
+            for (int i = 0; i < goos.Count; i++) order.Add(i);
+            order.Sort((a, b) => delays[a] != delays[b] ? delays[a].CompareTo(delays[b]) : a.CompareTo(b));
+            foreach (int i in order) goos[i].LaunchThroughDoor(round, key, delays[i]);
         }
     }
 }

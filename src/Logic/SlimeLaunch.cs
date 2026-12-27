@@ -190,6 +190,114 @@ namespace GoodForBusiness.Logic
         }
     }
 
+    /// <summary>
+    /// The door flight of a door-size slime in three legs: a low hop to the inside door point, a flat glide through the doorway
+    /// to the outside door point, then the arc to the landing spot. Pure maths, so every peer draws the same flight.
+    /// </summary>
+    public static class DoorRoute
+    {
+        public const float HopPeak = 0.6f;
+        public const float GlideSeconds = 0.25f;
+        public const float HopMinSeconds = 0.25f;
+        public const float HopMaxSeconds = 0.8f;
+
+        public static float HopSeconds(float distance)
+        {
+            if (float.IsNaN(distance) || distance < 0f) distance = 0f;
+            return Math.Max(HopMinSeconds, Math.Min(HopMaxSeconds, HopMinSeconds + distance * 0.1f));
+        }
+
+        public static float Dist((float x, float y, float z) a, (float x, float y, float z) b)
+        {
+            float dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+            return (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
+        }
+
+        /// <summary>Leg times. The third leg is the given arc time.</summary>
+        public static float[] Durations((float x, float y, float z) from, (float x, float y, float z) inside, float arcSeconds) =>
+            new[] { HopSeconds(Dist(from, inside)), GlideSeconds, arcSeconds };
+
+        public static float[] Peaks(float arcPeak) => new[] { HopPeak, 0f, arcPeak };
+
+        public static float Total(float[] durations)
+        {
+            float sum = 0f;
+            foreach (var d in durations) sum += Math.Max(0f, d);
+            return sum;
+        }
+
+        /// <summary>The position at time t on points[0] to points[3] (four points, three legs). t is clamped to the whole flight.</summary>
+        public static (float x, float y, float z) Position((float x, float y, float z)[] points, float[] durations, float[] peaks, float t)
+        {
+            if (float.IsNaN(t) || t < 0f) t = 0f;
+            for (int i = 0; i < durations.Length; i++)
+            {
+                float d = Math.Max(0f, durations[i]);
+                if (t < d || i == durations.Length - 1)
+                    return LaunchPath.Position(points[i], points[i + 1], t, d, peaks[i]);
+                t -= d;
+            }
+            return points[points.Length - 1];
+        }
+    }
+
+    /// <summary>The gap between door launches at landing: the setting, shrunk so the whole launch fits in the cap.</summary>
+    public static class LaunchStagger
+    {
+        public const float MaxTotalSeconds = 4f;
+        public const float Default = 0.15f;
+        public const float Min = 0f;
+        public const float Max = 2f;
+
+        public static float Clamp(float setting) =>
+            float.IsNaN(setting) ? Default : Math.Max(Min, Math.Min(Max, setting));
+
+        /// <summary>Seconds between two launches.</summary>
+        public static float Gap(int count, float setting)
+        {
+            float s = Clamp(setting);
+            if (count <= 1 || s <= 0f) return 0f;
+            return Math.Min(s, MaxTotalSeconds / (count - 1));
+        }
+
+        /// <summary>Start delays in input order. The nearest slime to the door goes first; ties keep the input order.</summary>
+        public static float[] Plan(IReadOnlyList<float> doorDistances, float setting, float startOffset)
+        {
+            int n = doorDistances.Count;
+            var delays = new float[n];
+            if (n == 0) return delays;
+            var order = new int[n];
+            var key = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                order[i] = i;
+                float d = doorDistances[i];
+                key[i] = float.IsNaN(d) || d < 0f ? 0f : d;
+            }
+            Array.Sort(order, (a, b) => key[a] != key[b] ? key[a].CompareTo(key[b]) : a.CompareTo(b));
+            float gap = Gap(n, setting);
+            float offset = Math.Max(0f, startOffset);
+            for (int rank = 0; rank < n; rank++) delays[order[rank]] = offset + rank * gap;
+            return delays;
+        }
+    }
+
+    /// <summary>Limits the launch pops: at most <see cref="MaxSounds"/> in any <see cref="WindowSeconds"/> window.</summary>
+    public static class LaunchSoundGate
+    {
+        public const int MaxSounds = 3;
+        public const float WindowSeconds = 0.3f;
+
+        /// <summary>True when a sound may play now. Records it in the list. A refused sound is not recorded.</summary>
+        public static bool Allow(List<float> recentStartTimes, float now)
+        {
+            recentStartTimes.RemoveAll(t => now - t >= WindowSeconds || t > now);
+            if (recentStartTimes.Count >= MaxSounds) return false;
+            recentStartTimes.Add(now);
+            return true;
+        }
+    }
+
     /// <summary>The fixed time of day when every slime outside heads back to the ship.</summary>
     public static class HeadHome
     {

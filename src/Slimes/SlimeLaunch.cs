@@ -20,6 +20,10 @@ namespace GoodForBusiness.Slimes
             public float Start, Duration, Peak, Delay;
             /// <summary>From and To are ship-local. The slime stays a child of the ship.</summary>
             public bool Local;
+            /// <summary>A door flight: From, Via1 (inside the door), Via2 (outside the door), To. Leg times and peaks are set.</summary>
+            public bool HasRoute, Started;
+            public Vector3 Via1, Via2;
+            public float[] Legs = new float[0], Peaks = new float[0];
         }
 
         private static readonly List<Flight> Active = new List<Flight>();
@@ -68,7 +72,7 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Every peer. Starts the arc now.</summary>
         public static void Begin(SlimeNetworkSync sync, BusinessGooAI? goo, Vector3 from, Vector3 to, float duration, float peak,
-            float delay = 0f, bool local = false)
+            float delay = 0f, bool local = false, bool route = false, Vector3 via1 = default, Vector3 via2 = default)
         {
             if (sync == null) return;
             Cancel(sync);
@@ -89,7 +93,17 @@ namespace GoodForBusiness.Slimes
                 sync.transform.SetParent(null, true);
                 sync.transform.position = from;
             }
-            Active.Add(new Flight { Sync = sync, Goo = goo, From = from, To = to, Start = Time.time, Duration = duration, Peak = peak, Delay = delay, Local = local });
+            var flight = new Flight { Sync = sync, Goo = goo, From = from, To = to, Start = Time.time, Duration = duration, Peak = peak, Delay = delay, Local = local };
+            if (route && !local)
+            {
+                flight.HasRoute = true;
+                flight.Via1 = via1;
+                flight.Via2 = via2;
+                flight.Legs = DoorRoute.Durations((from.x, from.y, from.z), (via1.x, via1.y, via1.z), duration);
+                flight.Peaks = DoorRoute.Peaks(peak);
+                flight.Duration = DoorRoute.Total(flight.Legs);
+            }
+            Active.Add(flight);
             Members.Add(sync);
         }
 
@@ -145,7 +159,14 @@ namespace GoodForBusiness.Slimes
                 }
                 var tr = f.Sync.transform;
                 float t = Time.time - f.Start - f.Delay;
-                var p = LaunchPath.Position((f.From.x, f.From.y, f.From.z), (f.To.x, f.To.y, f.To.z), Mathf.Max(0f, t), f.Duration, f.Peak);
+                (float x, float y, float z) p;
+                if (f.HasRoute)
+                {
+                    p = DoorRoute.Position(new[] { (f.From.x, f.From.y, f.From.z), (f.Via1.x, f.Via1.y, f.Via1.z), (f.Via2.x, f.Via2.y, f.Via2.z), (f.To.x, f.To.y, f.To.z) },
+                        f.Legs, f.Peaks, t);
+                    if (!f.Started && t >= 0f) { f.Started = true; f.Goo?.PlayLaunchPop(); }
+                }
+                else p = LaunchPath.Position((f.From.x, f.From.y, f.From.z), (f.To.x, f.To.y, f.To.z), Mathf.Max(0f, t), f.Duration, f.Peak);
                 if (f.Local) tr.localPosition = new Vector3(p.x, p.y, p.z);
                 else tr.position = new Vector3(p.x, p.y, p.z);
                 if (host && f.Goo != null) f.Goo.serverPosition = tr.position;

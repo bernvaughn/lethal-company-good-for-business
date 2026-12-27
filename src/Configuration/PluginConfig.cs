@@ -197,6 +197,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> WanderRangePerSizeStage { get; }
         public ConfigEntry<float> CompanyMoonRangeMultiplier { get; }
         public ConfigEntry<bool> LaunchOnLanding { get; }
+        public ConfigEntry<float> LaunchStaggerSeconds { get; }
         public ConfigEntry<bool> JumpBetweenFloors { get; }
         public ConfigEntry<float> FloorJumpAfterSeconds { get; }
         public ConfigEntry<string> HeadHomeTime { get; }
@@ -703,6 +704,9 @@ namespace GoodForBusiness.Configuration
                 "How far from the ship ramp a slime too big for the ship roams while landed, in metres, one entry per size stage. Only the too-big stages are used. A braver slime goes a little farther.");
             LaunchOnLanding = config.Bind("Wander", "LaunchOnLanding", true,
                 "Slimes fly off the ship in an arc when it lands, so they do not need a walk route to the ground. Too-big slimes go shortly before touchdown (see TooBigLaunchSecondsBeforeTouchdown). Slimes with a job away from the ship go on the first door opening after each landing (also when the door is already open). When false, slimes use the walk route.");
+            LaunchStaggerSeconds = config.Bind("Wander", "LaunchStaggerSeconds", LaunchStagger.Default,
+                new ConfigDescription("Seconds between door-size slimes leaving the ship at landing, nearest the door first. 0 launches them all at once. The whole launch never takes longer than 4 seconds: with many slimes the gap shrinks to fit.",
+                    new AcceptableValueRange<float>(LaunchStagger.Min, LaunchStagger.Max)));
             JumpBetweenFloors = config.Bind("Wander", "JumpBetweenFloors", true,
                 "Grown slimes jump up and down between ship floors to clear map spots that fit their size. Turn off for stairs only.");
             FloorJumpAfterSeconds = config.Bind("Wander", "FloorJumpAfterSeconds", 10f,

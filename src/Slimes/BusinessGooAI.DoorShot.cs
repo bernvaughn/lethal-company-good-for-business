@@ -299,6 +299,21 @@ namespace GoodForBusiness.Slimes
             }
         }
 
+        private static readonly List<float> LaunchPopTimes = new List<float>();
+
+        /// <summary>Every peer. A quiet cork pop as a door-size slime leaves. At most a few play at once; the flight never waits for it.</summary>
+        internal void PlayLaunchPop()
+        {
+            if (creatureSFX == null || !LaunchSoundGate.Allow(LaunchPopTimes, Time.time)) return;
+            if (_popClip == null)
+            {
+                var data = EjectSounds.CorkPop();
+                _popClip = AudioClip.Create("GfbCorkPop", data.Length, 1, EjectSounds.SampleRate, false);
+                _popClip.SetData(data, 0);
+            }
+            creatureSFX.PlayOneShot(_popClip, EjectSounds.Volume * EjectSounds.DoorVolumeFactor);
+        }
+
         private void PlayEject(bool pop)
         {
             if (creatureSFX == null) return;

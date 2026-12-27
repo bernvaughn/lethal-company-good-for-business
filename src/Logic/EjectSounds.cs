@@ -8,6 +8,8 @@ namespace GoodForBusiness.Logic
         public const int SampleRate = 22050;
         /// <summary>Louder than the other slime sounds.</summary>
         public const float Volume = 1f;
+        /// <summary>The door-size launch pop is quieter than the too-big shot.</summary>
+        public const float DoorVolumeFactor = 0.6f;
         public const float StretchSeconds = 1f;
         public const float PopSeconds = 0.4f;
 
