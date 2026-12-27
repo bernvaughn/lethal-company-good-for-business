@@ -61,7 +61,7 @@ namespace GoodForBusiness.Slimes
                     var foot = fwd[fwd.Count - 1];
                     // The back path starts at the goal side and stops at the gap: its last corner is the top.
                     var top = back[back.Count - 1];
-                    if (Mathf.Abs(top.y - foot.y) > LadderJump.StepLimit)
+                    if (LadderJump.IsSteep(T3(foot), T3(top), LadderJump.StepLimit))
                     {
                         climb = new Climb { Foot = T3(foot), Top = T3(top), Link = false };
                         return true;

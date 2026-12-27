@@ -32,13 +32,24 @@ namespace GoodForBusiness.Logic
         /// <summary>A collider counts for the arc only when its two largest sides are both at least this (a railing or a ladder is thin).</summary>
         public const float BigLargest = 4f, BigMiddle = 1.5f;
 
-        /// <summary>The first corner pair whose rise (up or down) is more than the step limit.</summary>
+        /// <summary>A climb is steep: the rise is at least this many times the flat distance (45 degrees). A long gentle slope is walked, not jumped.</summary>
+        public const float MinSteepness = 1f;
+
+        public static bool IsSteep((float x, float y, float z) foot, (float x, float y, float z) top, float stepLimit)
+        {
+            float rise = Math.Abs(top.y - foot.y);
+            if (rise <= stepLimit) return false;
+            float dx = top.x - foot.x, dz = top.z - foot.z;
+            return rise >= MinSteepness * (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        /// <summary>The first corner pair whose rise (up or down) is more than the step limit and steep enough to be a ladder, link or ledge.</summary>
         public static bool FindClimb(IReadOnlyList<(float x, float y, float z)> corners, float stepLimit, out Climb climb)
         {
             climb = default;
             for (int i = 0; i + 1 < corners.Count; i++)
             {
-                if (Math.Abs(corners[i + 1].y - corners[i].y) <= stepLimit) continue;
+                if (!IsSteep(corners[i], corners[i + 1], stepLimit)) continue;
                 climb = new Climb { Foot = corners[i], Top = corners[i + 1], Link = true };
                 return true;
             }

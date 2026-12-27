@@ -27,6 +27,23 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void LongGentleSlopeIsNoClimb()
+        {
+            // 8 m up over 60 m: a hill, not a ladder.
+            Assert.False(LadderJump.FindClimb(Route((0, 0, 0), (60, 8, 0)), LadderJump.StepLimit, out _));
+            Assert.False(LadderJump.FindClimb(Route((0, 0, 0), (10, 4, 0)), LadderJump.StepLimit, out _));
+            Assert.False(LadderJump.IsSteep((0, 0, 0), (10, 4, 0), LadderJump.StepLimit));
+        }
+
+        [Fact]
+        public void SteepLinkAndLedgeAreClimbs()
+        {
+            Assert.True(LadderJump.IsSteep((0, 0, 0), (2, 6, 0), LadderJump.StepLimit)); // ladder with a lean
+            Assert.True(LadderJump.IsSteep((0, 0, 0), (0, -5, 0), LadderJump.StepLimit)); // sheer drop
+            Assert.False(LadderJump.IsSteep((0, 0, 0), (0.5f, 1.2f, 0), LadderJump.StepLimit)); // small step
+        }
+
+        [Fact]
         public void DropIsFound()
         {
             Assert.True(LadderJump.FindClimb(Route((0, 8, 0), (3, 8, 0), (3, 1, 0)), LadderJump.StepLimit, out var c));
