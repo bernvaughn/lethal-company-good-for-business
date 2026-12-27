@@ -405,7 +405,7 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Size of a baby slime as a factor of the old baby size. 1 is the size before this setting existed. SizeVariation still applies on top. Grown sizes do not change. Applies to babies that already exist.",
                     new AcceptableValueRange<float>(BabySizeRules.Min, BabySizeRules.Max)));
             SizePerSizeStage = config.Bind("Grown Slime", "SizePerSizeStage", SizeStages.DefaultScales,
-                new ConfigDescription("Comma-separated size per size stage, in base body widths (0.22 m, the old baby size before BabySize). BabySize does not change these. The first entry is the first grown size. Each entry must be 1 or more. Decimals are allowed (for example 4.5). A stage that fits the door is drawn narrower than the door. A too-big stage is drawn at least 1.2 times as wide as the door.", null));
+                new ConfigDescription("Comma-separated size per size stage, as a multiple of the base body radius (0.40 m, a baby at BabySize 1). The body radius of a stage is 0.40 m times its entry times its own SizeVariation. BabySize does not change these. The first entry is the first grown size. Each entry must be 1 or more and larger than the one before. A list that does not rise is lifted and a warning is logged. Decimals are allowed (for example 4.5). The door does not change the size.", null));
             DoorLimitStage = config.Bind("Grown Slime", "DoorLimitStage", SizeStages.DefaultDoorLimit,
                 new ConfigDescription("From this size stage upward a slime is too big for the ship door. It floats around the ship in orbit (looking sad), comes down to roam near the ship on a moon and shows its normal face there. Stage 0 is the first grown size. -1 means no slime is too big.",
                     new AcceptableValueRange<int>(-1, 10)));
@@ -820,7 +820,13 @@ namespace GoodForBusiness.Configuration
             {
                 LogValidationError(entry, entry.DefaultValue, "Expected comma-separated numbers of 1 or more");
                 entry.Value = (string)entry.DefaultValue;
+                return;
             }
+            int stages = SizeStages.MaxStage(SizeStages.ParseCosts(GoodForBusinessPlugin.ModConfig?.StageGrowthCosts?.Value)) + 1;
+            var parsed = SizeStages.ParseScales(entry.Value);
+            if (!SizeStages.IsIncreasing(entry.Value) || parsed.Length < stages)
+                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] SizePerSizeStage must have one rising entry per size stage (" + stages
+                    + "). It is lifted to: " + string.Join(",", System.Linq.Enumerable.Select(SizeStages.Effective(parsed, stages - 1), f => f.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))));
         }
 
         private static void OnHeadHomeChanged(ConfigEntry<string> entry)

@@ -19,12 +19,14 @@ namespace GoodForBusiness.Slimes
             }
         }
 
+        /// <summary>The effective table: strictly increasing, one entry per stage.</summary>
         public static float[] Scales
         {
             get
             {
                 var t = GoodForBusinessPlugin.ModConfig.SizePerSizeStage.Value;
-                if (t != _scaleText) { _scaleText = t; _scales = SizeStages.ParseScales(t); }
+                int max = MaxStage;
+                if (t != _scaleText || _scales.Length != max + 1) { _scaleText = t; _scales = SizeStages.Effective(SizeStages.ParseScales(t), max); }
                 return _scales;
             }
         }
@@ -35,5 +37,11 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Scale in baby sizes for a creature stage, before the personal factor and the door clamp.</summary>
         public static float StageScale(int stage) => SizeStages.ScaleFor(Scales, stage);
+
+        /// <summary>The draw scale of a full-size slime at a stage.</summary>
+        public static float DrawScale(int stage, float personal) => SlimeBody.DrawScale(StageScale(stage), personal);
+
+        /// <summary>The world body radius of a full-size slime at a stage, in metres.</summary>
+        public static float WorldRadius(int stage, float personal) => SlimeBody.WorldRadius(StageScale(stage), personal);
     }
 }

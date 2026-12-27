@@ -83,7 +83,7 @@ namespace GoodForBusiness.Slimes
                 var pos = sync.transform.position;
                 bool inside = round.shipInnerRoomBounds != null && ShipClearance.InShip(pos);
                 int stage = goo != null ? goo.SizeStage.Value : 0;
-                float radius = SlimeBody.Radius(SizeConfig.StageScale(stage) * sync.PersonalSize);
+                float radius = SizeConfig.WorldRadius(stage, sync.PersonalSize);
                 Active.Add(new Entry { Sync = sync, Goo = goo, Start = pos, Inside = inside, Seed = (int)sync.NetworkObjectId, Radius = radius });
                 Members.Add(sync);
                 if (item != null) { item.grabbable = false; baby++; }

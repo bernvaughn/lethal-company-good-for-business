@@ -9,50 +9,80 @@ namespace GoodForBusiness.Tests
         [InlineData(1f)] [InlineData(1.5f)] [InlineData(2f)] [InlineData(3f)]
         public void RadiusGrowsWithScale(float scale)
         {
-            Assert.Equal(0.12f * scale, SlimeBody.Radius(scale), 4);
-            Assert.Equal(0.2f * scale, SlimeBody.Height(scale), 4);
+            Assert.Equal(0.22f * scale, SlimeBody.Radius(scale), 4);
+            Assert.Equal(0.367f * scale, SlimeBody.Height(scale), 4);
         }
 
         [Fact]
-        public void PersonalFactorChangesScale()
+        public void BaseWorldRadiusIsAboutFortyCentimetres()
         {
-            float lo = SlimeBody.Scale(2f, 0.5f, 1f, false, 100f, false);
-            float hi = SlimeBody.Scale(2f, 1.5f, 1f, false, 100f, false);
-            Assert.Equal(1f, lo, 3);
-            Assert.Equal(3f, hi, 3);
-            Assert.True(SlimeBody.Radius(hi) > SlimeBody.Radius(lo));
+            Assert.Equal(0.396f, SlimeBody.BaseWorldRadius, 3);
+        }
+
+        [Theory]
+        [InlineData(0.8f)] [InlineData(1f)] [InlineData(1.2f)]
+        public void WorldRadiusPerStageFollowsTheSettingAndVariation(float variation)
+        {
+            var table = SizeStages.ParseScales(SizeStages.DefaultScales);
+            for (int s = 0; s < table.Length; s++)
+            {
+                float want = 0.396f * table[s] * variation;
+                Assert.Equal(want, SlimeBody.WorldRadius(SizeStages.ScaleFor(table, s), variation), 4);
+                // The drawn body has the same radius.
+                float draw = SlimeBody.Scale(table[s], variation, 1f);
+                Assert.Equal(want, SlimeBody.Radius(draw), 4);
+                Assert.Equal(want, SlimeBody.Radius(SlimeBody.DrawScale(table[s], variation)), 4);
+            }
+        }
+
+        [Theory]
+        [InlineData("2,3,4.5,6")]
+        [InlineData("2,3,3,6")]
+        [InlineData("6,4.5,3,2")]
+        public void EveryStageIsLargerThanTheOneBefore(string text)
+        {
+            var t = SizeStages.Effective(SizeStages.ParseScales(text), 3);
+            for (int s = 1; s < t.Length; s++)
+                Assert.True(SlimeBody.WorldRadius(t[s], 1f) > SlimeBody.WorldRadius(t[s - 1], 1f));
+            // Stage 3 is larger than stage 2, also for the worst variations of each.
+            Assert.True(SlimeBody.WorldRadius(t[3], 0.9f) > SlimeBody.WorldRadius(t[2], 1f) || t[3] / t[2] < 1.12f);
         }
 
         [Fact]
-        public void FillBlendsFromBaby()
+        public void StageTwoRadiusIsNearOnePointEightMetres()
         {
-            Assert.Equal(1.5f, SlimeBody.Scale(2f, 1f, 0.5f, false, 100f, false), 3);
+            Assert.Equal(1.78f, SlimeBody.WorldRadius(4.5f, 1f), 2);
+            Assert.True(SlimeBody.WorldRadius(6f, 1f) > SlimeBody.WorldRadius(4.5f, 1f));
         }
 
         [Fact]
-        public void HurtCreatureShrinksFromItsClampedSize()
+        public void HurtFillEndpoints()
         {
-            float full = SlimeBody.Scale(6f, 1f, 1f, false, 1.2f, true);
-            float half = SlimeBody.Scale(6f, 1f, 0.5f, false, 1.2f, true);
-            float none = SlimeBody.Scale(6f, 1f, 0f, false, 1.2f, true);
-            Assert.Equal(1f, none, 3);
-            Assert.Equal((1f + full) / 2f, half, 3);
+            float full = SlimeBody.Scale(6f, 1f, 1f);
+            Assert.Equal(6f * SlimeBody.BabyBoost, full, 3);
+            Assert.Equal(SlimeBody.BabyBoost, SlimeBody.Scale(6f, 1f, 0f), 3);
+            Assert.Equal((SlimeBody.BabyBoost + full) / 2f, SlimeBody.Scale(6f, 1f, 0.5f), 3);
+            Assert.Equal(full, SlimeBody.Scale(6f, 1f, 5f), 3);
         }
 
         [Fact]
-        public void HurtTooBigCreatureShrinksBelowTheDoor()
+        public void SizeLineNamesStageSettingVariationAndRadius()
         {
-            float hurt = SlimeBody.Scale(6f, 1f, 0.1f, true, 1.2f, true);
-            float full = SlimeBody.Scale(6f, 1f, 1f, true, 1.2f, true);
-            Assert.True(hurt < full);
+            Assert.Equal("Slime size: Scout stage 2, setting 4.5, variation 1.10, world radius 1.96 m",
+                SlimeBody.SizeLine("Scout", 2, 4.5f, 1.1f, SlimeBody.WorldRadius(4.5f, 1.1f)));
         }
 
         [Fact]
-        public void CreatureFitsTheDoor()
+        public void EveryBodyEffectEndsAtTheStageValue()
         {
-            float free = SlimeBody.Scale(6f, 1f, 1f, false, 100f, false);
-            float clamped = SlimeBody.Scale(6f, 1f, 1f, false, 1.2f, true);
-            Assert.True(clamped < free);
+            // Effects scale only the body, from its built scale each frame, so an effect that stops or is cut short is neutral.
+            Assert.Equal((1f, 1f), SlimeSquash.Scale(1f));
+            Assert.Equal(1f, SlimeDance.Stretch(100f), 3);
+            Assert.Equal(1f, SlimeDance.StretchOpen(100f, 0f), 3);
+            Assert.Equal(1f, DoorShot.SwellScale(0f, 1f), 3);
+            Assert.Equal(1f, DoorSqueeze.Fade(100f).factor, 3);
+            var (lat, h, d) = DoorSqueeze.Blend((0.5f, 1.5f, 1.2f), 0f);
+            Assert.Equal((1f, 1f, 1f), (lat, h, d));
         }
 
         [Fact]

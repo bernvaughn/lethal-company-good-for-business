@@ -50,9 +50,8 @@ namespace GoodForBusiness.Slimes
         private float _deathStart;
         private float _deathSeconds = 1f;
         private static AudioClip? _eatClip;
-        internal const float GrownScale = 4f;
         /// <summary>A baby slime item is drawn and grabbed this much bigger than the base body, so a player can see it.</summary>
-        internal const float ItemSizeBoost = 1.8f;
+        internal const float ItemSizeBoost = SlimeBody.BabyBoost;
 
         private int CreatureStage => _item == null && _sync != null && _sync.Goo != null ? _sync.Goo.SizeStage.Value : 0;
 
@@ -61,10 +60,8 @@ namespace GoodForBusiness.Slimes
 
         private float TargetScale()
         {
-            float want = SlimeBody.Scale(
-                SizeConfig.StageScale(CreatureStage), _sync!.PersonalSize, _sync.SizeFill,
-                SizeConfig.IsTooBig(CreatureStage), ShipDoorGauge.Width, _item == null && _sync.Grown.Value);
-            return _item != null ? BabySizeRules.ItemScale(want, GoodForBusinessPlugin.ModConfig.BabySize.Value, ItemSizeBoost) : want;
+            if (_item != null) return BabySizeRules.ItemScale(_sync!.PersonalSize, GoodForBusinessPlugin.ModConfig.BabySize.Value, SlimeBody.BabyBoost);
+            return SlimeBody.Scale(SizeConfig.StageScale(CreatureStage), _sync!.PersonalSize, _sync.SizeFill);
         }
 
         private void Start()
@@ -569,7 +566,9 @@ namespace GoodForBusiness.Slimes
                 }
             }
             float factor = _sync.PersonalSize;
-            _scale = Mathf.MoveTowards(_scale, TargetScale(), Mathf.Max(1f, SizeConfig.StageScale(CreatureStage) - 1f) * factor * Time.deltaTime);
+            float target = TargetScale();
+            _scale = Mathf.MoveTowards(_scale, target, Mathf.Max(1f, target - 1f) * factor * Time.deltaTime);
+            LogSizeChange(target);
             ApplyScale();
         }
 
@@ -588,6 +587,19 @@ namespace GoodForBusiness.Slimes
             if (_trigger != null) _trigger.transform.localScale = Vector3.one * k;
             LogFeedBox();
             if (_scan != null) _scan.transform.localScale = Vector3.one * k;
+        }
+
+        private float _loggedSizeTarget = -1f;
+
+        /// <summary>Debug log, once per change of the target size: stage, setting, variation and world radius.</summary>
+        private void LogSizeChange(float target)
+        {
+            if (Mathf.Abs(target - _loggedSizeTarget) < 0.001f) return;
+            _loggedSizeTarget = target;
+            if (!GoodForBusinessPlugin.ModConfig.DebugLogging.Value) return;
+            bool baby = _item != null || !_sync!.Grown.Value;
+            float setting = baby ? GoodForBusinessPlugin.ModConfig.BabySize.Value : SizeConfig.StageScale(CreatureStage);
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + SlimeBody.SizeLine(_sync!.SlimeKind + (baby ? " baby" : ""), CreatureStage, setting, _sync.PersonalSize, SlimeBody.Radius(target)));
         }
 
         private float _loggedBoxScale = -1f;
@@ -809,7 +821,7 @@ namespace GoodForBusiness.Slimes
             if (dancing)
             {
                 float t = emoteDance ? Time.time - _emoteStart : Time.time - _danceStart;
-                if (!_wiggled) { _bodyRotBase = _body!.localRotation; _wiggled = true; }
+                _wiggled = true; // _bodyRotBase is the built rotation, so a head shake in progress is never captured
                 _body!.localRotation = _bodyRotBase * Quaternion.Euler(0f, emoteDance ? SlimeDance.WiggleOpen(t, emoteEnv) : SlimeDance.WiggleDegrees(t), 0f);
                 if (GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
                 {
@@ -874,6 +886,7 @@ namespace GoodForBusiness.Slimes
             _bodyRenderer = body.GetComponent<Renderer>();
             _bodyBase = _body.localPosition;
             _bodyScaleBase = _body.localScale;
+            _bodyRotBase = _body.localRotation;
             if (_item != null) _item.mainObjectRenderer = body.GetComponent<MeshRenderer>();
             if (_sync.SlimeKind == SlimeType.Lantern && GetComponent<LanternGlow>() == null) gameObject.AddComponent<LanternGlow>();
             if (_sync.SlimeKind == SlimeType.Battery && GetComponent<BatteryGlow>() == null) gameObject.AddComponent<BatteryGlow>();

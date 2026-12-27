@@ -128,29 +128,30 @@ namespace GoodForBusiness.Tests
             Assert.Equal(0f, SizeStages.DoorWidthFromHits(float.NaN, 1f));
         }
 
-        [Theory]
-        [InlineData(1.2f)]
-        [InlineData(2f)]
-        [InlineData(3.7f)]
-        public void ClampBothSides(float door)
+        [Fact]
+        public void EffectiveKeepsAValidTable()
         {
-            // Too big: even a tiny drawing is lifted to 1.2 times the door.
-            float big = SizeStages.ClampedScale(1f, true, door) * SizeStages.BabyWidth;
-            Assert.True(big >= door * 1.2f - 0.0001f);
-            // A big drawing stays big.
-            float huge = SizeStages.ClampedScale(100f, true, door) * SizeStages.BabyWidth;
-            Assert.True(huge >= big);
-            // Fits: even a huge drawing is cut below the door.
-            float small = SizeStages.ClampedScale(100f, false, door) * SizeStages.BabyWidth;
-            Assert.True(small <= door * 0.95f + 0.0001f);
-            Assert.Equal(1f, SizeStages.ClampedScale(1f, false, 100f), 3);
+            Assert.Equal(new[] { 2f, 3f, 4.5f, 6f }, SizeStages.Effective(new[] { 2f, 3f, 4.5f, 6f }, 3));
+        }
+
+        [Theory]
+        [InlineData("2,3,3,6")]
+        [InlineData("6,4.5,3,2")]
+        [InlineData("2,3")]
+        [InlineData("5,5,5,5")]
+        public void EffectiveRisesForAnyList(string text)
+        {
+            var t = SizeStages.Effective(SizeStages.ParseScales(text), 3);
+            Assert.Equal(4, t.Length);
+            for (int i = 1; i < t.Length; i++) Assert.True(t[i] > t[i - 1]);
         }
 
         [Fact]
-        public void ClampWithUnknownDoorKeepsScale()
+        public void IsIncreasingFindsFlatAndFalling()
         {
-            Assert.Equal(9f, SizeStages.ClampedScale(9f, true, 0f), 3);
-            Assert.Equal(4f, SizeStages.ClampedScale(4f, false, 0f), 3);
+            Assert.True(SizeStages.IsIncreasing("2,3,4.5,6"));
+            Assert.False(SizeStages.IsIncreasing("2,3,3,6"));
+            Assert.False(SizeStages.IsIncreasing("6,4,2"));
         }
     }
 }

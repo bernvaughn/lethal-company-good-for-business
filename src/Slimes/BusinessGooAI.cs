@@ -592,7 +592,7 @@ namespace GoodForBusiness.Slimes
             bool aboard = IsAboard(round);
             bool onGround = ShipWalkMap.OnMap(pos, out var floorKind) && floorKind == FloorKind.Ground;
             bool outside = InFacility || !aboard || onGround;
-            float maxHop = 0.9f * SizeConfig.StageScale(SizeStage.Value);
+            float maxHop = 0.9f * SizeConfig.StageScale(SizeStage.Value); // hop length per stage entry
             var rules = IsTooBig ? new HopRules { Outside = true, KeepOutOfRoom = _mode == Mode.Out } : HopRules.Default(outside);
             Vector3 hopGoal;
             var leg = MapLeg(pos, aboard, onGround, out var legRules);
@@ -1873,9 +1873,7 @@ namespace GoodForBusiness.Slimes
         {
             get
             {
-                float scale = SlimeBody.Scale(SizeConfig.StageScale(SizeStage.Value), _sync != null ? _sync.PersonalSize : 1f, 1f,
-                    IsTooBig, ShipDoorGauge.Width, true);
-                return Mathf.Max(BodyRadius, SlimeBody.Radius(scale));
+                return Mathf.Max(BodyRadius, SizeConfig.WorldRadius(SizeStage.Value, _sync != null ? _sync.PersonalSize : 1f));
             }
         }
 

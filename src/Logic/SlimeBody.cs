@@ -6,22 +6,37 @@ namespace GoodForBusiness.Logic
     /// <summary>The size of a slime's body for room checks. One rule for hops, spawns, growth and recall. No Unity types.</summary>
     public static class SlimeBody
     {
-        public const float BaseRadius = 0.12f;
-        public const float BaseHeight = 0.2f;
+        /// <summary>The radius of the drawn mesh at draw scale 1, in metres.</summary>
+        public const float BaseRadius = 0.22f;
+        public const float BaseHeight = 0.367f;
         public const float MaxProbeHeight = 1.5f;
+        /// <summary>A baby slime item is drawn this much bigger than the mesh. A baby at BabySize 1 has this boost.</summary>
+        public const float BabyBoost = 1.8f;
+        /// <summary>The world radius of a baby at BabySize 1. A stage entry multiplies it.</summary>
+        public const float BaseWorldRadius = BaseRadius * BabyBoost;
+
+        /// <summary>The draw scale of a full-size slime: stage entry times the baby boost times its own variation.</summary>
+        public static float DrawScale(float entry, float personal) => entry * BabyBoost * personal;
+
+        /// <summary>The world body radius of a full-size slime. One rule for every form.</summary>
+        public static float WorldRadius(float entry, float personal) => BaseWorldRadius * entry * personal;
 
         /// <summary>
-        /// The drawn scale of a slime before any item boost. A creature applies the door clamp to its full size.
-        /// The fill (0 baby size, 1 full size) then moves the body between baby and that full size.
+        /// The drawn scale of a grown slime. The fill (0 baby size, 1 full size) moves the body between
+        /// a baby and the full stage size, so a hurt slime shrinks and recovers.
         /// </summary>
-        public static float Scale(float stageScale, float personal, float fill, bool tooBig, float doorWidth, bool creature)
+        public static float Scale(float entry, float personal, float fill)
         {
-            float full = stageScale * personal;
-            if (creature) full = SizeStages.ClampedScale(full, tooBig, doorWidth);
-            float baby = personal;
+            float full = DrawScale(entry, personal);
+            float baby = BabyBoost * personal;
             if (fill < 0f) fill = 0f; else if (fill > 1f) fill = 1f;
             return baby + (full - baby) * fill;
         }
+
+        /// <summary>The debug line for a size change.</summary>
+        public static string SizeLine(string kind, int stage, float setting, float variation, float worldRadius)
+            => string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "Slime size: {0} stage {1}, setting {2:0.##}, variation {3:0.00}, world radius {4:0.00} m", kind, stage, setting, variation, worldRadius);
 
         public static float Radius(float scale) => BaseRadius * scale;
         public static float Height(float scale) => BaseHeight * scale;
