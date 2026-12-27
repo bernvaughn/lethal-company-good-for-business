@@ -12,10 +12,10 @@ namespace GoodForBusiness.Tests
         private static readonly System.Collections.Generic.ISet<string> Def = SlimeCombat.ParseNames(SlimeCombat.DefaultIgnored);
 
         [Fact]
-        public void DefaultIgnoreListHasTheSevenNames()
+        public void DefaultIgnoreListHasTheEightNames()
         {
-            Assert.Equal(7, Def.Count);
-            foreach (var n in new[] { "Flowerman", "Girl", "Masked", "Manticoil", "Docile Locust Bees", "Hoarding bug", "Blob" })
+            Assert.Equal(8, Def.Count);
+            foreach (var n in new[] { "Flowerman", "Girl", "Masked", "Manticoil", "Docile Locust Bees", "Hoarding bug", "Blob", "Puffer" })
             {
                 Assert.Contains(n, Def);
                 Assert.False(SlimeCombat.Attacks(n, SlimeType.Equipment, Def));
@@ -106,10 +106,10 @@ namespace GoodForBusiness.Tests
 
         private static readonly System.Collections.Generic.ISet<string> Big = SlimeCombat.ParseNames(SlimeCombat.DefaultIgnoredTooBig);
 
-        [Fact] public void DefaultTooBigListHasElevenNames() => Assert.Equal(11, Big.Count);
+        [Fact] public void DefaultTooBigListHasTenNames() { Assert.Equal(10, Big.Count); Assert.DoesNotContain("Puffer", Big); }
 
         [Theory]
-        [InlineData("Raptor")] [InlineData("Bunker Spider")] [InlineData("Centipede")] [InlineData("Baboon hawk")] [InlineData("Puffer")]
+        [InlineData("Raptor")] [InlineData("Bunker Spider")] [InlineData("Centipede")] [InlineData("Baboon hawk")]
         [InlineData("Old Tarantula")] [InlineData("Orb Weaver")] [InlineData("Ogre-faced Spider")] [InlineData("Trapdoor Spider")]
         [InlineData("Tarantula Wolf Spider")] [InlineData("Jumping Spider")]
         public void ListedMonsterAttacksGrownButNotTooBig(string name)
@@ -147,6 +147,17 @@ namespace GoodForBusiness.Tests
             Assert.False(SlimeCombat.Attacks("Flowerman", SlimeType.Equipment, true, Def, Big));
             Assert.False(SlimeCombat.Attacks("Red Locust Bees", SlimeType.BeeLover, false, Def, Big));
             Assert.True(SlimeCombat.Attacks("Red Locust Bees", SlimeType.Equipment, true, Def, Big));
+        }
+
+        [Fact]
+        public void PufferIgnoresEverySlimeAndScaresNone()
+        {
+            foreach (SlimeType k in System.Enum.GetValues(typeof(SlimeType)))
+                foreach (var big in new[] { false, true })
+                {
+                    Assert.False(SlimeCombat.Attacks("Puffer", k, big, Def, Big));
+                    Assert.False(SlimeCombat.Threatens("Puffer", k, big, Def, Big, SlimeCombat.ParseNames("")));
+                }
         }
 
         [Fact]

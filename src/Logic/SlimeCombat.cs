@@ -18,7 +18,7 @@ namespace GoodForBusiness.Logic
     public static class SlimeCombat
     {
         /// <summary>Monsters that leave slimes alone, by the game's enemyName. Every other monster attacks a slime it meets.</summary>
-        public const string DefaultIgnored = "Flowerman,Girl,Masked,Manticoil,Docile Locust Bees,Hoarding bug,Blob";
+        public const string DefaultIgnored = "Flowerman,Girl,Masked,Manticoil,Docile Locust Bees,Hoarding bug,Blob,Puffer";
         /// <summary>Creatures that can never hurt a slime. A slime never turns back, flees or looks scared for them.</summary>
         public const string DefaultHarmless = "Manticoil, Docile Locust Bees";
         /// <summary>A slime always turns back for this monster, even if a user puts it on an ignore list.</summary>
@@ -27,7 +27,7 @@ namespace GoodForBusiness.Logic
         /// <summary>Hung to Dry spiders. The Jumping Spider is left out: the crew can adopt it as a pet.</summary>
         public const string HungToDrySpiders = "Old Tarantula,Orb Weaver,Ogre-faced Spider,Trapdoor Spider,Tarantula Wolf Spider";
         /// <summary>Monsters that attack a door-size grown slime but never a too-big one.</summary>
-        public const string DefaultIgnoredTooBig = "Raptor,Bunker Spider,Centipede,Baboon hawk,Puffer," + HungToDrySpiders + ",Jumping Spider";
+        public const string DefaultIgnoredTooBig = "Raptor,Bunker Spider,Centipede,Baboon hawk," + HungToDrySpiders + ",Jumping Spider";
         public const float ScaredRefreshSeconds = 1f;
         public const string DefaultKinds = "Equipment,BeeLover,Lantern,Scout";
         public const float MeetRange = 8f;

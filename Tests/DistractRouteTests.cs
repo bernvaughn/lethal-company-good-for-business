@@ -37,6 +37,7 @@ namespace GoodForBusiness.Tests
             Assert.True(DistractRoute.Draws("SomeModdedThing", Ignored, NoNever));
             Assert.True(DistractRoute.Draws("Raptor", Ignored, NoNever)); // on the too-big list, still drawn
             Assert.False(DistractRoute.Draws("Hoarding bug", Ignored, NoNever));
+            Assert.False(DistractRoute.Draws("Puffer", Ignored, NoNever));
             Assert.False(DistractRoute.Draws("", Ignored, NoNever));
             Assert.False(DistractRoute.Draws(null, Ignored, NoNever));
         }
