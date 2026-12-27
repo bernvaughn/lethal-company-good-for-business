@@ -128,3 +128,4 @@ With a host and one client: type `slimes list` on both. Check that both see the 
 3. Save, quit and load in orbit. The slimes float again.
 4. Land. The slimes come down and fly to the ground. Take off (also an early leave). They lift off and follow the ship up.
 5. Scan a floating slime from the ship. Try to feed it: feeding is not expected to work.
+6. Kill a grown slime with a client watching: the client sees it swell and pop, sees goo blobs land and fade, and hears the splat. The Dead Slime is grabbable at once. Repeat with a rocket or landmine: a bigger burst, and the Dead Slime lands a few metres away.

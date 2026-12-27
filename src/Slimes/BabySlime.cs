@@ -85,6 +85,7 @@ namespace GoodForBusiness.Slimes
 
         private void OnDestroy()
         {
+            if (_dying && _burstMode && !_popped) Pop(); // the slime left before the pop: pop at once
             if (_sync != null) { _sync.FedEvent -= OnFed; _sync.BittenEvent -= OnBitten; }
             DropProxy();
             if (_trigger != null) _trigger.onInteract.RemoveListener(OnInteract);
@@ -384,16 +385,78 @@ namespace GoodForBusiness.Slimes
             return HUDManager.Instance?.addToScrapTotalSFX;
         }
 
-        /// <summary>Runs on every peer when the slime dies. The body shrinks to nothing over the given seconds.</summary>
-        internal void BeginDeath(float seconds)
+        private bool _burstMode, _popped, _burstExplosive, _shrinkLogged;
+        private Vector3 _burstDir;
+        private BurstPlan _burstPlan;
+
+        /// <summary>Runs on every peer when the slime dies. With a burst it swells, then pops into goo. Without, it shrinks away.</summary>
+        internal void BeginDeath(float seconds, bool burst = false, bool explosive = false, Vector3 blastDir = default)
         {
             _dying = true;
             _eat.Cancel();
             DropProxy();
             _deathStart = Time.time;
-            _deathSeconds = Mathf.Max(0.1f, seconds);
+            _burstMode = burst;
+            _burstExplosive = explosive;
+            _burstDir = blastDir;
+            if (burst)
+            {
+                _burstPlan = DeathBurst.Plan(explosive, _scale, GooBurst.LiveBlobs, DeathBurst.MaxLive);
+                _deathSeconds = Mathf.Max(0.05f, _burstPlan.SwellSeconds);
+            }
+            else
+            {
+                _deathSeconds = Mathf.Max(0.1f, seconds);
+                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime shrink starts ({_deathSeconds:0.0} s), pivot scale {(_pivot != null ? _pivot.localScale.x : -1f):0.00}.");
+            }
             if (_feedCol != null) _feedCol.enabled = false;
             if (_scan != null) foreach (var c in _scan.GetComponents<Collider>()) c.enabled = false;
+        }
+
+        /// <summary>The death scale factor now: the swell and wobble, or the visible shrink curve.</summary>
+        private float DeathFactor()
+        {
+            float t = Time.time - _deathStart;
+            if (_burstMode)
+            {
+                if (_popped) return 0f;
+                float u = Mathf.Clamp01(t / _deathSeconds);
+                float swell = 1f + (_burstPlan.SwellScale - 1f) * u;
+                return swell * (1f + 0.06f * Mathf.Sin(t * 60f) * u);
+            }
+            return DeathBurst.ShrinkFactor(t, _deathSeconds);
+        }
+
+        /// <summary>Runs last each frame while dying: the one place that sets the death pose, and the pop.</summary>
+        private void DeathTick()
+        {
+            if (!_dying || _pivot == null) return;
+            float t = Time.time - _deathStart;
+            if (_burstMode && !_popped && t >= _deathSeconds) Pop();
+            _pivot.localScale = Vector3.one * (_scale * RootScaleFix() * DeathFactor());
+            if (!_burstMode && !_shrinkLogged && t >= _deathSeconds)
+            {
+                _shrinkLogged = true;
+                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime shrink ends, pivot scale {_pivot.localScale.x:0.00}.");
+            }
+        }
+
+        private void Pop()
+        {
+            if (_popped) return;
+            _popped = true;
+            try
+            {
+                var origin = (_pivot != null ? _pivot.position : transform.position) + Vector3.up * (0.5f * _scale);
+                var plan = DeathBurst.Plan(_burstExplosive, _scale, GooBurst.LiveBlobs, DeathBurst.MaxLive);
+                if (_pivot != null) foreach (var r in _pivot.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+                foreach (var c in GetComponentsInChildren<Collider>(true)) c.enabled = false;
+                if (_sync != null)
+                    GooBurst.Spawn(origin, _sync.SlimeKind, plan, _burstExplosive, _burstDir, ShipClearance.InShip(transform.position), BabySlimeRegistration.DonorMaterial);
+            }
+            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Slime pop failed: " + e.Message); }
         }
 
         private void UpdateFeedState()
@@ -515,7 +578,7 @@ namespace GoodForBusiness.Slimes
         {
             // The cloned donor prefab may have a small root scale. Undo it so _scale is the size in the world.
             float k = _scale * RootScaleFix();
-            if (_dying) k *= Mathf.Clamp01(1f - (Time.time - _deathStart) / _deathSeconds);
+            if (_dying) k *= DeathFactor();
             if (_pivot != null) _pivot.localScale = Vector3.one * k;
             if (_grab != null)
             {
@@ -687,6 +750,7 @@ namespace GoodForBusiness.Slimes
 
         private void LateUpdate()
         {
+            DeathTick();
             if (_pivot == null || _item == null || !(_item.isHeld || _item.isHeldByEnemy)) return;
             // Keep the slime upright with its flat bottom down, whatever the hand angle is, and face the holder.
             var holder = _item.playerHeldBy;
