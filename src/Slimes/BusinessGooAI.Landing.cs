@@ -19,8 +19,13 @@ namespace GoodForBusiness.Slimes
         internal float LaunchRadius => BodyRadius;
         internal float HopScale => _hopper != null ? _hopper.BodyScale : 1f;
         internal Vector3 RampFootWorld(StartOfRound round) => RampFoot(round);
-        internal bool BodyBlockedAtRadius(Vector3 ground, float radius) =>
-            BuildingProbe.Blocked(ground, BuildingClearance.TestRadius(radius, BuildingProbe.Clearance), transform, out _);
+        internal bool BodyBlockedAtRadius(Vector3 ground, float radius) => !LandingSpotClear(ground, radius, out _);
+        internal bool BodyBlockedAtRadius(Vector3 ground, float radius, out string by)
+        {
+            bool clear = LandingSpotClear(ground, radius, out var hit);
+            by = clear ? "" : BuildingProbe.Describe(hit);
+            return !clear;
+        }
         internal static Vector2 LaneDirOf(Vector3 localFoot, (float x, float z) hmin, (float x, float z) hmax) => LaneDir(localFoot, hmin, hmax);
         internal bool LandingProbeFree => !IsFloating || OnShell || InChain;
 

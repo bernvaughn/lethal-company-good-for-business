@@ -66,6 +66,29 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void WalkNodeOnACrateTopCountsAsGround()
+        {
+            var g = ProbeGrid.FromCells(Half, 1f, 0f, 0f, 0f, 0f, Make(), Dock);
+            Assert.False(g.IsGround(4, 6, Dock + 1.5f));                 // the picked height is the dock
+            Assert.True(g.IsGroundAny(4, 6, Dock + 1.5f, 0.6f));         // the crate top the probe also saw
+            Assert.False(g.IsGroundAny(4, 6, Dock + 4f, 0.6f));          // nothing at that height
+            Assert.False(g.IsGroundAny(40, 40, Dock, 0.6f));             // open sea
+        }
+
+        [Fact]
+        public void ForcedLadderTargetReachesThePorchFromTheProbeRoute()
+        {
+            var g = ProbeGrid.FromCells(Half, 1f, 0f, 0f, 0f, 0f, Make(), Dock);
+            Assert.True(g.Path(-9f, 3f, -16f, 3f, out var corners));
+            var c3 = new System.Collections.Generic.List<(float x, float y, float z)>();
+            foreach (var (x, z) in corners) c3.Add((x, g.Nearest(x, z, 2f, out _, out var y, out _) ? y : Dock, z));
+            c3.Add((-16f, Dock + 1.1f, 3f));
+            var targets = LadderJump.ForcedTargets((-9f, Dock, 3f), c3, 8f);
+            Assert.NotEmpty(targets);
+            Assert.Contains(targets, t => t.y >= Dock + 1f); // a target up on the porch: the 1.1 m step
+        }
+
+        [Fact]
         public void NoOpenDockCellStandsHigherThanTheDock()
         {
             var g = ProbeGrid.FromCells(Half, 1f, 0f, 0f, 0f, 0f, Make(), Dock);

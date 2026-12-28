@@ -43,6 +43,16 @@ namespace GoodForBusiness.Slimes
             return new List<Vector3>(path.corners);
         }
 
+        private static List<Vector3> ProbeCorners3(Vector3 from, Vector3 to)
+        {
+            var list = new List<Vector3> { from };
+            if (ProbedGround.TryPath(from, to, out var corners))
+                foreach (var c in corners)
+                    list.Add(ProbedGround.Sample(new Vector3(c.x, to.y, c.z), 3f, out var g) ? g : new Vector3(c.x, to.y, c.z));
+            list.Add(to);
+            return list;
+        }
+
         private List<(float x, float y, float z)> _routeCorners = new List<(float x, float y, float z)>();
         private bool _climbReal;
         private List<(float x, float y, float z)> _forcedTargets = new List<(float x, float y, float z)>();
@@ -54,6 +64,12 @@ namespace GoodForBusiness.Slimes
             _routeCorners.Clear();
             _climbReal = true;
             var fwd = NavCorners3(pos, to, out bool partial);
+            // No nav mesh (Gordion): the probe grid gives the route corners, else the straight line to the goal.
+            if ((fwd == null || fwd.Count == 0) && forced && StartOfRound.Instance != null && ProbedGround.Active(StartOfRound.Instance))
+            {
+                fwd = ProbeCorners3(pos, to);
+                partial = false;
+            }
             if (fwd == null || fwd.Count == 0) return false;
             var c3 = new List<(float x, float y, float z)>();
             foreach (var c in fwd) c3.Add(T3(c));
@@ -111,6 +127,7 @@ namespace GoodForBusiness.Slimes
                 bool many = forced && _forcedTargets.Count > 0;
                 var ends = many ? _forcedTargets : new List<(float x, float y, float z)> { climb.Top };
                 int tried = 0;
+                _refusedPoints.Clear();
                 float nearest = float.MaxValue;
                 bool arcSeen = false;
                 foreach (var t in ends)
@@ -121,6 +138,7 @@ namespace GoodForBusiness.Slimes
                         c => { var f = FloorAt(round, c.x, c.y, c.z); return f.HasValue ? T3(f.Value) : ((float, float, float)?)null; },
                         l => LadderJump.FirstClearPeak(T3(pos), l, LadderJump.ArcPeaks(pos.y, l.y), p => ArcBlockedAt(round, p, arcR)) >= 0);
                     tried += pick.Tried;
+                    foreach (var tp in pick.TriedPoints) if (_refusedPoints.Count < LadderJump.MaxLoggedPoints) _refusedPoints.Add(tp);
                     if (pick.NearestFloor < nearest) nearest = pick.NearestFloor;
                     arcSeen |= pick.ArcRefused;
                     if (!pick.Found) continue;
@@ -133,6 +151,8 @@ namespace GoodForBusiness.Slimes
                 {
                     if (arcSeen) reason = LadderRefusal.Arc;
                     _refusedTried = tried;
+                    _refusedPointsShown = new List<(float x, float y, float z)>();
+                    foreach (var tp in _refusedPoints) { var l = round.elevatorTransform.InverseTransformPoint(new Vector3(tp.x, tp.y, tp.z)); _refusedPointsShown.Add((l.x, l.y, l.z)); }
                     _refusedNearest = nearest;
                     _refusedEnd = climb.Top;
                 }
@@ -173,6 +193,8 @@ namespace GoodForBusiness.Slimes
             return best;
         }
 
+        private readonly List<(float x, float y, float z)> _refusedPoints = new List<(float x, float y, float z)>();
+        private List<(float x, float y, float z)> _refusedPointsShown = new List<(float x, float y, float z)>();
         private int _refusedTried;
         private float _refusedNearest = float.MaxValue;
         private (float x, float y, float z) _refusedEnd;
@@ -180,7 +202,7 @@ namespace GoodForBusiness.Slimes
         private bool GaveUpLanding => _ladderGaveUpLanding == SlimeLaunch.LandingId;
 
         private string Refused(StartOfRound round, Climb climb, LadderRefusal reason, string other) =>
-            LadderJump.RefusedLine(Kind.ToString(), reason, climb.Foot, _refusedEnd.x == 0 && _refusedEnd.z == 0 ? climb.Top : _refusedEnd, _refusedTried, _refusedNearest, other);
+            LadderJump.RefusedLine(Kind.ToString(), reason, climb.Foot, _refusedEnd.x == 0 && _refusedEnd.z == 0 ? climb.Top : _refusedEnd, _refusedTried, _refusedNearest, other, _refusedPointsShown);
 
         /// <summary>Only solid terrain or a building at this arc point blocks the arc.</summary>
         private bool ArcBlockedAt(StartOfRound round, (float x, float y, float z) s, float arcR)

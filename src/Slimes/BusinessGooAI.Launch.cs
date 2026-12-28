@@ -196,6 +196,18 @@ namespace GoodForBusiness.Slimes
                 // Every fallback point passes the same floor test. A point that fails is no launch spot.
                 if (!SpotUsable(round, result)) return false;
             }
+            // One body-clear test for every outward too-big spot (ring, roof retry, every fallback, and the point RoomFor gives).
+            // A spot that fails is not used: the slime waits above the roof, or in orbit, and takes the next free one.
+            if (IsTooBig)
+            {
+                var placed = RoomFor(result, false);
+                if (!LandingSpotClear(placed, BodyRadius, out var hit))
+                {
+                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BodyClear.RefusedLine(Kind.ToString(), hit != null ? hit.name : "?", hit != null ? LayerMask.LayerToName(hit.gameObject.layer) : "?")
+                        + (fallback ? ", fallback spot" : "") + ", waiting for a free spot");
+                    return false;
+                }
+            }
             spot = result;
             return true;
         }
@@ -289,8 +301,11 @@ namespace GoodForBusiness.Slimes
                 var pts = FallbackSpread.Points(hmin, hmax, (dir2.x, dir2.y), new[] { radius }, minD, LaunchSpots.ApartExtra, (c, r) =>
                 {
                     var w = ShipWorld(round, new Vector3(c.x, 0f, c.z));
-                    return DoorLane.Blocks(c, (lf2.x, lf2.z), (dir2.x, dir2.y), r) || !HopTargets.IsClear((w.x, w.z), r, taken)
-                        || (ProbedGround.Sample(w, 6f, out var sp) && !SpotUsable(round, sp));
+                    if (DoorLane.Blocks(c, (lf2.x, lf2.z), (dir2.x, dir2.y), r) || !HopTargets.IsClear((w.x, w.z), r, taken)) return true;
+                    bool hasCell = ProbedGround.Sample(w, 6f, out var sp);
+                    if (hasCell && !SpotUsable(round, sp)) return true;
+                    // A too-big body needs a probed cell and room: the "own spread point" is never blind.
+                    return IsTooBig && (!hasCell || !LandingSpotClear(sp, r, out _));
                 });
                 var sw = ShipWorld(round, new Vector3(pts[0].x, 0f, pts[0].z));
                 sw.y = groundY;

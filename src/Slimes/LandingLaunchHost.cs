@@ -215,7 +215,7 @@ namespace GoodForBusiness.Slimes
                 if (dangers.Count > 0 && !DangerZones.Safe(dangers, (hit.p.x, hit.p.z), r)) return false;
                 if (ShipHull.Distance(c, hmin, hmax) < r + 2f) { tally.Add(SpotRefusal.Hull); return false; } // clear of the ship's landing path
                 if (DoorLane.Blocks(c, (lf.x, lf.z), (lane.x, lane.y), r)) { tally.Add(SpotRefusal.DoorLane); return false; }
-                if (lead.BodyBlockedAtRadius(hit.p, r)) { tally.Add(SpotRefusal.Body); return false; }
+                if (lead.BodyBlockedAtRadius(hit.p, r, out var by)) { tally.AddSolid(by); return false; }
                 return true;
             }
 
@@ -349,7 +349,7 @@ namespace GoodForBusiness.Slimes
                 if (ForeignStructures.Blocks(hit.p, r)) { tally.Add(SpotRefusal.Structure); return false; }
                 if (ShipHull.Distance(c, hmin, hmax) < r + 2f) { tally.Add(SpotRefusal.Hull); return false; }
                 if (DoorLane.Blocks(c, (lf.x, lf.z), (lane.x, lane.y), r)) { tally.Add(SpotRefusal.DoorLane); return false; }
-                if (lead.BodyBlockedAtRadius(hit.p, r)) { tally.Add(SpotRefusal.Body); return false; }
+                if (lead.BodyBlockedAtRadius(hit.p, r, out var by)) { tally.AddSolid(by); return false; }
                 return true;
             }
             // The same two-pass rule as the first plan (strict, then probe-only), so a retry never places what the first plan could not.

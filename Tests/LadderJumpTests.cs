@@ -323,5 +323,24 @@ namespace GoodForBusiness.Tests
             Assert.Equal("Slime ladder jump refused (Scout): NoLanding, start (-75.0, -2.0, -18.0), climb end (-76.0, -1.9, -18.0), rise 0.1 m, 49 points tried, nearest floor n/a, trying home",
                 LadderJump.RefusedLine("Scout", LadderRefusal.NoLanding, Start, (-76f, -1.9f, -18f), 49, float.MaxValue, "home"));
         }
+
+        [Fact]
+        public void RefusedLineListsThePointsTried()
+        {
+            var pts = new System.Collections.Generic.List<(float x, float y, float z)> { (-1f, 0f, 2f), (-3.5f, 1.1f, 2f) };
+            Assert.Equal("Slime ladder jump refused (Casino): NoLanding, start (-75.0, -2.0, -18.0), climb end (-76.0, -0.9, -18.0), rise 1.1 m, 2 points tried ((-1.0, 0.0, 2.0), (-3.5, 1.1, 2.0)), nearest floor n/a, trying home",
+                LadderJump.RefusedLine("Casino", LadderRefusal.NoLanding, Start, (-76f, -0.9f, -18f), 2, float.MaxValue, "home", pts));
+        }
+
+        [Fact]
+        public void PickLandingRecordsTheFirstPointsTried()
+        {
+            var cands = new System.Collections.Generic.List<(float x, float y, float z)>();
+            for (int k = 0; k < 10; k++) cands.Add((k, 0f, 0f));
+            var pick = LadderJump.PickLanding((0f, 0f, 0f), (5f, 1.1f, 0f), cands, false, c => null, c => true);
+            Assert.False(pick.Found);
+            Assert.Equal(10, pick.Tried);
+            Assert.Equal(LadderJump.MaxLoggedPoints, pick.TriedPoints.Count);
+        }
     }
 }

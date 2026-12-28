@@ -230,7 +230,7 @@ namespace GoodForBusiness.Slimes
                     if (!limits.Accept(nodes.Count, onShip ? FloorKind.Ship : FloorKind.Link)) continue; // the cap: only the ground goes
                     if (Solid(h.point + Vector3.up * 0.05f, h.point + Vector3.up * 0.8f, floorMask)) continue; // under a roof or a low ceiling
                     var kind = FloorKind.Ship;
-                    if (!onShip) kind = NavMesh.SamplePosition(h.point, out _, 0.6f, NavMesh.AllAreas) || ProbedGround.IsGround(h.point) ? FloorKind.Ground : FloorKind.Link;
+                    if (!onShip) kind = NavMesh.SamplePosition(h.point, out _, 0.6f, NavMesh.AllAreas) || ProbedGround.IsGround(h.point) || ProbedGround.IsGroundAny(h.point, 0.6f) ? FloorKind.Ground : FloorKind.Link;
                     var l = ship.InverseTransformPoint(h.point);
                     bool covered = onShip && CeilingAbove(h.point, ship, floorMask);
                     nodes.Add(new FloorNode { Ix = ix, Iz = iz, X = l.x, Y = l.y, Z = l.z, Kind = kind, Covered = covered });
@@ -468,7 +468,16 @@ namespace GoodForBusiness.Slimes
                 int links = 0;
                 foreach (int pi in path) if (g[pi].Kind == FloorKind.Link) links++;
                 var first = g[path[0]];
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Route out of the ship is {len:0.0} m (over 25 m): {links} link nodes (floor that is not ground) on the way, from ship-local ({first.X:0.0}, {first.Y:0.0}, {first.Z:0.0}) to ({last.X:0.0}, {last.Y:0.0}, {last.Z:0.0}).");
+                string firstLink = "";
+                foreach (int pi in path)
+                    if (g[pi].Kind == FloorKind.Link)
+                    {
+                        var shipT = StartOfRound.Instance.elevatorTransform;
+                        var wl = shipT.TransformPoint(new Vector3(g[pi].X, g[pi].Y, g[pi].Z));
+                        firstLink = $" First link node ship-local ({g[pi].X:0.0}, {g[pi].Y:0.0}, {g[pi].Z:0.0}), probe ground there {(ProbedGround.Sample(wl, 2f, out var pg) ? shipT.InverseTransformPoint(pg).y.ToString("0.0") : "none")}.";
+                        break;
+                    }
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Route out of the ship is {len:0.0} m (over 25 m): {links} link nodes (floor that is not ground) on the way, from ship-local ({first.X:0.0}, {first.Y:0.0}, {first.Z:0.0}) to ({last.X:0.0}, {last.Y:0.0}, {last.Z:0.0}).{firstLink}");
             }
             _logTail = $" Route out: {path.Count} nodes, {len:0.0} m, last ship floor ship-local ({s.X:0.0}, {s.Y:0.0}, {s.Z:0.0}), ground ship-local ({last.X:0.0}, {last.Y:0.0}, {last.Z:0.0}).{bridge}";
         }

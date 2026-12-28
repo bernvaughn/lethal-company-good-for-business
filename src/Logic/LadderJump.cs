@@ -242,7 +242,11 @@ namespace GoodForBusiness.Logic
             public float NearestFloor;
             public bool SawFloor;
             public bool ArcRefused;
+            /// <summary>The first points tried (at most MaxLoggedPoints), for the refusal line.</summary>
+            public List<(float x, float y, float z)> TriedPoints;
         }
+
+        public const int MaxLoggedPoints = 6;
 
         /// <summary>
         /// The first candidate that has floor (floorAt gives its floor point), gains the climb and has a clear arc.
@@ -251,10 +255,11 @@ namespace GoodForBusiness.Logic
         public static LandingPick PickLanding((float x, float y, float z) start, (float x, float y, float z) climbEnd, IReadOnlyList<(float x, float y, float z)> candidates, bool atClimb,
             Func<(float x, float y, float z), (float x, float y, float z)?> floorAt, Func<(float x, float y, float z), bool> arcClear)
         {
-            var pick = new LandingPick { NearestFloor = float.MaxValue };
+            var pick = new LandingPick { NearestFloor = float.MaxValue, TriedPoints = new List<(float x, float y, float z)>() };
             foreach (var c in candidates)
             {
                 pick.Tried++;
+                if (pick.TriedPoints.Count < MaxLoggedPoints) pick.TriedPoints.Add(c);
                 var f = floorAt(c);
                 if (!f.HasValue) continue;
                 var land = f.Value;
@@ -275,9 +280,11 @@ namespace GoodForBusiness.Logic
         public static string RefusedLine(string kind, LadderRefusal reason, string other) =>
             string.Format(CultureInfo.InvariantCulture, "Slime ladder jump refused ({0}): {1}, trying {2}", kind, reason, other);
 
-        public static string RefusedLine(string kind, LadderRefusal reason, (float x, float y, float z) start, (float x, float y, float z) climbEnd, int tried, float nearestFloor, string other) =>
-            string.Format(CultureInfo.InvariantCulture, "Slime ladder jump refused ({0}): {1}, start {2}, climb end {3}, rise {4:0.0} m, {5} points tried, nearest floor {6}, trying {7}",
-                kind, reason, P(start), P(climbEnd), climbEnd.y - start.y, tried, nearestFloor >= float.MaxValue ? "n/a" : nearestFloor.ToString("0.0", CultureInfo.InvariantCulture) + " m", other);
+        public static string RefusedLine(string kind, LadderRefusal reason, (float x, float y, float z) start, (float x, float y, float z) climbEnd, int tried, float nearestFloor, string other,
+            IReadOnlyList<(float x, float y, float z)>? points = null) =>
+            string.Format(CultureInfo.InvariantCulture, "Slime ladder jump refused ({0}): {1}, start {2}, climb end {3}, rise {4:0.0} m, {5} points tried{8}, nearest floor {6}, trying {7}",
+                kind, reason, P(start), P(climbEnd), climbEnd.y - start.y, tried, nearestFloor >= float.MaxValue ? "n/a" : nearestFloor.ToString("0.0", CultureInfo.InvariantCulture) + " m", other,
+                points == null || points.Count == 0 ? "" : " (" + string.Join(", ", System.Linq.Enumerable.Select(points, P)) + ")");
     }
 
     /// <summary>Counts NoFloor, FloorStep, PathBlocked or BodyBlocked (a too narrow opening) refusals in a row at one place. Any hop or another refusal resets.</summary>
