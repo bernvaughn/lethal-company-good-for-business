@@ -177,6 +177,7 @@ namespace GoodForBusiness.Slimes
             var dir = (x: Mathf.Cos(yaw) * Mathf.Cos(pitch), y: Mathf.Sin(pitch), z: Mathf.Sin(yaw) * Mathf.Cos(pitch));
             var p = OrbitShells.DriftPath((f.x, f.y, f.z), dir, ShellOrbitValue, OrbitStart.Value, now);
             transform.localPosition = c + new Vector3(p.x, p.y, p.z);
+            TumbleSettled = now - OrbitStart.Value >= OrbitShells.DriftSeconds((f.x, f.y, f.z), dir, ShellOrbitValue, OrbitStart.Value) && !IsOnRoof;
             if (IsServer) serverPosition = transform.position;
         }
     }
