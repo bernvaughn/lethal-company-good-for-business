@@ -63,11 +63,20 @@ namespace GoodForBusiness.Logic
         /// <summary>The cell (ix, iz) is centred on (ox + ix * cell, oz + iz * cell). The seed is a world XZ point at the ship.</summary>
         public static ProbeGrid Build(int half, float cell, float ox, float oz, float seedX, float seedZ, Func<int, int, ProbeCell> sample)
         {
+            var cells = new ProbeCell[(half * 2 + 1) * (half * 2 + 1)];
+            for (int iz = -half; iz <= half; iz++)
+                for (int ix = -half; ix <= half; ix++) cells[CellIndex(half, ix, iz)] = sample(ix, iz);
+            return FromCells(half, cell, ox, oz, seedX, seedZ, cells);
+        }
+
+        /// <summary>Where the cell (ix, iz) sits in the cell array of <see cref="FromCells"/>: row by row from (-half, -half).</summary>
+        public static int CellIndex(int half, int ix, int iz) => (iz + half) * (half * 2 + 1) + ix + half;
+
+        /// <summary>The grid from cells that are already sampled. <see cref="Build"/> is this with the sampling done in one go.</summary>
+        public static ProbeGrid FromCells(int half, float cell, float ox, float oz, float seedX, float seedZ, ProbeCell[] cells)
+        {
             var g = new ProbeGrid(half, cell, ox, oz);
             int n = g._n;
-            var cells = new ProbeCell[n * n];
-            for (int iz = -half; iz <= half; iz++)
-                for (int ix = -half; ix <= half; ix++) cells[g.Idx(ix, iz)] = sample(ix, iz);
             int m = (int)Math.Ceiling(EdgeMargin / cell);
             var cand = new bool[n * n];
             var st = new ProbeStats();

@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 
 namespace GoodForBusiness.Logic
@@ -35,70 +36,105 @@ namespace GoodForBusiness.Logic
         public static List<FloorNode> Apply(IReadOnlyList<FloorNode> raw, float cell, float maxStep, Func<FloorNode, FloorNode, bool>? blocked,
             (float x, float y, float z)? start, out FilterStats stats)
         {
-            stats = new FilterStats { Raw = raw.Count };
-            foreach (var r in raw) if (r.Kind == FloorKind.Ship) stats.RawShip++;
-            var cells = new Dictionary<long, List<int>>();
-            for (int i = 0; i < raw.Count; i++)
-            {
-                long k = ((long)raw[i].Ix << 32) ^ (uint)raw[i].Iz;
-                if (!cells.TryGetValue(k, out var l)) cells[k] = l = new List<int>();
-                l.Add(i);
-            }
-            var width = new float[raw.Count];
-            var keep = new bool[raw.Count];
-            for (int i = 0; i < raw.Count; i++)
-            {
-                var n = raw[i];
-                if (n.Kind != FloorKind.Ship) { width[i] = cell * MaxBlock; keep[i] = true; continue; }
-                int block = BlockSize(cells, raw, n, maxStep);
-                if (block >= 2) { width[i] = block * cell; keep[i] = true; }
-                else if (IsStair(cells, raw, n, maxStep, blocked)) { width[i] = 2 * cell; keep[i] = true; }
-                else stats.Thin++;
-            }
-
-            float topCovered = float.NegativeInfinity;
-            for (int i = 0; i < raw.Count; i++)
-                if (keep[i] && raw[i].Kind == FloorKind.Ship && raw[i].Covered) topCovered = Math.Max(topCovered, raw[i].Y);
-            if (topCovered > float.NegativeInfinity)
-                for (int i = 0; i < raw.Count; i++)
-                    if (keep[i] && raw[i].Kind == FloorKind.Ship && !raw[i].Covered && raw[i].Y > topCovered + maxStep) { keep[i] = false; stats.Roof++; }
-
-            var mid = new List<FloorNode>();
-            for (int i = 0; i < raw.Count; i++)
-            {
-                if (!keep[i]) continue;
-                var n = raw[i];
-                n.Width = width[i];
-                mid.Add(n);
-            }
-            var g = new WalkGraph(cell, maxStep, mid, (a, b) => blocked != null && blocked(mid[a], mid[b]));
-            int startNode = start.HasValue ? WalkSeed.Pick(g, start.Value.x, start.Value.y + 0.1f, start.Value.z) : -1;
-            bool anyCovered = false;
-            foreach (var n in mid) if (n.Covered) { anyCovered = true; break; }
-            var inKept = new bool[mid.Count];
-            var seen = new bool[mid.Count];
-            for (int i = 0; i < mid.Count; i++)
-            {
-                if (seen[i]) continue;
-                var comp = g.Reachable(i);
-                bool ok = !anyCovered && startNode < 0;
-                foreach (int j in comp)
-                {
-                    seen[j] = true;
-                    if (mid[j].Kind != FloorKind.Ship) ok = true;
-                    else if (startNode >= 0 ? j == startNode : mid[j].Covered) ok = true;
-                }
-                if (ok) foreach (int j in comp) inKept[j] = true;
-            }
-            var result = new List<FloorNode>();
-            for (int i = 0; i < mid.Count; i++)
-            {
-                if (inKept[i]) result.Add(mid[i]);
-                else stats.CutOff++;
-            }
-            stats.Kept = result.Count;
-            return result;
+            var job = new Job(raw, cell, maxStep, blocked, start);
+            var steps = job.Steps();
+            while (steps.MoveNext()) { }
+            stats = job.Stats;
+            return job.Result;
         }
+
+        /// <summary>The filter as a job that yields every <see cref="SliceEvery"/> units, so a caller can spread it over frames.</summary>
+        public sealed class Job
+        {
+            private readonly IReadOnlyList<FloorNode> _raw;
+            private readonly float _cell, _maxStep;
+            private readonly Func<FloorNode, FloorNode, bool>? _blocked;
+            private readonly (float x, float y, float z)? _start;
+            public FilterStats Stats;
+            public List<FloorNode> Result { get; private set; } = new List<FloorNode>();
+
+            public Job(IReadOnlyList<FloorNode> raw, float cell, float maxStep, Func<FloorNode, FloorNode, bool>? blocked, (float x, float y, float z)? start)
+            { _raw = raw; _cell = cell; _maxStep = maxStep; _blocked = blocked; _start = start; }
+
+            public IEnumerator Steps()
+            {
+                var raw = _raw; float cell = _cell, maxStep = _maxStep; var blocked = _blocked; var start = _start;
+                int tick = 0;
+                var stats = new FilterStats { Raw = raw.Count };
+                foreach (var r in raw) if (r.Kind == FloorKind.Ship) stats.RawShip++;
+                var cells = new Dictionary<long, List<int>>();
+                for (int i = 0; i < raw.Count; i++)
+                {
+                    long k = ((long)raw[i].Ix << 32) ^ (uint)raw[i].Iz;
+                    if (!cells.TryGetValue(k, out var l)) cells[k] = l = new List<int>();
+                    l.Add(i);
+                }
+                yield return null;
+                var width = new float[raw.Count];
+                var keep = new bool[raw.Count];
+                for (int i = 0; i < raw.Count; i++)
+                {
+                    var n = raw[i];
+                    if (n.Kind != FloorKind.Ship) { width[i] = cell * MaxBlock; keep[i] = true; continue; }
+                    int block = BlockSize(cells, raw, n, maxStep);
+                    if (block >= 2) { width[i] = block * cell; keep[i] = true; }
+                    else if (IsStair(cells, raw, n, maxStep, blocked)) { width[i] = 2 * cell; keep[i] = true; }
+                    else stats.Thin++;
+                    if (++tick % SliceEvery == 0) yield return null;
+                }
+
+                float topCovered = float.NegativeInfinity;
+                for (int i = 0; i < raw.Count; i++)
+                    if (keep[i] && raw[i].Kind == FloorKind.Ship && raw[i].Covered) topCovered = Math.Max(topCovered, raw[i].Y);
+                if (topCovered > float.NegativeInfinity)
+                    for (int i = 0; i < raw.Count; i++)
+                        if (keep[i] && raw[i].Kind == FloorKind.Ship && !raw[i].Covered && raw[i].Y > topCovered + maxStep) { keep[i] = false; stats.Roof++; }
+
+                var mid = new List<FloorNode>();
+                for (int i = 0; i < raw.Count; i++)
+                {
+                    if (!keep[i]) continue;
+                    var n = raw[i];
+                    n.Width = width[i];
+                    mid.Add(n);
+                }
+                yield return null;
+                var g = WalkGraph.Unlinked(cell, mid);
+                var link = g.Link(maxStep, (a, b) => blocked != null && blocked(mid[a], mid[b]));
+                while (link.MoveNext()) yield return null;
+                int startNode = start.HasValue ? WalkSeed.Pick(g, start.Value.x, start.Value.y + 0.1f, start.Value.z) : -1;
+                bool anyCovered = false;
+                foreach (var n in mid) if (n.Covered) { anyCovered = true; break; }
+                var inKept = new bool[mid.Count];
+                var seen = new bool[mid.Count];
+                for (int i = 0; i < mid.Count; i++)
+                {
+                    if (seen[i]) continue;
+                    var comp = g.Reachable(i);
+                    bool ok = !anyCovered && startNode < 0;
+                    foreach (int j in comp)
+                    {
+                        seen[j] = true;
+                        if (mid[j].Kind != FloorKind.Ship) ok = true;
+                        else if (startNode >= 0 ? j == startNode : mid[j].Covered) ok = true;
+                    }
+                    if (ok) foreach (int j in comp) inKept[j] = true;
+                    if (++tick % SliceEvery == 0) yield return null;
+                }
+                var result = new List<FloorNode>();
+                for (int i = 0; i < mid.Count; i++)
+                {
+                    if (inKept[i]) result.Add(mid[i]);
+                    else stats.CutOff++;
+                }
+                stats.Kept = result.Count;
+                Stats = stats;
+                Result = result;
+            }
+        }
+
+        /// <summary>How many units of work a job does between two yields.</summary>
+        public const int SliceEvery = 256;
 
         private static List<int>? Cell(Dictionary<long, List<int>> cells, int ix, int iz) =>
             cells.TryGetValue(((long)ix << 32) ^ (uint)iz, out var l) ? l : null;
@@ -170,7 +206,13 @@ namespace GoodForBusiness.Logic
         public int Degree(int i) => _adj[i].Count;
         public FloorNode this[int i] => _nodes[i];
 
-        public WalkGraph(float cellSize, float maxStep, IReadOnlyList<FloorNode> nodes, Func<int, int, bool> blocked)
+        public WalkGraph(float cellSize, float maxStep, IReadOnlyList<FloorNode> nodes, Func<int, int, bool> blocked) : this(cellSize, nodes)
+        {
+            var link = Link(maxStep, blocked);
+            while (link.MoveNext()) { }
+        }
+
+        private WalkGraph(float cellSize, IReadOnlyList<FloorNode> nodes)
         {
             _cell = cellSize;
             _nodes = new FloorNode[nodes.Count];
@@ -183,6 +225,14 @@ namespace GoodForBusiness.Logic
                 if (!_cells.TryGetValue(key, out var list)) _cells[key] = list = new List<int>();
                 list.Add(i);
             }
+        }
+
+        /// <summary>A graph with its nodes and no edges yet. Run <see cref="Link"/> to the end before any query.</summary>
+        public static WalkGraph Unlinked(float cellSize, IReadOnlyList<FloorNode> nodes) => new WalkGraph(cellSize, nodes);
+
+        /// <summary>Joins the neighbouring nodes. Yields every <see cref="FloorFilter.SliceEvery"/> nodes.</summary>
+        public IEnumerator Link(float maxStep, Func<int, int, bool> blocked)
+        {
             for (int a = 0; a < _nodes.Length; a++)
             {
                 for (int dx = -1; dx <= 1; dx++)
@@ -198,6 +248,7 @@ namespace GoodForBusiness.Logic
                             _adj[b].Add(a);
                         }
                     }
+                if ((a + 1) % FloorFilter.SliceEvery == 0) yield return null;
             }
         }
 
@@ -232,24 +283,64 @@ namespace GoodForBusiness.Logic
             var reach = Reachable(start);
             if (reach.Count == 0) return false;
             float best = float.MaxValue;
+            int span = (int)Math.Ceiling(maxGap / _cell) + 1;
+            // Coarse buckets (one gap wide) of the ground the start cannot walk to: a floor node with none near is skipped at once.
+            float bucket = Math.Max(maxGap, _cell);
+            var buckets = new HashSet<long>();
+            for (int b = 0; b < _nodes.Length; b++)
+                if ((_nodes[b].Kind == FloorKind.Ground || linkGround.Contains(b)) && !reach.Contains(b))
+                    buckets.Add(Key((int)Math.Floor(_nodes[b].X / bucket), (int)Math.Floor(_nodes[b].Z / bucket)));
             foreach (int a in reach)
             {
                 if (_nodes[a].Kind == FloorKind.Ground) continue;
-                for (int b = 0; b < _nodes.Length; b++)
+                int bx = (int)Math.Floor(_nodes[a].X / bucket), bz = (int)Math.Floor(_nodes[a].Z / bucket);
+                bool any = false;
+                for (int ox = -1; ox <= 1 && !any; ox++)
+                    for (int oz = -1; oz <= 1 && !any; oz++) any = buckets.Contains(Key(bx + ox, bz + oz));
+                if (!any) continue;
+                // Only the cells within the gap: the same pair as a scan of every node, without the scan.
+                for (int dx = -span; dx <= span; dx++)
+                    for (int dz = -span; dz <= span; dz++)
+                    {
+                        if (!_cells.TryGetValue(Key(_nodes[a].Ix + dx, _nodes[a].Iz + dz), out var near)) continue;
+                        foreach (int b in near)
+                        {
+                            if (_nodes[b].Kind != FloorKind.Ground && !linkGround.Contains(b) || reach.Contains(b)) continue;
+                            float fx = _nodes[a].X - _nodes[b].X, fz = _nodes[a].Z - _nodes[b].Z;
+                            float flat = (float)Math.Sqrt(fx * fx + fz * fz);
+                            nearestGround = Math.Min(nearestGround, flat);
+                            float dy = Math.Abs(_nodes[a].Y - _nodes[b].Y);
+                            float limit = _nodes[b].Y < _nodes[a].Y ? maxDropDown : maxDrop;
+                            if (flat > maxGap || dy > limit) continue;
+                            float cost = flat + 2f * dy;
+                            if (cost >= best) continue;
+                            best = cost; from = a; ground = b;
+                        }
+                    }
+            }
+            if (from < 0) nearestGround = NearestOutside(reach, linkGround);
+            return from >= 0;
+        }
+
+        /// <summary>The flat distance from the start's floor to the nearest ground it cannot walk to. Sampled (at most 150 floor nodes), so it is a close figure for the log, not exact.</summary>
+        private float NearestOutside(HashSet<int> reach, HashSet<int> linkGround)
+        {
+            var targets = new List<int>();
+            for (int b = 0; b < _nodes.Length; b++)
+                if ((_nodes[b].Kind == FloorKind.Ground || linkGround.Contains(b)) && !reach.Contains(b)) targets.Add(b);
+            if (targets.Count == 0) return float.MaxValue;
+            int stride = Math.Max(1, reach.Count / 150), k = 0;
+            float nearest = float.MaxValue;
+            foreach (int a in reach)
+            {
+                if (_nodes[a].Kind == FloorKind.Ground || k++ % stride != 0) continue;
+                foreach (int b in targets)
                 {
-                    if (_nodes[b].Kind != FloorKind.Ground && !linkGround.Contains(b) || reach.Contains(b)) continue;
-                    float dx = _nodes[a].X - _nodes[b].X, dz = _nodes[a].Z - _nodes[b].Z;
-                    float flat = (float)Math.Sqrt(dx * dx + dz * dz);
-                    nearestGround = Math.Min(nearestGround, flat);
-                    float dy = Math.Abs(_nodes[a].Y - _nodes[b].Y);
-                    float limit = _nodes[b].Y < _nodes[a].Y ? maxDropDown : maxDrop;
-                    if (flat > maxGap || dy > limit) continue;
-                    float cost = flat + 2f * dy;
-                    if (cost >= best) continue;
-                    best = cost; from = a; ground = b;
+                    float fx = _nodes[a].X - _nodes[b].X, fz = _nodes[a].Z - _nodes[b].Z;
+                    nearest = Math.Min(nearest, fx * fx + fz * fz);
                 }
             }
-            return from >= 0;
+            return nearest == float.MaxValue ? nearest : (float)Math.Sqrt(nearest);
         }
 
         private float _maxWidth = -1f;

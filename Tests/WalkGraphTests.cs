@@ -283,6 +283,74 @@ namespace GoodForBusiness.Tests
             Assert.NotNull(g.FindPath(lo, hi, 50f)); // clamped
         }
 
+        [Fact] public void SteppedBuild_GivesTheSameGraphAsTheSyncBuild()
+        {
+            var raw = StandardShip();
+            var sync = Build(raw, DoorWall);
+            var g = WalkGraph.Unlinked(Cell, raw);
+            var steps = g.Link(0.55f, (a, b) => DoorWall(raw[a], raw[b]));
+            int yields = 0;
+            while (steps.MoveNext()) yields++;
+            Assert.Equal(sync.Count, g.Count);
+            for (int i = 0; i < g.Count; i++) Assert.Equal(sync.Degree(i), g.Degree(i));
+            Assert.True(yields >= 0);
+        }
+
+        [Fact] public void FilterJob_GivesTheSameResultAsApply()
+        {
+            var raw = StandardShip();
+            var a = FloorFilter.Apply(raw, Cell, 0.55f, DoorWall, (1f, 0f, 1f), out var statsA);
+            var job = new FloorFilter.Job(raw, Cell, 0.55f, DoorWall, (1f, 0f, 1f));
+            var steps = job.Steps();
+            int yields = 0;
+            while (steps.MoveNext()) yields++;
+            Assert.Equal(a.Count, job.Result.Count);
+            Assert.Equal(statsA.CutOff, job.Stats.CutOff);
+            Assert.Equal(statsA.Thin, job.Stats.Thin);
+            Assert.True(yields >= 1);
+        }
+
+        [Fact] public void FindGroundBridge_MatchesABruteForceScan_OnARandomMap()
+        {
+            var rng = new Random(11);
+            for (int round = 0; round < 20; round++)
+            {
+                var nodes = new List<FloorNode>();
+                Floor(nodes, 0, 11, 0, 11, 0f, FloorKind.Ship);
+                for (int k = 0; k < 60; k++)
+                {
+                    int x = rng.Next(-12, 30), z = rng.Next(-12, 30);
+                    if (x >= 0 && x <= 11 && z >= 0 && z <= 11) continue;
+                    nodes.Add(Node(x, z, (float)(rng.NextDouble() * 3.0 - 1.5), rng.Next(3) == 0 ? FloorKind.Link : FloorKind.Ground));
+                }
+                var g = Build(nodes);
+                int start = g.NearestNode(2f, 0f, 2f);
+                bool found = g.FindGroundBridge(start, 4f, 2f, out int from, out int gnd, out _, 3f);
+                var reach = g.Reachable(start);
+                float best = float.MaxValue;
+                for (int a = 0; a < nodes.Count; a++)
+                {
+                    if (!reach.Contains(a) || nodes[a].Kind == FloorKind.Ground) continue;
+                    for (int b = 0; b < nodes.Count; b++)
+                    {
+                        if (reach.Contains(b) || nodes[b].Kind != FloorKind.Ground) continue; // a link beside ground counts in the graph; here links stay apart from ground
+                        float dx = nodes[a].X - nodes[b].X, dz = nodes[a].Z - nodes[b].Z;
+                        float flat = (float)Math.Sqrt(dx * dx + dz * dz), dy = Math.Abs(nodes[a].Y - nodes[b].Y);
+                        float limit = nodes[b].Y < nodes[a].Y ? 3f : 2f;
+                        if (flat > 4f || dy > limit) continue;
+                        best = Math.Min(best, flat + 2f * dy);
+                    }
+                }
+                if (best < float.MaxValue) Assert.True(found);
+                if (found && best < float.MaxValue)
+                {
+                    float dx = nodes[from].X - nodes[gnd].X, dz = nodes[from].Z - nodes[gnd].Z;
+                    float cost = (float)Math.Sqrt(dx * dx + dz * dz) + 2f * Math.Abs(nodes[from].Y - nodes[gnd].Y);
+                    Assert.True(cost <= best + 1e-4f); // links that join ground may do better than ground alone, never worse
+                }
+            }
+        }
+
         [Fact] public void TwoStory_GroundAcrossAGap_BridgeGivesARouteFromEveryFloor()
         {
             var (raw, _, _) = TwoStory();

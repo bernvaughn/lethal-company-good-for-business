@@ -34,6 +34,10 @@ namespace GoodForBusiness.Logic
         public const float LaunchMaxWideMin = 20f;
         public const float LaunchMaxWideMax = 150f;
         public const float LaunchMaxWideDefault = 80f;
+        public const int WalkMapNodesMin = 2000, WalkMapNodesMax = 200000, WalkMapNodesDefault = 20000;
+        public const float WalkMapMetersMin = 2f, WalkMapMetersMax = 60f, WalkMapMetersDefault = 12f;
+        public const float WalkMapSliceMsMin = 1f, WalkMapSliceMsMax = 16f, WalkMapSliceMsDefault = 4f;
+        public const float WalkMapWaitMin = 0f, WalkMapWaitMax = 10f, WalkMapWaitDefault = 2f;
 
         /// <summary>The widest search for a too-big landing spot: never less than the normal landing range.</summary>
         public static float WideLaunchMeters(float wide, float landing) => Math.Max(Clamp(wide, LaunchMaxWideMin, LaunchMaxWideMax), landing);

@@ -52,7 +52,7 @@ namespace GoodForBusiness.Slimes
         private static (float x, float z) _lastMin, _lastMax;
 
         /// <summary>True when this collider or renderer is a part of the ship itself, not a runtime child (slime, item, player, furniture bought later).</summary>
-        private static bool IsShipPart(Component c, Transform ship)
+        internal static bool IsShipPart(Component c, Transform ship)
         {
             if (c.GetComponentInParent<GrabbableObject>() != null || c.GetComponentInParent<EnemyAI>() != null
                 || c.GetComponentInParent<PlayerControllerB>() != null || c.GetComponentInParent<SlimeNetworkSync>() != null

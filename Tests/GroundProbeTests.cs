@@ -19,6 +19,22 @@ namespace GoodForBusiness.Tests
             });
 
         [Fact]
+        public void FromCells_GivesTheSameGridAsBuild()
+        {
+            ProbeCell Sample(int ix, int iz) => ix > 10 ? new ProbeCell { Hit = true, Y = -3f, NormalY = 1f, Water = true }
+                : ix < -10 || iz < -10 || iz > 10 ? default : Dock();
+            var built = ProbeGrid.Build(20, 1f, 0f, 0f, 0f, 0f, Sample);
+            var cells = new ProbeCell[41 * 41];
+            for (int iz = -20; iz <= 20; iz++)
+                for (int ix = -20; ix <= 20; ix++) cells[ProbeGrid.CellIndex(20, ix, iz)] = Sample(ix, iz);
+            var from = ProbeGrid.FromCells(20, 1f, 0f, 0f, 0f, 0f, cells);
+            Assert.Equal(built.Count, from.Count);
+            Assert.Equal(built.Stats.DroppedEdge, from.Stats.DroppedEdge);
+            for (float x = -20f; x <= 20f; x += 1f)
+                for (float z = -20f; z <= 20f; z += 1f) Assert.Equal(built.IsGround(x, z), from.IsGround(x, z));
+        }
+
+        [Fact]
         public void FlatDockIsGroundAwayFromEdge()
         {
             var g = Flat();

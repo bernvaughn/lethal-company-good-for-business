@@ -111,7 +111,7 @@ namespace GoodForBusiness.Slimes
             ProbedGround.Ensure(round);
             // The moon may still be loading: with no ground yet, try again while there is time to spare.
             float budget = DescentLaunch.Budget(TooBigLaunchTiming.ExpectedDescent(SlimeLaunch.LastDescentSeconds), Time.time - LandedShipPose.DescentStartTime);
-            if (!HasGround(round, ready[0]) && budget > 3f && !round.shipHasLanded) { _retryAt = Time.time + RetrySeconds; return; }
+            if ((ProbedGround.Building || !HasGround(round, ready[0])) && budget > 3f && !round.shipHasLanded) { _retryAt = Time.time + RetrySeconds; return; }
             _doneFor = id;
             Run(round, id, ready, budget, waiting);
         }

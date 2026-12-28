@@ -19,8 +19,6 @@ namespace GoodForBusiness.Slimes
         private FoundStrip? _stripNow;
         private readonly HashSet<(int landing, int x, int z, bool use)> _stripLogged = new HashSet<(int, int, int, bool)>();
 
-        private readonly HashSet<(int, int, int)> _scanNoted = new HashSet<(int, int, int)>();
-
         private enum BridgeStepResult { None, Use, Handled }
 
         private static (int, int) Cell(Vector3 v) => (Mathf.RoundToInt(v.x), Mathf.RoundToInt(v.z));
@@ -50,8 +48,7 @@ namespace GoodForBusiness.Slimes
                 if (corners != null && corners.Count >= 2)
                 {
                     _strips = BridgeStrips.Scan(corners, out int dead, out string? note);
-                    if (note != null && GoodForBusinessPlugin.ModConfig.DebugLogging.Value && _scanNoted.Add((SlimeLaunch.LandingId, Mathf.RoundToInt(pos.x / 8f), Mathf.RoundToInt(pos.z / 8f))))
-                        GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + note);
+                    BridgeStrips.NoteScan(note);
                     BridgeStrips.NoteKept(_strips, dead);
                 }
             }

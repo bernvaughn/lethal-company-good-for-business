@@ -49,6 +49,8 @@ namespace GoodForBusiness.Slimes
             var result = new List<FoundStrip>();
             var round = StartOfRound.Instance;
             if (round == null || corners.Count < 2) return result;
+            CheckCache();
+            _scans++;
             var samples = new List<StripSample>();
             for (int i = 0; i + 1 < corners.Count; i++)
             {
@@ -78,26 +80,83 @@ namespace GoodForBusiness.Slimes
                     note = BridgeStrip.ScanNote("fixed", m.Width, (m.X, m.Y, m.Z), m.DropLeft, m.DropRight, droppedDeadEnds);
                 }
             }
+            if (found.Count == 0)
+                foreach (var sm in samples) if (sm.Width < BridgeStrip.MaxWidth) _narrowestUnkept = Mathf.Min(_narrowestUnkept, sm.Width);
             foreach (var s in found) result.Add(Describe(s));
             return result;
+        }
+
+        private struct EdgeRead { public float Left, Right; public bool DropLeft, DropRight; }
+
+        // One landing-wide cache: a place (0.5 m, 1 m high, 16 directions) is read once per walk map build, however many slimes scan a route over it.
+        private static readonly Dictionary<(int, int, int, int), EdgeRead> Cache = new Dictionary<(int, int, int, int), EdgeRead>();
+        private static int _cacheLanding = -1, _cacheBuild = -1;
+        private static int _scans, _probed, _cached;
+        private static float _narrowestUnkept = float.MaxValue;
+        private static bool _noteLogged;
+
+        private static void CheckCache()
+        {
+            int landing = SlimeLaunch.LandingId, build = ShipWalkMap.BuildId;
+            if (_cacheLanding == landing && _cacheBuild == build) return;
+            FlushSummary();
+            _cacheLanding = landing; _cacheBuild = build;
+            Cache.Clear();
+            _scans = _probed = _cached = 0;
+            _narrowestUnkept = float.MaxValue;
+            _noteLogged = false;
+        }
+
+        /// <summary>Logs the bridge scan of this walk map build once, then forgets it. Called when the ship leaves and when a new map is due.</summary>
+        public static void FlushSummary()
+        {
+            if (_scans > 0 && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Bridge scan: {_scans} route(s), {_probed} place(s) probed, {_cached} read from the cache, {_keptCount} strip(s) kept, narrowest unkept {(_narrowestUnkept < float.MaxValue ? _narrowestUnkept.ToString("0.0") + " m" : "none")}.");
+            _scans = 0;
+        }
+
+        /// <summary>Logs a scan note (narrow samples but no strip) once per walk map build.</summary>
+        public static void NoteScan(string? note)
+        {
+            CheckCache();
+            if (note == null || _noteLogged || !GoodForBusinessPlugin.ModConfig.DebugLogging.Value) return;
+            _noteLogged = true;
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + note);
         }
 
         private static StripSample Sample(StartOfRound round, Vector3 p, Vector3 right)
         {
             if (NavMesh.SamplePosition(p, out var onMesh, 1f, NavMesh.AllAreas)) p = new Vector3(p.x, onMesh.position.y, p.z);
-            float r = Edge(p, right, out bool dropR, round);
-            float l = Edge(p, -right, out bool dropL, round);
-            return new StripSample { X = p.x, Y = p.y, Z = p.z, Left = l, Right = r, NX = right.x, NZ = right.z, DropLeft = dropL, DropRight = dropR };
+            int bin = Mathf.RoundToInt(Mathf.Atan2(right.z, right.x) / (Mathf.PI / 8f)) & 15;
+            var key = (Mathf.RoundToInt(p.x / Step), Mathf.RoundToInt(p.z / Step), Mathf.RoundToInt(p.y), bin);
+            if (!Cache.TryGetValue(key, out var e))
+            {
+                _probed++;
+                // Both widths first. A place wider than a bridge can be needs no drop probe: the drops only count in a narrow strip.
+                float r = Edge(p, right, out bool hitR);
+                float l = Edge(p, -right, out bool hitL);
+                e = new EdgeRead { Left = l, Right = r };
+                if (r + l < BridgeStrip.MaxWidth)
+                {
+                    e.DropRight = hitR && Drops(p, right, r, round);
+                    e.DropLeft = hitL && Drops(p, -right, l, round);
+                }
+                Cache[key] = e;
+            }
+            else _cached++;
+            return new StripSample { X = p.x, Y = p.y, Z = p.z, Left = e.Left, Right = e.Right, NX = right.x, NZ = right.z, DropLeft = e.DropLeft, DropRight = e.DropRight };
         }
 
-        /// <summary>Distance from the point to the nav mesh edge on one side, and whether there is no floor just beyond it.</summary>
-        private static float Edge(Vector3 p, Vector3 dir, out bool drop, StartOfRound round)
+        /// <summary>Distance from the point to the nav mesh edge on one side. The full reach when the mesh is open to that side.</summary>
+        private static float Edge(Vector3 p, Vector3 dir, out bool hitEdge)
         {
-            float dist = Reach;
-            bool hitEdge = NavMesh.Raycast(p, p + dir * Reach, out var hit, NavMesh.AllAreas);
-            if (hitEdge) dist = hit.distance;
-            drop = false;
-            if (!hitEdge) return dist; // open mesh to the side: not an edge
+            hitEdge = NavMesh.Raycast(p, p + dir * Reach, out var hit, NavMesh.AllAreas);
+            return hitEdge ? hit.distance : Reach;
+        }
+
+        /// <summary>True when there is no floor just past the nav mesh edge.</summary>
+        private static bool Drops(Vector3 p, Vector3 dir, float dist, StartOfRound round)
+        {
             float navY = p.y;
             var mask = round.collidersAndRoomMaskAndDefault;
             float? FloorBelow(float offset)
@@ -106,8 +165,7 @@ namespace GoodForBusiness.Slimes
                 var from = new Vector3(q.x, navY + 0.5f, q.z);
                 return Physics.Raycast(from, Vector3.down, out var h, 0.5f + SideProbe.DropDepth, mask, QueryTriggerInteraction.Ignore) ? h.point.y : (float?)null;
             }
-            drop = SideProbe.Drops(dist, AgentRadius(), FloorBelow, navY, out _);
-            return dist;
+            return SideProbe.Drops(dist, AgentRadius(), FloorBelow, navY, out _);
         }
 
         private static FoundStrip Describe(Strip s)

@@ -2774,6 +2774,8 @@ namespace GoodForBusiness.Slimes
             bool monsterNear = !tripGoal && monster < turnBack;
             if (monsterNear && !ShipRecall.Active) _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
             if (IsTooBig) _everTooBig = true;
+            // The landed walk map is still being built (at most WalkMapWaitSeconds after touchdown): no route, launch or job starts yet.
+            if (inShip && !IsTooBig && ShipWalkMap.Waiting) { _plan.Rest(0.5f); return; }
             if (inShip && DoorLaunchPending(round))
             {
                 // A launch is due: no walk route and no job route starts until the slime launched or was skipped.
@@ -2810,7 +2812,7 @@ namespace GoodForBusiness.Slimes
                 noRoute = !ShipWalkMap.CanLeave(transform.position);
                 if (noRoute)
                 {
-                    _nextRoll = Time.time + UnityEngine.Random.Range(20f, 40f);
+                    _nextRoll = Time.time + (ShipWalkMap.Building ? 1f : UnityEngine.Random.Range(20f, 40f)); // the map is still building: look again soon
                     rollDue = false;
                     if (cfg.DebugLogging.Value && !LaunchEnabled) LogWhere($"has no route out of the ship ({ShipWalkMap.NoRouteWhy})");
                 }

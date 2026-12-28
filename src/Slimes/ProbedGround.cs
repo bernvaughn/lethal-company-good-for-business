@@ -21,6 +21,16 @@ namespace GoodForBusiness.Slimes
         private static readonly List<(float y, Vector3 n)> RoomHits = new List<(float y, Vector3 n)>();
 
         private static ProbeGrid _grid = ProbeGrid.Empty;
+        private static int _gridId = int.MinValue;
+        private static SliceRunner? _job;
+        private static int _jobId, _pumpedFrame = -1;
+        private static bool _jobLanded;
+
+        /// <summary>The grid of this landing. An older landing's grid is not read: its cells lie somewhere else.</summary>
+        private static ProbeGrid Grid => _gridId == SlimeLaunch.LandingId ? _grid : ProbeGrid.Empty;
+
+        /// <summary>True while a grid is being built over frames.</summary>
+        public static bool Building => _job != null;
         private static int _builtId = int.MinValue;
         private static bool _builtLanded;
         private static bool _builtOk;
@@ -52,17 +62,47 @@ namespace GoodForBusiness.Slimes
             if (round == null || round.elevatorTransform == null || !Active(round)) return;
             int id = SlimeLaunch.LandingId;
             bool landed = round.shipHasLanded;
+            if (_job != null)
+            {
+                if (_jobId != id) _job = null; // a new landing: the old job is of no use
+                else { Pump(); return; }
+            }
             if (_builtId == id && _builtOk && (_builtLanded || !landed)) return;
             if (_builtId == id && !_builtOk && _builtLanded == landed && Time.realtimeSinceStartup < _retryAt) return;
-            Build(round, id, landed);
+            _jobId = id; _jobLanded = landed;
+            _job = new SliceRunner(Build(round, id, landed));
+            Pump();
         }
+
+        /// <summary>Runs the grid job for this frame, once per frame, within the shared time budget.</summary>
+        public static void Pump()
+        {
+            if (_job == null || _pumpedFrame == Time.frameCount) return;
+            _pumpedFrame = Time.frameCount;
+            var job = _job;
+            SliceTime.Run(job);
+            if (!job.Done) return;
+            _job = null;
+            if (job.Error != null)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Ground probe problem: {job.Error.Message}");
+                _builtId = _jobId; _builtLanded = _jobLanded; _builtOk = false;
+                _retryAt = Time.realtimeSinceStartup + 1f;
+                return;
+            }
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            if (cfg.DebugLogging.Value && (_builtOk || _jobLanded))
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ground probe used ({(_jobLanded ? "landed" : "descent")}): {_logStats}, {job.Summary()}.");
+        }
+
+        private static string _logStats = "";
 
         public static bool IsGround(Vector3 p)
         {
             var round = StartOfRound.Instance;
             if (round == null || !Active(round)) return false;
             Ensure(round);
-            return _grid.IsGround(p.x, p.z, p.y);
+            return Grid.IsGround(p.x, p.z, p.y);
         }
 
         /// <summary>How many 1 m cells of probed ground lie in a ship-local rectangle (measured in the world, beside the ship). 0 when the probe is off.</summary>
@@ -76,7 +116,7 @@ namespace GoodForBusiness.Slimes
                 for (float z = minZ; z <= maxZ; z += 1f)
                 {
                     var w = ship.TransformPoint(new Vector3(x, 0f, z));
-                    if (_grid.IsGround(w.x, w.z)) count++;
+                    if (Grid.IsGround(w.x, w.z)) count++;
                 }
             return count;
         }
@@ -89,7 +129,7 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (round == null || !Active(round)) return false;
             Ensure(round);
-            if (!_grid.Nearest(p.x, p.z, r, out var x, out var y, out var z)) return false;
+            if (!Grid.Nearest(p.x, p.z, r, out var x, out var y, out var z)) return false;
             hit = new Vector3(x, y, z);
             return true;
         }
@@ -101,12 +141,11 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (round == null || !Active(round)) return false;
             Ensure(round);
-            return _grid.Path(from.x, from.z, to.x, to.z, out corners);
+            return Grid.Path(from.x, from.z, to.x, to.z, out corners);
         }
 
-        private static void Build(StartOfRound round, int id, bool landed)
+        private static System.Collections.IEnumerator Build(StartOfRound round, int id, bool landed)
         {
-            float t0 = Time.realtimeSinceStartup;
             var ship = round.elevatorTransform;
             var centre = round.shipLandingPosition != null ? round.shipLandingPosition.position : ship.position;
             var cfg = GoodForBusinessPlugin.ModConfig;
@@ -127,7 +166,7 @@ namespace GoodForBusiness.Slimes
                 if (haveHull) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Keep-out: ship hull box {hmax.x - hmin.x:0.0} x {hmax.z - hmin.z:0.0} m, plus 0.5 m (the ship's door path and ramp are kept clear in the spot check).");
             }
 
-            var grid = ProbeGrid.Build(half, 1f, centre.x, centre.z, seed.x, seed.z, (ix, iz) =>
+            ProbeCell SampleCell(int ix, int iz)
             {
                 float x = centre.x + ix, z = centre.z + iz;
                 var origin = new Vector3(x, centre.y + 15f, z);
@@ -182,17 +221,24 @@ namespace GoodForBusiness.Slimes
                     keep = dx * dx + dz * dz < DeskKeepMeters * DeskKeepMeters;
                 }
                 return new ProbeCell { Hit = true, Y = bestY, NormalY = normal.y, Water = water && waterY >= bestY - 0.05f, KeepOut = keep, OpenSea = farBelow };
-            });
+            }
 
-            _grid = grid;
+            var cells = new ProbeCell[(half * 2 + 1) * (half * 2 + 1)];
+            int sampled = 0;
+            for (int iz = -half; iz <= half; iz++)
+                for (int ix = -half; ix <= half; ix++)
+                {
+                    cells[ProbeGrid.CellIndex(half, ix, iz)] = SampleCell(ix, iz);
+                    if (++sampled % 128 == 0) yield return null;
+                }
+            yield return null;
+            var grid = ProbeGrid.FromCells(half, 1f, centre.x, centre.z, seed.x, seed.z, cells);
+
+            _grid = grid; _gridId = id;
             _builtId = id; _builtLanded = landed; _builtOk = grid.Count > 0;
             _retryAt = Time.realtimeSinceStartup + 1f;
-            if (cfg.DebugLogging.Value && (grid.Count > 0 || landed))
-            {
-                var s = grid.Stats;
-                GoodForBusinessPlugin.Log.LogInfo(
-                    $"[GoodForBusiness] Ground probe used ({(landed ? "landed" : "descent")}): {s.Ground} ground nodes, dropped {s.DroppedEdge} edge, {s.Water} water ({s.WaterTrigger} water trigger, {s.OpenSea} open sea), {s.DroppedKeepOut} keep-out, {(Time.realtimeSinceStartup - t0) * 1000f:0} ms.");
-            }
+            var s = grid.Stats;
+            _logStats = $"{s.Ground} ground nodes, dropped {s.DroppedEdge} edge, {s.Water} water ({s.WaterTrigger} water trigger, {s.OpenSea} open sea), {s.DroppedKeepOut} keep-out";
         }
 
         /// <summary>The sell desk, its trigger, the wall hatch and the bell side. No desk: no zone.</summary>

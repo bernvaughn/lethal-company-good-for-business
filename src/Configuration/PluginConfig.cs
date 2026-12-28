@@ -227,6 +227,10 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> HeadHomeTime { get; }
         public ConfigEntry<float> TooBigLandingMeters { get; }
         public ConfigEntry<float> TooBigLaunchMaxMeters { get; }
+        public ConfigEntry<int> WalkMapMaxNodes { get; }
+        public ConfigEntry<float> WalkMapMaxMeters { get; }
+        public ConfigEntry<float> WalkMapSliceMs { get; }
+        public ConfigEntry<float> WalkMapWaitSeconds { get; }
         public ConfigEntry<float> BuildingClearanceMeters { get; }
         public ConfigEntry<bool> TooBigFloatInOrbit { get; }
         public ConfigEntry<float> OrbitHeightSpreadMeters { get; }
@@ -842,6 +846,18 @@ namespace GoodForBusiness.Configuration
             TooBigLaunchMaxMeters = config.Bind("Landing", "TooBigLaunchMaxMeters", ConfigRules.LaunchMaxWideDefault,
                 new ConfigDescription("When there is no room within TooBigLandingMeters, the search for landing spots for too-big slimes widens in steps up to this many metres from the hull. Never less than TooBigLandingMeters.",
                     new AcceptableValueRange<float>(ConfigRules.LaunchMaxWideMin, ConfigRules.LaunchMaxWideMax)));
+            WalkMapMaxNodes = config.Bind("Walk Map", "WalkMapMaxNodes", ConfigRules.WalkMapNodesDefault,
+                new ConfigDescription("The most ground and link nodes the landed walk map keeps. Ship floor is never dropped. The nearest ground is kept first. A warning is logged when a moon reaches the cap.",
+                    new AcceptableValueRange<int>(ConfigRules.WalkMapNodesMin, ConfigRules.WalkMapNodesMax)));
+            WalkMapMaxMeters = config.Bind("Walk Map", "WalkMapMaxMeters", ConfigRules.WalkMapMetersDefault,
+                new ConfigDescription("How far past the ship's hull box the walk map may reach, in metres.",
+                    new AcceptableValueRange<float>(ConfigRules.WalkMapMetersMin, ConfigRules.WalkMapMetersMax)));
+            WalkMapSliceMs = config.Bind("Walk Map", "WalkMapSliceMs", ConfigRules.WalkMapSliceMsDefault,
+                new ConfigDescription("The most milliseconds per frame the landed walk map and the ground probe use while they build. Lower is smoother and slower.",
+                    new AcceptableValueRange<float>(ConfigRules.WalkMapSliceMsMin, ConfigRules.WalkMapSliceMsMax)));
+            WalkMapWaitSeconds = config.Bind("Walk Map", "WalkMapWaitSeconds", ConfigRules.WalkMapWaitDefault,
+                new ConfigDescription("After touchdown, slimes that need the landed walk map wait this many seconds for it, then start with what exists. 0 = never wait.",
+                    new AcceptableValueRange<float>(ConfigRules.WalkMapWaitMin, ConfigRules.WalkMapWaitMax)));
             BuildingClearanceMeters = config.Bind("Grown Slime", "BuildingClearanceMeters", ConfigRules.BuildingClearanceDefault,
                 new ConfigDescription("A too-big slime outside keeps its whole body this many metres away from buildings, walls and large props, also ones added by other mods such as the casino. It lands, rests and roams only where it fits, and moves out when it overlaps one.",
                     new AcceptableValueRange<float>(ConfigRules.BuildingClearanceMin, ConfigRules.BuildingClearanceMax)));

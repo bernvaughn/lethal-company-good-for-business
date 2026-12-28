@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using GoodForBusiness.Logic;
 using UnityEngine;
@@ -42,7 +43,22 @@ namespace GoodForBusiness.Slimes
         private static Vector3 _shipLo, _shipHi;
         private static bool _hasExtent;
 
-        /// <summary>Host. Builds the map when the ship has just stopped, clears it when the ship moves. Cheap on every other call.</summary>
+        /// <summary>Counts up with every published map. A cache of the map's surroundings is good for one build.</summary>
+        public static int BuildId { get; private set; }
+
+        private static SliceRunner? _job;
+        private static bool _jobLanded;
+        private static int _pumpedFrame = -1;
+        private static float _touchdownAt = float.NegativeInfinity;
+        private static string _logHead = "", _logTail = "";
+
+        /// <summary>True while the landed map is still being built over frames.</summary>
+        public static bool Building => _job != null && _jobLanded;
+
+        /// <summary>True from touchdown until the landed map is ready, for at most WalkMapWaitSeconds. Slimes that need the map wait then.</summary>
+        public static bool Waiting => Building && Time.time < _touchdownAt + GoodForBusinessPlugin.ModConfig.WalkMapWaitSeconds.Value;
+
+        /// <summary>Host. Starts the map when the ship has just stopped, clears it when the ship moves, and gives a running build its slice of this frame. Cheap on every other call.</summary>
         public static void Refresh(StartOfRound round)
         {
             var ship = round.elevatorTransform;
@@ -50,22 +66,62 @@ namespace GoodForBusiness.Slimes
             bool leaving = round.shipIsLeaving;
             int want = leaving ? StateNone : round.shipHasLanded && !round.inShipPhase ? StateLanded : round.inShipPhase ? StateOrbit : StateNone;
             if (ship != _ship && _state != StateNone) Clear();
-            if (want == _state) return;
-            if (want == StateNone) { Clear(); return; }
-            _ship = ship;
-            _state = want;
-            try { Build(round, want == StateLanded); }
-            catch (System.Exception e)
+            if (want != _state)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Walk map problem: {e.Message}");
+                if (want == StateNone) { Clear(); return; }
+                _job = null;
+                _ship = ship;
+                _state = want;
+                bool landed = want == StateLanded;
+                _jobLanded = landed;
+                if (landed)
+                {
+                    _touchdownAt = Time.time;
+                    HasRoute = false;
+                    NoRouteWhy = "building";
+                }
+                _job = new SliceRunner(BuildSteps(round, landed));
+                if (!landed)
+                {
+                    // The orbit map is the ship alone and small: build it at once.
+                    _job.Pump(SliceTime.NowMs, double.MaxValue);
+                    Finish();
+                    return;
+                }
+            }
+            Pump();
+        }
+
+        /// <summary>Runs the landed build for this frame, once per frame, within the shared budget.</summary>
+        private static void Pump()
+        {
+            if (_job == null || _pumpedFrame == Time.frameCount) return;
+            _pumpedFrame = Time.frameCount;
+            ProbedGround.Pump();
+            SliceTime.Run(_job);
+            if (_job.Done) Finish();
+        }
+
+        private static void Finish()
+        {
+            var job = _job;
+            _job = null;
+            if (job == null) return;
+            if (job.Error != null)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Walk map problem: {job.Error.Message}");
                 _graph = null;
                 HasRoute = false;
                 NoRouteWhy = "build failed";
+                return;
             }
+            if (Log && _logHead.Length > 0) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {_logHead} {job.Summary()}.{_logTail}");
         }
 
         private static void Clear()
         {
+            BridgeStrips.FlushSummary();
+            _job = null;
             _graph = null;
             _state = StateNone;
             _ship = null;
@@ -93,32 +149,55 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
-        private static void Build(StartOfRound round, bool withGround)
+        private static long NodeKey(FloorNode n) =>
+            ((long)n.Ix & 0xFFFFF) << 40 | ((long)n.Iz & 0xFFFFF) << 20 | ((long)Mathf.RoundToInt(n.Y * 100f) & 0xFFFFF);
+
+        private static IEnumerator BuildSteps(StartOfRound round, bool withGround)
         {
-            var t0 = Time.realtimeSinceStartup;
             var ship = round.elevatorTransform;
             var door = ShipClearance.Door;   // the panels only: they open and close and are not solid
             _doorPanels = door != null && door.shipDoorsAnimator != null ? door.shipDoorsAnimator.transform : null;
+            _logHead = "";
+            var cfg = GoodForBusinessPlugin.ModConfig;
 
-            // The extent: every solid collider of the ship, in ship-local space, plus a margin for the ground.
+            // The extent: every solid collider of the ship itself (never a slime, item or player parented to it), in ship-local space.
             bool any = false;
             Vector3 lo = Vector3.zero, hi = Vector3.zero;
-            foreach (var col in ship.GetComponentsInChildren<Collider>())
+            var colliders = ship.GetComponentsInChildren<Collider>();
+            for (int c = 0; c < colliders.Length; c++)
             {
-                if (col == null || col.isTrigger || !col.enabled) continue;
-                var b = col.bounds;
-                for (int i = 0; i < 8; i++)
+                var col = colliders[c];
+                if (col != null && !col.isTrigger && col.enabled && ShipHullBox.IsShipPart(col, ship))
                 {
-                    var corner = ship.InverseTransformPoint(new Vector3(
-                        (i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z));
-                    if (!any) { lo = hi = corner; any = true; continue; }
-                    lo = Vector3.Min(lo, corner);
-                    hi = Vector3.Max(hi, corner);
+                    var b = col.bounds;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        var corner = ship.InverseTransformPoint(new Vector3(
+                            (i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z));
+                        if (!any) { lo = hi = corner; any = true; continue; }
+                        lo = Vector3.Min(lo, corner);
+                        hi = Vector3.Max(hi, corner);
+                    }
                 }
+                if ((c + 1) % 64 == 0) yield return null;
             }
-            if (!any) { _graph = null; NoRouteWhy = "ship has no colliders"; return; }
+            if (!any) { _graph = null; NoRouteWhy = "ship has no colliders"; yield break; }
 
-            if (withGround) ProbedGround.Ensure(round);
+            // A hard limit on the reach from the hull box.
+            bool clamped = false;
+            if (withGround && ShipHullBox.TryGet(round, out var hmin, out var hmax))
+            {
+                var box = WalkMapBounds.Clamp((lo.x, lo.z), (hi.x, hi.z), hmin, hmax, cfg.WalkMapMaxMeters.Value, out clamped);
+                lo.x = box.lo.x; lo.z = box.lo.z; hi.x = box.hi.x; hi.z = box.hi.z;
+                if (clamped)
+                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Walk map reach cut to {cfg.WalkMapMaxMeters.Value:0} m past the ship hull box (the ship's colliders reached {box.hi.x - box.lo.x:0} x {box.hi.z - box.lo.z:0} m after the cut).");
+            }
+
+            if (withGround)
+            {
+                ProbedGround.Ensure(round);
+                while (ProbedGround.Building) yield return SliceRunner.Pause;
+            }
             int mask = ShipClearance.BodyMask(round);
             int floorMask = round.collidersAndRoomMaskAndDefault;
             float m = withGround ? Margin : 0.5f;
@@ -127,37 +206,71 @@ namespace GoodForBusiness.Slimes
             _hiY = hi.y + 0.5f;
             float top = hi.y + 0.5f, depth = hi.y - lo.y + 2.5f;
 
+            var limits = new WalkMapLimits(cfg.WalkMapMaxNodes.Value);
             var nodes = new List<FloorNode>();
-            for (int ix = x0; ix <= x1; ix++)
-                for (int iz = z0; iz <= z1; iz++)
+            var columns = WalkMapBounds.RingOrder(x0, x1, z0, z1);
+            yield return null;
+            for (int c = 0; c < columns.Count; c++)
+            {
+                int ix = columns[c].ix, iz = columns[c].iz;
+                var origin = ship.TransformPoint(new Vector3((ix + 0.5f) * Cell, top, (iz + 0.5f) * Cell));
+                int n = Physics.RaycastNonAlloc(origin, Vector3.down, Hits, depth, floorMask, QueryTriggerInteraction.Ignore);
+                for (int k = 0; k < n; k++)
                 {
-                    var origin = ship.TransformPoint(new Vector3((ix + 0.5f) * Cell, top, (iz + 0.5f) * Cell));
-                    int n = Physics.RaycastNonAlloc(origin, Vector3.down, Hits, depth, floorMask, QueryTriggerInteraction.Ignore);
-                    for (int k = 0; k < n; k++)
-                    {
-                        var h = Hits[k];
-                        if (h.normal.y < 0.6f || IsDoorPanel(h.collider)) continue;
-                        bool onShip = h.collider.transform.IsChildOf(ship);
-                        if (!onShip && !withGround) continue;
-                        if (Solid(h.point + Vector3.up * 0.05f, h.point + Vector3.up * 0.8f, floorMask)) continue; // under a roof or a low ceiling
-                        var kind = FloorKind.Ship;
-                        if (!onShip) kind = NavMesh.SamplePosition(h.point, out _, 0.6f, NavMesh.AllAreas) || ProbedGround.IsGround(h.point) ? FloorKind.Ground : FloorKind.Link;
-                        var l = ship.InverseTransformPoint(h.point);
-                        bool covered = onShip && CeilingAbove(h.point, ship, floorMask);
-                        nodes.Add(new FloorNode { Ix = ix, Iz = iz, X = l.x, Y = l.y, Z = l.z, Kind = kind, Covered = covered });
-                    }
+                    var h = Hits[k];
+                    if (h.normal.y < 0.6f || IsDoorPanel(h.collider)) continue;
+                    bool onShip = h.collider.transform.IsChildOf(ship);
+                    if (!onShip && !withGround) continue;
+                    if (!limits.Accept(nodes.Count, onShip ? FloorKind.Ship : FloorKind.Link)) continue; // the cap: only the ground goes
+                    if (Solid(h.point + Vector3.up * 0.05f, h.point + Vector3.up * 0.8f, floorMask)) continue; // under a roof or a low ceiling
+                    var kind = FloorKind.Ship;
+                    if (!onShip) kind = NavMesh.SamplePosition(h.point, out _, 0.6f, NavMesh.AllAreas) || ProbedGround.IsGround(h.point) ? FloorKind.Ground : FloorKind.Link;
+                    var l = ship.InverseTransformPoint(h.point);
+                    bool covered = onShip && CeilingAbove(h.point, ship, floorMask);
+                    nodes.Add(new FloorNode { Ix = ix, Iz = iz, X = l.x, Y = l.y, Z = l.z, Kind = kind, Covered = covered });
                 }
+                if ((c + 1) % 64 == 0) yield return null;
+            }
+            if (limits.Hit)
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Walk map hit its cap of {cfg.WalkMapMaxNodes.Value} nodes: ground farthest from the ship was left out (WalkMapMaxNodes).");
+
+            // Each pair of nodes gets one edge ray, however many graphs ask for it.
+            var edgeCache = new Dictionary<(long, long), bool>();
+            bool Blocked(FloorNode a, FloorNode b)
+            {
+                long ka = NodeKey(a), kb = NodeKey(b);
+                var key = ka < kb ? (ka, kb) : (kb, ka);
+                if (!edgeCache.TryGetValue(key, out bool blocked)) edgeCache[key] = blocked = BlockedBetween(ship, a, b, mask);
+                return blocked;
+            }
 
             var insideDoor = ship.InverseTransformPoint(InsideDoor(round));
-            var list = FloorFilter.Apply(nodes, Cell, MaxStep,
-                (a, b) => BlockedBetween(ship, a, b, mask), (insideDoor.x, insideDoor.y, insideDoor.z), out var stats);
-            _stats = stats;
-            var graph = new WalkGraph(Cell, MaxStep, list, (a, b) =>
+            var filter = new FloorFilter.Job(nodes, Cell, MaxStep, Blocked, (insideDoor.x, insideDoor.y, insideDoor.z));
+            var filterSteps = filter.Steps();
+            while (filterSteps.MoveNext()) yield return null;
+            var list = filter.Result;
+            var graph = WalkGraph.Unlinked(Cell, list);
+            var link = graph.Link(MaxStep, (a, b) => Blocked(list[a], list[b]));
+            while (link.MoveNext()) yield return null;
+            edgeCache.Clear();
+
+            // Labels, in the open: nothing is published until the whole map is ready.
+            var comp = new int[graph.Count];
+            for (int i = 0; i < comp.Length; i++) comp[i] = -1;
+            int id = 0;
+            for (int i = 0; i < comp.Length; i++)
             {
-                float y = Mathf.Max(list[a].Y, list[b].Y) + 0.3f;
-                return Solid(ship.TransformPoint(new Vector3(list[a].X, y, list[a].Z)), ship.TransformPoint(new Vector3(list[b].X, y, list[b].Z)), mask);
-            });
+                if (comp[i] >= 0) continue;
+                foreach (int j in graph.Reachable(i)) comp[j] = id;
+                id++;
+                yield return null;
+            }
+            yield return null;
+
+            // Publish, route and log in one step, so no reader sees a half map.
+            _stats = filter.Stats;
             _graph = graph;
+            BuildId++;
             _hasExtent = false;
             foreach (var n in list)
             {
@@ -167,8 +280,8 @@ namespace GoodForBusiness.Slimes
                 _shipHi = _hasExtent ? Vector3.Max(_shipHi, v) : v;
                 _hasExtent = true;
             }
-            LabelComponents(graph);
-            RouteAtBuild(round, graph, withGround, list, (Time.realtimeSinceStartup - t0) * 1000f);
+            LabelComponents(graph, comp);
+            RouteAtBuild(round, graph, withGround, list, limits.Hit);
         }
 
         private static FilterStats _stats;
@@ -192,21 +305,13 @@ namespace GoodForBusiness.Slimes
             return Solid(ship.TransformPoint(new Vector3(a.X, y, a.Z)), ship.TransformPoint(new Vector3(b.X, y, b.Z)), mask);
         }
 
-        private static void LabelComponents(WalkGraph g)
+        private static void LabelComponents(WalkGraph g, int[] comp)
         {
-            _comp = new int[g.Count];
+            _comp = comp;
             _underDeck = null;
             _levelNode = null;
             ShipByComp.Clear();
             DeckNodes.Clear();
-            for (int i = 0; i < _comp.Length; i++) _comp[i] = -1;
-            int id = 0;
-            for (int i = 0; i < _comp.Length; i++)
-            {
-                if (_comp[i] >= 0) continue;
-                foreach (int j in g.Reachable(i)) _comp[j] = id;
-                id++;
-            }
             for (int i = 0; i < _comp.Length; i++)
             {
                 if (g[i].Kind != FloorKind.Ship || g.Degree(i) < 6) continue;
@@ -214,6 +319,8 @@ namespace GoodForBusiness.Slimes
                 l.Add(i);
                 DeckNodes.Add(i);
             }
+            OpeningClaims.Shared.Clear();
+            _exit = null;
         }
 
         private static ExitCrossingResult? _exit;
@@ -293,14 +400,16 @@ namespace GoodForBusiness.Slimes
             return p;
         }
 
-        private static void RouteAtBuild(StartOfRound round, WalkGraph g, bool withGround, List<FloorNode> list, float ms)
+        private static void RouteAtBuild(StartOfRound round, WalkGraph g, bool withGround, List<FloorNode> list, bool capped)
         {
             HasRoute = false;
             var seedAt = round.elevatorTransform.InverseTransformPoint(InsideDoor(round));
             int start = SeedNode(seedAt);
             int ship = 0, ground = 0;
             foreach (var n in list) { if (n.Kind == FloorKind.Ship) ship++; else if (n.Kind == FloorKind.Ground) ground++; }
-            string head = $"Walk map built ({(withGround ? "landed" : "orbit")}): {list.Count} nodes ({ship} ship, {ground} ground), {g.DeckCount()} deck(s), dropped {_stats.Thin} thin, {_stats.Roof} roof, {_stats.CutOff} cut off, {ms:0} ms.";
+            string head = $"Walk map built ({(withGround ? "landed" : "orbit")}): {list.Count} nodes ({ship} ship, {ground} ground), {g.DeckCount()} deck(s), dropped {_stats.Thin} thin, {_stats.Roof} roof, {_stats.CutOff} cut off{(capped ? ", capped" : "")},";
+            _logHead = head;
+            _logTail = "";
             if (start >= 0 && Log) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Walk map seed: ship-local ({g[start].X:0.0}, {g[start].Y:0.0}, {g[start].Z:0.0}) from inside door ({seedAt.x:0.0}, {seedAt.y:0.0}, {seedAt.z:0.0}).");
             Thin = false;
             if (withGround)
@@ -313,7 +422,7 @@ namespace GoodForBusiness.Slimes
                     GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Walk map thin: {ship} of {_stats.RawShip} ship nodes kept, {ground} ground nodes vs {area} from the ground probe in the same area ({why0}).");
                 }
             }
-            if (!withGround) { NoRouteWhy = "in orbit"; if (Log) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {head}"); return; }
+            if (!withGround) { NoRouteWhy = "in orbit"; return; }
             var path = g.RouteOut(start, out var why);
             string bridge = "";
             if (path == null && why == NoRouteReason.GroundUnreachable && start >= 0)
@@ -330,7 +439,7 @@ namespace GoodForBusiness.Slimes
             if (path == null)
             {
                 NoRouteWhy = why.ToString();
-                if (Log) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {head} No route out of the ship: {why}.{bridge}");
+                _logTail = $" No route out of the ship: {why}.{bridge}";
                 return;
             }
             HasRoute = true;
@@ -343,8 +452,7 @@ namespace GoodForBusiness.Slimes
             for (int i = 1; i < path.Count; i++)
                 len += Vector3.Distance(new Vector3(g[path[i]].X, g[path[i]].Y, g[path[i]].Z), new Vector3(g[path[i - 1]].X, g[path[i - 1]].Y, g[path[i - 1]].Z));
             var s = g[path[sill]];
-            if (Log)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {head} Route out: {path.Count} nodes, {len:0.0} m, last ship floor ship-local ({s.X:0.0}, {s.Y:0.0}, {s.Z:0.0}), ground ship-local ({last.X:0.0}, {last.Y:0.0}, {last.Z:0.0}).{bridge}");
+            _logTail = $" Route out: {path.Count} nodes, {len:0.0} m, last ship floor ship-local ({s.X:0.0}, {s.Y:0.0}, {s.Z:0.0}), ground ship-local ({last.X:0.0}, {last.Y:0.0}, {last.Z:0.0}).{bridge}";
         }
 
         /// <summary>True when the last landed walk map was far thinner than the ship and the probed ground.</summary>
