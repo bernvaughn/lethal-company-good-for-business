@@ -196,6 +196,38 @@ namespace GoodForBusiness.Slimes
             return FindSpot(origin, origin + Vector3.up * 0.4f, BodyRadius(goo), aboard, round, out _);
         }
 
+        /// <summary>
+        /// A spot for a bag that a player must reach: walkable ground (nav mesh or probe), dry, outside walls, never a ship collider or the
+        /// roof. No 60 m fall-back: with no spot it returns false and the caller tries again later.
+        /// </summary>
+        internal static bool TryFindGroundSpotFor(BusinessGooAI goo, StartOfRound round, out Vector3 spot, out bool aboard)
+        {
+            var origin = goo.transform.position;
+            aboard = round.shipInnerRoomBounds != null && ShipClearance.InShip(origin);
+            spot = default;
+            float radius = BodyRadius(goo);
+            int mask = FloorMask.Of(round);
+            var ship = round.elevatorTransform;
+            var cands = DropSpots.Candidates(UnityEngine.Random.Range(0f, 360f), DropSpots.RadiiFor(radius));
+            for (int i = 0; i < cands.Count; i++)
+            {
+                var from = new Vector3(origin.x + cands[i].x, origin.y + 1.5f, origin.z + cands[i].z);
+                if (!Physics.Raycast(from, Vector3.down, out var hit, 4f, mask, QueryTriggerInteraction.Ignore)) continue;
+                if (hit.normal.y <= 0.7f || !DropSpots.IsSameLevel(hit.point.y, origin.y)) continue;
+                if (ship != null && !aboard && hit.collider.transform.IsChildOf(ship)) continue;
+                var p = hit.point + Vector3.up * 0.05f;
+                if (aboard && round.shipInnerRoomBounds != null && !ShipClearance.InShip(p)) continue;
+                if (!aboard && !ProbedGround.Sample(hit.point, 0.8f, out _)) continue;
+                if (WaterSurface.TryFind(hit.point, hit.point.y, out _)) continue;
+                if (!aboard && BuildingProbe.Blocked(hit.point, 0.3f, goo.transform, out _)) continue;
+                if (Physics.Linecast(origin + Vector3.up * 0.4f, p + Vector3.up * 0.3f, round.collidersAndRoomMask, QueryTriggerInteraction.Ignore)) continue;
+                if (Physics.CheckSphere(p + Vector3.up * 0.25f, 0.15f, round.collidersAndRoomMask, QueryTriggerInteraction.Ignore)) continue;
+                spot = p;
+                return true;
+            }
+            return false;
+        }
+
         internal static float BodyHeight(BusinessGooAI goo)
         {
             float h = 0f;

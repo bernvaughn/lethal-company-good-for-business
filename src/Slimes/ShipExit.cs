@@ -273,7 +273,7 @@ namespace GoodForBusiness.Slimes
 
         private static string Fmt(Vector3 v) => $"({v.x:0.00}, {v.y:0.00}, {v.z:0.00})";
 
-        private static int Mask(StartOfRound round) => round.collidersAndRoomMaskAndDefault;
+        private static int Mask(StartOfRound round) => FloorMask.Of(round);
 
         private static string Hit(StartOfRound round, Vector3 from, Vector3 dir)
         {

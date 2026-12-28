@@ -3,9 +3,19 @@ using System.Collections.Generic;
 
 namespace GoodForBusiness.Logic
 {
+    /// <summary>One standable surface in a probe column.</summary>
+    public struct ProbeHit
+    {
+        public float Y;
+        public float NormalY;
+    }
+
     /// <summary>What one downward probe found at one grid cell.</summary>
     public struct ProbeCell
     {
+        /// <summary>Every standable hit of the column, lowest first. Null for a cell with one hit: <see cref="Y"/> is then the floor.
+        /// With several, <see cref="ProbeGrid.FromCells"/> picks one by walking from the seed, one step at a time.</summary>
+        public ProbeHit[]? Alts;
         public bool Hit;
         public float Y;
         public float NormalY;
@@ -46,6 +56,8 @@ namespace GoodForBusiness.Logic
         public const float MaxStep = 0.75f;
         public const float FarBelowMeters = 4f;
         public const float SeedReach = 6f;
+        /// <summary>A cell near the seed starts the flood when its floor is within this of the seed floor.</summary>
+        public const float SeedFloorTolerance = 0.5f;
 
         private readonly int _half, _n;
         private readonly float _cell, _ox, _oz;
@@ -81,14 +93,17 @@ namespace GoodForBusiness.Logic
         public static int CellIndex(int half, int ix, int iz) => (iz + half) * (half * 2 + 1) + ix + half;
 
         /// <summary>The grid from cells that are already sampled. <see cref="Build"/> is this with the sampling done in one go.</summary>
-        public static ProbeGrid FromCells(int half, float cell, float ox, float oz, float seedX, float seedZ, ProbeCell[] cells)
+        public static ProbeGrid FromCells(int half, float cell, float ox, float oz, float seedX, float seedZ, ProbeCell[] cells, float seedFloorY = float.NaN)
         {
             var g = new ProbeGrid(half, cell, ox, oz);
             int n = g._n;
+            cells = g.ResolveAlts(cells, seedX, seedZ, seedFloorY);
             int m = (int)Math.Ceiling(EdgeMargin / cell);
             var cand = new bool[n * n];
             var st = new ProbeStats();
             st.SeedY = float.NaN;
+            if (!float.IsNaN(seedFloorY)) st.SeedY = seedFloorY;
+            else
             {
                 var (qx, qz) = g.CellOf(seedX, seedZ);
                 float bd0 = float.MaxValue;
@@ -133,19 +148,20 @@ namespace GoodForBusiness.Logic
             // Keep only the part joined to the seed.
             var (sx, sz) = g.CellOf(seedX, seedZ);
             int reach = (int)Math.Ceiling(SeedReach / cell);
-            int best = -1; float bd = float.MaxValue;
+            var q = new Queue<int>();
             for (int iz = sz - reach; iz <= sz + reach; iz++)
                 for (int ix = sx - reach; ix <= sx + reach; ix++)
                 {
                     if (!g.In(ix, iz) || !cand[g.Idx(ix, iz)]) continue;
                     float d = (ix - sx) * (ix - sx) + (iz - sz) * (iz - sz);
-                    if (d * cell * cell > SeedReach * SeedReach || d >= bd) continue;
-                    bd = d; best = g.Idx(ix, iz);
+                    if (d * cell * cell > SeedReach * SeedReach) continue;
+                    // Every cell near the seed on the seed's own floor starts the flood, so one odd cell cannot cut the dock off.
+                    if (!float.IsNaN(st.SeedY) && Math.Abs(g._y[g.Idx(ix, iz)] - st.SeedY) > SeedFloorTolerance) continue;
+                    int k = g.Idx(ix, iz);
+                    g._ground[k] = true; q.Enqueue(k); g.Count++;
                 }
-            if (best >= 0)
+            if (q.Count > 0)
             {
-                var q = new Queue<int>();
-                g._ground[best] = true; q.Enqueue(best); g.Count = 1;
                 while (q.Count > 0)
                 {
                     int cur = q.Dequeue();
@@ -166,6 +182,99 @@ namespace GoodForBusiness.Logic
             st.Ground = g.Count;
             g.Stats = st;
             return g;
+        }
+
+        /// <summary>
+        /// Picks one hit for each cell that has several. A flood from the seed cell takes, in each neighbour, the hit nearest the
+        /// height it came from, if one lies within a walkable step. So a crate top, a rail or a roof above the dock never wins over
+        /// the floor, and three steps up to a porch join the dock. Cells the flood does not reach keep the hit nearest the seed floor.
+        /// </summary>
+        private ProbeCell[] ResolveAlts(ProbeCell[] cells, float seedX, float seedZ, float seedFloorY)
+        {
+            bool any = false;
+            for (int i = 0; i < cells.Length && !any; i++) any = cells[i].Alts != null && cells[i].Alts!.Length > 1;
+            if (!any) return cells;
+            var res = (ProbeCell[])cells.Clone();
+            var done = new bool[res.Length];
+            var (sx, sz) = CellOf(seedX, seedZ);
+            int reach = (int)Math.Ceiling(SeedReach / _cell);
+            float refY = seedFloorY;
+            if (float.IsNaN(refY))
+            {
+                // The nearest column with a standable hit; its lowest hit is the dock.
+                float bd = float.MaxValue;
+                for (int iz = sz - reach; iz <= sz + reach; iz++)
+                    for (int ix = sx - reach; ix <= sx + reach; ix++)
+                    {
+                        if (!In(ix, iz)) continue;
+                        var c = cells[Idx(ix, iz)];
+                        float d = (ix - sx) * (ix - sx) + (iz - sz) * (iz - sz);
+                        if (!c.Hit || c.Water || d >= bd) continue;
+                        bd = d; refY = c.Alts != null && c.Alts.Length > 0 ? c.Alts[0].Y : c.Y;
+                    }
+            }
+            if (float.IsNaN(refY)) return res;
+            // Cells that no flood reaches take the hit nearest the seed floor.
+            for (int i = 0; i < res.Length; i++) PickNearest(ref res[i], refY);
+            var q = new Queue<int>();
+            for (int iz = sz - reach; iz <= sz + reach; iz++)
+                for (int ix = sx - reach; ix <= sx + reach; ix++)
+                {
+                    if (!In(ix, iz)) continue;
+                    int k = Idx(ix, iz);
+                    var c = res[k];
+                    if (!c.Hit || c.Water || c.Alts == null || (ix - sx) * (ix - sx) + (iz - sz) * (iz - sz) > reach * reach) continue;
+                    if (Math.Abs(c.Y - refY) > SeedFloorTolerance) continue;
+                    done[k] = true; q.Enqueue(k);
+                }
+            while (q.Count > 0)
+            {
+                int cur = q.Dequeue();
+                int cx = cur % _n - _half, cz = cur / _n - _half;
+                float curY = res[cur].Y;
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int jx = cx + dx, jz = cz + dz;
+                        if ((dx == 0 && dz == 0) || !In(jx, jz)) continue;
+                        int j = Idx(jx, jz);
+                        if (done[j] || !res[j].Hit || res[j].Alts == null) continue;
+                        float dist = (float)Math.Sqrt(dx * dx + dz * dz) * _cell;
+                        int bi = -1; float bdv = float.MaxValue;
+                        var alts = cells[j].Alts!;
+                        for (int a = 0; a < alts.Length; a++)
+                        {
+                            float dv = Math.Abs(alts[a].Y - curY);
+                            if (dv > MaxStep * dist || dv >= bdv || Covered(alts, a)) continue;
+                            bdv = dv; bi = a;
+                        }
+                        if (bi < 0) continue;
+                        res[j].Y = alts[bi].Y; res[j].NormalY = alts[bi].NormalY;
+                        done[j] = true; q.Enqueue(j);
+                    }
+            }
+            return res;
+        }
+
+        private static bool Covered(ProbeHit[] alts, int i)
+        {
+            for (int j = 0; j < alts.Length; j++)
+                if (j != i && alts[j].Y > alts[i].Y + 0.01f && alts[j].Y - alts[i].Y < ProbeSurface.Headroom) return true;
+            return false;
+        }
+
+        private static void PickNearest(ref ProbeCell c, float refY)
+        {
+            if (!c.Hit || c.Alts == null || c.Alts.Length == 0) return;
+            int bi = -1; float bd = float.MaxValue;
+            for (int a = 0; a < c.Alts.Length; a++)
+            {
+                if (Covered(c.Alts, a)) continue;
+                float d = Math.Abs(c.Alts[a].Y - refY);
+                if (d < bd - 0.01f) { bd = d; bi = a; }
+            }
+            if (bi < 0) bi = c.Alts.Length - 1; // all covered: the top one
+            c.Y = c.Alts[bi].Y; c.NormalY = c.Alts[bi].NormalY;
         }
 
         /// <summary>True when the world XZ point lies in a ground cell and, if given, within 0.8 m of its height.</summary>

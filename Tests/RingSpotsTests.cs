@@ -175,5 +175,23 @@ namespace GoodForBusiness.Tests
             var res = RingSpots.PlanTwoPass(new[] { 1.5f }, Min, Max, Lane, None, (p, r) => false, (p, r) => false, 6f, 20f, 80f, 10f, 1f, 0.2f);
             Assert.Null(res.Spots[0]);
         }
+
+        [Fact]
+        public void BandSearchedGrowsToTheLimitWhenNothingFits()
+        {
+            var res = Run(new[] { 1.5f }, (p, r) => false);
+            Assert.Null(res.Spots[0]);
+            Assert.Equal(0f, res.BandReached);
+            Assert.Equal(80f, res.BandSearched);
+        }
+
+        [Fact]
+        public void TwoPassReportsBothPasses()
+        {
+            var res = RingSpots.PlanTwoPass(new[] { 1.5f, 1.5f }, Min, Max, Lane, None, (p, r) => false, (p, r) => true, 6f, 20f, 80f, 10f, 1f, 0.2f);
+            Assert.Equal(80f, res.Strict.BandSearched);
+            Assert.NotNull(res.LoosePass);
+            Assert.True(res.LoosePass!.BandReached > 0f);
+        }
     }
 }

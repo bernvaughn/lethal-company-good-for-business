@@ -60,8 +60,8 @@ namespace GoodForBusiness.Logic
             (missed > 0 ? $" ({missedWhy})" : "");
 
         /// <summary>The one line per landing on the Company moon. door is "found", "guessed" or "none".</summary>
-        public static string Gordion(int probeGround, int walkGround, int placed, int tooBig, int looseSpots, int roof, string door, float dx, float dy, float dz) =>
-            $"Gordion landing: probe {probeGround} ground ({walkGround} walk-map ground), first plan {placed} of {tooBig} too-big ({looseSpots} probe-only), {roof} above the roof, " +
+        public static string Gordion(int probeGround, int walkGround, int placed, int tooBig, int looseSpots, int roofAtPlan, int roofNow, string door, float dx, float dy, float dz) =>
+            $"Gordion landing: probe {probeGround} ground ({walkGround} walk-map ground), first plan {placed} of {tooBig} too-big ({looseSpots} probe-only), {roofAtPlan} above the roof at the first plan, {roofNow} still there, " +
             (door == "none" ? "casino entrance none" : $"casino entrance {door} at ({dx:0.0}, {dy:0.0}, {dz:0.0})");
 
         public static string Late(string kind, string reason) => $"Landing launch: late, {kind}: {reason}";

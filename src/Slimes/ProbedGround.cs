@@ -17,8 +17,8 @@ namespace GoodForBusiness.Slimes
     {
         private const float DeskKeepMeters = 3f;
         private const int MaxHalf = 110;
-        private static readonly RaycastHit[] Hits = new RaycastHit[32];
-        private static readonly List<(float y, Vector3 n, bool old)> Cols = new List<(float y, Vector3 n, bool old)>();
+        private static readonly RaycastHit[] Hits = new RaycastHit[128];
+        private static readonly List<(float y, Vector3 n, bool old, string note)> Cols = new List<(float y, Vector3 n, bool old, string note)>();
         private static readonly List<(float y, Vector3 n)> RoomHits = new List<(float y, Vector3 n)>();
 
         private static ProbeGrid _grid = ProbeGrid.Empty;
@@ -52,7 +52,14 @@ namespace GoodForBusiness.Slimes
 
         private static Vector3 ShipPoint(StartOfRound round)
         {
-            if (round.groundOutsideShipSpawnPosition != null) return round.groundOutsideShipSpawnPosition.position;
+            if (round.groundOutsideShipSpawnPosition != null)
+            {
+                // In the descent the ship is still in the air and its door ground point rides with it. The landed pose says where it will stand.
+                var gp = round.groundOutsideShipSpawnPosition;
+                if (!round.shipHasLanded && LandedShipPose.HasPose && round.elevatorTransform != null && gp.IsChildOf(round.elevatorTransform))
+                    return LandedShipPose.ToWorld(round, round.elevatorTransform.InverseTransformPoint(gp.position));
+                return gp.position;
+            }
             if (round.shipLandingPosition != null) return round.shipLandingPosition.position;
             return round.elevatorTransform != null ? round.elevatorTransform.position : Vector3.zero;
         }
@@ -70,6 +77,8 @@ namespace GoodForBusiness.Slimes
             }
             if (_builtId == id && _builtOk && (_builtLanded || !landed)) return;
             if (_builtId == id && !_builtOk && _builtLanded == landed && Time.realtimeSinceStartup < _retryAt) return;
+            if (_builtId == id && !_builtOk)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ground probe retry ({(landed ? "landed" : "descent")}): the last build found no ground near the ship's door point, building again.");
             _jobId = id; _jobLanded = landed;
             _job = new SliceRunner(Build(round, id, landed));
             Pump();
@@ -173,11 +182,15 @@ namespace GoodForBusiness.Slimes
             }
 
             int newLayerWins = 0;
+            float refFloor = float.NaN;
+            bool record = cfg.DebugLogging.Value;
+            var notes = new Dictionary<int, string[]>();
+            ProbeHit[]? lastAlts = null;
             ProbeCell SampleCell(int ix, int iz)
             {
                 float x = centre.x + ix, z = centre.z + iz;
                 var origin = new Vector3(x, centre.y + 15f, z);
-                int n = Physics.RaycastNonAlloc(origin, Vector3.down, Hits, 45f, Physics.AllLayers, QueryTriggerInteraction.Collide);
+                int n = Physics.RaycastNonAlloc(origin, Vector3.down, Hits, 60f, Physics.AllLayers, QueryTriggerInteraction.Collide);
                 bool have = false, water = false;
                 float bestY = float.MinValue, waterY = float.MinValue;
                 Vector3 normal = Vector3.up;
@@ -206,17 +219,38 @@ namespace GoodForBusiness.Slimes
                     if (col.GetComponentInParent<GrabbableObject>() != null || col.GetComponentInParent<EnemyAI>() != null
                         || col.GetComponentInParent<PlayerControllerB>() != null) continue;
                     if (inCasino) RoomHits.Add((h.point.y, h.normal));
-                    Cols.Add((h.point.y, h.normal, (oldMask & (1 << layer)) != 0));
+                    Cols.Add((h.point.y, h.normal, (oldMask & (1 << layer)) != 0, record ? $"{layer}:{col.name}" : ""));
                     if (h.point.y > bestY) { bestY = h.point.y; normal = h.normal; have = true; }
                 }
                 if (Cols.Count > 0)
                 {
                     var ysAll = new List<float>(Cols.Count);
                     foreach (var c in Cols) ysAll.Add(c.y);
-                    int pick = ProbeSurface.Pick(ysAll, centre.y);
+                    // The floor is the standable hit nearest the real dock floor (the seed's), never the landing point's height.
+                    int pick = ProbeSurface.Pick(ysAll, float.IsNaN(refFloor) ? centre.y : refFloor);
                     bestY = Cols[pick].y; normal = Cols[pick].n; have = true;
                     if (!Cols[pick].old) newLayerWins++;
                 }
+                // Every standable hit of the column, lowest first, for the step-aware flood.
+                ProbeHit[]? alts = null;
+                string[]? altNotes = null;
+                if (Cols.Count > 1)
+                {
+                    var order = new List<int>();
+                    for (int i = 0; i < Cols.Count; i++)
+                    {
+                        if (!float.IsNaN(refFloor) && Cols[i].y < refFloor - 6f) continue; // a sea bed, not a floor
+                        order.Add(i);
+                    }
+                    order.Sort((a, b) => Cols[a].y.CompareTo(Cols[b].y));
+                    if (order.Count > 1)
+                    {
+                        alts = new ProbeHit[order.Count];
+                        altNotes = new string[order.Count];
+                        for (int i = 0; i < order.Count; i++) { alts[i] = new ProbeHit { Y = Cols[order[i]].y, NormalY = Cols[order[i]].n.y }; altNotes[i] = Cols[order[i]].note; }
+                    }
+                }
+                lastAlts = alts;
                 if (anyTop && topY > bestY + 0.01f) { offLayers.TryGetValue(topLayer, out int oc); offLayers[topLayer] = oc + 1; }
                 if (inCasino && RoomHits.Count > 0)
                 {
@@ -243,9 +277,22 @@ namespace GoodForBusiness.Slimes
                     float dx = deskPoints[k].x - x, dz = deskPoints[k].z - z;
                     keep = dx * dx + dz * dz < DeskKeepMeters * DeskKeepMeters;
                 }
-                return new ProbeCell { Hit = true, Y = bestY, NormalY = normal.y, Water = water && waterY >= bestY - 0.05f, KeepOut = keep };
+                if (record && alts != null && altNotes != null) notes[ProbeGrid.CellIndex(half, ix, iz)] = altNotes;
+                else if (record && Cols.Count == 1) notes[ProbeGrid.CellIndex(half, ix, iz)] = new[] { Cols[0].note };
+                return new ProbeCell { Hit = true, Y = bestY, NormalY = normal.y, Water = water && waterY >= bestY - 0.05f, KeepOut = keep, Alts = alts };
             }
 
+            // The seed floor: the real dock under the ship's door point, found before the grid so every column picks relative to it.
+            {
+                int sx = Mathf.Clamp(Mathf.RoundToInt(seed.x - centre.x), -half, half), sz = Mathf.Clamp(Mathf.RoundToInt(seed.z - centre.z), -half, half);
+                SampleCell(sx, sz);
+                if (Cols.Count > 0)
+                {
+                    float bd = float.MaxValue;
+                    foreach (var c in Cols) { float d = Mathf.Abs(c.y - seed.y); if (d < bd) { bd = d; refFloor = c.y; } }
+                }
+                notes.Clear();
+            }
             var cells = new ProbeCell[(half * 2 + 1) * (half * 2 + 1)];
             int sampled = 0;
             for (int iz = -half; iz <= half; iz++)
@@ -255,19 +302,40 @@ namespace GoodForBusiness.Slimes
                     if (++sampled % 128 == 0) yield return null;
                 }
             yield return null;
-            var grid = ProbeGrid.FromCells(half, 1f, centre.x, centre.z, seed.x, seed.z, cells);
+            var grid = ProbeGrid.FromCells(half, 1f, centre.x, centre.z, seed.x, seed.z, cells, refFloor);
 
             _grid = grid; _gridId = id;
             _builtId = id; _builtLanded = landed; _builtOk = grid.Count > 0;
             _retryAt = Time.realtimeSinceStartup + 1f;
             var s = grid.Stats;
-            _logStats = $"{s.Ground} ground nodes, dropped {s.DroppedEdge} edge, {s.DroppedSlope} slope, {s.DroppedIsland} island, {s.Water} water ({s.WaterTrigger} water trigger, {s.OpenSea} open sea: {s.NoHit} no hit, {s.FarBelow} far below), {s.DroppedKeepOut} keep-out, seed height {s.SeedY:0.0}, landing point height {centre.y:0.0}";
+            _logStats = $"{s.Ground} ground nodes, dropped {s.DroppedEdge} edge, {s.DroppedSlope} slope, {s.DroppedIsland} island, {s.Water} water ({s.WaterTrigger} water trigger, {s.OpenSea} open sea: {s.NoHit} no hit, {s.FarBelow} far below), {s.DroppedKeepOut} keep-out, seed height {s.SeedY:0.0}, reference floor {(float.IsNaN(refFloor) ? "none" : refFloor.ToString("0.0"))}, landing point height {centre.y:0.0}";
             var top = new List<KeyValuePair<int, int>>(offLayers);
             top.Sort((a, b) => b.Value.CompareTo(a.Value));
             var names = new List<string>();
             for (int i = 0; i < top.Count && i < 3; i++) names.Add($"{LayerMask.LayerToName(top[i].Key)} {top[i].Value}");
             if (landed) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ground probe floor rule: {newLayerWins} columns now stand on a walkable layer the old mask missed; surfaces still above the floor on other layers: {(names.Count == 0 ? "none" : string.Join(", ", names))}.");
             LastGroundNodes = s.Ground;
+            if (record) WriteFixture(half, centre, seed, refFloor, cells, notes, landed);
+        }
+
+        /// <summary>Debug only: the probe columns in the test fixture format, one file per scene and phase, in BepInEx/config/GoodForBusiness.</summary>
+        private static void WriteFixture(int half, Vector3 centre, Vector3 seed, float refFloor, ProbeCell[] cells, Dictionary<int, string[]> notes, bool landed)
+        {
+            try
+            {
+                var d = new ProbeFixtureData { Half = half, Cell = 1f, OriginX = centre.x, OriginZ = centre.z, SeedX = seed.x, SeedZ = seed.z, SeedFloorY = refFloor, Cells = cells };
+                var text = ProbeFixture.Write(d, (ix, iz) => notes.TryGetValue(ProbeGrid.CellIndex(half, ix, iz), out var n) ? n : null);
+                string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+                string dir = System.IO.Path.Combine(BepInEx.Paths.ConfigPath, "GoodForBusiness");
+                System.IO.Directory.CreateDirectory(dir);
+                string path = System.IO.Path.Combine(dir, $"probe-{scene}-{(landed ? "landed" : "descent")}.txt");
+                System.IO.File.WriteAllText(path, text);
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ground probe columns written to {path} (test fixture format).");
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Ground probe columns not written: {e.Message}");
+            }
         }
 
         /// <summary>The sell desk, its trigger, the wall hatch and the bell side. No desk: no zone.</summary>
