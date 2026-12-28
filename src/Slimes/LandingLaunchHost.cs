@@ -26,6 +26,7 @@ namespace GoodForBusiness.Slimes
         private static int _roofRetries;
 
         private static int _backstopFor, _endLoggedFor;
+        private static float _probeWaitSince = -1f;
         private static float _sweepAt;
         private static int _present, _planned, _roofCount, _late;
         private static readonly Dictionary<ulong, string> _missed = new Dictionary<ulong, string>();
@@ -33,7 +34,7 @@ namespace GoodForBusiness.Slimes
         public static void Reset()
         {
             _doneFor = 0; _retryAt = 0f; _roofUsed = false; _roofRetryAt = 0f; _roofRetries = 0; PendingSpits.Reset();
-            _backstopFor = 0; _endLoggedFor = 0; _sweepAt = 0f; _present = _planned = _roofCount = _late = 0; _missed.Clear();
+            _backstopFor = 0; _endLoggedFor = 0; _probeWaitSince = -1f; _sweepAt = 0f; _present = _planned = _roofCount = _late = 0; _missed.Clear();
         }
 
         /// <summary>Host only. Present too-big slimes the plan missed, launched at once while the ship is still coming down.</summary>
@@ -80,10 +81,17 @@ namespace GoodForBusiness.Slimes
                 return;
             }
             if (!LandedShipPose.DescentStarted && !round.shipHasLanded) return;
+            // While the launch waits on the ground probe, pump it every frame (one slice a frame), not once per retry tick.
+            if (_probeWaitSince >= 0f && _backstopFor == id)
+            {
+                ProbedGround.Ensure(round);
+                if (!ProbedGround.Building && _retryAt > Time.time) _retryAt = 0f;
+            }
             if (Time.time < _retryAt) return;
             if (_backstopFor != id)
             {
                 _backstopFor = id;
+                _probeWaitSince = -1f;
                 _present = _planned = _roofCount = _late = 0;
                 _missed.Clear();
                 foreach (var g in GooSpawner.Live.ToArray())
@@ -111,7 +119,18 @@ namespace GoodForBusiness.Slimes
             ProbedGround.Ensure(round);
             // The moon may still be loading: with no ground yet, try again while there is time to spare.
             float budget = DescentLaunch.Budget(TooBigLaunchTiming.ExpectedDescent(SlimeLaunch.LastDescentSeconds), Time.time - LandedShipPose.DescentStartTime);
-            if ((ProbedGround.Building || !HasGround(round, ready[0])) && budget > 3f && !round.shipHasLanded) { _retryAt = Time.time + RetrySeconds; return; }
+            bool hasGround = HasGround(round, ready[0]);
+            if (LandingProbeWait.ShouldWait(ProbedGround.Building, hasGround, budget, round.shipHasLanded))
+            {
+                if (_probeWaitSince < 0f) _probeWaitSince = Time.time;
+                _retryAt = Time.time + RetrySeconds;
+                return;
+            }
+            if (_probeWaitSince >= 0f)
+            {
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LandingProbeWait.Line(Time.time - _probeWaitSince, Time.time - LandedShipPose.DescentStartTime, !ProbedGround.Building, hasGround));
+                _probeWaitSince = -1f;
+            }
             _doneFor = id;
             Run(round, id, ready, budget, waiting);
         }
