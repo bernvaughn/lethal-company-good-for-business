@@ -34,6 +34,7 @@ namespace GoodForBusiness.Slimes
         internal static void ResetForLeave()
         {
             Live.Clear();
+            SlimeBounceLocal.Reset();
             Recreating = false;
             OrbitFloatHost.Reset();
             MedicMealHost.Reset();

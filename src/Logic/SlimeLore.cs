@@ -142,7 +142,7 @@ namespace GoodForBusiness.Logic
         /// <summary>The page for the <c>slimes</c> command.</summary>
         public static string ListText(IEnumerable<SlimeLoreEntry> rows, Func<SlimeLoreEntry, bool> isScanned)
         {
-            var sb = new StringBuilder("SLIME FIELD NOTES\n\nScan a slime, baby or grown, to open its entry. Type slime <kind>, for example slime medic.\n\n");
+            var sb = new StringBuilder("SLIME FIELD NOTES\n\nScan a slime, baby or grown, to open its entry. Type slime <kind>, for example slime medic. Fall onto a grown slime and you bounce off it. No fall damage.\n\n");
             sb.Append("> SLIMES LIST  see your crew's slimes\n");
             foreach (var e in rows)
                 sb.Append("> ").Append(SlimeCommand.For(e).ToUpperInvariant()).Append(isScanned(e) ? "" : "  [no data]").Append('\n');

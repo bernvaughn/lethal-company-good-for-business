@@ -239,6 +239,7 @@ namespace GoodForBusiness.Slimes
             if (round != null && round.elevatorTransform != null)
                 transform.SetParent(round.elevatorTransform, true);
             LogWhere(_recreated ? "spawned (recreated)" : "spawned");
+            SlimeBounceLocal.Targets.Add(this);
             if (!IsServer) return;
             _plan.Rest(UnityEngine.Random.Range(2f, 6f));
             _nextRoll = Time.time + UnityEngine.Random.Range(10f, 30f);
@@ -256,6 +257,7 @@ namespace GoodForBusiness.Slimes
             if (IsServer && Errand != null) Errand.Abort("slime despawned");
             if (IsServer) Porter?.End("slime despawned");
             GooSpawner.Live.Remove(this);
+            SlimeBounceLocal.Targets.Remove(this);
             GrownSlimeStore.Unregister(this);
             base.OnNetworkDespawn();
         }

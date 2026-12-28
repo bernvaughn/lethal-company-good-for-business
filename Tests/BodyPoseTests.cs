@@ -63,5 +63,21 @@ namespace GoodForBusiness.Tests
             Assert.Equal(draw * 0.3f, BodyPose.PivotScale(draw, 1f, true, 0.3f), 5);
             Assert.Equal(draw * 0.5f, BodyPose.PivotScale(draw, 0.5f, false, 0.3f), 5);
         }
+
+        [Fact]
+        public void BounceSquashStartsLowAndEndsAtOne()
+        {
+            Assert.True(SlimeSquash.Bounce(SlimeSquash.BounceSeconds * 0.1f, 1f) < 1f);
+            Assert.Equal(1f, SlimeSquash.Bounce(SlimeSquash.BounceSeconds, 1f));
+            Assert.Equal(1f, SlimeSquash.Bounce(-1f, 1f));
+            Assert.Equal(1f, SlimeSquash.Bounce(0.3f, 0f));
+        }
+
+        [Fact]
+        public void BounceEffectResolvesAndIsNeutralWithoutSquish()
+        {
+            Assert.False(BodyPose.Resolve(BodyEffect.Bounce, true, 0.7f, Door).IsNeutral);
+            Assert.True(BodyPose.Resolve(BodyEffect.Bounce, false, 0.7f, Door).IsNeutral);
+        }
     }
 }

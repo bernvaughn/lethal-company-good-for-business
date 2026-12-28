@@ -21,6 +21,7 @@ Every player in the lobby needs the mod.
 4. **Feed it.** Hold an item, look at the slime and press E. It eats the scrap value. Scrap with no value gives 0, so a slime also works as trash disposal (hold E for a moment). A store tool (not scrap, not a key) is refused with "Slime won't eat this". A grown Battery Slime still charges battery items. Food counts double. The slime opens its mouth, the item flies in and it chews with a crunch (set `Visuals.EatingAnimation` to false for the old sound). A refused item gets a head shake with one soft note and stays in your hand. It never eats eggs, bodies, or items in `Feeding.NeverEatNames` (Apparatus, Shopping Cart, Belt bag, Utility Belt, Key).
 5. **It grows** when it has eaten its growth cost. A baby that reaches its cost becomes a grown creature where it is: off the ship, in water, in the facility, or in a hand (it drops first). A grown slime is never grabbable. It walks, can wander near the ship, and can be killed. It is pulled back to the ship on take-off.
 6. **A dead slime is not a total loss.** A grown slime that dies swells for a moment and bursts with a wet splat, throwing blobs of goo in its own colour that land and fade after a few seconds (a bigger slime makes a bigger mess; `Visuals.DeathBurst` false plays the old 1.5 second shrink instead). A death by explosion (rocket, landmine, Old Bird missile, or a hit beside a blast) bursts much bigger and throws the Dead Slime a few metres away from the blast. It leaves a **Dead Slime** scrap item where it died, worth `DeadSlimeValueShare` (default 80%) of everything it was fed, rounded down. It lies flat like a puddle. Sell it at the Company desk, or feed it to another slime (it feeds for its value, with no food bonus). A baby slime that dies leaves nothing, and the fired reset removes slimes without an item.
+7. **Slimes are bouncy.** Fall onto the top of a grown or too-big slime and you bounce off it with no fall damage, so a slime under a ledge, a cliff or the ship's roof is a safe way down. The bounce grows with the fall speed and the slime's size (`BounceFactor`, held between `BounceMinSpeed` and `BounceMaxSpeed`). Hold jump as you land for a higher bounce (`JumpBoost`). The landing after the bounce is also free for about 3 s, so a bounce never kills. You keep control and can steer off the slime. Walking into a slime or standing on one does nothing, and a baby slime does not bounce you. The slime squashes and wobbles, makes a soft boing and is not hurt. Every player sees and hears it. `BounceOnSlimes = false` gives the game's normal fall damage.
 
 ## Slime kinds
 
@@ -117,6 +118,7 @@ A Thunderstore version cannot be replaced or deleted. Check the GitHub release b
 - Every player needs the mod. It adds network prefabs, so a player without it cannot join.
 - Every player must use the same config file as the host. The host's values decide gameplay. Copy the host's `com.bernvaughn.GoodForBusiness.cfg` to every player.
 - `EnableMod` must match on all players. With it off, the mod does nothing and adds no network prefabs.
+- A bounce is decided on the falling player's own game. The squash and the boing are sent through the host and shown to everyone.
 - `NeverEatNames` and `AllowSlimedBeehive` are also read on the client. A different value gives wrong tips or a refused feed.
 
 ## Configuration
@@ -454,6 +456,17 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | Key | Default | What it does |
 | --- | --- | --- |
 | `DanceWithEmotes` | true | Slimes dance while the player they face does an emote (game emotes and TooManyEmotes). |
+
+### Bounce
+
+| Key | Default | Meaning |
+|---|---|---|
+| `BounceOnSlimes` | true | A player who falls onto the top of a grown or too-big slime bounces and takes no fall damage. False: no bounce, normal fall damage. |
+| `BounceFactor` | 0.6 | Bounce speed as a share of the fall speed (times 0.9 for the smallest slime up to 1.1 for the largest). 0 to 1. |
+| `BounceMinSpeed` | 8 | Smallest bounce speed in m/s (about 1 m of height). 0 to 20. |
+| `BounceMaxSpeed` | 24 | Largest bounce speed in m/s, jump boost included (about 7.5 m of height; the landing stays free of fall damage). 5 to 40. |
+| `JumpBoost` | 1.25 | Holding jump as you land multiplies the bounce speed by this. 1 to 2. |
+| `BounceSoundVolume` | 0.8 | Volume of the soft boing (louder for a harder landing, full volume within 3 m, gone by 28 m). 0 to 1. 0 turns the sound off. |
 
 ### Visuals
 

@@ -199,6 +199,12 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> ScoutMoteCloud { get; }
         public ConfigEntry<float> RefuseSoundVolume { get; }
         public ConfigEntry<float> HurtSoundVolume { get; }
+        public ConfigEntry<bool> BounceOnSlimes { get; }
+        public ConfigEntry<float> BounceFactor { get; }
+        public ConfigEntry<float> BounceMinSpeed { get; }
+        public ConfigEntry<float> BounceMaxSpeed { get; }
+        public ConfigEntry<float> JumpBoost { get; }
+        public ConfigEntry<float> BounceSoundVolume { get; }
         public ConfigEntry<bool> DanceWithEmotes { get; }
         public ConfigEntry<float> SlimeBobAmount { get; }
         public ConfigEntry<int> SizeVariation { get; }
@@ -837,6 +843,12 @@ namespace GoodForBusiness.Configuration
             EatingAnimation = config.Bind("Visuals", "EatingAnimation", true, "Slimes open the mouth and chew when they eat, and shake the head at a refused item. Visual only. False plays the old eat sound.");
             RefuseSoundVolume = config.Bind("Visuals", "RefuseSoundVolume", RefuseNote.VolumeDefault, new ConfigDescription("The volume of the soft note a slime makes when it shakes its head at a refused item. 0 turns the sound off. The shake still plays.", new AcceptableValueRange<float>(RefuseNote.VolumeMin, RefuseNote.VolumeMax)));
             HurtSoundVolume = config.Bind("Visuals", "HurtSoundVolume", HurtNote.VolumeDefault, new ConfigDescription("Volume of the small hurt note a slime makes when hit. 0 turns the sound off for players. Monsters still hear a hurt slime.", new AcceptableValueRange<float>(HurtNote.VolumeMin, HurtNote.VolumeMax)));
+            BounceOnSlimes = config.Bind("Bounce", "BounceOnSlimes", true, "A player who falls onto a grown or too-big slime bounces off it and takes no fall damage. False: the game's normal fall damage, and no bounce.");
+            BounceFactor = config.Bind("Bounce", "BounceFactor", SlimeBounce.FactorDefault, new ConfigDescription("Bounce speed as a share of the fall speed. 0 gives the smallest bounce.", new AcceptableValueRange<float>(SlimeBounce.FactorMin, SlimeBounce.FactorMax)));
+            BounceMinSpeed = config.Bind("Bounce", "BounceMinSpeed", SlimeBounce.MinSpeedDefault, new ConfigDescription("The smallest bounce speed in metres per second. About 1 m of height at 8.", new AcceptableValueRange<float>(SlimeBounce.MinSpeedLow, SlimeBounce.MinSpeedHigh)));
+            BounceMaxSpeed = config.Bind("Bounce", "BounceMaxSpeed", SlimeBounce.MaxSpeedDefault, new ConfigDescription("The largest bounce speed in metres per second, jump boost included. About 7.5 m of height at 24.", new AcceptableValueRange<float>(SlimeBounce.MaxSpeedLow, SlimeBounce.MaxSpeedHigh)));
+            JumpBoost = config.Bind("Bounce", "JumpBoost", SlimeBounce.JumpBoostDefault, new ConfigDescription("Holding jump at the moment of landing multiplies the bounce speed by this. 1 gives no boost.", new AcceptableValueRange<float>(SlimeBounce.JumpBoostMin, SlimeBounce.JumpBoostMax)));
+            BounceSoundVolume = config.Bind("Bounce", "BounceSoundVolume", SlimeBounce.VolumeDefault, new ConfigDescription("Volume of the soft boing a slime makes when a player bounces on it. 0 turns the sound off.", new AcceptableValueRange<float>(SlimeBounce.VolumeMin, SlimeBounce.VolumeMax)));
             SlimeBobAmount = config.Bind("Visuals", "SlimeBobAmount", 0.5f,
                 new ConfigDescription("Amount slimes bob up and down while idle. Must be non-negative.",
                     new AcceptableValueRange<float>(ConfigRules.BobMin, float.MaxValue)));
