@@ -18,6 +18,12 @@ namespace GoodForBusiness.Logic
         /// <summary>The item lies on or near the Company counter.</summary>
         public bool OnCompanyCounter;
         public bool IsBody, IsSlime, IsEgg;
+        /// <summary>Forager rule only: a Porter dropped this cargo.</summary>
+        public bool PorterDropped;
+        /// <summary>Forager rule only: the item lies within the Forager's range of the ship.</summary>
+        public bool InRange;
+        /// <summary>Forager rule only: the item has lain still for a while.</summary>
+        public bool AtRest;
         /// <summary>A slime already spat it into the ship or left it on the deck this landing. It is never taken again.</summary>
         public bool Finished;
     }
@@ -113,10 +119,13 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>Items for one trip at a size stage. A bad list gives the default. Clamped to 1..30.</summary>
-        public static int CarryCountFor(string? text, int stage)
+        public static int CarryCountFor(string? text, int stage) => CarryCountFor(text, stage, DefaultCarryCounts);
+
+        /// <summary>Like the two-argument rule, with the default list of the kind that asks.</summary>
+        public static int CarryCountFor(string? text, int stage, string defaultList)
         {
-            var table = StageBonus.Parse(text, DefaultCarryCounts, 1f, MaxCarry);
-            var defaults = StageBonus.Parse(DefaultCarryCounts, DefaultCarryCounts, 1f, MaxCarry);
+            var table = StageBonus.Parse(text, defaultList, 1f, MaxCarry);
+            var defaults = StageBonus.Parse(defaultList, defaultList, 1f, MaxCarry);
             int n = (int)Math.Round(StageBonus.ForStage(table, defaults, stage));
             return Math.Max(1, Math.Min(MaxCarry, n));
         }

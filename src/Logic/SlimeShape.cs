@@ -191,6 +191,8 @@ namespace GoodForBusiness.Logic
                 case SlimeType.Cooking:
                     // Purple enamel pot with a cream rim band. Red is the Casino and orange the Distraction, so the pot is purple.
                     return v >= 0.78f && v <= 0.84f ? (0.97f, 0.95f, 0.85f) : (0.6f, 0.3f, 0.75f);
+                case SlimeType.Forager:
+                    return (0.36f, 0.48f, 0.2f); // moss green: darker and duller than the mint Scout and the yellow-green Battery
                 case SlimeType.Scout:
                     return (0.3f, 0.95f, 0.55f); // mint green, no other kind is green
                 case SlimeType.Lantern:
@@ -230,7 +232,7 @@ namespace GoodForBusiness.Logic
 
         /// <summary>Texel opacity. A Porter body is see-through, so the carried items show. The strap and the face stay solid. Other kinds are solid.</summary>
         public static float Opacity(SlimeType kind, float u, float v, float faceCoverage)
-            => kind == SlimeType.Scavenger ? (faceCoverage > 0f ? 1f : PorterBodyAlpha) : kind != SlimeType.Porter || faceCoverage > 0f || IsStrap(u, v) ? 1f : PorterBodyAlpha;
+            => kind == SlimeType.Scavenger || kind == SlimeType.Forager ? (faceCoverage > 0f ? 1f : PorterBodyAlpha) : kind != SlimeType.Porter || faceCoverage > 0f || IsStrap(u, v) ? 1f : PorterBodyAlpha;
 
         /// <summary>True for about 2 percent of texels. A fixed hash of the 128 x 128 texel, so the result never changes.</summary>
         public static bool Sparkle(float u, float v)

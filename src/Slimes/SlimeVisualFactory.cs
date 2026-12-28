@@ -32,6 +32,7 @@ namespace GoodForBusiness.Slimes
             if (kind == SlimeType.Prospector) AddNose(go.transform);
             if (kind == SlimeType.Porter) AddHandle(go.transform);
             if (kind == SlimeType.Scavenger) AddBones(go.transform);
+            if (kind == SlimeType.Forager) AddLeaves(go.transform);
             if (kind == SlimeType.Cooking) AddChefHat(go.transform, donor);
             return go;
         }
@@ -92,6 +93,50 @@ namespace GoodForBusiness.Slimes
                     knob.transform.localScale = Vector3.one * (spec.Radius * BoneMesh.KnobScale);
                     knob.GetComponent<Renderer>().sharedMaterial = _boneMaterial;
                 }
+            }
+        }
+
+        private static Material? _leafMaterial, _berryMaterial;
+
+        private static Material FlatMaterial(string name, Color c)
+        {
+            var shader = Shader.Find("HDRP/Lit");
+            var m = shader != null ? new Material(shader) : new Material(Shader.Find("Standard"));
+            foreach (var n in new[] { "_BaseColor", "_Color" })
+                if (m.HasProperty(n)) m.SetColor(n, c);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.35f);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+            m.name = name;
+            return m;
+        }
+
+        /// <summary>A few leaves and berries floating inside the see-through Forager body. The body mesh has radius 1 in its own space.</summary>
+        private static void AddLeaves(Transform body)
+        {
+            if (_leafMaterial == null) _leafMaterial = FlatMaterial("GoodForBusiness_Leaf", new Color(0.14f, 0.38f, 0.1f, 1f));
+            if (_berryMaterial == null) _berryMaterial = FlatMaterial("GoodForBusiness_Berry", new Color(0.62f, 0.1f, 0.35f, 1f));
+            foreach (var spec in ForagerMesh.Leaves)
+            {
+                var leaf = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                var col = leaf.GetComponent<Collider>();
+                if (col != null) UnityEngine.Object.Destroy(col);
+                leaf.name = "Leaf";
+                leaf.transform.SetParent(body, false);
+                leaf.transform.localPosition = new Vector3(spec.X, spec.Y, spec.Z);
+                leaf.transform.localRotation = Quaternion.Euler(0f, spec.TurnDegrees, spec.TiltDegrees);
+                leaf.transform.localScale = new Vector3(spec.Length, 0.02f, spec.Width); // a flat oval
+                leaf.GetComponent<Renderer>().sharedMaterial = _leafMaterial;
+            }
+            foreach (var spec in ForagerMesh.Berries)
+            {
+                var berry = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                var col = berry.GetComponent<Collider>();
+                if (col != null) UnityEngine.Object.Destroy(col);
+                berry.name = "Berry";
+                berry.transform.SetParent(body, false);
+                berry.transform.localPosition = new Vector3(spec.X, spec.Y, spec.Z);
+                berry.transform.localScale = Vector3.one * (spec.Radius * 2f);
+                berry.GetComponent<Renderer>().sharedMaterial = _berryMaterial;
             }
         }
 
@@ -283,7 +328,7 @@ namespace GoodForBusiness.Slimes
                 mat.EnableKeyword("_EMISSIVE_COLOR_MAP");
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
-            if (kind == SlimeType.Porter || kind == SlimeType.Scavenger) MakeSeeThrough(mat);
+            if (kind == SlimeType.Porter || kind == SlimeType.Scavenger || kind == SlimeType.Forager) MakeSeeThrough(mat);
             mat.name = "GoodForBusiness_Slime_" + kind + "_" + emotion + (open ? "_open" : "");
             Materials[(kind, emotion, open)] = mat;
             return mat;

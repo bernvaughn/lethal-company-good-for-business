@@ -41,7 +41,7 @@ namespace GoodForBusiness.Tests
 
         [Theory]
         [InlineData(0)]
-        [InlineData(15)]
+        [InlineData(16)]
         [InlineData(-1)]
         [InlineData(int.MinValue)]
         public void BadDataFallsBackToEquipment(int data)

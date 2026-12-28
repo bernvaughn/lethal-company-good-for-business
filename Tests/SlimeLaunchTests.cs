@@ -33,7 +33,7 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void TooBig_NearShipAndRoamSets()
         {
-            foreach (var k in new[] { SlimeType.Distraction, SlimeType.Lantern, SlimeType.Battery, SlimeType.Porter, SlimeType.Scavenger, SlimeType.Cooking, SlimeType.Scout })
+            foreach (var k in new[] { SlimeType.Distraction, SlimeType.Lantern, SlimeType.Battery, SlimeType.Porter, SlimeType.Scavenger, SlimeType.Forager, SlimeType.Cooking, SlimeType.Scout })
                 Assert.Equal(TooBigPlan.NearShip, LaunchRules.TooBigPlanFor(k));
             foreach (var k in new[] { SlimeType.BeeLover, SlimeType.Rescue, SlimeType.Medic, SlimeType.Equipment, SlimeType.Casino, SlimeType.Prospector })
                 Assert.Equal(TooBigPlan.Roam, LaunchRules.TooBigPlanFor(k));

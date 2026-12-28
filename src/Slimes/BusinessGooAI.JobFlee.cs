@@ -53,7 +53,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>The Scout, Lantern, Battery, Prospector and Rescue trips: counted from the first step out to being aboard again. Porter and Scavenger count in their runners.</summary>
         private void TallyTrip(bool inShip)
         {
-            if (Kind == SlimeType.Porter || Kind == SlimeType.Scavenger || Kind == SlimeType.Casino || Kind == SlimeType.Distraction) return;
+            if (Kind == SlimeType.Porter || Kind == SlimeType.Forager || Kind == SlimeType.Scavenger || Kind == SlimeType.Casino || Kind == SlimeType.Distraction) return;
             if (!_tallyOpen)
             {
                 if (!inShip && !IsTooBig && (_mode == Mode.ToDoor || InFacility)) { _tallyOpen = true; JobCourage.Tally.Start(Kind.ToString()); }
@@ -98,6 +98,7 @@ namespace GoodForBusiness.Slimes
                 GiveUpTrip(round, kind, TripGiveUp.Chased, n);
                 return;
             }
+            Porter?.OnFlee();
             _jf.Active = true;
             _jf.Monster = from;
             _jf.Since = Time.time;

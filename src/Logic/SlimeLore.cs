@@ -42,11 +42,11 @@ namespace GoodForBusiness.Logic
         {
             ["EquipmentCost"] = "300", ["BeeLoverCost"] = "400", ["LanternCost"] = "300", ["ScoutCost"] = "300",
             ["MedicCost"] = "300", ["SlimeBiteHeal"] = "3", ["ProspectorCost"] = "300", ["BatteryCost"] = "300",
-            ["RescueCost"] = "300", ["PorterCost"] = "300", ["ScavengerCost"] = "300", ["CasinoCost"] = "300", ["DistractionCost"] = "300", ["CookingCost"] = "300", ["NoticeMeters"] = "40",
+            ["RescueCost"] = "300", ["PorterCost"] = "300", ["ScavengerCost"] = "300", ["CasinoCost"] = "300", ["DistractionCost"] = "300", ["CookingCost"] = "300", ["NoticeMeters"] = "40", ["ForagerCost"] = "300", ["ForageRangeMeters"] = "60", ["ForageRangeMetersTooBig"] = "120",
             ["DoorLimitStage"] = "2", ["TripSeconds"] = "60", ["BeehiveValue"] = "175",
             ["GrownLightMeters"] = "30", ["SearchlightMeters"] = "60", ["ScoutWaitSeconds"] = "30",
             ["BiteHeal"] = "20", ["BananaCalmSeconds"] = "90", ["BananaPeaceMeters"] = "30",
-            ["RescueSeconds"] = "8", ["DigestSeconds"] = "120", ["HaulRangeMeters"] = "60",
+            ["RescueSeconds"] = "8", ["DigestSeconds"] = "120", ["HaulRangeMeters"] = "60", ["FacilityHaulMeters"] = "120",
             ["ReachSeconds"] = "20", ["RodRangeMeters"] = "25", ["PickupMeters"] = "8",
         };
 
@@ -90,7 +90,7 @@ namespace GoodForBusiness.Logic
                 "It carries more, and drops it beside the ship door because it cannot enter. It eats a trap safely. A grown one refuses a trapped delivery."),
             new SlimeLoreEntry(SlimeType.Scavenger, "SCAVENGER SLIME", "scavenger",
                 "A dull bone-white jelly, with a bone or two inside. Grows with {ScavengerCost}. Needs Sell Bodies.",
-                "While the ship is landed, it hauls dead monster bodies within {HaulRangeMeters} m to the floor by the door. The body can be sold. It turns back for live monsters.",
+                "While the ship is landed, it hauls dead monster bodies and Dead Slimes within {HaulRangeMeters} m to the floor by the door. With none outside, it goes into the facility for one, up to {FacilityHaulMeters} m from the door. The body can be sold. It turns back for live monsters.",
                 "It brings back the fallen: the body and the items a dead crewmate held. For a death inside it waits at the main entrance and reaches in for {ReachSeconds} seconds."),
             new SlimeLoreEntry(SlimeType.Casino, "CASINO SLIME", "casino",
                 "A deep-red jelly with white bands round it, like a poker chip. Grows with {CasinoCost}. Needs Lethal Casino.",
@@ -100,6 +100,10 @@ namespace GoodForBusiness.Logic
                 "Hazard orange with a bright cyan band, and loud on purpose. Grows with {DistractionCost}.",
                 "While the ship is landed, a monster that attacks slimes within {NoticeMeters} m of the crew sends it out. It sings, hops away from the crew, and the monster follows. It might not come back.",
                 "Too big to be eaten. Monsters that grab it find it inedible and put it down again."),
+            new SlimeLoreEntry(SlimeType.Forager, "FORAGER SLIME", "forager",
+                "A moss-green jelly with leaves and berries floating inside. Grows with {ForagerCost}.",
+                "While the ship is landed, it fetches loose items from the ground within {ForageRangeMeters} m of the ship, one at a time, and drops them on the ship floor by the door. It leaves what a player held and the dropship brought.",
+                "It reaches {ForageRangeMetersTooBig} m and carries several items a trip. It spits them through the ship doorway."),
             new SlimeLoreEntry(SlimeType.Cooking, "COOKING SLIME", "cooking",
                 "A purple jelly with a cook's hat. Grows with {CookingCost}. Needs Farming and Cooking.",
                 "A living crockpot. Feed it ingredients and it holds them without growing. When they make a Crockpot recipe, it cooks for ten seconds and spits out the dish. Other items still feed it.",

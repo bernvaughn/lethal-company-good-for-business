@@ -187,5 +187,124 @@ namespace GoodForBusiness.Tests
             Assert.Equal("1 crewmate body, 1 item", ScavengerLoad.Describe(true, false, 1));
             Assert.DoesNotContain("no body", ScavengerLoad.Describe(false, true, 3));
         }
+
+        private static ScavengerInput Base(ScavPhase phase) => new ScavengerInput
+        {
+            Phase = phase, ShipLanded = true, HasCandidate = true, TargetAvailable = true, RouteOk = true, ReachSeconds = 20f
+        };
+
+        private static ScavengerTrip.Body B(int id, float x, bool slime = false, bool inside = false, bool held = false, bool inShip = false) =>
+            new ScavengerTrip.Body { Id = id, X = x, DeadSlime = slime, Inside = inside, Held = held, InShip = inShip };
+
+        [Fact]
+        public void PickBody_MonsterBodyBeforeNearerDeadSlime()
+        {
+            var list = new List<ScavengerTrip.Body> { B(0, 2, slime: true), B(1, 30) };
+            Assert.Equal(1, ScavengerTrip.PickBody(list, 0, 0, 0, 60, 0, 0, 0));
+        }
+
+        [Fact]
+        public void PickBody_NearestWithinAClass()
+        {
+            var list = new List<ScavengerTrip.Body> { B(0, 20, slime: true), B(1, 5, slime: true), B(2, 9, slime: true) };
+            Assert.Equal(1, ScavengerTrip.PickBody(list, 0, 0, 0, 60, 0, 0, 0));
+        }
+
+        [Fact]
+        public void PickBody_SkipsHeldShipInsideAndFar()
+        {
+            var list = new List<ScavengerTrip.Body> { B(0, 1, slime: true, held: true), B(1, 2, slime: true, inShip: true), B(2, 3, inside: true), B(3, 100) };
+            Assert.Equal(-1, ScavengerTrip.PickBody(list, 0, 0, 0, 60, 0, 0, 0));
+        }
+
+        [Fact]
+        public void PickBody_DeadSlimeOutsideIsFair()
+        {
+            var list = new List<ScavengerTrip.Body> { B(0, 4, slime: true) };
+            Assert.Equal(0, ScavengerTrip.PickBody(list, 0, 0, 0, 60, 0, 0, 0));
+        }
+
+        [Fact]
+        public void GoesInside_Rules()
+        {
+            Assert.True(ScavengerTrip.GoesInside(true, false, true, false, true, true, false, true));
+            Assert.False(ScavengerTrip.GoesInside(true, false, true, true, true, true, false, true));
+            Assert.False(ScavengerTrip.GoesInside(true, false, false, false, true, true, false, true));
+            Assert.False(ScavengerTrip.GoesInside(true, true, true, false, true, true, false, true));
+            Assert.False(ScavengerTrip.GoesInside(true, false, true, false, true, true, true, true));
+            Assert.False(ScavengerTrip.GoesInside(true, false, true, false, true, true, false, false));
+        }
+
+        [Fact]
+        public void PickInside_SkipsLongAndNoRouteAndOrdersByClass()
+        {
+            var list = new List<ScavengerTrip.InsideBody>
+            {
+                new ScavengerTrip.InsideBody { Id = 0, RouteMeters = 130f, TotalMeters = 140f },
+                new ScavengerTrip.InsideBody { Id = 1, RouteMeters = null, TotalMeters = 1f },
+                new ScavengerTrip.InsideBody { Id = 2, DeadSlime = true, RouteMeters = 20f, TotalMeters = 30f },
+                new ScavengerTrip.InsideBody { Id = 3, RouteMeters = 100f, TotalMeters = 110f },
+            };
+            Assert.Equal(3, ScavengerTrip.PickInside(list, 120f));
+            Assert.Equal(2, ScavengerTrip.PickInside(list, 50f));
+            Assert.Equal(-1, ScavengerTrip.PickInside(list, 10f));
+        }
+
+        [Fact]
+        public void PickEntrance_NeedsBothLegsAndPicksShortest()
+        {
+            var legs = new List<(float?, float?)> { (10f, 80f), (null, 5f), (30f, 30f), (5f, null) };
+            Assert.Equal(2, ScavengerTrip.PickEntrance(legs));
+            Assert.Equal(-1, ScavengerTrip.PickEntrance(new List<(float?, float?)> { (null, 1f) }));
+        }
+
+        [Fact]
+        public void Decide_IndoorFlow()
+        {
+            var toDoor = Base(ScavPhase.ToDoor);
+            Assert.Equal(ScavAction.GoToDoor, ScavengerTrip.Decide(toDoor));
+            toDoor.AtDoor = true;
+            Assert.Equal(ScavAction.EnterFacility, ScavengerTrip.Decide(toDoor));
+            var inside = Base(ScavPhase.Inside);
+            Assert.Equal(ScavAction.GoToTarget, ScavengerTrip.Decide(inside));
+            inside.AtTarget = true;
+            Assert.Equal(ScavAction.Take, ScavengerTrip.Decide(inside));
+            var carry = Base(ScavPhase.CarryOut);
+            Assert.Equal(ScavAction.GoToExit, ScavengerTrip.Decide(carry));
+            carry.AtDoor = true;
+            Assert.Equal(ScavAction.ExitFacility, ScavengerTrip.Decide(carry));
+        }
+
+        [Fact]
+        public void Decide_CarryOutDropsOnFleeDeathAndRecall()
+        {
+            var f = Base(ScavPhase.CarryOut); f.Fleeing = true;
+            var d = Base(ScavPhase.CarryOut); d.SlimeDead = true;
+            var r = Base(ScavPhase.CarryOut); r.RecallActive = true;
+            foreach (var i in new[] { f, d, r }) Assert.Equal(ScavAction.Drop, ScavengerTrip.Decide(i));
+        }
+
+        [Fact]
+        public void Decide_StuckInsideJumpsOnlyUnseen()
+        {
+            var i = Base(ScavPhase.Inside); i.StuckSeconds = 61f;
+            Assert.Equal(ScavAction.TeleportToGoal, ScavengerTrip.Decide(i));
+            i.PlayerNearby = true;
+            Assert.Equal(ScavAction.GoToTarget, ScavengerTrip.Decide(i));
+        }
+
+        [Fact]
+        public void Decide_InsideAbortsOnRecallOrLostTarget()
+        {
+            var r = Base(ScavPhase.Inside); r.RecallActive = true;
+            var t = Base(ScavPhase.Inside); t.TargetAvailable = false;
+            foreach (var i in new[] { r, t }) Assert.Equal(ScavAction.Abort, ScavengerTrip.Decide(i));
+        }
+
+        [Fact]
+        public void Describe_NamesADeadSlime()
+        {
+            Assert.Equal("1 Dead Slime, 0 items", ScavengerLoad.Describe(false, true, 0, true));
+        }
 }
 }

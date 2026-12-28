@@ -75,6 +75,7 @@ Remove Lethal Casino and check that the game starts with no error, the log says 
 With Sell Bodies and Coroner installed (owner play test):
 
 1. Hatch a Scavenger Slime and grow it. Kill a monster outside within `HaulRangeMeters` of the ship. Check that the slime hops to the body, shows it inside its body, carries it to the floor by the door, and that the body can be grabbed and sold.
+1a. Kill a slime of this mod outside, so a Dead Slime lies there. Check that a grown Scavenger hauls it to the ship floor by the door. Then leave a monster body or Dead Slime inside the facility with nothing outside. Check that the slime goes in, takes it, carries it out and delivers it, and that it drops it when hit or when the ship leaves. Set `EntersFacility` to false and check it stays outside.
 2. Grow it to a too-big stage. Let a crewmate die outside, holding items. Check that the slime brings the body to the deck and the items beside it, and that Coroner counts the body as recovered with no fine. Turn on `DebugLogging` and compare the "Bodies in ship before/after" log line.
 3. Let a crewmate die inside the facility while a second player watches the slime. Check that the slime waits at the main entrance, a tendril shows on both screens for `ReachSeconds`, and the body and items come back.
 4. Check a death with no body (for example eaten): only the items return. Take off during a trip and check the slime is pulled back with its load. Kill the slime on a trip and check it drops the load.
