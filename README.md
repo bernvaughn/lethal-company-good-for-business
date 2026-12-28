@@ -553,6 +553,7 @@ A door-size slime that grows inside the facility goes home. It walks to the near
 | `HatchEggsKey` | F9 | Hatches every egg in the ship. |
 | `GrowSlimesKey` | F10 | Grows every slime one stage. |
 | `SpawnBabyKey` | F8 | Spawns one baby slime of a random kind in front of you. |
+| `SpawnAllKindsKey` | F11 | Spawns two slimes of every kind that is on: one grown (the largest size that fits the door) and one too big. No babies. They spawn over a few frames. Press again for another set. |
 | `ShowShipExitKey` | F7 | Shows the ship exit for 20 seconds on any peer: a marker at the inside point, the threshold and the outside point, and an arrow along the normal. The same values go to the log, with the local player's ship-local position and facing, so you can report where the real door is. |
 
 ### The ship exit

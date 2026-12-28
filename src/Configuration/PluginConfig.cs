@@ -280,6 +280,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<UnityEngine.InputSystem.Key> GrowSlimesKey { get; }
         public ConfigEntry<UnityEngine.InputSystem.Key> SpawnBabyKey { get; }
         public ConfigEntry<UnityEngine.InputSystem.Key> ShowShipExitKey { get; }
+        public ConfigEntry<UnityEngine.InputSystem.Key> SpawnAllKindsKey { get; }
 
         /// <summary>One on/off entry per kind, under [Slime Kinds]. Built from SlimeKindTable.</summary>
         public Dictionary<SlimeType, ConfigEntry<bool>> KindEnabled { get; } = new Dictionary<SlimeType, ConfigEntry<bool>>();
@@ -1023,7 +1024,7 @@ namespace GoodForBusiness.Configuration
 
             // Testing
             EnableTestHotkeys = config.Bind("Testing", "EnableTestHotkeys", false,
-                "For testing only. When true, the host can hatch every egg on the ship, grow every slime and spawn a baby slime with a key. Leave it off for a normal game.");
+                "For testing only. When true, the host can hatch every egg on the ship, grow every slime and spawn a baby slime, or one grown and one too-big slime of every kind, with a key. Leave it off for a normal game.");
             HatchEggsKey = config.Bind("Testing", "HatchEggsKey", UnityEngine.InputSystem.Key.F9,
                 "For testing only. Key that hatches every egg in the ship room, as a met quota does. Host only.");
             GrowSlimesKey = config.Bind("Testing", "GrowSlimesKey", UnityEngine.InputSystem.Key.F10,
@@ -1032,6 +1033,8 @@ namespace GoodForBusiness.Configuration
                 "For testing only. Key that spawns one baby slime of a random kind in front of you. Host only.");
             ShowShipExitKey = config.Bind("Testing", "ShowShipExitKey", UnityEngine.InputSystem.Key.F7,
                 "For testing only. Key that shows the ship exit for 20 seconds: markers at the inside point, the threshold and the outside point, and an arrow along the normal. Works on every peer.");
+            SpawnAllKindsKey = config.Bind("Testing", "SpawnAllKindsKey", UnityEngine.InputSystem.Key.F11,
+                "For testing only. Key that spawns one grown and one too-big slime of every kind that is on. Host only.");
 
             HookStageBonus(PriceWeightFactorPerSizeStage, StageBonus.DefaultPriceWeightFactors, 0f, 10f, true);
             HookStageBonus(SlimedBeehiveValuePerSizeStage, StageBonus.DefaultBeehiveValues, ConfigRules.BeehiveValueMin, float.MaxValue, true);

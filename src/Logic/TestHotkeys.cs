@@ -60,6 +60,34 @@ namespace GoodForBusiness.Logic
             return $"Test hotkey: spawned {article} {name} baby slime (size factor {factor.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}).";
         }
 
+        /// <summary>Stages F11 spawns: grown (one below the door limit) and too big (the top stage). Low first, no repeats.</summary>
+        public static int[] AllKindsStages(int doorLimit, int maxStage)
+        {
+            var list = new System.Collections.Generic.List<int>();
+            bool tooBigExists = SizeStages.IsTooBig(maxStage, doorLimit, maxStage);
+            if (!tooBigExists) list.Add(maxStage);
+            else
+            {
+                if (doorLimit >= 1) list.Add(doorLimit - 1);
+                list.Add(maxStage);
+            }
+            return list.ToArray();
+        }
+
+        public static string AllKindsMessage(int spawned, int kinds, bool hasGrown, bool hasTooBig)
+        {
+            string what = hasGrown && hasTooBig ? "grown and too big" : hasGrown ? "grown only" : "too big only";
+            return $"Test hotkey: spawned {spawned} {(spawned == 1 ? "slime" : "slimes")} ({kinds} {(kinds == 1 ? "kind" : "kinds")}, {what}).";
+        }
+
+        public static string AllKindsKindLog(SlimeType kind, System.Collections.Generic.IEnumerable<int> stagesMade, int failed)
+        {
+            var made = string.Join(", ", stagesMade);
+            return $"Test hotkey: {kind}: stages made [{made}]{(failed > 0 ? $", {failed} failed" : "")}.";
+        }
+
+        public static string AllKindsSkipLog(SlimeType kind) => $"Test hotkey: {kind} skipped: kind is off.";
+
         public static string GrowMessage(int n)
             => $"Test hotkey: grew {n} {(n == 1 ? "slime" : "slimes")}.";
     }

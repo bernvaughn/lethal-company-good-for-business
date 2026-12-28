@@ -7,6 +7,19 @@ namespace GoodForBusiness.Tests
     public class TestHotkeysTests
     {
         [Theory]
+        [InlineData(2, 3, new[] { 1, 3 })]
+        [InlineData(-1, 3, new[] { 3 })]
+        [InlineData(9, 3, new[] { 3 })]
+        [InlineData(0, 3, new[] { 3 })]
+        [InlineData(3, 3, new[] { 2, 3 })]
+        public void AllKindsStages_Cases(int limit, int max, int[] expected)
+            => Assert.Equal(expected, TestHotkeys.AllKindsStages(limit, max));
+
+        [Fact] public void AllKindsMessage_Default() => Assert.Equal("Test hotkey: spawned 28 slimes (14 kinds, grown and too big).", TestHotkeys.AllKindsMessage(28, 14, true, true));
+        [Fact] public void AllKindsMessage_Singular() => Assert.Equal("Test hotkey: spawned 1 slime (1 kind, too big only).", TestHotkeys.AllKindsMessage(1, 1, false, true));
+        [Fact] public void AllKindsMessage_GrownOnly() => Assert.Equal("Test hotkey: spawned 14 slimes (14 kinds, grown only).", TestHotkeys.AllKindsMessage(14, 14, true, false));
+
+        [Theory]
         [InlineData(SlimeType.Medic, 0.934f, "Test hotkey: spawned a Medic baby slime (size factor 0.93).")]
         [InlineData(SlimeType.Equipment, 1f, "Test hotkey: spawned an Equipment baby slime (size factor 1.00).")]
         [InlineData(SlimeType.BeeLover, 1.1f, "Test hotkey: spawned a Bee Lover baby slime (size factor 1.10).")]

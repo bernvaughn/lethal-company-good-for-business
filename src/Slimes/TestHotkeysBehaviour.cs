@@ -26,7 +26,8 @@ namespace GoodForBusiness.Slimes
             bool hatch = keyboard[cfg.HatchEggsKey.Value].wasPressedThisFrame;
             bool grow = keyboard[cfg.GrowSlimesKey.Value].wasPressedThisFrame;
             bool spawn = keyboard[cfg.SpawnBabyKey.Value].wasPressedThisFrame;
-            if (!hatch && !grow && !spawn) return;
+            bool all = keyboard[cfg.SpawnAllKindsKey.Value].wasPressedThisFrame;
+            if (!hatch && !grow && !spawn && !all) return;
 
             var manager = NetworkManager.Singleton;
             var player = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
@@ -37,6 +38,12 @@ namespace GoodForBusiness.Slimes
             if (!manager.IsServer)
             {
                 Tip(TestHotkeys.ClientRefusedMessage);
+                return;
+            }
+
+            if (all)
+            {
+                StartCoroutine(SpawnAllKinds(player));
                 return;
             }
 
@@ -72,6 +79,65 @@ namespace GoodForBusiness.Slimes
                 msg = TestHotkeys.GrowMessage(n);
             }
             GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + msg);
+            Tip(msg);
+        }
+
+        private const int PerFrame = 5;
+
+        private System.Collections.IEnumerator SpawnAllKinds(PlayerControllerB player)
+        {
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            var log = GoodForBusinessPlugin.Log;
+            var stages = TestHotkeys.AllKindsStages(SizeConfig.DoorLimit, SizeConfig.MaxStage);
+            bool hasGrown = stages.Length > 1 || !SizeConfig.IsTooBig(stages[0]);
+            bool hasTooBig = SizeConfig.IsTooBig(stages[stages.Length - 1]);
+            int spawned = 0, kinds = 0, calls = 0;
+            foreach (var (kind, enabled, _) in cfg.EggKindTable())
+            {
+                if (!enabled)
+                {
+                    log.LogInfo("[GoodForBusiness] " + TestHotkeys.AllKindsSkipLog(kind));
+                    continue;
+                }
+                kinds++;
+                var made = new System.Collections.Generic.List<int>();
+                int failed = 0;
+                foreach (var stage in stages)
+                {
+                    var round = StartOfRound.Instance;
+                    var manager = NetworkManager.Singleton;
+                    if (round == null || round.elevatorTransform == null || manager == null || !manager.IsServer || player == null)
+                    {
+                        log.LogWarning("[GoodForBusiness] Test hotkey: stopped, the ship or the host role is gone.");
+                        yield break;
+                    }
+                    var local = round.elevatorTransform.InverseTransformPoint(player.transform.position);
+                    long fed = SizeStages.Threshold(stage, cfg.GrowthCostFor(kind), SizeConfig.Costs);
+                    int fedInt = (int)System.Math.Min(int.MaxValue, fed);
+                    var record = new GrownSlimeRecord
+                    {
+                        Kind = SlimeKinds.Name(kind),
+                        X = local.x, Y = local.y, Z = local.z,
+                        Fed = fedInt,
+                        LifetimeFed = fedInt,
+                        SizeStage = stage,
+                        SizeFactor = SlimeSize.Roll(cfg.SizeVariation.Value, Random.value),
+                        Health = 0,
+                        Charge = null,
+                    };
+                    var go = GooSpawner.TrySpawnObject(record, null, false, out var err);
+                    if (go != null) { spawned++; made.Add(stage); }
+                    else
+                    {
+                        failed++;
+                        log.LogWarning($"[GoodForBusiness] Test hotkey: could not spawn {kind} at stage {stage}{(err != null ? ": " + err : "")}.");
+                    }
+                    if (++calls % PerFrame == 0) yield return null;
+                }
+                log.LogInfo("[GoodForBusiness] " + TestHotkeys.AllKindsKindLog(kind, made, failed));
+            }
+            string msg = kinds == 0 ? TestHotkeys.NoKindMessage : TestHotkeys.AllKindsMessage(spawned, kinds, hasGrown, hasTooBig);
+            log.LogInfo("[GoodForBusiness] " + msg);
             Tip(msg);
         }
 
