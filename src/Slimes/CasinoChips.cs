@@ -30,21 +30,23 @@ namespace GoodForBusiness.Slimes
                 goo.AbilityUsedToday = true; // mark first, so a reload on the same day cannot retry
                 // The chips come once the slime has landed, never during its launch flight.
                 var slime = goo;
-                PendingSpits.Add(slime, () =>
+                void Attempt()
                 {
-                    try { Spit(slime, round, cfg); }
+                    try { if (!Spit(slime, round, cfg)) PendingSpits.Add(slime, Attempt, true, 1f); } // no ground spot yet: try again in a second
                     catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Casino Slime chip failed: {e.Message}"); }
-                });
+                }
+                PendingSpits.Add(slime, Attempt, true);
             }
             GrownSlimeStore.Save();
         }
 
-        private static void Spit(BusinessGooAI goo, StartOfRound round, Configuration.PluginConfig cfg)
+        /// <summary>True when done (spat or given up); false when no walkable ground spot was found yet.</summary>
+        private static bool Spit(BusinessGooAI goo, StartOfRound round, Configuration.PluginConfig cfg)
         {
             int stage = goo.SizeStage.Value;
             var range = CasinoRules.RangeFor(CasinoRules.ParseRanges(cfg.CasinoChipValueRangePerSizeStage.Value, CasinoRules.DefaultChipRanges), stage);
             int value = CasinoRules.Roll(range, UnityEngine.Random.value);
-            if (value <= 0) return;
+            if (value <= 0) return true;
 
             var casino = LethalCasino.ChipPrefab();
             GameObject? prefab = casino;
@@ -60,9 +62,9 @@ namespace GoodForBusiness.Slimes
             if (prefab == null)
             {
                 GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] No chip to spit out: no Lethal Casino Chips and no Lucky Chip.");
-                return;
+                return true;
             }
-            var landing = EquipmentDrop.FindSpotFor(goo, round, out bool aboard);
+            if (!EquipmentDrop.TryFindGroundSpotFor(goo, round, out var landing, out bool aboard)) return false;
             bool isCasino = casino != null && prefab == casino;
             EquipmentDrop.SpitPrefab(goo, prefab, landing, aboard, round, value, grab =>
             {
@@ -72,6 +74,7 @@ namespace GoodForBusiness.Slimes
             });
             if (cfg.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Casino Slime spat a {(isCasino ? "casino Chips bag" : "Lucky Chip")} worth {value} (stage {stage}, range {range.Min}-{range.Max}) to {landing}.");
+            return true;
         }
     }
 }

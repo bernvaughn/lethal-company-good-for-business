@@ -259,7 +259,7 @@ namespace GoodForBusiness.Slimes
                 if (g == null || !g.IsSpawned) continue;
                 if (g.IsFloating)
                 {
-                    if (g.IsOnRoof && !round.inShipPhase) continue; // waits above the roof until take-off (LandingLaunchHost)
+                    if ((g.IsOnRoof || LandingLaunchHost.WaitsForSpot(g)) && !round.inShipPhase) continue; // waits above the roof or in its orbit until take-off or a spot (LandingLaunchHost)
                     bool can = g.CanFloat(round);
                     if (!can) g.ClearOrbitSlot(round, false, false);
                     else if (!orbit)
@@ -318,7 +318,7 @@ namespace GoodForBusiness.Slimes
                 if (g.IsFloating)
                 {
                     if (g.InChain || ShipChainHost.Holds(g)) continue; // the chain host owns it
-                    if (g.IsOnRoof && !round.inShipPhase) continue; // waits above the roof until take-off
+                    if ((g.IsOnRoof || LandingLaunchHost.WaitsForSpot(g)) && !round.inShipPhase) continue; // waits above the roof or in its orbit
                     if (!g.CanFloat(round)) { g.ClearOrbitSlot(round, false, false); continue; }
                     if (!orbit)
                     {

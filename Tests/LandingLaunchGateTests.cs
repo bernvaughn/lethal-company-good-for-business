@@ -86,9 +86,9 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void GordionLineNamesGroundPlacementRoofAndEntrance()
         {
-            Assert.Equal("Gordion landing: probe 3878 ground (2559 walk-map ground), first plan 21 of 21 too-big (4 probe-only), 0 above the roof, casino entrance found at (-11.9, -1.6, 0.7)",
-                LandingLaunchLines.Gordion(3878, 2559, 21, 21, 4, 0, "found", -11.86f, -1.6f, 0.72f));
-            Assert.EndsWith("casino entrance none", LandingLaunchLines.Gordion(1, 2, 3, 4, 0, 1, "none", 0f, 0f, 0f));
+            Assert.Equal("Gordion landing: probe 3878 ground (2559 walk-map ground), first plan 17 of 21 too-big (4 probe-only), 4 above the roof at the first plan, 1 still there, casino entrance found at (-11.9, -1.6, 0.7)",
+                LandingLaunchLines.Gordion(3878, 2559, 17, 21, 4, 4, 1, "found", -11.86f, -1.6f, 0.72f));
+            Assert.EndsWith("casino entrance none", LandingLaunchLines.Gordion(1, 2, 3, 4, 0, 1, 1, "none", 0f, 0f, 0f));
         }
     }
 }

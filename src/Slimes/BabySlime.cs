@@ -971,6 +971,11 @@ namespace GoodForBusiness.Slimes
             return SlimeDance.OpenEnvelope(Time.time - _distractStart, on ? (float?)null : Time.time - _distractStop);
         }
 
+        private float _bounceStart = -10f, _bounceStrength;
+
+        /// <summary>A player bounced on this slime: squash and wobble. Visual only.</summary>
+        internal void StartBounce(float strength) { _bounceStart = Time.time; _bounceStrength = strength; }
+
         private void ApplySquash(bool hopping, bool resting)
         {
             float distractEnv = DistractEnvelope();
@@ -999,6 +1004,11 @@ namespace GoodForBusiness.Slimes
                     ApplyPose(BodyPose.Resolve(BodyEffect.Dance, true, sy, NoDoor));
                 }
                 else ApplyPose(BodyPoseResult.Neutral);
+                return;
+            }
+            if (Time.time - _bounceStart < SlimeSquash.BounceSeconds && GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
+            {
+                ApplyPose(BodyPose.Resolve(BodyEffect.Bounce, true, SlimeSquash.Bounce(Time.time - _bounceStart, _bounceStrength), NoDoor));
                 return;
             }
             if (_pose.Active && _pose.Squash != 1f && GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)

@@ -23,6 +23,8 @@ namespace GoodForBusiness.Logic
             public int Leftover;
             /// <summary>The widest band (metres from the hull) that a placed slime needed.</summary>
             public float BandReached;
+            /// <summary>The widest band (metres from the hull) the search looked in, whether or not a slime was placed there.</summary>
+            public float BandSearched;
             /// <summary>The smallest spacing between slimes that a placed slime needed.</summary>
             public float SpacingUsed;
         }
@@ -131,6 +133,7 @@ namespace GoodForBusiness.Logic
             for (int i = 1; i <= CramSteps && left > 0 && cramGap < margin; i++)
                 Round(bandMax, margin + (cramGap - margin) * i / CramSteps);
 
+            res.BandSearched = bandMax;
             res.SectorsUsed = usedSectors.Count;
             res.Leftover = left;
             return res;
@@ -142,6 +145,8 @@ namespace GoodForBusiness.Logic
             /// <summary>True for a slime that got its spot only in the probe-only pass.</summary>
             public bool[] Loose = Array.Empty<bool>();
             public Result Strict = new Result();
+            /// <summary>The probe-only pass, or null when the strict pass placed every slime.</summary>
+            public Result? LoosePass;
             public int LooseCount;
         }
 
@@ -168,6 +173,7 @@ namespace GoodForBusiness.Logic
             var rr = new float[left.Count];
             for (int k = 0; k < rr.Length; k++) rr[k] = radii[left[k]];
             var second = Plan(rr, hullMin, hullMax, laneDir, claims2, looseValid, minGap, firstMax, maxGap, widenStep, margin, cramGap, step, sectors);
+            res.LoosePass = second;
             for (int k = 0; k < left.Count; k++)
                 if (second.Spots[k].HasValue) { res.Spots[left[k]] = second.Spots[k]; res.Loose[left[k]] = true; res.LooseCount++; }
             return res;

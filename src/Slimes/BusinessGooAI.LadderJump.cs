@@ -158,7 +158,7 @@ namespace GoodForBusiness.Slimes
         {
             if (NavMesh.SamplePosition(new Vector3(x, y, z), out var hit, 1.5f, NavMesh.AllAreas) && Mathf.Abs(hit.position.y - y) <= 1.5f && Flat(hit.position, new Vector3(x, y, z)) <= 1.5f)
                 return hit.position;
-            var hits = Physics.RaycastAll(new Vector3(x, y + 3f, z), Vector3.down, 6f, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            var hits = Physics.RaycastAll(new Vector3(x, y + 3f, z), Vector3.down, 6f, FloorMask.Of(round), QueryTriggerInteraction.Ignore);
             Vector3? best = null;
             foreach (var h in hits)
             {
@@ -168,6 +168,8 @@ namespace GoodForBusiness.Slimes
                 if (f.IsShip || f.IsCreature || f.IsItem || f.IsSlime || f.IsOwn || f.IsTrigger) continue;
                 if (!best.HasValue || h.point.y > best.Value.y) best = h.point;
             }
+            // The dock has no nav mesh and some of its floor is on a layer rays miss: the probe grid knows it.
+            if (!best.HasValue && ProbedGround.Sample(new Vector3(x, y, z), 1.5f, out var pg) && Flat(pg, new Vector3(x, y, z)) <= 1.5f) return pg;
             return best;
         }
 

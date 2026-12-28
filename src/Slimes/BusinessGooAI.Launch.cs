@@ -174,7 +174,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>True when the first solid below the point is part of the ship (outer deck, ramp, roof).</summary>
         private static bool IsShipBelow(StartOfRound round, Vector3 p)
         {
-            if (!Physics.Raycast(p + Vector3.up * 3f, Vector3.down, out var hit, 12f, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
+            if (!Physics.Raycast(p + Vector3.up * 3f, Vector3.down, out var hit, 12f, FloorMask.Of(round), QueryTriggerInteraction.Ignore))
                 return false;
             return hit.collider != null && hit.collider.transform.IsChildOf(round.elevatorTransform);
         }

@@ -71,6 +71,21 @@ namespace GoodForBusiness.Logic
             return 1f + WobbleAmount * (float)Math.Sin(Math.PI * (tau - LandSeconds) / (SettleSeconds - LandSeconds));
         }
 
+        public const float BounceSeconds = 0.7f;
+        private const float BounceDownSeconds = 0.08f;
+
+        /// <summary>Stretch factor for a player bounce. A quick squash, then a decaying jelly wobble. 1 outside 0..BounceSeconds.</summary>
+        public static float Bounce(float t, float strength)
+        {
+            if (t < 0f || t >= BounceSeconds) return 1f;
+            strength = Math.Max(0f, Math.Min(1f, strength));
+            float depth = 0.35f * strength;
+            if (t < BounceDownSeconds) return 1f - depth * Smooth(t / BounceDownSeconds);
+            float u = (t - BounceDownSeconds) / (BounceSeconds - BounceDownSeconds);
+            float w = 1f - depth * (float)(Math.Exp(-4.0 * u) * Math.Cos(2.0 * Math.PI * 3 * u)) * (1f - u);
+            return w;
+        }
+
         private static float Smooth(float t) => t * t * (3f - 2f * t);
         private static float Lerp(float a, float b, float t) => a + (b - a) * t;
     }

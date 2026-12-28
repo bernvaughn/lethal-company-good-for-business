@@ -110,7 +110,7 @@ namespace GoodForBusiness.Slimes
             OnShip = round.elevatorTransform != null && transform.parent == round.elevatorTransform,
             AlreadyLaunched = _launchedLanding == id,
             Launching = _sync != null && SlimeLaunch.IsLaunching(_sync),
-            OnRoof = IsOnRoof,
+            OnRoof = IsOnRoof || LandingLaunchHost.WaitsForSpot(this),
             Hopping = _hopper != null && _hopper.IsHopping,
             Recall = ShipRecall.Active,
             PorterActive = Porter != null && Porter.Active,
@@ -163,6 +163,17 @@ namespace GoodForBusiness.Slimes
             SetShellOrbit(o, from, DriftYaw(round, from, centre), 0f, now);
         }
 
+        /// <summary>Host only. Down on the dock or the deck: not floating, not above the roof, not in the wait set, on ground or on the ship.</summary>
+        internal bool Grounded(StartOfRound round) =>
+            !IsFloating && !IsOnRoof && !LandingLaunchHost.WaitsForSpot(this) && (IsAboard(round) || ProbedGround.Sample(transform.position, 1.5f, out _));
+
+        /// <summary>Host only. Found no spot in the descent: stays in its orbit place and tumble. The landing launch retries for it.</summary>
+        internal void KeepOrbitWaiting(int id)
+        {
+            _launchedLanding = id;
+            _wasFloating = false;
+        }
+
         /// <summary>Host only. Ends the wait above the roof: take-off (the chain takes the slime) or a new day in orbit.</summary>
         internal void EndRoofWait(StartOfRound round)
         {
@@ -172,7 +183,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Leaves the wait above the roof and flies to a spot found by a retry.</summary>
         internal void LaunchFromRoof(StartOfRound round, Vector3 spot)
         {
-            EndRoofWait(round);
+            if (IsOnRoof) EndRoofWait(round); else ChainClear(); // a slime in its orbit leaves it as the first plan's slimes do
             _wasFloating = false;
             BeginLaunch(round, spot, false, false);
         }
