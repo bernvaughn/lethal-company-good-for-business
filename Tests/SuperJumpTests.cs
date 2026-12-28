@@ -91,6 +91,14 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void GateOpenTakesNoSlot()
+        {
+            var starts = new List<float>();
+            for (int k = 0; k < 10; k++) Assert.True(SuperJumpCooldown.GateOpen(starts, 5f));
+            Assert.Empty(starts);
+        }
+
+        [Fact]
         public void PeakGrowsWithDistanceAndClearsClimbAndCap()
         {
             Assert.True(SuperJumpArc.Peak(60f, 0f, 0f) > SuperJumpArc.Peak(20f, 0f, 0f));

@@ -79,6 +79,16 @@ namespace GoodForBusiness.Logic
 
         public static float Left(float now, float readyAt) => Math.Max(0f, readyAt - now);
 
+        /// <summary>True when fewer than two voluntary jumps started in the last second. Records nothing.</summary>
+        public static bool GateOpen(List<float> recentStarts, float now)
+        {
+            recentStarts.RemoveAll(t => now - t >= GateWindow || t > now);
+            return recentStarts.Count < GateMax;
+        }
+
+        /// <summary>Seconds a slime waits before it tries again after a refused jump (no spot, no arc, gate full).</summary>
+        public const float RetrySeconds = 2f;
+
         /// <summary>True when fewer than two voluntary jumps started in the last second. Records the start when it allows.</summary>
         public static bool GateAllow(List<float> recentStarts, float now)
         {
