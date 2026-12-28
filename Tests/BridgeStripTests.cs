@@ -198,5 +198,95 @@ namespace GoodForBusiness.Tests
             Assert.Equal(2.3f, strips[0].Narrowest, 2);
             Assert.Equal(StripResult.Ok, BridgeStrip.Check(0.22f * 1.5f, 2.3f, 0.35f, false, false, false));
         }
+
+        // Log numbers: a 1.2 m strip, slime radius 0.8 to 0.9, agent radius 0.5.
+        [Theory]
+        [InlineData(0.8f)]
+        [InlineData(0.9f)]
+        public void DoorSizeSlimeFitsA1p2Strip(float radius)
+        {
+            Assert.Equal(StripResult.Ok, BridgeStrip.Check(radius, 1.2f, 0.5f, false, false, false));
+            Assert.True(StripHop.BodyRadiusOnStrip(radius, 1.2f, 0.5f) <= 1.2f / 2f + 0.5f - BridgeStrip.BodyMargin + 1e-4f);
+            Assert.True(StripHop.BodyRadiusOnStrip(radius, 1.2f, 0.5f) >= 0.2f);
+        }
+
+        [Fact]
+        public void TooBigSlimeRefusesABridgeFirst()
+        {
+            Assert.Equal(StripResult.TooBig, BridgeStrip.Check(0.8f, 1.2f, 0.5f, true, true, true));
+            Assert.Equal(BridgeLegAction.Normal, BridgeLeg.Decide(HopRefusal.NoFloor, true, true));
+        }
+
+        [Fact]
+        public void NoFloorOnABridgeLegRetriesShorterNeverAFallback()
+        {
+            Assert.Equal(BridgeLegAction.RetryShorter, BridgeLeg.Decide(HopRefusal.NoFloor, true, false));
+            Assert.Equal(BridgeLegAction.RetryShorter, BridgeLeg.Decide(HopRefusal.PathBlocked, true, false));
+            Assert.Equal(BridgeLegAction.Wait, BridgeLeg.Decide(HopRefusal.OtherSlime, true, false));
+            Assert.Equal(BridgeLegAction.Normal, BridgeLeg.Decide(HopRefusal.NoFloor, false, false));
+        }
+
+        [Fact]
+        public void SpotsAndChordsStayOnABentStrip()
+        {
+            var line = Line((0f, 0f), (0f, 10f), (3f, 13f), (10f, 13f));
+            foreach (int tier in new[] { 0, 2, 4 })
+            {
+                var spots = StripHop.Spots((0f, 9f), line, 8f, 0f, 0.6f, tier);
+                Assert.NotEmpty(spots);
+                foreach (var sp in spots)
+                {
+                    Assert.True(StripHop.Offset(sp, line) <= 0.6f);
+                    Assert.True(StripHop.ChordOnStrip((0f, 9f), sp, line, 0.6f));
+                }
+            }
+        }
+
+        [Fact]
+        public void RetryTiersGetShorterAndNeverUnderTheFloor()
+        {
+            var line = Line((0f, 0f), (0f, 30f));
+            float prev = float.MaxValue;
+            for (int t = 0; t < StripHop.Tiers.Length; t++)
+            {
+                var spots = StripHop.Spots((0f, 1f), line, 6f, 0f, 0.6f, t);
+                Assert.NotEmpty(spots);
+                float first = spots[0].z - 1f;
+                Assert.True(first <= prev + 1e-4f);
+                Assert.True(first >= StripHop.MinStripHop - 1e-4f);
+                prev = first;
+            }
+        }
+
+        [Fact]
+        public void StallTierAdvancesWithRefusals()
+        {
+            var s = new StripStall();
+            Assert.Equal(0, s.StartTier);
+            s.Refused();
+            Assert.Equal(1, s.StartTier);
+            s.Reset();
+            Assert.Equal(0, s.StartTier);
+        }
+
+        [Fact]
+        public void LeadInAndLeadOutComeFromTheRouteSamples()
+        {
+            var r = Route(Open(), Open(), Open(), Narrow(), Narrow(), Narrow(), Narrow(), Narrow(), Open(), Open());
+            var strip = Assert.Single(BridgeStrip.Find(r, out _));
+            Assert.Equal(3, strip.LeadIn.Count);
+            Assert.Single(strip.LeadOut);
+            var g = strip.Guide;
+            Assert.Equal(strip.LeadIn.Count + strip.Centre.Count + strip.LeadOut.Count, g.Count);
+            for (int i = 1; i < g.Count; i++) Assert.True(g[i].z > g[i - 1].z);
+        }
+
+        [Fact]
+        public void BridgeLogLinesHaveTheAgreedFormat()
+        {
+            Assert.Equal("Slime on a bridge (Scout): hop 3 of 9, strip width 1.2 m", BridgeStrip.OnBridgeLine("Scout", 3, 9, 1.2f));
+            Assert.Equal("Slime bridge hop refused (Scout): NoFloor", BridgeStrip.HopRefusedLine("Scout", "NoFloor"));
+            Assert.Equal((3, 9), StripHop.HopCount(2f, 7f, 1f));
+        }
     }
 }
