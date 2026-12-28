@@ -23,6 +23,8 @@ namespace GoodForBusiness.Slimes
         private const float WidenStep = 10f;
 
         private static float _roofRetryAt;
+        private static int _sumFor, _sumPlaced, _sumTotal, _sumLoose;
+        private static float _sumLandedAt = -1f;
         private static int _roofRetries;
 
         private static int _backstopFor, _endLoggedFor;
@@ -70,7 +72,8 @@ namespace GoodForBusiness.Slimes
             if (net == null || !net.IsServer || round.elevatorTransform == null) return;
             ReleaseRoof(round);
             PendingSpits.Tick(round);
-            if (_roofUsed && !round.inShipPhase && !round.shipIsLeaving && RoofRetry.Due(Time.time, _roofRetryAt)) { _roofRetryAt = Time.time; RetryRoof(round); }
+            TickSummary(round);
+            if (_roofUsed && !round.inShipPhase && !round.shipIsLeaving && Time.time >= _roofRetryAt) { RetryRoof(round); _roofRetryAt = Time.time + RoofRetry.Delay(_roofRetries); }
             if (!GoodForBusinessPlugin.ModConfig.LaunchOnLanding.Value) return;
             int id = SlimeLaunch.LandingId;
             if (id == 0 || round.inShipPhase || round.shipIsLeaving) return;
@@ -133,6 +136,29 @@ namespace GoodForBusiness.Slimes
             }
             _doneFor = id;
             Run(round, id, ready, budget, waiting);
+        }
+
+        private static int _sumLogged;
+
+        /// <summary>Host only. On the Company moon, one summary line per landing once the walk map and the casino door are known, or 12 s after touchdown.</summary>
+        private static void TickSummary(StartOfRound round)
+        {
+            int id = SlimeLaunch.LandingId;
+            if (id == 0 || _sumLogged == id || !round.shipHasLanded || round.currentLevel == null || !ItemPool.IsCompanyScene(round.currentLevel.sceneName)) return;
+            if (_sumLandedAt < 0f) _sumLandedAt = Time.time;
+            var door = Compat.CasinoWatch.Door();
+            bool casino = Compat.CasinoWatch.Present;
+            bool ready = ShipWalkMap.Ready && !ShipWalkMap.Building && _sumFor == id && (!casino || door != null);
+            if (!ready && Time.time - _sumLandedAt < 12f) return;
+            _sumLogged = id;
+            _sumLandedAt = -1f;
+            int roof = 0;
+            foreach (var g in GooSpawner.Live.ToArray())
+                if (g != null && g.IsSpawned && g.IsOnRoof) roof++;
+            string how = door == null ? "none" : door.Guess ? "guessed" : "found";
+            var c = door != null ? door.Center : Vector3.zero;
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LandingLaunchLines.Gordion(ProbedGround.LastGroundNodes, ShipWalkMap.LastGroundNodes,
+                _sumFor == id ? _sumPlaced : 0, _sumFor == id ? _sumTotal : 0, _sumFor == id ? _sumLoose : 0, roof, how, c.x, c.y, c.z));
         }
 
         private static bool HasGround(StartOfRound round, BusinessGooAI lead)
@@ -198,7 +224,10 @@ namespace GoodForBusiness.Slimes
                 claimedLocal.Add((cw.x, cw.z, cl.r));
             }
             float t0 = Time.realtimeSinceStartup;
-            var plan = RingSpots.Plan(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, Valid, minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap);
+            var two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => { probeOnly = false; return Valid(c, r); },
+                (c, r) => { probeOnly = true; return Valid(c, r); }, minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap);
+            probeOnly = false;
+            var plan = two.Strict;
             float planMs = (Time.realtimeSinceStartup - t0) * 1000f;
 
             var spots = new Vector3[n];
@@ -206,33 +235,15 @@ namespace GoodForBusiness.Slimes
             var roof = new List<int>();
             for (int i = 0; i < n; i++)
             {
-                if (plan.Spots[i].HasValue) spots[i] = cache[plan.Spots[i]!.Value].p;
+                if (two.Spots[i].HasValue) spots[i] = (two.Loose[i] ? cacheLoose : cache)[two.Spots[i]!.Value].p;
                 else { skip[i] = true; roof.Add(i); }
             }
-            // Fallback: real ground under the spot is enough. Only for the slimes the strict pass left for the roof.
-            int looseCount = 0;
-            if (roof.Count > 0)
-            {
-                probeOnly = true;
-                var claims2 = new List<(float x, float z, float r)>(claimedLocal);
-                for (int i = 0; i < n; i++) if (plan.Spots[i].HasValue) claims2.Add((plan.Spots[i]!.Value.x, plan.Spots[i]!.Value.z, radii[i]));
-                var rr0 = new float[roof.Count];
-                for (int k = 0; k < rr0.Length; k++) rr0[k] = radii[roof[k]];
-                var plan2 = RingSpots.Plan(rr0, hmin, hmax, (lane.x, lane.y), claims2, Valid, minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap);
-                probeOnly = false;
-                var still = new List<int>();
-                for (int k = 0; k < roof.Count; k++)
-                {
-                    int i = roof[k];
-                    if (plan2.Spots[k].HasValue) { spots[i] = cacheLoose[plan2.Spots[k]!.Value].p; skip[i] = false; looseCount++; }
-                    else still.Add(i);
-                }
-                roof = still;
-            }
+            int looseCount = two.LooseCount;
             if (roof.Count > 0)
             {
                 var rr = new float[roof.Count];
                 for (int k = 0; k < rr.Length; k++) rr[k] = radii[roof[k]];
+                if (!_roofUsed) _roofRetryAt = Time.time + RoofRetry.FirstSeconds;
                 _roofUsed = true;
                 var layout = RoofLayout(round, rr, hmin, hmax);
                 for (int k = 0; k < roof.Count; k++)
@@ -266,6 +277,7 @@ namespace GoodForBusiness.Slimes
                 list[i].LaunchFromDescent(round, id, spots[i], false, delays[k]);
             }
             _planned = go;
+            _sumFor = id; _sumPlaced = go; _sumTotal = n; _sumLoose = looseCount;
             _roofCount = roof.Count;
             float lastLands = go > 0 ? delays[go - 1] + flights[go - 1] : 0f;
             float expected = TooBigLaunchTiming.ExpectedDescent(SlimeLaunch.LastDescentSeconds);
@@ -363,6 +375,7 @@ namespace GoodForBusiness.Slimes
             all.Add(late);
             var radii = new float[all.Count];
             for (int i = 0; i < radii.Length; i++) radii[i] = all[i].LaunchRadius;
+            if (!_roofUsed) _roofRetryAt = Time.time + RoofRetry.FirstSeconds;
             _roofUsed = true;
             var layout = RoofLayout(round, radii, hmin, hmax);
             for (int i = 0; i < all.Count; i++) all[i].WaitAboveRoof(round, id, layout[i]);

@@ -17,7 +17,7 @@ namespace GoodForBusiness.Slimes
         public static List<(float y, bool ship)> Surfaces(StartOfRound round, Vector3 from, float span, Transform? self, float scale)
         {
             var list = new List<(float y, bool ship)>();
-            foreach (var h in Physics.RaycastAll(from, Vector3.down, span, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
+            foreach (var h in Physics.RaycastAll(from, Vector3.down, span, FloorMask.Of(round), QueryTriggerInteraction.Ignore))
             {
                 if (self != null && h.collider.transform.IsChildOf(self)) continue;
                 bool onShip = round.elevatorTransform != null && h.collider.transform.IsChildOf(round.elevatorTransform);

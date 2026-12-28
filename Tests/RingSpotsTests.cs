@@ -149,5 +149,31 @@ namespace GoodForBusiness.Tests
                 (p, r) => true, 6f, 20f, 80f, 10f, 1f, 0.2f);
             Assert.True(D(res.Spots[0]!.Value, first) >= 3.5f - 1e-3f);
         }
+
+        [Fact]
+        public void TwoPassPutsASlimeWithNoStrictSpotOnAProbeOnlySpotAndMarksItLoose()
+        {
+            var res = RingSpots.PlanTwoPass(new[] { 1.5f, 1.5f }, Min, Max, Lane, None, (p, r) => false, (p, r) => true, 6f, 20f, 80f, 10f, 1f, 0.2f);
+            Assert.All(res.Spots, s => Assert.NotNull(s));
+            Assert.All(res.Loose, l => Assert.True(l));
+            Assert.Equal(2, res.LooseCount);
+        }
+
+        [Fact]
+        public void TwoPassKeepsStrictSpotsStrictAndSendsOnlyTheRestToTheRoof()
+        {
+            // Strict ground only on the +x side, loose nowhere: the slimes that fit there are placed, the rest have no spot.
+            var res = RingSpots.PlanTwoPass(Enumerable.Repeat(1.5f, 12).ToArray(), Min, Max, Lane, None, (p, r) => p.x > Max.x, (p, r) => false, 6f, 20f, 80f, 10f, 1f, 0.2f);
+            Assert.Equal(0, res.LooseCount);
+            Assert.Contains(res.Spots, s => s.HasValue);
+            for (int i = 0; i < res.Spots.Length; i++) Assert.False(res.Loose[i]);
+        }
+
+        [Fact]
+        public void TwoPassWithNeitherLeavesTheSlimeWithoutASpot()
+        {
+            var res = RingSpots.PlanTwoPass(new[] { 1.5f }, Min, Max, Lane, None, (p, r) => false, (p, r) => false, 6f, 20f, 80f, 10f, 1f, 0.2f);
+            Assert.Null(res.Spots[0]);
+        }
     }
 }

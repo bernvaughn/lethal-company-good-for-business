@@ -810,7 +810,7 @@ namespace GoodForBusiness.Slimes
             y = 0f;
             onShip = false;
             var round = StartOfRound.Instance;
-            var hits = Physics.RaycastAll(from, Vector3.down, span, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            var hits = Physics.RaycastAll(from, Vector3.down, span, FloorMask.Of(round), QueryTriggerInteraction.Ignore);
             float best = float.MaxValue;
             foreach (var h in hits)
             {

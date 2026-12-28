@@ -280,9 +280,9 @@ namespace GoodForBusiness.Slimes
                     }
                 }
             }
-            if (keepOffShip && ShipHullBox.TryGet(round, out hmin, out hmax))
+            if (ShipHullBox.TryGet(round, out hmin, out hmax))
             {
-                // Never one shared point: this slime gets its own point on a ring that grows round the hull, clear of the others.
+                // Door-size slimes too: the shared point beside the door stacked them there. Never one shared point: this slime gets its own point on a ring that grows round the hull, clear of the others.
                 var lf2 = ship.InverseTransformPoint(foot);
                 var dir2 = LaneDir(lf2, hmin, hmax);
                 var taken = BusinessGooAI.OutsideDiscs(round, this);

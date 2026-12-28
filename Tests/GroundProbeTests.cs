@@ -63,8 +63,8 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void BigDropIsAnEdge()
         {
-            var g = Flat((ix, iz) => ix >= 0 && iz < -3 ? Dock(-2f) : default);
-            Assert.False(g.IsGround(0, -2)); // dock edge above a drop
+            var g = Flat((ix, iz) => ix >= 0 && iz < -3 ? Dock(-3f) : default);
+            Assert.False(g.IsGround(0, -2)); // dock edge above a cliff
             Assert.True(g.IsGround(0, 4));
         }
 
@@ -93,6 +93,44 @@ namespace GoodForBusiness.Tests
             Assert.True(g.IsGround(0, 0));
             Assert.False(g.IsGround(6, 0));
             Assert.True(g.Stats.DroppedIsland > 0);
+        }
+
+        [Fact]
+        public void StairsOfLowRiseJoinTwoLevels()
+        {
+            // A dock level 1.2 m up, reached by steps of 0.3 m (one per cell): one walkable piece.
+            var g = Flat((ix, iz) => ix >= 2 && ix <= 9 ? Dock(Math.Min(1.2f, (ix - 1) * 0.3f)) : default);
+            Assert.True(g.IsGround(0, 0));
+            Assert.True(g.IsGround(7, 0));
+            Assert.Equal(0, g.Stats.DroppedIsland);
+        }
+
+        [Fact]
+        public void LowerLevelBesideAStairIsNotAnEdge()
+        {
+            // A 1.2 m lower neighbour 1.5 m away is a stair, not a cliff (0.8 per metre): the upper cell stays ground.
+            var g = Flat((ix, iz) => ix >= 3 ? Dock(-1.2f) : default);
+            Assert.True(g.IsGround(1, 0));
+        }
+
+        [Fact]
+        public void SlopeOfThreeQuartersIsWalkable()
+        {
+            var g = Flat((ix, iz) => ix == 4 && iz == 4 ? new ProbeCell { Hit = true, Y = 0f, NormalY = 0.75f } : default);
+            Assert.True(g.IsGround(4, 4));
+            Assert.Equal(0, g.Stats.DroppedSlope);
+        }
+
+        [Fact]
+        public void FarBelowIsMeasuredFromTheSeedHeight()
+        {
+            // The whole dock is 10 m up. Nothing on it is far below the seed; a pit 6 m under it is.
+            var g = ProbeGrid.Build(20, 1f, 0f, 0f, 0f, 0f, (ix, iz) =>
+                Math.Abs(ix) > 10 || Math.Abs(iz) > 10 ? new ProbeCell { OpenSea = true } : iz > 6 ? Dock(4f) : Dock(10f));
+            Assert.Equal(10f, g.Stats.SeedY);
+            Assert.True(g.Stats.FarBelow > 0);
+            Assert.True(g.IsGround(0, 0));
+            Assert.True(g.Stats.NoHit > 0);
         }
 
         [Fact]
