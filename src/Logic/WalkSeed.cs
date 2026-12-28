@@ -100,10 +100,14 @@ namespace GoodForBusiness.Logic
         public string Warning(int onRoof) => $"Landing launch: {onRoof} slimes above the roof; spots refused: {Format()}.";
     }
 
-    /// <summary>A slime above the roof looks for a spot again every 10 s.</summary>
+    /// <summary>A slime above the roof looks for a spot again 2 s after it starts to wait, then every 10 s.</summary>
     public static class RoofRetry
     {
         public const float Seconds = 10f;
+        public const float FirstSeconds = 2f;
         public static bool Due(float now, float last) => now - last >= Seconds;
+
+        /// <summary>The wait before the next retry: short for the first one, the normal gap after it.</summary>
+        public static float Delay(int retriesDone) => retriesDone <= 0 ? FirstSeconds : Seconds;
     }
 }

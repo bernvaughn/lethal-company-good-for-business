@@ -36,6 +36,8 @@ namespace GoodForBusiness.Slimes
 
         public static bool Ready => _graph != null;
         public static bool HasRoute { get; private set; }
+        /// <summary>Ground nodes of the last landed walk map, for the Gordion landing line.</summary>
+        public static int LastGroundNodes { get; private set; }
         public static string NoRouteWhy { get; private set; } = "not built";
         /// <summary>The end of the route, outside the ship. World space.</summary>
         public static Vector3 GroundEnd => _ship != null ? _ship.TransformPoint(_groundLocal) : Vector3.zero;
@@ -199,7 +201,7 @@ namespace GoodForBusiness.Slimes
                 while (ProbedGround.Building) yield return SliceRunner.Pause;
             }
             int mask = ShipClearance.BodyMask(round);
-            int floorMask = round.collidersAndRoomMaskAndDefault;
+            int floorMask = FloorMask.Of(round);
             float m = withGround ? Margin : 0.5f;
             int x0 = Mathf.FloorToInt((lo.x - m) / Cell), x1 = Mathf.CeilToInt((hi.x + m) / Cell);
             int z0 = Mathf.FloorToInt((lo.z - m) / Cell), z1 = Mathf.CeilToInt((hi.z + m) / Cell);
@@ -407,6 +409,7 @@ namespace GoodForBusiness.Slimes
             int start = SeedNode(seedAt);
             int ship = 0, ground = 0;
             foreach (var n in list) { if (n.Kind == FloorKind.Ship) ship++; else if (n.Kind == FloorKind.Ground) ground++; }
+            if (withGround) LastGroundNodes = ground;
             string head = $"Walk map built ({(withGround ? "landed" : "orbit")}): {list.Count} nodes ({ship} ship, {ground} ground), {g.DeckCount()} deck(s), dropped {_stats.Thin} thin, {_stats.Roof} roof, {_stats.CutOff} cut off{(capped ? ", capped" : "")},";
             _logHead = head;
             _logTail = "";
@@ -452,6 +455,13 @@ namespace GoodForBusiness.Slimes
             for (int i = 1; i < path.Count; i++)
                 len += Vector3.Distance(new Vector3(g[path[i]].X, g[path[i]].Y, g[path[i]].Z), new Vector3(g[path[i - 1]].X, g[path[i - 1]].Y, g[path[i - 1]].Z));
             var s = g[path[sill]];
+            if (len > 25f)
+            {
+                int links = 0;
+                foreach (int pi in path) if (g[pi].Kind == FloorKind.Link) links++;
+                var first = g[path[0]];
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Route out of the ship is {len:0.0} m (over 25 m): {links} link nodes (floor that is not ground) on the way, from ship-local ({first.X:0.0}, {first.Y:0.0}, {first.Z:0.0}) to ({last.X:0.0}, {last.Y:0.0}, {last.Z:0.0}).");
+            }
             _logTail = $" Route out: {path.Count} nodes, {len:0.0} m, last ship floor ship-local ({s.X:0.0}, {s.Y:0.0}, {s.Z:0.0}), ground ship-local ({last.X:0.0}, {last.Y:0.0}, {last.Z:0.0}).{bridge}";
         }
 

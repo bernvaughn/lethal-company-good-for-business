@@ -113,6 +113,14 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void FirstRoofRetryComesAfterTwoSecondsThenEveryTen()
+        {
+            Assert.Equal(2f, RoofRetry.Delay(0));
+            Assert.Equal(10f, RoofRetry.Delay(1));
+            Assert.Equal(10f, RoofRetry.Delay(5));
+        }
+
+        [Fact]
         public void RoofRetryIsDueEveryTenSeconds()
         {
             Assert.False(RoofRetry.Due(19.9f, 10f));

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using GameNetcodeStuff;
 using GoodForBusiness.Logic;
+using GoodForBusiness.Slimes;
 using Unity.Netcode;
 using UnityEngine;
 
@@ -319,7 +320,7 @@ namespace GoodForBusiness.Compat
             {
                 var ship = round != null && round.shipLandingPosition != null ? round.shipLandingPosition.position
                     : (round != null && round.elevatorTransform != null ? round.elevatorTransform.position : Vector3.zero);
-                var found = FindDoor(ship, out string text);
+                var found = FindDoorByWalk(ship, out string text) ?? FindDoor(ship, out text);
                 if (found != null)
                 {
                     _door = found;
@@ -374,6 +375,97 @@ namespace GoodForBusiness.Compat
         private const float DoorStep = 2f;
         private const float DoorRayMeters = 45f;
         private const float DoorMarch = 0.5f;
+
+        private const float WalkCell = 0.5f;
+        private const float WalkMargin = 4f;
+
+        /// <summary>
+        /// The door by a walk over the floor from under the games, as the ship's exit is found: the place where a player steps from
+        /// the building to the open ground. Null when there is no such place (the ray finder and the guess follow).
+        /// </summary>
+        private static CasinoDoor? FindDoorByWalk(Vector3 ship, out string text)
+        {
+            text = "no walk out of the building";
+            var round = StartOfRound.Instance;
+            var bb = Bounds;
+            if (_building == null || round == null || !bb.HasValue) return null;
+            var b = bb.Value;
+            int mask = FloorMask.Of(round);
+            var root = _building.transform;
+            float ox = b.min.x - WalkMargin, oz = b.min.z - WalkMargin;
+            int nx = Mathf.CeilToInt((b.size.x + 2f * WalkMargin) / WalkCell) + 1, nz = Mathf.CeilToInt((b.size.z + 2f * WalkMargin) / WalkCell) + 1;
+            if (nx * nz > 400000) { text = "walk grid too large"; return null; }
+            var starts = new List<(int ix, int iz)>();
+            float refY = 0f; int refN = 0;
+            foreach (var g in Games())
+                foreach (var box in _interiors)
+                    if (box.Contains(g.Pos.x, g.Pos.y, g.Pos.z, 0.3f))
+                    {
+                        starts.Add((Mathf.RoundToInt((g.Pos.x - ox) / WalkCell), Mathf.RoundToInt((g.Pos.z - oz) / WalkCell)));
+                        refY += g.Pos.y; refN++;
+                        break;
+                    }
+            if (refN == 0) { text = "no games to walk from"; return null; }
+            refY /= refN;
+            var floor = new float[nx * nz];
+            var inside = new bool[nx * nz];
+            var ys = new List<float>();
+            var hitsY = new List<float>();
+            var hits = new RaycastHit[24];
+            float top = b.max.y + 2f, span = b.size.y + 12f;
+            for (int iz = 0; iz < nz; iz++)
+                for (int ix = 0; ix < nx; ix++)
+                {
+                    float x = ox + ix * WalkCell, z = oz + iz * WalkCell;
+                    int n = Physics.RaycastNonAlloc(new Vector3(x, top, z), Vector3.down, hits, span, mask, QueryTriggerInteraction.Ignore);
+                    hitsY.Clear();
+                    for (int k = 0; k < n; k++)
+                    {
+                        var c = hits[k].collider;
+                        if (c == null || c.isTrigger) continue;
+                        if (c.GetComponentInParent<GrabbableObject>() != null || c.GetComponentInParent<EnemyAI>() != null
+                            || c.GetComponentInParent<PlayerControllerB>() != null) continue;
+                        hitsY.Add(hits[k].point.y);
+                    }
+                    int idx = iz * nx + ix;
+                    floor[idx] = float.NaN;
+                    if (hitsY.Count > 0) floor[idx] = hitsY[ProbeSurface.Pick(hitsY, refY)];
+                    inside[idx] = InteriorColumn(x, z, out _, out _);
+                }
+            bool oldBack = Physics.queriesHitBackfaces;
+            Physics.queriesHitBackfaces = true;
+            try
+            {
+                bool Joined(int ax, int az, int bx, int bz)
+                {
+                    float y = Mathf.Max(floor[az * nx + ax], floor[bz * nx + bx]);
+                    var from = new Vector3(ox + ax * WalkCell, 0f, oz + az * WalkCell);
+                    var to = new Vector3(ox + bx * WalkCell, 0f, oz + bz * WalkCell);
+                    foreach (float up in new[] { 0.5f, 1.2f })
+                    {
+                        from.y = to.y = y + up;
+                        int n = Physics.RaycastNonAlloc(from, (to - from).normalized, hits, WalkCell, mask, QueryTriggerInteraction.Ignore);
+                        for (int k = 0; k < n; k++)
+                        {
+                            var c = hits[k].collider;
+                            if (c != null && !c.isTrigger && c.transform.IsChildOf(root)) return false;
+                        }
+                    }
+                    return true;
+                }
+                if (!CasinoDoorScan.Find(nx, nz, WalkCell, ox, oz, floor, inside, Joined, starts, ship.x, ship.z, out var d))
+                {
+                    text = "no walk out of the building";
+                    return null;
+                }
+                var centre = new Vector3(d.X, d.Y, d.Z);
+                var outsideP = Grounded(centre + new Vector3(d.NormalX, 0f, d.NormalZ) * 2.2f, d.Y, mask);
+                var insideP = Grounded(centre - new Vector3(d.NormalX, 0f, d.NormalZ) * 1.5f, d.Y, mask);
+                text = $"found by a walk from the games ({d.Openings} openings)";
+                return new CasinoDoor { Center = centre, Outside = outsideP, Inside = insideP, Width = d.Width, NormalX = d.NormalX, NormalZ = d.NormalZ, Guess = false };
+            }
+            finally { Physics.queriesHitBackfaces = oldBack; }
+        }
 
         private static CasinoDoor? FindDoor(Vector3 ship, out string text)
         {

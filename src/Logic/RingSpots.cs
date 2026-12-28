@@ -135,5 +135,42 @@ namespace GoodForBusiness.Logic
             res.Leftover = left;
             return res;
         }
+
+        public sealed class TwoPassResult
+        {
+            public (float x, float z)?[] Spots = Array.Empty<(float x, float z)?>();
+            /// <summary>True for a slime that got its spot only in the probe-only pass.</summary>
+            public bool[] Loose = Array.Empty<bool>();
+            public Result Strict = new Result();
+            public int LooseCount;
+        }
+
+        /// <summary>
+        /// The first plan for the landing and for a roof retry: a strict pass over every slime, then a probe-only pass for the
+        /// ones left over (they keep clear of the spots the strict pass took). A slime with no spot in either pass stays null.
+        /// </summary>
+        public static TwoPassResult PlanTwoPass(IReadOnlyList<float> radii, (float x, float z) hullMin, (float x, float z) hullMax, (float x, float z) laneDir,
+            IReadOnlyList<(float x, float z, float r)> claimed, Func<(float x, float z), float, bool> strictValid, Func<(float x, float z), float, bool> looseValid,
+            float minGap, float firstMax, float maxGap, float widenStep, float margin, float cramGap, float step = 2f, int sectors = DefaultSectors)
+        {
+            int n = radii.Count;
+            var strict = Plan(radii, hullMin, hullMax, laneDir, claimed, strictValid, minGap, firstMax, maxGap, widenStep, margin, cramGap, step, sectors);
+            var res = new TwoPassResult { Spots = new (float x, float z)?[n], Loose = new bool[n], Strict = strict };
+            var left = new List<int>();
+            var claims2 = new List<(float x, float z, float r)>(claimed);
+            for (int i = 0; i < n; i++)
+            {
+                res.Spots[i] = strict.Spots[i];
+                if (strict.Spots[i].HasValue) claims2.Add((strict.Spots[i]!.Value.x, strict.Spots[i]!.Value.z, radii[i]));
+                else left.Add(i);
+            }
+            if (left.Count == 0) return res;
+            var rr = new float[left.Count];
+            for (int k = 0; k < rr.Length; k++) rr[k] = radii[left[k]];
+            var second = Plan(rr, hullMin, hullMax, laneDir, claims2, looseValid, minGap, firstMax, maxGap, widenStep, margin, cramGap, step, sectors);
+            for (int k = 0; k < left.Count; k++)
+                if (second.Spots[k].HasValue) { res.Spots[left[k]] = second.Spots[k]; res.Loose[left[k]] = true; res.LooseCount++; }
+            return res;
+        }
     }
 }

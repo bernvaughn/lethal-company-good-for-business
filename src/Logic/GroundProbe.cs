@@ -21,6 +21,10 @@ namespace GoodForBusiness.Logic
         public int Ground, DroppedEdge, DroppedWater, DroppedKeepOut, DroppedSlope, DroppedIsland;
         /// <summary>Open sea cells (no hit, or far below the dock) that were dropped. Counted in the water total.</summary>
         public int OpenSea;
+        /// <summary>Of the open sea: columns with no solid hit, and hits more than 4 m under the seed's ground.</summary>
+        public int NoHit, FarBelow;
+        /// <summary>Height of the ground the grid is seeded from (NaN when the seed found none).</summary>
+        public float SeedY;
         /// <summary>Cells with a water trigger.</summary>
         public int WaterTrigger;
         /// <summary>Water total: water triggers plus open sea.</summary>
@@ -33,10 +37,14 @@ namespace GoodForBusiness.Logic
     /// </summary>
     public sealed class ProbeGrid
     {
-        public const float MinNormalY = 0.9f;
+        /// <summary>The slope a player can walk: 45 degrees.</summary>
+        public const float MinNormalY = 0.7f;
         public const float EdgeMargin = 1.5f;
+        /// <summary>A drop steeper than this per metre to a neighbour is a cliff, so the cell is an edge. Stairs are not.</summary>
         public const float MaxDrop = 1f;
-        public const float MaxStep = 0.6f;
+        /// <summary>Two neighbours join when the rise per metre between them is at most this (stairs, ramps).</summary>
+        public const float MaxStep = 0.75f;
+        public const float FarBelowMeters = 4f;
         public const float SeedReach = 6f;
 
         private readonly int _half, _n;
@@ -80,12 +88,27 @@ namespace GoodForBusiness.Logic
             int m = (int)Math.Ceiling(EdgeMargin / cell);
             var cand = new bool[n * n];
             var st = new ProbeStats();
+            st.SeedY = float.NaN;
+            {
+                var (qx, qz) = g.CellOf(seedX, seedZ);
+                float bd0 = float.MaxValue;
+                int r0 = (int)Math.Ceiling(SeedReach / cell);
+                for (int iz = qz - r0; iz <= qz + r0; iz++)
+                    for (int ix = qx - r0; ix <= qx + r0; ix++)
+                    {
+                        if (!g.In(ix, iz)) continue;
+                        var c0 = cells[g.Idx(ix, iz)];
+                        float d0 = (ix - qx) * (ix - qx) + (iz - qz) * (iz - qz);
+                        if (!c0.Hit || c0.Water || d0 >= bd0) continue;
+                        bd0 = d0; st.SeedY = c0.Y;
+                    }
+            }
             for (int iz = -half; iz <= half; iz++)
                 for (int ix = -half; ix <= half; ix++)
                 {
                     var c = cells[g.Idx(ix, iz)];
-                    if (c.OpenSea && !c.Water) st.OpenSea++;
-                    if (!c.Hit) continue;
+                    if (!c.Hit) { if (c.OpenSea && !c.Water) { st.OpenSea++; st.NoHit++; } continue; }
+                    if (!c.KeepOut && !float.IsNaN(st.SeedY) && c.Y < st.SeedY - FarBelowMeters && !c.Water) { st.OpenSea++; st.FarBelow++; }
                     if (c.Water) { st.DroppedWater++; st.WaterTrigger++; continue; }
                     if (c.KeepOut) { st.DroppedKeepOut++; continue; }
                     if (c.NormalY < MinNormalY) { st.DroppedSlope++; continue; }
@@ -98,7 +121,9 @@ namespace GoodForBusiness.Logic
                             if (!g.In(jx, jz)) { edge = true; break; }
                             var o = cells[g.Idx(jx, jz)];
                             if (o.KeepOut && o.Hit) continue; // the ship and the desk stand on solid dock
-                            if (!o.Hit || o.Water || o.Y < c.Y - MaxDrop) edge = true;
+                            if (!o.Hit || o.Water) { edge = true; continue; }
+                            float dist = (float)Math.Sqrt(dx * dx + dz * dz) * cell;
+                            if (c.Y - o.Y > MaxDrop * dist) edge = true; // a cliff, not a stair
                         }
                     if (edge) { st.DroppedEdge++; continue; }
                     cand[g.Idx(ix, iz)] = true;
@@ -132,7 +157,7 @@ namespace GoodForBusiness.Logic
                             int jx = cx + dx, jz = cz + dz;
                             if (!g.In(jx, jz)) continue;
                             int j = g.Idx(jx, jz);
-                            if (g._ground[j] || !cand[j] || Math.Abs(g._y[j] - g._y[cur]) > MaxStep) continue;
+                            if (g._ground[j] || !cand[j] || Math.Abs(g._y[j] - g._y[cur]) > MaxStep * cell) continue;
                             g._ground[j] = true; g.Count++; q.Enqueue(j);
                         }
                 }
