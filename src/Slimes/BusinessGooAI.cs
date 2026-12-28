@@ -2706,6 +2706,7 @@ namespace GoodForBusiness.Slimes
                 catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Goo danger scan problem: {e.Message}"); }
                 if (isEnemyDead) return;
             }
+            if (TickTurretEscape(StartOfRound.Instance)) return;
             if (_fleeUntil > 0f)
             {
                 if (Time.time < _fleeUntil) return;
@@ -2922,9 +2923,12 @@ namespace GoodForBusiness.Slimes
             {
                 React(playerWhoHit);
                 // The same source twice within five seconds: out of its reach or sight, monster or not.
-                if (playerWhoHit == null && !_explosionHitting && _pendingCause == null && _hitNote.Known && Time.time - _hitNote.At < 0.5f
+                // A turret hit moves the slime off at once (5 damage can kill). Other sources get the second-hit rule.
+                if (playerWhoHit == null && !_explosionHitting && _pendingCause == null && _lastCause.StartsWith("Turret", StringComparison.Ordinal) && Time.time - _turretHitAt < 0.5f)
+                    TickTurretEscape(StartOfRound.Instance, true);
+                else if (playerWhoHit == null && !_explosionHitting && _pendingCause == null && _hitNote.Known && Time.time - _hitNote.At < 0.5f
                     && _repeatHits.Note(_hitNote.Name, Time.time) && enemyHP > 0)
-                    MoveOffRepeat(_hitNote.Name, _lastCause, _hitNote.Pos, _lastCause.StartsWith("Turret"));
+                    MoveOffRepeat(_hitNote.Name, _lastCause, _hitNote.Pos);
             }
         }
 

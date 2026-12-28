@@ -44,6 +44,38 @@ namespace GoodForBusiness.Logic
             "GoodForBusiness.", "UnityEngine.", "Unity.", "System.", "HarmonyLib.", "MonoMod.", "Mono.", "BepInEx.", "DMD<",
         };
 
+        private static readonly (string patch, string source)[] FairAiPatches =
+        {
+            ("TurretAIPatch", "Turret"), ("MineAIPatch", "Landmine"), ("SurfacedMinePatch", "Seamine"),
+            ("BoombaPatch", "Boomba"), ("QuickSandPatch", "Quicksand"),
+        };
+
+        private static bool IsFairAiType(string t) => t.StartsWith("FairAI.", StringComparison.Ordinal);
+
+        private static bool IsFairAiPatch(string t)
+        {
+            foreach (var (patch, _) in FairAiPatches) if (t == patch || t.EndsWith("." + patch, StringComparison.Ordinal)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// The real name of damage that FairAI routes: its turret, mine, sea mine, boomba and quicksand patches.
+        /// FairAI.Plugin alone means a turret. Null when no frame is from FairAI.
+        /// </summary>
+        public static string? FromFairAi(IReadOnlyList<string> declaringTypes)
+        {
+            if (declaringTypes == null) return null;
+            bool plugin = false;
+            foreach (var t in declaringTypes)
+            {
+                if (string.IsNullOrEmpty(t)) continue;
+                foreach (var (patch, source) in FairAiPatches)
+                    if (t == patch || t.EndsWith("." + patch, StringComparison.Ordinal)) return source;
+                if (t == "FairAI.Plugin" || t.StartsWith("FairAI.Plugin+", StringComparison.Ordinal)) plugin = true;
+            }
+            return plugin ? "Turret" : null;
+        }
+
         /// <summary>
         /// The first stack frame type that is not ours, Unity, Netcode, Harmony, System or the EnemyAI base.
         /// The frames come in call order, the nearest caller first.
@@ -60,6 +92,7 @@ namespace GoodForBusiness.Logic
                 if (skip) continue;
                 if (t.StartsWith("Netcode", StringComparison.Ordinal) || t.StartsWith("NetworkBehaviour", StringComparison.Ordinal)) continue;
                 if (t == "RoundManager" || t == "StartOfRound") continue;
+                if (IsFairAiType(t) || IsFairAiPatch(t)) continue;
                 return t;
             }
             return null;

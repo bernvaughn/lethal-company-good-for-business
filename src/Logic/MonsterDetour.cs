@@ -15,6 +15,8 @@ namespace GoodForBusiness.Logic
         public string Name;
         /// <summary>The monster hurts whatever is near it. The slime goes around at AlwaysKeepClearMeters, never flees or turns back for it.</summary>
         public bool KeepClear;
+        /// <summary>When above 0, the circle the route goes around (a turret's fire range). 0 uses the configured keep-clear radius.</summary>
+        public float Radius;
     }
 
     public enum DetourVerdict { Clear, GoAround, Hold, Flee }
@@ -96,7 +98,23 @@ namespace GoodForBusiness.Logic
         }
 
         private static float RadiusOf(TravelThreat t, float keepClear, float alwaysKeepClear)
-            => t.KeepClear ? Math.Max(keepClear, alwaysKeepClear) : keepClear;
+            => t.Radius > 0f ? t.Radius : t.KeepClear ? Math.Max(keepClear, alwaysKeepClear) : keepClear;
+
+        /// <summary>
+        /// Drops a threat that has its own radius when the slime or the goal lies inside that circle.
+        /// Such a route could never go round it, and the slime would hold for ever. Returns the kept indices.
+        /// </summary>
+        public static List<int> KeepRelevant(IReadOnlyList<TravelThreat> threats, (float x, float z) slime, (float x, float z) goal)
+        {
+            var keep = new List<int>();
+            for (int i = 0; i < threats.Count; i++)
+            {
+                var t = threats[i];
+                if (t.Radius > 0f && (Dist(t.Pos, goal) < t.Radius || Dist(t.Pos, slime) < t.Radius)) continue;
+                keep.Add(i);
+            }
+            return keep;
+        }
 
         /// <summary>True when the monster is within keepClear of the route ahead. A monster behind the slime counts only beyond the first corner.</summary>
         private static bool OnRoute((float x, float z) m, IReadOnlyList<(float x, float z)> route, (float x, float z) slime, (float x, float z) goal, float keepClear)

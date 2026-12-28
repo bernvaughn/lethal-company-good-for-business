@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
@@ -64,19 +65,26 @@ namespace GoodForBusiness.Slimes
                 var frames = new System.Diagnostics.StackTrace(2, false).GetFrames();
                 var names = new List<string>();
                 var types = new List<Type>();
+                var fair = new List<string>();
                 if (frames != null)
                     foreach (var f in frames)
                     {
                         var t = Plain(f.GetMethod()?.DeclaringType);
                         if (t == null) continue;
-                        names.Add(t.FullName ?? t.Name);
+                        string full = t.FullName ?? t.Name;
+                        names.Add(full);
                         types.Add(t);
+                        // Tag every frame from the FairAI assembly, so a patch class in the global namespace is found too.
+                        fair.Add(t.Assembly.GetName().Name == "FairAI" && !full.StartsWith("FairAI.", StringComparison.Ordinal) ? "FairAI." + full : full);
                     }
-                string? src = HitSource.FromStack(names);
+                string? routed = HitSource.FromFairAi(fair);
+                if (routed != null) return ResolveFairAiHit(routed, here);
+                string? src = HitSource.FromStack(fair);
+                if (src != null && !names.Contains(src)) src = null;
                 if (src != null)
                 {
                     var type = types[names.IndexOf(src)];
-                    if (typeof(Component).IsAssignableFrom(type))
+                    if (typeof(Component).IsAssignableFrom(type) && !typeof(BepInEx.BaseUnityPlugin).IsAssignableFrom(type))
                     {
                         UnityEngine.Object? best = null;
                         float bestSqr = 40f * 40f;
@@ -114,11 +122,43 @@ namespace GoodForBusiness.Slimes
             return new HitNote { Name = HitSource.Unknown, Pos = here, At = Time.time };
         }
 
+        /// <summary>Damage that FairAI routes: its real name, and the turret or mine that did it.</summary>
+        private HitNote ResolveFairAiHit(string routed, Vector3 here)
+        {
+            var note = new HitNote { Name = routed, Pos = here, At = Time.time };
+            if (routed == "Turret")
+            {
+                if (DangerScan.TurretHitting(this, here, out var t)) note.Pos = t.Origin;
+                _turretHitAt = Time.time;
+                return note;
+            }
+            string? typeName = routed == "Landmine" ? "Landmine" : routed == "Seamine" ? "SurfacedMine" : null;
+            var type = typeName != null ? typeof(Turret).Assembly.GetType(typeName, false) : null;
+            if (type != null && typeof(Component).IsAssignableFrom(type))
+            {
+                float best = 40f * 40f;
+                foreach (var o in UnityEngine.Object.FindObjectsOfType(type))
+                {
+                    if (!(o is Component c) || c == null) continue;
+                    float d = (c.transform.position - here).sqrMagnitude;
+                    if (d < best) { best = d; note.Pos = c.transform.position; }
+                }
+            }
+            return note;
+        }
+
         /// <summary>The cause text for a hit whose source nothing named. Stores the note for the repeat-hit rule.</summary>
         private string CauseFromSource()
         {
             _hitNote = ResolveHitSource();
             if (_hitNote.Enemy != null) NoteMonsterHit(_hitNote.Enemy);
+            // FairAI's plugin is never a cause. Name the turret nearby, else FairAI.
+            if (_hitNote.Name == "Plugin" || _hitNote.Name.StartsWith("Plugin ", StringComparison.Ordinal) || _hitNote.Name.EndsWith("(Plugin)", StringComparison.Ordinal))
+            {
+                bool turret = DangerScan.TurretHitting(this, transform.position, out var t);
+                _hitNote = new HitNote { Name = turret ? "Turret" : "FairAI", Pos = turret ? t.Origin : transform.position, At = Time.time };
+                if (turret) _turretHitAt = Time.time;
+            }
             return _hitNote.Name;
         }
 
@@ -147,36 +187,50 @@ namespace GoodForBusiness.Slimes
         /// Host only. Sets a goal at the nearest spot outside every danger zone, and outside <paramref name="extra"/> when given.
         /// With <paramref name="cover"/> it prefers a spot the source cannot see. Door-size slimes hop, too-big slimes use the normal move.
         /// </summary>
-        private bool MoveOffDanger(StartOfRound round, string danger, Vector3 from, float extraRange, bool cover, string? reason)
+        private bool MoveOffDanger(StartOfRound round, string danger, Vector3 from, float extraRange, bool cover, string? reason, IReadOnlyList<DangerZone>? only = null)
         {
-            var zones = new List<DangerZone>(DangerScan.Zones(Kind));
+            var zones = new List<DangerZone>(only ?? DangerScan.Zones(Kind));
+            bool turrets = zones.Exists(z => z.Forward.HasValue);
+            var byPos = new Dictionary<(float, float), Vector3>();
+            Func<DangerZone, (float x, float z), bool> covered = (z, p) =>
+                z.Forward.HasValue && DangerScan.Covered(z, byPos.TryGetValue(p, out var v) ? v : new Vector3(p.x, transform.position.y, p.z), round);
             if (extraRange > 0f) zones.Add(new DangerZone { Name = danger, Pos = Flat2(from), Range = extraRange });
             float body = BodyRadius;
             var here = Flat2(transform.position);
             float baseRing = IsTooBig ? 8f : DistractRoute.HopRing;
-            foreach (float ring in new[] { baseRing, baseRing * 1.8f, baseRing * 2.8f })
+            foreach (float ring in new[] { baseRing, baseRing * 1.8f, baseRing * 2.8f, 32f })
             {
                 var ground = RingGround(round, ring);
                 var cands = new List<(float x, float z)>();
-                var byPos = new Dictionary<(float, float), Vector3>();
                 foreach (var g in ground) { cands.Add((g.x, g.z)); byPos[(g.x, g.z)] = g; }
+                (float x, float z) spot;
+                if (turrets)
+                {
+                    // A turret's fire passes through walls up close, so cover counts only far out. The leg should only leave the cone.
+                    if (!TurretCone.PickEscape(here, cands, zones, body, covered, out spot)) continue;
+                    return GoToDangerSpot(spot, danger, from, here, reason);
+                }
                 var safe = DangerZones.SafeSpots(cands, zones, body);
                 if (safe.Count == 0) continue;
-                (float x, float z) spot;
                 var hidden = cover ? safe.FindAll(c => Physics.Linecast(from + Vector3.up * 1f, byPos[c] + Vector3.up * 0.5f, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) : new List<(float x, float z)>();
                 if (!DangerZones.PickNearestSafe(here, hidden.Count > 0 ? hidden : safe, zones, body, out spot)) continue;
-                float d = MonsterDistance(here, Flat2(from));
-                if (IsTooBig) { _mode = Mode.Out; _plan.SetGoal(spot, false); }
-                else _plan.SetGoal(spot, false, fast: true);
-                string key = danger + "@" + Mathf.RoundToInt(spot.x / 3f) + "," + Mathf.RoundToInt(spot.z / 3f);
-                if (key != _movedOffKey)
-                {
-                    _movedOffKey = key;
-                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + DangerZones.MoveOffLine(Kind.ToString(), danger, d, reason));
-                }
-                return true;
+                return GoToDangerSpot(spot, danger, from, here, reason);
             }
             return false;
+        }
+
+        private bool GoToDangerSpot((float x, float z) spot, string danger, Vector3 from, (float x, float z) here, string? reason)
+        {
+            float d = MonsterDistance(here, Flat2(from));
+            if (IsTooBig) { _mode = Mode.Out; _plan.SetGoal(spot, false); }
+            else _plan.SetGoal(spot, false, fast: true);
+            string key = danger + "@" + Mathf.RoundToInt(spot.x / 3f) + "," + Mathf.RoundToInt(spot.z / 3f);
+            if (key != _movedOffKey)
+            {
+                _movedOffKey = key;
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + DangerZones.MoveOffLine(Kind.ToString(), danger, d, reason));
+            }
+            return true;
         }
 
         // ---- Idle check ----
@@ -194,7 +248,8 @@ namespace GoodForBusiness.Slimes
             if (_dTarget != null || Errand != null || _hold.Active || _jf.Active || _gh.Active || (_hopper != null && _hopper.IsHopping)) return false;
             if ((Porter != null && Porter.Active) || (Scav != null && Scav.Active)) return false;
             if (_plan.Mode != TravelMode.Resting) return false;
-            var zones = DangerScan.Zones(Kind);
+            // The turret escape owns turret zones.
+            var zones = DangerScan.Zones(Kind).Where(z => !z.Forward.HasValue).ToList();
             var me = Flat2(transform.position);
             if (DangerZones.Nearest(zones, me, BodyRadius, out int idx, out float dist))
                 return MoveOffDanger(round, zones[idx].Name, new Vector3(zones[idx].Pos.x, transform.position.y, zones[idx].Pos.z), 0f, false, null);
@@ -211,14 +266,14 @@ namespace GoodForBusiness.Slimes
         /// Host only. A hit from a source that already hit this slime within five seconds: move out of its reach or sight.
         /// Skipped for a player, a slime on a job, a Distraction Slime that holds a monster, and a slime that is not outdoors.
         /// </summary>
-        private void MoveOffRepeat(string key, string name, Vector3 from, bool turret)
+        private void MoveOffRepeat(string key, string name, Vector3 from)
         {
             if (!IsServer || isEnemyDead || Captured || IsAway || IsFloating || InFacility || _dTarget != null) return;
             var round = StartOfRound.Instance;
             if (round == null || IsAboard(round) || (IsTooBig && AtDeck(round))) return;
             if ((Porter != null && Porter.Active) || (Scav != null && Scav.Active) || _jf.Active) return;
             float reach = GoodForBusinessPlugin.ModConfig.FleeMeters.Value + SlimeCombat.Reach(name);
-            MoveOffDanger(round, name, from, turret ? GoodForBusinessPlugin.ModConfig.FleeMeters.Value : reach, true, "hit twice");
+            MoveOffDanger(round, name, from, reach, true, "hit twice");
         }
     }
 }

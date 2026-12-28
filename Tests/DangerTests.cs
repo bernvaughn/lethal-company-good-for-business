@@ -124,6 +124,25 @@ namespace GoodForBusiness.Tests
             Assert.Null(HitSource.FromStack(new List<string> { "EnemyAI", "UnityEngine.Object", "RoundManager" }));
             Assert.Null(HitSource.FromStack(new List<string>()));
         }
+
+        [Fact]
+        public void FairAiTurretHitIsNamedTurret()
+        {
+            var frames = new List<string> { "FairAI.Plugin+<>c__DisplayClass12_0", "FairAI.Plugin", "FairAI.TurretAIPatch", "Turret" };
+            Assert.Equal("Turret", HitSource.FromFairAi(frames));
+            Assert.Equal("Turret", HitSource.FromFairAi(new List<string> { "FairAI.Plugin" }));
+            Assert.Null(HitSource.FromStack(frames.GetRange(0, 3)));
+        }
+
+        [Fact]
+        public void FairAiMineAndOtherPatches()
+        {
+            Assert.Equal("Landmine", HitSource.FromFairAi(new List<string> { "FairAI.Plugin", "FairAI.MineAIPatch" }));
+            Assert.Equal("Seamine", HitSource.FromFairAi(new List<string> { "FairAI.SurfacedMinePatch", "FairAI.Plugin" }));
+            Assert.Equal("Boomba", HitSource.FromFairAi(new List<string> { "BoombaPatch" }));
+            Assert.Equal("Quicksand", HitSource.FromFairAi(new List<string> { "FairAI.QuickSandPatch" }));
+            Assert.Null(HitSource.FromFairAi(new List<string> { "SpikeRoofTrap" }));
+        }
     }
 
     public class LandingDangerTests

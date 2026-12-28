@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection;
+using GoodForBusiness.Compat;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using UnityEngine;
@@ -16,11 +19,38 @@ namespace GoodForBusiness.Slimes
         private static readonly List<DangerZone> NoBees = new List<DangerZone>();
         private static readonly List<(Vector3 pos, Vector3 fwd)> Fire = new List<(Vector3, Vector3)>();
 
+        /// <summary>One active turret and its state, as read from the game.</summary>
+        public struct TurretInfo
+        {
+            public Turret Turret;
+            public Vector3 Origin;
+            public Vector3 Aim;
+            public Vector3 AimForward;
+            public (float x, float z) Facing;
+            public float RotationRange;
+            public TurretState State;
+            public DangerZone Zone;
+            public bool HasZone;
+        }
+
+        private static readonly List<TurretInfo> Turrets = new List<TurretInfo>();
+        private static readonly List<DangerZone> TurretOnly = new List<DangerZone>();
+        private static bool _faLooked;
+        private static FieldInfo? _faTarget;
+
+        private static void FindFairAi()
+        {
+            if (_faLooked) return;
+            _faLooked = true;
+            var t = Reflect.FindType("FairAI", "FairAI.FAIR_AI");
+            _faTarget = t?.GetField("targetWithRotation", Reflect.All);
+        }
+
         private static void Refresh()
         {
-            if (Time.time - _at < 1f && Time.time >= _at) return;
+            if (Time.time - _at < 0.5f && Time.time >= _at) return;
             _at = Time.time;
-            All.Clear(); NoBees.Clear(); Fire.Clear();
+            All.Clear(); NoBees.Clear(); Fire.Clear(); Turrets.Clear(); TurretOnly.Clear();
             var cfg = GoodForBusinessPlugin.ModConfig;
             if (cfg == null) return;
             var keep = SlimeCombat.ParseNames(cfg.MonstersToAlwaysKeepClearOf.Value);
@@ -37,25 +67,107 @@ namespace GoodForBusiness.Slimes
                     Add(new DangerZone { Name = name!.Trim(), Pos = (e.transform.position.x, e.transform.position.z), Range = r }, name.EndsWith("Bees", System.StringComparison.OrdinalIgnoreCase));
                 }
             if (keep.Contains(SlimeCombat.RedLocustBees) && !ignored.Contains(SlimeCombat.RedLocustBees) && !harmless.Contains(SlimeCombat.RedLocustBees))
-                foreach (var bees in Object.FindObjectsOfType<RedLocustBees>())
+                foreach (var bees in UnityEngine.Object.FindObjectsOfType<RedLocustBees>())
                 {
                     if (bees == null || bees.hive == null) continue;
                     var h = bees.hive.transform.position;
                     Add(new DangerZone { Name = SlimeCombat.RedLocustBees, Pos = (h.x, h.z), Range = r, Fixed = true }, true);
                 }
-            foreach (var t in Object.FindObjectsOfType<Turret>())
+            foreach (var t in UnityEngine.Object.FindObjectsOfType<Turret>())
             {
                 if (t == null || !t.turretActive) continue;
                 var aim = t.aimPoint != null ? t.aimPoint : t.transform;
+                var facingT = t.forwardFacingPos != null ? t.forwardFacingPos : aim;
                 var origin = t.centerPoint != null ? t.centerPoint.position : t.transform.position;
                 Fire.Add((origin, aim.forward));
-                if (!keep.Contains(SlimeCombat.TurretName) || ignored.Contains(SlimeCombat.TurretName)) continue;
-                Add(new DangerZone
+                var state = (TurretState)Mathf.Clamp((int)t.turretMode, 0, 3);
+                var facing = (facingT.forward.x, facingT.forward.z);
+                var info = new TurretInfo
                 {
-                    Name = SlimeCombat.TurretName, Pos = (origin.x, origin.z), Forward = (aim.forward.x, aim.forward.z),
-                    Range = Mathf.Max(r, 1f), HalfAngleDeg = DangerZones.TurretHalfAngleDeg + DangerZones.TurretMarginDeg, Fixed = true,
-                }, false);
+                    Turret = t, Origin = origin, Aim = aim.position, AimForward = aim.forward, Facing = facing,
+                    RotationRange = t.rotationRange, State = state,
+                };
+                if (keep.Contains(SlimeCombat.TurretName) && !ignored.Contains(SlimeCombat.TurretName))
+                {
+                    info.Zone = TurretCone.Zone((origin.x, origin.z), facing, t.rotationRange, state);
+                    info.HasZone = true;
+                    Add(info.Zone, false);
+                    TurretOnly.Add(info.Zone);
+                }
+                Turrets.Add(info);
             }
+        }
+
+        /// <summary>The turret zones only. Do not change the list.</summary>
+        public static IReadOnlyList<DangerZone> TurretZones()
+        {
+            Refresh();
+            return TurretOnly;
+        }
+
+        /// <summary>The aim point of the turret that owns the zone, or null.</summary>
+        public static Vector3? AimOf(DangerZone z)
+        {
+            foreach (var t in Turrets)
+                if (t.HasZone && Math.Abs(t.Zone.Pos.x - z.Pos.x) < 0.01f && Math.Abs(t.Zone.Pos.z - z.Pos.z) < 0.01f) return t.Aim;
+            return null;
+        }
+
+        /// <summary>True when something solid is between the turret's aim point and the spot.</summary>
+        public static bool Covered(DangerZone z, Vector3 spot, StartOfRound round)
+        {
+            var aim = AimOf(z);
+            if (!aim.HasValue) return false;
+            return Physics.Linecast(aim.Value, spot + Vector3.up * 0.5f, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+        }
+
+        /// <summary>The active turret that FairAI points at this slime, or null (also null without FairAI).</summary>
+        public static TurretInfo? TurretTargeting(EnemyAI slime)
+        {
+            Refresh();
+            FindFairAi();
+            if (_faTarget == null) return null;
+            foreach (var info in Turrets)
+            {
+                try
+                {
+                    var comp = info.Turret.GetComponent(_faTarget.DeclaringType);
+                    if (comp == null) continue;
+                    if (ReferenceEquals(_faTarget.GetValue(comp), slime)) return info;
+                }
+                catch (Exception e)
+                {
+                    if (WarnOnce.First("turret-target")) GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] FairAI turret target read problem: {e.Message}");
+                    return null;
+                }
+            }
+            return null;
+        }
+
+        /// <summary>The turret most likely to have hit a slime at p: the one that targets it, one whose fire ray passes it, else the nearest within 32 m.</summary>
+        public static bool TurretHitting(EnemyAI slime, Vector3 p, out TurretInfo hit)
+        {
+            Refresh();
+            hit = default;
+            var targeting = TurretTargeting(slime);
+            if (targeting.HasValue) { hit = targeting.Value; return true; }
+            bool found = false;
+            float best = float.PositiveInfinity;
+            foreach (var info in Turrets)
+            {
+                if (info.State != TurretState.Firing && info.State != TurretState.Berserk) continue;
+                var dir = info.State == TurretState.Berserk ? (p - info.Aim) : Quaternion.Euler(0f, -info.RotationRange / 3f, 0f) * info.AimForward;
+                if (!TurretCone.OnRay((info.Aim.x, info.Aim.z), (dir.x, dir.z), (p.x, p.z), 0f)) continue;
+                float d = (info.Origin - p).sqrMagnitude;
+                if (d < best && d < 32f * 32f) { best = d; hit = info; found = true; }
+            }
+            if (found) return true;
+            foreach (var info in Turrets)
+            {
+                float d = (info.Origin - p).sqrMagnitude;
+                if (d < best && d < 32f * 32f) { best = d; hit = info; found = true; }
+            }
+            return found;
         }
 
         private static void Add(DangerZone z, bool bees)
@@ -99,6 +211,6 @@ namespace GoodForBusiness.Slimes
             return best < float.PositiveInfinity;
         }
 
-        public static void Reset() { _at = -10f; All.Clear(); NoBees.Clear(); Fire.Clear(); }
+        public static void Reset() { _at = -10f; All.Clear(); NoBees.Clear(); Fire.Clear(); Turrets.Clear(); TurretOnly.Clear(); }
     }
 }

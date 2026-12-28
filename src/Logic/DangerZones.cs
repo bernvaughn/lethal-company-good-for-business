@@ -18,6 +18,11 @@ namespace GoodForBusiness.Logic
         public float HalfAngleDeg;
         /// <summary>The danger is a fixed object (a hive, a turret), not a monster in the spawned list.</summary>
         public bool Fixed;
+        /// <summary>
+        /// A turret zone: beyond this distance, a spot out of line of sight counts as safe. 0 means cover never counts.
+        /// FairAI's detection ray passes through walls, so cover counts only beyond its range.
+        /// </summary>
+        public float CoverFrom;
     }
 
     /// <summary>Pure rules for danger zones. No game types.</summary>
@@ -44,6 +49,27 @@ namespace GoodForBusiness.Logic
             if (!z.Forward.HasValue) return true;
             if (d <= bodyR + 1f) return true; // right at the muzzle
             return Covers(z.Pos, z.Forward.Value, z.Range, z.HalfAngleDeg, p, bodyR);
+        }
+
+        /// <summary>
+        /// Like <see cref="Inside(in DangerZone, ValueTuple{float, float}, float)"/>, but a point beyond the zone's
+        /// <see cref="DangerZone.CoverFrom"/> that <paramref name="covered"/> hides from the source is not inside.
+        /// </summary>
+        public static bool Inside(in DangerZone z, (float x, float z) p, float bodyR, Func<DangerZone, (float x, float z), bool>? covered)
+        {
+            if (!Inside(z, p, bodyR)) return false;
+            if (covered == null || z.CoverFrom <= 0f) return true;
+            float dx = p.x - z.Pos.x, dz = p.z - z.Pos.z;
+            float d = (float)Math.Sqrt(dx * dx + dz * dz);
+            return !(d > z.CoverFrom + bodyR && covered(z, p));
+        }
+
+        /// <summary>True when no zone holds the point, counting cover.</summary>
+        public static bool Safe(IReadOnlyList<DangerZone> zones, (float x, float z) p, float bodyR, Func<DangerZone, (float x, float z), bool>? covered)
+        {
+            if (zones == null) return true;
+            for (int i = 0; i < zones.Count; i++) if (Inside(zones[i], p, bodyR, covered)) return false;
+            return true;
         }
 
         /// <summary>

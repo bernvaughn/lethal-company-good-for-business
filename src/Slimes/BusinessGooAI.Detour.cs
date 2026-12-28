@@ -70,7 +70,8 @@ namespace GoodForBusiness.Slimes
             foreach (var z in DangerScan.Zones(Kind))
             {
                 if (!z.Fixed) continue;
-                result.Add(new TravelThreat { Pos = z.Pos, Stationary = true, Chasing = false, Name = z.Name, KeepClear = true });
+                // A turret is gone around at its fire range. A bee hive uses the keep-clear radius.
+                result.Add(new TravelThreat { Pos = z.Pos, Stationary = true, Chasing = false, Name = z.Name, KeepClear = true, Radius = z.Forward.HasValue ? z.Range : 0f });
                 enemies.Add(null!);
             }
             return result;
@@ -113,6 +114,17 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             var me = Flat2(transform.position);
             if (route.Count == 0 || Mathf.Abs(route[0].x - me.x) + Mathf.Abs(route[0].z - me.z) > 0.3f) route.Insert(0, me);
+            if (route.Count > 0)
+            {
+                // A turret circle that holds the goal or the slime cannot be gone around: leave it out.
+                var kept = MonsterDetour.KeepRelevant(threats, me, route[route.Count - 1]);
+                if (kept.Count != threats.Count)
+                {
+                    var t2 = new List<TravelThreat>(); var e2 = new List<EnemyAI>();
+                    foreach (var i in kept) { t2.Add(threats[i]); e2.Add(enemies[i]); }
+                    threats = t2; enemies = e2;
+                }
+            }
             var v = MonsterDetour.Assess(route, threats, cfg.KeepClearMeters.Value, cfg.FleeMeters.Value, DetourWalkable, DetourLegOk, out detour, out int who, out float extra, cfg.BraveOnJobs.Value, cfg.AlwaysKeepClearMeters.Value);
             if (v == DetourVerdict.GoAround && who >= 0 && who < enemies.Count)
             {
