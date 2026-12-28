@@ -32,9 +32,9 @@ namespace GoodForBusiness.Logic
         /// <summary>Narrowest landing spot width (m) a floor jump accepts.</summary>
         public static float MinSpotWidth(float radius, float factor) => ClampFactor(factor) * 2f * radius;
 
-        public static SqueezeVerdict Decide(bool landingClear, bool fullClear, bool squeezedClear, bool pathOccupied, bool crossesExitDoor, bool tooBig)
+        public static SqueezeVerdict Decide(bool landingClear, bool fullClear, bool squeezedClear, bool pathOccupied, bool crossesExitDoor, bool tooBig, bool farSideFree = true)
         {
-            if (!landingClear) return SqueezeVerdict.FarSideBlocked;
+            if (!landingClear || !farSideFree) return SqueezeVerdict.FarSideBlocked;
             if (fullClear) return SqueezeVerdict.Fits;
             if (!squeezedClear) return SqueezeVerdict.TooNarrow;
             if (pathOccupied) return SqueezeVerdict.Occupied;

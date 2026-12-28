@@ -33,6 +33,8 @@ namespace GoodForBusiness.Slimes
         private static Transform? _doorPanels;
         private static bool[]? _underDeck;
         private static bool[]? _levelNode;
+        private static float[]? _freeWidth;
+        private static readonly Dictionary<(int, int, int), HashSet<int>> Regions = new Dictionary<(int, int, int), HashSet<int>>();
 
         public static bool Ready => _graph != null;
         public static bool HasRoute { get; private set; }
@@ -133,6 +135,8 @@ namespace GoodForBusiness.Slimes
             DeckNodes.Clear();
             _underDeck = null;
             _levelNode = null;
+            _freeWidth = null;
+            Regions.Clear();
             OpeningClaims.Shared.Clear();
             _exit = null;
         }
@@ -268,10 +272,14 @@ namespace GoodForBusiness.Slimes
                 yield return null;
             }
             yield return null;
+            var widths = ShipOpenings.FreeWidths(graph);
+            yield return null;
 
             // Publish, route and log in one step, so no reader sees a half map.
             _stats = filter.Stats;
             _graph = graph;
+            _freeWidth = widths;
+            Regions.Clear();
             BuildId++;
             _hasExtent = false;
             foreach (var n in list)
@@ -496,13 +504,14 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>The nearest ship floor on the same deck as the point, within 6 m. Used when no clear spot is found.</summary>
-        public static bool NearestShipFloor(Vector3 world, out Vector3 floor)
+        public static bool NearestShipFloor(Vector3 world, out Vector3 floor, float radius = 0f)
         {
             floor = default;
             if (_graph == null || _ship == null) return false;
             int n = _graph.NearestNode(_ship.InverseTransformPoint(world).x, _ship.InverseTransformPoint(world).y + 0.1f, _ship.InverseTransformPoint(world).z, 6f);
             if (n < 0 || _graph[n].Kind != FloorKind.Ship) return false;
             floor = _ship.TransformPoint(new Vector3(_graph[n].X, _graph[n].Y, _graph[n].Z));
+            if (radius > 0f && OverlapsOpening(floor, radius) && OpeningExit(floor, radius, Vector3.zero, _ => true, out var free)) floor = free; // a spot clear of the doorways
             return !ShipDoorGate.IsOuterSpot(floor);
         }
 
@@ -528,6 +537,7 @@ namespace GoodForBusiness.Slimes
             int n = _graph.ReturnNode(l.x, l.y, l.z, 2f * radius);
             if (n < 0 || _graph[n].Kind != FloorKind.Ship) return false;
             point = _ship.TransformPoint(new Vector3(_graph[n].X, _graph[n].Y, _graph[n].Z));
+            if (OverlapsOpening(point, radius) && OpeningExit(point, radius, Vector3.zero, _ => true, out var free)) point = free;
             return !ShipDoorGate.IsOuterSpot(point);
         }
 
@@ -538,7 +548,7 @@ namespace GoodForBusiness.Slimes
             if (_graph == null || _ship == null) return false;
             var l = _ship.InverseTransformPoint(world);
             int n = _graph.SafeNode(l.x, l.y, l.z, minMove, 2f * radius,
-                node => node.Kind == FloorKind.Ship && !ShipDoorGate.IsOuterSpot(_ship.TransformPoint(new Vector3(node.X, node.Y, node.Z))) && isFree(_ship.TransformPoint(new Vector3(node.X, node.Y, node.Z))));
+                node => node.Kind == FloorKind.Ship && !ShipDoorGate.IsOuterSpot(_ship.TransformPoint(new Vector3(node.X, node.Y, node.Z))) && !OverlapsOpening(_ship.TransformPoint(new Vector3(node.X, node.Y, node.Z)), radius) && isFree(_ship.TransformPoint(new Vector3(node.X, node.Y, node.Z))));
             if (n < 0) return false;
             point = _ship.TransformPoint(new Vector3(_graph[n].X, _graph[n].Y, _graph[n].Z));
             return true;
@@ -589,6 +599,7 @@ namespace GoodForBusiness.Slimes
                 var n = _graph[i];
                 var w = _ship.TransformPoint(new Vector3(n.X, n.Y, n.Z));
                 if (!FloorJump.OtherFloor(from.y, w.y) || Mathf.Abs(w.y - level) > FloorJump.LevelBin) continue;
+                if (radius > 0f && OverlapsOpening(w, radius)) continue; // never a landing in a doorway
                 spots.Add(new LandingSpot
                 {
                     X = w.x, Y = w.y, Z = w.z, Width = n.Width,
@@ -609,7 +620,7 @@ namespace GoodForBusiness.Slimes
             {
                 var n = _graph![nodes[k]];
                 var s = spots[k];
-                if (n.Width < 2f * radius + 0.4f || ShipClearance.DoorZone(new Vector3(s.X, s.Y, s.Z), radius)) continue;
+                if (n.Width < 2f * radius + 0.4f || ShipClearance.DoorZone(new Vector3(s.X, s.Y, s.Z), radius) || OverlapsOpening(new Vector3(s.X, s.Y, s.Z), radius)) continue;
                 at[(n.Ix, n.Iz)] = k;
             }
             var seen = new HashSet<int>();
@@ -674,7 +685,7 @@ namespace GoodForBusiness.Slimes
                 if (n.Width < 2f * radius || Mathf.Abs(n.Y - local.y) > 0.7f) continue;
                 var w = _ship.TransformPoint(new Vector3(n.X, n.Y, n.Z));
                 float d = Flat(from, w);
-                if (d >= min && d <= max) result.Add(w);
+                if (d >= min && d <= max && !OverlapsOpening(w, radius)) result.Add(w);
             }
             return result;
         }
@@ -740,7 +751,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>A random ship floor, on any deck the slime can reach, at least minDist away and clear of the door.</summary>
-        public static bool TryPickSpot(Vector3 from, float minDist, Vector3? door, float keepOut, System.Random rng, out Vector3 spot, bool sameFloorOnly = false, FloorPick pick = FloorPick.Any)
+        public static bool TryPickSpot(Vector3 from, float minDist, Vector3? door, float keepOut, System.Random rng, out Vector3 spot, bool sameFloorOnly = false, FloorPick pick = FloorPick.Any, float radius = 0f)
         {
             spot = default;
             if (_graph == null || _ship == null) return false;
@@ -765,6 +776,7 @@ namespace GoodForBusiness.Slimes
                     var w = _ship.TransformPoint(new Vector3(n.X, n.Y, n.Z));
                     if (Flat(w, from) < minDist) continue;
                     if (door.HasValue && Flat(w, door.Value) < keepOut) continue;
+                    if (radius > 0f && (OverlapsOpening(w, radius) || (!other && !InRegion(from, w, radius)))) continue;
                     fit.Add(w);
                 }
                 if (fit.Count == 0) return false;
@@ -779,10 +791,121 @@ namespace GoodForBusiness.Slimes
                 if (ShipDoorGate.IsOuterSpot(w)) continue; // never the deck outside a shut door
                 if (Flat(w, from) < minDist) continue;
                 if (door.HasValue && Flat(w, door.Value) < keepOut) continue;
+                if (radius > 0f && (OverlapsOpening(w, radius) || (Mathf.Abs(w.y - from.y) <= 0.7f && !InRegion(from, w, radius)))) continue;
                 spot = w;
                 return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// True when a body of this radius standing at the point overlaps a doorway or narrow opening of the ship,
+        /// one narrower than the body. width is the narrowest opening found. False when no map is built.
+        /// </summary>
+        public static bool OverlapsOpening(Vector3 world, float radius, out float width)
+        {
+            width = 0f;
+            if (_graph == null || _ship == null || _freeWidth == null) return false;
+            var l = _ship.InverseTransformPoint(world);
+            return ShipOpenings.Overlaps(_graph, _freeWidth, l.x, l.y, l.z, radius, 2f * radius, out width);
+        }
+
+        public static bool OverlapsOpening(Vector3 world, float radius) => OverlapsOpening(world, radius, out _);
+
+        /// <summary>True when the point lies on the covered ship floor (a room, a stair), where openings are measured.</summary>
+        public static bool OnCoveredShip(Vector3 world)
+        {
+            if (_graph == null || _ship == null) return false;
+            var l = _ship.InverseTransformPoint(world);
+            int n = _graph.NearestNode(l.x, l.y + 0.1f, l.z, 0.75f);
+            return n >= 0 && _graph[n].Kind == FloorKind.Ship && _graph[n].Covered;
+        }
+
+        /// <summary>
+        /// True when a body of this radius can walk from one point to the other without squeezing: both lie in the same
+        /// region of nodes wide enough for the body. A point off the map, or on a floor of another level, passes.
+        /// </summary>
+        public static bool InRegion(Vector3 from, Vector3 to, float radius)
+        {
+            if (_graph == null || _ship == null || _freeWidth == null) return true;
+            var a = _ship.InverseTransformPoint(from);
+            var b = _ship.InverseTransformPoint(to);
+            int sa = NodeAt(a, 1.5f), sb = NodeAt(b, 1.5f);
+            if (sa < 0 || sb < 0) return true;
+            float body = Mathf.Round(2f * radius * 10f) / 10f;
+            var key = (BuildId, sa, Mathf.RoundToInt(body * 10f));
+            if (!Regions.TryGetValue(key, out var region))
+                Regions[key] = region = ShipOpenings.Region(_graph, _freeWidth, sa, body);
+            return region.Contains(sb);
+        }
+
+        /// <summary>
+        /// The nearest ship floor spot within 6 m, on the same level, where the body overlaps no opening and the check accepts it.
+        /// Spots ahead of the heading come first. World space. At most 80 spots go to the check.
+        /// </summary>
+        public static bool OpeningExit(Vector3 world, float radius, Vector3 heading, System.Func<Vector3, bool> isFree, out Vector3 spot)
+        {
+            spot = default;
+            if (_graph == null || _ship == null || _freeWidth == null) return false;
+            var l = _ship.InverseTransformPoint(world);
+            var cands = new List<Vector3>();
+            foreach (int i in _graph.NodesWithin(l.x, l.y, l.z, 6f, ShipOpenings.SameLevel))
+            {
+                var n = _graph[i];
+                if (n.Kind != FloorKind.Ship) continue;
+                var w = _ship.TransformPoint(new Vector3(n.X, n.Y, n.Z));
+                if (OverlapsOpening(w, radius) || ShipDoorGate.IsOuterSpot(w)) continue;
+                cands.Add(w);
+            }
+            var flat = new List<(float x, float z)>(cands.Count);
+            foreach (var c in cands) flat.Add((c.x, c.z));
+            var order = ShipOpenings.OrderExits(flat, (world.x, world.z), (heading.x, heading.z));
+            for (int k = 0; k < order.Count && k < 80; k++)
+            {
+                if (!isFree(cands[order[k]])) continue;
+                spot = cands[order[k]];
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// A slime on covered ship floor whose target lies outside the region its body reaches without squeezing: the spot in
+        /// its own region that lies nearest the target. doorWidth is the narrowest opening that cuts it off. False when the target is reachable.
+        /// </summary>
+        public static bool KeepRoomSpot(Vector3 from, Vector3 to, float radius, out Vector3 spot, out float doorWidth)
+        {
+            spot = default;
+            doorWidth = 0f;
+            if (_graph == null || _ship == null || _freeWidth == null) return false;
+            var a = _ship.InverseTransformPoint(from);
+            int sa = NodeAt(a, 1.0f);
+            if (sa < 0 || _graph[sa].Kind != FloorKind.Ship || !_graph[sa].Covered) return false;
+            var b = _ship.InverseTransformPoint(to);
+            int sb = NodeAt(b, 1.5f);
+            if (sb < 0 || InRegion(from, to, radius)) return false;
+            float body = Mathf.Round(2f * radius * 10f) / 10f;
+            var region = Regions[(BuildId, sa, Mathf.RoundToInt(body * 10f))];
+            float best = float.MaxValue;
+            int pick = -1;
+            doorWidth = float.MaxValue;
+            foreach (int i in region)
+            {
+                var n = _graph[i];
+                foreach (int j in _graph.Neighbours(i))
+                    if (!region.Contains(j)) doorWidth = Mathf.Min(doorWidth, _freeWidth[j]);
+                if (n.Kind != FloorKind.Ship || Mathf.Abs(n.Y - b.y) > ShipOpenings.SameLevel) continue;
+                float dx = n.X - b.x, dz = n.Z - b.z;
+                float d = dx * dx + dz * dz;
+                if (d >= best) continue;
+                var w = _ship.TransformPoint(new Vector3(n.X, n.Y, n.Z));
+                if (OverlapsOpening(w, radius) || ShipDoorGate.IsOuterSpot(w)) continue;
+                best = d; pick = i;
+            }
+            if (doorWidth == float.MaxValue) doorWidth = 0f;
+            if (pick < 0) return false;
+            spot = _ship.TransformPoint(new Vector3(_graph[pick].X, _graph[pick].Y, _graph[pick].Z));
+            return true;
         }
 
         private static float Flat(Vector3 a, Vector3 b) { a.y = 0f; b.y = 0f; return (a - b).magnitude; }

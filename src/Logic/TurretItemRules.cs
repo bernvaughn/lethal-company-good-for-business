@@ -42,7 +42,7 @@ namespace GoodForBusiness.Logic
             if (f.RiskOwner != 0 && f.RiskOwnerLive)
                 return new TurretItemVerdict { Action = TurretItemAction.Wait, Holder = f.RiskOwner, Reason = "turret fire, risk held by #" + f.RiskOwner };
             if (f.LastRiskAt >= 0f && now - f.LastRiskAt < RiskCooldownSeconds)
-                return new TurretItemVerdict { Action = TurretItemAction.Wait, Reason = "turret fire, next risk in " + (RiskCooldownSeconds - (now - f.LastRiskAt)).ToString("0", CultureInfo.InvariantCulture) + " s" };
+                return new TurretItemVerdict { Action = TurretItemAction.Wait, Reason = "turret fire, risk cooling down (" + RiskCooldownSeconds.ToString("0", CultureInfo.InvariantCulture) + " s between tries)" };
             return new TurretItemVerdict { Action = TurretItemAction.Risk, Reason = "turret fire, takes the risk", Holder = f.Self };
         }
 

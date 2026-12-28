@@ -25,6 +25,10 @@ namespace GoodForBusiness.Tests
             Assert.Equal(SqueezeVerdict.FarSideBlocked, Squeeze.Decide(false, false, true, false, false, false));
 
         [Fact]
+        public void NoFreeSpotOnTheFarSideStaysOnThisSide() =>
+            Assert.Equal(SqueezeVerdict.FarSideBlocked, Squeeze.Decide(true, false, true, false, false, false, false));
+
+        [Fact]
         public void OccupiedOpeningWaits() =>
             Assert.Equal(SqueezeVerdict.Occupied, Squeeze.Decide(true, false, true, true, false, false));
 
