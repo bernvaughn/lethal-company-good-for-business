@@ -16,12 +16,27 @@ namespace GoodForBusiness.Logic
         /// <summary>Distance from the player's cocoon to the nearest live monster that is a danger to the slime.</summary>
         public float SpiderDistance;
         public bool RouteOk;
+        /// <summary>Straight (flat) distance from the slime to the player, in metres. For the log.</summary>
+        public float Straight;
+        /// <summary>How the route was judged. For the log.</summary>
+        public RescueRouteWhy RouteWhy;
+        /// <summary>Name of the nearest monster that is a danger to this slime. For the log.</summary>
+        public string? Guard;
     }
+
+    /// <summary>How a rescue route was judged.</summary>
+    public enum RescueRouteWhy { Nav, StraightNoNav, Launch, Walk, InFacility, NoFacilityTrip, TooBigInside, NoWalkNoLaunch, NoNavPath }
+
+    /// <summary>Why a Rescue Slime does or does not go to a wrapped player.</summary>
+    public enum RescueSkip { Goes, Carried, Dormant, NoRoute, OutOfRange, SpiderNear, NotNearest }
 
     /// <summary>Pure rules for the Rescue Slime: who to cut down, what to eat, and the digest timing. No game types.</summary>
     public static class RescueRules
     {
-        public const float DefaultRescueRange = 40f;
+        public const float DefaultRescueRange = 80f;
+        /// <summary>The range a grown slime had before. A config that still holds it moves to <see cref="DefaultRescueRange"/>.</summary>
+        public const float OldRescueRange = 40f;
+        public const float DefaultRescueRangeTooBig = 150f;
         public const float DefaultRescueSeconds = 8f;
         public const float DefaultEatRange = 4f;
         public const float DefaultDigestSeconds = 120f;
@@ -39,6 +54,40 @@ namespace GoodForBusiness.Logic
         /// </summary>
         public static bool IsTarget(RescueCandidate c) => !c.Dormant && (c.Hung || c.OnGround || c.Buried);
 
+        /// <summary>The range for this slime: a too-big one has its own, longer range.</summary>
+        public static float RangeFor(bool tooBig, float range, float rangeTooBig) => tooBig ? rangeTooBig : range;
+
+        /// <summary>Why this candidate is or is not a target. <see cref="RescueSkip.NotNearest"/> is never returned here.</summary>
+        public static RescueSkip Explain(RescueCandidate c, float range, float turnBack)
+        {
+            if (c.Dormant) return RescueSkip.Dormant;
+            if (!IsTarget(c)) return RescueSkip.Carried;
+            if (!c.RouteOk) return RescueSkip.NoRoute;
+            if (float.IsNaN(c.Distance) || c.Distance > range) return RescueSkip.OutOfRange;
+            if (c.SpiderDistance < turnBack) return RescueSkip.SpiderNear;
+            return RescueSkip.Goes;
+        }
+
+        /// <summary>The words for a skip reason, with the numbers behind it.</summary>
+        public static string Describe(RescueSkip skip, RescueCandidate c, float range, float turnBack, bool tooBig)
+        {
+            string size = tooBig ? "too big" : "grown";
+            string nums = $"straight {c.Straight:0} m, route {c.Distance:0} m, range {range:0} m, route {(c.RouteOk ? "ok" : "no")} ({c.RouteWhy}), {size}";
+            switch (skip)
+            {
+                case RescueSkip.Goes: return "goes: " + nums;
+                case RescueSkip.Carried: return "waits, a spider still carries the player: " + nums;
+                case RescueSkip.Dormant: return "skips a dormant cocoon: " + nums;
+                case RescueSkip.NoRoute: return "cannot reach the player: " + nums;
+                case RescueSkip.OutOfRange: return "too far: " + nums;
+                case RescueSkip.SpiderNear: return $"turns back, {c.Guard ?? "a monster"} {c.SpiderDistance:0} m from the cocoon (limit {turnBack:0} m): " + nums;
+                default: return "another player is nearer: " + nums;
+            }
+        }
+
+        /// <summary>True when the skip means the slime wants to go but cannot. The slime shows it tried.</summary>
+        public static bool ShowsTried(RescueSkip skip) => skip == RescueSkip.OutOfRange || skip == RescueSkip.NoRoute || skip == RescueSkip.SpiderNear;
+
         /// <summary>
         /// The index of the nearest valid candidate, or -1. A candidate is skipped when it is carried, dormant, out of range,
         /// has no route, or has a live spider nearer than <paramref name="turnBack"/>. A tie goes to the lower id.
@@ -49,9 +98,7 @@ namespace GoodForBusiness.Logic
             for (int i = 0; i < list.Count; i++)
             {
                 var c = list[i];
-                if (!IsTarget(c) || !c.RouteOk) continue;
-                if (float.IsNaN(c.Distance) || c.Distance > range) continue;
-                if (c.SpiderDistance < turnBack) continue;
+                if (Explain(c, range, turnBack) != RescueSkip.Goes) continue;
                 if (best < 0 || c.Distance < list[best].Distance || (c.Distance == list[best].Distance && c.Id < list[best].Id)) best = i;
             }
             return best;
@@ -102,7 +149,7 @@ namespace GoodForBusiness.Logic
         public static bool DigestDone(float digestUntil, float now) => digestUntil >= 0f && now >= digestUntil;
     }
 
-    public enum RescueAction { None, GoToDoor, TeleportToDoor, Enter, GoToTarget, Wait, Free, TeleportToGoal, FleeInside, TeleportHome, HoldBack }
+    public enum RescueAction { None, GoToDoor, TeleportToDoor, Enter, GoToTarget, Wait, Free, TeleportToGoal, FleeInside, TeleportHome, HoldBack, LaunchOut }
 
     public struct RescueInput
     {
@@ -112,6 +159,8 @@ namespace GoodForBusiness.Logic
         public bool TargetInside;
         /// <summary>The slime is on the ship.</summary>
         public bool Aboard;
+        /// <summary>The slime can leave the ship by the launch (launch on, nothing busy).</summary>
+        public bool CanLaunch;
         public float DistanceToGoal;
         public float SecondsInLeg;
         public bool PlayerNearby;
@@ -153,7 +202,8 @@ namespace GoodForBusiness.Logic
             if (inFacility) return RescueAction.TeleportHome;
             if (trip.GaveUp) return RescueAction.None;
             if (trip.NearestMonsterDistance < trip.TurnBackDistance) return i.Aboard || trip.GaveUp ? RescueAction.None : RescueAction.HoldBack;
-            if (i.Aboard && !(trip.ShipLanded && trip.DoorOpen && trip.AboardWithRoute)) return RescueAction.None;
+            if (i.Aboard && !(trip.ShipLanded && trip.DoorOpen && trip.AboardWithRoute))
+                return trip.ShipLanded && trip.DoorOpen && i.CanLaunch ? RescueAction.LaunchOut : RescueAction.None;
             return Leg(i);
         }
 

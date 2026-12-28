@@ -2021,8 +2021,9 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
-        private float NearestMonsterTo(Vector3 point)
+        private float NearestMonsterTo(Vector3 point, out string? name)
         {
+            name = null;
             float best = float.PositiveInfinity;
             var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
             if (list == null) return best;
@@ -2031,12 +2032,14 @@ namespace GoodForBusiness.Slimes
             {
                 if (!IsThreat(e, sets)) continue;
                 float d = Vector3.Distance(e.transform.position, point);
-                if (d < best) best = d;
+                if (d < best) { best = d; name = e!.enemyType != null ? e.enemyType.enemyName : "monster"; }
             }
             return best;
         }
 
         /// <summary>Fills the candidate list from the players Hung to Dry says are wrapped.</summary>
+        private bool CanLaunchOut(StartOfRound round) => LaunchEnabled && _sync != null && LeaveShipWhy(round) == null;
+
         private void BuildRescueCandidates(StartOfRound round, bool company, bool aboard, Vector3? outDoor, Vector3? inDoor, bool goesInside, float turnBack)
         {
             _rList.Clear();
@@ -2056,31 +2059,78 @@ namespace GoodForBusiness.Slimes
                     OnGround = HungToDryApi.IsOnGround(p),
                     Buried = HungToDryApi.IsBuried(p),
                     Dormant = HungToDryApi.IsDormant(p),
-                    SpiderDistance = NearestMonsterTo(cocoon),
+                    SpiderDistance = NearestMonsterTo(cocoon, out var guard),
+                    Guard = guard,
+                    Straight = Flat(pos, cocoon),
                 };
+                bool tooBig = IsTooBig;
                 if (p.isInsideFactory)
                 {
-                    if (!goesInside || company || !outDoor.HasValue || !inDoor.HasValue) c.RouteOk = false;
-                    else if (InFacility) { c.Distance = Flat(pos, cocoon); c.RouteOk = true; }
+                    if (tooBig) { c.RouteOk = false; c.RouteWhy = RescueRouteWhy.TooBigInside; }
+                    else if (!goesInside || company || !outDoor.HasValue || !inDoor.HasValue) { c.RouteOk = false; c.RouteWhy = RescueRouteWhy.NoFacilityTrip; }
+                    else if (InFacility) { c.Distance = c.Straight; c.RouteOk = true; c.RouteWhy = RescueRouteWhy.InFacility; }
                     else
                     {
                         c.Distance = Flat(pos, outDoor.Value) + Flat(inDoor.Value, cocoon);
-                        c.RouteOk = !aboard || ShipWalkMap.CanLeave(pos);
+                        bool walk = !aboard || ShipWalkMap.CanLeave(pos);
+                        c.RouteOk = walk || CanLaunchOut(round);
+                        c.RouteWhy = walk ? RescueRouteWhy.Walk : c.RouteOk ? RescueRouteWhy.Launch : RescueRouteWhy.NoWalkNoLaunch;
                     }
                 }
-                else if (InFacility) c.RouteOk = false;
-                else if (aboard)
+                else if (InFacility) { c.RouteOk = false; c.RouteWhy = RescueRouteWhy.InFacility; }
+                else if (aboard && !tooBig)
                 {
-                    c.Distance = Flat(pos, cocoon);
-                    c.RouteOk = ShipWalkMap.CanLeave(pos);
+                    c.Distance = c.Straight;
+                    bool walk = ShipWalkMap.CanLeave(pos);
+                    c.RouteOk = walk || CanLaunchOut(round);
+                    c.RouteWhy = walk ? RescueRouteWhy.Walk : c.RouteOk ? RescueRouteWhy.Launch : RescueRouteWhy.NoWalkNoLaunch;
                 }
                 else
                 {
-                    c.RouteOk = NavLength(pos, cocoon, out float len);
-                    c.Distance = len;
+                    // On the ground, or a too-big slime on the deck. With no nav path the straight line counts, and the stuck jump covers a bad path.
+                    if (NavLength(pos, cocoon, out float len)) { c.Distance = len; c.RouteWhy = RescueRouteWhy.Nav; }
+                    else { c.Distance = c.Straight; c.RouteWhy = RescueRouteWhy.StraightNoNav; }
+                    c.RouteOk = true;
                 }
                 _rList.Add(c);
                 _rIndex.Add(index);
+            }
+        }
+
+        private float _rStuckLogAt;
+        private float _rTriedAt = -100f;
+
+        /// <summary>Host only. Logs why this slime does or does not go, once per change, and shows it tried when it cannot reach a player.</summary>
+        private void ReportRescue(StartOfRound round, int pick, float range, float turnBack)
+        {
+            if (_rList.Count == 0) { RescueWatch.Note(this, false, "sees no wrapped player it can use"); return; }
+            var sb = new System.Text.StringBuilder();
+            var key = new System.Text.StringBuilder();
+            bool goes = false;
+            int tried = -1;
+            for (int i = 0; i < _rList.Count; i++)
+            {
+                var c = _rList[i];
+                var skip = RescueRules.Explain(c, range, turnBack);
+                if (skip == RescueSkip.Goes && i != pick) skip = RescueSkip.NotNearest;
+                if (skip == RescueSkip.Goes) goes = true;
+                if (tried < 0 && RescueRules.ShowsTried(skip)) tried = i;
+                string who = round.allPlayerScripts[_rIndex[i]].playerUsername;
+                string text = RescueRules.Describe(skip, c, range, turnBack, IsTooBig);
+                key.Append(_rIndex[i]).Append(skip).Append(c.RouteWhy).Append((int)(c.Straight / 5f)).Append((int)(c.Distance / 5f)).Append(';');
+                sb.Append(who).Append(' ').Append(text).Append("; ");
+            }
+            RescueWatch.Note(this, goes, sb.ToString());
+            if (RescueWatch.Changed(this, key.ToString()))
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime ({(IsTooBig ? "too big" : "grown")}) {sb}");
+            // Shows it tried: looks at the cocoon with a sad face, now and then, while idle.
+            if (!goes && tried >= 0 && !_rActive && Time.time - _rTriedAt >= 10f && _sync != null)
+            {
+                var p = round.allPlayerScripts[_rIndex[tried]];
+                var at = HungToDryApi.CocoonPosition(p) ?? p.transform.position;
+                _rTriedAt = Time.time;
+                _sync.HostCasinoFace(at, 3f);
+                _sync.SetEmotion(SlimeEmotion.Sad, 3f);
             }
         }
 
@@ -2102,22 +2152,22 @@ namespace GoodForBusiness.Slimes
             RefreshDoors(round, goesInside && cfg.SlimesWander.Value && !company);
             var outDoor = TripOutDoor();
             var inDoor = TripInDoor();
-            bool aboard = IsAboard(round);
+            bool aboard = !IsTooBig && IsAboard(round); // a too-big slime walks off the deck, as it does for other jobs
 
             // Pick every second, but not while the slime stands beside its player.
             if (Time.time >= _rNextPick && _rBesideSince < 0f)
             {
                 _rNextPick = Time.time + 1f;
                 BuildRescueCandidates(round, company, aboard, outDoor, inDoor, goesInside, turnBack);
-                int pick = RescueRules.PickTarget(_rList, cfg.RescueRangeMeters.Value, turnBack);
+                float range = RescueRules.RangeFor(IsTooBig, cfg.RescueRangeMeters.Value, cfg.RescueRangeMetersTooBig.Value);
+                int pick = RescueRules.PickTarget(_rList, range, turnBack);
                 int want = pick >= 0 ? _rIndex[pick] : -1;
                 if (want != _rTarget)
                 {
                     _rTarget = want;
                     _rLegSince = Time.time;
-                    if (DebugOn && want >= 0)
-                        GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime goes to player {round.allPlayerScripts[want].playerUsername}: {_rList[pick].Distance:0.0} m, {(round.allPlayerScripts[want].isInsideFactory ? "inside" : "outside")}.");
                 }
+                ReportRescue(round, pick, range, turnBack);
             }
             PlayerControllerB? target = _rTarget >= 0 && _rTarget < round.allPlayerScripts.Length ? round.allPlayerScripts[_rTarget] : null;
             if (target != null && (target.isPlayerDead || !HungToDryApi.IsWrapped(target) || HungToDryApi.IsDormant(target))) { target = null; ClearRescue(); }
@@ -2137,6 +2187,7 @@ namespace GoodForBusiness.Slimes
                 HasTarget = target != null,
                 TargetInside = _rInsideTarget,
                 Aboard = aboard,
+                CanLaunch = CanLaunchOut(round),
                 DistanceToGoal = goal.HasValue ? Flat(transform.position, goal.Value) : 0f,
                 SecondsInLeg = Time.time - _rLegSince,
                 PlayerNearby = PlayerNearby(LanternTrip.WatchDistance),
@@ -2159,7 +2210,7 @@ namespace GoodForBusiness.Slimes
                     NoProgressSeconds = Time.time - _moveAt,
                     SecondsGoingToDoor = _toDoorSince >= 0f ? Time.time - _toDoorSince : 0f,
                     NearestMonsterDistance = monster,
-                    Aboard = IsAboard(round),
+                    Aboard = aboard,
                     GaveUp = _holdGaveUp,
                     TurnBackDistance = turnBack,
                 },
@@ -2201,7 +2252,17 @@ namespace GoodForBusiness.Slimes
                     {
                         var want = InFacility ? Mode.Inside : Mode.Out;
                         if (_mode != want) { _mode = want; _plan.Rest(1f); }
-                        else if (_plan.Mode == TravelMode.Resting && goal.HasValue) _plan.SetGoal((goal.Value.x, goal.Value.z), false);
+                        else if (goal.HasValue && GoFast(round, goal.Value, "rescue") is string stuck)
+                        {
+                            if (Time.time >= _rStuckLogAt) { _rStuckLogAt = Time.time + 10f; GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime cannot set off: {stuck}."); }
+                        }
+                    }
+                    return true;
+                case RescueAction.LaunchOut:
+                    if (goal.HasValue && GoFast(round, goal.Value, "rescue") is string noLaunch)
+                    {
+                        if (Time.time >= _rStuckLogAt) { _rStuckLogAt = Time.time + 10f; GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime cannot leave the ship: {noLaunch}."); }
+                        return false;
                     }
                     return true;
                 case RescueAction.Wait:
@@ -3029,8 +3090,13 @@ namespace GoodForBusiness.Slimes
             if (!jobsOff && Kind == SlimeType.Scout && !IsTooBig && RunScout(round, tripMonster, tripTurn)) return;
             if (!jobsOff && Kind == SlimeType.Prospector && !IsTooBig && !AbilityUsedToday && RunProspector(round, tripMonster, tripTurn)) return;
             if (!jobsOff && UsesLanternTrip(Kind) && !IsTooBig && RunLantern(round, tripMonster, tripTurn, inShip)) return;
-            if (!jobsOff && Kind == SlimeType.Rescue && !IsTooBig && HungToDryApi.Available && RunRescue(round, tripMonster, tripTurn)) return;
+            if (Kind == SlimeType.Rescue)
+            {
+                RescueWatch.Tick(round);
+                if (jobsOff || !HungToDryApi.Available) RescueWatch.Note(this, false, jobsOff ? "is off: it is going home or grew inside" : "is off: Hung to Dry is not usable");
+            }
             if (Kind == SlimeType.Rescue && IsTooBig) RescueEater.Tick(this);
+            if (!jobsOff && Kind == SlimeType.Rescue && HungToDryApi.Available && RunRescue(round, tripMonster, tripTurn)) return;
             if (MedicMealTick()) return;
             if (IsTooBig) { RunTooBig(round, monster, turnBack); return; }
 
