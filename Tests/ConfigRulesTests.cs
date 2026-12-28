@@ -66,6 +66,15 @@ namespace GoodForBusiness.Tests
 
         }
         [Fact]
+        public void MigratedOldDefault_MovesOnlyTheOldDefault()
+        {
+            Assert.Equal(0.8f, ConfigRules.MigratedOldDefault(0.3f, 0.3f, 0.8f));
+            Assert.Null(ConfigRules.MigratedOldDefault(0.5f, 0.3f, 0.8f));
+            Assert.Null(ConfigRules.MigratedOldDefault(0.8f, 0.3f, 0.8f));
+            Assert.Null(ConfigRules.MigratedOldDefault(0f, 0.3f, 0.8f));
+        }
+
+        [Fact]
         public void MigratedNameList_MovesEveryPreviousDefault()
         {
             foreach (var prev in SlimeCombat.PreviousIgnored)

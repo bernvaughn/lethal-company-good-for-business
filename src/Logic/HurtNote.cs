@@ -7,24 +7,26 @@ namespace GoodForBusiness.Logic
     public static class HurtNote
     {
         public const int SampleRate = 22050;
-        public const float Seconds = 0.15f;
-        public const float Peak = 0.3f;
+        public const float Seconds = 0.25f;
+        public const float Peak = 0.9f;
         public const float AttackSeconds = 0.01f;
-        public const float MinDistance = 2f;
-        public const float MaxDistance = 15f;
-        public const float VolumeDefault = 0.3f;
+        public const float MinDistance = 3f;
+        public const float MaxDistance = 25f;
+        public const float VolumeDefault = 0.8f;
+        public const float OldVolumeDefault = 0.3f;
+        public const float DelaySeconds = 0.1f;
         public const float VolumeMin = 0f;
         public const float VolumeMax = 1f;
-        public const float BaseHz = 520f;
-        public const float StageStep = 0.84f;
-        public const float MinHz = 150f;
+        public const float SmallHz = 900f;
+        public const float LargeHz = 500f;
         public const float FallRatio = 0.6f;
 
-        /// <summary>The start pitch for a size stage. A negative stage counts as stage 0.</summary>
-        public static float StartHz(int stage)
+        /// <summary>The start pitch for a size stage: 900 Hz at stage 0 down to 500 Hz at the largest, in even musical steps.</summary>
+        public static float StartHz(int stage, int maxStage)
         {
-            int s = Math.Max(0, stage);
-            return Math.Max(MinHz, BaseHz * (float)Math.Pow(StageStep, s));
+            if (maxStage <= 0) return SmallHz;
+            int s = Math.Min(Math.Max(0, stage), maxStage);
+            return SmallHz * (float)Math.Pow(LargeHz / SmallHz, s / (double)maxStage);
         }
 
         public static float[] Samples(float startHz)

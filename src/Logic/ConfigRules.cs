@@ -121,6 +121,10 @@ namespace GoodForBusiness.Logic
         /// The new default for a name list that still holds an earlier default (same names, any order, case or spacing).
         /// Null when the list was edited, is empty, or already is the new default.
         /// </summary>
+        /// <summary>The new default when the value still equals the old default, else null (an edited value stays).</summary>
+        public static float? MigratedOldDefault(float current, float oldDefault, float newDefault) =>
+            Math.Abs(current - oldDefault) < 0.0001f ? newDefault : (float?)null;
+
         public static string? MigratedNameList(string? current, string newDefault, System.Collections.Generic.IEnumerable<string> previousDefaults)
         {
             if (string.IsNullOrWhiteSpace(current)) return null;

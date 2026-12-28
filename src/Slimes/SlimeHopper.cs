@@ -39,6 +39,10 @@ namespace GoodForBusiness.Slimes
     {
         public List<(float x, float y, float z)> Centre = new List<(float x, float y, float z)>();
         public float HalfWidth;
+        /// <summary>The body radius fitted to the deck width. The body-width floor test uses it, not the full radius.</summary>
+        public float BodyRadius;
+        /// <summary>The hop tier to start from. A retry after a refusal starts shorter.</summary>
+        public int StartTier;
     }
 
     /// <summary>
@@ -565,6 +569,7 @@ namespace GoodForBusiness.Slimes
             _foundSqueeze = false;
             _narrowest = 0f;
             _squeezePass = false;
+            if (rules.Strip != null && rules.Strip.BodyRadius > 0f) radius = Mathf.Min(radius, rules.Strip.BodyRadius);
             bool found = SearchTarget(round, heading, goal, rules, scale, radius, probe, worldFrom, ref fromLocal, ref toLocal, out k);
             float factor = Squeeze.ClampFactor(GoodForBusinessPlugin.ModConfig.SqueezeMinOpening.Value);
             if (!found && !rules.NoSqueeze && factor < 1f)
@@ -590,7 +595,7 @@ namespace GoodForBusiness.Slimes
             var elevator = round.elevatorTransform;
             bool outside = rules.Outside;
             if (!FloorY(worldFrom + Vector3.up * HopFloor.StartLift, worldFrom.y, HopFloor.StartSpan, out float floorY, out _)
-                && !(rules.Strip != null && NavFloor(worldFrom.x, worldFrom.z, worldFrom.y, out floorY))) { _tally.Add(HopRefusal.NoFloor); return false; }
+                && !(rules.Strip != null && NavFloor(worldFrom.x, worldFrom.z, worldFrom.y, out floorY, StripNavReach))) { _tally.Add(HopRefusal.NoFloor); return false; }
             float lift = worldFrom.y - floorY;
 
             var bounds = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds : new Bounds(worldFrom, Vector3.one * 100f);
@@ -643,7 +648,7 @@ namespace GoodForBusiness.Slimes
                 var surfaces = FloorSurfaces(new Vector3(c.x, HopLanding.ProbeTop(floorY, expected, stepLimit), c.z), HopLanding.ProbeSpan(floorY, expected, stepLimit));
                 var cc = c;
                 // On a bridge strip the nav mesh is the floor the route planner used, so it counts here too.
-                if (rules.Strip != null && NavFloor(c.x, c.z, floorY, out float navY)) surfaces.Add((navY, false));
+                if (rules.Strip != null && NavFloor(c.x, c.z, floorY, out float navY, StripNavReach)) surfaces.Add((navY, false));
                 var landing = HopLanding.Decide(floorY, expected,
                     new LandingRules { StepLimit = stepLimit, MapGate = mapGate, MapGateInside = rules.Leg, SkipSweepOnMapStep = rules.Leg },
                     surfaces,
@@ -724,7 +729,7 @@ namespace GoodForBusiness.Slimes
             {
                 // Only the centre line, never sideways: the tally then holds the real reason the forward spots failed.
                 bool found = false;
-                foreach (var s in StripHop.Spots((worldFrom.x, worldFrom.z), rules.Strip.Centre, HopLength.Range(scale, multiplier).max))
+                foreach (var s in StripHop.Spots((worldFrom.x, worldFrom.z), rules.Strip.Centre, HopLength.Range(scale, multiplier).max, MinHop * scale, rules.Strip.HalfWidth, rules.Strip.StartTier))
                     if (Try(s)) { spot = s; found = true; break; }
                 if (!found) return false;
             }
@@ -768,12 +773,14 @@ namespace GoodForBusiness.Slimes
             HopFloorProbe.Surfaces(StartOfRound.Instance, from, span, transform, Scale);
 
         /// <summary>The nav mesh height at a point within 0.3 m flat and 0.6 m in height of nearY.</summary>
-        private static bool NavFloor(float x, float z, float nearY, out float y)
+        private const float StripNavReach = 0.8f;
+
+        private static bool NavFloor(float x, float z, float nearY, out float y, float reach = 0.3f)
         {
             y = 0f;
-            if (!NavMesh.SamplePosition(new Vector3(x, nearY, z), out var hit, 0.6f, NavMesh.AllAreas)) return false;
+            if (!NavMesh.SamplePosition(new Vector3(x, nearY, z), out var hit, Mathf.Max(0.6f, reach), NavMesh.AllAreas)) return false;
             float dx = hit.position.x - x, dz = hit.position.z - z;
-            if (dx * dx + dz * dz > 0.09f || Mathf.Abs(hit.position.y - nearY) > 0.6f) return false;
+            if (dx * dx + dz * dz > reach * reach || Mathf.Abs(hit.position.y - nearY) > 0.6f) return false;
             y = hit.position.y;
             return true;
         }

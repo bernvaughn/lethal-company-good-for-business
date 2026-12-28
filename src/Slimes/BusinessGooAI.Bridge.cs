@@ -17,6 +17,7 @@ namespace GoodForBusiness.Slimes
         private Vector3 _stripScanTo;
         private readonly StripStall _stripStall = new StripStall();
         private FoundStrip? _stripNow;
+        private FoundStrip? _bridgeLeg;
         private readonly HashSet<(int landing, int x, int z, bool use)> _stripLogged = new HashSet<(int, int, int, bool)>();
 
         private enum BridgeStepResult { None, Use, Handled }
@@ -54,10 +55,10 @@ namespace GoodForBusiness.Slimes
             }
             foreach (var s in _strips)
             {
-                var centre = s.Strip.Centre;
-                var spots = StripHop.Spots((pos.x, pos.z), centre, maxHop);
-                if (spots.Count == 0) continue; // behind the slime
-                float offset = StripHop.Offset((pos.x, pos.z), centre);
+                var guide = s.Strip.Guide;
+                var spots = StripHop.Spots((pos.x, pos.z), guide, maxHop, 0f, s.HalfWidth, _stripStall.StartTier);
+                if (spots.Count == 0) continue; // behind the slime, or every spot leaves the strip
+                float offset = StripHop.Offset((pos.x, pos.z), guide);
                 float onRadius = s.HalfWidth + BodyRadius + 0.5f;
                 bool near = offset <= 3f * maxHop;
                 if (!near) continue;
@@ -71,31 +72,59 @@ namespace GoodForBusiness.Slimes
                         GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeStrip.RefusesLine(s.Kind, kind, reason));
                     return BridgeStepResult.Handled;
                 }
-                // Only hop on the centre line once the slime is at the strip. Before that the route hop brings it there.
-                if (offset > onRadius + 0.5f * maxHop) continue;
+                // Hop along the guide once the slime is at it. Before that the route hop brings it there. A slime already on the leg stays on it.
+                bool sameLeg = _bridgeLeg != null && _bridgeLeg.Strip.Start == s.Strip.Start;
+                if (offset > onRadius + 0.5f * maxHop && !(sameLeg && offset <= 2f * maxHop)) continue;
                 if (LogOnce(s, true)) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeStrip.UsesLine(s.Kind, Kind.ToString()));
-                rules.Strip = new StripGuide { Centre = centre, HalfWidth = s.HalfWidth };
-                rules.Leg = true; // progress is the strip's job: the centre line leads forward
+                rules.Strip = new StripGuide
+                {
+                    Centre = guide,
+                    HalfWidth = s.HalfWidth,
+                    BodyRadius = StripHop.BodyRadiusOnStrip(BodyRadius, s.Strip.Narrowest, BridgeStrips.AgentRadius()),
+                    StartTier = _stripStall.StartTier,
+                };
+                rules.Leg = true; // progress is the strip's job: the guide leads forward
                 rules.KeepInBox = false;
                 rules.KeepFromDoor = false;
                 _stripNow = s;
+                _bridgeLeg = s;
                 hopGoal = new Vector3(spots[0].x, pos.y, spots[0].z);
                 return BridgeStepResult.Use;
             }
+            _bridgeLeg = null;
             return BridgeStepResult.None;
         }
 
-        /// <summary>A strip hop was refused. After three in a row the slime names the real reason and takes the stall fallback.</summary>
+
+        /// <summary>Logs the progress of a successful strip hop, once per hop.</summary>
+        private void NoteBridgeHop(Vector3 pos, float hopLen)
+        {
+            if (_stripNow == null || !GoodForBusinessPlugin.ModConfig.DebugLogging.Value) return;
+            var (along, total) = StripHop.Progress((pos.x, pos.z), _stripNow.Strip.Guide);
+            var (n, m) = StripHop.HopCount(along, total - along, hopLen);
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeStrip.OnBridgeLine(_stripNow.Kind, n, m, _stripNow.Strip.Narrowest));
+        }
+
+        /// <summary>
+        /// A strip hop was refused. On a bridge leg the slime never takes a ladder jump, another door or the NoFloor rescue: it retries
+        /// along the guide with a shorter hop, and logs why. The stall fallback is for a real refusal from the fit check only.
+        /// </summary>
         private bool StripHopRefused(Vector3 pos)
         {
-            _stripStall.Refused();
-            if (!_stripStall.Due || _stripNow == null || _hopper == null) return false;
-            _stripStall.Reset();
-            var s = _stripNow;
-            string reason = $"hop refused {_hopper.LastRefusal}" + (string.IsNullOrEmpty(_hopper.LastBlocker) ? "" : $", blocker {_hopper.LastBlocker}");
-            string kind = Kind.ToString();
-            if (!StallFallback(pos, false, "", other => BridgeStrip.RefusesLine(s.Kind, kind, reason) + ", " + other))
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeStrip.RefusesLine(s.Kind, kind, reason));
+            var why = _hopper != null ? _hopper.LastRefusal : HopRefusal.None;
+            var act = BridgeLeg.Decide(why, _bridgeLeg != null, IsTooBig);
+            if (act == BridgeLegAction.Normal) return false;
+            if (act == BridgeLegAction.RetryShorter)
+            {
+                _stripStall.Refused();
+                if (_stripStall.Count % StripHop.RefusalsToStall == 1)
+                {
+                    string reason = $"{why}" + (_hopper != null && !string.IsNullOrEmpty(_hopper.LastBlocker) ? $", blocker {_hopper.LastBlocker}" : "")
+                        + $", retrying with a shorter hop (try {_stripStall.Count})";
+                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeStrip.HopRefusedLine(Kind.ToString(), reason));
+                }
+            }
+            _plan.Rest(RestSeconds());
             return true;
         }
     }

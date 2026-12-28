@@ -111,5 +111,63 @@ namespace GoodForBusiness.Tests
             Assert.False(ClingerMeal.PromptOn(false, true));
             Assert.False(ClingerMeal.PromptOn(true, false));
         }
+
+        private static ClingerMeal.ComeCandidate Cand(float d, bool rescue = false) => new ClingerMeal.ComeCandidate
+        { Distance = d, IsRescue = rescue, CanWalk = true, SameSide = true, RouteOk = true };
+
+        [Fact] public void OrEmpty_NullIsEmpty()
+        {
+            Assert.Empty(ClingerMeal.OrEmpty<int>(null));
+            var l = new List<int> { 1, 2 };
+            Assert.Same(l, ClingerMeal.OrEmpty(l));
+        }
+
+        [Fact] public void WarnOnce_OncePerKey()
+        {
+            Assert.True(WarnOnce.First("test-key-a"));
+            Assert.False(WarnOnce.First("test-key-a"));
+            Assert.True(WarnOnce.First("test-key-b"));
+        }
+
+        [Fact] public void PickComer_NearestWins()
+            => Assert.Equal(1, ClingerMeal.PickComer(new List<ClingerMeal.ComeCandidate> { Cand(9f), Cand(3f), Cand(5f) }, 20f));
+
+        [Fact] public void PickComer_RescueInRangeBeatsNearer()
+            => Assert.Equal(0, ClingerMeal.PickComer(new List<ClingerMeal.ComeCandidate> { Cand(15f, true), Cand(2f) }, 20f));
+
+        [Fact] public void PickComer_RescueOutOfRangeLoses()
+            => Assert.Equal(1, ClingerMeal.PickComer(new List<ClingerMeal.ComeCandidate> { Cand(25f, true), Cand(2f) }, 20f));
+
+        [Fact] public void PickComer_ZeroIsOffAndEmptyIsNone()
+        {
+            Assert.Equal(-1, ClingerMeal.PickComer(new List<ClingerMeal.ComeCandidate> { Cand(1f) }, 0f));
+            Assert.Equal(-1, ClingerMeal.PickComer(new List<ClingerMeal.ComeCandidate>(), 20f));
+        }
+
+        [Fact] public void PickComer_SkipsUnfit()
+        {
+            var a = Cand(1f); a.CanWalk = false;
+            var b = Cand(2f); b.SameSide = false;
+            var c = Cand(3f); c.RouteOk = false;
+            var d = Cand(4f);
+            Assert.Equal(3, ClingerMeal.PickComer(new List<ClingerMeal.ComeCandidate> { a, b, c, d }, 20f));
+        }
+
+        [Fact] public void PickComer_TooBigNotInsideButOutside()
+        {
+            var big = Cand(1f); big.TooBig = true; big.PlayerInside = true;
+            Assert.Equal(1, ClingerMeal.PickComer(new List<ClingerMeal.ComeCandidate> { big, Cand(8f) }, 20f));
+            big.PlayerInside = false;
+            Assert.Equal(0, ClingerMeal.PickComer(new List<ClingerMeal.ComeCandidate> { big, Cand(8f) }, 20f));
+        }
+
+        [Fact] public void PickComer_TieTakesLowestIndex()
+            => Assert.Equal(0, ClingerMeal.PickComer(new List<ClingerMeal.ComeCandidate> { Cand(4f), Cand(4f) }, 20f));
+
+        [Fact] public void LogLines()
+        {
+            Assert.Equal("Slime comes for a Snare Flea on Ann: Lantern, 12.3 m", ClingerMeal.ComeLogLine("Ann", "Lantern", 12.34f));
+            Assert.Equal("No slime within 20 m can come for the Snare Flea on Ann", ClingerMeal.NoComerLogLine("Ann", 20f));
+        }
     }
 }

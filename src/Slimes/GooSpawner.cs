@@ -39,6 +39,7 @@ namespace GoodForBusiness.Slimes
             MedicMealHost.Reset();
             ClingerFeed.Reset();
             ClingerRescueHost.Reset();
+            FleaComeHost.Reset();
             ShipChainHost.Reset();
         }
 
