@@ -366,7 +366,7 @@ namespace GoodForBusiness.Slimes
             WatchShip(round);
             ShipWalkMap.Refresh(round);
             RecallTick();
-            if (!isEnemyDead) { ClearDoorway(round, false); ClearOpening(round); }
+            if (!isEnemyDead) { ClearDoorway(round, false); ClearOpening(round); ClearDoorTooBig(round); }
             if (isEnemyDead) return;
             ToDeckTick(round);
             LandingLaunchHost.Tick(round);
@@ -970,7 +970,7 @@ namespace GoodForBusiness.Slimes
                 DoorOpen = !round.hangarDoorsClosed,
                 RecallActive = ShipRecall.Active,
                 RecallSecondsLeft = ShipRecall.SecondsLeft,
-                AtDeck = atDeck,
+                AtDeck = atDeck || AtRest(round),
                 DistanceFromAnchor = fromRamp,
                 Range = RoamRange(round),
                 NearestMonsterDistance = monster,
@@ -1555,7 +1555,7 @@ namespace GoodForBusiness.Slimes
         internal Vector3 PorterHome(StartOfRound round)
         {
             if (IsTooBig && CargoDoor.TryGet(this, round, out var cargoDoor)) return cargoDoor.Stand;
-            if (IsTooBig && ShipExit.TryOutsideWorld(round, out var outside)) return outside;
+            if (IsTooBig) return TooBigHome(round);
             return InsideDoorPoint(round);
         }
 
@@ -2686,7 +2686,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Where this slime goes when it returns to the ship: the deck when too big, else just inside the door.</summary>
         private Vector3 HomePoint(StartOfRound round)
         {
-            if (IsTooBig) return DeckWorld(round);
+            if (IsTooBig) return TooBigHome(round);
             var home = InsideDoorPoint(round);
             return KeepRoomHome(round, home);
         }

@@ -344,6 +344,11 @@ namespace GoodForBusiness.Slimes
                 if (o == null || o == this || o.isEnemyDead || o.InFacility) continue;
                 float r = o._hopper != null ? o._hopper.Radius : SlimeBody.BaseRadius;
                 if (SlimeLaunch.IsLaunching(o._sync) && o._launchTo.HasValue) list.Add((o._launchTo.Value.x, o._launchTo.Value.z, r));
+                else if (o.IsTooBig && o._restSpotLocal.HasValue && round.elevatorTransform != null)
+                {
+                    var rw = round.elevatorTransform.TransformPoint(o._restSpotLocal.Value);
+                    list.Add((rw.x, rw.z, r));
+                }
                 else if (!o.IsTooBig || !o.AtDeck(round)) list.Add((o.transform.position.x, o.transform.position.z, r));
             }
             return list;
@@ -597,7 +602,8 @@ namespace GoodForBusiness.Slimes
             else if (!_nearSet)
             {
                 _nearSet = true;
-                if (TryPickLaunchedSpot(round, true, out var spot)) _plan.SetGoal((spot.x, spot.z), false);
+                if (TooBigRestSpot(round, out var spot)) _plan.SetGoal((spot.x, spot.z), false);
+                else if (TryPickLaunchedSpot(round, true, out spot)) _plan.SetGoal((spot.x, spot.z), false);
             }
             return true;
         }
@@ -606,7 +612,7 @@ namespace GoodForBusiness.Slimes
         /// Host only. A ground spot for a launched too-big slime. Near the ship: in the rest ring from the hull to the slime's edge.
         /// Roaming: around where it landed. Both keep out of the lane in front of the door.
         /// </summary>
-        private bool TryPickLaunchedSpot(StartOfRound round, bool nearShip, out Vector3 spot)
+        private bool TryPickLaunchedSpot(StartOfRound round, bool nearShip, out Vector3 spot, TooBigRest.RejectTally? tally = null, Func<Vector3, bool>? extra = null)
         {
             spot = default;
             var foot = RampFoot(round);
@@ -637,21 +643,20 @@ namespace GoodForBusiness.Slimes
             }
             foreach (var c in cand)
             {
-                if (!ProbedGround.Sample(new Vector3(c.x, foot.y, c.z), 3f, out var p)) continue;
-                if (GoodForBusinessAPI.IsWanderBlocked(p) || WaterSurface.TryFind(p, p.y, out _)) continue;
-                if (InDoorLane(round, p, radius)) continue;
-                if (BodyBlockedAt(p)) continue;
-                if (InKeepClearCircle(p)) continue;
+                if (!ProbedGround.Sample(new Vector3(c.x, foot.y, c.z), 3f, out var p)) { if (tally != null) tally.NoGround++; continue; }
+                if (GoodForBusinessAPI.IsWanderBlocked(p) || WaterSurface.TryFind(p, p.y, out _)) { if (tally != null) tally.Water++; continue; }
+                if (InDoorLane(round, p, radius) || (extra != null && !extra(p))) { if (tally != null) tally.Lane++; continue; }
+                if (BodyBlockedAt(p) || InKeepClearCircle(p)) { if (tally != null) tally.Body++; continue; }
                 if (ShipHullBox.TryGet(round, out var kmin, out var kmax) && round.elevatorTransform != null)
                 {
                     var kl = round.elevatorTransform.InverseTransformPoint(p);
-                    if (HullKeepOut.Inside((kl.x, kl.z), kmin, kmax, radius)) continue;
+                    if (HullKeepOut.Inside((kl.x, kl.z), kmin, kmax, radius)) { if (tally != null) tally.Hull++; continue; }
                 }
                 if (useHull)
                 {
-                    if (IsShipBelow(round, p)) continue;
+                    if (IsShipBelow(round, p)) { if (tally != null) tally.Hull++; continue; }
                     float hd = ShipHullBox.Distance(round, p);
-                    if (hd < min || hd > max) continue;
+                    if (hd < min || hd > max) { if (tally != null) tally.OutOfBand++; continue; }
                 }
                 else
                 {
@@ -659,9 +664,9 @@ namespace GoodForBusiness.Slimes
                     {
                         var b = ship.Value;
                         b.Expand(new Vector3((radius + 2f) * 2f, 20f, (radius + 2f) * 2f));
-                        if (b.Contains(p)) continue;
+                        if (b.Contains(p)) { if (tally != null) tally.Hull++; continue; }
                     }
-                    if (Flat(p, foot) < TooBigRoam.KeepOutMeters + radius) continue;
+                    if (Flat(p, foot) < TooBigRoam.KeepOutMeters + radius) { if (tally != null) tally.OutOfBand++; continue; }
                 }
                 valid.Add((p.x, p.z));
                 ground[(p.x, p.z)] = p;
@@ -669,7 +674,7 @@ namespace GoodForBusiness.Slimes
             bool ok = useHull
                 ? LaunchSpots.Pick(pt => ShipHullBox.Distance(round, new Vector3(pt.x, foot.y, pt.z)), min, max, valid, LaunchOthers(round), radius, _rng, out var s)
                 : LaunchSpots.Pick((center.x, center.z), min, max, valid, LaunchOthers(round), radius, _rng, out s);
-            if (!ok) return false;
+            if (!ok) { if (tally != null) tally.Crowded += valid.Count; return false; }
             spot = ground[(s.x, s.z)];
             return true;
         }
