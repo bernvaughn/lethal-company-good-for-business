@@ -16,10 +16,10 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void NoteShape()
         {
-            var d = HurtNote.Samples(HurtNote.StartHz(1));
+            var d = HurtNote.Samples(HurtNote.StartHz(1, 3));
             Assert.Equal((int)(HurtNote.SampleRate * HurtNote.Seconds), d.Length);
             float peak = d.Max(System.Math.Abs);
-            Assert.InRange(peak, 0.05f, HurtNote.Peak);
+            Assert.InRange(peak, 0.5f, HurtNote.Peak);
             Assert.Equal(0f, d[0]);
             Assert.Equal(0f, d[d.Length - 1]);
         }
@@ -27,19 +27,30 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void NoteFalls()
         {
-            var d = HurtNote.Samples(HurtNote.StartHz(0));
+            var d = HurtNote.Samples(HurtNote.StartHz(0, 3));
             int h = d.Length / 2;
             Assert.True(Crossings(d, 0, h) > Crossings(d, h, d.Length));
         }
 
         [Fact]
-        public void BiggerSlimeIsLower()
+        public void PitchByStage()
         {
-            Assert.True(HurtNote.StartHz(0) > HurtNote.StartHz(1));
-            Assert.True(HurtNote.StartHz(1) > HurtNote.StartHz(2));
-            Assert.True(HurtNote.StartHz(2) > HurtNote.StartHz(3));
-            Assert.Equal(HurtNote.MinHz, HurtNote.StartHz(500));
-            Assert.Equal(HurtNote.StartHz(0), HurtNote.StartHz(-4));
+            Assert.Equal(900f, HurtNote.StartHz(0, 3), 0.5f);
+            Assert.Equal(500f, HurtNote.StartHz(3, 3), 0.5f);
+            Assert.True(HurtNote.StartHz(0, 3) > HurtNote.StartHz(1, 3));
+            Assert.True(HurtNote.StartHz(1, 3) > HurtNote.StartHz(2, 3));
+            Assert.True(HurtNote.StartHz(2, 3) > HurtNote.StartHz(3, 3));
+            Assert.Equal(HurtNote.StartHz(3, 3), HurtNote.StartHz(9, 3));
+            Assert.Equal(HurtNote.StartHz(0, 3), HurtNote.StartHz(-4, 3));
+            Assert.Equal(900f, HurtNote.StartHz(2, 0));
+        }
+
+        [Fact]
+        public void Reach()
+        {
+            Assert.Equal(25f, HurtNote.MaxDistance);
+            Assert.Equal(3f, HurtNote.MinDistance);
+            Assert.Equal(0.1f, HurtNote.DelaySeconds);
         }
 
         [Fact]
@@ -74,7 +85,7 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void VolumeSetting()
         {
-            Assert.Equal(0.3f, HurtNote.VolumeDefault);
+            Assert.Equal(0.8f, HurtNote.VolumeDefault);
             Assert.Equal(0f, HurtNote.VolumeMin);
             Assert.Equal(1f, HurtNote.VolumeMax);
         }

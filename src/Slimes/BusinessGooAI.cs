@@ -738,6 +738,7 @@ namespace GoodForBusiness.Slimes
             if (hopped)
             {
                 _stuck.NoteHop(Time.time);
+                NoteBridgeHop(pos, Flat(pos, hopGoal));
                 _stripStall.Reset();
                 _noFloor.NoteHop();
                 _noSpotLogged = false;
@@ -747,7 +748,7 @@ namespace GoodForBusiness.Slimes
             var why = _hopper != null ? _hopper.LastRefusal : HopRefusal.None;
             _stuck.NoteRefusal(why, Time.time);
             LogBlocked(round, why);
-            NoteNoFloor(round, why, pos);
+            if (rules.Strip == null) NoteNoFloor(round, why, pos); // the rescue would move a slime off the deck
             if (rules.Strip != null && StripHopRefused(pos)) return;
             if (leg == null && rules.Strip == null)
             {

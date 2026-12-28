@@ -16,11 +16,46 @@ namespace GoodForBusiness.Slimes
         {
             if (!IsServer || !IsSpawned) return;
             if (!HurtGate.TryStart((int)NetworkObjectId, Time.time)) return;
-            HurtSoundClientRpc(SizeStage.Value);
+            HurtSoundClientRpc(SizeStage.Value, SizeConfig.MaxStage);
+        }
+
+        private static UnityEngine.Audio.AudioMixerGroup? _enemyGroup;
+
+        /// <summary>The mixer group vanilla monsters use for their sounds, else the ship's 3D group, else none.</summary>
+        private static UnityEngine.Audio.AudioMixerGroup? EnemySfxGroup()
+        {
+            if (_enemyGroup != null) return _enemyGroup;
+            var round = StartOfRound.Instance;
+            string from = "";
+            if (round?.levels != null)
+            {
+                foreach (var level in round.levels)
+                {
+                    if (level?.Enemies == null) continue;
+                    foreach (var e in level.Enemies)
+                    {
+                        var ai = e?.enemyType?.enemyPrefab != null ? e.enemyType.enemyPrefab.GetComponent<EnemyAI>() : null;
+                        var g = ai != null && ai.creatureSFX != null ? ai.creatureSFX.outputAudioMixerGroup : null;
+                        if (g == null) continue;
+                        _enemyGroup = g;
+                        from = e!.enemyType.enemyName;
+                        break;
+                    }
+                    if (_enemyGroup != null) break;
+                }
+            }
+            if (_enemyGroup == null && round != null && round.ship3DAudio != null)
+            {
+                _enemyGroup = round.ship3DAudio.outputAudioMixerGroup;
+                from = "ship3DAudio";
+            }
+            if (_enemyGroup != null && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Hurt sound mixer group: {_enemyGroup.name} (from {from})");
+            return _enemyGroup;
         }
 
         [ClientRpc]
-        private void HurtSoundClientRpc(int stage)
+        private void HurtSoundClientRpc(int stage, int maxStage)
         {
             try
             {
@@ -37,19 +72,20 @@ namespace GoodForBusiness.Slimes
                     _hurtAudio.rolloffMode = AudioRolloffMode.Linear;
                     _hurtAudio.minDistance = HurtNote.MinDistance;
                     _hurtAudio.maxDistance = HurtNote.MaxDistance;
-                    var round = StartOfRound.Instance;
-                    if (round != null && round.ship3DAudio != null)
-                        _hurtAudio.outputAudioMixerGroup = round.ship3DAudio.outputAudioMixerGroup;
+                    _hurtAudio.outputAudioMixerGroup = EnemySfxGroup();
                 }
-                int key = System.Math.Max(0, stage);
+                int st = System.Math.Max(0, stage);
+                int key = System.Math.Max(0, maxStage) * 64 + st;
                 if (!HurtClips.TryGetValue(key, out var clip) || clip == null)
                 {
-                    var data = HurtNote.Samples(HurtNote.StartHz(key));
+                    var data = HurtNote.Samples(HurtNote.StartHz(st, maxStage));
                     clip = AudioClip.Create("GfbHurtNote" + key, data.Length, 1, HurtNote.SampleRate, false);
                     clip.SetData(data, 0);
                     HurtClips[key] = clip;
                 }
-                _hurtAudio.PlayOneShot(clip, Mathf.Clamp01(volume));
+                _hurtAudio.clip = clip;
+                _hurtAudio.volume = Mathf.Clamp01(volume);
+                _hurtAudio.PlayDelayed(HurtNote.DelaySeconds);
             }
             catch (System.Exception e)
             {
