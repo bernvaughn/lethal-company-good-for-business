@@ -13,6 +13,19 @@ namespace GoodForBusiness.Tests
         public void DurationClamps(float d, float expected) => Assert.Equal(expected, SpitArc.Duration(d), 3);
 
         [Fact]
+        public void ShortDance_EasesOutAtItsOwnLength()
+        {
+            const float len = TooBigAbility.LandingCheerSeconds;
+            Assert.Equal(1f, SlimeDance.Stretch(0f, len), 4);
+            Assert.Equal(1f, SlimeDance.Stretch(len, len), 4);
+            Assert.Equal(0f, SlimeDance.WiggleDegrees(len, len), 4);
+            bool moved = false;
+            for (float t = 0.3f; t < len - 0.3f; t += 0.05f) moved |= Math.Abs(SlimeDance.Stretch(t, len) - 1f) > 0.01f;
+            Assert.True(moved);
+            Assert.True(Math.Abs(SlimeDance.Stretch(len + 1f)) > 0f); // default length unchanged
+        }
+
+        [Fact]
         public void PeakStaysInRange()
         {
             foreach (var d in new[] { 0f, 1f, 5f, 50f })

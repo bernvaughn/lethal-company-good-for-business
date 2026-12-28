@@ -14,7 +14,8 @@ namespace GoodForBusiness.Logic
         Rescued = 8,
         CasinoJackpot = 9,
         AteFromMedic = 10,
-        Distracting = 11
+        Distracting = 11,
+        LandedOnMoon = 12
     }
 
     /// <summary>Rules for the happy dance on an ability. Pure logic, no Unity types.</summary>

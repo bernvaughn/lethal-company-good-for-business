@@ -22,11 +22,27 @@ namespace GoodForBusiness.Tests
         public void NeverTooBig_IsOne() => Assert.Equal(1f, TooBigAbility.GiantBoostMultiplier(Flat, Flat, 3, -1));
 
         [Theory]
-        [InlineData(true, true, true)]
-        [InlineData(true, false, false)]
-        [InlineData(false, true, false)]
-        [InlineData(false, false, false)]
-        public void IsSad_OnlyWhileFloating(bool tooBig, bool floating, bool sad)
-            => Assert.Equal(sad, TooBigAbility.IsSad(tooBig, floating));
+        [InlineData(true, true, TooBigAbility.LandingFlight.None, false, TooBigAbility.TooBigFace.Sad)] // orbit, roof, waiting for a spot
+        [InlineData(true, false, TooBigAbility.LandingFlight.None, false, TooBigAbility.TooBigFace.Normal)] // on the ground
+        [InlineData(true, true, TooBigAbility.LandingFlight.Waiting, true, TooBigAbility.TooBigFace.Sad)]
+        [InlineData(true, false, TooBigAbility.LandingFlight.Waiting, false, TooBigAbility.TooBigFace.Normal)]
+        [InlineData(true, true, TooBigAbility.LandingFlight.Flying, true, TooBigAbility.TooBigFace.Excited)]
+        [InlineData(true, true, TooBigAbility.LandingFlight.Down, true, TooBigAbility.TooBigFace.Normal)]
+        [InlineData(false, true, TooBigAbility.LandingFlight.None, false, TooBigAbility.TooBigFace.Normal)]
+        [InlineData(false, true, TooBigAbility.LandingFlight.Flying, true, TooBigAbility.TooBigFace.Normal)]
+        public void Face_FollowsTheFlight(bool tooBig, bool floating, TooBigAbility.LandingFlight flight, bool fromFloat, TooBigAbility.TooBigFace face)
+            => Assert.Equal(face, TooBigAbility.Face(tooBig, floating, flight, fromFloat));
+
+        [Theory]
+        [InlineData(-1f, TooBigAbility.LandingFlight.Waiting)]
+        [InlineData(0f, TooBigAbility.LandingFlight.Flying)]
+        [InlineData(1f, TooBigAbility.LandingFlight.Flying)]
+        [InlineData(2f, TooBigAbility.LandingFlight.Down)]
+        [InlineData(3f, TooBigAbility.LandingFlight.Down)]
+        public void StageAt_SplitsTheFlight(float t, TooBigAbility.LandingFlight stage)
+            => Assert.Equal(stage, TooBigAbility.StageAt(t, 2f));
+
+        [Fact]
+        public void HappyLandingLine_NamesTheKind() => Assert.Equal("Slime happy landing (Scout).", TooBigAbility.HappyLandingLine("Scout"));
     }
 }

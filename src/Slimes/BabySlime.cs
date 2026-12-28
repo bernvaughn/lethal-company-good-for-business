@@ -916,7 +916,7 @@ namespace GoodForBusiness.Slimes
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime casino reaction {react} ({seconds:0.0} s) at {transform.position}.");
         }
 
-        private float _danceStart, _danceUntil;
+        private float _danceStart, _danceUntil, _danceLen = SlimeDance.Seconds;
         private bool _wiggled;
 
         /// <summary>Start the happy dance for this long. Debug logs the start.</summary>
@@ -925,6 +925,7 @@ namespace GoodForBusiness.Slimes
             // A grow dance follows the eat show.
             _danceStart = Time.time + EatShow.DanceStartDelay(_eat, Time.time);
             _danceUntil = _danceStart + seconds;
+            _danceLen = seconds;
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime dance visual starts ({seconds:0} s) at {transform.position}.");
         }
@@ -996,10 +997,10 @@ namespace GoodForBusiness.Slimes
             {
                 float t = distractDance ? Time.time - _distractStart : emoteDance ? Time.time - _emoteStart : Time.time - _danceStart;
                 _wiggled = true; // _bodyRotBase is the built rotation, so a head shake in progress is never captured
-                SetBodyRot(_bodyRotBase * Quaternion.Euler(0f, distractDance ? SlimeDance.WiggleShowOff(t, distractEnv) : emoteDance ? SlimeDance.WiggleOpen(t, emoteEnv) : SlimeDance.WiggleDegrees(t), 0f));
+                SetBodyRot(_bodyRotBase * Quaternion.Euler(0f, distractDance ? SlimeDance.WiggleShowOff(t, distractEnv) : emoteDance ? SlimeDance.WiggleOpen(t, emoteEnv) : SlimeDance.WiggleDegrees(t, _danceLen), 0f));
                 if (GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
                 {
-                    float sy = distractDance ? SlimeDance.StretchShowOff(t, distractEnv) : emoteDance ? SlimeDance.StretchOpen(t, emoteEnv) : SlimeDance.Stretch(t);
+                    float sy = distractDance ? SlimeDance.StretchShowOff(t, distractEnv) : emoteDance ? SlimeDance.StretchOpen(t, emoteEnv) : SlimeDance.Stretch(t, _danceLen);
                     float sxz = 1f / Mathf.Sqrt(Mathf.Max(0.1f, sy));
                     ApplyPose(BodyPose.Resolve(BodyEffect.Dance, true, sy, NoDoor));
                 }

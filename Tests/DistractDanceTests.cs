@@ -30,6 +30,13 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void LandedOnMoonIsAppendedAsTwelve()
+        {
+            Assert.Equal(12, (int)DanceReason.LandedOnMoon);
+            Assert.Equal(12, (int)GoodForBusinessAPI.DanceReason.LandedOnMoon);
+        }
+
+        [Fact]
         public void DistractingReasonIsAppendedAsEleven()
         {
             Assert.Equal(11, (int)DanceReason.Distracting);

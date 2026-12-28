@@ -538,6 +538,8 @@ namespace GoodForBusiness.Slimes
             serverPosition = transform.position;
             if (IsAway) { _launchTo = null; return; } // a Bee Lover trip flight: BeeLoverAbility runs the rest
             _launchTo = null;
+            _flight = TooBigAbility.LandingFlight.None;
+            UpdateFace();
             _nearSet = false;
             _noFloor.NewLanding();
             if (round != null && round.elevatorTransform != null)

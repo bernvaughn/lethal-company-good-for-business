@@ -18,7 +18,32 @@ namespace GoodForBusiness.Logic
             return (float)Math.Pow(StepMultiplier, stage - firstTooBig);
         }
 
-        /// <summary>True when the sad face shows: only while a too-big slime floats outside the ship in orbit. On a moon it shows its normal face.</summary>
-        public static bool IsSad(bool tooBig, bool floating) => tooBig && floating;
+        /// <summary>Seconds of the happy dance when a too-big slime lands on a moon.</summary>
+        public const float LandingCheerSeconds = 2.5f;
+
+        /// <summary>Where a landing flight is. None = no landing flight.</summary>
+        public enum LandingFlight { None, Waiting, Flying, Down }
+
+        /// <summary>The face a too-big slime shows.</summary>
+        public enum TooBigFace { Normal, Sad, Excited }
+
+        /// <summary>Sad while it floats outside the ship (orbit, above the roof, waiting for a spot). Excited on the way down. Normal once down. A flight that waits to start stays sad when it came from outside the ship.</summary>
+        public static TooBigFace Face(bool tooBig, bool floating, LandingFlight flight, bool fromFloat)
+        {
+            if (!tooBig) return TooBigFace.Normal;
+            switch (flight)
+            {
+                case LandingFlight.Waiting: return fromFloat ? TooBigFace.Sad : TooBigFace.Normal;
+                case LandingFlight.Flying: return TooBigFace.Excited;
+                case LandingFlight.Down: return TooBigFace.Normal;
+                default: return floating ? TooBigFace.Sad : TooBigFace.Normal;
+            }
+        }
+
+        /// <summary>The stage of a flight t seconds after its start delay.</summary>
+        public static LandingFlight StageAt(float t, float duration)
+            => t < 0f ? LandingFlight.Waiting : t < duration ? LandingFlight.Flying : LandingFlight.Down;
+
+        public static string HappyLandingLine(string kind) => $"Slime happy landing ({kind}).";
     }
 }

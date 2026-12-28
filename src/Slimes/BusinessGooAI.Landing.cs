@@ -131,6 +131,7 @@ namespace GoodForBusiness.Slimes
         internal bool LaunchLate(StartOfRound round, int id, string reason)
         {
             EndLeftoverJobs(round, "late landing launch");
+            bool fromFloat = OutsideTheShip();
             ChainClear();
             var (tmin, tmax) = LaunchRules.TooBigPlanFor(Kind) == TooBigPlan.NearShip ? NearShipBandNow() : LaunchBandNow(true);
             bool got = TryFindLaunchSpot(round, tmin, tmax, true, out var spot, out bool usedFallback);
@@ -140,16 +141,30 @@ namespace GoodForBusiness.Slimes
             _wasFloating = false;
             if (!got) { LandingLaunchHost.PlaceOnRoof(round, id, this); return true; }
             BeginLaunch(round, spot, usedFallback, false);
+            StartLandingFlight(fromFloat);
             return true;
+        }
+
+        private bool OutsideTheShip() => IsFloating || _wasFloating || IsOnRoof || LandingLaunchHost.WaitsForSpot(this);
+
+        /// <summary>Host only. A too-big slime starts a landing flight: sad while it waits if it came from outside the ship, excited in the air.</summary>
+        private void StartLandingFlight(bool fromFloat)
+        {
+            if (!IsTooBig) return;
+            _flight = TooBigAbility.LandingFlight.Waiting;
+            _flightFromFloat = fromFloat;
+            UpdateFace();
         }
 
         /// <summary>Host only. Leaves the orbit or the deck and flies to its landing spot, after <paramref name="delay"/> seconds.</summary>
         internal void LaunchFromDescent(StartOfRound round, int id, Vector3 spot, bool fallback, float delay)
         {
+            bool fromFloat = OutsideTheShip();
             ChainClear(); // the orbit stops in this very frame, before the launch takes the slime off the ship
             _launchedLanding = id;
             _wasFloating = false;
             BeginLaunch(round, spot, fallback, false, null, delay);
+            StartLandingFlight(fromFloat);
         }
 
         /// <summary>Host only. Found no landing spot: floats on a flat, slow ring above the roof until take-off.</summary>
@@ -183,9 +198,11 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Leaves the wait above the roof and flies to a spot found by a retry.</summary>
         internal void LaunchFromRoof(StartOfRound round, Vector3 spot)
         {
+            bool fromFloat = OutsideTheShip();
             if (IsOnRoof) EndRoofWait(round); else ChainClear(); // a slime in its orbit leaves it as the first plan's slimes do
             _wasFloating = false;
             BeginLaunch(round, spot, false, false);
+            StartLandingFlight(fromFloat);
         }
 
         // ---- Piles ----

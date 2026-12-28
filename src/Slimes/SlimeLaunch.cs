@@ -21,7 +21,7 @@ namespace GoodForBusiness.Slimes
             /// <summary>From and To are ship-local. The slime stays a child of the ship.</summary>
             public bool Local;
             /// <summary>A door flight: From, Via1 (inside the door), Via2 (outside the door), To. Leg times and peaks are set.</summary>
-            public bool HasRoute, Started;
+            public bool HasRoute, Started, ArcStarted, TouchedDown;
             public Vector3 Via1, Via2;
             public float[] Legs = new float[0], Peaks = new float[0];
         }
@@ -176,6 +176,11 @@ namespace GoodForBusiness.Slimes
                 if (f.Local) tr.localPosition = new Vector3(p.x, p.y, p.z);
                 else tr.position = new Vector3(p.x, p.y, p.z);
                 if (host && f.Goo != null) f.Goo.serverPosition = tr.position;
+                if (host && f.Goo != null)
+                {
+                    if (!f.ArcStarted && t >= 0f) { f.ArcStarted = true; f.Goo.OnLaunchArcStart(); }
+                    if (!f.TouchedDown && t >= f.Duration) { f.TouchedDown = true; f.Goo.OnLaunchTouchdown(); }
+                }
                 if (t < f.Duration) continue;
                 // Down. Wait for the ship to land, then ride it again. A leaving ship ends the flight too.
                 if (!round.shipHasLanded && !round.shipIsLeaving) continue;

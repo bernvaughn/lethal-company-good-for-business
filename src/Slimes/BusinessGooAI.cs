@@ -120,7 +120,9 @@ namespace GoodForBusiness.Slimes
         /// <summary>This slime is at its size stage for being too big for the ship door.</summary>
         public bool IsTooBig => SizeConfig.IsTooBig(SizeStage.Value);
 
-        private bool _sadShown;
+        private TooBigAbility.TooBigFace _faceShown;
+        private TooBigAbility.LandingFlight _flight;
+        private bool _flightFromFloat;
         private bool _comingInside;
         private float _squeezeUntil;
 
@@ -373,7 +375,7 @@ namespace GoodForBusiness.Slimes
             MedicMealHost.Tick(round);
             LaunchTick(round);
             if (SlimeLaunch.IsLaunching(_sync)) return;
-            UpdateSad();
+            UpdateFace();
             if (IsFloating) return; // floats in orbit: the drive poses it
             if (ShipMoving()) { _stuck.Reset(); return; }
             _aiTimer += Time.deltaTime;
@@ -1839,7 +1841,9 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Host only. A short happy dance in place. No hops while it runs.</summary>
-        internal bool Celebrate(DanceReason reason)
+        internal bool Celebrate(DanceReason reason) => Celebrate(reason, SlimeDance.Seconds);
+
+        internal bool Celebrate(DanceReason reason, float seconds)
         {
             if (!IsServer || !IsSpawned || _sync == null) return false;
             if (!Celebration.CanStart(_sync.HostEmotion))
@@ -1847,11 +1851,11 @@ namespace GoodForBusiness.Slimes
                 if (DebugOn) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {Growth.KindName(Kind)} dance skipped ({reason}): scared or hurt.");
                 return false;
             }
-            BeginSpitShow(SlimeDance.Seconds);
+            BeginSpitShow(seconds);
             EmitNoise(SlimeNoise.Dance);
-            _sync.HoldHappy(SlimeDance.Seconds);
-            DanceClientRpc(SlimeDance.Seconds, (int)reason);
-            if (DebugOn) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {Celebration.LogLine(Growth.KindName(Kind), reason, SlimeDance.Seconds)}");
+            _sync.HoldHappy(seconds);
+            DanceClientRpc(seconds, (int)reason);
+            if (DebugOn) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {Celebration.LogLine(Growth.KindName(Kind), reason, seconds)}");
             return true;
         }
 
@@ -2885,21 +2889,43 @@ namespace GoodForBusiness.Slimes
             if (_trailMisses.ShouldLog(key)) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + TrailStart.MissLine(miss, detail));
         }
 
-        private void UpdateSad()
+        /// <summary>Host only. Sad while floating outside the ship, excited on the way down, normal otherwise.</summary>
+        internal void UpdateFace()
         {
             if (_sync == null) return;
-            bool want = TooBigAbility.IsSad(IsTooBig, IsOrbiting);
-            if (want == _sadShown) return;
-            _sadShown = want;
-            if (want) _sync.SetEmotion(SlimeEmotion.Sad);
-            else _sync.ClearEmotion(SlimeEmotion.Sad);
+            if (_flight != TooBigAbility.LandingFlight.None && !SlimeLaunch.IsLaunching(_sync)) _flight = TooBigAbility.LandingFlight.None; // the flight was cancelled
+            var want = TooBigAbility.Face(IsTooBig, IsFloating, _flight, _flightFromFloat);
+            if (want == _faceShown) return;
+            if (_faceShown == TooBigAbility.TooBigFace.Sad) _sync.ClearEmotion(SlimeEmotion.Sad);
+            else if (_faceShown == TooBigAbility.TooBigFace.Excited) _sync.ClearEmotion(SlimeEmotion.Excited);
+            _faceShown = want;
+            if (want == TooBigAbility.TooBigFace.Sad) _sync.SetEmotion(SlimeEmotion.Sad);
+            else if (want == TooBigAbility.TooBigFace.Excited) _sync.SetEmotion(SlimeEmotion.Excited);
+        }
+
+        /// <summary>Host only. The landing arc starts: excited on the way down.</summary>
+        internal void OnLaunchArcStart()
+        {
+            if (_flight != TooBigAbility.LandingFlight.Waiting) return;
+            _flight = TooBigAbility.LandingFlight.Flying;
+            UpdateFace();
+        }
+
+        /// <summary>Host only. The landing arc ends on the moon: happy face and a short dance, before the ship settles.</summary>
+        internal void OnLaunchTouchdown()
+        {
+            if (_flight != TooBigAbility.LandingFlight.Waiting && _flight != TooBigAbility.LandingFlight.Flying) return;
+            _flight = TooBigAbility.LandingFlight.Down;
+            UpdateFace();
+            Celebrate(DanceReason.LandedOnMoon, TooBigAbility.LandingCheerSeconds);
+            if (DebugOn) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + TooBigAbility.HappyLandingLine(Kind.ToString()));
         }
 
         public override void DoAIInterval()
         {
             if (!IsServer || isEnemyDead || Captured || _holdHost) return;
             if (Kind == SlimeType.Porter && StartOfRound.Instance != null) Porter?.WatchDropship(StartOfRound.Instance);
-            UpdateSad();
+            UpdateFace();
             if (StartOfRound.Instance != null) TickScoutTrail(StartOfRound.Instance);
             {
                 var r = StartOfRound.Instance;

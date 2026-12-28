@@ -55,7 +55,7 @@ namespace GoodForBusiness.Logic
             new SlimeLoreEntry(SlimeType.Equipment, "EQUIPMENT SLIME", "equipment",
                 "Blue, and hungry. It eats scrap and gives nothing back until it has had {EquipmentCost}.",
                 "Each day we land on a moon it spits out one item from the store. Feed it more and the items get pricier.",
-                "Past size {DoorLimitStage} it does not fit the door. It keeps its daily gift and drops it beside itself on the deck. It looks sad only while it floats outside the ship in orbit."),
+                "Past size {DoorLimitStage} it does not fit the door. It keeps its daily gift and drops it beside itself on the deck. It looks sad only while it floats outside the ship, in orbit or above the roof with no place to land. It is excited on the way down and lands on a moon with a happy little dance."),
             new SlimeLoreEntry(SlimeType.BeeLover, "BEE LOVER SLIME", "beelover",
                 "Yellow and black, smells of honey. Feed it {BeeLoverCost} and it grows.",
                 "Once a day it leaves for {TripSeconds} seconds. If a hive is still on the moon, it brings it back as a Slimed Beehive worth {BeehiveValue}. Do not ask how. A bigger one makes a pricier hive.",

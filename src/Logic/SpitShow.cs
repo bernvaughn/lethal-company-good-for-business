@@ -152,24 +152,24 @@ namespace GoodForBusiness.Logic
         public const float StretchAmount = 0.18f;
         public const float WiggleAmount = 12f;
 
-        private static float Envelope(float t)
+        private static float Envelope(float t, float seconds)
         {
-            if (t <= 0f || t >= Seconds) return 0f;
+            if (t <= 0f || t >= seconds) return 0f;
             float a = Math.Min(1f, t / Ease);
-            float b = Math.Min(1f, (Seconds - t) / Ease);
+            float b = Math.Min(1f, (seconds - t) / Ease);
             return Math.Min(a, b);
         }
 
         /// <summary>Vertical scale factor. 1 is rest.</summary>
-        public static float Stretch(float t)
+        public static float Stretch(float t, float seconds = Seconds)
         {
-            return 1f + StretchAmount * Envelope(t) * (float)Math.Sin(2.0 * Math.PI * Hz * t);
+            return 1f + StretchAmount * Envelope(t, seconds) * (float)Math.Sin(2.0 * Math.PI * Hz * t);
         }
 
         /// <summary>Yaw wiggle in degrees. 0 is rest.</summary>
-        public static float WiggleDegrees(float t)
+        public static float WiggleDegrees(float t, float seconds = Seconds)
         {
-            return WiggleAmount * Envelope(t) * (float)Math.Sin(2.0 * Math.PI * Hz * 0.5 * t);
+            return WiggleAmount * Envelope(t, seconds) * (float)Math.Sin(2.0 * Math.PI * Hz * 0.5 * t);
         }
 
         /// <summary>Open-ended envelope: ramps in over Ease, holds, ramps out over Ease after the stop. sinceStop is null while it runs.</summary>

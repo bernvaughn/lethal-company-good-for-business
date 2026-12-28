@@ -525,7 +525,7 @@ namespace GoodForBusiness.Configuration
             SizePerSizeStage = config.Bind("Grown Slime", "SizePerSizeStage", SizeStages.DefaultScales,
                 new ConfigDescription("Comma-separated size per size stage, as a multiple of the base body radius (0.40 m, a baby at BabySize 1). The body radius of a stage is 0.40 m times its entry times its own SizeVariation. BabySize does not change these. The first entry is the first grown size. Each entry must be 1 or more and larger than the one before. A list that does not rise is lifted and a warning is logged. Decimals are allowed (for example 4.5). The door does not change the size.", null));
             DoorLimitStage = config.Bind("Grown Slime", "DoorLimitStage", SizeStages.DefaultDoorLimit,
-                new ConfigDescription("From this size stage upward a slime is too big for the ship door. It floats around the ship in orbit (looking sad), comes down to roam near the ship on a moon and shows its normal face there. Stage 0 is the first grown size. -1 means no slime is too big.",
+                new ConfigDescription("From this size stage upward a slime is too big for the ship door. It floats around the ship in orbit (looking sad), is excited on the way down, lands on a moon with a happy little dance, then roams near the ship with its normal face. Stage 0 is the first grown size. -1 means no slime is too big.",
                     new AcceptableValueRange<int>(-1, 10)));
 
             // Bee lover slime
