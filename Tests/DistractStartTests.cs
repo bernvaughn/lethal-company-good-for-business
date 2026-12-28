@@ -96,6 +96,9 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void RaptorCannotBeSteeredWhilePouncing()
         {
+            Assert.Equal("Distraction Slime: Raptor (state 0) takes the slime as target", DistractStart.Takes("Raptor", 0));
+            Assert.Equal("Distraction Slime: Raptor keeps its own path: pouncing (state 4)", DistractStart.Keeps("Raptor", null, "pouncing", 4));
+            Assert.Equal("not in help-call mode", DrawOutcome.Judge(false, null, false, null, 0f, "not in help-call mode").Reason);
             Assert.Equal("pouncing", RaptorDraw.WhyNotSettable(4));
             Assert.Null(RaptorDraw.WhyNotSettable(2));
             Assert.Null(RaptorDraw.WhyNotSettable(0));

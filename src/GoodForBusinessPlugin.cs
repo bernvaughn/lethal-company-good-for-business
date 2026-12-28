@@ -49,7 +49,7 @@ namespace GoodForBusiness
             Compat.FairAiQuicksand.TryPatch(harmony);
             Compat.LethalCasinoGames.TryPatch(harmony);
             Compat.LethalGorilla.Init();
-            Compat.JpogRaptor.Init();
+            Compat.JpogRaptor.Init(harmony);
             if (Compat.LethalCasino.Loaded) gameObject.AddComponent<Slimes.CasinoWatchTicker>();
             TryRegisterInteractiveTerminal();
 

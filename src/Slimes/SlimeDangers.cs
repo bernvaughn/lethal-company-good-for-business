@@ -34,7 +34,7 @@ namespace GoodForBusiness.Slimes
                 if (cfg.DebugLogging.Value && name != null && Seen.Add(name))
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Monster seen: '{name}'");
                 if (eater && TryEatSpider(goo, monster, name, ignored, ignoredTooBig, tooBig, pos)) continue;
-                bool lured = never != null && DistractRoute.Draws(name, ignored, never, tooBig, ignoredTooBig);
+                bool lured = never != null && DistractRoute.Draws(name, ignored, never);
                 bool attacks = SlimeCombat.Attacks(name, goo.Kind, tooBig, ignored, ignoredTooBig, harmless);
                 if (!lured && !attacks) continue;
 
@@ -48,7 +48,7 @@ namespace GoodForBusiness.Slimes
                 // A too-big Distraction Slime is held, never hurt, by the monsters it distracts.
                 if (lured && goo.IsTooBig)
                 {
-                    if (dist <= SlimeCombat.Reach(name) && CanSee(monster, pos)) goo.BeginHold(monster);
+                    if (DistractRoute.HoldsTooBig(name, ignoredTooBig) && dist <= SlimeCombat.Reach(name) && CanSee(monster, pos)) goo.BeginHold(monster);
                     continue;
                 }
                 if (!attacks) continue;

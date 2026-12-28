@@ -152,6 +152,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> DistractionSlimeGrowthCost { get; }
         public ConfigEntry<float> DistractionNoticeMeters { get; }
         public ConfigEntry<string> DistractionNeverDistracts { get; }
+        public ConfigEntry<bool> DanceWhileDistracting { get; }
 
         // Cooking slime
         public ConfigEntry<int> CookingSlimeWeight { get; }
@@ -766,6 +767,8 @@ namespace GoodForBusiness.Configuration
                     new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
             DistractionNoticeMeters = config.Bind("Distraction Slime", "NoticeMeters", 40f,
                 new ConfigDescription("The reach of a Distraction Slime, slime to monster in 3D. While the ship is landed, a slime draws a monster that attacks slimes when the monster chases a player or comes near one (12 m, or 6 s of its own walking), and it is within this reach of the slime. A chase that starts out of reach logs 'too far to help'. The monster is let go beyond 1.5 times this.", new AcceptableValueRange<float>(5f, 150f)));
+            DanceWhileDistracting = config.Bind("Distraction Slime", "DanceWhileDistracting", true,
+                "A Distraction Slime dances (squash, stretch and wiggle, a little faster and bigger than the happy dance) while it tries to distract a monster. It is visual only, shown to every player, and a grown slime still hops away as fast as before.");
             DistractionNeverDistracts = config.Bind("Distraction Slime", "NeverDistracts", "",
                 "Comma-separated monster names that a Distraction Slime never draws. Empty by default: it draws every monster that attacks slimes (all but MonstersThatIgnoreSlimes), at any size. Same name matching as MonstersThatIgnoreSlimes. A listed monster still attacks it as normal. A too-big one cannot be killed by the monsters it draws: they grab it and let it go.");
             // Cooking slime (needs the Farming and Cooking mod)
