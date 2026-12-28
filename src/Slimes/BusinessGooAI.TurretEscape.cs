@@ -51,11 +51,13 @@ namespace GoodForBusiness.Slimes
             if (round == null) return false;
             float now = Time.time;
             if (!TurretEscapeAllowed(round)) { _te.Active = false; return false; }
-            var skip = HuntedTurret();
+            var hunted = HuntedTurret();
+            var risk = hunted == null && (Kind == SlimeType.Porter || Kind == SlimeType.Forager) ? _porter?.RiskTurret : null;
+            var skip = hunted ?? risk;
             var zones = DangerScan.TurretZonesExcept(skip);
             var targeting = DangerScan.TurretTargeting(this);
             if (targeting.HasValue && PorterTrapHunt.Exempt(true, skip != null, targeting.Value.Turret == skip)) targeting = null;
-            if (hit && skip != null && DangerScan.TurretHitting(this, transform.position, out var h) && PorterTrapHunt.Exempt(true, true, h.Turret == skip)) hit = false;
+            if (hit && hunted != null && DangerScan.TurretHitting(this, transform.position, out var h) && PorterTrapHunt.Exempt(true, true, h.Turret == skip)) hit = false;
             if (zones.Count == 0 && !targeting.HasValue && !hit)
             {
                 if (_te.Active) EndTurretEscape(now);

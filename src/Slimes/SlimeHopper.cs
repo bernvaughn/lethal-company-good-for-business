@@ -30,6 +30,8 @@ namespace GoodForBusiness.Slimes
         public StripGuide? Strip;
         /// <summary>This hop may cross a shut ship door. No hop caller sets it: only a launch, a fly-home or a door shot passes a shut door.</summary>
         public bool DoorPass;
+        /// <summary>The slime carries a load home. Within the last hops it passes the door keep-out and idle slimes (see RightOfWay).</summary>
+        public bool Carrier;
 
         public static HopRules Default(bool outside) => new HopRules { KeepInBox = !outside, KeepFromDoor = !outside, Outside = outside };
     }
@@ -53,7 +55,7 @@ namespace GoodForBusiness.Slimes
     /// </summary>
     public class SlimeHopper : NetworkBehaviour
     {
-        private static readonly List<SlimeHopper> All = new List<SlimeHopper>();
+        internal static readonly List<SlimeHopper> All = new List<SlimeHopper>();
         private const float BaseRadius = 0.12f;
         private const float MinHop = HopLength.MinHop;
         internal const float PlayerRadius = 0.4f;
@@ -191,13 +193,14 @@ namespace GoodForBusiness.Slimes
         private readonly RefusalTally _tally = new RefusalTally();
 
         /// <summary>Flat discs of every other slime and its reserved landing spot. The excluded root is left out.</summary>
-        internal static List<(float x, float z, float r)> CollectDiscs(Transform? exclude, float? floor = null)
+        internal static List<(float x, float z, float r)> CollectDiscs(Transform? exclude, float? floor = null, Func<SlimeHopper, bool>? skip = null)
         {
             var list = new List<(float x, float z, float r)>();
             var elevator = StartOfRound.Instance != null ? StartOfRound.Instance.elevatorTransform : null;
             foreach (var h in All)
             {
                 if (h == null || (exclude != null && h.transform == exclude)) continue;
+                if (skip != null && skip(h)) continue;
                 var pos = h.transform.position;
                 float r = h.Radius;
                 if (!floor.HasValue || !FloorJump.OtherFloor(floor.Value, pos.y)) list.Add((pos.x, pos.z, r));
@@ -208,6 +211,13 @@ namespace GoodForBusiness.Slimes
                 }
             }
             return list;
+        }
+
+        /// <summary>This slime is idle and not hopping, so it gives way to a slime that carries a load home.</summary>
+        private bool YieldsToCarrier()
+        {
+            var goo = GetComponent<BusinessGooAI>();
+            return goo == null || RightOfWay.Yields(goo.BusyNow, goo.CarryingHome, IsHopping);
         }
 
         private void Awake()
@@ -616,7 +626,9 @@ namespace GoodForBusiness.Slimes
             var bounds = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds : new Bounds(worldFrom, Vector3.one * 100f);
             bool hasDoor = ShipExit.TryThresholdWorld(round, out var doorPos);
 
-            var slimeDiscs = CollectDiscs(transform);
+            // A carrier in its last hops has the right of way: idle slimes in its path are not obstacles (they are asked to move aside).
+            bool carrierNear = rules.Carrier && hasDoor && RightOfWay.InLastHops(Mathf.Sqrt((doorPos.x - worldFrom.x) * (doorPos.x - worldFrom.x) + (doorPos.z - worldFrom.z) * (doorPos.z - worldFrom.z)));
+            var slimeDiscs = CollectDiscs(transform, null, carrierNear ? (Func<SlimeHopper, bool>)(h => h.YieldsToCarrier()) : null);
             var playerDiscs = new List<(float x, float z, float r)>();
             if (round.allPlayerScripts != null)
                 foreach (var pl in round.allPlayerScripts)
@@ -649,7 +661,7 @@ namespace GoodForBusiness.Slimes
                     if (!HopTargets.MakesProgress(goalDist, Mathf.Sqrt(gx * gx + gz * gz), MinHop * scale)) { _tally.Add(HopRefusal.NotCloser); return false; } // every hop must get closer
                 }
                 if (rules.KeepInBox && !HopTargets.InBox(c, (bounds.min.x, bounds.min.z), (bounds.max.x, bounds.max.z), radius)) { _tally.Add(HopRefusal.OutsideShipBox); return false; }
-                if (rules.KeepFromDoor && hasDoor && !HopTargets.OutsideKeepOut(c, (doorPos.x, doorPos.z), DoorKeepOut * Mathf.Max(1f, scale * 0.5f))) { _tally.Add(HopRefusal.DoorKeepOut); return false; }
+                if (rules.KeepFromDoor && !carrierNear && hasDoor && !HopTargets.OutsideKeepOut(c, (doorPos.x, doorPos.z), DoorKeepOut * Mathf.Max(1f, scale * 0.5f))) { _tally.Add(HopRefusal.DoorKeepOut); return false; }
                 if (!rules.DoorPass && ShipDoorGate.Blocks(round, worldFrom, new Vector3(c.x, worldFrom.y, c.z), _squeezePass ? DoorCross.Squeeze : DoorCross.Hop, false)) { _tally.Add(HopRefusal.DoorShut); return false; }
                 if (rules.KeepOutOfRoom && !bounds.Contains(worldFrom) && bounds.Contains(new Vector3(c.x, bounds.center.y, c.z))) { _tally.Add(HopRefusal.OutsideShipBox); return false; }
                 if (!HopTargets.IsClearOrSeparating((worldFrom.x, worldFrom.z), c, radius, slimeDiscs)) { _tally.Add(HopRefusal.OtherSlime); return false; } // a slime in a pile may hop away

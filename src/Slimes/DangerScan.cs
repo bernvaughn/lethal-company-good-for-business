@@ -212,6 +212,16 @@ namespace GoodForBusiness.Slimes
             return null;
         }
 
+        /// <summary>The active turret whose fire covers the point, or null.</summary>
+        public static Turret? TurretCovering(Vector3 p)
+        {
+            Refresh();
+            foreach (var info in Turrets)
+                if (DangerZones.Covers((info.Origin.x, info.Origin.z), (info.AimForward.x, info.AimForward.z), DangerZones.TurretRange, DangerZones.TurretHalfAngleDeg + 5f, (p.x, p.z)))
+                    return info.Turret;
+            return null;
+        }
+
         /// <summary>True when an active turret's fire covers the point.</summary>
         public static bool ActiveTurretCovers(Vector3 p) => FiringTurretCovering(p) != null;
 

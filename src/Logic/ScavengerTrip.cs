@@ -37,7 +37,11 @@ namespace GoodForBusiness.Logic
         /// <summary>At the inside exit. Go out.</summary>
         ExitFacility,
         /// <summary>Stuck with nobody to see it. Jump to the goal.</summary>
-        TeleportToGoal
+        TeleportToGoal,
+        /// <summary>Carrying a load, no progress toward the ship. Use the shared carrier fallback (other approach, then place or spit).</summary>
+        Unstick,
+        /// <summary>The ship takes off and pulls the slime aboard with its load. Not a delivered trip.</summary>
+        PulledAboard
     }
 
     public struct ScavengerInput
@@ -97,8 +101,10 @@ namespace GoodForBusiness.Logic
             if (i.Phase == ScavPhase.Carry)
             {
                 if (i.SlimeDead || i.Fleeing) return ScavAction.Drop;
-                // A recall pulls the slime to the deck with its load, so it is delivered there.
-                if (i.RecallActive || i.AtDeliver) return ScavAction.Deliver;
+                // A recall pulls the slime to the deck with its load. That is counted apart from a delivery.
+                if (i.RecallActive) return ScavAction.PulledAboard;
+                if (i.AtDeliver) return ScavAction.Deliver;
+                if (i.StuckSeconds >= PorterStuck.OtherApproachSeconds) return ScavAction.Unstick;
                 return ScavAction.CarryOn;
             }
             if (i.SlimeDead) return i.Phase == ScavPhase.Idle ? ScavAction.Stay : ScavAction.Abort;

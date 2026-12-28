@@ -79,7 +79,19 @@ namespace GoodForBusiness.Tests
                 Assert.Equal(ScavAction.Abort, ScavengerTrip.Decide(i));
             }
             var carry = Base(ScavPhase.Carry); carry.RecallActive = true;
-            Assert.Equal(ScavAction.Deliver, ScavengerTrip.Decide(carry));
+            Assert.Equal(ScavAction.PulledAboard, ScavengerTrip.Decide(carry));
+        }
+
+        [Fact]
+        public void Carry_StuckNearTheShipUsesTheSharedFallback()
+        {
+            var i = Base(ScavPhase.Carry);
+            i.StuckSeconds = 3f;
+            Assert.Equal(ScavAction.CarryOn, ScavengerTrip.Decide(i));
+            i.StuckSeconds = PorterStuck.OtherApproachSeconds;
+            Assert.Equal(ScavAction.Unstick, ScavengerTrip.Decide(i));
+            i.AtDeliver = true;
+            Assert.Equal(ScavAction.Deliver, ScavengerTrip.Decide(i));
         }
 
         [Fact]

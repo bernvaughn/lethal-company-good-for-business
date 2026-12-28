@@ -87,7 +87,7 @@ namespace GoodForBusiness.Logic
     {
         private sealed class Row
         {
-            public int Started, Finished, Abandoned;
+            public int Started, Finished, Abandoned, Pulled;
             public readonly SortedDictionary<string, int> Why = new SortedDictionary<string, int>(StringComparer.Ordinal);
         }
 
@@ -105,6 +105,12 @@ namespace GoodForBusiness.Logic
         public void Start(string kind) => For(kind).Started++;
 
         public void Finish(string kind) => For(kind).Finished++;
+
+        /// <summary>The ship took off and pulled the slime aboard with its load. This is not a delivered trip.</summary>
+        public void PulledAtTakeOff(string kind) => For(kind).Pulled++;
+
+        /// <summary>Kinds whose line says "delivered", and counts a take-off pull apart.</summary>
+        public static bool CountsPulls(string kind) => kind == "Scavenger";
 
         public void Abandon(string kind, string why)
         {
@@ -138,7 +144,10 @@ namespace GoodForBusiness.Logic
                 if (!first) sb.Append("; ");
                 first = false;
                 var r = pair.Value;
-                sb.Append(pair.Key).Append(" started ").Append(r.Started).Append(", finished ").Append(r.Finished).Append(", abandoned ").Append(r.Abandoned);
+                sb.Append(pair.Key).Append(" started ").Append(r.Started);
+                if (CountsPulls(pair.Key)) sb.Append(", delivered ").Append(r.Finished).Append(", pulled aboard at take-off ").Append(r.Pulled);
+                else sb.Append(", finished ").Append(r.Finished);
+                sb.Append(", abandoned ").Append(r.Abandoned);
                 if (r.Why.Count > 0)
                 {
                     sb.Append(" (");
