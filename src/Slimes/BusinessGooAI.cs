@@ -576,7 +576,7 @@ namespace GoodForBusiness.Slimes
             if (Scav != null && Scav.Active)
             {
                 if (Scav.Waiting) { _plan.Rest(1f); return; }
-                SetGoal3(Scav.Carrying ? HomePoint(round) : Scav.Goal, Scav.Carrying);
+                SetGoal3(Scav.Carrying && !InFacility ? HomePoint(round) : Scav.Goal, Scav.Carrying && !InFacility);
                 return;
             }
             if (Casino != null && Casino.Active)
@@ -1073,7 +1073,8 @@ namespace GoodForBusiness.Slimes
         /// <summary>Sets the travel goal for a trip. Heading out uses the out mode. Carrying uses the return mode.</summary>
         internal void ScavGoal(Vector3 world, bool carrying)
         {
-            var m = carrying ? Mode.Returning : Mode.Out;
+            var m = InFacility ? Mode.Inside : carrying ? Mode.Returning : Mode.Out;
+            if (InFacility) carrying = false;
             if (_mode == m && _goal3.HasValue && Flat(_goal3.Value, world) < 1.5f) return; // same goal: the plan goes on
             _mode = m;
             SetGoal3(world, carrying);
@@ -1088,10 +1089,48 @@ namespace GoodForBusiness.Slimes
         /// <summary>The trip ended. A slime that is out walks home. One that is aboard just stops.</summary>
         internal void ScavHeadHome(StartOfRound round)
         {
+            if (InFacility && !isEnemyDead) return; // the runner walks it out
             if (isEnemyDead || IsAboard(round)) { ScavHalt(); return; }
             _mode = Mode.Returning;
             var h = HomePoint(round);
             _plan.SetGoal((h.x, h.z), true);
+        }
+
+        internal bool ScavInFacility => InFacility;
+        internal bool ScavPlayerNearby => PlayerNearby(LanternTrip.WatchDistance);
+
+        /// <summary>Every entrance of the level: id, inside point, outside point.</summary>
+        internal IReadOnlyList<(int id, Vector3 inside, Vector3 outside)> ScavEntrances(StartOfRound round)
+        {
+            RefreshDoors(round, true);
+            return _entrances;
+        }
+
+        /// <summary>Goes in by an entrance: lands on its inside point.</summary>
+        internal void ScavEnter(StartOfRound round, Vector3 inside)
+        {
+            NoteDoorReached();
+            ClearTripHold(false);
+            Teleport(round.elevatorTransform.InverseTransformPoint(inside), true);
+            _mode = Mode.Inside;
+            _plan.Rest(0.5f);
+        }
+
+        /// <summary>Goes out by an entrance: lands on its outside point.</summary>
+        internal void ScavExit(StartOfRound round, Vector3 outside)
+        {
+            ClearTripHold(false);
+            Teleport(round.elevatorTransform.InverseTransformPoint(outside), false);
+            _mode = Mode.Returning;
+            _plan.Rest(0.5f);
+        }
+
+        /// <summary>The stuck fallback: lands on a point inside the facility.</summary>
+        internal void ScavTeleportInside(StartOfRound round, Vector3 world)
+        {
+            Teleport(round.elevatorTransform.InverseTransformPoint(world), true);
+            _mode = Mode.Inside;
+            _plan.Rest(0.5f);
         }
 
         // ---- Lantern trip (host) ----

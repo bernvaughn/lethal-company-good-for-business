@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace GoodForBusiness.Logic
 {
-    public enum ScavPhase { Idle, ToTarget, Reach, Carry }
+    public enum ScavPhase { Idle, ToTarget, Reach, Carry, ToDoor, Inside, CarryOut, Leave }
 
     public enum ScavAction
     {
@@ -27,7 +27,17 @@ namespace GoodForBusiness.Logic
         /// <summary>End the trip with nothing carried.</summary>
         Abort,
         /// <summary>A monster is near on the way to the target. Back off, wait and try again.</summary>
-        HoldBack
+        HoldBack,
+        /// <summary>Hop to the outside point of the entrance.</summary>
+        GoToDoor,
+        /// <summary>At the outside door. Go in.</summary>
+        EnterFacility,
+        /// <summary>Hop to the inside point of the exit.</summary>
+        GoToExit,
+        /// <summary>At the inside exit. Go out.</summary>
+        ExitFacility,
+        /// <summary>Stuck with nobody to see it. Jump to the goal.</summary>
+        TeleportToGoal
     }
 
     public struct ScavengerInput
@@ -54,13 +64,36 @@ namespace GoodForBusiness.Logic
         public bool AtDeliver;
         public float ReachElapsed;
         public float ReachSeconds;
+        /// <summary>At the entrance point of the current leg (outside door, or the inside exit).</summary>
+        public bool AtDoor;
+        /// <summary>Seconds with no gain toward the current goal.</summary>
+        public float StuckSeconds;
+        /// <summary>A player is near, so a jump would be seen.</summary>
+        public bool PlayerNearby;
     }
 
     /// <summary>Pure rules for the Scavenger Slime trip. The game code only reads the answer.</summary>
     public static class ScavengerTrip
     {
+        /// <summary>Seconds with no progress inside the facility before an unseen jump to the goal.</summary>
+        public const float StuckTeleportSeconds = 60f;
+
         public static ScavAction Decide(ScavengerInput i)
         {
+            if (i.Phase == ScavPhase.CarryOut)
+            {
+                if (i.SlimeDead || i.Fleeing || i.RecallActive) return ScavAction.Drop;
+                if (i.AtDoor) return ScavAction.ExitFacility;
+                if (i.StuckSeconds >= StuckTeleportSeconds && !i.PlayerNearby) return ScavAction.TeleportToGoal;
+                return ScavAction.GoToExit;
+            }
+            if (i.Phase == ScavPhase.Leave)
+            {
+                if (i.SlimeDead || i.Fleeing || i.RecallActive) return ScavAction.Stay;
+                if (i.AtDoor) return ScavAction.ExitFacility;
+                if (i.StuckSeconds >= StuckTeleportSeconds && !i.PlayerNearby) return ScavAction.TeleportToGoal;
+                return ScavAction.GoToExit;
+            }
             if (i.Phase == ScavPhase.Carry)
             {
                 if (i.SlimeDead || i.Fleeing) return ScavAction.Drop;
@@ -75,7 +108,14 @@ namespace GoodForBusiness.Logic
                 return i.RouteOk ? ScavAction.GoToTarget : ScavAction.NoRoute;
             }
             if (!i.ShipLanded || i.RecallActive || i.Fleeing || i.GaveUp || !i.TargetAvailable) return ScavAction.Abort;
+            if (i.Phase == ScavPhase.Inside)
+            {
+                if (i.AtTarget) return ScavAction.Take;
+                if (i.StuckSeconds >= StuckTeleportSeconds && !i.PlayerNearby) return ScavAction.TeleportToGoal;
+                return ScavAction.GoToTarget;
+            }
             if (i.MonsterNear) return ScavAction.HoldBack;
+            if (i.Phase == ScavPhase.ToDoor) return i.AtDoor ? ScavAction.EnterFacility : ScavAction.GoToDoor;
             if (i.Phase == ScavPhase.ToTarget)
             {
                 if (!i.AtTarget) return ScavAction.GoToTarget;
@@ -91,23 +131,71 @@ namespace GoodForBusiness.Logic
             public float X, Y, Z;
             public bool Held;
             public bool InShip;
+            /// <summary>A Dead Slime item. Taken after every monster body.</summary>
+            public bool DeadSlime;
+            /// <summary>Lies inside the facility. Never picked by <see cref="PickBody"/>.</summary>
+            public bool Inside;
         }
 
-        /// <summary>The nearest free body that lies outside the ship and within range of the ship. Returns its Id, or -1.</summary>
+        /// <summary>The nearest free body outside the facility and the ship, within range of the ship. Monster bodies come before Dead Slimes. Returns its Id, or -1.</summary>
         public static int PickBody(IReadOnlyList<Body> bodies, float shipX, float shipY, float shipZ, float range, float fromX, float fromY, float fromZ)
         {
             int best = -1;
+            bool bestSlime = true;
             float bestD = float.MaxValue;
             float r2 = range * range;
             foreach (var b in bodies)
             {
-                if (b.Held || b.InShip) continue;
+                if (b.Held || b.InShip || b.Inside) continue;
                 if (Sq(b.X - shipX, b.Y - shipY, b.Z - shipZ) > r2) continue;
                 float d = Sq(b.X - fromX, b.Y - fromY, b.Z - fromZ);
-                if (d < bestD) { bestD = d; best = b.Id; }
+                if (best < 0 || (bestSlime && !b.DeadSlime) || (bestSlime == b.DeadSlime && d < bestD)) { bestD = d; best = b.Id; bestSlime = b.DeadSlime; }
             }
             return best;
         }
+
+        /// <summary>A body inside the facility, with the best entrance for it.</summary>
+        public struct InsideBody
+        {
+            public int Id;
+            public bool DeadSlime;
+            /// <summary>Walking route from the entrance's inside point to the body.</summary>
+            public float? RouteMeters;
+            /// <summary>The whole route: to the outside door plus the inside leg.</summary>
+            public float TotalMeters;
+        }
+
+        /// <summary>The body to fetch from inside. Skips bodies with no route or a route over the limit. Monster bodies first, then the shortest total. -1 when none.</summary>
+        public static int PickInside(IReadOnlyList<InsideBody> list, float maxRouteMeters)
+        {
+            int best = -1;
+            bool bestSlime = true;
+            float bestD = float.MaxValue;
+            foreach (var b in list)
+            {
+                if (!b.RouteMeters.HasValue || b.RouteMeters.Value > maxRouteMeters) continue;
+                if (best < 0 || (bestSlime && !b.DeadSlime) || (bestSlime == b.DeadSlime && b.TotalMeters < bestD)) { best = b.Id; bestSlime = b.DeadSlime; bestD = b.TotalMeters; }
+            }
+            return best;
+        }
+
+        /// <summary>The index of the entrance with the shortest total route. Both legs must have a route. A fire exit wins only when it is shorter. -1 when none.</summary>
+        public static int PickEntrance(IReadOnlyList<(float? outside, float? inside)> legs)
+        {
+            int best = -1;
+            float bestD = float.MaxValue;
+            for (int k = 0; k < legs.Count; k++)
+            {
+                if (!legs[k].outside.HasValue || !legs[k].inside.HasValue) continue;
+                float d = legs[k].outside!.Value + legs[k].inside!.Value;
+                if (d < bestD) { bestD = d; best = k; }
+            }
+            return best;
+        }
+
+        /// <summary>A grown Scavenger goes in only when nothing waits outside, the setting is on and a body lies inside.</summary>
+        public static bool GoesInside(bool grown, bool tooBig, bool entersFacility, bool somethingOutside, bool doorsFound, bool landed, bool recall, bool hasInsideCandidate) =>
+            grown && !tooBig && entersFacility && !somethingOutside && doorsFound && landed && !recall && hasInsideCandidate;
 
         private static float Sq(float x, float y, float z) => x * x + y * y + z * z;
     }
@@ -150,9 +238,9 @@ namespace GoodForBusiness.Logic
         public static bool FetchBody(bool bodyExists, bool bodyDeactivated) => bodyExists && !bodyDeactivated;
 
         /// <summary>What a load holds, by name. A monster body is never called "no body".</summary>
-        public static string Describe(bool playerBody, bool monsterBody, int items)
+        public static string Describe(bool playerBody, bool monsterBody, int items, bool deadSlime = false)
         {
-            string body = playerBody ? "1 crewmate body" : monsterBody ? "1 monster body" : "no body";
+            string body = playerBody ? "1 crewmate body" : deadSlime ? "1 Dead Slime" : monsterBody ? "1 monster body" : "no body";
             return body + ", " + items + " item" + (items == 1 ? "" : "s");
         }
     }

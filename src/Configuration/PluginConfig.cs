@@ -95,6 +95,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> ScavengerSlimeGrowthCost { get; }
         public ConfigEntry<float> ScavengerHaulRangeMeters { get; }
         public ConfigEntry<float> ScavengerReachSeconds { get; }
+        public ConfigEntry<bool> ScavengerEntersFacility { get; }
+        public ConfigEntry<float> ScavengerFacilityHaulMeters { get; }
 
         // Casino slime (needs Lethal Casino)
         public ConfigEntry<int> CasinoSlimeWeight { get; }
@@ -626,7 +628,11 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
                     new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
             ScavengerHaulRangeMeters = config.Bind("Scavenger Slime", "HaulRangeMeters", 60f,
-                new ConfigDescription("A grown Scavenger Slime hauls a dead monster body to the ship when the body lies within this many metres of the ship.", new AcceptableValueRange<float>(5f, 300f)));
+                new ConfigDescription("A grown Scavenger Slime hauls a dead monster body or a Dead Slime to the ship when it lies outside within this many metres of the ship.", new AcceptableValueRange<float>(5f, 300f)));
+            ScavengerEntersFacility = config.Bind("Scavenger Slime", "EntersFacility", true,
+                "When no body waits outside, a grown Scavenger Slime goes into the facility for a monster body or a Dead Slime that lies inside. It takes one body per trip and carries it out to the ship. A too-big Scavenger Slime never goes in. false keeps a grown Scavenger Slime outside.");
+            ScavengerFacilityHaulMeters = config.Bind("Scavenger Slime", "FacilityHaulMeters", 120f,
+                new ConfigDescription("The longest walking route, in metres, from the entrance to a body inside that a grown Scavenger Slime will take on.", new AcceptableValueRange<float>(10f, 500f)));
             ScavengerReachSeconds = config.Bind("Scavenger Slime", "ReachSeconds", 20f,
                 new ConfigDescription("A too-big Scavenger Slime reaches into the facility for this many seconds to pull back a crewmate who died inside.", new AcceptableValueRange<float>(1f, 120f)));
             // Casino slime

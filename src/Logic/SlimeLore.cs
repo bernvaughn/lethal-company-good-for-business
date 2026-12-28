@@ -46,7 +46,7 @@ namespace GoodForBusiness.Logic
             ["DoorLimitStage"] = "2", ["TripSeconds"] = "60", ["BeehiveValue"] = "175",
             ["GrownLightMeters"] = "30", ["SearchlightMeters"] = "60", ["ScoutWaitSeconds"] = "30",
             ["BiteHeal"] = "20", ["BananaCalmSeconds"] = "90", ["BananaPeaceMeters"] = "30",
-            ["RescueSeconds"] = "8", ["DigestSeconds"] = "120", ["HaulRangeMeters"] = "60",
+            ["RescueSeconds"] = "8", ["DigestSeconds"] = "120", ["HaulRangeMeters"] = "60", ["FacilityHaulMeters"] = "120",
             ["ReachSeconds"] = "20", ["RodRangeMeters"] = "25", ["PickupMeters"] = "8",
         };
 
@@ -90,7 +90,7 @@ namespace GoodForBusiness.Logic
                 "It carries more, and drops it beside the ship door because it cannot enter. It eats a trap safely. A grown one refuses a trapped delivery."),
             new SlimeLoreEntry(SlimeType.Scavenger, "SCAVENGER SLIME", "scavenger",
                 "A dull bone-white jelly, with a bone or two inside. Grows with {ScavengerCost}. Needs Sell Bodies.",
-                "While the ship is landed, it hauls dead monster bodies within {HaulRangeMeters} m to the floor by the door. The body can be sold. It turns back for live monsters.",
+                "While the ship is landed, it hauls dead monster bodies and Dead Slimes within {HaulRangeMeters} m to the floor by the door. With none outside, it goes into the facility for one, up to {FacilityHaulMeters} m from the door. The body can be sold. It turns back for live monsters.",
                 "It brings back the fallen: the body and the items a dead crewmate held. For a death inside it waits at the main entrance and reaches in for {ReachSeconds} seconds."),
             new SlimeLoreEntry(SlimeType.Casino, "CASINO SLIME", "casino",
                 "A deep-red jelly with white bands round it, like a poker chip. Grows with {CasinoCost}. Needs Lethal Casino.",

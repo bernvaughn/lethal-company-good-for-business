@@ -82,6 +82,7 @@ namespace GoodForBusiness.Slimes
                 case "RescueSeconds": return N(c.RescueSeconds.Value);
                 case "DigestSeconds": return N(c.RescueDigestSeconds.Value);
                 case "HaulRangeMeters": return N(c.ScavengerHaulRangeMeters.Value);
+                case "FacilityHaulMeters": return N(c.ScavengerFacilityHaulMeters.Value);
                 case "ReachSeconds": return N(c.ScavengerReachSeconds.Value);
                 case "RodRangeMeters": return N(c.BatteryRodRangeMeters.Value);
                 case "PickupMeters": return N(c.PorterPickupMeters.Value);
