@@ -861,7 +861,7 @@ namespace GoodForBusiness.Slimes
         private void Leave()
         {
             if (_cart != null && ShoppingCart.Usable && _cart.GetComponentsInChildren<GrabbableObject>().Length > 1) { _phase = Phase.ToCart; return; }
-            if (_carried.Count > 0) { _phase = Phase.ToShip; Stuck.Reset(); return; }
+            if (_carried.Count > 0) { _phase = Phase.ToShip; Stuck.Reset(); Stuck.HeadingHome(_carried.Count, _goo.transform.position, _goo.PorterHome(StartOfRound.Instance), "item", "items"); return; }
             End("nothing to carry");
         }
 
@@ -875,12 +875,15 @@ namespace GoodForBusiness.Slimes
             _pushing = true;
             Log("started pushing the cart to the ship.");
             _phase = Phase.ToShip;
+            Stuck.Reset();
+            Stuck.HeadingHome(1, _goo.transform.position, _goo.PorterHome(round), "cart", "carts");
         }
 
         private void TickShip(StartOfRound round)
         {
             var home = _goo.PorterHome(round);
             var here = _goo.transform.position;
+            if (_carried.Count > 0) Stuck.LogRefusal(here);
             if (_carried.Count > 0 && !_pushing && !_goo.JobFleeActive && Stuck.Step(round, here, home, false, g => SetGoal(g, true), () => BeginSpit(true), LastResort)) return;
             if (_goo.IsTooBig && CargoSpit.UseSpit(_goo.IsTooBig) && CargoDoor.TryGet(_goo, round, out var door))
             {

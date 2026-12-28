@@ -41,7 +41,6 @@ namespace GoodForBusiness.Slimes
         private float _legProgressAt;
 
         private readonly CarrierStuck _carrier;
-        private readonly RefusalWatch _refusals = new RefusalWatch();
         private bool _pulled;
 
         public ScavengerRunner(BusinessGooAI goo) { _goo = goo; _spitter = new CargoSpitter(goo); _carrier = new CarrierStuck(goo, Log); }
@@ -538,7 +537,6 @@ namespace GoodForBusiness.Slimes
             _phase = ScavPhase.Carry;
             _goal = _goo.ScavHome(round);
             _carrier.Reset();
-            _refusals.Reset();
             ResetLeg();
             _goo.ScavGoal(_goal, true);
             int bodies = _items.Count + (_carriedPlayer >= 0 ? 1 : 0);
@@ -559,9 +557,7 @@ namespace GoodForBusiness.Slimes
         {
             var home = _carrier.OtherGoal ?? _goo.ScavHome(round);
             float quiet = _carrier.Watch(pos, home, false);
-            _goo.HopRefusalNow(out string refusal, out string blocker);
-            if (_refusals.Tick(Time.time, refusal.Length == 0 ? null : refusal + blocker, out float secs))
-                Log($"refused by {refusal}{(blocker.Length > 0 ? " (" + blocker + ")" : "")} for {secs:0} s at ({pos.x:0.0}, {pos.y:0.0}, {pos.z:0.0}).");
+            _carrier.LogRefusal(pos);
             return quiet;
         }
 

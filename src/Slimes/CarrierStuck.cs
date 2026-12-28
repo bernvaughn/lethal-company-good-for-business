@@ -13,6 +13,7 @@ namespace GoodForBusiness.Slimes
         private readonly BusinessGooAI _goo;
         private readonly Action<string> _log;
         private readonly CargoProgressWatch _progress = new CargoProgressWatch();
+        private readonly RefusalWatch _refusals = new RefusalWatch();
         private bool _triedOther;
         private int _movesUsed;
         private float _routeAt = -99f;
@@ -33,6 +34,28 @@ namespace GoodForBusiness.Slimes
             _movesUsed = 0;
             OtherGoal = null;
             _routeAt = -99f;
+            _refusals.Reset();
+        }
+
+        /// <summary>Logs the start of the trip home: how many things and how far the route is.</summary>
+        public void HeadingHome(int count, Vector3 here, Vector3 home, string one, string many)
+        {
+            var path = new UnityEngine.AI.NavMeshPath();
+            float len = Flat(here, home);
+            if (UnityEngine.AI.NavMesh.CalculatePath(here, home, UnityEngine.AI.NavMesh.AllAreas, path) && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete)
+            {
+                len = 0f;
+                for (int k = 1; k < path.corners.Length; k++) len += Vector3.Distance(path.corners[k - 1], path.corners[k]);
+            }
+            _log($"heading home with {count} {(count == 1 ? one : many)}, route {len:0} m.");
+        }
+
+        /// <summary>Logs a hop refusal that lasts over 5 s, with its reason and place. Once per reason.</summary>
+        public void LogRefusal(Vector3 pos)
+        {
+            _goo.HopRefusalNow(out string refusal, out string blocker);
+            if (_refusals.Tick(Time.time, refusal.Length == 0 ? null : refusal + blocker, out float secs))
+                _log($"refused by {refusal}{(blocker.Length > 0 ? " (" + blocker + ")" : "")} for {secs:0} s at ({pos.x:0.0}, {pos.y:0.0}, {pos.z:0.0}).");
         }
 
         /// <summary>Restarts only the progress clock, as after a new goal.</summary>
