@@ -1,9 +1,9 @@
 using System;
+using GoodForBusiness.Logic.SoftMods;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using BepInEx.Bootstrap;
 using GoodForBusiness.Logic;
 using UnityEngine;
 
@@ -17,7 +17,6 @@ namespace GoodForBusiness.Compat
     internal static class FarmAndCook
     {
         public const string Guid = "MelanieMelicious.FarmAndCook";
-        private static bool? _loaded;
         private static bool _resolved, _idsBroken, _recipesBroken;
         private static Type? _ingredientType;
         private static FieldInfo? _idsField;
@@ -26,7 +25,8 @@ namespace GoodForBusiness.Compat
 
         private static readonly string[] FallbackDishNames = { "Vegetable Soup", "Meat Stew", "Fish Sticks" };
 
-        public static bool Loaded => _loaded ??= Chainloader.PluginInfos.ContainsKey(Guid);
+        private static readonly SoftLink Link = SoftMods.For(ModSpecs.FarmAndCook);
+        public static bool Loaded => Link.Ready;
 
         /// <summary>True when ingredient ids can be read. Without it the Cooking Slime does no cooking.</summary>
         public static bool Available
@@ -235,14 +235,14 @@ namespace GoodForBusiness.Compat
         {
             if (_idsBroken) return;
             _idsBroken = true;
-            GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Farming and Cooking ingredient ids are off, so the Cooking Slime feeds like other slimes: " + why);
+            Link.Fail(why + ". The Cooking Slime feeds like other slimes");
         }
 
         private static void BreakRecipes(string why)
         {
             if (_recipesBroken) return;
             _recipesBroken = true;
-            GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Farming and Cooking recipes cannot be read, so any 3 ingredients make a random dish: " + why);
+            GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Farming and Cooking " + Link.Version + " recipes cannot be read, so any 3 ingredients make a random dish: " + why);
         }
     }
 }

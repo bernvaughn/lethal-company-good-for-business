@@ -11,6 +11,25 @@ from pathlib import Path
 FORBIDDEN = ("UnityEngine", "Unity.Netcode", "BepInEx", "HarmonyLib", "LethalLib")
 REQUIRED = ("BepInEx", "Assembly-CSharp", "LethalLib")
 
+# Every assembly the DLL may reference. An optional mod must never appear here: it is read by reflection, so the
+# DLL loads without it. InteractiveTerminalAPI is the one exception. Its calls sit in a NoInlining method that runs
+# only when that plugin is loaded.
+ALLOWED_EXACT = frozenset(
+    {
+        "netstandard",
+        "mscorlib",
+        "BepInEx",
+        "0Harmony",
+        "Assembly-CSharp",
+        "Assembly-CSharp-firstpass",
+        "LethalLib",
+        "Newtonsoft.Json",
+        "DunGen",
+        "InteractiveTerminalAPI",
+    }
+)
+ALLOWED_PREFIX = ("UnityEngine.", "Unity.", "System.")
+
 # Row layouts: per table, list of column kinds. S=#Strings, G=#GUID, B=#Blob, 2/4 = fixed,
 # and coded index names resolved below.
 CODED = {
@@ -213,27 +232,51 @@ def parse(path):
     return types, refs
 
 
-def main():
-    if len(sys.argv) != 2:
-        fail("usage: check_dll.py <dll>")
-    types, refs = parse(sys.argv[1])
+def check(types, refs):
+    """Return a list of problems with the DLL's defined types and assembly references. Empty means OK."""
+    problems = []
     bad = [
         f"{ns}.{n}"
         for ns, n in types
         if any(ns == f or ns.startswith(f + ".") for f in FORBIDDEN)
     ]
     if bad:
-        fail("DLL defines forbidden types (stub leak?): " + ", ".join(bad))
+        problems.append("DLL defines forbidden types (stub leak?): " + ", ".join(bad))
     missing = [r for r in REQUIRED if r not in refs]
     if missing:
-        fail(
+        problems.append(
             "DLL is missing assembly references: "
             + ", ".join(missing)
             + f" (has: {', '.join(refs)})"
         )
+    extra = sorted(
+        {
+            r
+            for r in refs
+            if r not in ALLOWED_EXACT
+            and r != "UnityEngine"
+            and not r.startswith(ALLOWED_PREFIX)
+        }
+    )
+    if extra:
+        problems.append(
+            "DLL has a hard reference to an assembly that is not allowed (an optional mod must be read by reflection): "
+            + ", ".join(extra)
+        )
+    return problems
+
+
+def main():
+    if len(sys.argv) != 2:
+        fail("usage: check_dll.py <dll>")
+    types, refs = parse(sys.argv[1])
+    problems = check(types, refs)
+    if problems:
+        fail("; ".join(problems))
     print(
-        f"OK: {len(types)} types defined, none in forbidden namespaces; references include {', '.join(REQUIRED)}"
+        f"OK: {len(types)} types defined, none in forbidden namespaces; references include {', '.join(REQUIRED)}; no other assembly is referenced beyond the allow-list"
     )
 
 
-main()
+if __name__ == "__main__":
+    main()

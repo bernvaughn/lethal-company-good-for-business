@@ -1,6 +1,6 @@
 using System;
 using System.Collections;
-using BepInEx.Bootstrap;
+using GoodForBusiness.Logic.SoftMods;
 using UnityEngine;
 
 namespace GoodForBusiness.Compat
@@ -17,13 +17,13 @@ namespace GoodForBusiness.Compat
         public const string ScrapControllerTypeName = "LethalCasino.Custom.CustomScrapController";
         public const string ChipKey = "ChipBag";
 
-        private static bool? _loaded;
         private static GameObject? _chip;
         private static bool _looked;
         private static Type? _controller;
         private static bool _controllerLooked;
 
-        public static bool Loaded => _loaded ??= Chainloader.PluginInfos.ContainsKey(Guid);
+        internal static readonly SoftLink Link = SoftMods.For(ModSpecs.LethalCasino);
+        public static bool Loaded => Link.Ready;
 
         private static Type? FindType(string fullName)
         {
@@ -55,7 +55,8 @@ namespace GoodForBusiness.Compat
             catch (Exception e)
             {
                 if (!_looked)
-                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Could not read the Lethal Casino chips ({e.GetType().Name}: {e.Message}).");
+                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Lethal Casino {Link.Version}: could not read the chips ({e.GetType().Name}: {e.Message}). Casino chips are off.");
+                _looked = true;
             }
             _looked = _chip != null || _looked;
             return _chip;

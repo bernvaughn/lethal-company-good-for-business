@@ -1,7 +1,7 @@
 using System;
+using GoodForBusiness.Logic.SoftMods;
 using System.Collections.Generic;
 using System.Reflection;
-using BepInEx.Bootstrap;
 using GoodForBusiness.Logic;
 using UnityEngine;
 
@@ -17,13 +17,13 @@ namespace GoodForBusiness.Compat
         public const string Guid = "com.github.WhiteSpike.ShoppingCart";
         private const string Asm = "CustomItemBehaviourLibrary";
         private const string BaseType = "CustomItemBehaviourLibrary.AbstractItems.ContainerBehaviour";
-        private static bool? _loaded;
         private static bool _resolved, _broken;
         private static Type? _container;
         private static FieldInfo? _restriction, _maxItems, _maxWeight, _reduce;
         private static MethodInfo? _count, _total, _recount;
 
-        public static bool Loaded => _loaded ??= Chainloader.PluginInfos.ContainsKey(Guid);
+        private static readonly SoftLink Link = SoftMods.For(ModSpecs.ShoppingCart);
+        public static bool Loaded => Link.Ready;
 
         public static bool Usable
         {
@@ -39,7 +39,7 @@ namespace GoodForBusiness.Compat
         {
             if (_broken) return;
             _broken = true;
-            GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Shopping Cart link is off: " + why);
+            Link.Fail(why);
         }
 
         private static void Resolve()
@@ -48,7 +48,7 @@ namespace GoodForBusiness.Compat
             _resolved = true;
             try
             {
-                _container = Reflect.FindType(Asm, BaseType);
+                _container = Link.TypeOf(BaseType);
                 if (_container == null) { Break("ContainerBehaviour not found"); return; }
                 _restriction = _container.GetField("restriction", Reflect.All);
                 _maxItems = _container.GetField("maximumAmountItems", Reflect.All);

@@ -1,6 +1,6 @@
 using System;
+using GoodForBusiness.Logic.SoftMods;
 using System.Reflection;
-using BepInEx.Bootstrap;
 using GoodForBusiness.Slimes;
 using HarmonyLib;
 
@@ -12,24 +12,22 @@ namespace GoodForBusiness.Compat
     /// </summary>
     internal static class FairAiQuicksand
     {
-        private const string Guid = "GoldenKitten.FairAI";
+        private static readonly SoftLink Link = SoftMods.For(ModSpecs.FairAi);
         private const string Fallback = "[Mobs] BusinessGoo.Quicksand Kill = false in BepInEx/config/GoldenKitten.FairAI.cfg";
 
         public static void TryPatch(Harmony harmony)
         {
-            if (!Chainloader.PluginInfos.ContainsKey(Guid)) return;
+            if (!Link.Ready) return;
             try
             {
-                var type = Reflect.FindType("FairAI", "FairAI.Patches.QuickSandPatch");
-                var method = type?.GetMethod("SetSinking", Reflect.All);
+                var method = Link.Member("FairAI.Patches.QuickSandPatch", "SetSinking") as MethodInfo;
                 if (method == null) throw new MissingMethodException("FairAI.Patches.QuickSandPatch.SetSinking");
                 var prefix = typeof(FairAiQuicksand).GetMethod(nameof(Prefix), BindingFlags.Static | BindingFlags.NonPublic);
                 harmony.Patch(method, prefix: new HarmonyMethod(prefix));
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Slimes ignore FairAI quicksand.");
             }
             catch (Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Could not hook FairAI quicksand ({e.GetType().Name}: {e.Message}). Slimes can sink in quicksand. Set {Fallback}.");
+                Link.Fail($"hooking quicksand failed ({e.GetType().Name}: {e.Message}). Slimes can sink in quicksand. Set {Fallback}");
             }
         }
 

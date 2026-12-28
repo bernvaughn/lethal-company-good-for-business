@@ -23,6 +23,30 @@ Every player in the lobby needs the mod.
 6. **A dead slime is not a total loss.** A grown slime that dies swells for a moment and bursts with a wet splat, throwing blobs of goo in its own colour that land and fade after a few seconds (a bigger slime makes a bigger mess; `Visuals.DeathBurst` false plays the old 1.5 second shrink instead). A death by explosion (rocket, landmine, Old Bird missile, or a hit beside a blast) bursts much bigger and throws the Dead Slime a few metres away from the blast. It leaves a **Dead Slime** scrap item where it died, worth `DeadSlimeValueShare` (default 80%) of everything it was fed, rounded down. It lies flat like a puddle. Sell it at the Company desk, or feed it to another slime (it feeds for its value, with no food bonus). A baby slime that dies leaves nothing, and the fired reset removes slimes without an item.
 7. **Slimes are bouncy.** Fall onto the top of a grown or too-big slime and you bounce off it with no fall damage, so a slime under a ledge, a cliff or the ship's roof is a safe way down. The bounce grows with the fall speed and the slime's size (`BounceFactor`, held between `BounceMinSpeed` and `BounceMaxSpeed`). Hold jump as you land for a higher bounce (`JumpBoost`). The landing after the bounce is also free for about 3 s, so a bounce never kills. You keep control and can steer off the slime. Walking into a slime or standing on one does nothing, and a baby slime does not bounce you. The slime squashes and wobbles, makes a soft boing and is not hurt. Every player sees and hears it. `BounceOnSlimes = false` gives the game's normal fall damage.
 
+## Optional mods
+
+None of these is needed. Each one adds something when it is installed.
+
+| Optional mod | Plugin GUID | What it adds | Without it |
+| --- | --- | --- | --- |
+| Lethal Gorilla | `bcs4313_Gorilla` | Distraction Slimes draw gorillas into the mod's enemy-fight state. | Gorillas are treated like any other monster. |
+| JPOG Raptor | `JPOGRaptor` | Distraction Slimes redirect raptors through their help-call mode. | Raptors are treated like any other monster. |
+| FairAI | `GoldenKitten.FairAI` | Slimes ignore FairAI quicksand. | Slimes can sink in FairAI quicksand (set `Quicksand Kill = false` in its config). |
+| Hung to Dry | `Militus.HungToDry` | Rescue Slime and the silk bundle. | Those two are not added. |
+| TooManyEmotes | `FlipMods.TooManyEmotes` | Slimes join a player's emote. | Slimes do not join emotes. |
+| Self Sorting Storage | `zigzag.SelfSortingStorage` | Slimes put carried items in the storage unit. | Carried items drop on the floor. |
+| Interactive Terminal API | `WhiteSpike.InteractiveTerminalAPI` | The interactive slime list on the terminal. | The plain terminal page is used. |
+| LethalLevelLoader | `imabatby.lethallevelloader` | Food tags for what slimes eat. | Item names decide. |
+| DawnLib | `com.github.teamxiaolan.dawnlib` | Food tags for what slimes eat. | Item names decide. |
+| Lethal Casino | `mrgrm7.LethalCasino` | Casino Slime, the lucky chip and the reaction to the games. | No Casino Slime, chip or reaction. |
+| Lethal Casino Plus | `LittleMarkoG.LethalCasinoPlus` | The Casino Slime also reacts to the Plus games. | It reacts to the Lethal Casino games only. |
+| Sell Bodies | `Entity378.sellbodies` | Scavenger Slimes haul monster bodies. | They do not haul bodies. |
+| Farm and Cook | `MelanieMelicious.FarmAndCook` | The Cooking Slime and its recipes. | The Cooking Slime does no cooking. |
+| RandomDelivery | `Timofey.RandomDelivery` | The Porter Slime reads the mod's trap list. | It finds traps by a turret or landmine near a delivered item. |
+| Shopping Cart | `com.github.WhiteSpike.ShoppingCart` | Slimes use shopping carts. | They do not use carts. |
+
+Each mod is read by reflection (Interactive Terminal API is the one hard link, kept behind a guard). With a mod missing, the log has one line, for example `Lethal Gorilla not installed; gorilla targeting off.` If an installed mod has been updated and a member this mod reads is gone, the log has one warning with the mod, its version and the missing member, for example `Lethal Gorilla 1.5.0: Gorilla.src.GorillaAI.anger not found; gorilla targeting off.` The feature stays off for that session. CI fails if the built DLL references any other optional mod.
+
 ## Slime kinds
 
 | Kind | Look | Growth cost | What it gives |

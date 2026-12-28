@@ -2,27 +2,25 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
-using BepInEx.Bootstrap;
+using GoodForBusiness.Logic.SoftMods;
 
 namespace GoodForBusiness.Compat
 {
     /// <summary>Reads DawnLib tags by reflection. Returns "namespace:key" strings. Empty when DawnLib is missing.</summary>
     public static class DawnTags
     {
-        private const string Guid = "com.github.teamxiaolan.dawnlib";
-        private static bool _off;
+        private static readonly SoftLink Link = SoftMods.For(ModSpecs.DawnLib);
         private static MethodInfo? _getInfo;
 
         public static IReadOnlyList<string> For(Item item)
         {
             var result = new List<string>();
-            if (_off || item == null || !Chainloader.PluginInfos.ContainsKey(Guid)) return result;
+            if (item == null || !Link.Ready) return result;
             try
             {
                 if (_getInfo == null)
                 {
-                    var ext = Reflect.FindType(Guid, "Dawn.ItemExtensions");
-                    _getInfo = ext?.GetMethod("GetDawnInfo", BindingFlags.Public | BindingFlags.Static);
+                    _getInfo = Link.Member("Dawn.ItemExtensions", "GetDawnInfo") as MethodInfo;
                     if (_getInfo == null) throw new MissingMethodException("Dawn.ItemExtensions.GetDawnInfo");
                 }
                 var info = _getInfo.Invoke(null, new object[] { item });
@@ -39,8 +37,7 @@ namespace GoodForBusiness.Compat
             }
             catch (Exception e)
             {
-                _off = true;
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] DawnLib food tags are off: {e.GetType().Name}: {e.Message}");
+                Link.Fail($"reading tags failed ({e.GetType().Name}: {e.Message})");
             }
             return result;
         }

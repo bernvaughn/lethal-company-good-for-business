@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
-using BepInEx.Bootstrap;
+using GoodForBusiness.Logic.SoftMods;
 
 namespace GoodForBusiness.Compat
 {
@@ -13,49 +13,35 @@ namespace GoodForBusiness.Compat
     {
         public const string Guid = "bcs4313_Gorilla";
         private const float DefaultAlertRange = 55f;
-        private static bool? _loaded;
+        private static readonly SoftLink Link = SoftMods.For(ModSpecs.Gorilla);
         private static bool _resolved;
-        private static string? _broken;
         private static Type? _type;
         private static MethodInfo? _enter;
         private static FieldInfo? _target, _anger, _grappling, _treeHop, _friendly, _alertRange;
 
-        public static bool Loaded => _loaded ??= Chainloader.PluginInfos.ContainsKey(Guid);
+        /// <summary>True when Lethal Gorilla is installed and every member this mod reads was found.</summary>
+        public static bool Loaded => Link.Ready;
 
-        /// <summary>Plugin Awake: resolve once and log exactly one line.</summary>
-        public static void Init()
-        {
-            if (!Loaded) { GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Lethal Gorilla not installed; gorilla targeting off."); return; }
-            Resolve();
-            if (_broken == null) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Distraction Slimes can draw Lethal Gorilla gorillas.");
-            else GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Lethal Gorilla gorilla targeting off: " + _broken);
-        }
+        /// <summary>Plugin Awake: resolve once. The link logs exactly one line.</summary>
+        public static void Init() => Resolve();
 
         private static void Resolve()
         {
-            if (_resolved) return;
+            if (_resolved || !Link.Ready) return;
             _resolved = true;
-            try
-            {
-                _type = Reflect.FindTypeAnywhere("Gorilla.src.GorillaAI");
-                if (_type == null) { _broken = "Gorilla.src.GorillaAI not found"; return; }
-                _enter = _type.GetMethod("EnterEnemyAggro", Reflect.All, null, new[] { typeof(EnemyAI) }, null);
-                _target = _type.GetField("enemyAggroTarget", Reflect.All);
-                _anger = _type.GetField("anger", Reflect.All);
-                _grappling = _type.GetField("grappling", Reflect.All);
-                _treeHop = _type.GetField("treeHopActive", Reflect.All);
-                _friendly = _type.GetField("isFriendly", Reflect.All);
-                _alertRange = _type.GetField("allyAlertRange", Reflect.All);
-                string? missing = _enter == null ? "EnterEnemyAggro" : _target == null ? "enemyAggroTarget" : _anger == null ? "anger"
-                    : _grappling == null ? "grappling" : _treeHop == null ? "treeHopActive" : _friendly == null ? "isFriendly" : null;
-                if (missing != null) _broken = missing + " not found";
-            }
-            catch (Exception e) { _broken = e.Message; }
+            _type = Link.TypeOf(ModSpecs.GorillaType);
+            _enter = Link.Member(ModSpecs.GorillaType, "EnterEnemyAggro") as MethodInfo;
+            _target = Link.Member(ModSpecs.GorillaType, "enemyAggroTarget") as FieldInfo;
+            _anger = Link.Member(ModSpecs.GorillaType, "anger") as FieldInfo;
+            _grappling = Link.Member(ModSpecs.GorillaType, "grappling") as FieldInfo;
+            _treeHop = Link.Member(ModSpecs.GorillaType, "treeHopActive") as FieldInfo;
+            _friendly = Link.Member(ModSpecs.GorillaType, "isFriendly") as FieldInfo;
+            _alertRange = Link.Member(ModSpecs.GorillaType, "allyAlertRange") as FieldInfo;
         }
 
         public static bool IsGorilla(EnemyAI? m)
         {
-            if (m == null || !Loaded) return false;
+            if (m == null || !Link.Ready) return false;
             Resolve();
             return _type != null && _type.IsInstanceOfType(m);
         }
@@ -66,8 +52,8 @@ namespace GoodForBusiness.Compat
 
         public static bool TargetsSlime(EnemyAI g, EnemyAI slime)
         {
-            try { return IsGorilla(g) && _target != null && g.currentBehaviourStateIndex == (int)Logic.GorillaState.EnemyAggro && ReferenceEquals(_target.GetValue(g), slime); }
-            catch { return false; }
+            if (!IsGorilla(g) || _target == null) return false;
+            return Link.Guard(() => g.currentBehaviourStateIndex == (int)Logic.GorillaState.EnemyAggro && ReferenceEquals(_target.GetValue(g), slime), false, "reading enemyAggroTarget");
         }
 
         /// <summary>Host only. Puts the gorilla into its EnemyAggro state with the slime as target.</summary>
@@ -77,7 +63,7 @@ namespace GoodForBusiness.Compat
             try
             {
                 Resolve();
-                if (_broken != null) { why = _broken; return false; }
+                if (!Link.Ready) { why = "Lethal Gorilla link is off"; return false; }
                 if (TargetsSlime(g, slime)) return true;
                 why = Logic.GorillaDraw.WhyNotSettable(g.currentBehaviourStateIndex, Flag(_grappling, g), Flag(_treeHop, g), Flag(_friendly, g));
                 if (why != null) return false;
@@ -86,14 +72,13 @@ namespace GoodForBusiness.Compat
                 why = $"the gorilla did not switch (state {g.currentBehaviourStateIndex})";
                 return false;
             }
-            catch (Exception e) { why = e.InnerException?.Message ?? e.Message; return false; }
+            catch (Exception e) { why = e.InnerException?.Message ?? e.Message; Link.Fail("EnterEnemyAggro failed (" + why + ")"); return false; }
         }
 
         /// <summary>Keeps the slime as target: the gorilla leaves EnemyAggro when its anger falls to 20.</summary>
         public static void KeepTarget(EnemyAI g, EnemyAI slime)
         {
-            try { if (TargetsSlime(g, slime) && _anger != null) _anger.SetValue(g, 120f); }
-            catch { }
+            if (_anger != null && TargetsSlime(g, slime)) Link.Guard(() => { _anger.SetValue(g, 120f); return true; }, false, "setting anger");
         }
 
         /// <summary>The other live gorillas within the mod's own pack alert range of the leader.</summary>
@@ -115,7 +100,7 @@ namespace GoodForBusiness.Compat
                 }
                 foreach (int i in Logic.GorillaDraw.PackMembers((leader.transform.position.x, leader.transform.position.z), spots, range)) list.Add(others[i]);
             }
-            catch { }
+            catch (Exception e) { Link.Fail("pack lookup failed (" + e.Message + ")"); }
             return list;
         }
     }

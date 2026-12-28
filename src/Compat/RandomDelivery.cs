@@ -1,8 +1,8 @@
 using System;
+using GoodForBusiness.Logic.SoftMods;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
-using BepInEx.Bootstrap;
 using GoodForBusiness.Logic;
 using Unity.Netcode;
 using UnityEngine;
@@ -17,11 +17,11 @@ namespace GoodForBusiness.Compat
     internal static class RandomDelivery
     {
         public const string Guid = "Timofey.RandomDelivery";
-        private static bool? _loaded;
         private static bool _resolved, _broken;
         private static FieldInfo? _traps;
 
-        public static bool Loaded => _loaded ??= Chainloader.PluginInfos.ContainsKey(Guid);
+        private static readonly SoftLink Link = SoftMods.For(ModSpecs.RandomDelivery);
+        public static bool Loaded => Link.Ready;
 
         private static void Resolve()
         {
@@ -29,8 +29,7 @@ namespace GoodForBusiness.Compat
             _resolved = true;
             try
             {
-                var t = Reflect.FindType("RandomDelivery", "RandomDelivery.DeliveryTracker");
-                _traps = t?.GetField("_traps", Reflect.All);
+                _traps = Link.Member("RandomDelivery.DeliveryTracker", "_traps") as FieldInfo;
                 if (_traps == null || !typeof(IEnumerable).IsAssignableFrom(_traps.FieldType) || !_traps.IsStatic)
                 {
                     _traps = null;
@@ -40,7 +39,7 @@ namespace GoodForBusiness.Compat
             catch (Exception e)
             {
                 _broken = true;
-                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] RandomDelivery link is off: " + e.Message);
+                Link.Fail(e.Message);
             }
         }
 
@@ -68,7 +67,7 @@ namespace GoodForBusiness.Compat
             catch (Exception e)
             {
                 _broken = true;
-                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] RandomDelivery trap lookup failed: " + e.Message);
+                Link.Fail("trap lookup failed (" + e.Message + ")");
             }
             return list;
         }
