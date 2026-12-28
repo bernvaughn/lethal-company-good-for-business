@@ -977,8 +977,54 @@ namespace GoodForBusiness.Slimes
         /// <summary>A player bounced on this slime: squash and wobble. Visual only.</summary>
         internal void StartBounce(float strength) { _bounceStart = Time.time; _bounceStrength = strength; }
 
+        private float _flightS = 1f, _flightTumble, _flightPoseAt = -100f, _landStart = -100f;
+        private Vector3 _flightDir;
+        private bool _flightTumbling;
+
+        /// <summary>Visual only. The super jump pose for this frame: stretch factor, tumble in degrees and the way it faces.</summary>
+        internal void SetFlightPose(float s, float tumbleDegrees, Vector3 dir, bool _ = false)
+        {
+            _flightS = s; _flightTumble = tumbleDegrees; _flightDir = dir; _flightPoseAt = Time.time; _landStart = -100f;
+        }
+
+        /// <summary>Visual only. The jump is over: squash and wobble for a moment, or at once back to normal.</summary>
+        internal void EndFlightPose(bool land = true)
+        {
+            _flightPoseAt = -100f;
+            if (land) _landStart = Time.time;
+            else _landStart = -100f;
+            if (_flightTumbling) { _flightTumbling = false; if (_body != null) SetBodyRot(_bodyRotBase); }
+        }
+
+        private bool ApplyFlightPose()
+        {
+            bool flying = Time.time - _flightPoseAt < 0.3f;
+            bool landing = !flying && Time.time - _landStart < SuperJumpPose.WobbleSeconds;
+            if (!flying && !landing)
+            {
+                if (_flightTumbling) { _flightTumbling = false; if (_body != null) SetBodyRot(_bodyRotBase); }
+                return false;
+            }
+            if (!GoodForBusinessPlugin.ModConfig.SlimeSquish.Value) return false;
+            float s = flying ? _flightS : SuperJumpPose.Land(Time.time - _landStart);
+            if (flying)
+            {
+                var flat = _flightDir; flat.y = 0f;
+                if (_pivot != null && flat.sqrMagnitude > 0.01f) _pivot.rotation = Quaternion.LookRotation(flat, Vector3.up);
+            }
+            ApplyPose(BodyPose.Resolve(BodyEffect.Hop, true, s, NoDoor));
+            if (_body != null && flying && Mathf.Abs(_flightTumble) > 0.01f)
+            {
+                _flightTumbling = true;
+                SetBodyRot(_bodyRotBase * Quaternion.Euler(_flightTumble, 0f, 0f));
+            }
+            else if (_flightTumbling) { _flightTumbling = false; SetBodyRot(_bodyRotBase); }
+            return true;
+        }
+
         private void ApplySquash(bool hopping, bool resting)
         {
+            if (ApplyFlightPose()) return;
             float distractEnv = DistractEnvelope();
             bool distractDance = distractEnv > 0f && _sync != null && !hopping
                 && (_hopper == null || _hopper.SecondsSinceLanding >= SlimeSquash.SettleSeconds)

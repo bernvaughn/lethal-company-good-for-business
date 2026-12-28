@@ -172,6 +172,9 @@ namespace GoodForBusiness.Logic
         public void NoteRefusal(HopRefusal reason, float t) { LastRefusal = reason; NoteWant(t); }
         public void Reset() { _wantSince = -1f; LastRefusal = HopRefusal.None; }
 
+        /// <summary>Seconds the slime has wanted to move without a hop. 0 when it is not stuck.</summary>
+        public float StuckSeconds(float t) => _wantSince < 0f ? 0f : Math.Max(0f, t - _wantSince);
+
         public bool RescueDue(float t) => _wantSince >= 0f && t - _wantSince >= RescueSeconds;
 
         /// <summary>True at most once every 10 seconds. Call only after a refusal.</summary>

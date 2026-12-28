@@ -1,0 +1,250 @@
+using System.Collections.Generic;
+using GoodForBusiness.Core;
+using GoodForBusiness.Logic;
+using GoodForBusiness.Patches;
+using Unity.Netcode;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace GoodForBusiness.Slimes
+{
+    /// <summary>
+    /// The super jump: a grown or too-big slime squeezes down, goes boing and flies to a far place in one big arc.
+    /// The host decides and finds the landing spot. Every peer plays the same wind-up, boing, arc and landing from one RPC.
+    /// </summary>
+    public partial class BusinessGooAI
+    {
+        private float _superJumpReadyAt;
+        private bool _travelJump;
+        private float _lastRefusalLogAt = -100f;
+        private static readonly List<float> SuperJumpStarts = new List<float>();
+        private static readonly List<float> BoingTimes = new List<float>();
+        private AudioClip? _boingClip, _thudClip;
+        private float _boingHz;
+
+        private static bool SuperJumpOn => GoodForBusinessPlugin.ModConfig.SuperJumpEnabled.Value;
+
+        /// <summary>The wind-up seconds for a flight started now. 0 when the move is off, not wanted, or the ship is about to leave.</summary>
+        internal float SuperJumpWindUp(StartOfRound round, bool noWindUp)
+        {
+            if (!SuperJumpOn || noWindUp || round.shipIsLeaving || ShipRecall.Active) return 0f;
+            return GoodForBusinessPlugin.ModConfig.SuperJumpWindUpSeconds.Value;
+        }
+
+        private static int MaxSizeStage() =>
+            SizeStages.MaxStage(SizeStages.ParseCosts(GoodForBusinessPlugin.ModConfig.StageGrowthCosts.Value));
+
+        /// <summary>Host only. Sends one flight. Every flight of the mod goes through here, so all share the move and the log line.</summary>
+        private void SendLaunch(Vector3 from, Vector3 to, float duration, float peak, float delay, bool local, bool route, Vector3 via1, Vector3 via2, float windUp, string reason)
+        {
+            if (!SuperJumpOn)
+            {
+                LaunchClientRpc(from, to, duration, peak, delay, local, route, via1, via2);
+                return;
+            }
+            if (DebugOn)
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + SuperJumpLog.Line(Kind.ToString(), SizeStage.Value, reason, (from.x, from.y, from.z), (to.x, to.y, to.z), Flat(from, to), duration));
+            float hz = SuperJumpBoing.BaseHz(SizeStage.Value, MaxSizeStage());
+            SuperJumpClientRpc(from, to, duration, peak, delay, local, route, via1, via2, windUp, hz);
+        }
+
+        [ClientRpc]
+        private void SuperJumpClientRpc(Vector3 from, Vector3 to, float duration, float peak, float delay, bool local, bool route, Vector3 via1, Vector3 via2, float windUp, float hz)
+        {
+            _boingHz = hz;
+            SlimeLaunch.Begin(_sync!, this, from, to, duration, peak, delay, local, route, via1, via2, windUp, true);
+        }
+
+        /// <summary>Every peer. The boing at the start of the arc.</summary>
+        internal void PlayBoing()
+        {
+            if (creatureSFX == null || !LaunchSoundGate.Allow(BoingTimes, Time.time)) return;
+            float hz = _boingHz > 0f ? _boingHz : SuperJumpBoing.BaseHz(SizeStage.Value, MaxSizeStage());
+            if (_boingClip == null)
+            {
+                var data = SuperJumpBoing.Samples(hz);
+                _boingClip = AudioClip.Create("GfbSuperJumpBoing", data.Length, 1, SuperJumpBoing.SampleRate, false);
+                _boingClip.SetData(data, 0);
+            }
+            creatureSFX.PlayOneShot(_boingClip, SuperJumpBoing.Volume(GoodForBusinessPlugin.ModConfig.SuperJumpSoundVolume.Value));
+        }
+
+        /// <summary>Every peer. The soft thud of the landing.</summary>
+        internal void PlayThud()
+        {
+            if (creatureSFX == null || !LaunchSoundGate.Allow(BoingTimes, Time.time)) return;
+            float hz = _boingHz > 0f ? _boingHz : SuperJumpBoing.BaseHz(SizeStage.Value, MaxSizeStage());
+            if (_thudClip == null)
+            {
+                var data = SuperJumpBoing.ThudSamples(hz);
+                _thudClip = AudioClip.Create("GfbSuperJumpThud", data.Length, 1, SuperJumpBoing.SampleRate, false);
+                _thudClip.SetData(data, 0);
+            }
+            creatureSFX.PlayOneShot(_thudClip, SuperJumpBoing.Volume(GoodForBusinessPlugin.ModConfig.SuperJumpSoundVolume.Value));
+        }
+
+        private void RefuseSuperJump(string reason, string tally = "")
+        {
+            if (!DebugOn || Time.time - _lastRefusalLogAt < 5f) return;
+            _lastRefusalLogAt = Time.time;
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + SuperJumpLog.RefusedLine(Kind.ToString(), reason, tally));
+        }
+
+        /// <summary>The walk length along the path corners, or the straight distance when there is no path.</summary>
+        private float RouteMeters(Vector3 from, Vector3 to)
+        {
+            var corners = PathCorners(from, to);
+            if (corners == null || corners.Count < 2) return Flat(from, to);
+            float sum = 0f;
+            for (int i = 1; i < corners.Count; i++)
+            {
+                float dx = corners[i].x - corners[i - 1].x, dz = corners[i].z - corners[i - 1].z;
+                sum += Mathf.Sqrt(dx * dx + dz * dz);
+            }
+            return sum;
+        }
+
+        /// <summary>
+        /// Host only. A voluntary super jump to <paramref name="destination"/> (a place near an item, a body, a player, a door). True when the flight started.
+        /// False means the slime walks as before; the reason is logged with debug logging on.
+        /// </summary>
+        internal bool TrySuperJump(StartOfRound round, Vector3 destination, string reason, bool routeBlocked = false)
+        {
+            if (!IsServer || !SuperJumpOn) return false;
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            var pos = transform.position;
+            if (_sync == null || _hopper == null || _hopper.IsHopping || SlimeLaunch.IsLaunching(_sync) || isEnemyDead || Captured || IsFloating || IsAway || round.elevatorTransform == null) return false;
+            float straight = Flat(pos, destination);
+            if (straight < 2f * TargetRadius + 1f) return false;
+            float monster = NearestMonster(out var who);
+            bool attacked = who != null && monster <= MonsterAttack.ProfileFor(who.enemyType != null ? who.enemyType.enemyName : null).Reach + 3f;
+            var input = new SuperJumpInput
+            {
+                Enabled = true,
+                Size = IsTooBig ? SuperJumpSize.TooBig : SuperJumpSize.Grown,
+                InFacility = InFacility,
+                UnderAttack = attacked,
+                CooldownLeft = SuperJumpCooldown.Left(Time.time, _superJumpReadyAt),
+                RouteMeters = straight > cfg.SuperJumpMinMeters.Value ? RouteMeters(pos, destination) : straight,
+                StraightMeters = straight,
+                RouteBlocked = routeBlocked,
+                StuckSeconds = _stuck.StuckSeconds(Time.time),
+                MinMeters = cfg.SuperJumpMinMeters.Value,
+                MaxMeters = IsTooBig ? cfg.SuperJumpMaxMetersTooBig.Value : cfg.SuperJumpMaxMeters.Value,
+            };
+            var go = SuperJumpRules.Decide(input);
+            if (go != SuperJumpGo.Go)
+            {
+                if (go == SuperJumpGo.TooFar || go == SuperJumpGo.UnderAttack) RefuseSuperJump(SuperJumpRules.Reason(go));
+                return false;
+            }
+            if (!SuperJumpCooldown.GateAllow(SuperJumpStarts, Time.time)) return false;
+
+            float r = TargetRadius;
+            var dest = destination;
+            if (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(dest)) { RefuseSuperJump("the destination is aboard"); return false; }
+            var discs = OutsideDiscs(round, this);
+            if (round.allPlayerScripts != null)
+                foreach (var pl in round.allPlayerScripts)
+                    if (pl != null && pl.isPlayerControlled && !pl.isPlayerDead) discs.Add((pl.transform.position.x, pl.transform.position.z, 0.6f));
+            var cands = SuperJumpSpots.Candidates((dest.x, dest.z), r);
+            var pick = SuperJumpSpots.Pick(cands, r, discs, p => SpotProbe(round, p, dest.y, r));
+            if (!pick.Found) { RefuseSuperJump("no clear landing spot near the destination", pick.Counts()); return false; }
+            float arcR = Squeeze.ArcRadius(r, cfg.SqueezeMinOpening.Value);
+            bool aboard = IsAboard(round);
+            Vector3 landing = default;
+            float[] peaks = System.Array.Empty<float>();
+            int idx = -1;
+            string blocker = "";
+            var misses = new List<string>();
+            foreach (var s in pick.Spots)
+            {
+                landing = new Vector3(s.x, s.y, s.z);
+                if (ShipDoorGate.Blocks(round, pos, landing, DoorCross.Launch)) { misses.Add("ship door shut"); continue; }
+                float f = Flat(pos, landing);
+                peaks = SuperJumpArc.Peaks(f, pos.y, landing.y);
+                var land = landing;
+                idx = LadderJump.FirstClearPeak(T3(pos), (landing.x, landing.y, landing.z), peaks, q =>
+                {
+                    bool b = SuperJumpArcBlocked(round, q, arcR, pos, land, aboard, out string name);
+                    if (b) blocker = name;
+                    return b;
+                }, SuperJumpArc.Samples(f));
+                if (idx >= 0) break;
+                misses.Add($"{f:0.0} m, {peaks.Length} peaks to {peaks[peaks.Length - 1]:0} m, blocked by {blocker}");
+            }
+            if (idx < 0) { RefuseSuperJump("no clear arc", string.Join("; ", misses)); return false; }
+            float flat = Flat(pos, landing);
+            float duration = SuperJumpArc.Duration(flat);
+            float windUp = SuperJumpWindUp(round, false);
+            _superJumpReadyAt = Time.time + windUp + duration + SuperJumpCooldown.Wait(cfg.SuperJumpCooldownSeconds.Value, (float)_rng.NextDouble());
+            _travelJump = true;
+            _launchInward = false;
+            _launchTo = landing;
+            _stuck.NoteHop(Time.time);
+            _plan.HopStarted();
+            NoteMove(pos, landing, DoorCross.Launch);
+            SendLaunch(pos, landing, duration, peaks[idx], 0f, false, false, default, default, windUp, reason);
+            return true;
+        }
+
+        /// <summary>Host only. Called before each walking hop: a far goal, a blocked route or a stuck slime takes the super jump instead.</summary>
+        private bool TrySuperJumpTravel(StartOfRound round, Vector3 pos)
+        {
+            if (!SuperJumpOn || InFacility || ShipRecall.Active || _plan.Mode == TravelMode.Resting || Time.time < _superJumpReadyAt) return false;
+            var to = GoalIs3() ? _goal3!.Value : new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z);
+            if (InShip(round, to)) return false;
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            float stuck = _stuck.StuckSeconds(Time.time);
+            if (Flat(pos, to) <= cfg.SuperJumpMinMeters.Value && stuck < SuperJumpRules.StuckSeconds) return false;
+            return TrySuperJump(round, to, TravelReason(), stuck >= SuperJumpRules.StuckSeconds && Flat(pos, to) > 2f * TargetRadius + 1f);
+        }
+
+        private string TravelReason()
+        {
+            if (Kind == SlimeType.Rescue) return "to a player in need";
+            if (Kind == SlimeType.Medic) return "to a player in need";
+            if (Kind == SlimeType.Distraction) return "to a monster to distract";
+            if (_mode == Mode.ToDoor) return "to the main entrance";
+            if (_mode == Mode.Returning) return "going home";
+            return "to its destination";
+        }
+
+        private (float? y, SpotReject why) SpotProbe(StartOfRound round, (float x, float z) p, float guessY, float r)
+        {
+            Vector3? f = FloorAt(round, p.x, guessY, p.z);
+            if (!f.HasValue && NavMesh.SamplePosition(new Vector3(p.x, guessY, p.z), out var hit, 12f, NavMesh.AllAreas) && Flat(hit.position, new Vector3(p.x, guessY, p.z)) <= 1.5f)
+                f = hit.position;
+            if (!f.HasValue) return (null, SpotReject.NoFloor);
+            var g = f.Value;
+            if (IsShipBelow(round, g)) return (null, SpotReject.Roof);
+            if (BodyBlockedAtRadius(g, r)) return (null, SpotReject.Body);
+            if (WaterSurface.TryFind(g, g.y, out _)) return (null, SpotReject.Water);
+            if (Physics.Raycast(g + Vector3.up * 0.5f, Vector3.up, 8f, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) return (null, SpotReject.Building);
+            if (DangerScan.ActiveTurretCovers(g)) return (null, SpotReject.Turret);
+            foreach (var m in Object.FindObjectsOfType<Landmine>())
+                if (m != null && Flat(m.transform.position, g) < 2f) return (null, SpotReject.Mine);
+            if (InDoorLane(round, g, r)) return (null, SpotReject.DoorLane);
+            if (GoodForBusinessAPI.IsWanderBlocked(g)) return (null, SpotReject.Wander);
+            return (g.y, SpotReject.None);
+        }
+
+        /// <summary>Only solid terrain or a big building part at this arc point blocks. The first 3 m and the last 3 m are free (the ship, the ground).</summary>
+        private bool SuperJumpArcBlocked(StartOfRound round, (float x, float y, float z) s, float arcR, Vector3 from, Vector3 to, bool aboard, out string blocker)
+        {
+            blocker = "";
+            if (Mathf.Sqrt((s.x - from.x) * (s.x - from.x) + (s.z - from.z) * (s.z - from.z)) < 3f) return false;
+            if (Mathf.Sqrt((s.x - to.x) * (s.x - to.x) + (s.z - to.z) * (s.z - to.z)) < 2f * arcR + 1f) return false;
+            var p = new Vector3(s.x, s.y + arcR, s.z);
+            foreach (var col in Physics.OverlapSphere(p, arcR, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
+            {
+                var facts = BuildingProbe.FactsOf(col, transform, round);
+                if (facts.IsShip && aboard) continue;
+                var size = col.bounds.size;
+                float mid = size.x + size.y + size.z - Mathf.Max(size.x, Mathf.Max(size.y, size.z)) - Mathf.Min(size.x, Mathf.Min(size.y, size.z));
+                if (LadderJump.ArcBlocks(facts, mid)) { blocker = col.name; return true; }
+            }
+            return false;
+        }
+    }
+}

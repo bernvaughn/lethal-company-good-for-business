@@ -86,6 +86,17 @@ namespace GoodForBusiness.Slimes
             NoteMove(pos, landing, DoorCross.Launch);
             meters = flat;
             seconds = duration;
+            if (SuperJumpOn)
+            {
+                // The one move: wind-up, boing, arc, landing squash. The Porter carries on from the landing as after any hop.
+                float windUp = SuperJumpWindUp(round, false);
+                _superJumpReadyAt = Time.time + windUp + duration + GoodForBusinessPlugin.ModConfig.SuperJumpCooldownSeconds.Value;
+                _travelJump = true;
+                _launchInward = false;
+                _launchTo = landing;
+                SendLaunch(pos, landing, duration, peaks[idx], 0f, false, false, default, default, windUp, "to the dropship");
+                return true;
+            }
             LeapClientRpc(ship2.InverseTransformPoint(pos), ship2.InverseTransformPoint(landing), peaks[idx], duration);
             return true;
         }

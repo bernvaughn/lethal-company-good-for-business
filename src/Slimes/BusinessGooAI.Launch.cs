@@ -112,7 +112,7 @@ namespace GoodForBusiness.Slimes
                 _launchedLanding = id;
                 if (!got) { LogLaunchSkip(id, "too big", "no ground it can hop from"); LandingLaunchHost.PlaceOnRoof(round, id, this); return; }
                 _wasFloating = false;
-                BeginLaunch(round, spot, usedFallback, false);
+                BeginLaunch(round, spot, usedFallback, false, null, 0f, false, true, "landing launch");
                 return;
             }
             var step = DoorLaunchDecide(round, out int key, out var reason);
@@ -352,8 +352,9 @@ namespace GoodForBusiness.Slimes
         private Vector3? _launchTo;
 
         /// <summary>Host only. Sends the launch. <paramref name="inward"/> is a return flight into the ship.</summary>
-        private void BeginLaunch(StartOfRound round, Vector3 to, bool fallback, bool inward, float? peakOverride = null, float delay = 0f, bool doorRoute = false)
+        private void BeginLaunch(StartOfRound round, Vector3 to, bool fallback, bool inward, float? peakOverride = null, float delay = 0f, bool doorRoute = false, bool noWindUp = false, string? reason = null)
         {
+            float windUp = SuperJumpWindUp(round, noWindUp);
             var from = transform.position;
             to = RoomFor(to, inward || (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(to))); // never a point another slime holds
             NoteMove(from, to, inward ? DoorCross.FlyHome : DoorCross.Launch);
@@ -381,7 +382,7 @@ namespace GoodForBusiness.Slimes
                 peak = LaunchPath.Peak(arc);
                 restFor = DoorRoute.Total(DoorRoute.Durations((from.x, from.y, from.z), (via1.x, via1.y, via1.z), duration));
             }
-            _plan.Rest(delay + restFor + 1f);
+            _plan.Rest(delay + windUp + restFor + 1f);
             if (inward && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime flies home ({Kind}): from {ShipHullBox.Distance(round, from):0.0} m from the hull");
             if (!inward && LaunchLog.ShouldLog(_loggedLanding, SlimeLaunch.LandingId))
@@ -395,7 +396,7 @@ namespace GoodForBusiness.Slimes
                         $"[GoodForBusiness] Slime launched from the ship ({(inward ? "home" : IsTooBig ? "too big" : "door")}, {Kind}): to ({to.x:0.0}, {to.z:0.0}), {away:0.0} m from the landing spot, {hull:0.0} m from the hull{(fallback ? ", fallback" : "")}");
                 }
             }
-            LaunchClientRpc(from, to, duration, peak, delay, false, doorRoute, via1, via2);
+            SendLaunch(from, to, duration, peak, delay, false, doorRoute, via1, via2, windUp, reason ?? (inward ? "home" : IsTooBig ? "off the ship" : "out of the door"));
         }
 
         private bool _takeOffFlight;
@@ -425,7 +426,7 @@ namespace GoodForBusiness.Slimes
             _plan.Rest(delay + duration + 1f);
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime flies home (take-off, {Kind}): from {distance:0.0} m");
-            LaunchClientRpc(from, to, duration, peak, delay, true, false, default, default);
+            SendLaunch(from, to, duration, peak, delay, true, false, default, default, 0f, "take-off");
         }
 
         [ClientRpc]
@@ -506,8 +507,10 @@ namespace GoodForBusiness.Slimes
             _launchTo = to;
             _mode = Mode.Idle;
             _plan.Rest(duration + 3f);
-            LaunchClientRpc(from, to, duration, peak, 0f, true, false, default, default);
-            return duration;
+            float beeWind = SuperJumpWindUp(round, false);
+            _plan.Rest(beeWind + duration + 3f);
+            SendLaunch(from, to, duration, peak, 0f, true, false, default, default, beeWind, "bee return");
+            return duration + beeWind;
         }
 
         /// <summary>Host only. The slime is home. A too-big slime that returns outside goes back to its outside mode.</summary>
@@ -536,6 +539,16 @@ namespace GoodForBusiness.Slimes
         {
             var round = StartOfRound.Instance;
             serverPosition = transform.position;
+            if (_travelJump)
+            {
+                // A travel jump: the slime carries on with its job from where it landed.
+                _travelJump = false;
+                _launchTo = null;
+                if (round != null && round.elevatorTransform != null)
+                    LaunchSettleClientRpc(round.elevatorTransform.InverseTransformPoint(transform.position));
+                OnHopLanded();
+                return;
+            }
             if (IsAway) { _launchTo = null; return; } // a Bee Lover trip flight: BeeLoverAbility runs the rest
             _launchTo = null;
             _flight = TooBigAbility.LandingFlight.None;

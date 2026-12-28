@@ -468,6 +468,24 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | `JumpBoost` | 1.25 | Holding jump as you land multiplies the bounce speed by this. 1 to 2. |
 | `BounceSoundVolume` | 0.8 | Volume of the soft boing (louder for a harder landing, full volume within 3 m, gone by 28 m). 0 to 1. 0 turns the sound off. |
 
+### Super Jump
+
+A grown or too-big slime has one big move for far trips: it squeezes down small and wide for a moment (`SuperJumpWindUpSeconds`), goes **boing** (a springy sound made in code, deep for a too-big slime and high for a small one, with a small puff of dust), then flies to its destination in one big arc, stretched on the way up and tumbling slowly. It lands with a squash and a wobble and a soft thud, then carries on. Every player sees and hears the same jump.
+
+A slime uses it when its walk to the destination is longer than `SuperJumpMinMeters`, or the walk is blocked, or it has been stuck for 3 s, and a clear landing spot with a clear arc exists near the destination (ground it can stand on, room for its body, not in water, not on a roof, not under one, not inside a building, not in a turret's fire, not on a mine, not on another slime). Uses: out to an item or a body and back (Porter, Forager, Scavenger; the load comes along), to the dropship, to the main entrance or a fire exit, to a monster to distract (Distraction), to a player who needs help (Medic, Rescue). A Rescue Slime on the surface or the ship jumps to land beside a wrapped player and cuts them down. The launches off the ship (door launch, landing launch of a too-big slime, fly home, leave by launch, Bee Lover flights) and the Porter's leap to the dropship use the same move; the landing launch out of orbit has no wind-up and keeps its timing. Short hops (door shot, ladder jump, floor jump) stay as they are.
+
+No super jump inside the facility, for babies, or while a monster that attacks the slime is within reach. A slime waits `SuperJumpCooldownSeconds` between voluntary jumps (and at most two start in any second). When no spot or arc is found the slime walks as before; with `DebugLogging` on the log says why (`Slime super jump (<kind>, stage n): <reason>, from (...) to (...), x m, flight t s` and `Slime super jump refused (<kind>): <reason> (<tally>)`).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `SuperJumpEnabled` | true | False gives the old walking, the old plain launches and the teleports. |
+| `SuperJumpMinMeters` | 25 | Walk length over which a slime jumps. 5 to 200. |
+| `SuperJumpMaxMeters` | 80 | Farthest jump of a grown slime, in a straight line. 10 to 300. |
+| `SuperJumpMaxMetersTooBig` | 150 | Farthest jump of a too-big slime. 10 to 300. |
+| `SuperJumpCooldownSeconds` | 8 | Wait between two voluntary jumps of one slime (plus up to a quarter more). 0 to 120. |
+| `SuperJumpWindUpSeconds` | 0.6 | Time the slime squeezes down before the boing. 0 to 3. |
+| `SuperJumpSoundVolume` | 0.8 | Volume of the boing and the thud. 0 to 1. |
+
 ### Visuals
 
 | Key | Default | Meaning |

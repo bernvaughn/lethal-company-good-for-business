@@ -547,7 +547,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. The Equipment Slime errand to Self Sorting Storage, or null.</summary>
         internal StorageErrand? Errand;
 
-        internal bool Hopping => _hopper != null && _hopper.IsHopping;
+        internal bool Hopping => (_hopper != null && _hopper.IsHopping) || _travelJump;
         internal float ProbeHeight => TargetProbe;
         internal bool AboardNow(StartOfRound round) => IsAboard(round);
 
@@ -683,6 +683,7 @@ namespace GoodForBusiness.Slimes
             bool onGround = ShipWalkMap.OnMap(pos, out var floorKind) && floorKind == FloorKind.Ground;
             bool outside = InFacility || !aboard || onGround;
             float maxHop = HopLength.Range(SizeConfig.StageScale(SizeStage.Value), GoodForBusinessPlugin.ModConfig.HopLengthMultiplier.Value).max;
+            if (TrySuperJumpTravel(round, pos)) return;
             var rules = IsTooBig ? new HopRules { Outside = true, KeepOutOfRoom = _mode == Mode.Out } : HopRules.Default(outside);
             Vector3 hopGoal;
             var leg = MapLeg(pos, aboard, onGround, out var legRules);
@@ -1342,6 +1343,13 @@ namespace GoodForBusiness.Slimes
                     }
                     return true;
                 case LanternAction.TeleportToDoor:
+                    if (outDoor.HasValue && TrySuperJump(round, outDoor.Value, "to the main entrance", true))
+                    {
+                        _doorFallback = true;
+                        _toDoorSince = Time.time;
+                        _mode = Mode.ToDoor;
+                        return true;
+                    }
                     // Cannot walk out of the ship, and nobody is near to see it. Jump to the outside door.
                     LogWhere(IsAboard(round) ? "cannot leave the ship, jumping to the main entrance" : "cannot reach the entrance on foot, jumping to it");
                     _doorFallback = true;
@@ -1460,6 +1468,13 @@ namespace GoodForBusiness.Slimes
                     }
                     return true;
                 case ScoutAction.TeleportToDoor:
+                    if (outDoor.HasValue && TrySuperJump(round, outDoor.Value, "to the main entrance", true))
+                    {
+                        _doorFallback = true;
+                        _toDoorSince = Time.time;
+                        _mode = Mode.ToDoor;
+                        return true;
+                    }
                     LogWhere(IsAboard(round) ? "cannot leave the ship, jumping to the entrance" : "cannot reach the entrance on foot, jumping to it");
                     _doorFallback = true;
                     _toDoorSince = Time.time;
@@ -1950,6 +1965,13 @@ namespace GoodForBusiness.Slimes
                     }
                     return true;
                 case ProspectorAction.TeleportToDoor:
+                    if (outDoor.HasValue && TrySuperJump(round, outDoor.Value, "to the main entrance", true))
+                    {
+                        _doorFallback = true;
+                        _toDoorSince = Time.time;
+                        _mode = Mode.ToDoor;
+                        return true;
+                    }
                     LogWhere(IsAboard(round) ? "cannot leave the ship, jumping to the entrance" : "cannot reach the entrance on foot, jumping to it");
                     _doorFallback = true;
                     _toDoorSince = Time.time;
@@ -2172,6 +2194,16 @@ namespace GoodForBusiness.Slimes
             });
             if (action != RescueAction.Wait && action != RescueAction.Free) _rBesideSince = -1f;
             if (action != RescueAction.None) _rActive = true;
+            if (target != null && goal.HasValue && !_rInsideTarget && !InFacility
+                && (action == RescueAction.GoToDoor || action == RescueAction.GoToTarget || action == RescueAction.TeleportToGoal)
+                && TrySuperJump(round, goal.Value, "to a wrapped player"))
+            {
+                // The headline case: land beside the cocoon. The walk then ends at once and the cut-down runs as before.
+                _mode = Mode.Out;
+                _rLegSince = Time.time;
+                _toDoorSince = -1f;
+                return true;
+            }
             switch (action)
             {
                 case RescueAction.None:
@@ -2190,6 +2222,13 @@ namespace GoodForBusiness.Slimes
                     }
                     return true;
                 case RescueAction.TeleportToDoor:
+                    if (outDoor.HasValue && TrySuperJump(round, outDoor.Value, "to the main entrance", true))
+                    {
+                        _doorFallback = true;
+                        _toDoorSince = Time.time;
+                        _mode = Mode.ToDoor;
+                        return true;
+                    }
                     LogWhere(IsAboard(round) ? "cannot leave the ship, jumping to the entrance" : "cannot reach the entrance on foot, jumping to it");
                     _doorFallback = true;
                     _toDoorSince = Time.time;

@@ -219,6 +219,15 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> SqueezeMinOpening { get; }
         public ConfigEntry<float> TravelPauseMultiplier { get; }
 
+        // Super Jump
+        public ConfigEntry<bool> SuperJumpEnabled { get; }
+        public ConfigEntry<float> SuperJumpMinMeters { get; }
+        public ConfigEntry<float> SuperJumpMaxMeters { get; }
+        public ConfigEntry<float> SuperJumpMaxMetersTooBig { get; }
+        public ConfigEntry<float> SuperJumpCooldownSeconds { get; }
+        public ConfigEntry<float> SuperJumpWindUpSeconds { get; }
+        public ConfigEntry<float> SuperJumpSoundVolume { get; }
+
         // Danger
         public ConfigEntry<string> HarmlessCreatures { get; }
         public ConfigEntry<string> MonstersThatIgnoreSlimes { get; }
@@ -877,6 +886,28 @@ namespace GoodForBusiness.Configuration
             TravelPauseMultiplier = config.Bind("Behaviour", "TravelPauseMultiplier", ConfigRules.TravelPauseMultiplierDefault,
                 new ConfigDescription("Multiplies the pause between hops while a slime travels (trips, the way to the door, going home, fleeing). Idle slimes keep HopsMin, HopsMax and the idle pauses.",
                     new AcceptableValueRange<float>(ConfigRules.TravelPauseMultiplierMin, ConfigRules.TravelPauseMultiplierMax)));
+
+            // Super Jump
+            SuperJumpEnabled = config.Bind("Super Jump", "SuperJumpEnabled", true,
+                "Grown and too-big slimes squeeze down, go boing and fly to far places in one big arc (ship to the main entrance, out to an item or a body, to the dropship, to a wrapped player). Off gives the old walking and the old separate launches.");
+            SuperJumpMinMeters = config.Bind("Super Jump", "SuperJumpMinMeters", 25f,
+                new ConfigDescription("A slime super jumps when its walk to the destination is longer than this, in metres (or the walk is blocked, or it is stuck for a few seconds).",
+                    new AcceptableValueRange<float>(5f, 200f)));
+            SuperJumpMaxMeters = config.Bind("Super Jump", "SuperJumpMaxMeters", 80f,
+                new ConfigDescription("The farthest a grown slime jumps, in metres in a straight line.",
+                    new AcceptableValueRange<float>(10f, 300f)));
+            SuperJumpMaxMetersTooBig = config.Bind("Super Jump", "SuperJumpMaxMetersTooBig", 150f,
+                new ConfigDescription("The farthest a too-big slime jumps, in metres in a straight line.",
+                    new AcceptableValueRange<float>(10f, 300f)));
+            SuperJumpCooldownSeconds = config.Bind("Super Jump", "SuperJumpCooldownSeconds", 8f,
+                new ConfigDescription("Seconds a slime waits between two voluntary super jumps (plus up to a quarter more).",
+                    new AcceptableValueRange<float>(0f, 120f)));
+            SuperJumpWindUpSeconds = config.Bind("Super Jump", "SuperJumpWindUpSeconds", 0.6f,
+                new ConfigDescription("Seconds the slime squeezes down before the boing.",
+                    new AcceptableValueRange<float>(0f, 3f)));
+            SuperJumpSoundVolume = config.Bind("Super Jump", "SuperJumpSoundVolume", 0.8f,
+                new ConfigDescription("Volume of the boing and the landing thud (0 to 1).",
+                    new AcceptableValueRange<float>(0f, 1f)));
 
             // Wander
             SlimesWander = config.Bind("Wander", "SlimesWander", true,

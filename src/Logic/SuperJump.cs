@@ -1,0 +1,321 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+
+namespace GoodForBusiness.Logic
+{
+    /// <summary>How big the slime is, for the super jump rules.</summary>
+    public enum SuperJumpSize { Baby, Grown, TooBig }
+
+    /// <summary>What the host knows when a slime wants a super jump. No game types.</summary>
+    public struct SuperJumpInput
+    {
+        public bool Enabled;
+        public SuperJumpSize Size;
+        public bool InFacility;
+        /// <summary>A monster that attacks it is within reach (the wind-up would get it killed).</summary>
+        public bool UnderAttack;
+        public float CooldownLeft;
+        /// <summary>The walk route length to the destination, in metres. Zero or less when unknown.</summary>
+        public float RouteMeters;
+        /// <summary>The straight distance to the destination.</summary>
+        public float StraightMeters;
+        public bool RouteBlocked;
+        public float StuckSeconds;
+        public float MinMeters;
+        public float MaxMeters;
+        /// <summary>A forced flight (landing launch, take-off pull, recall) skips the distance, cooldown and gate rules.</summary>
+        public bool Forced;
+    }
+
+    public enum SuperJumpGo { Go, Off, Baby, Facility, UnderAttack, Cooldown, Near, TooFar }
+
+    /// <summary>Pure rules: when does a slime use the super jump.</summary>
+    public static class SuperJumpRules
+    {
+        public const float StuckSeconds = 3f;
+
+        public static SuperJumpGo Decide(SuperJumpInput i)
+        {
+            if (!i.Enabled) return SuperJumpGo.Off;
+            if (i.Size == SuperJumpSize.Baby) return SuperJumpGo.Baby;
+            if (i.InFacility) return SuperJumpGo.Facility;
+            if (i.Forced) return SuperJumpGo.Go;
+            if (i.UnderAttack) return SuperJumpGo.UnderAttack;
+            if (i.CooldownLeft > 0f) return SuperJumpGo.Cooldown;
+            if (i.StraightMeters > i.MaxMeters) return SuperJumpGo.TooFar;
+            bool far = i.RouteMeters > i.MinMeters;
+            if (far || i.RouteBlocked || i.StuckSeconds >= StuckSeconds) return SuperJumpGo.Go;
+            return SuperJumpGo.Near;
+        }
+
+        public static string Reason(SuperJumpGo go)
+        {
+            switch (go)
+            {
+                case SuperJumpGo.Go: return "go";
+                case SuperJumpGo.Off: return "super jump is off";
+                case SuperJumpGo.Baby: return "a baby never super jumps";
+                case SuperJumpGo.Facility: return "inside the facility";
+                case SuperJumpGo.UnderAttack: return "a monster attacks it within reach";
+                case SuperJumpGo.Cooldown: return "cooling down";
+                case SuperJumpGo.Near: return "the walk is short";
+                default: return "too far";
+            }
+        }
+    }
+
+    /// <summary>The wait between two super jumps of one slime, and the shared gate that spreads many slimes.</summary>
+    public static class SuperJumpCooldown
+    {
+        public const float JitterShare = 0.25f;
+        public const int GateMax = 2;
+        public const float GateWindow = 1f;
+
+        /// <summary>The wait after a jump: the setting plus up to 25 % (jitter01 is 0 to 1).</summary>
+        public static float Wait(float seconds, float jitter01) =>
+            Math.Max(0f, seconds) * (1f + JitterShare * Math.Max(0f, Math.Min(1f, jitter01)));
+
+        public static float Left(float now, float readyAt) => Math.Max(0f, readyAt - now);
+
+        /// <summary>True when fewer than two voluntary jumps started in the last second. Records the start when it allows.</summary>
+        public static bool GateAllow(List<float> recentStarts, float now)
+        {
+            recentStarts.RemoveAll(t => now - t >= GateWindow || t > now);
+            if (recentStarts.Count >= GateMax) return false;
+            recentStarts.Add(now);
+            return true;
+        }
+    }
+
+    /// <summary>The arc of a super jump. The height grows with the distance so it clears what is between.</summary>
+    public static class SuperJumpArc
+    {
+        public const float MinPeak = 3f;
+        public const float PeakShare = 0.3f;
+        public const float PeakCap = 30f;
+
+        public static float Peak(float flat, float fromY, float toY)
+        {
+            if (float.IsNaN(flat) || flat < 0f) flat = 0f;
+            float basePeak = Math.Min(PeakCap, Math.Max(MinPeak, PeakShare * flat));
+            return basePeak + Math.Max(0f, toY - fromY);
+        }
+
+        /// <summary>A rising list of peaks to try, the first one is <see cref="Peak"/>. All distinct and under the cap plus the climb.</summary>
+        public static float[] Peaks(float flat, float fromY, float toY)
+        {
+            float b = Peak(flat, fromY, toY);
+            float cap = PeakCap + Math.Max(0f, toY - fromY);
+            var list = new List<float>();
+            for (int k = 0; k < 5; k++)
+            {
+                float v = Math.Min(cap, b + 3f * k);
+                if (list.Count == 0 || v > list[list.Count - 1] + 0.01f) list.Add(v);
+            }
+            return list.ToArray();
+        }
+
+        public static float Duration(float flat)
+        {
+            if (float.IsNaN(flat) || flat < 0f) flat = 0f;
+            return Math.Max(1.2f, Math.Min(4.5f, 0.9f + 0.035f * flat));
+        }
+
+        public static int Samples(float flat) => Math.Max(12, (int)Math.Ceiling(Math.Max(0f, flat) / 2f));
+    }
+
+    /// <summary>The body pose of a super jump: squash and stretch (one factor s), a tumble and a landing wobble.</summary>
+    public static class SuperJumpPose
+    {
+        public const float WindUpScale = 0.55f;
+        public const float RiseScale = 1.35f;
+        public const float LandScale = 0.6f;
+        public const float WobbleSeconds = 0.4f;
+        public const float TurnsPerSecond = 0.6f;
+
+        /// <summary>The factor while winding up. t is 0 to 1 within the wind-up. It sinks to 0.55 and trembles a little.</summary>
+        public static float WindUp(float t)
+        {
+            t = Math.Max(0f, Math.Min(1f, t));
+            float sink = 1f - (1f - WindUpScale) * (float)Math.Sin(t * Math.PI / 2.0);
+            float tremble = 0.03f * t * (float)Math.Sin(t * 60.0);
+            return sink + tremble;
+        }
+
+        /// <summary>The factor in flight. f is 0 to 1 along the arc. Tall on the way up, round at the top and on the way down.</summary>
+        public static float Flight(float f)
+        {
+            f = Math.Max(0f, Math.Min(1f, f));
+            if (f < 0.5f)
+            {
+                float k = 1f - f / 0.5f; // 1 at take-off, 0 at the top
+                return 1f + (RiseScale - 1f) * (float)Math.Sin(Math.Min(1f, f / 0.1f) * Math.PI / 2.0) * k;
+            }
+            return 1f;
+        }
+
+        /// <summary>The tumble angle in degrees after <paramref name="seconds"/> in the air.</summary>
+        public static float TumbleDegrees(float seconds) => 360f * TurnsPerSecond * Math.Max(0f, seconds) * 0.25f % 360f;
+
+        /// <summary>The factor after landing. A squash to 0.6, then a damped wobble over 0.4 s. 1 once done.</summary>
+        public static float Land(float seconds)
+        {
+            if (seconds < 0f) return 1f;
+            if (seconds >= WobbleSeconds) return 1f;
+            float u = seconds / WobbleSeconds;
+            float amp = (1f - LandScale) * (float)Math.Pow(1f - u, 2.0);
+            return 1f - amp * (float)Math.Cos(u * 2.5 * 2.0 * Math.PI);
+        }
+    }
+
+    /// <summary>The boing and the landing thud, made in code. Lower for a bigger slime.</summary>
+    public static class SuperJumpBoing
+    {
+        public const int SampleRate = 22050;
+        public const float Seconds = 0.45f;
+        public const float ThudSeconds = 0.2f;
+        public const float Peak = 0.8f;
+        public const float SmallHz = 420f;
+        public const float LargeHz = 110f;
+
+        public static float BaseHz(int stage, int maxStage)
+        {
+            if (maxStage <= 0) return SmallHz;
+            int s = Math.Min(Math.Max(0, stage), maxStage);
+            return SmallHz * (float)Math.Pow(LargeHz / SmallHz, s / (double)maxStage);
+        }
+
+        public static float[] Samples(float baseHz)
+        {
+            int n = (int)(SampleRate * Seconds);
+            var data = new float[n];
+            double phase = 0.0;
+            int attack = Math.Max(1, (int)(0.006f * SampleRate));
+            for (int k = 0; k < n; k++)
+            {
+                float pos = k / (float)(n - 1);
+                double swoop = 0.55 + 0.9 * Math.Exp(-5.0 * pos); // starts high, swoops down
+                double vib = 1.0 + 0.05 * Math.Sin(2.0 * Math.PI * 22.0 * pos * Seconds) * (1.0 - pos);
+                phase += 2.0 * Math.PI * baseHz * swoop * vib / SampleRate;
+                double fade = Math.Cos(Math.PI / 2.0 * pos);
+                float env = (float)(fade * fade);
+                if (k < attack) env *= (float)(0.5 * (1.0 - Math.Cos(Math.PI * k / attack)));
+                data[k] = Peak * env * (float)(Math.Sin(phase) + 0.3 * Math.Sin(2.0 * phase)) / 1.3f;
+            }
+            data[0] = 0f;
+            data[n - 1] = 0f;
+            return data;
+        }
+
+        public static float[] ThudSamples(float baseHz)
+        {
+            int n = (int)(SampleRate * ThudSeconds);
+            var data = new float[n];
+            double phase = 0.0;
+            float hz = Math.Max(50f, baseHz * 0.35f);
+            for (int k = 0; k < n; k++)
+            {
+                float pos = k / (float)(n - 1);
+                phase += 2.0 * Math.PI * hz * (1.0 - 0.4 * pos) / SampleRate;
+                float env = (float)Math.Exp(-9.0 * pos);
+                if (k < 40) env *= k / 40f;
+                data[k] = 0.6f * env * (float)Math.Sin(phase);
+            }
+            data[0] = 0f;
+            data[n - 1] = 0f;
+            return data;
+        }
+
+        /// <summary>The volume: the setting, never over 1.</summary>
+        public static float Volume(float setting) => Math.Max(0f, Math.Min(1f, setting));
+    }
+
+    public enum SpotReject { None, NoFloor, Body, Water, Roof, Building, Turret, Mine, Slime, DoorLane, Wander }
+
+    public struct SuperJumpPick
+    {
+        public bool Found;
+        public List<(float x, float y, float z)> Spots;
+        public int Tried, NoFloor, Body, Water, Roof, Building, Turret, Mine, Slime, DoorLane, Wander;
+
+        /// <summary>"12 tried, 3 no floor, 2 water" with the empty causes left out.</summary>
+        public string Counts()
+        {
+            var sb = new StringBuilder();
+            sb.Append(Tried.ToString(CultureInfo.InvariantCulture)).Append(" tried");
+            void Add(int n, string name) { if (n > 0) sb.Append(", ").Append(n.ToString(CultureInfo.InvariantCulture)).Append(' ').Append(name); }
+            Add(NoFloor, "no floor"); Add(Body, "no room"); Add(Water, "water"); Add(Roof, "roof"); Add(Building, "inside a building");
+            Add(Turret, "turret fire"); Add(Mine, "mine"); Add(Slime, "slime"); Add(DoorLane, "door lane"); Add(Wander, "wander-blocked");
+            return sb.ToString();
+        }
+    }
+
+    /// <summary>Picks the landing spots near a destination.</summary>
+    public static class SuperJumpSpots
+    {
+        public const int MaxPicks = 6;
+        public const float MinRing = 1f;
+        public const float MaxRing = 6f;
+
+        /// <summary>Candidates on rings round the destination, nearest ring first. The first is the destination itself.</summary>
+        public static List<(float x, float z)> Candidates((float x, float z) dest, float bodyRadius)
+        {
+            var list = new List<(float x, float z)> { dest };
+            list.AddRange(LaunchSpots.RingPoints(dest, MinRing + bodyRadius, MaxRing + bodyRadius, 8, 4));
+            return list;
+        }
+
+        /// <summary>
+        /// Tests each candidate with <paramref name="probe"/>, which returns the ground height or the cause of the refusal.
+        /// A candidate on another slime (inside a disc) is refused first. Returns up to <see cref="MaxPicks"/> spots in candidate order.
+        /// </summary>
+        public static SuperJumpPick Pick(IReadOnlyList<(float x, float z)> candidates, float bodyRadius,
+            IReadOnlyCollection<(float x, float z, float r)> discs, Func<(float x, float z), (float? y, SpotReject why)> probe, int max = MaxPicks)
+        {
+            var res = new SuperJumpPick { Spots = new List<(float x, float y, float z)>() };
+            foreach (var c in candidates)
+            {
+                if (res.Spots.Count >= max) break;
+                res.Tried++;
+                if (!HopTargets.IsClear(c, bodyRadius, discs)) { res.Slime++; continue; }
+                var (y, why) = probe(c);
+                if (!y.HasValue || why != SpotReject.None)
+                {
+                    switch (why)
+                    {
+                        case SpotReject.Body: res.Body++; break;
+                        case SpotReject.Water: res.Water++; break;
+                        case SpotReject.Roof: res.Roof++; break;
+                        case SpotReject.Building: res.Building++; break;
+                        case SpotReject.Turret: res.Turret++; break;
+                        case SpotReject.Mine: res.Mine++; break;
+                        case SpotReject.Slime: res.Slime++; break;
+                        case SpotReject.DoorLane: res.DoorLane++; break;
+                        case SpotReject.Wander: res.Wander++; break;
+                        default: res.NoFloor++; break;
+                    }
+                    continue;
+                }
+                res.Spots.Add((c.x, y.Value, c.z));
+            }
+            res.Found = res.Spots.Count > 0;
+            return res;
+        }
+    }
+
+    /// <summary>The log lines of the super jump.</summary>
+    public static class SuperJumpLog
+    {
+        public static string Line(string kind, int stage, string reason, (float x, float y, float z) from, (float x, float y, float z) to, float meters, float seconds) =>
+            "Slime super jump (" + kind + ", stage " + stage.ToString(CultureInfo.InvariantCulture) + "): " + reason + ", from " + P(from) + " to " + P(to)
+            + ", " + F(meters) + " m, flight " + F(seconds) + " s";
+
+        public static string RefusedLine(string kind, string reason, string tally) =>
+            "Slime super jump refused (" + kind + "): " + reason + (string.IsNullOrEmpty(tally) ? "" : " (" + tally + ")");
+
+        private static string P((float x, float y, float z) p) => "(" + F(p.x) + ", " + F(p.y) + ", " + F(p.z) + ")";
+        private static string F(float v) => v.ToString("0.0", CultureInfo.InvariantCulture);
+    }
+}

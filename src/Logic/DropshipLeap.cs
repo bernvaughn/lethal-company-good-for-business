@@ -119,7 +119,7 @@ namespace GoodForBusiness.Logic
 
         public static float Duration(float distance) => LaunchPath.Duration(distance);
 
-        public static string LeapLine(float meters, float seconds) => "leaps to the dropship, " + F(meters) + " m, flight " + F(seconds) + " s";
+        public static string LeapLine(float meters, float seconds) => "super jumps to the dropship, " + F(meters) + " m, flight " + F(seconds) + " s";
         public static string LandLine(float meters) => "lands at " + F(meters) + " m from the lever";
 
         public static string LandLine(float meters, float surface) => "lands at " + F(meters) + " m from the lever, " + F(surface) + " m from the surface";

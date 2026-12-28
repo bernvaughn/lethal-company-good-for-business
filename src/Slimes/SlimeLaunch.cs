@@ -17,7 +17,10 @@ namespace GoodForBusiness.Slimes
             public SlimeNetworkSync Sync = null!;
             public BusinessGooAI? Goo;
             public Vector3 From, To;
-            public float Start, Duration, Peak, Delay;
+            public float Start, Duration, Peak, Delay, WindUp;
+            /// <summary>The super jump look: wind-up squeeze, boing, stretch and tumble in the air, squash on landing.</summary>
+            public bool Super, Boinged, Landed;
+            public BabySlime? Visual;
             /// <summary>From and To are ship-local. The slime stays a child of the ship.</summary>
             public bool Local;
             /// <summary>A door flight: From, Via1 (inside the door), Via2 (outside the door), To. Leg times and peaks are set.</summary>
@@ -78,7 +81,7 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Every peer. Starts the arc now.</summary>
         public static void Begin(SlimeNetworkSync sync, BusinessGooAI? goo, Vector3 from, Vector3 to, float duration, float peak,
-            float delay = 0f, bool local = false, bool route = false, Vector3 via1 = default, Vector3 via2 = default)
+            float delay = 0f, bool local = false, bool route = false, Vector3 via1 = default, Vector3 via2 = default, float windUp = 0f, bool super = false)
         {
             if (sync == null) return;
             Cancel(sync);
@@ -99,7 +102,8 @@ namespace GoodForBusiness.Slimes
                 sync.transform.SetParent(null, true);
                 sync.transform.position = from;
             }
-            var flight = new Flight { Sync = sync, Goo = goo, From = from, To = to, Start = Time.time, Duration = duration, Peak = peak, Delay = delay, Local = local };
+            var flight = new Flight { Sync = sync, Goo = goo, From = from, To = to, Start = Time.time, Duration = duration, Peak = peak, Delay = delay, Local = local, WindUp = Mathf.Max(0f, windUp), Super = super };
+            if (super) flight.Visual = sync.GetComponent<BabySlime>();
             if (route && !local)
             {
                 flight.HasRoute = true;
@@ -135,7 +139,7 @@ namespace GoodForBusiness.Slimes
         public static void Cancel(SlimeNetworkSync? sync)
         {
             if (sync == null || !Members.Remove(sync)) return;
-            foreach (var f in Active.FindAll(f => f.Sync == sync)) EndLocal(f);
+            foreach (var f in Active.FindAll(f => f.Sync == sync)) { EndLocal(f); if (f.Super) f.Visual?.EndFlightPose(false); }
             Active.RemoveAll(f => f.Sync == sync);
             Reparent(sync);
         }
@@ -145,6 +149,13 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (sync != null && round != null && round.elevatorTransform != null && sync.transform.parent != round.elevatorTransform)
                 sync.transform.SetParent(round.elevatorTransform, true);
+        }
+
+        private static Vector3 FlightDir(Flight f, StartOfRound round)
+        {
+            var d = f.To - f.From;
+            if (f.Local && round.elevatorTransform != null) d = round.elevatorTransform.TransformDirection(d);
+            return d;
         }
 
         private void LateUpdate()
@@ -164,8 +175,21 @@ namespace GoodForBusiness.Slimes
                     continue;
                 }
                 var tr = f.Sync.transform;
-                float t = Time.time - f.Start - f.Delay;
+                float t0 = Time.time - f.Start - f.Delay;
+                float t = t0 - f.WindUp;
                 (float x, float y, float z) p;
+                if (f.Super && f.WindUp > 0f && t0 >= 0f && t < 0f)
+                {
+                    // Wind-up: squeezed small and wide, trembling, facing the target. The slime stays where it is.
+                    f.Visual?.SetFlightPose(SuperJumpPose.WindUp(t0 / f.WindUp), 0f, FlightDir(f, round));
+                    continue;
+                }
+                if (f.Super && t >= 0f && !f.Boinged)
+                {
+                    f.Boinged = true;
+                    if (!f.HasRoute) f.Goo?.PlayBoing();
+                    SuperJumpPuff.At(tr.position);
+                }
                 if (f.HasRoute)
                 {
                     p = DoorRoute.Position(new[] { (f.From.x, f.From.y, f.From.z), (f.Via1.x, f.Via1.y, f.Via1.z), (f.Via2.x, f.Via2.y, f.Via2.z), (f.To.x, f.To.y, f.To.z) },
@@ -175,11 +199,19 @@ namespace GoodForBusiness.Slimes
                 else p = LaunchPath.Position((f.From.x, f.From.y, f.From.z), (f.To.x, f.To.y, f.To.z), Mathf.Max(0f, t), f.Duration, f.Peak);
                 if (f.Local) tr.localPosition = new Vector3(p.x, p.y, p.z);
                 else tr.position = new Vector3(p.x, p.y, p.z);
+                if (f.Super && t >= 0f && t < f.Duration) f.Visual?.SetFlightPose(SuperJumpPose.Flight(t / f.Duration), SuperJumpPose.TumbleDegrees(t), FlightDir(f, round));
                 if (host && f.Goo != null) f.Goo.serverPosition = tr.position;
                 if (host && f.Goo != null)
                 {
                     if (!f.ArcStarted && t >= 0f) { f.ArcStarted = true; f.Goo.OnLaunchArcStart(); }
                     if (!f.TouchedDown && t >= f.Duration) { f.TouchedDown = true; f.Goo.OnLaunchTouchdown(); }
+                }
+                if (f.Super && t >= f.Duration && !f.Landed)
+                {
+                    f.Landed = true;
+                    f.Visual?.EndFlightPose();
+                    f.Goo?.PlayThud();
+                    SuperJumpPuff.At(tr.position);
                 }
                 if (t < f.Duration) continue;
                 // Down. Wait for the ship to land, then ride it again. A leaving ship ends the flight too.

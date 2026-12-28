@@ -1,0 +1,187 @@
+using System.Collections.Generic;
+using System.Linq;
+using GoodForBusiness.Logic;
+using Xunit;
+
+namespace GoodForBusiness.Tests
+{
+    public class SuperJumpTests
+    {
+        private static SuperJumpInput Far() => new SuperJumpInput
+        {
+            Enabled = true, Size = SuperJumpSize.Grown, RouteMeters = 40f, StraightMeters = 35f, MinMeters = 25f, MaxMeters = 80f,
+        };
+
+        [Fact]
+        public void FarRouteGoes() => Assert.Equal(SuperJumpGo.Go, SuperJumpRules.Decide(Far()));
+
+        [Fact]
+        public void ShortRouteWalks()
+        {
+            var i = Far(); i.RouteMeters = 20f; i.StraightMeters = 18f;
+            Assert.Equal(SuperJumpGo.Near, SuperJumpRules.Decide(i));
+        }
+
+        [Fact]
+        public void BlockedRouteOrStuckGoesEvenWhenNear()
+        {
+            var i = Far(); i.RouteMeters = 10f; i.StraightMeters = 10f; i.RouteBlocked = true;
+            Assert.Equal(SuperJumpGo.Go, SuperJumpRules.Decide(i));
+            i.RouteBlocked = false; i.StuckSeconds = 3f;
+            Assert.Equal(SuperJumpGo.Go, SuperJumpRules.Decide(i));
+            i.StuckSeconds = 2f;
+            Assert.Equal(SuperJumpGo.Near, SuperJumpRules.Decide(i));
+        }
+
+        [Fact]
+        public void BabyFacilityAndOffNeverJump()
+        {
+            var i = Far(); i.Size = SuperJumpSize.Baby;
+            Assert.Equal(SuperJumpGo.Baby, SuperJumpRules.Decide(i));
+            i = Far(); i.InFacility = true;
+            Assert.Equal(SuperJumpGo.Facility, SuperJumpRules.Decide(i));
+            i = Far(); i.Enabled = false;
+            Assert.Equal(SuperJumpGo.Off, SuperJumpRules.Decide(i));
+        }
+
+        [Fact]
+        public void UnderAttackAndCooldownRefuse()
+        {
+            var i = Far(); i.UnderAttack = true;
+            Assert.Equal(SuperJumpGo.UnderAttack, SuperJumpRules.Decide(i));
+            i = Far(); i.CooldownLeft = 2f;
+            Assert.Equal(SuperJumpGo.Cooldown, SuperJumpRules.Decide(i));
+        }
+
+        [Fact]
+        public void MaxDistanceSplitsGrownAndTooBig()
+        {
+            var i = Far(); i.StraightMeters = 100f; i.RouteMeters = 120f;
+            Assert.Equal(SuperJumpGo.TooFar, SuperJumpRules.Decide(i));
+            i.Size = SuperJumpSize.TooBig; i.MaxMeters = 150f;
+            Assert.Equal(SuperJumpGo.Go, SuperJumpRules.Decide(i));
+        }
+
+        [Fact]
+        public void ForcedFlightSkipsDistanceAndCooldownButNotFacilityOrOff()
+        {
+            var i = Far(); i.Forced = true; i.RouteMeters = 1f; i.CooldownLeft = 5f; i.UnderAttack = true;
+            Assert.Equal(SuperJumpGo.Go, SuperJumpRules.Decide(i));
+            i.InFacility = true;
+            Assert.Equal(SuperJumpGo.Facility, SuperJumpRules.Decide(i));
+        }
+
+        [Fact]
+        public void CooldownWaitHasJitterUpToQuarter()
+        {
+            Assert.Equal(8f, SuperJumpCooldown.Wait(8f, 0f), 3);
+            Assert.Equal(10f, SuperJumpCooldown.Wait(8f, 1f), 3);
+            Assert.Equal(3f, SuperJumpCooldown.Left(5f, 8f), 3);
+            Assert.Equal(0f, SuperJumpCooldown.Left(9f, 8f), 3);
+        }
+
+        [Fact]
+        public void GateAllowsTwoStartsPerSecond()
+        {
+            var starts = new List<float>();
+            int ok = 0;
+            for (int k = 0; k < 10; k++) if (SuperJumpCooldown.GateAllow(starts, 5f + k * 0.01f)) ok++;
+            Assert.Equal(2, ok);
+            Assert.True(SuperJumpCooldown.GateAllow(starts, 6.5f));
+        }
+
+        [Fact]
+        public void PeakGrowsWithDistanceAndClearsClimbAndCap()
+        {
+            Assert.True(SuperJumpArc.Peak(60f, 0f, 0f) > SuperJumpArc.Peak(20f, 0f, 0f));
+            Assert.Equal(SuperJumpArc.MinPeak, SuperJumpArc.Peak(2f, 0f, 0f), 3);
+            Assert.Equal(SuperJumpArc.Peak(40f, 0f, 0f) + 5f, SuperJumpArc.Peak(40f, 0f, 5f), 3);
+            Assert.Equal(SuperJumpArc.PeakCap, SuperJumpArc.Peak(400f, 0f, 0f), 3);
+            var peaks = SuperJumpArc.Peaks(40f, 0f, 0f);
+            Assert.Equal(SuperJumpArc.Peak(40f, 0f, 0f), peaks[0], 3);
+            for (int k = 1; k < peaks.Length; k++) Assert.True(peaks[k] > peaks[k - 1]);
+            Assert.All(peaks, p => Assert.True(p <= SuperJumpArc.PeakCap + 0.001f));
+        }
+
+        [Fact]
+        public void DurationGrowsAndIsClamped()
+        {
+            Assert.Equal(1.2f, SuperJumpArc.Duration(0f), 3);
+            Assert.True(SuperJumpArc.Duration(80f) > SuperJumpArc.Duration(30f));
+            Assert.Equal(4.5f, SuperJumpArc.Duration(1000f), 3);
+        }
+
+        private static (float? y, SpotReject why) Ok((float x, float z) _) => (0f, SpotReject.None);
+
+        [Fact]
+        public void SpotsAreNearestFirstAndCapped()
+        {
+            var c = SuperJumpSpots.Candidates((10f, 10f), 0.5f);
+            Assert.Equal((10f, 10f), c[0]);
+            var pick = SuperJumpSpots.Pick(c, 0.5f, new List<(float, float, float)>(), Ok);
+            Assert.True(pick.Found);
+            Assert.Equal(SuperJumpSpots.MaxPicks, pick.Spots.Count);
+            Assert.Equal(10f, pick.Spots[0].x);
+        }
+
+        [Theory]
+        [InlineData(SpotReject.NoFloor, "no floor")]
+        [InlineData(SpotReject.Body, "no room")]
+        [InlineData(SpotReject.Water, "water")]
+        [InlineData(SpotReject.Roof, "roof")]
+        [InlineData(SpotReject.Building, "inside a building")]
+        [InlineData(SpotReject.Turret, "turret fire")]
+        [InlineData(SpotReject.Mine, "mine")]
+        [InlineData(SpotReject.DoorLane, "door lane")]
+        [InlineData(SpotReject.Wander, "wander-blocked")]
+        public void EveryRejectRefusesTheSpot(SpotReject why, string word)
+        {
+            var c = SuperJumpSpots.Candidates((0f, 0f), 0.5f);
+            var pick = SuperJumpSpots.Pick(c, 0.5f, new List<(float, float, float)>(), p => (null, why));
+            Assert.False(pick.Found);
+            Assert.Equal(c.Count, pick.Tried);
+            Assert.Contains(word, pick.Counts());
+        }
+
+        [Fact]
+        public void AnotherSlimeBlocksItsSpot()
+        {
+            var c = new List<(float x, float z)> { (0f, 0f), (5f, 0f) };
+            var pick = SuperJumpSpots.Pick(c, 0.5f, new List<(float, float, float)> { (0f, 0f, 1f) }, Ok);
+            Assert.Single(pick.Spots);
+            Assert.Equal(5f, pick.Spots[0].x);
+            Assert.Equal(1, pick.Slime);
+            Assert.Contains("1 slime", pick.Counts());
+        }
+
+        [Fact]
+        public void PoseWindUpSinksAndLandSquashesThenSettles()
+        {
+            Assert.Equal(1f, SuperJumpPose.WindUp(0f), 2);
+            Assert.InRange(SuperJumpPose.WindUp(1f), 0.5f, 0.6f);
+            Assert.True(SuperJumpPose.Flight(0.1f) > 1.2f);
+            Assert.Equal(1f, SuperJumpPose.Flight(0.5f), 3);
+            Assert.True(SuperJumpPose.Land(0f) < 0.7f);
+            Assert.Equal(1f, SuperJumpPose.Land(0.5f), 3);
+        }
+
+        [Fact]
+        public void BoingIsLowerForBiggerSlimeAndBounded()
+        {
+            Assert.True(SuperJumpBoing.BaseHz(6, 6) < SuperJumpBoing.BaseHz(0, 6));
+            var d = SuperJumpBoing.Samples(SuperJumpBoing.BaseHz(2, 6));
+            Assert.Equal((int)(SuperJumpBoing.SampleRate * SuperJumpBoing.Seconds), d.Length);
+            Assert.Equal(0f, d[0]);
+            Assert.InRange(d.Max(System.Math.Abs), 0.2f, SuperJumpBoing.Peak);
+            Assert.NotEmpty(SuperJumpBoing.ThudSamples(100f));
+        }
+
+        [Fact]
+        public void LogLinesHaveTheSpecFormat()
+        {
+            Assert.Equal("Slime super jump (Rescue, stage 2): to a wrapped player, from (1.0, 2.0, 3.0) to (4.0, 5.0, 6.0), 40.5 m, flight 2.3 s",
+                SuperJumpLog.Line("Rescue", 2, "to a wrapped player", (1f, 2f, 3f), (4f, 5f, 6f), 40.5f, 2.3f));
+            Assert.Equal("Slime super jump refused (Porter): no clear spot (3 tried, 3 water)", SuperJumpLog.RefusedLine("Porter", "no clear spot", "3 tried, 3 water"));
+        }
+    }
+}

@@ -110,7 +110,7 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void LogLines()
         {
-            Assert.Equal("leaps to the dropship, 30.0 m, flight 1.9 s", DropshipLeap.LeapLine(30f, 1.9f));
+            Assert.Equal("super jumps to the dropship, 30.0 m, flight 1.9 s", DropshipLeap.LeapLine(30f, 1.9f));
             Assert.Equal("lands at 3.5 m from the lever", DropshipLeap.LandLine(3.5f));
             Assert.Equal("cannot leap to the dropship: no clear arc, walks", DropshipLeap.NoLeapLine("no clear arc"));
         }
