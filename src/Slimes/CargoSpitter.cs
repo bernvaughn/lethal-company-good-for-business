@@ -136,6 +136,27 @@ namespace GoodForBusiness.Slimes
             }
         }
 
+        /// <summary>True when an arc from the mouth to just above the threshold has no solid thing on it. Sampled in short segments.</summary>
+        public bool ArcClear(CargoDoorInfo door)
+        {
+            var round = StartOfRound.Instance;
+            if (round == null) return false;
+            var from = Mouth(door);
+            var to = door.Threshold + Vector3.up;
+            float dist = Vector3.Distance(from, to);
+            float peak = SpitArc.Peak(dist, 1f);
+            const int n = 7;
+            var prev = from;
+            for (int i = 1; i <= n; i++)
+            {
+                float u = i / (float)n;
+                var p = Vector3.Lerp(from, to, u) + Vector3.up * HopArc.Height(u, peak);
+                if (Blocked(prev, p, round)) return false;
+                prev = p;
+            }
+            return !PlayerInDoorway(door);
+        }
+
         private Vector3 Mouth(CargoDoorInfo door)
         {
             var p = _goo.transform.position;
@@ -208,7 +229,7 @@ namespace GoodForBusiness.Slimes
                 if (c.PorterHeld)
                 {
                     var parent = RoundManager.Instance != null ? RoundManager.Instance.spawnedScrapContainer : null;
-                    _goo.PorterDropClientRpc(c.Item.NetworkObject, parent != null ? parent.InverseTransformPoint(spot) : spot, false, false);
+                    _goo.PorterFallClientRpc(c.Item.NetworkObject, parent != null ? parent.InverseTransformPoint(spot) : spot, false);
                 }
                 else sync.CarryItemClientRpc(c.Item.NetworkObject, false, spot, false);
             }

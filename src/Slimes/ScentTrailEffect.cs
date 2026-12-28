@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using Unity.Netcode;
 using UnityEngine;
@@ -124,23 +125,25 @@ namespace GoodForBusiness.Slimes
 
         private void LateUpdate()
         {
-            if ((!_active && _cloudAlpha <= 0f) || _ps == null || _buf == null) return;
-            var round = StartOfRound.Instance;
             if (_goo == null) _goo = GetComponent<BusinessGooAI>();
             if (_hopper == null) _hopper = GetComponent<SlimeHopper>();
             var goo = _goo;
+            bool scout = goo != null && goo.Kind == SlimeType.Scout && goo.IsTooBig;
+            if (!_active && _cloudAlpha <= 0f && !scout) return;
+            var round = StartOfRound.Instance;
             bool hardOff = round == null || !round.shipHasLanded || round.inShipPhase || round.shipIsLeaving
-                || (goo != null && goo.IsOrbiting);
+                || (goo != null && (goo.IsOrbiting || goo.IsFloating));
             if (hardOff)
             {
                 _cloudAlpha = 0f;
-                Clear();
+                if (_ps != null) Clear();
                 return;
             }
             bool dead = goo != null && goo.isEnemyDead;
-            bool wantCloud = _active && !dead && goo != null && goo.IsTooBig && _hopper != null
-                && GoodForBusinessPlugin.ModConfig.ScoutMoteCloud.Value;
-            _cloudAlpha = ScoutMoteCloud.Step(_cloudAlpha, Time.deltaTime, wantCloud);
+            bool wantCloud = scout && !dead && _hopper != null && GoodForBusinessPlugin.ModConfig.ScoutMoteCloud.Value;
+            if (wantCloud && _ps == null) EnsureSystem();
+            if (_ps == null || _buf == null) return;
+            _cloudAlpha = ScoutMoteCloud.Step(_cloudAlpha, Time.deltaTime, ScoutMoteCloud.Target(wantCloud, _active));
             if (dead && _active) _active = false;
 
             int n = 0;
@@ -171,10 +174,12 @@ namespace GoodForBusiness.Slimes
                 int count = ScoutMoteCloud.Count(goo.SizeStage.Value, SizeConfig.DoorLimit);
                 float r = _hopper.Radius;
                 var centre = transform.position + Vector3.up * (SlimeBody.Height(_hopper.BodyScale) * 0.5f);
-                for (int i = 0; i < count && n < _buf.Length; i++)
+                int shown = ScoutMoteCloud.Shown(count, _cloudAlpha);
+                float scale = ScoutMoteCloud.MoteScale(_cloudAlpha);
+                for (int i = 0; i < shown && n < _buf.Length; i++)
                 {
                     var (ox, oy, oz) = ScoutMoteCloud.Offset(i, count, Time.time, r);
-                    Put(n++, centre + new Vector3(ox, oy, oz), _cloudAlpha);
+                    Put(n++, centre + new Vector3(ox, oy, oz), scale);
                 }
             }
             _ps.SetParticles(_buf, n);

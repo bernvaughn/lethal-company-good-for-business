@@ -1625,6 +1625,46 @@ namespace GoodForBusiness.Slimes
             if (credit && aboard) PorterShipCredit.Credit(item);
         }
 
+        /// <summary>
+        /// Every peer. Let-go cargo falls to the ground with the game's own fall. No coroutine runs on the slime,
+        /// so a death or a despawn cannot leave the item in the air. The item starts from where it is now.
+        /// </summary>
+        [ClientRpc]
+        internal void PorterFallClientRpc(NetworkObjectReference itemRef, Vector3 spotLocal, bool aboard)
+        {
+            if (!itemRef.TryGet(out var obj)) return;
+            var item = obj.GetComponent<GrabbableObject>();
+            if (item == null) return;
+            ReleaseFromBody(item);
+            try
+            {
+                var round = StartOfRound.Instance;
+                Transform? parent = aboard
+                    ? (round != null ? round.elevatorTransform : null)
+                    : (RoundManager.Instance != null ? RoundManager.Instance.spawnedScrapContainer : null);
+                if (parent != null) item.transform.SetParent(parent, true);
+                item.isInElevator = aboard;
+                item.isInShipRoom = aboard;
+                var spot = parent != null ? parent.TransformPoint(spotLocal) : spotLocal;
+                var floor = item.GetItemFloorPosition(spot + Vector3.up * 0.15f);
+                var startLocal = item.transform.localPosition;
+                item.startFallingPosition = startLocal;
+                item.targetFloorPosition = parent != null ? parent.InverseTransformPoint(floor) : floor;
+                item.fallTime = 0f;
+                item.hasHitGround = false;
+                item.reachedFloorTarget = false;
+            }
+            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Porter fall failed: " + e.Message); }
+        }
+
+        /// <summary>Host only. The last hop refusal and the object that caused it, for the stuck line.</summary>
+        internal void HopRefusalNow(out string refusal, out string blocker)
+        {
+            refusal = ""; blocker = "";
+            if (_hopper != null && _hopper.LastRefusal != HopRefusal.None) { refusal = _hopper.LastRefusal.ToString(); blocker = _hopper.LastBlocker; return; }
+            if (_stuck.LastRefusal != HopRefusal.None) refusal = _stuck.LastRefusal.ToString();
+        }
+
         private void ReleaseFromBody(GrabbableObject item)
         {
             item.parentObject = null;
@@ -2654,18 +2694,84 @@ namespace GoodForBusiness.Slimes
             if (!want)
             {
                 if (_trailActive) { _trail?.HostStop(); _trailActive = false; }
-                if (!landed) _trailRetryAt = 0f;
+                if (!landed) { _trailRetryAt = 0f; _trailMisses.Reset(); }
                 return;
             }
             if (_trailActive || _trail == null || Time.time < _trailRetryAt) return;
             _trailRetryAt = Time.time + 10f;
             RefreshDoors(round, true);
-            var from = ScoutGoal(ScoutLeg.ToStart);
-            if (!from.HasValue || !_doorIn.HasValue || !_doorOut.HasValue) return;
-            var path = new NavMeshPath();
-            if (!NavMesh.SamplePosition(from.Value, out var a, 4f, NavMesh.AllAreas) || !NavMesh.SamplePosition(_doorIn.Value, out var b, 4f, NavMesh.AllAreas)) return;
-            if (!NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete || path.corners.Length < 2) return;
-            var corners = path.corners;
+            if (!_doorIn.HasValue || !_doorOut.HasValue)
+            {
+                TrailMissOnce("doors", TrailMiss.DoorsUnknown, "");
+                return;
+            }
+            float radius = TrailStart.SampleRadius(BodyRadius);
+            string rs = radius.ToString("0.#");
+            var door = _doorIn.Value;
+            if (!NavMesh.SamplePosition(door, out var b, radius, NavMesh.AllAreas))
+            {
+                TrailMissOnce("door", TrailMiss.NoMeshNearDoor, $"within {rs} m ({door.x:0.#}, {door.y:0.#}, {door.z:0.#})");
+                return;
+            }
+            var starts = new List<(string label, Vector3 pos)>();
+            foreach (var e in _entrances) if (e.id >= 1) starts.Add(("fire exit " + e.id, e.inside));
+            var far = _startGoal ?? FarthestNodeFrom(door);
+            if (far.HasValue) starts.Add(("far node", far.Value));
+            var tries = new List<TrailTry>();
+            var raw = new List<Vector3[]>();
+            var startMesh = new List<Vector3>();
+            foreach (var st in starts)
+            {
+                var t = new TrailTry { Label = st.label };
+                Vector3[] cs = System.Array.Empty<Vector3>();
+                if (!NavMesh.SamplePosition(st.pos, out var a, radius, NavMesh.AllAreas))
+                    TrailMissOnce("start " + st.label, TrailMiss.NoMeshNearStart, $"{st.label} within {rs} m ({st.pos.x:0.#}, {st.pos.y:0.#}, {st.pos.z:0.#})");
+                else
+                {
+                    t.Sampled = true;
+                    var path = new NavMeshPath();
+                    bool ok = NavMesh.CalculatePath(a.position, b.position, NavMesh.AllAreas, path);
+                    cs = path.corners;
+                    t.Corners = new List<(float, float, float)>();
+                    foreach (var c in cs) t.Corners.Add((c.x, c.y, c.z));
+                    if (ok && path.status == NavMeshPathStatus.PathComplete && cs.Length >= 2) t.Complete = true;
+                    else if (ok && path.status == NavMeshPathStatus.PathPartial && cs.Length >= 2)
+                    {
+                        t.Partial = true;
+                        var end = cs[cs.Length - 1];
+                        TrailMissOnce("partial " + st.label, TrailMiss.PathPartial,
+                            $"{st.label} partial, ends at ({end.x:0.#}, {end.y:0.#}, {end.z:0.#}), {Vector3.Distance(end, b.position):0} m short of the main entrance");
+                    }
+                    else TrailMissOnce("invalid " + st.label, TrailMiss.PathInvalid, st.label);
+                }
+                tries.Add(t);
+                raw.Add(cs);
+                startMesh.Add(a.position);
+            }
+            int pick = TrailStart.Pick(tries, (b.position.x, b.position.y, b.position.z), out bool partial);
+            if (pick < 0) return;
+            var corners = raw[pick];
+            string how = "";
+            if (partial)
+            {
+                how = " partial";
+                var back = new NavMeshPath();
+                var end = corners[corners.Length - 1];
+                if (NavMesh.SamplePosition(end, out var endMesh, radius, NavMesh.AllAreas)
+                    && NavMesh.CalculatePath(b.position, endMesh.position, NavMesh.AllAreas, back) && back.corners.Length >= 1)
+                {
+                    var fwdL = new List<(float x, float y, float z)>();
+                    foreach (var c in corners) fwdL.Add((c.x, c.y, c.z));
+                    var backL = new List<(float x, float y, float z)>();
+                    foreach (var c in back.corners) backL.Add((c.x, c.y, c.z));
+                    var cfgJ = cfg;
+                    if (TrailStart.Join(fwdL, backL, cfgJ.LadderJumpReachMeters.Value, cfgJ.LadderJumpMaxRiseMeters.Value, out var joined))
+                    {
+                        corners = joined.ConvertAll(j => new Vector3(j.x, j.y, j.z)).ToArray();
+                        how = " joined";
+                    }
+                }
+            }
             float lifetime = ScentTrail.Lifetime(cfg.TrailMoteSeconds.Value, SizeStage.Value, SizeConfig.DoorLimit);
             float spacing = cfg.TrailSpacingMeters.Value;
             var route = new List<(float x, float y, float z)>();
@@ -2675,7 +2781,14 @@ namespace GoodForBusiness.Slimes
             _trail.HostStart(corners, _doorOut.Value, lifetime, spacing);
             _trailActive = true;
             if (cfg.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Scent trail starts: route {length:0} m, {corners.Length} corners, {motes} motes, mote life {lifetime:0} s, spacing {spacing:0.#} m.");
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Scent trail starts from {tries[pick].Label}{how}: route {length:0} m, {corners.Length} corners, {motes} motes, mote life {lifetime:0} s, spacing {spacing:0.#} m.");
+        }
+
+        private readonly TrailMissLog _trailMisses = new TrailMissLog();
+
+        private void TrailMissOnce(string key, TrailMiss miss, string detail)
+        {
+            if (_trailMisses.ShouldLog(key)) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + TrailStart.MissLine(miss, detail));
         }
 
         private void UpdateSad()
@@ -2693,6 +2806,7 @@ namespace GoodForBusiness.Slimes
             if (!IsServer || isEnemyDead || Captured || _holdHost) return;
             if (Kind == SlimeType.Porter && StartOfRound.Instance != null) Porter?.WatchDropship(StartOfRound.Instance);
             UpdateSad();
+            if (StartOfRound.Instance != null) TickScoutTrail(StartOfRound.Instance);
             {
                 var r = StartOfRound.Instance;
                 if (r != null && r.elevatorTransform != null && TryDeckMove(r)) return;
@@ -2720,7 +2834,6 @@ namespace GoodForBusiness.Slimes
             if (IsAway) return;
             var round = StartOfRound.Instance;
             if (round == null || round.currentLevel == null) return;
-            TickScoutTrail(round);
             if (_hopper != null && _hopper.IsHopping) return;
             if (TickIdleDanger(round)) return;
             if (FleaComeTick()) return;
