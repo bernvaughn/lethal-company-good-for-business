@@ -137,6 +137,14 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> PlayerDropWaitSeconds { get; }
         public ConfigEntry<float> PlayerDropClearMeters { get; }
 
+        // Forager slime
+        public ConfigEntry<int> ForagerSlimeWeight { get; }
+        public ConfigEntry<int> ForagerSlimeGrowthCost { get; }
+        public ConfigEntry<float> ForageRangeMeters { get; }
+        public ConfigEntry<float> ForageRangeMetersTooBig { get; }
+        public ConfigEntry<string> ForagerCarryCountPerSizeStage { get; }
+        public ConfigEntry<string> NeverForages { get; }
+
         // Distraction slime
         public ConfigEntry<int> DistractionSlimeWeight { get; }
         public ConfigEntry<int> DistractionSlimeGrowthCost { get; }
@@ -150,7 +158,7 @@ namespace GoodForBusiness.Configuration
 
         /// <summary>Growth cost for a slime kind, from config.</summary>
         public int GrowthCostFor(Core.SlimeType kind)
-            => kind == Core.SlimeType.Cooking ? CookingSlimeGrowthCost.Value : kind == Core.SlimeType.Distraction ? DistractionSlimeGrowthCost.Value : kind == Core.SlimeType.Casino ? CasinoSlimeGrowthCost.Value : kind == Core.SlimeType.Scavenger ? ScavengerSlimeGrowthCost.Value : kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value, RescueSlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
+            => kind == Core.SlimeType.Forager ? ForagerSlimeGrowthCost.Value : kind == Core.SlimeType.Cooking ? CookingSlimeGrowthCost.Value : kind == Core.SlimeType.Distraction ? DistractionSlimeGrowthCost.Value : kind == Core.SlimeType.Casino ? CasinoSlimeGrowthCost.Value : kind == Core.SlimeType.Scavenger ? ScavengerSlimeGrowthCost.Value : kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, BatterySlimeGrowthCost.Value, RescueSlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
@@ -311,6 +319,7 @@ namespace GoodForBusiness.Configuration
             (SlimeType.Rescue, IsKindOn(SlimeType.Rescue), RescueSlimeWeight.Value),
             (SlimeType.Porter, IsKindOn(SlimeType.Porter), PorterSlimeWeight.Value),
             (SlimeType.Distraction, IsKindOn(SlimeType.Distraction), DistractionSlimeWeight.Value),
+            (SlimeType.Forager, IsKindOn(SlimeType.Forager), ForagerSlimeWeight.Value),
             (SlimeType.Cooking, IsKindOn(SlimeType.Cooking), CookingSlimeWeight.Value),
         };
 
@@ -706,6 +715,21 @@ namespace GoodForBusiness.Configuration
                 "The scrap value of a Silk Bundle, as min-max. A bad value uses 40-90. Each end is 1 to 10000.");
             RescueEatsMonsters = config.Bind("Rescue Slime", "EatsMonsters", RescueRules.DefaultEats,
                 "Comma-separated monster names a too-big Rescue Slime eats. The names match the same way as MonstersThatIgnoreSlimes. The defaults are the Bunker Spider and the Hung to Dry spiders.");
+            // Forager slime
+            ForagerSlimeWeight = config.Bind("Forager Slime", "Weight", 10,
+                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
+                    new AcceptableValueRange<int>(0, 1000000)));
+            ForagerSlimeGrowthCost = config.Bind("Forager Slime", "GrowthCost", 300,
+                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
+                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            ForageRangeMeters = config.Bind("Forager Slime", "ForageRangeMeters", ForageRules.DefaultRangeMeters,
+                new ConfigDescription("A grown Forager Slime gathers loose items that lie outdoors within this many metres of the ship.", new AcceptableValueRange<float>(5f, 300f)));
+            ForageRangeMetersTooBig = config.Bind("Forager Slime", "ForageRangeMetersTooBig", ForageRules.DefaultRangeMetersTooBig,
+                new ConfigDescription("The same range for a too-big Forager Slime.", new AcceptableValueRange<float>(5f, 400f)));
+            ForagerCarryCountPerSizeStage = config.Bind("Forager Slime", "CarryCountPerSizeStage", ForageRules.DefaultCarryCounts,
+                new ConfigDescription("How many items a Forager Slime carries in one trip, one number per size stage. Only the too-big slime (the last stage) carries more than one."));
+            NeverForages = config.Bind("Forager Slime", "NeverForages", "",
+                "Comma-separated item names a Forager Slime never gathers. Case and spaces at the ends do not matter. The name must match exactly.");
             // Porter slime
             PorterSlimeWeight = config.Bind("Porter Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
@@ -993,6 +1017,7 @@ namespace GoodForBusiness.Configuration
             HookStageBonus(LanternLightMultiplierPerSizeStage, StageBonus.DefaultLanternMultipliers, 0f, float.MaxValue, false);
             HookStageBonus(CookingForageCountPerSizeStage, StageBonus.DefaultForageCounts, 0f, 50f, false);
             HookStageBonus(ScoutSpeedMultiplierPerSizeStage, StageBonus.DefaultScoutSpeedMultipliers, StageBonus.ScoutSpeedMin, float.MaxValue, false);
+            HookStageBonus(ForagerCarryCountPerSizeStage, ForageRules.DefaultCarryCounts, 1f, ForageRules.MaxCarry, false);
             HookStageBonus(PorterCarryCountPerSizeStage, PorterRules.DefaultCarryCounts, 1f, PorterRules.MaxCarry, false);
             MigrateOldRegrow(config);
             MigrateDangerDefaults(config);

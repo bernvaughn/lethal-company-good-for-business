@@ -74,6 +74,7 @@ namespace GoodForBusiness.Logic
                 case (int)SlimeType.Casino: return SlimeType.Casino;
                 case (int)SlimeType.Distraction: return SlimeType.Distraction;
                 case (int)SlimeType.Cooking: return SlimeType.Cooking;
+                case (int)SlimeType.Forager: return SlimeType.Forager;
                 default: return SlimeType.None;
             }
         }

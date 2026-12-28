@@ -1,0 +1,124 @@
+using System.Collections.Generic;
+using GoodForBusiness.Logic;
+using Xunit;
+
+namespace GoodForBusiness.Tests
+{
+    public class ForageRulesTests
+    {
+        private static readonly ISet<string> None = new HashSet<string>();
+
+        /// <summary>An untouched item lying still outdoors in range.</summary>
+        private static PorterItemFacts Loose(string name = "Hoarding Bug Sample") => new PorterItemFacts { Name = name, InRange = true, AtRest = true, ShipMeters = 30f };
+
+        [Fact]
+        public void CookingIngredientOutdoorsIsForage() => Assert.Null(ForageRules.LeftOutWhy(Loose("Carrot"), None));
+
+        [Fact]
+        public void UntouchedScrapOutdoorsIsForage() => Assert.Null(ForageRules.LeftOutWhy(Loose("Gold Bar"), None));
+
+        [Fact]
+        public void ItemAMonsterDroppedIsForage()
+        {
+            var f = Loose("Flask");
+            Assert.True(ForageRules.IsForageItem(f, None));
+        }
+
+        [Fact]
+        public void EachExclusionHasItsReason()
+        {
+            void Check(System.Func<PorterItemFacts, PorterItemFacts> make, string reason)
+                => Assert.Equal(reason, ForageRules.LeftOutWhy(make(Loose()), None));
+            Check(f => { f.Finished = true; return f; }, "finished this landing");
+            Check(f => { f.Held = true; return f; }, "held");
+            Check(f => { f.HeldByEnemy = true; return f; }, "held by a monster");
+            Check(f => { f.Pocketed = true; return f; }, "pocketed");
+            Check(f => { f.Deactivated = true; return f; }, "deactivated");
+            Check(f => { f.HasParent = true; return f; }, "on a parent");
+            Check(f => { f.InContainer = true; return f; }, "in a container");
+            Check(f => { f.InShipRoom = true; return f; }, "in the ship");
+            Check(f => { f.OnCompanyCounter = true; return f; }, "on the Company counter");
+            Check(f => { f.InFactory = true; return f; }, "in the facility");
+            Check(f => { f.IsBody = true; return f; }, "body");
+            Check(f => { f.IsSlime = true; return f; }, "slime");
+            Check(f => { f.IsEgg = true; return f; }, "egg");
+            Check(f => { f.HasBeenHeld = true; return f; }, "a player held it");
+            Check(f => { f.FromDropship = true; return f; }, "from the dropship");
+            Check(f => { f.PorterDropped = true; return f; }, "a Porter's cargo");
+            Check(f => { f.InRange = false; return f; }, "out of range");
+            Check(f => { f.AtRest = false; return f; }, "not at rest");
+        }
+
+        [Theory]
+        [InlineData("Hive")]
+        [InlineData("Slimed Beehive")]
+        [InlineData("Shopping Cart")]
+        public void HivesAndTheCartAreNeverTaken(string name)
+            => Assert.NotNull(ForageRules.LeftOutWhy(Loose(name), None));
+
+        [Fact]
+        public void NeverForagesMatchesByNameIgnoringCaseAndEdgeSpaces()
+        {
+            var never = SlimeCombat.ParseNames(" gold bar , Carrot");
+            Assert.Equal("on NeverForages", ForageRules.LeftOutWhy(Loose("Gold Bar"), never));
+            Assert.Equal("on NeverForages", ForageRules.LeftOutWhy(Loose("Carrot"), never));
+            Assert.Null(ForageRules.LeftOutWhy(Loose("Gold Bars"), never));
+        }
+
+        [Fact]
+        public void ForageAndPorterItemsDoNotOverlap()
+        {
+            var forage = Loose("Carrot");
+            Assert.Null(ForageRules.LeftOutWhy(forage, None));
+            Assert.NotNull(PorterRules.LeftOutWhy(forage)); // never held, not delivered
+            var held = forage; held.HasBeenHeld = true;
+            Assert.Null(PorterRules.LeftOutWhy(held));
+            Assert.NotNull(ForageRules.LeftOutWhy(held, None));
+            var delivered = forage; delivered.FromDropship = true;
+            Assert.Null(PorterRules.LeftOutWhy(delivered));
+            Assert.NotNull(ForageRules.LeftOutWhy(delivered, None));
+        }
+
+        [Fact]
+        public void RangeFollowsSize()
+        {
+            Assert.Equal(60f, ForageRules.RangeFor(false, 60f, 120f));
+            Assert.Equal(120f, ForageRules.RangeFor(true, 60f, 120f));
+        }
+
+        [Fact]
+        public void RestNeedsTwoSeconds()
+        {
+            Assert.False(ForageRules.AtRest(1.9f));
+            Assert.True(ForageRules.AtRest(2f));
+        }
+
+        [Theory]
+        [InlineData(0, false, 1)]
+        [InlineData(2, false, 1)]
+        [InlineData(3, false, 1)]
+        [InlineData(0, true, 1)]
+        [InlineData(1, true, 1)]
+        [InlineData(2, true, 3)]
+        [InlineData(3, true, 6)]
+        public void CarryCounts(int stage, bool tooBig, int expected)
+            => Assert.Equal(expected, ForageRules.CarryCountFor("1,1,3,6", stage, tooBig));
+
+        [Fact]
+        public void BadListGivesTheDefaultsAndCountIsClamped()
+        {
+            Assert.Equal(6, ForageRules.CarryCountFor("nonsense", 3, true));
+            Assert.Equal(3, ForageRules.CarryCountFor("", 2, true));
+            Assert.Equal(6, ForageRules.CarryCountFor("1,1,3,99", 3, true)); // a value over 30 is a bad list
+        }
+
+        [Fact]
+        public void LogLines()
+        {
+            Assert.Equal("0 forage item(s) in range", ForageRules.InRangeLine(0, new string[0]));
+            Assert.Equal("2 forage item(s) in range; left: A (held), B (claimed)", ForageRules.InRangeLine(2, new[] { "A (held)", "B (claimed)" }));
+            Assert.Equal("takes Carrot, 12.5 m from the ship", ForageRules.TakesLine("Carrot", 12.5f));
+            Assert.Equal("brought Carrot to the ship", ForageRules.BroughtLine("Carrot"));
+        }
+    }
+}

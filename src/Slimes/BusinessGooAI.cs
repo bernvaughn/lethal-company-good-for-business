@@ -1447,7 +1447,16 @@ namespace GoodForBusiness.Slimes
         // ---- Porter Slime (host decides, RPCs show it on every peer) ----
 
         /// <summary>Host only. The Porter run, or null for any other kind.</summary>
-        internal PorterRun? Porter => Kind == SlimeType.Porter ? (_porter ??= new PorterRun(this)) : _porter;
+        internal PorterRun? Porter
+        {
+            get
+            {
+                if (Kind != SlimeType.Porter && Kind != SlimeType.Forager) return _porter;
+                bool forager = Kind == SlimeType.Forager;
+                if (_porter != null && _porter.Forager != forager) { _porter.End("the slime changed kind"); _porter = null; }
+                return _porter ??= new PorterRun(this, forager);
+            }
+        }
         private PorterRun? _porter;
         private static AudioClip? _bang;
         private readonly List<Transform> _carryPoints = new List<Transform>();
@@ -2907,7 +2916,7 @@ namespace GoodForBusiness.Slimes
             if (!IsTooBig && GrownHomeTick(round, tripMonster, tripTurn)) return;
             // A slime that grew inside runs no job on its way out, outdoors too.
             bool jobsOff = homeNow || _gh.Active;
-            if (!jobsOff && Kind == SlimeType.Porter && RunPorter(round, tripMonster, tripTurn)) return;
+            if (!jobsOff && (Kind == SlimeType.Porter || Kind == SlimeType.Forager) && RunPorter(round, tripMonster, tripTurn)) return;
             if (homeNow && Casino != null && Casino.Active) Casino.OnRecall(round);
             if (!jobsOff && Kind == SlimeType.Casino && RunCasino(round, tripMonster, tripTurn)) return;
             if (!jobsOff && Kind == SlimeType.Scavenger && RunScavenger(round, tripMonster, tripTurn)) return;
