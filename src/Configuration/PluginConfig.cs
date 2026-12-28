@@ -755,11 +755,11 @@ namespace GoodForBusiness.Configuration
             PorterCarryCountPerSizeStage = config.Bind("Porter Slime", "CarryCountPerSizeStage", PorterRules.DefaultCarryCounts,
                 new ConfigDescription("How many items a Porter Slime carries in one trip, one number per size stage. The last stage is the too-big slime."));
             GiantsOpenDropship = config.Bind("Porter Slime", "GiantsOpenDropship", true,
-                "A too-big Porter Slime goes to a landed dropship that nobody has opened and opens it, the way a player does. Only a too-big Porter opens it. false leaves the opening to the players.");
+                "A Porter Slime (too big or grown) goes to a dropship that nobody has opened and opens it, the way a player does. It sets off when the dropship is announced and picks the way that arrives before the dropship leaves. false leaves the opening to the players.");
             DropshipOpenDelaySeconds = config.Bind("Porter Slime", "DropshipOpenDelaySeconds", 5f,
-                new ConfigDescription("Seconds a landed dropship waits for a player before a too-big Porter Slime opens it.", new AcceptableValueRange<float>(0f, 120f)));
+                new ConfigDescription("Seconds a landed dropship waits for a player before a Porter Slime opens it. Cut short when the dropship is about to leave.", new AcceptableValueRange<float>(0f, 120f)));
             GiantPorterLeap = config.Bind("Porter Slime", "GiantPorterLeap", true,
-                "A too-big Porter going to open the dropship leaps to it in one arc. false makes it walk.");
+                "A too-big Porter going to open the dropship leaps to it in one arc. false makes it walk, unless that is too late. A grown Porter launches the same way when walking is too late.");
             PlayerDropWaitSeconds = config.Bind("Porter Slime", "PlayerDropWaitSeconds", 30f,
                 new ConfigDescription("Seconds an item that a player dropped outdoors must lie untouched before a Porter Slime takes it.", new AcceptableValueRange<float>(0f, 600f)));
             PlayerDropClearMeters = config.Bind("Porter Slime", "PlayerDropClearMeters", 10f,

@@ -156,11 +156,13 @@ namespace GoodForBusiness.Slimes
                 };
                 float landedFor = 0f;
                 ItemDropship? ship = null;
-                if (!Forager && _goo.IsTooBig && !aboard && cfg.GiantsOpenDropship.Value && DropshipOpenPatch.TryGetLanded(out var landed, out landedFor))
+                if (!Forager && cfg.GiantsOpenDropship.Value && (!aboard || _goo.PorterLaunchOn) && DropshipOpenPatch.TryGetIncoming(out var incoming, out bool isLanded, out float timeLeft)
+                    && DropshipOpenPatch.Claim.CanTake(_goo.GetInstanceID(), Time.time))
                 {
-                    ship = landed;
-                    input.OpenDropship = DropshipOpen.Ready(true, false, false, true, landedFor, cfg.DropshipOpenDelaySeconds.Value)
-                        && DropshipOpenPatch.Claim.CanTake(_goo.GetInstanceID());
+                    ship = incoming;
+                    if (isLanded) DropshipOpenPatch.TryGetLanded(out _, out landedFor);
+                    input.OpenDropship = true;
+                    _incomingTimeLeft = timeLeft;
                 }
                 var d = PorterStart.Decide(input);
                 if (d.ClearGaveUp) _goo.PorterClearGaveUp();
@@ -188,7 +190,7 @@ namespace GoodForBusiness.Slimes
                         break;
                     case PorterStartStep.OpenDropship:
                         if (ship == null || !DropshipOpenPatch.Claim.TryAssign(_goo.GetInstanceID(), Time.time)) return false;
-                        BeginDropship(landedFor);
+                        BeginDropship(ship, landedFor, _incomingTimeLeft);
                         break;
                     default:
                         return false;
@@ -212,6 +214,7 @@ namespace GoodForBusiness.Slimes
             }
             if (_phase == Phase.Spitting) { TickSpit(round); return _phase != Phase.Idle; }
             if (_phase == Phase.ToDropship && DropshipOpenPatch.Claim.FleeTick(_goo.GetInstanceID(), _goo.JobFleeActive, now)) { FailDropship("fled for more than 20 s"); return false; }
+            if (_phase == Phase.ToDropship && TryOpenNow(round)) return _phase != Phase.Idle;
             if (_goo.Hopping) return true;
             if (_goo.TripGaveUp)
             {
@@ -443,9 +446,12 @@ namespace GoodForBusiness.Slimes
         }
 
         private bool _leapTried, _leapPending;
+        private float _incomingTimeLeft;
+        private DropshipPlan _plan;
+        private float _walkEta;
         private Vector3 _lever;
 
-        private void BeginDropship(float landedFor)
+        private void BeginDropship(ItemDropship ship, float landedFor, float timeLeft)
         {
             _leapTried = false;
             _leapPending = false;
@@ -460,7 +466,71 @@ namespace GoodForBusiness.Slimes
             _limit = PorterRules.RunTimeoutSeconds(Flat(_goo.transform.position, DropshipPoint()) * 2f);
             JobCourage.Tally.Start("Porter");
             _tallied = true;
-            Log(DropshipOpen.GoLine(landedFor));
+            _plan = EstimateDropship(ship, timeLeft);
+            bool backup = DropshipOpenPatch.Claim.Backup == _goo.GetInstanceID();
+            Log(DropshipDispatch.PlanLine($"{_goo.GetInstanceID()} ({(_goo.IsTooBig ? "too big" : "grown")})", _plan, timeLeft) + (backup ? ", backup: " + DropshipOpenPatch.Claim.BackupReason : "")
+                + (landedFor > 0f ? " (landed " + landedFor.ToString("0.0") + " s ago)" : ""));
+            if (!backup && DropshipDispatch.NeedBackup(_plan.Eta, timeLeft, 0f, false, false)) DropshipOpenPatch.Claim.RequestBackup("the first Porter is late (ETA " + _plan.Eta.ToString("0.0") + " s, " + timeLeft.ToString("0.0") + " s left)");
+        }
+
+        /// <summary>Host only. The dropship is announced: pick the Porter with the best ETA, and wake every Porter now.</summary>
+        internal static void DispatchDropship(ItemDropship ship)
+        {
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            var round = StartOfRound.Instance;
+            if (round == null || !cfg.GiantsOpenDropship.Value) return;
+            var ids = new List<int>();
+            var offers = new List<(float eta, bool tooBig)>();
+            foreach (var goo in GooSpawner.Live.ToArray())
+            {
+                if (goo == null || !goo.IsSpawned || goo.Kind != SlimeType.Porter) continue;
+                var run = goo.Porter;
+                if (run == null || run._phase != Phase.Idle) continue;
+                run._nextScan = Time.time;
+                bool aboard = !goo.IsTooBig && goo.AboardNow(round);
+                if (aboard && !goo.PorterLaunchOn) continue;
+                ids.Add(goo.GetInstanceID());
+                offers.Add((run.EstimateDropship(ship, DropshipOpenPatch.StaySeconds).Eta, goo.IsTooBig));
+            }
+            var best = DropshipDispatch.PickBest(offers);
+            if (best.HasValue) DropshipOpenPatch.Claim.Prefer(ids[best.Value], Time.time + 4f);
+        }
+
+        /// <summary>How this Porter would get to the dropship, and how long it takes. The walk is measured on the nav mesh.</summary>
+        private DropshipPlan EstimateDropship(ItemDropship ship, float timeLeft)
+        {
+            var here = _goo.transform.position;
+            var round = StartOfRound.Instance;
+            bool aboard = !_goo.IsTooBig && round != null && _goo.AboardNow(round);
+            float flat = Flat(here, ship.transform.position);
+            float speed = DropshipDispatch.DefaultSpeed;
+            if (_samples.Count > 1)
+            {
+                float dt = _samples[_samples.Count - 1].t - _samples[0].t;
+                if (dt > 3f) speed = Math.Max(speed, Flat(_samples[0].p, _samples[_samples.Count - 1].p) / dt);
+            }
+            float? walk = null;
+            var spot = ship.transform.position;
+            if (UnityEngine.AI.NavMesh.SamplePosition(new Vector3(spot.x, here.y, spot.z), out var hit, 12f, UnityEngine.AI.NavMesh.AllAreas)) spot = hit.position;
+            var path = new UnityEngine.AI.NavMeshPath();
+            if (!aboard && UnityEngine.AI.NavMesh.CalculatePath(here, spot, UnityEngine.AI.NavMesh.AllAreas, path) && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete)
+            {
+                float len = 0f;
+                for (int i = 1; i < path.corners.Length; i++) len += Vector3.Distance(path.corners[i - 1], path.corners[i]);
+                walk = DropshipDispatch.WalkSeconds(len, speed);
+            }
+            float fly = DropshipLeap.Duration(flat) + 1.5f;
+            var e = new DropshipEta
+            {
+                Walk = walk,
+                Leap = aboard ? (float?)null : fly,
+                Launch = aboard ? 6f + DropshipDispatch.WalkSeconds(flat, speed) : fly,
+                TimeLeft = timeLeft,
+                TooBig = _goo.IsTooBig,
+                LeapOn = GoodForBusinessPlugin.ModConfig.GiantPorterLeap.Value,
+            };
+            _walkEta = walk ?? float.PositiveInfinity;
+            return DropshipDispatch.Choose(e);
         }
 
         private static Vector3 DropshipPoint()
@@ -471,6 +541,7 @@ namespace GoodForBusiness.Slimes
 
         private void FailDropship(string reason)
         {
+            if (DropshipOpenPatch.Claim.Owner == _goo.GetInstanceID()) DropshipOpenPatch.Claim.RequestBackup("the first Porter failed: " + reason);
             DropshipOpenPatch.Claim.Release(_goo.GetInstanceID(), true);
             Log(DropshipOpen.CannotLine(reason));
             End("dropship: " + reason);
@@ -479,8 +550,17 @@ namespace GoodForBusiness.Slimes
         private void TickDropship(StartOfRound round, bool company)
         {
             int id = _goo.GetInstanceID();
-            if (!DropshipOpenPatch.TryGetLanded(out var ship, out _))
+            var here = _goo.transform.position;
+            if (!DropshipOpenPatch.TryGetLanded(out var ship, out float landedFor))
             {
+                if (DropshipOpenPatch.TryGetIncoming(out var coming, out bool landed, out _) && !landed)
+                {
+                    // The dropship is still coming down: wait beside the landing place.
+                    var wait = coming.transform.position;
+                    if (UnityEngine.AI.NavMesh.SamplePosition(new Vector3(wait.x, here.y, wait.z), out var h, 12f, UnityEngine.AI.NavMesh.AllAreas)) wait = h.position;
+                    if (Flat(here, wait) > 7f) SetGoal(wait, false);
+                    return;
+                }
                 // A player opened it, or it left.
                 DropshipOpenPatch.Claim.Release(id, false);
                 BuildPile(round, company);
@@ -488,7 +568,7 @@ namespace GoodForBusiness.Slimes
                 else End("the dropship was opened by a player or left");
                 return;
             }
-            var here = _goo.transform.position;
+            float timeLeft = Math.Max(0f, DropshipOpenPatch.StaySeconds - landedFor);
             _lever = BusinessGooAI.DropshipLever(ship);
             if (_leapPending && !_goo.Hopping)
             {
@@ -499,40 +579,79 @@ namespace GoodForBusiness.Slimes
             var spot = ship.transform.position;
             if (UnityEngine.AI.NavMesh.SamplePosition(spot, out var hit, 8f, UnityEngine.AI.NavMesh.AllAreas)) spot = hit.position;
             float reach = DropshipOpen.ReachMeters(EquipmentDrop.BodyRadius(_goo));
-            if (!DropshipOpen.InReach(DropshipGap(ship, out _, out _, out _)))
+            if (TryOpenNow(round)) return;
+            if (DropshipOpen.InReach(DropshipGap(ship, out _, out _, out _))) return; // in reach: it waits for the open delay
+            if (DropshipOpenPatch.Claim.Owner == id)
             {
-                if (!_leapTried && GoodForBusinessPlugin.ModConfig.GiantPorterLeap.Value)
-                {
-                    _leapTried = true;
-                    if (_goo.TryDropshipLeap(round, ship, _lever, reach, out float lm, out float ls, out string why))
-                    {
-                        Log(DropshipLeap.LeapLine(lm, ls));
-                        _leapPending = true;
-                        return;
-                    }
-                    Log(DropshipLeap.NoLeapLine(why));
-                }
-                SetGoal(spot, false);
-                if (Time.time >= _nextPathCheck)
-                {
-                    _nextPathCheck = Time.time + 3f;
-                    var path = new UnityEngine.AI.NavMeshPath();
-                    bool ok = UnityEngine.AI.NavMesh.CalculatePath(here, spot, UnityEngine.AI.NavMesh.AllAreas, path) && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete;
-                    _pathMisses = ok ? 0 : _pathMisses + 1;
-                    if (_pathMisses >= 2) FailDropship("no nav path to it");
-                }
-                return;
+                float stuck = StuckSeconds();
+                if (DropshipDispatch.NeedBackup(null, timeLeft, stuck, false, false)) DropshipOpenPatch.Claim.RequestBackup("the first Porter is stuck for " + stuck.ToString("0.0") + " s");
             }
+            bool walkLate = Time.time >= _nextPathCheck - 3f && _walkEta + DropshipDispatch.Margin > timeLeft;
+            bool wantFly = _plan.Way != DropshipWay.Walk || walkLate;
+            bool allowed = _goo.IsTooBig ? GoodForBusinessPlugin.ModConfig.GiantPorterLeap.Value : true;
+            if (!_leapTried && wantFly && allowed)
+            {
+                _leapTried = true;
+                if (_goo.TryDropshipLeap(round, ship, _lever, reach, out float lm, out float ls, out string why))
+                {
+                    Log(DropshipLeap.LeapLine(lm, ls));
+                    _leapPending = true;
+                    return;
+                }
+                Log(DropshipLeap.NoLeapLine(why));
+            }
+            SetGoal(spot, false);
+            if (Time.time >= _nextPathCheck)
+            {
+                _nextPathCheck = Time.time + 3f;
+                var path = new UnityEngine.AI.NavMeshPath();
+                bool ok = UnityEngine.AI.NavMesh.CalculatePath(here, spot, UnityEngine.AI.NavMesh.AllAreas, path) && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete;
+                _pathMisses = ok ? 0 : _pathMisses + 1;
+                if (ok)
+                {
+                    float len = 0f;
+                    for (int i = 1; i < path.corners.Length; i++) len += Vector3.Distance(path.corners[i - 1], path.corners[i]);
+                    _walkEta = DropshipDispatch.WalkSeconds(len, DropshipDispatch.DefaultSpeed);
+                }
+                if (_pathMisses >= 2) FailDropship("no nav path to it");
+            }
+        }
+
+        /// <summary>Seconds this Porter has moved less than 2 m, over the last 4 s. 0 while it hops or leaps.</summary>
+        private float StuckSeconds()
+        {
+            if (_goo.Hopping || _leapPending || _samples.Count < 2) return 0f;
+            var last = _samples[_samples.Count - 1];
+            for (int i = _samples.Count - 2; i >= 0; i--)
+            {
+                if (Flat(_samples[i].p, last.p) >= 2f) return 0f;
+                if (last.t - _samples[i].t >= DropshipDispatch.StuckSeconds) return last.t - _samples[i].t;
+            }
+            return 0f;
+        }
+
+        /// <summary>Opens the dropship the moment the Porter is in reach, whether or not it hops or leaps. True when it tried to open.</summary>
+        private bool TryOpenNow(StartOfRound round)
+        {
+            if (!DropshipOpenPatch.TryGetLanded(out var ship, out float landedFor)) return false;
+            float timeLeft = Math.Max(0f, DropshipOpenPatch.StaySeconds - landedFor);
+            float delay = DropshipDispatch.OpenDelay(GoodForBusinessPlugin.ModConfig.DropshipOpenDelaySeconds.Value, timeLeft, 0f);
+            bool inReach = DropshipOpen.InReach(DropshipGap(ship, out _, out _, out _));
+            if (!DropshipOpen.OpenNow(_phase == Phase.ToDropship, true, ship.shipDoorsOpened, landedFor >= delay, inReach)) return false;
+            int id = _goo.GetInstanceID();
+            bool midHop = _goo.Hopping || _leapPending;
             DropshipOpenPatch.OpenedByPorter = true;
             try { ship.TryOpeningShip(); }
-            catch (Exception e) { DropshipOpenPatch.OpenedByPorter = false; FailDropship("the open call failed: " + e.Message); return; }
+            catch (Exception e) { DropshipOpenPatch.OpenedByPorter = false; FailDropship("the open call failed: " + e.Message); return true; }
             DropshipOpenPatch.OpenedByPorter = false;
-            if (!ship.shipDoorsOpened) { FailDropship("the dropship did not open"); return; }
-            Log(DropshipOpen.OpenedLine());
+            if (!ship.shipDoorsOpened) { FailDropship("the dropship did not open"); return true; }
+            Log(DropshipOpen.OpenedLine() + " (" + _plan.Way.ToString().ToLowerInvariant() + ", " + landedFor.ToString("0.0") + " s after landing" + (midHop ? ", mid-hop" : "") + ")");
             DropshipOpenPatch.Claim.Release(id, false);
+            bool company = round.currentLevel != null && round.currentLevel.sceneName == SlimeWander.CompanySceneName;
             BuildPile(round, company);
             if (_pile.Count > 0) Begin();
             else End("opened the dropship, nothing to carry");
+            return true;
         }
 
         /// <summary>Metres from the body surface to the nearest part of the dropship: its lever or its hull footprint.</summary>
@@ -554,7 +673,8 @@ namespace GoodForBusiness.Slimes
         public void WatchDropship(StartOfRound round)
         {
             if (_watchLanding != SlimeLaunch.LandingId) { _watchLanding = SlimeLaunch.LandingId; _watch.Reset(); }
-            if (DropshipOpenPatch.Claim.Owner != _goo.GetInstanceID() || !DropshipOpenPatch.TryGetLanded(out var ship, out _)) { _watch.Reset(); return; }
+            if (!DropshipOpenPatch.Claim.Holds(_goo.GetInstanceID()) || !DropshipOpenPatch.TryGetLanded(out var ship, out _)) { _watch.Reset(); return; }
+            if (_phase == Phase.ToDropship && TryOpenNow(round)) return;
             float gap = DropshipGap(ship, out float lever, out float hull, out float radius);
             if (!_watch.Tick(Time.time, gap, false)) return;
             string blocker;

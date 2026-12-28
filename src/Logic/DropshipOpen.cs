@@ -13,6 +13,10 @@ namespace GoodForBusiness.Logic
         public static bool Ready(bool landed, bool opened, bool vehicle, bool enabled, float landedFor, float delay)
             => enabled && landed && !opened && !vehicle && landedFor >= delay;
 
+        /// <summary>Open at once: the Porter is on its way, the dropship is landed and shut, the delay is over and it is in reach. Hopping or leaping does not matter.</summary>
+        public static bool OpenNow(bool phaseToDropship, bool landed, bool opened, bool delayOver, bool inReach)
+            => phaseToDropship && landed && !opened && delayOver && inReach;
+
         /// <summary>How close the Porter must be to open it: 4 m plus the body radius.</summary>
         public static float ReachMeters(float bodyRadius) => BaseReachMeters + System.Math.Max(0f, bodyRadius);
 
@@ -70,32 +74,66 @@ namespace GoodForBusiness.Logic
         private float _fleeStart = -1f;
 
         public int? Owner { get; private set; }
+        /// <summary>A second Porter that goes when the owner cannot make it.</summary>
+        public int? Backup { get; private set; }
+        /// <summary>The Porter that the dispatch chose; others wait for it until <see cref="PreferredUntil"/>.</summary>
+        public int? Preferred { get; private set; }
+        public float PreferredUntil { get; private set; }
+        public bool BackupWanted { get; private set; }
+        public string BackupReason { get; private set; } = "";
 
-        /// <summary>Gives the claim to <paramref name="id"/> when it is free and the id did not fail. True when it owns it.</summary>
-        public bool TryAssign(int id, float now)
+        public void Prefer(int? id, float until) { Preferred = id; PreferredUntil = until; }
+
+        /// <summary>The owner cannot make it: let one more Porter go.</summary>
+        public void RequestBackup(string reason)
         {
-            if (Owner == id) return true;
-            if (Owner.HasValue || _failed.Contains(id)) return false;
-            Owner = id;
-            _fleeStart = -1f;
-            return true;
+            if (BackupWanted) return;
+            BackupWanted = true;
+            BackupReason = reason;
         }
 
-        /// <summary>True when this id may take the job: it owns the claim, or the claim is free and it did not fail.</summary>
-        public bool CanTake(int id) => Owner == id || (!Owner.HasValue && !_failed.Contains(id));
+        /// <summary>Gives the claim to <paramref name="id"/> when it is free and the id did not fail. True when it owns it. A backup role goes to one other Porter when it is wanted.</summary>
+        public bool TryAssign(int id, float now)
+        {
+            if (Owner == id || Backup == id) return true;
+            if (_failed.Contains(id)) return false;
+            if (!Owner.HasValue)
+            {
+                Owner = id;
+                _fleeStart = -1f;
+                return true;
+            }
+            if (BackupWanted && !Backup.HasValue) { Backup = id; return true; }
+            return false;
+        }
+
+        /// <summary>True when this id may take a job: it holds a role, or a role is free for it (the preferred Porter first).</summary>
+        public bool CanTake(int id, float now = 0f)
+        {
+            if (Owner == id || Backup == id) return true;
+            if (_failed.Contains(id)) return false;
+            if (Preferred.HasValue && Preferred != id && now < PreferredUntil && !(Owner.HasValue && BackupWanted)) return false;
+            return !Owner.HasValue || (BackupWanted && !Backup.HasValue);
+        }
+
+        public bool Holds(int id) => Owner == id || Backup == id;
 
         public void Release(int id, bool failed)
         {
-            if (Owner != id) return;
-            Owner = null;
-            _fleeStart = -1f;
+            if (!Holds(id)) return;
+            if (Backup == id) Backup = null;
+            if (Owner == id)
+            {
+                Owner = null;
+                _fleeStart = -1f;
+            }
             if (failed) _failed.Add(id);
         }
 
         /// <summary>Call every tick for the owner. True once it has fled for more than 20 s in a row.</summary>
         public bool FleeTick(int id, bool fleeing, float now)
         {
-            if (Owner != id) return false;
+            if (!Holds(id)) return false;
             if (!fleeing) { _fleeStart = -1f; return false; }
             if (_fleeStart < 0f) _fleeStart = now;
             return now - _fleeStart > DropshipOpen.FleeGiveUpSeconds;
@@ -105,6 +143,10 @@ namespace GoodForBusiness.Logic
         public void Reset()
         {
             Owner = null;
+            Backup = null;
+            Preferred = null;
+            BackupWanted = false;
+            BackupReason = "";
             _fleeStart = -1f;
             _failed.Clear();
         }

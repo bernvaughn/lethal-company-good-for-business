@@ -33,8 +33,15 @@ namespace GoodForBusiness.Logic
             if (gaveUp) return Block(r, "gave up a trip, it waits until it is home");
             bool near = i.Brave ? i.Targeted : i.MonsterNear;
             if (near) return Block(r, i.Brave ? "a monster is after it" : "a monster is near");
-            if (i.OpenDropship && i.TooBig)
+            if (i.OpenDropship)
             {
+                if (i.Aboard && !i.TooBig && !i.CanWalkOut)
+                {
+                    if (!i.LaunchOn) return Block(r, "aboard with no way out and launch is off");
+                    if (!string.IsNullOrEmpty(i.LaunchBusy)) return Block(r, "launch busy: " + i.LaunchBusy);
+                    r.Step = PorterStartStep.Launch;
+                    return r;
+                }
                 r.Step = PorterStartStep.OpenDropship;
                 return r;
             }

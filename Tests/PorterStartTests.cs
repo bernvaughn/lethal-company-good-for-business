@@ -106,10 +106,17 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void DoorSizeNeverOpensTheDropship()
+        public void GrownPorterOpensTheDropshipToo()
         {
             var i = Base(); i.Aboard = false; i.TooBig = false; i.PileCount = 0; i.NotedCount = 0; i.OpenDropship = true;
-            Assert.Equal(PorterStartStep.Blocked, PorterStart.Decide(i).Step);
+            Assert.Equal(PorterStartStep.OpenDropship, PorterStart.Decide(i).Step);
+        }
+
+        [Fact]
+        public void GrownPorterAboardLaunchesFirst()
+        {
+            var i = Base(); i.Aboard = true; i.CanWalkOut = false; i.LaunchOn = true; i.TooBig = false; i.PileCount = 0; i.OpenDropship = true;
+            Assert.Equal(PorterStartStep.Launch, PorterStart.Decide(i).Step);
         }
 
         [Fact]
