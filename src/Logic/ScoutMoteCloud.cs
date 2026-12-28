@@ -30,11 +30,33 @@ namespace GoodForBusiness.Logic
             return ((float)Math.Cos(angle) * d, h * radius, (float)Math.Sin(angle) * d);
         }
 
-        /// <summary>Moves alpha toward 1 (want) or 0 at 1 / FadeSeconds per second.</summary>
-        public static float Step(float alpha, float dt, bool want)
+        /// <summary>Cloud strength with no active trail.</summary>
+        public const float NoTrailStrength = 0.4f;
+
+        /// <summary>0 when not wanted, else 1 with a trail and 0.4 without.</summary>
+        public static float Target(bool want, bool trailActive) => !want ? 0f : (trailActive ? 1f : NoTrailStrength);
+
+        /// <summary>Moves alpha toward target at 1 / FadeSeconds per second, without overshoot.</summary>
+        public static float Step(float alpha, float dt, float target)
         {
-            float next = alpha + (want ? dt : -dt) / FadeSeconds;
-            return next < 0f ? 0f : (next > 1f ? 1f : next);
+            float d = dt / FadeSeconds;
+            if (alpha < target) return Math.Min(target, alpha + d);
+            if (alpha > target) return Math.Max(target, alpha - d);
+            return alpha;
+        }
+
+        /// <summary>How many of count motes show at this strength.</summary>
+        public static int Shown(int count, float strength)
+        {
+            int n = (int)Math.Ceiling(count * (double)strength - 1e-6);
+            return n < 0 ? 0 : (n > count ? count : n);
+        }
+
+        /// <summary>Mote size factor: full size from the faint level up, shrinking only in a fade below it.</summary>
+        public static float MoteScale(float strength)
+        {
+            float v = strength / NoTrailStrength;
+            return v < 0f ? 0f : (v > 1f ? 1f : v);
         }
     }
 }

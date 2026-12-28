@@ -43,9 +43,9 @@ namespace GoodForBusiness.Tests
         public void FadeOutTakesAboutOneSecond()
         {
             float a = 1f;
-            for (int i = 0; i < 54; i++) a = ScoutMoteCloud.Step(a, 1f / 60f, false);
+            for (int i = 0; i < 54; i++) a = ScoutMoteCloud.Step(a, 1f / 60f, 0f);
             Assert.True(a > 0f);
-            for (int i = 0; i < 6; i++) a = ScoutMoteCloud.Step(a, 1f / 60f, false);
+            for (int i = 0; i < 6; i++) a = ScoutMoteCloud.Step(a, 1f / 60f, 0f);
             Assert.Equal(0f, a, 3);
         }
 
@@ -53,8 +53,45 @@ namespace GoodForBusiness.Tests
         public void FadeInReachesOne()
         {
             float a = 0f;
-            for (int i = 0; i < 70; i++) a = ScoutMoteCloud.Step(a, 1f / 60f, true);
+            for (int i = 0; i < 70; i++) a = ScoutMoteCloud.Step(a, 1f / 60f, 1f);
             Assert.Equal(1f, a);
+        }
+
+        [Fact]
+        public void Target_IsFaintWithoutTrailAndFullWith()
+        {
+            Assert.Equal(0f, ScoutMoteCloud.Target(false, true));
+            Assert.Equal(0.4f, ScoutMoteCloud.Target(true, false));
+            Assert.Equal(1f, ScoutMoteCloud.Target(true, true));
+        }
+
+        [Fact]
+        public void Step_MovesToFaintTargetFromBothSidesWithoutOvershoot()
+        {
+            float a = 0f;
+            for (int i = 0; i < 70; i++) a = ScoutMoteCloud.Step(a, 1f / 60f, 0.4f);
+            Assert.Equal(0.4f, a);
+            a = 1f;
+            for (int i = 0; i < 70; i++) a = ScoutMoteCloud.Step(a, 1f / 60f, 0.4f);
+            Assert.Equal(0.4f, a);
+        }
+
+        [Fact]
+        public void Shown_ScalesCountAndClamps()
+        {
+            Assert.Equal(5, ScoutMoteCloud.Shown(12, 0.4f));
+            Assert.Equal(8, ScoutMoteCloud.Shown(18, 0.4f));
+            Assert.Equal(12, ScoutMoteCloud.Shown(12, 1f));
+            Assert.Equal(0, ScoutMoteCloud.Shown(12, 0f));
+        }
+
+        [Fact]
+        public void MoteScale_IsFullAtFaintAndShrinksBelow()
+        {
+            Assert.Equal(1f, ScoutMoteCloud.MoteScale(0.4f));
+            Assert.Equal(1f, ScoutMoteCloud.MoteScale(1f));
+            Assert.Equal(0.5f, ScoutMoteCloud.MoteScale(0.2f), 3);
+            Assert.Equal(0f, ScoutMoteCloud.MoteScale(0f));
         }
     }
 }
