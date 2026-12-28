@@ -28,11 +28,14 @@ namespace GoodForBusiness.Slimes
             float dt = Time.time - (_next - Interval);
             _next = Time.time + Interval;
             if (dt > 2f) dt = Interval;
-            float setting = GoodForBusinessPlugin.ModConfig.SnareFleaAutoRescueSeconds.Value;
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            if (cfg == null) return;
+            ClingerSafe.Run(FleaComeHost.Tick, "flea come");
+            float setting = cfg.SnareFleaAutoRescueSeconds.Value;
             if (setting <= 0f) { InReachSeconds.Clear(); return; }
 
             var seen = new HashSet<ulong>();
-            foreach (var flea in CentipedeAI.allCentipedes.ToArray())
+            foreach (var flea in new List<CentipedeAI>(ClingerMeal.OrEmpty(CentipedeAI.allCentipedes)))
             {
                 if (flea == null || flea.isEnemyDead || flea.NetworkObject == null || !flea.NetworkObject.IsSpawned) continue;
                 var player = flea.clingingToPlayer;

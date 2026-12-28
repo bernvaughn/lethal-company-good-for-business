@@ -168,6 +168,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> SnareFleaFoodMax { get; }
         public ConfigEntry<float> SnareFleaAutoRescueSeconds { get; }
         public ConfigEntry<float> SnareFleaReachMeters { get; }
+        public ConfigEntry<float> SnareFleaComeMeters { get; }
 
         // Food
         public ConfigEntry<int> FoodMultiplier { get; }
@@ -749,6 +750,9 @@ namespace GoodForBusiness.Configuration
             SnareFleaReachMeters = config.Bind("Feeding", "SnareFleaReachMeters", ClingerMeal.FleaReachDefault,
                 new ConfigDescription("How far a slime reaches for a Snare Flea, in metres from the slime's prompt box to the player's eye. The box grows with the slime.",
                     new AcceptableValueRange<float>(ClingerMeal.FleaReachMin, ClingerMeal.FleaReachMax)));
+            SnareFleaComeMeters = config.Bind("Feeding", "SnareFleaComeMeters", ClingerMeal.FleaComeDefault,
+                new ConfigDescription("When a Snare Flea is on a player, the nearest free slime within this many metres (same side of the door, with a walking route) comes and eats it. A Rescue Slime goes first. A too-big slime does not come inside. 0 turns it off.",
+                    new AcceptableValueRange<float>(0f, ClingerMeal.FleaComeMax)));
 
             // Food
             FoodMultiplier = config.Bind("Food", "Multiplier", 2,

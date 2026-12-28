@@ -46,6 +46,7 @@ namespace GoodForBusiness.Slimes
         private bool _wasMoving;
         private float _nextScan;
         private float _fleeUntil;
+        internal bool Fleeing => _fleeUntil > 0f;
         private float _nextFightBack;
         private EnemyAI? _pendingAttacker;
         private bool _apiHitting;
@@ -565,6 +566,7 @@ namespace GoodForBusiness.Slimes
                 SetGoal3(Errand.Goal, false);
                 return;
             }
+            if (FleaComeTick()) return;
             if (MedicMealTick()) return;
             if (Porter != null && Porter.Active && Porter.GoalPoint.HasValue)
             {
@@ -1882,7 +1884,7 @@ namespace GoodForBusiness.Slimes
 
         // ---- Rescue (host) ----
 
-        private static bool NavLength(Vector3 from, Vector3 to, out float length)
+        internal static bool NavLength(Vector3 from, Vector3 to, out float length)
         {
             length = 0f;
             var path = new NavMeshPath();
@@ -2720,6 +2722,7 @@ namespace GoodForBusiness.Slimes
             TickScoutTrail(round);
             if (_hopper != null && _hopper.IsHopping) return;
             if (TickIdleDanger(round)) return;
+            if (FleaComeTick()) return;
 
             var cfg = GoodForBusinessPlugin.ModConfig;
             int stage = SizeStage.Value;
