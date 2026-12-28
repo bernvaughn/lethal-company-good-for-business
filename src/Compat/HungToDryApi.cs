@@ -47,6 +47,7 @@ namespace GoodForBusiness.Compat
                 _cut = Need(type, "CutDown", flags);
                 _list = Need(type, "GetWrappedPlayers", flags);
                 GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Rescue Slimes can cut down players wrapped by Hung to Dry.");
+                GoodForBusiness.Slimes.RescueWatch.LogVersion(type);
             }
             catch (Exception e)
             {

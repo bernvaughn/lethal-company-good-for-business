@@ -10,6 +10,57 @@ namespace GoodForBusiness.Tests
 
         private static int Pick(params RescueCandidate[] list) => RescueRules.PickTarget(list, 40f, 8f);
 
+        private static RescueCandidate Cand(float route, RescueRouteWhy why = RescueRouteWhy.Nav) =>
+            new RescueCandidate { Id = 1, Distance = route, Straight = route * 0.8f, Hung = true, RouteOk = true, RouteWhy = why, SpiderDistance = 100f };
+
+        [Fact] public void DefaultsAre80And150() { Assert.Equal(80f, RescueRules.DefaultRescueRange); Assert.Equal(150f, RescueRules.DefaultRescueRangeTooBig); }
+
+        [Fact] public void RangeForUsesTheTooBigRange() { Assert.Equal(80f, RescueRules.RangeFor(false, 80f, 150f)); Assert.Equal(150f, RescueRules.RangeFor(true, 80f, 150f)); }
+
+        [Fact] public void GrownPlayerAt60MetersIsPickedWithTheNewRange() => Assert.Equal(0, RescueRules.PickTarget(new[] { Cand(60f) }, RescueRules.DefaultRescueRange, 8f));
+
+        [Fact] public void TooBigTakesAPlayerAt120ButGrownDoesNot()
+        {
+            var list = new[] { Cand(120f) };
+            Assert.Equal(-1, RescueRules.PickTarget(list, RescueRules.RangeFor(false, 80f, 150f), 8f));
+            Assert.Equal(0, RescueRules.PickTarget(list, RescueRules.RangeFor(true, 80f, 150f), 8f));
+        }
+
+        [Fact] public void ExplainNamesEachReason()
+        {
+            Assert.Equal(RescueSkip.Goes, RescueRules.Explain(Cand(10f), 80f, 8f));
+            var carried = Cand(10f); carried.Hung = false;
+            Assert.Equal(RescueSkip.Carried, RescueRules.Explain(carried, 80f, 8f));
+            var dormant = Cand(10f); dormant.Dormant = true;
+            Assert.Equal(RescueSkip.Dormant, RescueRules.Explain(dormant, 80f, 8f));
+            var noRoute = Cand(10f); noRoute.RouteOk = false;
+            Assert.Equal(RescueSkip.NoRoute, RescueRules.Explain(noRoute, 80f, 8f));
+            Assert.Equal(RescueSkip.OutOfRange, RescueRules.Explain(Cand(81f), 80f, 8f));
+            var near = Cand(10f); near.SpiderDistance = 1f;
+            Assert.Equal(RescueSkip.SpiderNear, RescueRules.Explain(near, 80f, 8f));
+        }
+
+        [Fact] public void DescribeHoldsTheNumbersAndTheReason()
+        {
+            var c = Cand(100f, RescueRouteWhy.StraightNoNav); c.Guard = "Trapdoor Spider"; c.SpiderDistance = 1f;
+            string far = RescueRules.Describe(RescueSkip.OutOfRange, c, 80f, 8f, false);
+            Assert.Contains("too far", far); Assert.Contains("straight 80 m", far); Assert.Contains("route 100 m", far); Assert.Contains("range 80 m", far); Assert.Contains("StraightNoNav", far); Assert.Contains("grown", far);
+            string spider = RescueRules.Describe(RescueSkip.SpiderNear, c, 80f, 8f, true);
+            Assert.Contains("Trapdoor Spider 1 m", spider); Assert.Contains("too big", spider);
+        }
+
+        [Fact] public void OnlyUnreachableReasonsShowTheSadFace()
+        {
+            Assert.True(RescueRules.ShowsTried(RescueSkip.OutOfRange)); Assert.True(RescueRules.ShowsTried(RescueSkip.NoRoute)); Assert.True(RescueRules.ShowsTried(RescueSkip.SpiderNear));
+            Assert.False(RescueRules.ShowsTried(RescueSkip.Goes)); Assert.False(RescueRules.ShowsTried(RescueSkip.Carried)); Assert.False(RescueRules.ShowsTried(RescueSkip.NotNearest));
+        }
+
+        [Fact] public void OldRangeOf40MovesTo80AndAnEditedOneStays()
+        {
+            Assert.Equal(80f, ConfigRules.MigratedOldDefault(40f, RescueRules.OldRescueRange, RescueRules.DefaultRescueRange));
+            Assert.Null(ConfigRules.MigratedOldDefault(55f, RescueRules.OldRescueRange, RescueRules.DefaultRescueRange));
+        }
+
         [Fact] public void NoCandidatesIsMinusOne() => Assert.Equal(-1, Pick());
 
         [Fact] public void PicksTheNearest() => Assert.Equal(1, Pick(Hung(1, 30), Hung(2, 10), Hung(3, 20)));
@@ -138,6 +189,17 @@ namespace GoodForBusiness.Tests
             RescueSeconds = 8f,
             Trip = new LanternInput { GoesInside = true, SlimesWander = true, ShipLanded = true, DoorOpen = true, DoorsFound = true, NearestMonsterDistance = 100f, TurnBackDistance = 8f, DistanceToDoor = 30f },
         };
+
+        [Fact]
+        public void AboardWithNoWalkRouteLaunchesWhenTheDoorIsOpen()
+        {
+            var i = Outside(); i.Aboard = true; i.CanLaunch = true; i.Trip.AboardWithRoute = false;
+            Assert.Equal(RescueAction.LaunchOut, RescueRoute.Decide(i));
+            i.Trip.DoorOpen = false;
+            Assert.Equal(RescueAction.None, RescueRoute.Decide(i));
+            i.Trip.DoorOpen = true; i.CanLaunch = false;
+            Assert.Equal(RescueAction.None, RescueRoute.Decide(i));
+        }
 
         [Fact] public void NoTargetOutsideDoesNothing() { var i = Outside(); i.HasTarget = false; Assert.Equal(RescueAction.None, RescueRoute.Decide(i)); }
 

@@ -39,7 +39,7 @@ Every player in the lobby needs the mod.
 | Cooking | Purple pot with a chef hat | 300 | Needs the Farming and Cooking mod. A grown one is a living crockpot: feed it ingredients and it spits out the cooked dish. A too-big one brings back raw ingredients on each landing (`ForageCountPerSizeStage`, default 0,0,2,4 for stages 0 to 3). |
 | Battery | Yellow-green, bright core | 300 | Charges battery items. Hold a flashlight and press E. A grown one waits in the facility. A too-big one is a lightning rod in a storm. |
 | Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and costs the Medic health, so it looks smaller. It never kills the Medic. |
-| Rescue | Pale silver-white, with a darker silk stripe | 300 | Needs the mod Hung to Dry. A grown one hops to a wrapped or hanging teammate within 40 m and cuts them down after 8 seconds beside them. A too-big one eats a spider that attacks it or comes within 4 m, digests for 120 seconds, then spits out a Silk Bundle (scrap, 40 to 90). |
+| Rescue | Pale silver-white, with a darker silk stripe | 300 | Needs the mod Hung to Dry. A grown one hops to a wrapped or hanging teammate within 80 m and cuts them down after 8 seconds beside them. A too-big one goes too, within 150 m, and eats a spider that attacks it or comes within 4 m, digests for 120 seconds, then spits out a Silk Bundle (scrap, 40 to 90). |
 
 ### Unavailable kinds in a save
 
@@ -348,7 +348,7 @@ A too-big Prospector returns an item. When the crew sells items at the Company d
 
 Needs the mod Hung to Dry (soft dependency: without it the kind is off and nothing fails to load). The mod uses only Hung to Dry's public API.
 
-A grown Rescue Slime watches for a player who is wrapped or hanging within `RescueRangeMeters`. When there is a route, it hops to the player and cuts them down after `RescueSeconds` beside them. It works outside and on the ship. It goes into the facility only when `GoesInside` is true, by the main entrance, as a Lantern does. It never walks toward a spider that is nearer than its turn-back distance, and it follows the normal scared and hurt rules. It skips a player a live spider is carrying, a dormant cocoon and a player held by a tarantula.
+A grown Rescue Slime watches for a player who is wrapped or hanging within `RescueRangeMeters` (80 m; 150 m for a too-big one, `RescueRangeMetersTooBig`). A grown slime aboard with no walk out leaves by the door launch. A grown slime turns back from a Trapdoor Spider that guards a buried player, faces the cocoon and shows a sad face; a too-big slime goes and eats it. The log says once per change why each Rescue Slime goes or does not (`Rescue Slime (grown) ...`), and one line when none goes. When there is a route, it hops to the player and cuts them down after `RescueSeconds` beside them. It works outside and on the ship. It goes into the facility only when `GoesInside` is true, by the main entrance, as a Lantern does. It never walks toward a spider that is nearer than its turn-back distance, and it follows the normal scared and hurt rules. It skips a player a live spider is carrying, a dormant cocoon and a player held by a tarantula.
 
 A too-big Rescue Slime eats a spider. A spider on the `EatsMonsters` list that attacks it, or comes within `EatRangeMeters`, is pulled into the slime and shrinks, and every player sees it. Then the slime digests for `DigestSeconds` and cannot eat again. It can be hurt as normal while it digests. When it is done, it spits out a Silk Bundle: sellable scrap worth a value in `SilkBundleValueRange`. `EatsMonsters` uses the same name matching as `MonstersThatIgnoreSlimes`.
 
@@ -357,7 +357,8 @@ A too-big Rescue Slime eats a spider. A spider on the `EatsMonsters` list that a
 | `Weight` | 10 | Chance weight when an egg picks its kind. |
 | `GrowthCost` | 300 | Scrap value to feed before it grows. |
 | `GoesInside` | true | A grown one goes into the facility to cut down a player there. Never on the Company moon. |
-| `RescueRangeMeters` | 40 | A wrapped or hanging player this close (by route) is a target. |
+| `RescueRangeMeters` | 80 | A wrapped or hanging player this close is a target for a grown one. The length is the nav route, or the straight line when there is no nav path. An unedited old 40 moves to 80. |
+| `RescueRangeMetersTooBig` | 150 | The same range for a too-big one. A too-big one goes to a player outside and eats the guard spider. |
 | `RescueSeconds` | 8 | Seconds beside the player before the cut. |
 | `EatRangeMeters` | 4 | A too-big one eats a listed spider this close. |
 | `DigestSeconds` | 120 | Seconds it cannot eat after a meal. Then it spits the Silk Bundle. |

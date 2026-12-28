@@ -82,7 +82,7 @@ namespace GoodForBusiness.Logic
                 "A lightning rod. In a storm, strikes that would land within {RodRangeMeters} m of it hit the slime. It takes no damage and its charge becomes full."),
             new SlimeLoreEntry(SlimeType.Rescue, "RESCUE SLIME", "rescue",
                 "A pale jelly with a dark stripe, like a thread of silk. Grows with {RescueCost}. Needs Hung to Dry.",
-                "It hops to a teammate who is wrapped in web or hung up, waits beside them, and cuts them down after {RescueSeconds} seconds. It will not walk toward a spider that is too close.",
+                "It hops to a teammate who is wrapped in web or hung up, waits beside them, and cuts them down after {RescueSeconds} seconds. It will not walk toward a spider that is too close. A big one can go far.",
                 "No friend of spiders. It eats a spider that attacks it or comes close, digests for {DigestSeconds} seconds, then spits out a Silk Bundle to sell."),
             new SlimeLoreEntry(SlimeType.Porter, "PORTER SLIME", "porter",
                 "Tan, with a dark strap and a handle on top. Grows with {PorterCost}.",

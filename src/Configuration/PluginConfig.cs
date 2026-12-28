@@ -122,6 +122,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> RescueSlimeGrowthCost { get; }
         public ConfigEntry<bool> RescueGoesInside { get; }
         public ConfigEntry<float> RescueRangeMeters { get; }
+        public ConfigEntry<float> RescueRangeMetersTooBig { get; }
         public ConfigEntry<float> RescueSeconds { get; }
         public ConfigEntry<float> RescueEatRangeMeters { get; }
         public ConfigEntry<float> RescueDigestSeconds { get; }
@@ -368,6 +369,22 @@ namespace GoodForBusiness.Configuration
             catch (System.Exception e)
             {
                 GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not drop the retired Danger settings. They are ignored. " + e.Message);
+            }
+        }
+
+        private void MigrateRescueRange(ConfigFile config)
+        {
+            try
+            {
+                var moved = ConfigRules.MigratedOldDefault(RescueRangeMeters.Value, RescueRules.OldRescueRange, RescueRules.DefaultRescueRange);
+                if (moved == null) return;
+                RescueRangeMeters.Value = moved.Value;
+                GoodForBusinessPlugin.Log?.LogInfo("[GoodForBusiness] Moved [Rescue Slime] RescueRangeMeters to the new default 80");
+                config.Save();
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not move RescueRangeMeters to the new default. " + e.Message);
             }
         }
 
@@ -718,7 +735,9 @@ namespace GoodForBusiness.Configuration
             RescueGoesInside = config.Bind("Rescue Slime", "GoesInside", true,
                 "When true, a grown Rescue Slime goes into the facility by the main entrance to cut down a player wrapped or hanging inside. It never goes in on the Company moon.");
             RescueRangeMeters = config.Bind("Rescue Slime", "RescueRangeMeters", RescueRules.DefaultRescueRange,
-                new ConfigDescription("A grown Rescue Slime goes to a wrapped or hanging player who is within this many metres of it and has a route. It never walks to a player with a live spider nearer than its turn-back distance.", new AcceptableValueRange<float>(1f, 200f)));
+                new ConfigDescription("A grown Rescue Slime goes to a wrapped or hanging player who is within this many metres of it and has a route. The length is the nav route, or the straight line when there is no nav path. It never walks to a player with a live spider nearer than its turn-back distance.", new AcceptableValueRange<float>(1f, 300f)));
+            RescueRangeMetersTooBig = config.Bind("Rescue Slime", "RescueRangeMetersTooBig", RescueRules.DefaultRescueRangeTooBig,
+                new ConfigDescription("The same range for a too-big Rescue Slime. A too-big slime goes to a player outside, eats the spider that guards the cocoon, and cuts the player down.", new AcceptableValueRange<float>(1f, 300f)));
             RescueSeconds = config.Bind("Rescue Slime", "RescueSeconds", RescueRules.DefaultRescueSeconds,
                 new ConfigDescription("Seconds a grown Rescue Slime stays beside a wrapped or hanging player before it cuts the player down.", new AcceptableValueRange<float>(1f, 120f)));
             RescueEatRangeMeters = config.Bind("Rescue Slime", "EatRangeMeters", RescueRules.DefaultEatRange,
@@ -1046,6 +1065,7 @@ namespace GoodForBusiness.Configuration
             MigrateOldRegrow(config);
             MigrateDangerDefaults(config);
             MigrateHurtVolume(config);
+            MigrateRescueRange(config);
             RetireOldDangerKeys(config);
             HookStageBonus(BatteryChargePerSizeStage, StageBonus.DefaultBatteryCharge, 1f, float.MaxValue, false);
             OnHealthChanged(GrownSlimeHealthPerSizeStage);
