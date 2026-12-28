@@ -74,5 +74,25 @@ namespace GoodForBusiness.Tests
             Assert.True(CargoSpit.UseSpit(tooBig));
             Assert.False(CargoSpit.UseSpit(SizeStages.IsTooBig(1, 2, 3)));
         }
+
+        [Fact]
+        public void ForcedSpitNeverLeavesItOnTheDeck()
+        {
+            Assert.Equal(CargoSpitStep.Spit, CargoSpit.DecideForced(true, true, true, out string how));
+            Assert.Equal("through the doorway", how);
+            foreach (var (o, l, f) in new[] { (false, true, true), (true, false, true), (true, true, false) })
+            {
+                Assert.Equal(CargoSpitStep.Place, CargoSpit.DecideForced(o, l, f, out how));
+                Assert.Equal("over the hull", how);
+            }
+        }
+
+        [Fact]
+        public void LandLineNamesTheSpot() =>
+            Assert.Equal("Porter Slime: spat Flare over the hull to ship-local (1.00, 2.00, 3.00)", CargoSpit.LandLine("Porter", "Flare", 1f, 2f, 3f, "over the hull"));
+
+        [Fact]
+        public void HullArcClearsTheTop() =>
+            Assert.True(LaunchPath.PeakClearing(8f, 0f, 0f, 6f) + 0f >= 7f);
     }
 }

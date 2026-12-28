@@ -5,21 +5,51 @@ namespace GoodForBusiness.Tests
 {
     public class PorterStuckTests
     {
+        private static PorterStuck.Input In(float q, bool big = true, bool tried = false, bool other = true, bool stand = true, float door = 10f, int moves = 0) =>
+            new PorterStuck.Input { NoProgressSeconds = q, Carrying = true, TooBig = big, TriedOther = tried, OtherRoute = other, StandRoute = stand, DoorMeters = door, MovesUsed = moves };
+
         [Fact]
-        public void TenSecondsTriesAnotherApproachOnce()
+        public void NotCarryingDoesNothing()
         {
-            Assert.Equal(PorterStuckStep.None, PorterStuck.Decide(9f, true, true, false, true));
-            Assert.Equal(PorterStuckStep.OtherApproach, PorterStuck.Decide(10f, true, true, false, true));
-            Assert.Equal(PorterStuckStep.None, PorterStuck.Decide(12f, true, true, true, true));
+            var i = In(60f); i.Carrying = false;
+            Assert.Equal(PorterStuckStep.None, PorterStuck.Decide(i));
         }
 
         [Fact]
-        public void ThirtySecondsSpitsOrSetsDown()
+        public void RouteToAStandPointKeepsWalking()
         {
-            Assert.Equal(PorterStuckStep.Spit, PorterStuck.Decide(30f, true, true, true, true));
-            Assert.Equal(PorterStuckStep.SetDown, PorterStuck.Decide(30f, true, true, true, false));
-            Assert.Equal(PorterStuckStep.SetDown, PorterStuck.Decide(30f, true, false, true, true));
-            Assert.Equal(PorterStuckStep.None, PorterStuck.Decide(60f, false, true, true, true));
+            Assert.Equal(PorterStuckStep.None, PorterStuck.Decide(In(5f)));
+        }
+
+        [Fact]
+        public void NoRouteWithinReachSpitsAtOnce()
+        {
+            Assert.Equal(PorterStuckStep.SpitHere, PorterStuck.Decide(In(0f, other: false, stand: false, door: 20f)));
+            Assert.Equal(PorterStuckStep.None, PorterStuck.Decide(In(0f, other: false, stand: false, door: 40f)));
+        }
+
+        [Fact]
+        public void StuckWithinReachTriesOtherSideThenSpits()
+        {
+            Assert.Equal(PorterStuckStep.OtherApproach, PorterStuck.Decide(In(10f)));
+            Assert.Equal(PorterStuckStep.SpitHere, PorterStuck.Decide(In(10f, tried: true)));
+            Assert.Equal(PorterStuckStep.SpitHere, PorterStuck.Decide(In(30f, tried: true, door: 25f)));
+        }
+
+        [Fact]
+        public void StuckOutOfReachMovesCloserThenGivesUp()
+        {
+            Assert.Equal(PorterStuckStep.MoveCloser, PorterStuck.Decide(In(10f, tried: true, door: 40f)));
+            Assert.Equal(PorterStuckStep.None, PorterStuck.Decide(In(10f, tried: true, door: 40f, moves: 2)));
+            Assert.Equal(PorterStuckStep.LastResort, PorterStuck.Decide(In(30f, tried: true, door: 40f, moves: 2)));
+        }
+
+        [Fact]
+        public void GrownPorterTriesOtherSideThenLastResort()
+        {
+            Assert.Equal(PorterStuckStep.OtherApproach, PorterStuck.Decide(In(10f, big: false)));
+            Assert.Equal(PorterStuckStep.None, PorterStuck.Decide(In(12f, big: false, tried: true)));
+            Assert.Equal(PorterStuckStep.LastResort, PorterStuck.Decide(In(30f, big: false, tried: true)));
         }
 
         [Fact]

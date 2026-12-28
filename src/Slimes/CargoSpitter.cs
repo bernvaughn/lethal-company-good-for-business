@@ -40,9 +40,12 @@ namespace GoodForBusiness.Slimes
 
         private static void Log(string text) { if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + text); }
 
-        public void Begin(string kind, IEnumerable<Cargo> cargo)
+        private bool _forced;
+
+        public void Begin(string kind, IEnumerable<Cargo> cargo, bool forced = false)
         {
             _kind = kind;
+            _forced = forced;
             _queue.Clear();
             _used.Clear();
             foreach (var c in cargo) if (c.Valid) _queue.Enqueue(c);
@@ -85,11 +88,17 @@ namespace GoodForBusiness.Slimes
                 lineClear = !Blocked(mouth, door.Threshold + Vector3.up, round) && !PlayerInDoorway(door);
                 spotFound = FindInside(door, round, true, c, mouth, out spot);
             }
+            if (_forced && hasDoor)
+            {
+                SendForced(c, round, door, doorOpen, lineClear, spotFound, mouth, spot);
+                Finish(c);
+                return;
+            }
             var step = CargoSpit.Decide(doorOpen && hasDoor, lineClear, spotFound, out string reason);
             if (step == CargoSpitStep.Spit)
             {
                 _sent++;
-                Send(c, round, mouth, spot);
+                Send(c, round, mouth, spot, 0f);
                 _used.Add(spot);
                 Log(CargoSpit.SpatLine(_kind, c.Name, _sent, _total));
             }
@@ -100,6 +109,31 @@ namespace GoodForBusiness.Slimes
                 Log(CargoSpit.DeckLine(_kind, c.Name, reason));
             }
             Finish(c);
+        }
+
+        /// <summary>Forced spit: through the doorway when the line is clear, else over the hull onto the ship floor. Never left outside.</summary>
+        private void SendForced(Cargo c, StartOfRound round, CargoDoorInfo door, bool doorOpen, bool lineClear, bool spotFound, Vector3 mouth, Vector3 spot)
+        {
+            CargoSpit.DecideForced(doorOpen, lineClear, spotFound, out string how);
+            float peak = 0f;
+            if (how != "through the doorway")
+            {
+                if (!FindInside(door, round, false, c, default, out spot)
+                    && !ShipWalkMap.NearestShipFloor(door.Threshold - door.Outward * 1.5f, out spot)) spot = ShipWalkMap.InsideDoor(round);
+                mouth = _goo.transform.position + Vector3.up * (0.8f * EquipmentDrop.BodyHeight(_goo));
+                var ship = round.elevatorTransform;
+                if (ShipHullBox.TryGetTop(round, out float top))
+                {
+                    var a = ship.InverseTransformPoint(mouth);
+                    var b = ship.InverseTransformPoint(spot);
+                    peak = LaunchPath.PeakClearing(Vector3.Distance(a, b), a.y, b.y, top);
+                }
+            }
+            _sent++;
+            Send(c, round, mouth, spot, peak);
+            _used.Add(spot);
+            var local = round.elevatorTransform.InverseTransformPoint(spot);
+            Log(CargoSpit.LandLine(_kind, c.Name, local.x, local.y, local.z, how));
         }
 
         private static void Finish(Cargo c)
@@ -128,7 +162,7 @@ namespace GoodForBusiness.Slimes
                 if (!found && hasDoor && ShipWalkMap.NearestShipFloor(door.Threshold - door.Outward * 1.5f, out var near)) { spot = near; found = true; }
                 if (!found) spot = ShipWalkMap.InsideDoor(round);
                 var from = c.Item != null ? c.Item.transform.position : _goo.transform.position + Vector3.up;
-                Send(c, round, from, spot);
+                Send(c, round, from, spot, 0f);
                 _used.Add(spot);
                 var local = round.elevatorTransform.InverseTransformPoint(spot);
                 Log(CargoSpit.PutLine(_kind, c.Name, local.x, local.y, local.z, why));
@@ -210,12 +244,12 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Sends the ClientRpc that moves one thing to a ship spot. Every peer credits it and flags it as in the ship.</summary>
-        private void Send(Cargo c, StartOfRound round, Vector3 fromWorld, Vector3 spotWorld)
+        private void Send(Cargo c, StartOfRound round, Vector3 fromWorld, Vector3 spotWorld, float peak)
         {
             var sync = _goo.Sync!;
             var ship = round.elevatorTransform;
             var landing = ship.InverseTransformPoint(spotWorld);
-            if (c.Item != null) sync.SpitCargoClientRpc(c.Item.NetworkObject, ship.InverseTransformPoint(fromWorld), landing);
+            if (c.Item != null) sync.SpitCargoClientRpc(c.Item.NetworkObject, ship.InverseTransformPoint(fromWorld), landing, peak);
             else sync.SpitBodyClientRpc(c.Player, landing);
         }
 

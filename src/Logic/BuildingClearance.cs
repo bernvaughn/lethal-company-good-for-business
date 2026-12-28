@@ -15,6 +15,10 @@ namespace GoodForBusiness.Logic
         public bool IsSlime;
         /// <summary>The longest side of the collider's bounding box, in metres.</summary>
         public float LargestExtent;
+        /// <summary>The collider is ground: a TerrainCollider, or a name with "terrain" in it.</summary>
+        public bool IsTerrain;
+        /// <summary>How far the collider's nearest point rises above the floor under the body, in metres.</summary>
+        public float RiseAboveFloor;
     }
 
     public enum ClearMove { Hop, Drift, Teleport }
@@ -35,8 +39,12 @@ namespace GoodForBusiness.Logic
         /// <summary>The sphere is lifted for the bigger radius, so flat or sloped ground (up to 35 degrees) never counts.</summary>
         public static float CenterY(float floorY, float testRadius) => floorY + HopLanding.OutsideBodyLift(testRadius);
 
+        /// <summary>Ground rises this much before it counts as a wall. Low ground by the ship platform never does.</summary>
+        public const float TerrainWallMeters = 1.5f;
+
         public static bool Counts(ColliderFacts f) =>
-            !(f.IsTrigger || f.IsOwn || f.IsShip || f.IsItem || f.IsCreature || f.IsSlime || f.LargestExtent < SmallPropMeters);
+            !(f.IsTrigger || f.IsOwn || f.IsShip || f.IsItem || f.IsCreature || f.IsSlime || f.LargestExtent < SmallPropMeters
+              || (f.IsTerrain && f.RiseAboveFloor <= TerrainWallMeters));
 
         public static bool SphereOverlapsBox((float x, float y, float z) c, float r, (float x, float y, float z) min, (float x, float y, float z) max)
         {
@@ -83,7 +91,7 @@ namespace GoodForBusiness.Logic
             return ClearMove.Teleport;
         }
 
-        public static string MovedLine(string name, string layer, float d) =>
-            string.Format(CultureInfo.InvariantCulture, "Slime moved clear of {0} (layer {1}), {2:0.0} m", name, layer, d);
+        public static string MovedLine(string name, string layer, float d, int cargo) =>
+            string.Format(CultureInfo.InvariantCulture, "Slime moved clear of {0} (layer {1}), {2:0.0} m", name, layer, d) + (cargo > 0 ? string.Format(CultureInfo.InvariantCulture, " (keeps {0} cargo)", cargo) : "");
     }
 }
