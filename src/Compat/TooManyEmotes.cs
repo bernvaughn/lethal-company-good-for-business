@@ -1,8 +1,8 @@
 using System;
+using GoodForBusiness.Logic.SoftMods;
 using System.Collections;
 using System.Linq;
 using System.Reflection;
-using BepInEx.Bootstrap;
 using GameNetcodeStuff;
 
 namespace GoodForBusiness.Compat
@@ -11,13 +11,13 @@ namespace GoodForBusiness.Compat
     internal static class TooManyEmotes
     {
         public const string Guid = "FlipMods.TooManyEmotes";
-        private static bool? _loaded;
         private static bool _resolved, _broken;
         private static IDictionary? _controllers;
         private static FieldInfo? _controllersField;
         private static MemberInfo? _isEmoting;
 
-        public static bool Loaded => _loaded ??= Chainloader.PluginInfos.ContainsKey(Guid);
+        private static readonly SoftLink Link = SoftMods.For(ModSpecs.TooManyEmotes);
+        public static bool Loaded => Link.Ready;
 
         public static bool IsEmoting(PlayerControllerB player)
         {
@@ -41,12 +41,9 @@ namespace GoodForBusiness.Compat
         private static void Resolve()
         {
             _resolved = true;
-            var asm = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "TooManyEmotes");
-            var type = asm?.GetTypes().FirstOrDefault(t => t.Name == "EmoteControllerPlayer");
-            _controllersField = FindMember(type, "allPlayerEmoteControllers") as FieldInfo;
-            _isEmoting = FindMember(type, "isPerformingEmote");
-            if (type == null || _controllersField == null || _isEmoting == null)
-                Break("EmoteControllerPlayer.allPlayerEmoteControllers / isPerformingEmote not found");
+            _controllersField = Link.Member("EmoteControllerPlayer", "allPlayerEmoteControllers") as FieldInfo;
+            _isEmoting = Link.Member("EmoteControllerPlayer", "isPerformingEmote");
+            if (_controllersField == null || _isEmoting == null) Break("EmoteControllerPlayer.allPlayerEmoteControllers / isPerformingEmote not found");
         }
 
         /// <summary>Find a field or property by name on the type or any base type (isPerformingEmote lives on EmoteController, as a field).</summary>
@@ -72,7 +69,7 @@ namespace GoodForBusiness.Compat
         {
             if (_broken) return;
             _broken = true;
-            GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] TooManyEmotes emote detection is off: " + why);
+            Link.Fail(why);
         }
     }
 }

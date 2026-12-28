@@ -44,7 +44,8 @@ namespace GoodForBusiness.Compat
         private static long _pusherDrops = -1;
         private static bool _looked;
 
-        public static bool Loaded => BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(Guid);
+        internal static readonly GoodForBusiness.Logic.SoftMods.SoftLink Link = SoftMods.For(GoodForBusiness.Logic.SoftMods.ModSpecs.CasinoPlus);
+        public static bool Loaded => Link.Ready;
 
         public static void Reset()
         {

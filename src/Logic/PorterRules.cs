@@ -17,7 +17,14 @@ namespace GoodForBusiness.Logic
         public bool FlaggedInShip;
         /// <summary>The item lies on or near the Company counter.</summary>
         public bool OnCompanyCounter;
-        public bool IsBody, IsSlime, IsEgg;
+        /// <summary>A Sell Bodies body or a player's ragdoll.</summary>
+        public bool IsBody;
+        /// <summary>A live baby slime.</summary>
+        public bool IsSlime;
+        public bool IsDeadSlime;
+        public bool IsEgg;
+        /// <summary>A slime spat this item out outdoors. The mark stays on the item.</summary>
+        public bool MadeBySlime;
         /// <summary>Forager rule only: a Porter dropped this cargo.</summary>
         public bool PorterDropped;
         /// <summary>Forager rule only: the item lies within the Forager's range of the ship.</summary>
@@ -76,24 +83,10 @@ namespace GoodForBusiness.Logic
         /// <summary>Why an item may not be carried, or null when it may.</summary>
         public static string? LeftOutWhy(PorterItemFacts f)
         {
-            if (f.Finished) return "finished this landing";
-            if (f.Held) return "held";
-            if (f.HeldByEnemy) return "held by a monster";
-            if (f.Pocketed) return "pocketed";
-            if (f.Deactivated) return "deactivated";
-            // A fresh delivery that nobody has held may carry a parent link or sit under a modded container (seeds, tools); that is not a reason to leave it.
-            bool fresh = f.FromDropship && !f.HasBeenHeld;
-            if (f.HasParent && !fresh) return "on a parent";
-            if (f.InContainer && !fresh) return "in a container";
-            if (f.InShipRoom) return "in the ship (" + F(f.ShipMeters) + " m from the ship)";
-            if (f.OnCompanyCounter) return "on the Company counter";
-            if (f.InFactory && !(f.FromDropship && !f.HasBeenHeld)) return "in the facility";
-            if (f.IsBody) return "body";
-            if (f.IsSlime) return "slime";
-            if (f.IsEgg) return "egg";
-            if (IsNeverCarried(f.Name)) return "never carried (" + f.Name + ")";
-            if (!(f.HasBeenHeld || f.FromDropship)) return "never held";
-            return null;
+            var not = LooseItemCarrier.NotLooseWhy(f);
+            if (not != null) return not;
+            var owner = LooseItemCarrier.For(f, out string why);
+            return owner == ItemCarrier.Porter ? null : LooseItemCarrier.OtherCarrierWhy(owner, why);
         }
 
         /// <summary>The log line for one dropship item: in the pile, or the reason it is not.</summary>

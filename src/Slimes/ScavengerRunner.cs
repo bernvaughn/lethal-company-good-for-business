@@ -296,6 +296,17 @@ namespace GoodForBusiness.Slimes
             }
         }
 
+        /// <summary>Logs once per landing that a body made by a slime is left to a Forager.</summary>
+        private void LogMade(GrabbableObject g, ulong id)
+        {
+            if (!Debug) return;
+            if (_leftLanding != SlimeLaunch.LandingId) { _leftLogged.Clear(); _leftLanding = SlimeLaunch.LandingId; }
+            string reason = LooseItemCarrier.OtherCarrierWhy(ItemCarrier.Forager, "made by a slime");
+            if (_leftLogged.TryGetValue(id, out var last) && last == reason) return;
+            _leftLogged[id] = reason;
+            Log(ScavengerTrip.SkipLine(g.itemProperties != null ? g.itemProperties.itemName : g.name, reason));
+        }
+
         private void Claim(GrabbableObject body)
         {
             _body = body;
@@ -314,9 +325,17 @@ namespace GoodForBusiness.Slimes
             {
                 if (g == null || g.deactivated || FinishedCargo.Contains(g)) continue;
                 bool slime = g is DeadSlimeItem;
-                if (!slime && !(SellBodies.Usable && SellBodies.IsBody(g))) continue;
+                bool sellBody = SellBodies.Usable && SellBodies.IsBody(g);
+                if (!slime && !sellBody) continue;
                 var no = g.NetworkObject;
                 if (no == null || !no.IsSpawned) continue;
+                // The one carrier rule: a body that a slime made is a Forager's.
+                var kind = new PorterItemFacts { IsBody = sellBody, IsDeadSlime = slime, MadeBySlime = SlimeMade.Has(g) };
+                if (!LooseItemCarrier.IsScavengerKind(kind))
+                {
+                    LogMade(g, no.NetworkObjectId);
+                    continue;
+                }
                 bool taken = Claimed.Contains(no.NetworkObjectId) || (_ignore.TryGetValue(no.NetworkObjectId, out var until) && Time.time < until);
                 var p = g.transform.position;
                 bool held = g.isHeld || g.isHeldByEnemy;

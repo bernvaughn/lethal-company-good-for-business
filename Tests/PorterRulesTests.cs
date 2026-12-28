@@ -39,11 +39,11 @@ namespace GoodForBusiness.Tests
         [InlineData("on a parent")]
         [InlineData("in a container")]
         [InlineData("in the ship (1.5 m from the ship)")]
-        [InlineData("body")]
+        [InlineData("Scavenger's (body)")]
         [InlineData("slime")]
         [InlineData("egg")]
         [InlineData("never carried (Hive)")]
-        [InlineData("never held")]
+        [InlineData("Forager's (loose item)")]
         public void EachReasonIsNamed(string why)
         {
             var f = new PorterItemFacts { Name = "Bottles", HasBeenHeld = true };
@@ -56,11 +56,11 @@ namespace GoodForBusiness.Tests
                 case "on a parent": f.HasParent = true; break;
                 case "in a container": f.InContainer = true; break;
                 case "in the ship (1.5 m from the ship)": f.InShipRoom = true; f.ShipMeters = 1.5f; break;
-                case "body": f.IsBody = true; break;
+                case "Scavenger's (body)": f.IsBody = true; break;
                 case "slime": f.IsSlime = true; break;
                 case "egg": f.IsEgg = true; break;
                 case "never carried (Hive)": f.Name = "Hive"; break;
-                case "never held": f.HasBeenHeld = false; break;
+                case "Forager's (loose item)": f.HasBeenHeld = false; break;
             }
             Assert.Equal(why, PorterRules.LeftOutWhy(f));
             Assert.Equal(PorterRules.LeftOutWhy(f) == null, PorterRules.MayCarry(f));

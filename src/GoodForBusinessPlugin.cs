@@ -17,6 +17,10 @@ namespace GoodForBusiness
     [BepInDependency(Compat.LethalGorilla.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.JpogRaptor.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.LethalCasinoPlusGames.Guid, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(Compat.FarmAndCook.Guid, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(Compat.RandomDelivery.Guid, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(Compat.ShoppingCart.Guid, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(Compat.SellBodies.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class GoodForBusinessPlugin : BaseUnityPlugin
     {
         public static GoodForBusinessPlugin Instance { get; private set; } = null!;
@@ -46,11 +50,12 @@ namespace GoodForBusiness
 
             var harmony = new Harmony(PluginInfo.GUID);
             harmony.PatchAll();
+            Compat.SoftMods.InitAll();
             Compat.FairAiQuicksand.TryPatch(harmony);
             Compat.LethalCasinoGames.TryPatch(harmony);
             Compat.LethalGorilla.Init();
             Compat.JpogRaptor.Init(harmony);
-            if (Compat.LethalCasino.Loaded) gameObject.AddComponent<Slimes.CasinoWatchTicker>();
+            if (Compat.LethalCasino.Loaded || Compat.LethalCasinoPlusGames.Loaded) gameObject.AddComponent<Slimes.CasinoWatchTicker>();
             TryRegisterInteractiveTerminal();
 
             var lethalLibVersion = typeof(LethalLib.Plugin).Assembly.GetName().Version;

@@ -143,6 +143,11 @@ namespace GoodForBusiness.Slimes
         /// <summary>The floor path: the item lands beside the slime.</summary>
         internal static void DropOnFloor(BusinessGooAI goo, Item item, StartOfRound round, Configuration.PluginConfig cfg, int poolCount, SelectionMode mode)
         {
+            if (MadeItemSpit.TrySpit(goo, item, 0, "Equipment Slime", round))
+            {
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime spat out {item.itemName} (pool {poolCount}, {mode}).");
+                return;
+            }
             var origin = goo.transform.position;
             bool aboard = round.shipInnerRoomBounds != null && ShipClearance.InShip(origin);
             var body = origin + Vector3.up * 0.4f;
@@ -159,7 +164,7 @@ namespace GoodForBusiness.Slimes
             => SpitPrefab(goo, item.spawnPrefab, landing, aboard, round, scrapValue, null, happy);
 
         /// <summary>Same as <see cref="SpitAt"/>, for a network prefab. The prefab must hold a GrabbableObject and a NetworkObject.</summary>
-        internal static GrabbableObject SpitPrefab(BusinessGooAI goo, GameObject prefab, Vector3 landing, bool aboard, StartOfRound round, int scrapValue = 0, Action<GrabbableObject>? beforeRpc = null, bool happy = true)
+        internal static GrabbableObject SpitPrefab(BusinessGooAI goo, GameObject prefab, Vector3 landing, bool aboard, StartOfRound round, int scrapValue = 0, Action<GrabbableObject>? beforeRpc = null, bool happy = true, bool mark = true, float peak = 0f, bool credit = false)
         {
             var origin = goo.transform.position;
             var body = origin + Vector3.up * 0.4f;
@@ -169,6 +174,8 @@ namespace GoodForBusiness.Slimes
             var grab = obj.GetComponent<GrabbableObject>();
             grab.isInElevator = aboard;
             grab.isInShipRoom = aboard;
+            // An item a slime makes outdoors wears the mark, so a Forager brings it home. Chips and ship-floor spits do not.
+            if (mark && !aboard) SlimeMade.Mark(grab);
             var no = obj.GetComponent<NetworkObject>();
             no.Spawn();
             grab.SetScrapValue(scrapValue);
@@ -181,7 +188,7 @@ namespace GoodForBusiness.Slimes
             var landingLocal = parent != null ? parent.InverseTransformPoint(landing) : landing;
             if (goo.Sync != null)
             {
-                goo.Sync.SpitItemClientRpc(no, startLocal, landingLocal, aboard, scrapValue, happy);
+                goo.Sync.SpitItemClientRpc(no, startLocal, landingLocal, aboard, scrapValue, happy, peak, credit);
                 float show = SpitArc.Duration(Vector3.Distance(start, landing)) + (happy ? SlimeDance.Seconds : 0f);
                 goo.BeginSpitShow(show);
                 if (happy) goo.Sync.HoldHappy(show);

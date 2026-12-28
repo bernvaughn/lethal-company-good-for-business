@@ -97,7 +97,7 @@ namespace GoodForBusiness.Slimes
                 if (!isCasino || goo.Sync == null) return;
                 LethalCasino.MarkChip(grab);
                 goo.Sync.CasinoChipClientRpc(grab.NetworkObject);
-            });
+            }, mark: false);
             if (cfg.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Casino Slime spat a {(isCasino ? "casino Chips bag" : "Lucky Chip")} worth {value} (stage {stage}, range {range.Min}-{range.Max}) to {landing}.");
             return true;

@@ -1,4 +1,4 @@
-using BepInEx.Bootstrap;
+using GoodForBusiness.Logic.SoftMods;
 
 namespace GoodForBusiness.Compat
 {
@@ -6,8 +6,8 @@ namespace GoodForBusiness.Compat
     internal static class HungToDry
     {
         public const string Guid = "Militus.HungToDry";
-        private static bool? _loaded;
+        internal static readonly SoftLink Link = SoftMods.For(ModSpecs.HungToDry);
 
-        public static bool Loaded => _loaded ??= Chainloader.PluginInfos.ContainsKey(Guid);
+        public static bool Loaded => Link.Ready;
     }
 }
