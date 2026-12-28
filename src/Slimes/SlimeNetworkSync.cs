@@ -833,13 +833,17 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Runs on every peer. Tosses a spat-out item from the slime to its landing spot, with the given scrap value.</summary>
         [ClientRpc]
-        public void SpitItemClientRpc(NetworkObjectReference itemRef, Vector3 startLocal, Vector3 landingLocal, bool aboard, int scrapValue, bool happy)
+        public void SpitItemClientRpc(NetworkObjectReference itemRef, Vector3 startLocal, Vector3 landingLocal, bool aboard, int scrapValue, bool happy, float peak, bool credit)
         {
             if (!itemRef.TryGet(out var obj)) return;
             var item = obj.GetComponent<GrabbableObject>();
             if (item == null) return;
+            // A spawned item keeps isInFactory at its default (true). Set it by place, so scanners and the sell logic see an outside item as outside.
+            item.isInFactory = !aboard && (GetComponent<BusinessGooAI>()?.InFacility ?? false);
             if (happy) PlaySpitSound();
-            StartCoroutine(TossItem(item, startLocal, landingLocal, aboard, scrapValue, happy ? GetComponent<BabySlime>() : null));
+            // An item spat onto the ship floor counts as scrap in the ship, as a Porter's cargo does.
+            if (credit) { item.SetScrapValue(scrapValue); PorterShipCredit.Credit(item); }
+            StartCoroutine(TossItem(item, startLocal, landingLocal, aboard, scrapValue, happy ? GetComponent<BabySlime>() : null, peak));
         }
 
         /// <summary>

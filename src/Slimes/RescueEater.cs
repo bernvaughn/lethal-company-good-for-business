@@ -56,8 +56,9 @@ namespace GoodForBusiness.Slimes
             }
             try
             {
-                var landing = EquipmentDrop.FindSpotFor(goo, round, out bool aboard);
                 int value = RescueRules.ValueFor(RescueRules.ParseValueRange(cfg.SilkBundleValueRange.Value), UnityEngine.Random.value);
+                if (MadeItemSpit.TrySpit(goo, item, value, "Rescue Slime", round)) return;
+                var landing = EquipmentDrop.FindSpotFor(goo, round, out bool aboard);
                 EquipmentDrop.SpitAt(goo, item, landing, aboard, round, value);
                 if (cfg.DebugLogging.Value)
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime spat a Silk Bundle worth {value} to {landing}.");
