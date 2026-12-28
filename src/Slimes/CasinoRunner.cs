@@ -44,6 +44,10 @@ namespace GoodForBusiness.Slimes
         private float _dwellEnd;
         private readonly System.Random _rng = new System.Random();
         private const float DoorReach = 1.5f;
+        private bool _climbFailed, _stopLogged, _stoppedAtSpot;
+        private Vector3? _footSpot;
+        private float _footSince;
+        private float _chipWhyAt;
 
         public CasinoRunner(BusinessGooAI goo) { _goo = goo; }
 
@@ -82,6 +86,7 @@ namespace GoodForBusiness.Slimes
                 var inside = present ? CasinoWatch.PlayersInside() : new List<PlayerControllerB>();
                 bool going = present && CasinoWatch.PlayerGoing(PlayerGoingMeters);
                 var pos = _goo.transform.position;
+                ChipTick(round, landed, pos);
                 if (_phase == CasinoVisitPhase.ToCasino) _failedHops = Math.Max(_failedHops, _goo.PlanFailedHops);
                 if (_phase == CasinoVisitPhase.ToCasino && _failedHops >= CasinoVisit.MaxFailedHops && _block == CasinoBlock.None)
                     _block = _leg == Leg.Door ? CasinoBlock.DoorUnreachable : CasinoBlock.DoorBlocked;
@@ -138,7 +143,7 @@ namespace GoodForBusiness.Slimes
                     if (_phase != CasinoVisitPhase.AtEntrance)
                     {
                         string why = CasinoVisit.Why(_goo.IsTooBig, _block);
-                        Begin(CasinoVisitPhase.AtEntrance, $"waiting at the entrance ({why})");
+                        Begin(CasinoVisitPhase.AtEntrance, $"going to the entrance ({why})");
                     }
                     return Entrance(round, pos);
                 case CasinoVisitAction.Stay:
@@ -167,6 +172,8 @@ namespace GoodForBusiness.Slimes
             _tourPos = null;
             _tourLastPos = null;
             _dwellEnd = 0f;
+            _climbFailed = _stopLogged = _stoppedAtSpot = false;
+            _footSpot = null;
             Log(what + ".");
         }
 
@@ -188,7 +195,7 @@ namespace GoodForBusiness.Slimes
         private bool StopAtEntrance(StartOfRound round, Vector3 pos, CasinoBlock why)
         {
             _block = why;
-            Begin(CasinoVisitPhase.AtEntrance, $"waiting at the entrance ({CasinoVisit.Why(false, why)})");
+            Begin(CasinoVisitPhase.AtEntrance, $"going to the entrance ({CasinoVisit.Why(false, why)})");
             return Entrance(round, pos);
         }
 
@@ -198,12 +205,91 @@ namespace GoodForBusiness.Slimes
         {
             var door = CasinoWatch.Door();
             if (door == null) { Finish(true, "no entrance"); return false; }
-            _goal = door.Outside;
             _phase = CasinoVisitPhase.AtEntrance;
-            _hold = Flat(pos, _goal) <= EntranceReach || _goo.PlanFailedHops >= CasinoVisit.MaxFailedHops;
-            if (_hold) FaceGame(round);
-            else _goo.ScavGoal(_goal, false);
+            string why = CasinoVisit.Why(_goo.IsTooBig, _block);
+            bool planFailed = _goo.PlanFailedHops >= CasinoVisit.MaxFailedHops;
+            if (!_goo.IsTooBig)
+            {
+                _goal = door.Outside;
+                _hold = Flat(pos, _goal) <= EntranceReach || planFailed;
+                NoteStop(why, EntranceSpot.Landing, pos, false);
+                if (_hold) FaceGame(round);
+                else _goo.ScavGoal(_goal, false);
+                return true;
+            }
+            // Too big: the landing in front of the columns when the body fits there and it can climb; else a set spot at the foot of the steps.
+            var landing = GroundNear(door.Outside) ?? door.Outside;
+            if (planFailed && !_climbFailed)
+            {
+                _climbFailed = true;
+                _footSince = Time.time;
+                Log("could not get up the steps; it stops at the foot of them.");
+            }
+            var kind = CasinoEntrance.Choose(_goo.BodyFitsAt(landing), _climbFailed);
+            var spot = landing;
+            if (kind == EntranceSpot.FootOfSteps)
+            {
+                if (!_footSpot.HasValue)
+                {
+                    if (_footSince <= 0f) _footSince = Time.time;
+                    _footSpot = CasinoEntrance.FindFoot((landing.x, landing.y, landing.z), (pos.x, pos.z), EquipmentDrop.BodyRadius(_goo),
+                        p => ProbedGround.Sample(new Vector3(p.x, landing.y - 1.5f, p.z), 2.5f, out var g) ? g.y : GroundNear(new Vector3(p.x, landing.y, p.z))?.y,
+                        out var f) ? new Vector3(f.x, f.y, f.z) : pos;
+                    Log(_footSpot.Value == pos ? "no foot of the steps found; it stops where it is." : $"foot of the steps at ({_footSpot.Value.x:0.0}, {_footSpot.Value.y:0.0}, {_footSpot.Value.z:0.0}).");
+                }
+                spot = _footSpot.Value;
+            }
+            _goal = spot;
+            bool arrived = CasinoEntrance.Arrived(Flat(pos, spot), pos.y - spot.y);
+            bool shortOfSpot = !arrived && planFailed && _climbFailed && kind == EntranceSpot.FootOfSteps && Time.time - _footSince > 20f;
+            _hold = arrived || shortOfSpot;
+            _stoppedAtSpot = arrived;
+            if (_hold) { NoteStop(why, kind, pos, shortOfSpot); FaceGame(round); }
+            else _goo.ScavGoal(spot, false);
             return true;
+        }
+
+        /// <summary>"waiting at the entrance" is logged once, when the slime has really stopped.</summary>
+        private void NoteStop(string why, EntranceSpot spot, Vector3 pos, bool shortOfSpot)
+        {
+            if (!_hold || _stopLogged) return;
+            _stopLogged = true;
+            Log(CasinoEntrance.WaitingLine(_goo.IsTooBig, why, spot, (pos.x, pos.y, pos.z), shortOfSpot) + ".");
+        }
+
+        // ---- The chips bag ----
+
+        /// <summary>A too-big Casino Slime makes its chips bag once it has stopped at the entrance; the bag lands on the ground in front of the casino.</summary>
+        private void ChipTick(StartOfRound round, bool landed, Vector3 pos)
+        {
+            if (!_goo.CasinoChipPending) return;
+            if (_goo.isEnemyDead || !landed) return;
+            bool arrived = _phase == CasinoVisitPhase.AtEntrance && _hold;
+            float since = Time.time - _landedAt;
+            var plan = CasinoEntrance.DecideChip(true, arrived, Active, since);
+            if (plan == ChipPlan.Wait)
+            {
+                if (Time.time >= _chipWhyAt)
+                {
+                    _chipWhyAt = Time.time + 30f;
+                    Log("no chips bag yet: " + CasinoEntrance.ChipWhyNot(Active, arrived, since) + ".");
+                }
+                return;
+            }
+            Vector3? landing = null;
+            var door = CasinoWatch.Door();
+            if (plan == ChipPlan.SpitAtEntrance && door != null)
+            {
+                var g = GroundNear(door.Outside) ?? door.Outside;
+                // A point in front of the columns on the slime's side, so the bag is not inside them.
+                var toward = new Vector3(pos.x - g.x, 0f, pos.z - g.z);
+                if (toward.sqrMagnitude > 0.01f) g += toward.normalized * 1.5f;
+                landing = GroundNear(g) ?? g;
+                if (Flat(pos, landing.Value) > 14f) landing = null;
+            }
+            if (landing.HasValue) Log($"making the chips bag at the entrance: lands in front of the casino at ({landing.Value.x:0.0}, {landing.Value.y:0.0}, {landing.Value.z:0.0}).");
+            else Log(plan == ChipPlan.SpitBeside ? $"no visit started in {CasinoEntrance.ChipFallbackSeconds:0} s: making the chips bag beside the slime." : "no ground in front of the casino in reach: making the chips bag beside the slime.");
+            CasinoChips.SpitFromRunner(_goo, landing);
         }
 
         // ---- Inside ----

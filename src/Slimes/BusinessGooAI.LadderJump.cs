@@ -45,12 +45,12 @@ namespace GoodForBusiness.Slimes
 
         private static List<Vector3> ProbeCorners3(Vector3 from, Vector3 to)
         {
-            var list = new List<Vector3> { from };
-            if (ProbedGround.TryPath(from, to, out var corners))
-                foreach (var c in corners)
-                    list.Add(ProbedGround.Sample(new Vector3(c.x, to.y, c.z), 3f, out var g) ? g : new Vector3(c.x, to.y, c.z));
-            list.Add(to);
-            return list;
+            ProbedGround.TryPath(from, to, out var corners);
+            var list = LadderJump.ProbeRouteCorners(T3(from), T3(to), corners,
+                c => ProbedGround.Sample(new Vector3(c.x, to.y, c.z), 3f, out var g) ? g.y : (float?)null);
+            var res = new List<Vector3>();
+            foreach (var c in list) res.Add(new Vector3(c.x, c.y, c.z));
+            return res;
         }
 
         private List<(float x, float y, float z)> _routeCorners = new List<(float x, float y, float z)>();

@@ -283,7 +283,7 @@ namespace GoodForBusiness.Slimes
                         if (ProbedGround.Sample(w, 6f, out var fh)
                             && LaunchSpots.IsGround(IsShipBelow(round, fh), ShipHullBox.DistanceLanded(round, fh), minD)
                             && !GoodForBusinessAPI.IsWanderBlocked(fh) && !WaterSurface.TryFind(fh, fh.y, out _)
-                            && !BodyBlockedAt(fh) && SpotUsable(round, fh))
+                            && !LandingSpotBlockedAt(fh) && SpotUsable(round, fh))
                         {
                             LogFallback(why + (keepOffShip ? ", out beside the door lane" : ", straight out from the door"));
                             return fh;
@@ -314,7 +314,7 @@ namespace GoodForBusiness.Slimes
             }
             LogFallback(why + ", beside the outside door");
             var doorSpot = ProbedGround.Sample(foot, 4f, out var dh) ? dh : foot;
-            if (BodyBlockedAt(doorSpot) && NearestClearSpot(doorSpot, out var clear)) return clear;
+            if (LandingSpotBlockedAt(doorSpot) && NearestClearSpot(doorSpot, out var clear)) return clear;
             return doorSpot;
         }
 
@@ -338,7 +338,7 @@ namespace GoodForBusiness.Slimes
             if (hd < minD || hd > maxD) return;
             if (!LaunchSpots.IsGround(IsShipBelow(round, p), hd, minD)) return;
             if (avoidLane && InDoorLane(round, p, BodyRadius)) return; // a too-big slime never rests in front of the door
-            if (BodyBlockedAt(p)) return; // the whole body must fit beside a building
+            if (LandingSpotBlockedAt(p)) return; // the whole body must fit beside a building
             if (!SpotUsable(round, p)) return;
             ground[(p.x, p.z)] = p;
             valid.Add((p.x, p.z));

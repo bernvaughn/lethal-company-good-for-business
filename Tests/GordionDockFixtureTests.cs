@@ -89,6 +89,28 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void ProbeRouteCornersUseProbeHeightsAndEndAtTheGoal()
+        {
+            var corners = new System.Collections.Generic.List<(float x, float z)> { (-12f, 3f), (-14f, 3f) };
+            var list = LadderJump.ProbeRouteCorners((-9f, Dock, 3f), (-16f, Dock + 1.1f, 3f), corners,
+                c => c.x > -13f ? Dock + 0.74f : (float?)null);
+            Assert.Equal(4, list.Count);
+            Assert.Equal(Dock + 0.74f, list[1].y, 2);          // probe height at the first corner
+            Assert.Equal(Dock + 1.1f, list[2].y, 2);           // no probe height: the goal's height
+            Assert.Equal((-16f, Dock + 1.1f, 3f), list[3]);    // the goal is the last corner
+            var targets = LadderJump.ForcedTargets((-9f, Dock, 3f), list, 8f);
+            Assert.NotEmpty(targets);
+        }
+
+        [Fact]
+        public void ProbeRouteCornersFallBackToTheStraightLine()
+        {
+            var list = LadderJump.ProbeRouteCorners((0f, 0f, 0f), (5f, 1.1f, 0f), null, c => null);
+            Assert.Equal(2, list.Count);
+            Assert.Equal((5f, 1.1f, 0f), list[1]);
+        }
+
+        [Fact]
         public void NoOpenDockCellStandsHigherThanTheDock()
         {
             var g = ProbeGrid.FromCells(Half, 1f, 0f, 0f, 0f, 0f, Make(), Dock);

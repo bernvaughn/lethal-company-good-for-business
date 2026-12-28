@@ -122,6 +122,20 @@ namespace GoodForBusiness.Logic
             return list;
         }
 
+        /// <summary>
+        /// Route corners with no nav mesh: the start, each probe-path corner at the probe's height there (the goal's height when the probe has none),
+        /// then the goal as the last corner. With no probe path (corners null or empty) it is the straight line start to goal.
+        /// </summary>
+        public static List<(float x, float y, float z)> ProbeRouteCorners((float x, float y, float z) from, (float x, float y, float z) to,
+            IReadOnlyList<(float x, float z)>? probeCorners, Func<(float x, float z), float?> heightAt)
+        {
+            var list = new List<(float x, float y, float z)> { from };
+            if (probeCorners != null)
+                foreach (var c in probeCorners) list.Add((c.x, heightAt(c) ?? to.y, c.z));
+            list.Add(to);
+            return list;
+        }
+
         public const float PeakStep = 2f;
         public const int PeakCount = 5;
 

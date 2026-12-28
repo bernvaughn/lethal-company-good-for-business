@@ -62,7 +62,7 @@ namespace GoodForBusiness.Slimes
                 return ShipClearance.FindClearSpot(world, r, TargetProbe, transform, null, 0f, out var spot) ? spot : world;
             }
             var live = OutsideDiscs(round, this);
-            bool free = HopTargets.IsClear((world.x, world.z), r, live) && !(IsTooBig && BodyBlockedAt(world));
+            bool free = HopTargets.IsClear((world.x, world.z), r, live) && !(IsTooBig && LandingSpotBlockedAt(world));
             if (free) return world;
             float step = Mathf.Max(0.5f, r * 0.6f);
             foreach (var c in ClearSpots.Candidates((world.x, world.z), step, 25f, (-1e6f, -1e6f), (1e6f, 1e6f), 0f, null, 0f, step))
@@ -71,7 +71,7 @@ namespace GoodForBusiness.Slimes
                 var p = new Vector3(c.x, world.y, c.z);
                 if (!ProbedGround.Sample(p, 2f, out var g) || Mathf.Abs(g.y - world.y) > 1f) continue;
                 if (GoodForBusinessAPI.IsWanderBlocked(g) || WaterSurface.TryFind(g, g.y, out _)) continue;
-                if (IsTooBig && (BodyBlockedAt(g) || InDoorLane(round, g, r))) continue;
+                if (IsTooBig && (LandingSpotBlockedAt(g) || InDoorLane(round, g, r))) continue;
                 return g;
             }
             return world;
