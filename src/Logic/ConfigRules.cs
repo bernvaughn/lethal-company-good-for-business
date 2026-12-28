@@ -53,6 +53,7 @@ namespace GoodForBusiness.Logic
         public const float OrbitMinDefault = 20f, OrbitMinMin = 10f, OrbitMinMax = 60f;
         public const float OrbitMaxDefault = 85f, OrbitMaxMin = 30f, OrbitMaxMax = 200f;
         public const float OrbitBandMinWidth = 10f;
+        public const float OrbitTumbleSpeedDefault = 1f, OrbitTumbleSpeedMin = 0f, OrbitTumbleSpeedMax = 3f;
         public const int ChainMaxPerStrandMin = 1;
         public const int ChainMaxPerStrandMax = 12;
         public const int ChainMaxPerStrandDefault = 4;

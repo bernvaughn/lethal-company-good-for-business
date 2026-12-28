@@ -237,6 +237,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> OrbitHeightSpreadMeters { get; }
         public ConfigEntry<float> OrbitMinMeters { get; }
         public ConfigEntry<float> OrbitMaxMeters { get; }
+        public ConfigEntry<bool> OrbitTumble { get; }
+        public ConfigEntry<float> OrbitTumbleSpeed { get; }
         public ConfigEntry<bool> TooBigChain { get; }
         public ConfigEntry<int> ChainMaxPerStrand { get; }
         public ConfigEntry<float> ChainMaxDepthMeters { get; }
@@ -892,6 +894,11 @@ namespace GoodForBusiness.Configuration
             OrbitMaxMeters = config.Bind("Orbit", "OrbitMaxMeters", ConfigRules.OrbitMaxDefault,
                 new ConfigDescription("Outer edge of the band, in metres from the ship's middle. It does not grow with the number of slimes: when the shells are full, slimes share a shell and sit evenly round it. Only a band too small for everyone grows, as far as needed, and the log says so.",
                     new AcceptableValueRange<float>(ConfigRules.OrbitMaxMin, ConfigRules.OrbitMaxMax)));
+            OrbitTumble = config.Bind("Orbit", "OrbitTumble", true,
+                "A too-big slime on its orbit turns slowly on all three axes, each at its own pace, as if it floats haphazardly through space. It eases in on reaching orbit and eases back upright before it leaves. A view only: the orbit, colliders and hosts are not changed. When false, slimes stay upright.");
+            OrbitTumbleSpeed = config.Bind("Orbit", "OrbitTumbleSpeed", ConfigRules.OrbitTumbleSpeedDefault,
+                new ConfigDescription("Multiplies the tumble speed. One turn takes 10 to 40 seconds at 1. 0 keeps the slimes upright.",
+                    new AcceptableValueRange<float>(ConfigRules.OrbitTumbleSpeedMin, ConfigRules.OrbitTumbleSpeedMax)));
             TooBigChain = config.Bind("Grown Slime", "TooBigChain", true,
                 "Too-big slimes ride in a chain under the ship. At take-off each one outside flies up and latches on under the hull, one under the other, and the chain sways as the ship climbs. In orbit the links let go from the bottom, a moment apart, and each slime drifts to its own orbit. At landing they gather into the chain again and drop off near the ground. Needs TooBigFloatInOrbit. A view only: the slimes count as with the ship the whole time. When false, they fly to a ring slot at take-off and launch in an arc at landing.");
             ChainMaxPerStrand = config.Bind("Grown Slime", "ChainMaxPerStrand", ConfigRules.ChainMaxPerStrandDefault,

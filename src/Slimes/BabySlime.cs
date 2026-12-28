@@ -40,6 +40,11 @@ namespace GoodForBusiness.Slimes
         private int _shownEmotion;
         private Vector3 _bodyBase;
         private Quaternion _bodyRotBase = Quaternion.identity;
+        private Quaternion _bodyRotPose = Quaternion.identity; // the body rotation the shake and dance want, before the orbit tumble
+        private float _tumbleWeight;
+        private bool _tumbleApplied, _tumbleWanted;
+        private ulong _tumbleId = ulong.MaxValue;
+        private TumbleSpec _tumbleSpec;
         private bool _built;
         private float _phase;
         private InteractTrigger? _trigger;
@@ -808,13 +813,13 @@ namespace GoodForBusiness.Slimes
             if (_body == null) return;
             if (_pose.ShakeDegrees != 0f)
             {
-                if (!_wiggled) _body.localRotation = _bodyRotBase * Quaternion.Euler(0f, _pose.ShakeDegrees, 0f);
+                if (!_wiggled) SetBodyRot(_bodyRotBase * Quaternion.Euler(0f, _pose.ShakeDegrees, 0f));
                 _shaking = true;
             }
             else if (_shaking)
             {
                 _shaking = false;
-                if (!_wiggled) _body.localRotation = _bodyRotBase;
+                if (!_wiggled) SetBodyRot(_bodyRotBase);
             }
         }
 
@@ -826,9 +831,56 @@ namespace GoodForBusiness.Slimes
                 if (!c.enabled) c.enabled = true;
         }
 
+        private void SetBodyRot(Quaternion q)
+        {
+            _bodyRotPose = q;
+            if (_body != null) _body.localRotation = _tumbleApplied ? TumbleLocal() * q : q;
+        }
+
+        private Quaternion _tumbleLocal = Quaternion.identity;
+        private Quaternion TumbleLocal() => _tumbleLocal;
+
+        /// <summary>Visual only. Turns the body about its centre while the slime floats on its orbit. The root, colliders and attachments do not move.</summary>
+        private void TumbleTick()
+        {
+            if (_body == null || _pivot == null || _item != null || _sync == null || _sync.Goo == null) return;
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            var goo = _sync.Goo;
+            var round = StartOfRound.Instance;
+            var net = Unity.Netcode.NetworkManager.Singleton;
+            bool want = goo.TumbleSettled && round != null && round.elevatorTransform != null && net != null
+                && OrbitTumble.Wanted(cfg.OrbitTumble.Value, cfg.OrbitTumbleSpeed.Value, true);
+            if (want && !_tumbleWanted && cfg.DebugLogging.Value)
+            {
+                var spec0 = OrbitTumble.For(goo.NetworkObjectId);
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Orbit tumble: {goo.Kind} slime starts, one turn in {OrbitTumble.TurnSeconds(spec0, cfg.OrbitTumbleSpeed.Value):0.0} s.");
+            }
+            _tumbleWanted = want;
+            _tumbleWeight = OrbitTumble.Step(_tumbleWeight, want, Time.deltaTime);
+            if (_tumbleWeight <= 0f)
+            {
+                if (_tumbleApplied)
+                {
+                    _tumbleApplied = false;
+                    _body.localRotation = _bodyRotPose;
+                }
+                return;
+            }
+            if (round == null || round.elevatorTransform == null || net == null) return;
+            if (_tumbleId != goo.NetworkObjectId) { _tumbleId = goo.NetworkObjectId; _tumbleSpec = OrbitTumble.For(_tumbleId); }
+            var r = OrbitTumble.Rotation(_tumbleSpec, net.ServerTime.Time, cfg.OrbitTumbleSpeed.Value);
+            var q = Quaternion.Slerp(Quaternion.identity, new Quaternion(r.x, r.y, r.z, r.w), OrbitTumble.Smooth(_tumbleWeight));
+            var ship = round.elevatorTransform.rotation;
+            var pivot = _pivot.rotation;
+            _tumbleLocal = Quaternion.Inverse(pivot) * ship * q * Quaternion.Inverse(ship) * pivot;
+            _tumbleApplied = true;
+            _body.localRotation = _tumbleLocal * _bodyRotPose;
+        }
+
         private void LateUpdate()
         {
             DeathTick();
+            TumbleTick();
             if (_pivot == null || _item == null || !(_item.isHeld || _item.isHeldByEnemy)) return;
             // Keep the slime upright with its flat bottom down, whatever the hand angle is, and face the holder.
             var holder = _item.playerHeldBy;
@@ -900,14 +952,14 @@ namespace GoodForBusiness.Slimes
                 || (Time.time >= _danceStart && Time.time < _danceUntil && _sync != null && _sync.Emotion.Value == (int)SlimeEmotion.Happy);
             if (_wiggled && !dancing)
             {
-                if (_pivot != null) _body!.localRotation = _bodyRotBase;
+                if (_pivot != null) SetBodyRot(_bodyRotBase);
                 _wiggled = false;
             }
             if (dancing)
             {
                 float t = emoteDance ? Time.time - _emoteStart : Time.time - _danceStart;
                 _wiggled = true; // _bodyRotBase is the built rotation, so a head shake in progress is never captured
-                _body!.localRotation = _bodyRotBase * Quaternion.Euler(0f, emoteDance ? SlimeDance.WiggleOpen(t, emoteEnv) : SlimeDance.WiggleDegrees(t), 0f);
+                SetBodyRot(_bodyRotBase * Quaternion.Euler(0f, emoteDance ? SlimeDance.WiggleOpen(t, emoteEnv) : SlimeDance.WiggleDegrees(t), 0f));
                 if (GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
                 {
                     float sy = emoteDance ? SlimeDance.StretchOpen(t, emoteEnv) : SlimeDance.Stretch(t);
@@ -961,6 +1013,7 @@ namespace GoodForBusiness.Slimes
             _bodyBase = _body.localPosition;
             _bodyScaleBase = _body.localScale;
             _bodyRotBase = _body.localRotation;
+            _bodyRotPose = _bodyRotBase;
             if (_item != null) _item.mainObjectRenderer = body.GetComponent<MeshRenderer>();
             if (_sync.SlimeKind == SlimeType.Lantern && GetComponent<LanternGlow>() == null) gameObject.AddComponent<LanternGlow>();
             if (_sync.SlimeKind == SlimeType.Battery && GetComponent<BatteryGlow>() == null) gameObject.AddComponent<BatteryGlow>();

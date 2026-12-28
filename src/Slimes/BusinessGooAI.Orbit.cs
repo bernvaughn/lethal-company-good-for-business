@@ -107,6 +107,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Every peer, from LateUpdate. Poses a floating slime.</summary>
         private void OrbitDrive()
         {
+            TumbleSettled = false;
             var v = OrbitSlotValue;
             int chainState = ChainState.Value;
             bool floating = v.y > 0f || chainState != 0;
@@ -132,8 +133,12 @@ namespace GoodForBusiness.Slimes
             float far = Mathf.Sqrt(from.x * from.x + from.z * from.z);
             if (drifting && far > v.y) target.y += OrbitFloat.ArcHeight(far, t, drift);
             transform.localPosition = new Vector3(target.x, target.y, target.z);
+            TumbleSettled = !drifting && !IsOnRoof;
             if (IsServer) serverPosition = transform.position;
         }
+
+        /// <summary>Set each frame by the orbit drive: the slime sits on its orbit (not drifting, not on the roof ring). Read by the tumble.</summary>
+        internal bool TumbleSettled;
 
         /// <summary>The scan reaches farther while the slime floats, so a player in the ship can scan it.</summary>
         private void UpdateOrbitScan(bool floating, float distance)
