@@ -17,6 +17,7 @@ namespace GoodForBusiness.Logic
         public const int SnareFleaMinDefault = 45, SnareFleaMaxDefault = 70;
         public const float FleaReachDefault = 4f, FleaReachMin = 1f, FleaReachMax = 20f;
         public const float AutoRescueDefault = 2f, AutoRescueMax = 60f;
+        public const float FleaComeDefault = 20f, FleaComeMax = 60f;
 
         public static string Label(Clinger c) => c == Clinger.TulipSnake ? "Tulip Snake" : "Snare Flea";
 
@@ -81,5 +82,37 @@ namespace GoodForBusiness.Logic
 
         /// <summary>The feed collider is on while the local player has a clinger and this slime is free to eat.</summary>
         public static bool PromptOn(bool hasClinger, bool slimeFree) => hasClinger && slimeFree;
+
+        /// <summary>A null game list is an empty one (CentipedeAI.allCentipedes is null until the first Snare Flea).</summary>
+        public static IEnumerable<T> OrEmpty<T>(IEnumerable<T>? list) => list ?? System.Linq.Enumerable.Empty<T>();
+
+        public struct ComeCandidate
+        {
+            public float Distance;
+            public bool IsRescue, CanWalk, SameSide, RouteOk, TooBig, PlayerInside;
+        }
+
+        /// <summary>The slime that comes for a Snare Flea: a Rescue Slime first, then the nearest. -1 for none or when range is 0.</summary>
+        public static int PickComer(IList<ComeCandidate> c, float rangeMeters)
+        {
+            if (rangeMeters <= 0f || c == null) return -1;
+            int best = -1;
+            for (int i = 0; i < c.Count; i++)
+            {
+                var a = c[i];
+                if (!(a.CanWalk && a.SameSide && a.RouteOk && a.Distance <= rangeMeters && !(a.TooBig && a.PlayerInside))) continue;
+                if (best < 0) { best = i; continue; }
+                var b = c[best];
+                if (a.IsRescue != b.IsRescue) { if (a.IsRescue) best = i; continue; }
+                if (a.Distance < b.Distance) best = i;
+            }
+            return best;
+        }
+
+        public static string ComeLogLine(string player, string kind, float d)
+            => string.Format(CultureInfo.InvariantCulture, "Slime comes for a Snare Flea on {0}: {1}, {2:0.0} m", player, kind, d);
+
+        public static string NoComerLogLine(string player, float range)
+            => string.Format(CultureInfo.InvariantCulture, "No slime within {0:0.#} m can come for the Snare Flea on {1}", range, player);
     }
 }

@@ -28,7 +28,7 @@ namespace GoodForBusiness.Slimes
             if (player == null) return list;
             if (kind == Clinger.SnareFlea)
             {
-                foreach (var c in CentipedeAI.allCentipedes)
+                foreach (var c in ClingerMeal.OrEmpty(CentipedeAI.allCentipedes))
                     if (c != null && !c.isEnemyDead && c.clingingToPlayer == player && c.NetworkObject != null && !Eating.Contains(c.NetworkObjectId)) list.Add(c);
             }
             else
@@ -60,7 +60,8 @@ namespace GoodForBusiness.Slimes
         /// <summary>Returns true when the slime started to eat one creature.</summary>
         public static bool TryEat(SlimeNetworkSync slime, PlayerControllerB player, Clinger kind, string trigger)
         {
-            if (!NetworkManager.Singleton.IsServer || player == null || player.isPlayerDead) return false;
+            var nm = NetworkManager.Singleton;
+            if (nm == null || !nm.IsServer || player == null || player.isPlayerDead) return false;
             if (!SlimeFree(slime)) return false;
             var list = Clingers(player, kind);
             if (list.Count == 0) return false;
@@ -98,7 +99,7 @@ namespace GoodForBusiness.Slimes
             try
             {
                 if (victim != null && victim.NetworkObject != null && victim.NetworkObject.IsSpawned)
-                    RoundManager.Instance.DespawnEnemyOnServer(victim.NetworkObject); // no KillEnemyServerRpc: Sell Bodies would leave a body
+                    { var rmg = RoundManager.Instance; if (rmg != null) rmg.DespawnEnemyOnServer(victim.NetworkObject); } // no KillEnemyServerRpc: Sell Bodies would leave a body
                 else yield break;
                 if (slime == null || !slime.IsSpawned) yield break;
                 var (food, lo, hi, mult, sb) = Roll(kind);

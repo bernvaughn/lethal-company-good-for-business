@@ -17,14 +17,18 @@ namespace GoodForBusiness.Slimes
             {
                 _next = Time.time + 0.2f;
                 _has = _flea = false;
-                if (local != null && !local.isPlayerDead)
+                try
                 {
-                    foreach (var c in CentipedeAI.allCentipedes)
-                        if (c != null && !c.isEnemyDead && c.clingingToPlayer == local) { _has = _flea = true; break; }
-                    if (!_has)
-                        foreach (var s in Object.FindObjectsOfType<FlowerSnakeEnemy>())
-                            if (s != null && !s.isEnemyDead && s.clingingToPlayer == local) { _has = true; break; }
+                    if (local != null && !local.isPlayerDead)
+                    {
+                        foreach (var c in ClingerMeal.OrEmpty(CentipedeAI.allCentipedes))
+                            if (c != null && !c.isEnemyDead && c.clingingToPlayer == local) { _has = _flea = true; break; }
+                        if (!_has)
+                            foreach (var s in Object.FindObjectsOfType<FlowerSnakeEnemy>())
+                                if (s != null && !s.isEnemyDead && s.clingingToPlayer == local) { _has = true; break; }
+                    }
                 }
+                catch (System.Exception e) { _has = _flea = false; ClingerSafe.Warn("local find", e); }
             }
             flea = _flea;
             return _has;

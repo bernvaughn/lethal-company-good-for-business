@@ -11,6 +11,10 @@ namespace GoodForBusiness.Logic
         public string Name;
         public bool Held, HeldByEnemy, Pocketed, Deactivated, HasParent, InContainer, InShipRoom, InFactory;
         public bool HasBeenHeld, FromDropship;
+        /// <summary>Metres from the item to the ship. Only the pile line reads it.</summary>
+        public float ShipMeters;
+        /// <summary>The item's own ship flags are set. The rule ignores this: position decides "in the ship".</summary>
+        public bool FlaggedInShip;
         /// <summary>The item lies on or near the Company counter.</summary>
         public bool OnCompanyCounter;
         public bool IsBody, IsSlime, IsEgg;
@@ -75,7 +79,7 @@ namespace GoodForBusiness.Logic
             bool fresh = f.FromDropship && !f.HasBeenHeld;
             if (f.HasParent && !fresh) return "on a parent";
             if (f.InContainer && !fresh) return "in a container";
-            if (f.InShipRoom) return "in the ship";
+            if (f.InShipRoom) return "in the ship (" + F(f.ShipMeters) + " m from the ship)";
             if (f.OnCompanyCounter) return "on the Company counter";
             if (f.InFactory && !(f.FromDropship && !f.HasBeenHeld)) return "in the facility";
             if (f.IsBody) return "body";

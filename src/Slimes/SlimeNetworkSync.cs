@@ -508,7 +508,7 @@ namespace GoodForBusiness.Slimes
             if (!IsServer || !IsSpawned) return;
             if (IsCaptured) WatchCaptor();
             TickEmotion();
-            ClingerRescueHost.Tick();
+            ClingerSafe.Run(ClingerRescueHost.Tick, "rescue host");
             if (Time.time < _nextCheck) return;
             _nextCheck = Time.time + 1f;
             int cost = ConfiguredCost();
@@ -1321,6 +1321,21 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (round != null && round.ship3DAudio != null)
                 _spitAudio.outputAudioMixerGroup = round.ship3DAudio.outputAudioMixerGroup;
+        }
+
+        /// <summary>Host only. The slime calls as it sets off for a Snare Flea and again as it arrives, so a blinded player hears help come.</summary>
+        internal void FleaCall()
+        {
+            if (!IsServer || !IsSpawned) return;
+            HoldHappy(1.5f);
+            FleaCallClientRpc();
+        }
+
+        [ClientRpc]
+        private void FleaCallClientRpc()
+        {
+            try { PlaySpitSound(); }
+            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Flea call sound failed: {e.Message}"); }
         }
 
         private void PlaySpitSound()
