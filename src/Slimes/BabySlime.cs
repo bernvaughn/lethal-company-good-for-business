@@ -805,6 +805,12 @@ namespace GoodForBusiness.Slimes
             {
                 ApplyPose(BodyPose.WithFade(_lastPose, _hopper.DoorFadeFactor));
             }
+            else if (_hopper.OpeningHoldWidth.Value > 0f && !_hopper.IsHopping)
+            {
+                // No free spot out of an opening: stay at pass size so a player can walk by.
+                if (!GoodForBusinessPlugin.ModConfig.SlimeSquish.Value) return;
+                ApplyPose(BodyPose.Resolve(BodyEffect.DoorSqueeze, true, 1f, _hopper.OpeningHoldScale));
+            }
         }
 
         /// <summary>The head shake turns the body about its own axis, so the face swings left and right.</summary>

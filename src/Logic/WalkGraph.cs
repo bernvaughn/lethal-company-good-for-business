@@ -205,6 +205,29 @@ namespace GoodForBusiness.Logic
         /// <summary>How many neighbours a node has. A node beside a wall or on a stair has few.</summary>
         public int Degree(int i) => _adj[i].Count;
         public FloorNode this[int i] => _nodes[i];
+        public float CellSize => _cell;
+        /// <summary>The nodes joined to node i by a graph edge.</summary>
+        public IReadOnlyList<int> Neighbours(int i) => _adj[i];
+
+        /// <summary>The nodes within flat distance flat and height dy of a point.</summary>
+        public List<int> NodesWithin(float x, float y, float z, float flat, float dy)
+        {
+            var result = new List<int>();
+            int cx = (int)Math.Floor(x / _cell), cz = (int)Math.Floor(z / _cell);
+            int reach = (int)Math.Ceiling(flat / _cell) + 1;
+            for (int ox = -reach; ox <= reach; ox++)
+                for (int oz = -reach; oz <= reach; oz++)
+                {
+                    if (!_cells.TryGetValue(Key(cx + ox, cz + oz), out var list)) continue;
+                    foreach (int i in list)
+                    {
+                        float hx = _nodes[i].X - x, hz = _nodes[i].Z - z;
+                        if (hx * hx + hz * hz > flat * flat || Math.Abs(_nodes[i].Y - y) > dy) continue;
+                        result.Add(i);
+                    }
+                }
+            return result;
+        }
 
         public WalkGraph(float cellSize, float maxStep, IReadOnlyList<FloorNode> nodes, Func<int, int, bool> blocked) : this(cellSize, nodes)
         {

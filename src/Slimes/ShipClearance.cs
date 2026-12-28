@@ -126,6 +126,7 @@ namespace GoodForBusiness.Slimes
                     if (claims != null && !claims.IsFree(c.x, c.z, radius)) continue;
                     if (!FloorAt(new Vector3(c.x, near.y + 0.5f, c.z), ignoreRoot, out float fy, out bool onShip) || !onShip) continue;
                     var cand = new Vector3(c.x, fy, c.z);
+                    if (ShipWalkMap.Ready && ShipWalkMap.OverlapsOpening(cand, radius)) continue; // never rest in a doorway
                     if (ShipDoorGate.IsOuterSpot(cand) || ShipDoorGate.Blocks(round, near, cand, DoorCross.Nudge, false)) continue; // never across a shut door
                     if (pass == 0 && hasStart && Mathf.Abs(fy - startFloor) > SameFloor) continue;
                     if (!IsBodyClear(new Vector3(c.x, fy, c.z), fy, radius, probeHeight, ignoreRoot, out _)) continue;
@@ -135,7 +136,7 @@ namespace GoodForBusiness.Slimes
                 }
             }
             if (minMove > 0f) return false; // the caller widens the search or takes a safe floor point, and logs once
-            if (hasStart && ShipWalkMap.NearestShipFloor(near, out var deckFloor) && !ShipDoorGate.Blocks(round, near, deckFloor, DoorCross.Nudge, false))
+            if (hasStart && ShipWalkMap.NearestShipFloor(near, out var deckFloor, radius) && !ShipDoorGate.Blocks(round, near, deckFloor, DoorCross.Nudge, false))
             {
                 spot = new Vector3(deckFloor.x, deckFloor.y + lift, deckFloor.z); // the same deck, before the room centre
                 claims?.Claim(spot.x, spot.z, radius);

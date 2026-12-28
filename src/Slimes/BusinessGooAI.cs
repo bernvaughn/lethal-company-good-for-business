@@ -362,7 +362,7 @@ namespace GoodForBusiness.Slimes
             WatchShip(round);
             ShipWalkMap.Refresh(round);
             RecallTick();
-            if (!isEnemyDead) ClearDoorway(round, false);
+            if (!isEnemyDead) { ClearDoorway(round, false); ClearOpening(round); }
             if (isEnemyDead) return;
             ToDeckTick(round);
             LandingLaunchHost.Tick(round);
@@ -429,6 +429,7 @@ namespace GoodForBusiness.Slimes
             _plan.HopLanded((p.x, p.z), RestSeconds(), sameLevel);
             if ((p - _movePos).sqrMagnitude > 1f) { _movePos = p; _moveAt = Time.time; }
             NoteDoorCrossing();
+            _nextOpeningCheck = 0f; // leaves an opening within 1 s of a landing
         }
 
         private Vector3? _lastLandLocal;
@@ -658,14 +659,15 @@ namespace GoodForBusiness.Slimes
                 // An idle slime keeps its floor. About one goal in six is on another floor, so the stairs still get used.
                 var doorAt = hasThr ? thrAt : (Vector3?)null;
                 bool other = FloorJump.WantsOtherFloor(_rng.NextDouble());
-                if (ShipWalkMap.TryPickSpot(pos, 1.5f, doorAt, 2f, _rng, out var deckSpot, false, other ? FloorPick.Other : FloorPick.Own)
-                    || ShipWalkMap.TryPickSpot(pos, 1.5f, doorAt, 2f, _rng, out deckSpot, false, other ? FloorPick.Own : FloorPick.Other))
+                if (ShipWalkMap.TryPickSpot(pos, 1.5f, doorAt, 2f, _rng, out var deckSpot, false, other ? FloorPick.Other : FloorPick.Own, BodyRadius)
+                    || ShipWalkMap.TryPickSpot(pos, 1.5f, doorAt, 2f, _rng, out deckSpot, false, other ? FloorPick.Own : FloorPick.Other, BodyRadius))
                 {
                     SetGoal3(deckSpot, false);
                     return;
                 }
             }
-            if (SlimeTravel.PickShipSpot((pos.x, pos.z), (b.min.x, b.min.z), (b.max.x, b.max.z), 0.6f, 1.5f, doorPos, 2f, _rng, out var s))
+            if (SlimeTravel.PickShipSpot((pos.x, pos.z), (b.min.x, b.min.z), (b.max.x, b.max.z), 0.6f, 1.5f, doorPos, 2f, _rng, out var s)
+                && !(ShipWalkMap.Ready && ShipWalkMap.OverlapsOpening(new Vector3(s.Item1, pos.y, s.Item2), BodyRadius)))
                 _plan.SetGoal(s, false);
             else _plan.Rest(RestSeconds());
         }
@@ -2311,7 +2313,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Host only. Moves the slime to a world point: a short scripted arc when near, else a jump.</summary>
-        private bool MoveTo(Vector3 world, string reason)
+        private bool MoveTo(Vector3 world, string reason, string logSuffix = "")
         {
             var round = StartOfRound.Instance;
             if (round == null || round.elevatorTransform == null) return false;
@@ -2322,7 +2324,8 @@ namespace GoodForBusiness.Slimes
             if (ShipDoorGate.Blocks(round, transform.position, world, DoorCross.Nudge)) return false; // a nudge never crosses a shut door
             NoteMove(transform.position, world, DoorCross.Nudge);
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime moved ({reason}): ship-local {from} -> {to}.");
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime moved ({reason}): ship-local {from} -> {to}{logSuffix}.");
+            _nextOpeningCheck = 0f;
             _stuck.Reset();
             _noFloor.Reset();
             if (GoodForBusinessPlugin.ModConfig.JumpBetweenFloors.Value && _hopper != null && !_hopper.IsHopping && FloorJump.OtherFloor(transform.position.y, world.y))
@@ -2584,7 +2587,12 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Where this slime goes when it returns to the ship: the deck when too big, else just inside the door.</summary>
-        private Vector3 HomePoint(StartOfRound round) => IsTooBig ? DeckWorld(round) : InsideDoorPoint(round);
+        private Vector3 HomePoint(StartOfRound round)
+        {
+            if (IsTooBig) return DeckWorld(round);
+            var home = InsideDoorPoint(round);
+            return KeepRoomHome(round, home);
+        }
 
         /// <summary>Host only. Squeezes a too-big slime out through the door, or hops a shrunk slime back in. Returns true when it started one.</summary>
         private bool TryDeckMove(StartOfRound round)

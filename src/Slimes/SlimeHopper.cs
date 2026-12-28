@@ -89,6 +89,21 @@ namespace GoodForBusiness.Slimes
         /// <summary>Set by a grown slime. Its AI decides when and where to hop, so the idle schedule stays off.</summary>
         public bool Driven;
 
+        /// <summary>Host written. Above 0 while the slime rests in an opening with no free spot: it holds the squeeze pose so a player can pass. The value is the opening width (m).</summary>
+        public readonly NetworkVariable<float> OpeningHoldWidth = new NetworkVariable<float>(
+            0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        /// <summary>Body scale (lateral, height, depth) while the slime holds the pass-size pose. Every peer.</summary>
+        internal (float lateral, float height, float depth) OpeningHoldScale
+        {
+            get
+            {
+                float w = OpeningHoldWidth.Value;
+                if (w <= 0f) return (1f, 1f, 1f);
+                return DoorSqueeze.DrawnScale(2f * Radius, w, DoorSqueeze.Margin, GoodForBusinessPlugin.ModConfig.SqueezeMinDrawnWidth.Value, GoodForBusinessPlugin.ModConfig.SqueezeMaxDrawnHeight.Value);
+            }
+        }
+
         public bool IsHopping => _arcRunning || _doorMode != DoorMode.None;
 
         private enum DoorMode { None, Squeeze, Fade, Shot }
@@ -708,6 +723,13 @@ namespace GoodForBusiness.Slimes
                     return false;
                 }
                 resSqueeze = false;
+                if (mapGate && !outside)
+                {
+                    // The far side must hold the whole body, clear of every doorway and narrow opening. The exit door keeps its own rule.
+                    var landAt = new Vector3(c.x, cFloor, c.z);
+                    bool farFree = !(ShipWalkMap.OverlapsOpening(landAt, radius) && !(rules.Leg && ShipClearance.DoorZone(landAt, radius)));
+                    if (Squeeze.Decide(true, !squeezed, squeezed, false, false, false, farFree) == SqueezeVerdict.FarSideBlocked) { _tally.Add(HopRefusal.InOpening); return false; }
+                }
                 if (squeezed)
                 {
                     var a = (worldFrom.x, worldFrom.z);
