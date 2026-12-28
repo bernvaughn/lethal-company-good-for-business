@@ -722,11 +722,9 @@ namespace GoodForBusiness.Slimes
         /// </summary>
         private void FlyHomeTick(StartOfRound round)
         {
-            if (!LaunchEnabled || IsTooBig || _mode != Mode.Returning || InFacility || IsAway || Captured) return;
+            if (!WillFlyHome() || IsAway || Captured) return;
             if (!round.shipHasLanded || round.shipIsLeaving || IsAboard(round) || SlimeLaunch.IsLaunching(_sync)) return;
             if (_hopper != null && _hopper.IsHopping) return;
-            if (Porter != null && Porter.Active) return;
-            if (JobBusy) return;
             float hull = ShipHullBox.Distance(round, transform.position);
             if (HullKeepOut.ShouldFlyIn(hull, GoodForBusinessPlugin.ModConfig.LaunchMaxMeters.Value))
             {

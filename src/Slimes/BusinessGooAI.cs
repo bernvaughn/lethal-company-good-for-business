@@ -701,8 +701,9 @@ namespace GoodForBusiness.Slimes
             {
                 var to = GoalIs3() ? _goal3!.Value : new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z);
                 // Coming home from afar: walk to the foot of the way in, then follow the map.
-                bool flyHome = LaunchEnabled && !IsTooBig && _mode == Mode.Returning && !InFacility;
-                if (_mode == Mode.Returning && !aboard && !flyHome && ShipWalkMap.HasRoute && !(IsTooBig && ShipWalkMap.OnMap(pos, out _))) to = ShipWalkMap.GroundEnd;
+                // A slime on a job never flies in (FlyHomeTick skips it), so it walks to the foot of the ramp like any other walker.
+                bool flyHome = WillFlyHome();
+                if (HomeWalk.AimsAtRampFoot(_mode == Mode.Returning, aboard, flyHome, ShipWalkMap.HasRoute, IsTooBig && ShipWalkMap.OnMap(pos, out _))) to = ShipWalkMap.GroundEnd;
                 var bridge = BridgeStep(pos, to, maxHop, ref rules, out var bridgeGoal);
                 if (bridge == BridgeStepResult.Handled) return;
                 if (bridge == BridgeStepResult.None && !IsTooBig && TryLadderJump(round, pos, to, false)) return;
@@ -723,7 +724,9 @@ namespace GoodForBusiness.Slimes
             if (leg != null && ShareNode(pos, ref hopGoal)) return;
             rules.NoExitDoorSqueeze = IsTooBig;
             _lastNarrow = 0f;
+            rules.Carrier = CarryingHome;
             bool hopped = _hopper != null && _hopper.TryHopToward(hopGoal, rules);
+            if (!hopped && rules.Carrier && _hopper != null && _hopper.LastRefusal == HopRefusal.OtherSlime) MakeWayForCarrier();
             if (!hopped && rules.Strip == null && _hopper != null && (_hopper.LastRefusal == HopRefusal.BodyBlocked || _hopper.LastRefusal == HopRefusal.PathBlocked))
             {
                 // The next point can sit inside a doorway, where the whole body never fits. Aim past it, onto the far side.
@@ -1026,6 +1029,39 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>A job runner owns this slime: a Scavenger trip or a casino visit.</summary>
         internal bool JobBusy => (Scav != null && Scav.Active) || (Casino != null && Casino.Active);
+
+        /// <summary>A job or a Porter run owns this slime.</summary>
+        internal bool BusyNow => JobBusy || (_porter != null && _porter.Active);
+
+        /// <summary>This slime carries a load to the ship now (Scavenger, Porter or Forager).</summary>
+        internal bool CarryingHome => (Scav != null && Scav.Carrying) || (_porter != null && _porter.CarryingToShip);
+
+        private float _makeWayAt = -99f;
+
+        /// <summary>Host only. An idle slime near a carrier moves aside so the carrier gets through. One ask per second.</summary>
+        internal void MakeWayForCarrier()
+        {
+            if (!IsServer || Time.time - _makeWayAt < 1f) return;
+            _makeWayAt = Time.time;
+            SlimeHopper? best = null;
+            float bestD = 4f;
+            foreach (var h in SlimeHopper.All)
+            {
+                if (h == null || h.transform == transform) continue;
+                var other = h.GetComponent<BusinessGooAI>();
+                if (other == null || other.BusyNow || other.CarryingHome || h.IsHopping) continue;
+                float d = Flat(transform.position, h.transform.position);
+                if (d < bestD) { bestD = d; best = h; }
+            }
+            if (best == null) return;
+            var slime = best.GetComponent<BusinessGooAI>();
+            if (slime != null && slime.RescueNear(slime.transform.position, "moved aside for a carrying slime", true))
+                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime moved aside for a carrying {Kind}.");
+        }
+
+        /// <summary>The slime flies in along an arc when it gets home. A slime on a job walks the ramp instead.</summary>
+        private bool WillFlyHome() => HomeWalk.WillFlyHome(LaunchEnabled, IsTooBig, _mode == Mode.Returning, InFacility, BusyNow);
 
         internal int PlanFailedHops => _plan.FailedHops;
 

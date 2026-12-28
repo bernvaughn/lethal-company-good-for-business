@@ -67,6 +67,9 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>True for a Forager Slime: the same run, with a pile of loose outdoor items (see <see cref="ForageRules"/>).</summary>
         public bool Forager { get; }
+
+        /// <summary>The run carries cargo to the ship and is on its way.</summary>
+        public bool CarryingToShip => _phase == Phase.ToShip && _carried.Count > 0;
         private string Label => Forager ? "Forager" : "Porter";
 
         public bool Active => _phase != Phase.Idle;
@@ -304,10 +307,7 @@ namespace GoodForBusiness.Slimes
             _huntGivenUp.Clear();
             _hunt = null;
             _huntTurret = null;
-            _progress.Reset();
-            _triedOther = false;
-            _movesUsed = 0;
-            _otherGoal = null;
+            Stuck.Reset();
             _clock.Reset();
             _samples.Clear();
             _cart = null;
@@ -861,7 +861,7 @@ namespace GoodForBusiness.Slimes
         private void Leave()
         {
             if (_cart != null && ShoppingCart.Usable && _cart.GetComponentsInChildren<GrabbableObject>().Length > 1) { _phase = Phase.ToCart; return; }
-            if (_carried.Count > 0) { _phase = Phase.ToShip; _progress.Reset(); _triedOther = false; _movesUsed = 0; _otherGoal = null; return; }
+            if (_carried.Count > 0) { _phase = Phase.ToShip; Stuck.Reset(); return; }
             End("nothing to carry");
         }
 
@@ -881,14 +881,14 @@ namespace GoodForBusiness.Slimes
         {
             var home = _goo.PorterHome(round);
             var here = _goo.transform.position;
-            if (_carried.Count > 0 && !_pushing && !_goo.JobFleeActive && StuckStep(round, here, home)) return;
+            if (_carried.Count > 0 && !_pushing && !_goo.JobFleeActive && Stuck.Step(round, here, home, false, g => SetGoal(g, true), () => BeginSpit(true), LastResort)) return;
             if (_goo.IsTooBig && CargoSpit.UseSpit(_goo.IsTooBig) && CargoDoor.TryGet(_goo, round, out var door))
             {
                 float toDoor = Flat(here, door.Threshold);
                 float radius = EquipmentDrop.BodyRadius(_goo);
                 if (Flat(here, home) > _goo.CargoStandReach)
                 {
-                    if (!CargoSpit.InRange(toDoor, radius) || !_spitter.ArcClear(door)) { SetGoal(_otherGoal ?? home, true); return; }
+                    if (!CargoSpit.InRange(toDoor, radius) || !_spitter.ArcClear(door)) { SetGoal(Stuck.OtherGoal ?? home, true); return; }
                     Log(CargoSpit.RangeLine(toDoor, CargoSpit.Range(radius)));
                 }
                 BeginSpit(true);
@@ -909,82 +909,8 @@ namespace GoodForBusiness.Slimes
             End("delivered");
         }
 
-        private readonly CargoProgressWatch _progress = new CargoProgressWatch();
-        private bool _triedOther;
-        private Vector3? _otherGoal;
-        private int _lastStuckLanding = -1;
-
-        private int _movesUsed;
-        private float _routeAt = -99f;
-        private bool _standRoute = true, _otherRoute = true;
-
-        private static bool Route(Vector3 from, Vector3 to)
-        {
-            var path = new UnityEngine.AI.NavMeshPath();
-            return UnityEngine.AI.NavMesh.CalculatePath(from, to, UnityEngine.AI.NavMesh.AllAreas, path) && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete;
-        }
-
-        /// <summary>Stuck rule for cargo on the way to the ship. True when it used this tick.</summary>
-        private bool StuckStep(StartOfRound round, Vector3 here, Vector3 home)
-        {
-            var goal = _otherGoal ?? home;
-            float quiet = _progress.Tick(Time.time, Flat(here, goal), _goo.Hopping);
-            bool tooBig = _goo.IsTooBig;
-            bool hasDoor = CargoDoor.TryGet(_goo, round, out var door);
-            float doorM = hasDoor ? Flat(here, door.Threshold) : float.MaxValue;
-            if (Time.time - _routeAt >= 3f)
-            {
-                _routeAt = Time.time;
-                _standRoute = Route(here, home);
-                var other = _triedOther ? null : OtherApproach(round, home);
-                _otherRoute = other.HasValue && Route(here, other.Value);
-            }
-            var step = PorterStuck.Decide(new PorterStuck.Input
-            {
-                NoProgressSeconds = quiet, Carrying = true, TooBig = tooBig, TriedOther = _triedOther,
-                OtherRoute = _otherRoute, StandRoute = _standRoute, DoorMeters = doorM, MovesUsed = _movesUsed,
-            });
-            if (step == PorterStuckStep.None) return false;
-            _goo.HopRefusalNow(out string refusal, out string obj);
-            string why = "stuck" + PorterRules.StuckWhy(refusal, obj);
-            switch (step)
-            {
-                case PorterStuckStep.OtherApproach:
-                    _triedOther = true;
-                    _otherGoal = OtherApproach(round, home);
-                    _progress.Reset();
-                    Log($"stuck {quiet:0} s with cargo ({why}); tries {(_otherGoal.HasValue ? "the other side of the door" : "again")}.");
-                    if (_otherGoal.HasValue) SetGoal(_otherGoal.Value, true);
-                    return _otherGoal.HasValue;
-                case PorterStuckStep.SpitHere:
-                    Log(PorterStuck.SpitHereLine(doorM));
-                    BeginSpit(true);
-                    return true;
-                case PorterStuckStep.MoveCloser:
-                    _movesUsed++;
-                    _progress.Reset();
-                    bool hopped = _goo.PorterHopToward(home);
-                    Log($"stuck {quiet:0} s with cargo, {doorM:0} m from the door ({why}); moves closer ({(hopped ? "hop" : "no hop possible")}, move {_movesUsed} of {PorterStuck.MoveCap}).");
-                    return hopped;
-                default:
-                    LastResort();
-                    return true;
-            }
-        }
-
-        /// <summary>The mirrored stand point on the other side of the door lane. Null when there is none.</summary>
-        private Vector3? OtherApproach(StartOfRound round, Vector3 home)
-        {
-            if (_goo.IsTooBig && CargoDoor.TryGet(_goo, round, out var door))
-            {
-                float r = EquipmentDrop.BodyRadius(_goo);
-                float side = Vector3.Dot(_goo.transform.position - door.Threshold, door.Lateral) >= 0f ? -1f : 1f;
-                var p = door.Threshold + door.Outward * (r + 1f) + door.Lateral * side * (door.HalfWidth + r);
-                if (UnityEngine.AI.NavMesh.SamplePosition(p, out var hit, 3f, UnityEngine.AI.NavMesh.AllAreas)) return hit.position;
-                return null;
-            }
-            return ShipExit.TryOutsideWorld(round, out var outside) ? outside : (Vector3?)null;
-        }
+        private CarrierStuck? _stuck;
+        private CarrierStuck Stuck => _stuck ??= new CarrierStuck(_goo, Log);
 
         /// <summary>Last resort: the cargo goes on the ship floor, never on the ground outside. The run counts as finished.</summary>
         private void LastResort()

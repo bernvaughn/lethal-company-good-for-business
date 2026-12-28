@@ -34,14 +34,17 @@ namespace GoodForBusiness.Slimes
         private readonly Dictionary<ulong, float> _ignore = new Dictionary<ulong, float>();
         private readonly CargoSpitter _spitter;
         private bool _spitting;
-        private int _bodiesBefore;
         private string _bodyName = "";
         private (int id, Vector3 inside, Vector3 outside) _entrance;
         private Vector3 _exitOut;
         private float _legBest;
         private float _legProgressAt;
 
-        public ScavengerRunner(BusinessGooAI goo) { _goo = goo; _spitter = new CargoSpitter(goo); }
+        private readonly CarrierStuck _carrier;
+        private readonly RefusalWatch _refusals = new RefusalWatch();
+        private bool _pulled;
+
+        public ScavengerRunner(BusinessGooAI goo) { _goo = goo; _spitter = new CargoSpitter(goo); _carrier = new CarrierStuck(goo, Log); }
 
         /// <summary>The slime is on a trip, and the normal wander must not move it.</summary>
         public bool Active => _phase != ScavPhase.Idle;
@@ -107,7 +110,7 @@ namespace GoodForBusiness.Slimes
                     && (_phase != ScavPhase.Inside || Mathf.Abs(pos.y - _goal.y) < 3f);
                 i.AtDoor = _phase == ScavPhase.ToDoor ? Flat(pos, _goal) <= _goo.BodyReach + HomeReach : Flat(pos, _goal) <= GrownHome.ArriveMeters;
                 i.PlayerNearby = _goo.ScavPlayerNearby;
-                i.StuckSeconds = Stuck(pos);
+                i.StuckSeconds = _phase == ScavPhase.Carry ? CarryWatch(round, pos) : Stuck(pos);
                 i.AtDeliver = _goo.ScavAtHome(round);
                 return Act(round, ScavengerTrip.Decide(i));
             }
@@ -141,8 +144,7 @@ namespace GoodForBusiness.Slimes
                     _goo.ScavExit(round, _exitOut);
                     if (_phase == ScavPhase.CarryOut)
                     {
-                        _phase = ScavPhase.Carry;
-                        _goo.ScavGoal(_goo.ScavHome(round), true);
+                        BeginCarry(round);
                     }
                     else Finish(false, "left the facility");
                     return true;
@@ -164,7 +166,15 @@ namespace GoodForBusiness.Slimes
                     Take(round);
                     return true;
                 case ScavAction.CarryOn:
-                    _goo.ScavGoal(_goo.ScavHome(round), true);
+                    _goo.ScavGoal(_carrier.OtherGoal ?? _goo.ScavHome(round), true);
+                    return true;
+                case ScavAction.Unstick:
+                    if (!_carrier.Step(round, _goo.transform.position, _goo.ScavHome(round), false,
+                        g => _goo.ScavGoal(g, true), () => StuckSpit(round), () => PlaceInside(round, "stuck, last resort")))
+                        _goo.ScavGoal(_carrier.OtherGoal ?? _goo.ScavHome(round), true);
+                    return true;
+                case ScavAction.PulledAboard:
+                    PullAboard(round, "ship taking off");
                     return true;
                 case ScavAction.Deliver:
                     if (_body != null) Log($"brought {_bodyName} to the ship.");
@@ -519,8 +529,56 @@ namespace GoodForBusiness.Slimes
                 _goo.ScavGoal(_goal, false);
                 return;
             }
+            BeginCarry(round);
+        }
+
+        /// <summary>The load is taken and the slime heads for the ship. The stuck watch and the goal start fresh.</summary>
+        private void BeginCarry(StartOfRound round)
+        {
             _phase = ScavPhase.Carry;
-            _goo.ScavGoal(_goo.ScavHome(round), true);
+            _goal = _goo.ScavHome(round);
+            _carrier.Reset();
+            _refusals.Reset();
+            ResetLeg();
+            _goo.ScavGoal(_goal, true);
+            int bodies = _items.Count + (_carriedPlayer >= 0 ? 1 : 0);
+            Log($"heading home with {bodies} {(bodies == 1 ? "body" : "bodies")}, route {RouteMeters(_goo.transform.position, _goal):0} m.");
+        }
+
+        private static float RouteMeters(Vector3 from, Vector3 to)
+        {
+            var path = new NavMeshPath();
+            if (!NavMesh.CalculatePath(from, to, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete || path.corners.Length < 2) return Flat(from, to);
+            float len = 0f;
+            for (int k = 1; k < path.corners.Length; k++) len += Vector3.Distance(path.corners[k - 1], path.corners[k]);
+            return len;
+        }
+
+        /// <summary>Carry tick: logs a refusal that lasts, and returns the seconds without progress toward home.</summary>
+        private float CarryWatch(StartOfRound round, Vector3 pos)
+        {
+            var home = _carrier.OtherGoal ?? _goo.ScavHome(round);
+            float quiet = _carrier.Watch(pos, home, false);
+            _goo.HopRefusalNow(out string refusal, out string blocker);
+            if (_refusals.Tick(Time.time, refusal.Length == 0 ? null : refusal + blocker, out float secs))
+                Log($"refused by {refusal}{(blocker.Length > 0 ? " (" + blocker + ")" : "")} for {secs:0} s at ({pos.x:0.0}, {pos.y:0.0}, {pos.z:0.0}).");
+            return quiet;
+        }
+
+        /// <summary>A too-big slime that cannot reach the stand point spits its load in from where it is.</summary>
+        private void StuckSpit(StartOfRound round)
+        {
+            _goo.HaltForSpit();
+            _spitter.Begin("Scavenger", CargoList(), true);
+            _spitting = true;
+        }
+
+        /// <summary>The ship takes off. The load goes on the ship floor now. The trip is counted as pulled aboard, not delivered.</summary>
+        private void PullAboard(StartOfRound round, string reason)
+        {
+            _pulled = true;
+            if (_goo.IsTooBig) PlaceInside(round, "pulled aboard at take-off");
+            else Put(round, _goo.ScavHome(round), "pulled aboard at take-off");
         }
 
         /// <summary>Puts the whole load down at a point. Delivered at home means the deck.</summary>
@@ -532,7 +590,6 @@ namespace GoodForBusiness.Slimes
             {
                 bool aboard = round.shipInnerRoomBounds != null && ShipClearance.InShip(origin);
                 float radius = EquipmentDrop.BodyRadius(_goo);
-                int before = Bodies(round);
                 if (_carriedPlayer >= 0)
                 {
                     var spot = EquipmentDrop.FindSpot(origin, origin + Vector3.up * 0.4f, radius, aboard, round, out _);
@@ -544,9 +601,9 @@ namespace GoodForBusiness.Slimes
                     var spot = EquipmentDrop.FindSpot(origin, origin + Vector3.up * 0.4f, radius, aboard, round, out _);
                     sync.CarryItemClientRpc(it.NetworkObject, false, Local(round, spot, aboard), aboard);
                 }
-                Log($"{how} {Load()} {(aboard ? "on the ship" : "at " + origin)}. Bodies in ship before {before}, after {Bodies(round)}.");
+                Log($"{how} {Load()} {(aboard ? "on the ship" : "at " + origin)}. {OnShipFloor()}.");
             }
-            if (_body != null && !how.StartsWith("delivered")) Log($"left {_bodyName} ({how}).");
+            if (_body != null && !how.StartsWith("delivered") && !_pulled) Log($"left {_bodyName} ({how}).");
             _carriedPlayer = -1;
             Finish(false, how);
         }
@@ -567,7 +624,6 @@ namespace GoodForBusiness.Slimes
         private void BeginSpit(StartOfRound round)
         {
             _goo.HaltForSpit();
-            _bodiesBefore = Bodies(round);
             _spitter.Begin("Scavenger", CargoList());
             _spitting = true;
         }
@@ -576,7 +632,7 @@ namespace GoodForBusiness.Slimes
         {
             if (!_spitter.Tick()) return true;
             _spitting = false;
-            Log($"delivered {Load()} by spitting through the doorway. Bodies in ship before {_bodiesBefore}, after {Bodies(round)}.");
+            Log($"delivered {Load()} by spitting through the doorway. {OnShipFloor()}.");
             _carriedPlayer = -1;
             Finish(false, "delivered");
             return true;
@@ -599,9 +655,8 @@ namespace GoodForBusiness.Slimes
         private void PlaceInside(StartOfRound round, string why)
         {
             ReclaimSpit();
-            int before = Bodies(round);
             _spitter.PlaceInsideNow("Scavenger", CargoList(), why);
-            Log($"delivered ({why}) {Load()} on the ship. Bodies in ship before {before}, after {Bodies(round)}.");
+            Log($"{(_pulled ? "" : "delivered ")}({why}) {Load()} on the ship. {OnShipFloor()}.");
             _carriedPlayer = -1;
             Finish(false, why);
         }
@@ -609,9 +664,17 @@ namespace GoodForBusiness.Slimes
         private static Vector3 Local(StartOfRound round, Vector3 world, bool aboard) =>
             aboard && round.elevatorTransform != null ? round.elevatorTransform.InverseTransformPoint(world) : world;
 
-        private static int Bodies(StartOfRound round)
+        /// <summary>How many of the carried things lie on the ship floor. The game's body count sees crewmate corpses only.</summary>
+        private string OnShipFloor()
         {
-            try { return round.GetBodiesInShip(); } catch (Exception) { return -1; }
+            int total = 0, aboard = 0;
+            foreach (var it in _items)
+            {
+                if (it == null) continue;
+                total++;
+                if (it.isInShipRoom || ShipClearance.InShip(it.transform.position)) aboard++;
+            }
+            return $"{aboard} of {total} on the ship floor";
         }
 
         /// <summary>Ends the trip. With abort, the unclaimed target goes back and the slime heads home.</summary>
@@ -622,6 +685,7 @@ namespace GoodForBusiness.Slimes
             if (_phase != ScavPhase.Idle && _phase != ScavPhase.Leave)
             {
                 if (abort) JobCourage.Tally.Abandon("Scavenger", why);
+                else if (_pulled) JobCourage.Tally.PulledAtTakeOff("Scavenger");
                 else JobCourage.Tally.Finish("Scavenger");
             }
             if (abort) { ReleaseCandidate(true); Log("trip ended: " + why + "."); }
@@ -634,6 +698,7 @@ namespace GoodForBusiness.Slimes
             _items.Clear();
             _carriedPlayer = -1;
             _spitting = false;
+            _pulled = false;
             _phase = ScavPhase.Idle;
             _nextScan = Time.time + (delivered ? 5f : 20f);
             var round = StartOfRound.Instance;
@@ -664,8 +729,7 @@ namespace GoodForBusiness.Slimes
         {
             if (_phase == ScavPhase.Idle) return;
             if (_phase == ScavPhase.CarryOut) Put(round, _goo.transform.position, reason);
-            else if (_phase == ScavPhase.Carry && _goo.IsTooBig) PlaceInside(round, reason);
-            else if (_phase == ScavPhase.Carry) Put(round, _goo.ScavHome(round), $"delivered ({reason})");
+            else if (_phase == ScavPhase.Carry) PullAboard(round, reason);
             else Finish(true, reason);
         }
 
