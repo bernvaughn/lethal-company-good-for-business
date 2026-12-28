@@ -1016,7 +1016,7 @@ namespace GoodForBusiness.Slimes
         /// (before the toss starts, as the toss sets the ship flags), and it arcs from the mouth to a spot on the ship floor.
         /// </summary>
         [ClientRpc]
-        public void SpitCargoClientRpc(NetworkObjectReference itemRef, Vector3 startLocal, Vector3 landingLocal)
+        public void SpitCargoClientRpc(NetworkObjectReference itemRef, Vector3 startLocal, Vector3 landingLocal, float peak)
         {
             try
             {
@@ -1029,7 +1029,7 @@ namespace GoodForBusiness.Slimes
                 item.EnablePhysics(true);
                 PlaySpitSound();
                 PorterShipCredit.Credit(item);
-                StartCoroutine(TossItem(item, startLocal, landingLocal, true, item.scrapValue, null));
+                StartCoroutine(TossItem(item, startLocal, landingLocal, true, item.scrapValue, null, peak));
             }
             catch (System.Exception e)
             {
@@ -1422,7 +1422,7 @@ namespace GoodForBusiness.Slimes
             }
         }
 
-        private static System.Collections.IEnumerator TossItem(GrabbableObject item, Vector3 startLocal, Vector3 landingLocal, bool aboard, int scrapValue, BabySlime? dancer)
+        private static System.Collections.IEnumerator TossItem(GrabbableObject item, Vector3 startLocal, Vector3 landingLocal, bool aboard, int scrapValue, BabySlime? dancer, float peakOverride = 0f)
         {
             // Wait a frame so GrabbableObject.Start has run on this peer and cannot override the toss.
             yield return null;
@@ -1442,7 +1442,7 @@ namespace GoodForBusiness.Slimes
 
             float dist = Vector3.Distance(startLocal, landingLocal);
             float dur = SpitArc.Duration(dist);
-            float peak = SpitArc.Peak(dist, 1f);
+            float peak = peakOverride > 0f ? peakOverride : SpitArc.Peak(dist, 1f);
             float t = 0f;
             bool grabbed = false;
             while (t < dur)

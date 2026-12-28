@@ -263,6 +263,14 @@ namespace GoodForBusiness.Slimes
         private void TimeOut(float now)
         {
             var here = _goo.transform.position;
+            if (_phase == Phase.ToShip && _carried.Count > 0 && !_pushing && CargoDoor.TryGet(_goo, StartOfRound.Instance, out var nearDoor)
+                && Flat(here, nearDoor.Threshold) <= PorterStuck.SpitReachMeters)
+            {
+                // Out of time with cargo near the ship: the cargo still goes in. It never goes back on the pile.
+                if (_goo.IsTooBig) { Log(PorterStuck.SpitHereLine(Flat(here, nearDoor.Threshold))); BeginSpit(true); }
+                else LastResort();
+                return;
+            }
             var goal = GoalPoint ?? here;
             var path = new UnityEngine.AI.NavMeshPath();
             bool complete = UnityEngine.AI.NavMesh.CalculatePath(here, goal, UnityEngine.AI.NavMesh.AllAreas, path) && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete;
@@ -281,6 +289,7 @@ namespace GoodForBusiness.Slimes
             _phase = Phase.ToPile;
             _progress.Reset();
             _triedOther = false;
+            _movesUsed = 0;
             _otherGoal = null;
             _clock.Reset();
             _samples.Clear();
@@ -679,7 +688,7 @@ namespace GoodForBusiness.Slimes
         private void Leave()
         {
             if (_cart != null && ShoppingCart.Usable && _cart.GetComponentsInChildren<GrabbableObject>().Length > 1) { _phase = Phase.ToCart; return; }
-            if (_carried.Count > 0) { _phase = Phase.ToShip; _progress.Reset(); _triedOther = false; _otherGoal = null; return; }
+            if (_carried.Count > 0) { _phase = Phase.ToShip; _progress.Reset(); _triedOther = false; _movesUsed = 0; _otherGoal = null; return; }
             End("nothing to carry");
         }
 
@@ -709,7 +718,7 @@ namespace GoodForBusiness.Slimes
                     if (!CargoSpit.InRange(toDoor, radius) || !_spitter.ArcClear(door)) { SetGoal(_otherGoal ?? home, true); return; }
                     Log(CargoSpit.RangeLine(toDoor, CargoSpit.Range(radius)));
                 }
-                BeginSpit();
+                BeginSpit(true);
                 return;
             }
             float reach = _goo.IsTooBig ? 3.5f : 1.6f;
@@ -731,34 +740,62 @@ namespace GoodForBusiness.Slimes
         private Vector3? _otherGoal;
         private int _lastStuckLanding = -1;
 
+        private int _movesUsed;
+        private float _routeAt = -99f;
+        private bool _standRoute = true, _otherRoute = true;
+
+        private static bool Route(Vector3 from, Vector3 to)
+        {
+            var path = new UnityEngine.AI.NavMeshPath();
+            return UnityEngine.AI.NavMesh.CalculatePath(from, to, UnityEngine.AI.NavMesh.AllAreas, path) && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete;
+        }
+
         /// <summary>Stuck rule for cargo on the way to the ship. True when it used this tick.</summary>
         private bool StuckStep(StartOfRound round, Vector3 here, Vector3 home)
         {
             var goal = _otherGoal ?? home;
             float quiet = _progress.Tick(Time.time, Flat(here, goal), _goo.Hopping);
             bool tooBig = _goo.IsTooBig;
-            bool arc = tooBig && CargoDoor.TryGet(_goo, round, out var d) && _spitter.ArcClear(d);
-            var step = PorterStuck.Decide(quiet, true, tooBig, _triedOther, arc);
+            bool hasDoor = CargoDoor.TryGet(_goo, round, out var door);
+            float doorM = hasDoor ? Flat(here, door.Threshold) : float.MaxValue;
+            if (Time.time - _routeAt >= 3f)
+            {
+                _routeAt = Time.time;
+                _standRoute = Route(here, home);
+                var other = _triedOther ? null : OtherApproach(round, home);
+                _otherRoute = other.HasValue && Route(here, other.Value);
+            }
+            var step = PorterStuck.Decide(new PorterStuck.Input
+            {
+                NoProgressSeconds = quiet, Carrying = true, TooBig = tooBig, TriedOther = _triedOther,
+                OtherRoute = _otherRoute, StandRoute = _standRoute, DoorMeters = doorM, MovesUsed = _movesUsed,
+            });
             if (step == PorterStuckStep.None) return false;
             _goo.HopRefusalNow(out string refusal, out string obj);
             string why = "stuck" + PorterRules.StuckWhy(refusal, obj);
-            if (step == PorterStuckStep.OtherApproach)
+            switch (step)
             {
-                _triedOther = true;
-                _otherGoal = OtherApproach(round, home);
-                _progress.Reset();
-                Log($"stuck {quiet:0} s with cargo ({why}); tries {(_otherGoal.HasValue ? "the other side of the door" : "again")}.");
-                if (_otherGoal.HasValue) SetGoal(_otherGoal.Value, true);
-                return _otherGoal.HasValue;
+                case PorterStuckStep.OtherApproach:
+                    _triedOther = true;
+                    _otherGoal = OtherApproach(round, home);
+                    _progress.Reset();
+                    Log($"stuck {quiet:0} s with cargo ({why}); tries {(_otherGoal.HasValue ? "the other side of the door" : "again")}.");
+                    if (_otherGoal.HasValue) SetGoal(_otherGoal.Value, true);
+                    return _otherGoal.HasValue;
+                case PorterStuckStep.SpitHere:
+                    Log(PorterStuck.SpitHereLine(doorM));
+                    BeginSpit(true);
+                    return true;
+                case PorterStuckStep.MoveCloser:
+                    _movesUsed++;
+                    _progress.Reset();
+                    bool hopped = _goo.PorterHopToward(home);
+                    Log($"stuck {quiet:0} s with cargo, {doorM:0} m from the door ({why}); moves closer ({(hopped ? "hop" : "no hop possible")}, move {_movesUsed} of {PorterStuck.MoveCap}).");
+                    return hopped;
+                default:
+                    LastResort();
+                    return true;
             }
-            if (step == PorterStuckStep.Spit)
-            {
-                Log($"stuck {quiet:0} s with cargo ({why}); spits from here.");
-                BeginSpit();
-                return true;
-            }
-            SetDownStuck(round, why, quiet);
-            return true;
         }
 
         /// <summary>The mirrored stand point on the other side of the door lane. Null when there is none.</summary>
@@ -775,19 +812,24 @@ namespace GoodForBusiness.Slimes
             return ShipExit.TryOutsideWorld(round, out var outside) ? outside : (Vector3?)null;
         }
 
-        /// <summary>30 s without progress and no clear arc: the cargo goes on the ground near the door and the run ends with a reason.</summary>
-        private void SetDownStuck(StartOfRound round, string why, float quiet)
+        /// <summary>Last resort: the cargo goes on the ship floor, never on the ground outside. The run counts as finished.</summary>
+        private void LastResort()
         {
-            var items = new List<GrabbableObject>(_carried);
-            DropAll("stuck by the ship door");
-            for (int i = items.Count - 1; i >= 0; i--)
+            var round = StartOfRound.Instance;
+            var cargo = new List<Cargo>();
+            foreach (var g in _carried)
             {
-                var g = items[i];
                 if (g == null) continue;
-                Requeue(g, round);
+                cargo.Add(new Cargo(g, true));
+                Claimed.Remove(g);
+                Dropped.Remove(g);
+                Log(PorterStuck.LastResortLine(g.itemProperties != null ? g.itemProperties.itemName : g.name));
             }
-            _cart = null;
-            End($"stuck by the ship door after {quiet:0} s ({why})");
+            _carried.Clear();
+            if (round != null && cargo.Count > 0) _spitter.PlaceInsideNow("Porter", cargo, "stuck by the ship door, last resort");
+            _spitCount = cargo.Count;
+            Log(PorterRules.DeliveredLine(_spitCount));
+            End("delivered");
         }
 
         private static readonly Dictionary<GrabbableObject, int> Retries = new Dictionary<GrabbableObject, int>();
@@ -824,7 +866,7 @@ namespace GoodForBusiness.Slimes
         private bool _spitCart;
 
         /// <summary>In front of the doorway: the items go through it one at a time. A cart stays on the deck by the doorway.</summary>
-        private void BeginSpit()
+        private void BeginSpit(bool forced = false)
         {
             _goo.HaltForSpit();
             _spitCount = _carried.Count;
@@ -833,7 +875,7 @@ namespace GoodForBusiness.Slimes
             var cargo = new List<Cargo>();
             foreach (var g in _carried) if (g != null) cargo.Add(new Cargo(g, true));
             _carried.Clear();
-            _spitter.Begin("Porter", cargo);
+            _spitter.Begin("Porter", cargo, forced);
             _phase = Phase.Spitting;
         }
 

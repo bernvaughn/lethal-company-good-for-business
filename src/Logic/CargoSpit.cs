@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace GoodForBusiness.Logic
 {
     /// <summary>What a too-big slime does with one carried thing at the ship doorway.</summary>
-    public enum CargoSpitStep { Spit, Deck }
+    public enum CargoSpitStep { Spit, Deck, Place }
 
     /// <summary>
     /// Pure rules for a slime that is too big for the ship door. It cannot walk in, so it spits its cargo through the doorway,
@@ -27,6 +27,17 @@ namespace GoodForBusiness.Logic
             if (!spotFound) { reason = "no floor inside"; return CargoSpitStep.Deck; }
             return CargoSpitStep.Spit;
         }
+
+        /// <summary>Forced spit: the item always ends on the ship floor. A clear line goes through the doorway, else it arcs over the hull.</summary>
+        public static CargoSpitStep DecideForced(bool doorOpen, bool lineClear, bool spotFound, out string how)
+        {
+            how = "over the hull";
+            if (doorOpen && lineClear && spotFound) { how = "through the doorway"; return CargoSpitStep.Spit; }
+            return CargoSpitStep.Place;
+        }
+
+        public static string LandLine(string kind, string item, float x, float y, float z, string how) =>
+            kind + " Slime: spat " + item + " " + how + " to ship-local (" + F(x) + ", " + F(y) + ", " + F(z) + ")";
 
         /// <summary>How far from the doorway a too-big slime may spit, in metres, plus its body radius.</summary>
         public const float SpitRangeMeters = 12f;
