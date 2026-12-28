@@ -1260,8 +1260,8 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
-        /// <summary>The kinds that walk into the facility by the main entrance and wait there: Lantern and Battery.</summary>
-        internal static bool UsesLanternTrip(SlimeType kind) => kind == SlimeType.Lantern || kind == SlimeType.Battery;
+        /// <summary>The kinds that walk into the facility by the main entrance and wait there: Lantern.</summary>
+        internal static bool UsesLanternTrip(SlimeType kind) => kind == SlimeType.Lantern;
 
         /// <summary>The slime's goal for the wander range. Only an idle slime is held to the range.</summary>
         private WanderGoal CurrentGoal(StartOfRound round, bool homeNow)
@@ -1271,7 +1271,7 @@ namespace GoodForBusiness.Slimes
             bool inside = cfg.SlimesWander.Value && !IsTooBig && !InFacility && !OnCompany(round);
             bool facility = inside && Kind switch
             {
-                SlimeType.Lantern or SlimeType.Battery => GoesInsideFor(Kind),
+                SlimeType.Lantern => cfg.LanternGoesInside.Value,
                 SlimeType.Scout => cfg.ScoutGoesInside.Value,
                 SlimeType.Prospector => cfg.ProspectorGoesInside.Value && !AbilityUsedToday,
                 SlimeType.Rescue => cfg.RescueGoesInside.Value && HungToDryApi.Available,
@@ -1280,18 +1280,12 @@ namespace GoodForBusiness.Slimes
             return SlimeWander.GoalFor(_mode == Mode.Returning, homeNow || ShipRecall.Active, tripActive, facility);
         }
 
-        private static bool GoesInsideFor(SlimeType kind)
-        {
-            var cfg = GoodForBusinessPlugin.ModConfig;
-            return kind == SlimeType.Battery ? cfg.BatteryGoesInside.Value : cfg.LanternGoesInside.Value;
-        }
-
-        /// <summary>Host only. Returns true when the Lantern rules took over this tick. Used by the Lantern and Battery kinds.</summary>
+        /// <summary>Host only. Returns true when the Lantern rules took over this tick. Used by the Lantern kind.</summary>
         private bool RunLantern(StartOfRound round, float monster, float turnBack, bool inShip)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool company = round.currentLevel.sceneName == SlimeWander.CompanySceneName;
-            bool goesInside = GoesInsideFor(Kind);
+            bool goesInside = cfg.LanternGoesInside.Value;
             RefreshDoors(round, goesInside && cfg.SlimesWander.Value && !company);
             var outDoor = TripOutDoor();
             var inDoor = TripInDoor();
@@ -3435,7 +3429,6 @@ namespace GoodForBusiness.Slimes
                 SizeStage = SizeStage.Value,
                 SizeFactor = _sync != null ? _sync.PersonalSize : 1f,
                 AbilityUsedToday = AbilityUsedToday,
-                Charge = _sync != null ? _sync.Charge.Value : 100f,
                 CookHeld = CookingPot.For(_sync)?.ToRecords(),
             };
         }

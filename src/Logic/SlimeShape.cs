@@ -180,8 +180,6 @@ namespace GoodForBusiness.Logic
                     return IsChipBand(v) ? (0.96f, 0.95f, 0.92f) : (0.62f, 0.06f, 0.1f);
                 case SlimeType.Scavenger:
                     return (0.78f, 0.82f, 0.72f); // dull bone-white with a grey-green tint
-                case SlimeType.Battery:
-                    return (0.62f, 0.95f, 0.15f); // yellow-green, bright
                 case SlimeType.Rescue:
                     // Pale silver-white, with a darker diagonal stripe like silk thread.
                     return SilkStripe(u, v) ? (0.55f, 0.57f, 0.62f) : (0.9f, 0.9f, 0.93f);
@@ -192,7 +190,7 @@ namespace GoodForBusiness.Logic
                     // Purple enamel pot with a cream rim band. Red is the Casino and orange the Distraction, so the pot is purple.
                     return v >= 0.78f && v <= 0.84f ? (0.97f, 0.95f, 0.85f) : (0.6f, 0.3f, 0.75f);
                 case SlimeType.Forager:
-                    return (0.36f, 0.48f, 0.2f); // moss green: darker and duller than the mint Scout and the yellow-green Battery
+                    return (0.36f, 0.48f, 0.2f); // moss green: darker and duller than the mint Scout
                 case SlimeType.Scout:
                     return (0.3f, 0.95f, 0.55f); // mint green, no other kind is green
                 case SlimeType.Lantern:

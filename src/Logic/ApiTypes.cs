@@ -21,9 +21,8 @@ namespace GoodForBusiness
             Medic = 3,
             Lantern = 4,
             Scout = 5,
-            // 6 was Banana. It is retired. Never reuse it.
+            // 6 was Banana. 8 was Battery. They are retired. Never reuse them.
             Prospector = 7,
-            Battery = 8,
             Rescue = 9,
             Porter = 10,
             Scavenger = 11,
@@ -74,7 +73,6 @@ namespace GoodForBusiness
                 case SlimeType.Lantern: return SlimeKind.Lantern;
                 case SlimeType.Scout: return SlimeKind.Scout;
                 case SlimeType.Prospector: return SlimeKind.Prospector;
-                case SlimeType.Battery: return SlimeKind.Battery;
                 case SlimeType.Rescue: return SlimeKind.Rescue;
                 case SlimeType.Porter: return SlimeKind.Porter;
                 case SlimeType.Scavenger: return SlimeKind.Scavenger;

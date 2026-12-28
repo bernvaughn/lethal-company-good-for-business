@@ -50,7 +50,7 @@ namespace GoodForBusiness.Slimes
 
         private bool _tallyOpen;
 
-        /// <summary>The Scout, Lantern, Battery, Prospector and Rescue trips: counted from the first step out to being aboard again. Porter and Scavenger count in their runners.</summary>
+        /// <summary>The Scout, Lantern, Prospector and Rescue trips: counted from the first step out to being aboard again. Porter and Scavenger count in their runners.</summary>
         private void TallyTrip(bool inShip)
         {
             if (Kind == SlimeType.Porter || Kind == SlimeType.Forager || Kind == SlimeType.Scavenger || Kind == SlimeType.Casino || Kind == SlimeType.Distraction) return;

@@ -1,7 +1,7 @@
 namespace GoodForBusiness.Logic
 {
     /// <summary>
-    /// The prompt box (feed, heal, bite, charge) of a slime, from the visible dome.
+    /// The prompt box (feed, heal, bite) of a slime, from the visible dome.
     /// The dome has radius Diameter x scale and a flat bottom on the root. The box encloses it with a thin pad.
     /// A large pad would put the eye of a player who touches the body inside the box, and the ray would miss.
     /// </summary>

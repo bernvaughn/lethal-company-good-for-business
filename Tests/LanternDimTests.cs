@@ -94,5 +94,20 @@ namespace GoodForBusiness.Tests
             Assert.Equal(0f, LanternDim.BodyEmissive(0f).R);
             Assert.Equal(LanternDim.DefaultGlowStrength, LanternDim.BodyEmissive(float.NaN).R);
         }
+
+        [Fact]
+        public void EmissiveFaceMask_FaceAndMarginAreDark_FarIsLit_AndWrapsInU()
+        {
+            const int w = 16, h = 8;
+            var cov = new float[w * h];
+            cov[4 * w + 0] = 1f; // face texel at U = 0
+            var mask = LanternDim.EmissiveFaceMask(cov, w, h, 2);
+            Assert.Equal(0f, mask[4 * w + 0]);
+            Assert.Equal(0f, mask[4 * w + 2]);
+            Assert.Equal(0f, mask[4 * w + (w - 2)]); // wraps over U
+            Assert.Equal(0f, mask[2 * w + 0]);
+            Assert.Equal(1f, mask[4 * w + 5]);
+            Assert.Equal(1f, mask[7 * w + 0]);
+        }
     }
 }

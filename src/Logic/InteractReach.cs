@@ -2,7 +2,7 @@ using System;
 
 namespace GoodForBusiness.Logic
 {
-    /// <summary>How far a player may be from a slime's feed prompt box when the host judges a feed, bite or charge. Pure logic.</summary>
+    /// <summary>How far a player may be from a slime's feed prompt box when the host judges a feed or bite. Pure logic.</summary>
     public static class InteractReach
     {
         /// <summary>Extra metres for lag and movement between the client press and the host check.</summary>
