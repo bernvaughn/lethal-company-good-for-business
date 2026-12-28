@@ -52,7 +52,7 @@ namespace GoodForBusiness.Slimes
             float now = Time.time;
             if (!TurretEscapeAllowed(round)) { _te.Active = false; return false; }
             var hunted = HuntedTurret();
-            var risk = hunted == null && (Kind == SlimeType.Porter || Kind == SlimeType.Forager) ? _porter?.RiskTurret : null;
+            var risk = hunted != null ? null : Kind == SlimeType.Scavenger ? Scav?.RiskTurret : (Kind == SlimeType.Porter || Kind == SlimeType.Forager) ? _porter?.RiskTurret : null;
             var skip = hunted ?? risk;
             var zones = DangerScan.TurretZonesExcept(skip);
             var targeting = DangerScan.TurretTargeting(this);

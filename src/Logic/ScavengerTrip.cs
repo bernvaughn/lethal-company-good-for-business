@@ -141,7 +141,24 @@ namespace GoodForBusiness.Logic
             public bool DeadSlime;
             /// <summary>Lies inside the facility. Never picked by <see cref="PickBody"/>.</summary>
             public bool Inside;
+            /// <summary>Left for now: a turret's fire covers it and the turret rules say wait. Never picked by <see cref="PickBody"/>.</summary>
+            public bool Skip;
         }
+
+        /// <summary>Why this body is left alone now, or null when it is a candidate. A body that only waits because another is nearer gives null.</summary>
+        public static string? LeftWhy(Body b, float shipMeters, float range, bool claimed, float ignoredSeconds, string? turretReason)
+        {
+            if (b.Held) return "held";
+            if (b.InShip) return "in the ship";
+            if (b.Inside) return "inside the facility";
+            if (shipMeters > range) return "out of haul range (" + shipMeters.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " m, limit " + range.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " m)";
+            if (claimed) return "claimed by another Scavenger";
+            if (ignoredSeconds > 0f) return "tried and failed, retry in " + ignoredSeconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s";
+            if (b.Skip) return turretReason ?? "turret fire";
+            return null;
+        }
+
+        public static string SkipLine(string name, string reason) => "leaves " + name + ": " + reason + ".";
 
         /// <summary>The nearest free body outside the facility and the ship, within range of the ship. Monster bodies come before Dead Slimes. Returns its Id, or -1.</summary>
         public static int PickBody(IReadOnlyList<Body> bodies, float shipX, float shipY, float shipZ, float range, float fromX, float fromY, float fromZ)
@@ -152,7 +169,7 @@ namespace GoodForBusiness.Logic
             float r2 = range * range;
             foreach (var b in bodies)
             {
-                if (b.Held || b.InShip || b.Inside) continue;
+                if (b.Held || b.InShip || b.Inside || b.Skip) continue;
                 if (Sq(b.X - shipX, b.Y - shipY, b.Z - shipZ) > r2) continue;
                 float d = Sq(b.X - fromX, b.Y - fromY, b.Z - fromZ);
                 if (best < 0 || (bestSlime && !b.DeadSlime) || (bestSlime == b.DeadSlime && d < bestD)) { bestD = d; best = b.Id; bestSlime = b.DeadSlime; }

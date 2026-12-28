@@ -9,6 +9,8 @@ namespace GoodForBusiness.Logic
         public bool IsTurret;
         public float PileMeters, SlimeMeters;
         public bool GivenUp, Gone;
+        /// <summary>Still coming out of the dropship: not on the ground or still moving.</summary>
+        public bool Settling;
     }
 
     /// <summary>Rules for a too-big Porter that goes to a delivered trap on purpose and eats it before the items.</summary>
@@ -24,7 +26,7 @@ namespace GoodForBusiness.Logic
             for (int i = 0; i < traps.Count; i++)
             {
                 var t = traps[i];
-                if (t.Gone || t.GivenUp || t.PileMeters > reach) continue;
+                if (t.Gone || t.GivenUp || t.Settling || t.PileMeters > reach) continue;
                 if (best < 0) { best = i; continue; }
                 var b = traps[best];
                 if (t.IsTurret != b.IsTurret) { if (t.IsTurret) best = i; continue; }

@@ -163,6 +163,42 @@ namespace GoodForBusiness.Tests
             q.Clear();
             Assert.Equal(-1, q.Next());
         }
+
+        [Fact]
+        public void PickBody_PassesOverSkippedBody()
+        {
+            var list = new List<ScavengerTrip.Body>
+            {
+                new ScavengerTrip.Body { Id = 0, X = 1f, Skip = true },
+                new ScavengerTrip.Body { Id = 1, X = 9f },
+            };
+            Assert.Equal(1, ScavengerTrip.PickBody(list, 0f, 0f, 0f, 60f, 0f, 0f, 0f));
+        }
+
+        [Fact]
+        public void LeftWhy_Reasons()
+        {
+            var b = new ScavengerTrip.Body();
+            Assert.Equal("held", ScavengerTrip.LeftWhy(new ScavengerTrip.Body { Held = true }, 1f, 60f, false, 0f, null));
+            Assert.Equal("in the ship", ScavengerTrip.LeftWhy(new ScavengerTrip.Body { InShip = true }, 1f, 60f, false, 0f, null));
+            Assert.Equal("inside the facility", ScavengerTrip.LeftWhy(new ScavengerTrip.Body { Inside = true }, 1f, 60f, false, 0f, null));
+            Assert.Equal("out of haul range (70 m, limit 60 m)", ScavengerTrip.LeftWhy(b, 70f, 60f, false, 0f, null));
+            Assert.Equal("claimed by another Scavenger", ScavengerTrip.LeftWhy(b, 5f, 60f, true, 0f, null));
+            Assert.Equal("tried and failed, retry in 12 s", ScavengerTrip.LeftWhy(b, 5f, 60f, false, 12f, null));
+            Assert.Equal("turret fire, risk held by #3", ScavengerTrip.LeftWhy(new ScavengerTrip.Body { Skip = true }, 5f, 60f, false, 0f, "turret fire, risk held by #3"));
+            Assert.Null(ScavengerTrip.LeftWhy(b, 5f, 60f, false, 0f, null));
+            Assert.Equal("leaves Baboon hawk: held.", ScavengerTrip.SkipLine("Baboon hawk", "held"));
+        }
+
+        [Fact]
+        public void BodyInFire_UsesPorterVerdict()
+        {
+            // Scavenger: CanHunt is always false.
+            Assert.Equal(TurretItemAction.Take, TurretItemRules.Decide(new TurretItemFacts { Covered = false, Self = 5, LastRiskAt = -1f }, 10f).Action);
+            Assert.Equal(TurretItemAction.Risk, TurretItemRules.Decide(new TurretItemFacts { Covered = true, Self = 5, LastRiskAt = -1f }, 10f).Action);
+            Assert.Equal(TurretItemAction.Wait, TurretItemRules.Decide(new TurretItemFacts { Covered = true, Self = 5, RiskOwner = 7, RiskOwnerLive = true, LastRiskAt = 5f }, 10f).Action);
+            Assert.Equal(TurretItemAction.Wait, TurretItemRules.Decide(new TurretItemFacts { Covered = true, Self = 5, LastRiskAt = 5f }, 10f).Action);
+        }
     }
 }
 

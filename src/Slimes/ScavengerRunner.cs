@@ -20,6 +20,27 @@ namespace GoodForBusiness.Slimes
         private const float IgnoreSeconds = 30f;
         private static readonly HashSet<ulong> Claimed = new HashSet<ulong>();
 
+        private static readonly Dictionary<int, ScavengerRunner> LiveRuns = new Dictionary<int, ScavengerRunner>();
+        static ScavengerRunner() { TurretRiskSlots.LiveTests.Add(id => LiveRuns.TryGetValue(id, out var r) && r._phase != ScavPhase.Idle && r._goo != null && !r._goo.isEnemyDead); }
+
+        private int Me => _goo.GetInstanceID();
+        private int _seenEatGen = TurretRiskSlots.EatenGeneration;
+        private readonly Dictionary<ulong, string> _leftLogged = new Dictionary<ulong, string>();
+        private int _leftLanding = -1;
+        private readonly Dictionary<int, TurretItemVerdict> _verdicts = new Dictionary<int, TurretItemVerdict>();
+        private readonly Dictionary<int, string> _lefts = new Dictionary<int, string>();
+
+        /// <summary>The turret that covers the body this trip goes to take at its own risk, or null. Only until the body is taken. A hit still sends the slime away.</summary>
+        internal Turret? RiskTurret
+        {
+            get
+            {
+                if (_phase != ScavPhase.ToTarget || _body == null) return null;
+                if (!TurretRiskSlots.Slots.TryGetValue(_body, out var slot) || slot.owner != Me) return null;
+                return DangerScan.TurretCovering(_body.transform.position);
+            }
+        }
+
         private readonly BusinessGooAI _goo;
         private ScavPhase _phase = ScavPhase.Idle;
         private GrabbableObject? _body;           // a Sell Bodies body (grown trip)
@@ -58,6 +79,14 @@ namespace GoodForBusiness.Slimes
         public bool Tick(StartOfRound round, float monster, float turnBack)
         {
             _turnBack = turnBack;
+            if (_seenEatGen != TurretRiskSlots.EatenGeneration)
+            {
+                // A turret was eaten: the bodies round it are free to fetch at once.
+                _seenEatGen = TurretRiskSlots.EatenGeneration;
+                _ignore.Clear();
+                _nextScan = 0f;
+                DangerScan.Reset();
+            }
             try
             {
                 var cfg = GoodForBusinessPlugin.ModConfig;
@@ -230,11 +259,41 @@ namespace GoodForBusiness.Slimes
             ScanBodies(list, objs);
             var ship = round.elevatorTransform.position;
             var me = _goo.transform.position;
-            int pick = ScavengerTrip.PickBody(list, ship.x, ship.y, ship.z, cfg.ScavengerHaulRangeMeters.Value, me.x, me.y, me.z);
+            float range = cfg.ScavengerHaulRangeMeters.Value;
+            int pick = ScavengerTrip.PickBody(list, ship.x, ship.y, ship.z, range, me.x, me.y, me.z);
+            LogLeft(list, objs, ship, range, pick);
             if (pick < 0) return false;
             Claim(objs[pick]);
+            if (_verdicts.TryGetValue(pick, out var v) && v.Action == TurretItemAction.Risk)
+            {
+                TurretRiskSlots.Slots[objs[pick]] = (Me, Time.time);
+                LiveRuns[Me] = this;
+                Log(TurretItemRules.RiskLine(_bodyName));
+            }
             _goal = _body!.transform.position;
             return true;
+        }
+
+        /// <summary>One line per body per reason per landing for every body that is seen and left.</summary>
+        private void LogLeft(List<ScavengerTrip.Body> list, List<GrabbableObject> objs, Vector3 ship, float range, int pick)
+        {
+            if (!Debug) return;
+            if (_leftLanding != SlimeLaunch.LandingId) { _leftLogged.Clear(); _leftLanding = SlimeLaunch.LandingId; }
+            for (int k = 0; k < list.Count; k++)
+            {
+                if (k == pick) continue;
+                var b = list[k];
+                var g = objs[k];
+                var no = g.NetworkObject;
+                ulong id = no.NetworkObjectId;
+                float ignored = _ignore.TryGetValue(id, out var until) ? until - Time.time : 0f;
+                float shipM = Mathf.Sqrt((b.X - ship.x) * (b.X - ship.x) + (b.Y - ship.y) * (b.Y - ship.y) + (b.Z - ship.z) * (b.Z - ship.z));
+                string? reason = ScavengerTrip.LeftWhy(b, shipM, range, Claimed.Contains(id), ignored, _verdicts.TryGetValue(k, out var v) ? v.Reason : null);
+                if (reason == null) continue;
+                if (_leftLogged.TryGetValue(id, out var last) && last == reason) continue;
+                _leftLogged[id] = reason;
+                Log(ScavengerTrip.SkipLine(g.itemProperties != null ? g.itemProperties.itemName : g.name, reason));
+            }
         }
 
         private void Claim(GrabbableObject body)
@@ -249,6 +308,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Every free monster body and Dead Slime, with its place. Sell Bodies gates only the monster bodies.</summary>
         private void ScanBodies(List<ScavengerTrip.Body> list, List<GrabbableObject> objs)
         {
+            _verdicts.Clear();
             var all = UnityEngine.Object.FindObjectsOfType<GrabbableObject>();
             foreach (var g in all)
             {
@@ -256,18 +316,39 @@ namespace GoodForBusiness.Slimes
                 bool slime = g is DeadSlimeItem;
                 if (!slime && !(SellBodies.Usable && SellBodies.IsBody(g))) continue;
                 var no = g.NetworkObject;
-                if (no == null || !no.IsSpawned || Claimed.Contains(no.NetworkObjectId)) continue;
-                if (_ignore.TryGetValue(no.NetworkObjectId, out var until) && Time.time < until) continue;
+                if (no == null || !no.IsSpawned) continue;
+                bool taken = Claimed.Contains(no.NetworkObjectId) || (_ignore.TryGetValue(no.NetworkObjectId, out var until) && Time.time < until);
                 var p = g.transform.position;
                 bool held = g.isHeld || g.isHeldByEnemy;
                 bool inShip = g.isInShipRoom || g.isInElevator || ShipClearance.InShip(p);
+                bool inside = !held && !inShip && GooSpawner.InFacilityAt(p);
+                bool skip = taken;
+                if (!taken && !held && !inShip && !inside)
+                {
+                    var v = TurretVerdict(g, p);
+                    _verdicts[objs.Count] = v;
+                    skip = v.Action == TurretItemAction.Wait;
+                }
                 list.Add(new ScavengerTrip.Body
                 {
                     Id = objs.Count, X = p.x, Y = p.y, Z = p.z, Held = held, InShip = inShip, DeadSlime = slime,
-                    Inside = !held && !inShip && GooSpawner.InFacilityAt(p),
+                    Inside = inside, Skip = skip,
                 });
                 objs.Add(g);
             }
+        }
+
+        /// <summary>The Porter's verdict for a load in a turret's fire. A Scavenger never hunts the turret.</summary>
+        private TurretItemVerdict TurretVerdict(GrabbableObject g, Vector3 pos)
+        {
+            var f = new TurretItemFacts { Self = Me, LastRiskAt = -1f, Covered = DangerScan.ActiveTurretCovers(pos) };
+            if (f.Covered && TurretRiskSlots.Slots.TryGetValue(g, out var slot))
+            {
+                f.RiskOwner = slot.owner;
+                f.RiskOwnerLive = slot.owner != 0 && TurretRiskSlots.OwnerLive(slot.owner);
+                f.LastRiskAt = slot.at;
+            }
+            return TurretItemRules.Decide(f, Time.time);
         }
 
         private const int InsideScanMax = 6;
@@ -322,7 +403,7 @@ namespace GoodForBusiness.Slimes
             var objs = new List<GrabbableObject>();
             ScanBodies(list, objs);
             var found = new List<(GrabbableObject obj, int k)>();
-            for (int k = 0; k < list.Count; k++) if (list[k].Inside) found.Add((objs[k], k));
+            for (int k = 0; k < list.Count; k++) if (list[k].Inside && !list[k].Skip) found.Add((objs[k], k));
             found.Sort((a, b) => Flat(pos, a.obj.transform.position).CompareTo(Flat(pos, b.obj.transform.position)));
             if (found.Count > InsideScanMax) found.RemoveRange(InsideScanMax, found.Count - InsideScanMax);
             return found;
@@ -513,6 +594,7 @@ namespace GoodForBusiness.Slimes
                 if (pull) sync.TendrilClientRpc(_goal, false);
             }
             bool indoors = _phase == ScavPhase.Inside;
+            TurretRiskSlots.FreeAll(Me);
             if (indoors) Log($"took {_bodyName} inside the facility.");
             else Log($"took {Load()}.");
             if (_carriedPlayer < 0 && _items.Count == 0)
@@ -677,6 +759,8 @@ namespace GoodForBusiness.Slimes
         private void Finish(bool abort, string why)
         {
             if (_phase == ScavPhase.Reach) _goo.Sync?.TendrilClientRpc(_goal, false);
+            TurretRiskSlots.FreeAll(Me);
+            LiveRuns.Remove(Me);
             bool delivered = !abort;
             if (_phase != ScavPhase.Idle && _phase != ScavPhase.Leave)
             {
