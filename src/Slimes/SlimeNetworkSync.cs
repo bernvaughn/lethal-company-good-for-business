@@ -57,6 +57,10 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<bool> EmoteDancing = new NetworkVariable<bool>(
             false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        /// <summary>True while a Distraction Slime dances to draw a monster. Only the host writes it. Visual only.</summary>
+        public readonly NetworkVariable<bool> DistractDancing = new NetworkVariable<bool>(
+            false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
         /// <summary>Lantern Slime light factor, 0 to 1, worked out by the host from place and daylight. Every peer fades toward it.</summary>
         public readonly NetworkVariable<float> LightFactor = new NetworkVariable<float>(
             1f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);

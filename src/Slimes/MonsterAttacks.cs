@@ -145,8 +145,8 @@ namespace GoodForBusiness.Slimes
             if (goo.Kind != SlimeType.Distraction) return false;
             var cfg = GoodForBusinessPlugin.ModConfig;
             return DistractRoute.Draws(NameOf(dog), SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value),
-                SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value)),
-                goo.IsTooBig, SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value));
+                SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value)))
+                && (!goo.IsTooBig || DistractRoute.HoldsTooBig(NameOf(dog), SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value)));
         }
 
         private static void Bite(MouthDogAI dog, BusinessGooAI goo)

@@ -943,12 +943,38 @@ namespace GoodForBusiness.Slimes
             return SlimeDance.OpenEnvelope(Time.time - _emoteStart, on ? (float?)null : Time.time - _emoteStop);
         }
 
+        private bool _distractSeen;
+        private float _distractStart = -1f, _distractStop = -1f;
+
+        /// <summary>Open-ended show-off envelope while the host says the Distraction Slime dances. 0 when not.</summary>
+        private float DistractEnvelope()
+        {
+            if (_sync == null) return 0f;
+            bool on = _sync.DistractDancing.Value;
+            if (on != _distractSeen)
+            {
+                _distractSeen = on;
+                if (on)
+                {
+                    _distractStart = Time.time; _distractStop = -1f;
+                    GoodForBusinessAPI.RaiseHappyDance(gameObject, GoodForBusinessAPI.ToApi(_sync.SlimeKind), GoodForBusinessAPI.DanceReason.Distracting);
+                }
+                else _distractStop = Time.time;
+            }
+            if (_distractStart < 0f) return 0f;
+            return SlimeDance.OpenEnvelope(Time.time - _distractStart, on ? (float?)null : Time.time - _distractStop);
+        }
+
         private void ApplySquash(bool hopping, bool resting)
         {
+            float distractEnv = DistractEnvelope();
+            bool distractDance = distractEnv > 0f && _sync != null && !hopping
+                && (_hopper == null || _hopper.SecondsSinceLanding >= SlimeSquash.SettleSeconds)
+                && _sync.Emotion.Value != (int)SlimeEmotion.Scared && _sync.Emotion.Value != (int)SlimeEmotion.Hurt;
             float emoteEnv = EmoteEnvelope();
             bool emoteDance = emoteEnv > 0f && _sync != null
                 && _sync.Emotion.Value != (int)SlimeEmotion.Scared && _sync.Emotion.Value != (int)SlimeEmotion.Hurt;
-            bool dancing = emoteDance
+            bool dancing = emoteDance || distractDance
                 || (Time.time >= _danceStart && Time.time < _danceUntil && _sync != null && _sync.Emotion.Value == (int)SlimeEmotion.Happy);
             if (_wiggled && !dancing)
             {
@@ -957,12 +983,12 @@ namespace GoodForBusiness.Slimes
             }
             if (dancing)
             {
-                float t = emoteDance ? Time.time - _emoteStart : Time.time - _danceStart;
+                float t = distractDance ? Time.time - _distractStart : emoteDance ? Time.time - _emoteStart : Time.time - _danceStart;
                 _wiggled = true; // _bodyRotBase is the built rotation, so a head shake in progress is never captured
-                SetBodyRot(_bodyRotBase * Quaternion.Euler(0f, emoteDance ? SlimeDance.WiggleOpen(t, emoteEnv) : SlimeDance.WiggleDegrees(t), 0f));
+                SetBodyRot(_bodyRotBase * Quaternion.Euler(0f, distractDance ? SlimeDance.WiggleShowOff(t, distractEnv) : emoteDance ? SlimeDance.WiggleOpen(t, emoteEnv) : SlimeDance.WiggleDegrees(t), 0f));
                 if (GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
                 {
-                    float sy = emoteDance ? SlimeDance.StretchOpen(t, emoteEnv) : SlimeDance.Stretch(t);
+                    float sy = distractDance ? SlimeDance.StretchShowOff(t, distractEnv) : emoteDance ? SlimeDance.StretchOpen(t, emoteEnv) : SlimeDance.Stretch(t);
                     float sxz = 1f / Mathf.Sqrt(Mathf.Max(0.1f, sy));
                     ApplyPose(BodyPose.Resolve(BodyEffect.Dance, true, sy, NoDoor));
                 }

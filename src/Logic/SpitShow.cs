@@ -187,6 +187,21 @@ namespace GoodForBusiness.Logic
             return 1f + StretchAmount * envelope * (float)Math.Sin(2.0 * Math.PI * Hz * t);
         }
 
+        /// <summary>The Distraction Slime's show-off dance: a little faster and bigger than the happy dance.</summary>
+        public const float ShowOffHz = 3.2f;
+        public const float ShowOffStretch = 0.24f;
+        public const float ShowOffWiggle = 18f;
+
+        public static float StretchShowOff(float t, float envelope)
+        {
+            return 1f + ShowOffStretch * envelope * (float)Math.Sin(2.0 * Math.PI * ShowOffHz * t);
+        }
+
+        public static float WiggleShowOff(float t, float envelope)
+        {
+            return ShowOffWiggle * envelope * (float)Math.Sin(2.0 * Math.PI * ShowOffHz * 0.5 * t);
+        }
+
         public static float WiggleOpen(float t, float envelope)
         {
             return WiggleAmount * envelope * (float)Math.Sin(2.0 * Math.PI * Hz * 0.5 * t);

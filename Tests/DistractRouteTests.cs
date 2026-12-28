@@ -308,10 +308,17 @@ namespace GoodForBusiness.Tests
             Assert.False(DistractRoute.Draws("Docile Locust Bees", none, never));
             Assert.True(DistractRoute.Draws("Red Locust Bees", none, never));
             var big = SlimeCombat.ParseNames(SlimeCombat.DefaultIgnoredTooBig);
-            Assert.False(DistractRoute.Draws("Red Locust Bees", none, never, true, big));
-            Assert.True(DistractRoute.Draws("Red Locust Bees", none, never, false, big));
-            Assert.False(DistractRoute.Draws("Raptor", none, never, true, big));
-            Assert.True(DistractRoute.Draws("Raptor", none, never, false, big));
+            // A too-big slime draws the monsters on the too-big ignore list too, but they never hold it.
+            Assert.True(DistractRoute.Draws("Red Locust Bees", none, never));
+            Assert.True(DistractRoute.Draws("Raptor", none, never));
+            Assert.False(DistractRoute.HoldsTooBig("Raptor", big));
+            Assert.False(DistractRoute.HoldsTooBig("Red Locust Bees", big));
+            Assert.True(DistractRoute.HoldsTooBig("MouthDog", big));
+            // NeverDistracts and MonstersThatIgnoreSlimes still win.
+            Assert.False(DistractRoute.Draws("Raptor", none, SlimeCombat.Merge(never, new HashSet<string> { "Raptor" })));
+            Assert.False(DistractRoute.Draws("Raptor", new HashSet<string> { "Raptor" }, never));
+            var rap = new[] { M("Raptor", 20, 0) };
+            Assert.Equal(0, DistractRoute.PickTarget(rap, new[] { (0f, 0f) }, null, (0f, 0f), 0f, true, 40f, none, never));
             Assert.False(DistractRoute.Draws("Tulip Snake", SlimeCombat.ParseNames(SlimeCombat.DefaultIgnored), never));
             var ms = new[] { M("Manticoil", 5, 0), M("MouthDog", 30, 0) };
             Assert.Equal(1, DistractRoute.PickTarget(ms, new[] { (0f, 0f) }, null, (0f, 0f), 0f, true, 40f, none, never));

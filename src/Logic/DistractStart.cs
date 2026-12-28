@@ -29,8 +29,9 @@ namespace GoodForBusiness.Logic
         public static bool OutOfReach(float distToNearestSlime, float reach) => distToNearestSlime > reach;
 
         public static string TooFar(float meters) => $"Distraction Slime: too far to help ({meters:0} m)";
-        public static string Takes(string monster) => $"Distraction Slime: {monster} takes the slime as target";
-        public static string Keeps(string monster, string? player, string reason) => $"Distraction Slime: {monster} keeps {player ?? "its own path"}: {reason}";
+        public static string Takes(string monster, int? state = null) => $"Distraction Slime: {monster}{StateText(state)} takes the slime as target";
+        public static string Keeps(string monster, string? player, string reason, int? state = null) => $"Distraction Slime: {monster} keeps {player ?? "its own path"}: {reason}{StateText(state)}";
+        private static string StateText(int? state) => state.HasValue ? $" (state {state})" : "";
     }
 
     /// <summary>Per monster: finds the moment a chase starts, and lets "too far" be logged once per chase.</summary>
@@ -74,11 +75,11 @@ namespace GoodForBusiness.Logic
         /// replaced: the monster's own AI replaced our destination in most frames.
         /// playerTarget: its player target now, or null. slimeDistDelta: slime distance now minus at the start (negative = nearer).
         /// </summary>
-        public static DrawVerdict Judge(bool? kindTargetsSlime, string? blockedBy, bool replaced, string? playerTarget, float slimeDistDelta)
+        public static DrawVerdict Judge(bool? kindTargetsSlime, string? blockedBy, bool replaced, string? playerTarget, float slimeDistDelta, string? kindWhy = null)
         {
             if (kindTargetsSlime == true) return new DrawVerdict { Takes = true };
             if (blockedBy != null) return new DrawVerdict { Reason = blockedBy };
-            if (kindTargetsSlime == false) return new DrawVerdict { Reason = "it is not in a state that takes a target" };
+            if (kindTargetsSlime == false) return new DrawVerdict { Reason = kindWhy ?? "it is not in a state that takes a target" };
             if (replaced) return new DrawVerdict { Reason = "its own AI keeps replacing the destination" };
             if (playerTarget != null) return new DrawVerdict { Reason = "it still has a player target" };
             if (slimeDistDelta <= -ApproachMeters) return new DrawVerdict { Takes = true };
@@ -96,5 +97,19 @@ namespace GoodForBusiness.Logic
 
         /// <summary>Null when the slime can steer the raptor in this state. Otherwise why not. It only walks to a help call from state 0.</summary>
         public static string? WhyNotSettable(int state) => state == (int)RaptorState.Attacking ? "pouncing" : null;
+
+        /// <summary>
+        /// Null when the raptor has taken the slime: held, in state 0, answering the help call, no player target.
+        /// Otherwise the first reason it has not.
+        /// </summary>
+        public static string? WhyNotTaken(int state, bool playerTarget, bool responding, bool held)
+        {
+            if (state == (int)RaptorState.Attacking) return "pouncing";
+            if (!held) return "the lure hold ended";
+            if (state != (int)RaptorState.Searching) return "not in help-call mode";
+            if (playerTarget) return "has a player target";
+            if (!responding) return "not answering the call";
+            return null;
+        }
     }
 }

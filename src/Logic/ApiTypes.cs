@@ -46,7 +46,8 @@ namespace GoodForBusiness
             BecameGrown = 7,
             Rescued = 8,
             CasinoJackpot = 9,
-            AteFromMedic = 10
+            AteFromMedic = 10,
+            Distracting = 11
         }
 
         internal static DanceReason ToApi(Logic.DanceReason reason) => (DanceReason)(int)reason;

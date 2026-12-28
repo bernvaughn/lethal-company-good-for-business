@@ -275,7 +275,7 @@ namespace GoodForBusiness.Tests
             var r = Route(Open(), Open(), Open(), Narrow(), Narrow(), Narrow(), Narrow(), Narrow(), Open(), Open());
             var strip = Assert.Single(BridgeStrip.Find(r, out _));
             Assert.Equal(3, strip.LeadIn.Count);
-            Assert.Single(strip.LeadOut);
+            Assert.Equal(2, strip.LeadOut.Count);
             var g = strip.Guide;
             Assert.Equal(strip.LeadIn.Count + strip.Centre.Count + strip.LeadOut.Count, g.Count);
             for (int i = 1; i < g.Count; i++) Assert.True(g[i].z > g[i - 1].z);
@@ -287,6 +287,25 @@ namespace GoodForBusiness.Tests
             Assert.Equal("Slime on a bridge (Scout): hop 3 of 9, strip width 1.2 m", BridgeStrip.OnBridgeLine("Scout", 3, 9, 1.2f));
             Assert.Equal("Slime bridge hop refused (Scout): NoFloor", BridgeStrip.HopRefusedLine("Scout", "NoFloor"));
             Assert.Equal((3, 9), StripHop.HopCount(2f, 7f, 1f));
+        }
+
+        [Fact]
+        public void LeadOutRunsPastTheFirstOpenGroundOfA2p5mStrip()
+        {
+            var narrow = (1.25f, 1.25f, true, true); // 2.5 m strip
+            var r = Route(Open(), Open(), narrow, narrow, narrow, narrow, narrow, Open(), Open(), Open(), Open(), Open(), Open());
+            var strip = Assert.Single(BridgeStrip.Find(r, out _));
+            // First open sample is 1 m after the strip; the lead-out goes LeadOutPast (3 m) past it.
+            Assert.Equal(4, strip.LeadOut.Count);
+            Assert.Equal(2.5f, strip.Narrowest, 3);
+        }
+
+        [Theory]
+        [InlineData(2.5f)]
+        [InlineData(1.2f)]
+        public void StripBodyNeverExceedsTheAgentRadiusPlusMargin(float width)
+        {
+            Assert.True(StripHop.BodyRadiusOnStrip(0.9f, width, 0.5f) <= 0.5f + BridgeStrip.BodyMargin + 1e-4f);
         }
     }
 }

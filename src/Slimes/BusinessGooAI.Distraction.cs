@@ -59,7 +59,7 @@ namespace GoodForBusiness.Slimes
         private bool DrawsMonster(EnemyAI m)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
-            return DistractRoute.Draws(NameOf(m), SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value), SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value)), IsTooBig, SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value));
+            return DistractRoute.Draws(NameOf(m), SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value), SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value)));
         }
 
         // Gorillas: their targetPlayer is always set near players, so the state says whether one chases.
@@ -73,8 +73,28 @@ namespace GoodForBusiness.Slimes
 
         private string SizeText() => IsTooBig ? "too big" : "grown";
 
+        private readonly DistractDance _dance = new DistractDance();
+
+        /// <summary>Host only. The dance starts when a draw starts and ends with the lure. The synced flag is visual only.</summary>
+        private void DanceStart(EnemyAI monster)
+        {
+            if (!GoodForBusinessPlugin.ModConfig.DanceWhileDistracting.Value || _sync == null) return;
+            var line = _dance.Start(Time.time, NameOf(monster));
+            _sync.DistractDancing.Value = true;
+            if (line != null && DistractDebug) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
+        }
+
+        private void DanceEnd()
+        {
+            var line = _dance.End(Time.time);
+            if (_sync != null && _sync.IsServer && _sync.DistractDancing.Value) _sync.DistractDancing.Value = false;
+            if (line != null && DistractDebug) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
+        }
+
         private void EndDistraction(string why)
         {
+            DanceEnd();
+            if (_dTarget != null && Compat.JpogRaptor.IsRaptor(_dTarget)) Compat.JpogRaptor.Release(_dTarget);
             if (_dTarget == null) return;
             if (DistractDebug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Distraction Slime releases {NameOf(_dTarget)}: {why}.");
             _dTarget = null;
@@ -105,7 +125,7 @@ namespace GoodForBusiness.Slimes
             OutcomeTick();
             if (_dTarget != null)
             {
-                if (_dTarget.isEnemyDead || !_dTarget.isOutside || !DistractRoute.Draws(NameOf(_dTarget), ignored, never, IsTooBig, SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value)))
+                if (_dTarget.isEnemyDead || !_dTarget.isOutside || !DistractRoute.Draws(NameOf(_dTarget), ignored, never))
                 {
                     EndDistraction("the monster is gone");
                     return false;
@@ -130,6 +150,7 @@ namespace GoodForBusiness.Slimes
                 _mode = Mode.Out;
                 _plan.Rest(0f);
                 if (DistractDebug) GoodForBusinessPlugin.Log.LogInfo(DrawLine(_dTarget, "draws"));
+                DanceStart(_dTarget);
                 NoteGorillaDraw();
                 BeginOutcome();
             }
@@ -141,9 +162,11 @@ namespace GoodForBusiness.Slimes
                 if (other != null && other != _dTarget && DistractRoute.ShouldSwitch(IsChasing(_dTarget), IsChasing(other)))
                 {
                     if (DistractDebug) GoodForBusinessPlugin.Log.LogInfo(DrawLine(_dTarget, "releases"));
+                    if (Compat.JpogRaptor.IsRaptor(_dTarget)) Compat.JpogRaptor.Release(_dTarget);
                     _dTarget = other;
                     _dNextLure = 0f;
                     if (DistractDebug) GoodForBusinessPlugin.Log.LogInfo(DrawLine(_dTarget, "draws"));
+                    DanceStart(_dTarget);
                     NoteGorillaDraw();
                     BeginOutcome();
                 }
@@ -195,13 +218,12 @@ namespace GoodForBusiness.Slimes
         {
             if (_dTarget == null) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
-            var ignoredTooBig = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value);
             var here = Flat2(transform.position);
             var ship = Flat2(round.elevatorTransform.position);
             var group = new List<EnemyAI> { _dTarget };
             foreach (var m in Compat.LethalGorilla.Pack(_dTarget))
             {
-                if (!DistractRoute.Draws(NameOf(m), ignored, never, IsTooBig, ignoredTooBig)) continue;
+                if (!DistractRoute.Draws(NameOf(m), ignored, never)) continue;
                 var at = Flat2(m.transform.position);
                 bool ok = Compat.LethalGorilla.ChasesPlayer(m)
                     ? DistractRoute.CanRedirect(here, at, PlayerSpots(), ship, cfg.DistractionNoticeMeters.Value, DistractRoute.SafeMeters) || DistractRoute.CanCallFromHere(here, at, PlayerSpots(), IsTooBig, DistractRoute.SafeMeters)
@@ -235,9 +257,8 @@ namespace GoodForBusiness.Slimes
         private void LeadRaptor(EnemyAI r)
         {
             if (r.isEnemyDead) return;
-            var at = transform.position;
-            if (Compat.JpogRaptor.TargetsSlime(r, at)) { Compat.JpogRaptor.KeepTarget(r, at); return; }
-            bool took = Compat.JpogRaptor.TakeTarget(r, at, out var why);
+            if (Compat.JpogRaptor.WhyNotTaken(r) == null) { Compat.JpogRaptor.KeepTarget(r, transform); return; }
+            bool took = Compat.JpogRaptor.TakeTarget(r, transform, out var why);
             if (r == _dTarget) _outcomeBlock = took ? null : why ?? "unknown";
             if (!took && why != null && CannotRedirectLogged.Add(NameOf(r)))
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Distraction Slime cannot redirect '{NameOf(r)}': {why}.");
@@ -261,13 +282,20 @@ namespace GoodForBusiness.Slimes
             _outcomeAt = -1f;
             var m = _dTarget;
             if (m == null || m.isEnemyDead) return;
-            bool? kind = Compat.LethalGorilla.IsGorilla(m) ? Compat.LethalGorilla.TargetsSlime(m, this)
-                : Compat.JpogRaptor.IsRaptor(m) ? Compat.JpogRaptor.TargetsSlime(m, transform.position) : (bool?)null;
+            string? kindWhy = null;
+            bool? kind = Compat.LethalGorilla.IsGorilla(m) ? Compat.LethalGorilla.TargetsSlime(m, this) : (bool?)null;
+            int? state = null;
+            if (Compat.JpogRaptor.IsRaptor(m))
+            {
+                kindWhy = Compat.JpogRaptor.WhyNotTaken(m);
+                kind = kindWhy == null;
+                state = m.currentBehaviourStateIndex;
+            }
             bool replaced = _redirFrames > 0 && _redirReplaced * 2 > _redirFrames;
             float delta = Vector3.Distance(transform.position, m.transform.position) - _outcomeSlimeDist;
             string? player = m.targetPlayer != null ? m.targetPlayer.playerUsername : null;
-            var v = DrawOutcome.Judge(kind, _outcomeBlock, replaced, player, delta);
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + (v.Takes ? DistractStart.Takes(NameOf(m)) : DistractStart.Keeps(NameOf(m), player, v.Reason ?? "unknown")));
+            var v = DrawOutcome.Judge(kind, _outcomeBlock, replaced, player, delta, kindWhy);
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + (v.Takes ? DistractStart.Takes(NameOf(m), state) : DistractStart.Keeps(NameOf(m), player, v.Reason ?? "unknown", state)));
         }
 
         /// <summary>
@@ -323,7 +351,7 @@ namespace GoodForBusiness.Slimes
             var skips = new List<(int index, DistractSkip why)>();
             var here = Flat2(transform.position);
             float notice = GoodForBusinessPlugin.ModConfig.DistractionNoticeMeters.Value;
-            int i = DistractRoute.PickTarget(ms, PlayerSpots(), Flat2(round.elevatorTransform.position), here, transform.position.y, !InFacility, notice, ignored, never, skips, IsTooBig, SlimeCombat.ParseNames(GoodForBusinessPlugin.ModConfig.MonstersThatIgnoreTooBigSlimes.Value));
+            int i = DistractRoute.PickTarget(ms, PlayerSpots(), Flat2(round.elevatorTransform.position), here, transform.position.y, !InFacility, notice, ignored, never, skips);
             if (DistractDebug)
                 foreach (var (idx, why) in skips)
                 {
