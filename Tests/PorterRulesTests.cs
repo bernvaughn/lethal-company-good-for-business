@@ -38,7 +38,7 @@ namespace GoodForBusiness.Tests
         [InlineData("deactivated")]
         [InlineData("on a parent")]
         [InlineData("in a container")]
-        [InlineData("in the ship")]
+        [InlineData("in the ship (1.5 m from the ship)")]
         [InlineData("body")]
         [InlineData("slime")]
         [InlineData("egg")]
@@ -55,7 +55,7 @@ namespace GoodForBusiness.Tests
                 case "deactivated": f.Deactivated = true; break;
                 case "on a parent": f.HasParent = true; break;
                 case "in a container": f.InContainer = true; break;
-                case "in the ship": f.InShipRoom = true; break;
+                case "in the ship (1.5 m from the ship)": f.InShipRoom = true; f.ShipMeters = 1.5f; break;
                 case "body": f.IsBody = true; break;
                 case "slime": f.IsSlime = true; break;
                 case "egg": f.IsEgg = true; break;
@@ -311,7 +311,7 @@ namespace GoodForBusiness.Tests
 
         [Theory]
         [InlineData("held", "held")]
-        [InlineData("ship", "in the ship")]
+        [InlineData("ship", "in the ship (1.5 m from the ship)")]
         [InlineData("factory", "in the facility")]
         [InlineData("counter", "on the Company counter")]
         [InlineData("cart", "in a container")]
@@ -319,11 +319,36 @@ namespace GoodForBusiness.Tests
         {
             var f = new PorterItemFacts { Name = "Cup", HasBeenHeld = true };
             if (kind == "held") f.Held = true;
-            if (kind == "ship") f.InShipRoom = true;
+            if (kind == "ship") { f.InShipRoom = true; f.ShipMeters = 1.5f; }
             if (kind == "factory") f.InFactory = true;
             if (kind == "counter") f.OnCompanyCounter = true;
             if (kind == "cart") f.InContainer = true;
             Assert.Equal(why, PorterRules.LeftOutWhy(f));
+        }
+
+        [Fact]
+        public void FlaggedDropshipItemOutsideTheShipIsCarried()
+        {
+            var f = new PorterItemFacts { Name = "Flashlight", FromDropship = true, FlaggedInShip = true, InShipRoom = false, ShipMeters = 20f };
+            Assert.True(PorterRules.MayCarry(f));
+            Assert.Null(PorterRules.LeftOutWhy(f));
+        }
+
+        [Fact]
+        public void FlaggedPlayerDropOutsideTheShipIsCarried()
+        {
+            var f = new PorterItemFacts { Name = "Cup", HasBeenHeld = true, FlaggedInShip = true, InShipRoom = false, ShipMeters = 20f };
+            Assert.True(PorterRules.MayCarry(f));
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void UnflaggedItemInsideTheShipIsNotCarried(bool dropship)
+        {
+            var f = new PorterItemFacts { Name = "Cup", HasBeenHeld = true, FromDropship = dropship, FlaggedInShip = false, InShipRoom = true, ShipMeters = 2.5f };
+            Assert.False(PorterRules.MayCarry(f));
+            Assert.Equal("in the ship (2.5 m from the ship)", PorterRules.LeftOutWhy(f));
         }
 
         [Fact]

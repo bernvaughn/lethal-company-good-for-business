@@ -86,7 +86,9 @@ namespace GoodForBusiness.Slimes
                 Deactivated = g.deactivated,
                 HasParent = g.parentObject != null,
                 InContainer = inContainer,
-                InShipRoom = g.isInShipRoom || g.isInElevator,
+                InShipRoom = InShipNow(g),
+                ShipMeters = ShipMeters(g),
+                FlaggedInShip = g.isInShipRoom || g.isInElevator,
                 InFactory = g.isInFactory,
                 HasBeenHeld = g.hasBeenHeld,
                 FromDropship = delivered,
@@ -95,6 +97,27 @@ namespace GoodForBusiness.Slimes
                 IsEgg = g is Egg.SlimeEggItem,
                 Finished = FinishedCargo.Contains(g),
             };
+        }
+
+        /// <summary>True when the item lies in the ship, judged by position. The item's own flags count only when the round has no ship room bounds.</summary>
+        internal static bool InShipNow(GrabbableObject g)
+        {
+            var round = StartOfRound.Instance;
+            if (round == null || round.shipInnerRoomBounds == null) return g.isInShipRoom || g.isInElevator;
+            return ShipClearance.InShip(g.transform.position);
+        }
+
+        /// <summary>Flat distance in metres from the item to the ship, or -1 when the ship is unknown.</summary>
+        internal static float ShipMeters(GrabbableObject g)
+        {
+            var round = StartOfRound.Instance;
+            if (round == null) return -1f;
+            Vector3 c;
+            if (round.shipInnerRoomBounds != null) c = round.shipInnerRoomBounds.bounds.center;
+            else if (round.elevatorTransform != null) c = round.elevatorTransform.position;
+            else return -1f;
+            var d = g.transform.position - c;
+            return new Vector2(d.x, d.z).magnitude;
         }
 
         /// <summary>Called every AI interval. Returns true while the run owns the slime.</summary>
@@ -260,7 +283,7 @@ namespace GoodForBusiness.Slimes
                 float reach = GoodForBusinessPlugin.ModConfig.PorterPickupMeters.Value;
                 foreach (var c in ShoppingCart.FindCarts())
                 {
-                    if (c == null || c.isHeld || c.isHeldByEnemy || c.isInShipRoom || c.isInElevator || Claimed.Contains(c)) continue;
+                    if (c == null || c.isHeld || c.isHeldByEnemy || InShipNow(c) || Claimed.Contains(c)) continue;
                     if (Flat(c.transform.position, _pile[0].transform.position) > reach) continue;
                     if (ShoppingCart.Room(c, _pile[0]) <= 0) continue;
                     _cart = c;
@@ -471,7 +494,7 @@ namespace GoodForBusiness.Slimes
                 if (!fromShip && !atDoor)
                 {
                     // A player's drop outdoors. Not on the Company moon: the crew lays scrap by the counter to sell it.
-                    if (company || !g.hasBeenHeld || g.isInShipRoom || g.isInElevator) continue;
+                    if (company || !g.hasBeenHeld || InShipNow(g)) continue;
                     if (!PlayerDropOk(g)) continue;
                     playerDrop = true;
                 }
@@ -517,7 +540,7 @@ namespace GoodForBusiness.Slimes
 
         private void TickPile(StartOfRound round)
         {
-            foreach (var gone in _pile.FindAll(g => g == null || !g.NetworkObject.IsSpawned || g.isHeld || g.isHeldByEnemy || g.parentObject != null || g.isInShipRoom))
+            foreach (var gone in _pile.FindAll(g => g == null || !g.NetworkObject.IsSpawned || g.isHeld || g.isHeldByEnemy || g.parentObject != null || InShipNow(g)))
             {
                 if (gone != null) Claimed.Remove(gone);
                 _pile.Remove(gone!);
