@@ -16,7 +16,7 @@ namespace GoodForBusiness.Slimes
     /// </summary>
     internal sealed class PorterRun
     {
-        private enum Phase { Idle, ToDropship, ToPile, ToCart, ToShip, Spitting }
+        private enum Phase { Idle, ToDropship, ToTrap, ToPile, ToCart, ToShip, Spitting }
 
         private const float ScanSeconds = 3f;
         private const float CartReachMeters = 1.8f;
@@ -52,6 +52,14 @@ namespace GoodForBusiness.Slimes
         private readonly List<string> _leftOut = new List<string>();
         private int _noted;
         private List<NetworkObject> _traps = new List<NetworkObject>();
+        private NetworkObject? _hunt;
+        private Turret? _huntTurret;
+        private float _huntSince;
+        private bool _freePending;
+        private readonly HashSet<NetworkObject> _huntGivenUp = new HashSet<NetworkObject>();
+
+        /// <summary>The turret this Porter goes to eat now, or null. That one turret does not send it away.</summary>
+        internal Turret? HuntTurret => _phase == Phase.ToTrap && _hunt != null ? _huntTurret : null;
 
         private readonly CargoSpitter _spitter;
 
@@ -218,11 +226,13 @@ namespace GoodForBusiness.Slimes
                     return true;
                 }
                 if (_phase == Phase.ToDropship) { FailDropship("a monster is near"); return false; }
-                if (_phase == Phase.ToPile && CarriedCount == 0) { End("a monster is near"); return false; }
+                if ((_phase == Phase.ToPile || _phase == Phase.ToTrap) && CarriedCount == 0) { End("a monster is near"); return false; }
             }
+            if (_freePending) FreeTurretItems(round);
             switch (_phase)
             {
                 case Phase.ToDropship: TickDropship(round, company); break;
+                case Phase.ToTrap: TickTrap(round); break;
                 case Phase.ToPile: TickPile(round); break;
                 case Phase.ToCart: TickCart(round); break;
                 case Phase.ToShip: TickShip(round); break;
@@ -269,7 +279,7 @@ namespace GoodForBusiness.Slimes
             float moved = _samples.Count > 0 ? Flat(here, _samples[0].p) : 0f;
             _goo.HopRefusalNow(out string refusal, out string refusalObj);
             string blocker = PorterRules.TimeoutBlocker(complete, moved, _goo.Hopping, refusal, refusalObj);
-            string phase = _phase == Phase.ToDropship ? "to the dropship" : _phase == Phase.ToPile ? "to the pile" : _phase == Phase.ToCart ? "to the cart" : "to the ship";
+            string phase = _phase == Phase.ToDropship ? "to the dropship" : _phase == Phase.ToTrap ? "to a trap" : _phase == Phase.ToPile ? "to the pile" : _phase == Phase.ToCart ? "to the cart" : "to the ship";
             string line = PorterRules.TimeoutLine(_clock.Active, _limit, _routeMeters, here.x, here.z, phase, goal.x, goal.z, Flat(here, goal), blocker);
             var held = new List<GrabbableObject>(_carried);
             End("run timed out", line);
@@ -279,6 +289,9 @@ namespace GoodForBusiness.Slimes
         private void Begin()
         {
             _phase = Phase.ToPile;
+            _huntGivenUp.Clear();
+            _hunt = null;
+            _huntTurret = null;
             _progress.Reset();
             _triedOther = false;
             _otherGoal = null;
@@ -314,6 +327,106 @@ namespace GoodForBusiness.Slimes
             if (!_tallied) JobCourage.Tally.Start("Porter");
             _tallied = true;
             Log($"starts a run, {_pile.Count} item(s) in the pile{(_cart != null ? ", with a cart" : "")}, time limit {_limit:0} s.");
+            StartHunt();
+        }
+
+        /// <summary>A too-big Porter goes to a delivered trap near the pile before the items: turrets first, then landmines.</summary>
+        private void StartHunt()
+        {
+            _hunt = null;
+            _huntTurret = null;
+            if (!_goo.IsTooBig || !RandomDelivery.Loaded) return;
+            var traps = RandomDelivery.Traps(DropshipOpenPatch.Delivered);
+            var here = _goo.transform.position;
+            var facts = new List<TrapFacts>();
+            var turrets = new List<Turret?>();
+            foreach (var t in traps)
+            {
+                var tu = t != null ? t.GetComponentInChildren<Turret>() : null;
+                bool bad = t == null || !t.IsSpawned;
+                float pile = float.MaxValue;
+                if (!bad)
+                {
+                    var tp = t!.transform.position;
+                    foreach (var g in _pile) if (g != null) pile = Math.Min(pile, Flat(g.transform.position, tp));
+                    foreach (var kv in TurretDeferred) if (kv.Key != null) pile = Math.Min(pile, Flat(kv.Key.transform.position, tp));
+                }
+                facts.Add(new TrapFacts
+                {
+                    IsTurret = tu != null,
+                    PileMeters = pile,
+                    SlimeMeters = bad ? float.MaxValue : Flat(here, t!.transform.position),
+                    GivenUp = !bad && _huntGivenUp.Contains(t!),
+                    Gone = bad,
+                });
+                turrets.Add(tu);
+            }
+            int i = PorterTrapHunt.Pick(facts, PorterTrapHunt.ReachMeters);
+            if (i < 0) return;
+            _hunt = traps[i];
+            _huntTurret = turrets[i];
+            _huntSince = Time.time;
+            _phase = Phase.ToTrap;
+            Log(PorterTrapHunt.GoLine(_hunt.name, facts[i].SlimeMeters));
+        }
+
+        private void NextAfterTrap()
+        {
+            _hunt = null;
+            _huntTurret = null;
+            _phase = Phase.ToPile;
+            StartHunt();
+        }
+
+        private void TickTrap(StartOfRound round)
+        {
+            if (_hunt == null || !_hunt.IsSpawned) { NextAfterTrap(); return; }
+            var here = _goo.transform.position;
+            var pos = _hunt.transform.position;
+            float d = Flat(here, pos);
+            if (d <= PorterRules.LoadMeters + EquipmentDrop.BodyRadius(_goo))
+            {
+                bool turret = _huntTurret != null;
+                EatTrap(_hunt);
+                if (turret) _freePending = true; // the turret object is gone by the next tick
+                NextAfterTrap();
+                return;
+            }
+            if (PorterTrapHunt.GiveUp(_huntSince, Time.time))
+            {
+                _huntGivenUp.Add(_hunt);
+                Log(PorterTrapHunt.GiveUpLine(_hunt.name, d));
+                NextAfterTrap();
+                return;
+            }
+            SetGoal(pos, false);
+        }
+
+        /// <summary>Items left out for turret fire go free at once when no active turret covers them now.</summary>
+        private void FreeTurretItems(StartOfRound round)
+        {
+            _freePending = false;
+            DangerScan.Reset();
+            var free = new List<GrabbableObject>();
+            foreach (var kv in TurretDeferred)
+                if (kv.Key == null || !DangerScan.ActiveTurretCovers(kv.Key.transform.position)) free.Add(kv.Key);
+            foreach (var k in free) TurretDeferred.Remove(k);
+            Log(PorterTrapHunt.FreedLine(free.Count));
+            if (_phase == Phase.ToPile)
+            {
+                _nextRefill = 0f;
+                Refill(round);
+            }
+        }
+
+        private void EatTrap(NetworkObject t)
+        {
+            var name = t.name;
+            t.Despawn(true);
+            _traps.Remove(t);
+            _goo.PorterBangClientRpc();
+            _goo.Sync?.SetEmotion(SlimeEmotion.Hurt, 1.5f);
+            Log($"ate a trap ({name}) safely. No item came with it, so nothing was spat out.");
         }
 
         private bool _leapTried, _leapPending;
@@ -653,12 +766,7 @@ namespace GoodForBusiness.Slimes
             if (_goo.IsTooBig)
             {
                 if (best > PorterRules.LoadMeters + EquipmentDrop.BodyRadius(_goo)) return false;
-                var name = nearest.name;
-                nearest.Despawn(true);
-                _traps.Remove(nearest);
-                _goo.PorterBangClientRpc();
-                _goo.Sync?.SetEmotion(SlimeEmotion.Hurt, 1.5f);
-                Log($"ate a trap ({name}) safely. No item came with it, so nothing was spat out.");
+                EatTrap(nearest);
                 return true;
             }
             if (best > PorterRules.ScaredMeters) return false;

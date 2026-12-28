@@ -105,6 +105,25 @@ namespace GoodForBusiness.Slimes
             return TurretOnly;
         }
 
+        /// <summary>True when the zone belongs to this turret.</summary>
+        public static bool IsZoneOf(DangerZone z, Turret? t)
+        {
+            if (t == null) return false;
+            foreach (var info in Turrets)
+                if (info.Turret == t && info.HasZone && Math.Abs(info.Zone.Pos.x - z.Pos.x) < 0.01f && Math.Abs(info.Zone.Pos.z - z.Pos.z) < 0.01f) return true;
+            return false;
+        }
+
+        /// <summary>The turret zones without the one of <paramref name="skip"/>. Do not change the list.</summary>
+        public static IReadOnlyList<DangerZone> TurretZonesExcept(Turret? skip)
+        {
+            Refresh();
+            if (skip == null) return TurretOnly;
+            var list = new List<DangerZone>();
+            foreach (var z in TurretOnly) if (!IsZoneOf(z, skip)) list.Add(z);
+            return list;
+        }
+
         /// <summary>The aim point of the turret that owns the zone, or null.</summary>
         public static Vector3? AimOf(DangerZone z)
         {

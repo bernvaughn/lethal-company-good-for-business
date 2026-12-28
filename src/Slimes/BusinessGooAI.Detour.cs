@@ -67,9 +67,11 @@ namespace GoodForBusiness.Slimes
                 enemies.Add(e);
             }
             // Fixed dangers: a bee hive and an active turret. They stand still and are gone around, never turned back from.
+            var skipTurret = Kind == SlimeType.Porter && IsTooBig ? _porter?.HuntTurret : null;
             foreach (var z in DangerScan.Zones(Kind))
             {
                 if (!z.Fixed) continue;
+                if (skipTurret != null && DangerScan.IsZoneOf(z, skipTurret)) continue;
                 // A turret is gone around at its fire range. A bee hive uses the keep-clear radius.
                 result.Add(new TravelThreat { Pos = z.Pos, Stationary = true, Chasing = false, Name = z.Name, KeepClear = true, Radius = z.Forward.HasValue ? z.Range : 0f });
                 enemies.Add(null!);
