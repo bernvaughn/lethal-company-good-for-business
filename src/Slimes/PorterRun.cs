@@ -124,6 +124,7 @@ namespace GoodForBusiness.Slimes
         public bool Tick(StartOfRound round, float monster, float turnBack, bool company)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
+            AirNet(_goo);
             bool monsterNear = monster < turnBack;
             bool open = round.shipHasLanded && !round.hangarDoorsClosed && !round.inShipPhase && !round.shipIsLeaving;
             bool aboard = !_goo.IsTooBig && _goo.AboardNow(round);
@@ -266,15 +267,21 @@ namespace GoodForBusiness.Slimes
             var path = new UnityEngine.AI.NavMeshPath();
             bool complete = UnityEngine.AI.NavMesh.CalculatePath(here, goal, UnityEngine.AI.NavMesh.AllAreas, path) && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete;
             float moved = _samples.Count > 0 ? Flat(here, _samples[0].p) : 0f;
-            string blocker = PorterRules.TimeoutBlocker(complete, moved, _goo.Hopping);
+            _goo.HopRefusalNow(out string refusal, out string refusalObj);
+            string blocker = PorterRules.TimeoutBlocker(complete, moved, _goo.Hopping, refusal, refusalObj);
             string phase = _phase == Phase.ToDropship ? "to the dropship" : _phase == Phase.ToPile ? "to the pile" : _phase == Phase.ToCart ? "to the cart" : "to the ship";
             string line = PorterRules.TimeoutLine(_clock.Active, _limit, _routeMeters, here.x, here.z, phase, goal.x, goal.z, Flat(here, goal), blocker);
+            var held = new List<GrabbableObject>(_carried);
             End("run timed out", line);
+            foreach (var g in held) if (g != null) Requeue(g, StartOfRound.Instance);
         }
 
         private void Begin()
         {
             _phase = Phase.ToPile;
+            _progress.Reset();
+            _triedOther = false;
+            _otherGoal = null;
             _clock.Reset();
             _samples.Clear();
             _cart = null;
@@ -672,7 +679,7 @@ namespace GoodForBusiness.Slimes
         private void Leave()
         {
             if (_cart != null && ShoppingCart.Usable && _cart.GetComponentsInChildren<GrabbableObject>().Length > 1) { _phase = Phase.ToCart; return; }
-            if (_carried.Count > 0) { _phase = Phase.ToShip; return; }
+            if (_carried.Count > 0) { _phase = Phase.ToShip; _progress.Reset(); _triedOther = false; _otherGoal = null; return; }
             End("nothing to carry");
         }
 
@@ -692,9 +699,16 @@ namespace GoodForBusiness.Slimes
         {
             var home = _goo.PorterHome(round);
             var here = _goo.transform.position;
-            if (_goo.IsTooBig && CargoSpit.UseSpit(_goo.IsTooBig) && CargoDoor.TryGet(_goo, round, out _))
+            if (_carried.Count > 0 && !_pushing && !_goo.JobFleeActive && StuckStep(round, here, home)) return;
+            if (_goo.IsTooBig && CargoSpit.UseSpit(_goo.IsTooBig) && CargoDoor.TryGet(_goo, round, out var door))
             {
-                if (Flat(here, home) > _goo.CargoStandReach) { SetGoal(home, true); return; }
+                float toDoor = Flat(here, door.Threshold);
+                float radius = EquipmentDrop.BodyRadius(_goo);
+                if (Flat(here, home) > _goo.CargoStandReach)
+                {
+                    if (!CargoSpit.InRange(toDoor, radius) || !_spitter.ArcClear(door)) { SetGoal(_otherGoal ?? home, true); return; }
+                    Log(CargoSpit.RangeLine(toDoor, CargoSpit.Range(radius)));
+                }
                 BeginSpit();
                 return;
             }
@@ -710,6 +724,100 @@ namespace GoodForBusiness.Slimes
             DropAll("delivered");
             Log(PorterRules.DeliveredLine(count));
             End("delivered");
+        }
+
+        private readonly CargoProgressWatch _progress = new CargoProgressWatch();
+        private bool _triedOther;
+        private Vector3? _otherGoal;
+        private int _lastStuckLanding = -1;
+
+        /// <summary>Stuck rule for cargo on the way to the ship. True when it used this tick.</summary>
+        private bool StuckStep(StartOfRound round, Vector3 here, Vector3 home)
+        {
+            var goal = _otherGoal ?? home;
+            float quiet = _progress.Tick(Time.time, Flat(here, goal), _goo.Hopping);
+            bool tooBig = _goo.IsTooBig;
+            bool arc = tooBig && CargoDoor.TryGet(_goo, round, out var d) && _spitter.ArcClear(d);
+            var step = PorterStuck.Decide(quiet, true, tooBig, _triedOther, arc);
+            if (step == PorterStuckStep.None) return false;
+            _goo.HopRefusalNow(out string refusal, out string obj);
+            string why = "stuck" + PorterRules.StuckWhy(refusal, obj);
+            if (step == PorterStuckStep.OtherApproach)
+            {
+                _triedOther = true;
+                _otherGoal = OtherApproach(round, home);
+                _progress.Reset();
+                Log($"stuck {quiet:0} s with cargo ({why}); tries {(_otherGoal.HasValue ? "the other side of the door" : "again")}.");
+                if (_otherGoal.HasValue) SetGoal(_otherGoal.Value, true);
+                return _otherGoal.HasValue;
+            }
+            if (step == PorterStuckStep.Spit)
+            {
+                Log($"stuck {quiet:0} s with cargo ({why}); spits from here.");
+                BeginSpit();
+                return true;
+            }
+            SetDownStuck(round, why, quiet);
+            return true;
+        }
+
+        /// <summary>The mirrored stand point on the other side of the door lane. Null when there is none.</summary>
+        private Vector3? OtherApproach(StartOfRound round, Vector3 home)
+        {
+            if (_goo.IsTooBig && CargoDoor.TryGet(_goo, round, out var door))
+            {
+                float r = EquipmentDrop.BodyRadius(_goo);
+                float side = Vector3.Dot(_goo.transform.position - door.Threshold, door.Lateral) >= 0f ? -1f : 1f;
+                var p = door.Threshold + door.Outward * (r + 1f) + door.Lateral * side * (door.HalfWidth + r);
+                if (UnityEngine.AI.NavMesh.SamplePosition(p, out var hit, 3f, UnityEngine.AI.NavMesh.AllAreas)) return hit.position;
+                return null;
+            }
+            return ShipExit.TryOutsideWorld(round, out var outside) ? outside : (Vector3?)null;
+        }
+
+        /// <summary>30 s without progress and no clear arc: the cargo goes on the ground near the door and the run ends with a reason.</summary>
+        private void SetDownStuck(StartOfRound round, string why, float quiet)
+        {
+            var items = new List<GrabbableObject>(_carried);
+            DropAll("stuck by the ship door");
+            for (int i = items.Count - 1; i >= 0; i--)
+            {
+                var g = items[i];
+                if (g == null) continue;
+                Requeue(g, round);
+            }
+            _cart = null;
+            End($"stuck by the ship door after {quiet:0} s ({why})");
+        }
+
+        private static readonly Dictionary<GrabbableObject, int> Retries = new Dictionary<GrabbableObject, int>();
+        private static int _retryLanding = -1;
+
+        /// <summary>After a set-down: back on the pile if a route exists now and retries are left; otherwise finished for this landing.</summary>
+        private void Requeue(GrabbableObject g, StartOfRound round)
+        {
+            if (_retryLanding != SlimeLaunch.LandingId) { Retries.Clear(); _airFixed.Clear(); _retryLanding = SlimeLaunch.LandingId; }
+            Retries.TryGetValue(g, out int used);
+            var path = new UnityEngine.AI.NavMeshPath();
+            var home = _goo.PorterHome(round);
+            bool route = UnityEngine.AI.NavMesh.CalculatePath(g.transform.position, home, UnityEngine.AI.NavMesh.AllAreas, path)
+                && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete;
+            if (!route && _goo.IsTooBig && CargoDoor.TryGet(_goo, round, out var door))
+                route = CargoSpit.InRange(Flat(g.transform.position, door.Threshold), EquipmentDrop.BodyRadius(_goo));
+            var (requeue, reason) = PorterStuck.Requeue(route, used, PorterStuck.RetryCap);
+            string name = g.itemProperties != null ? g.itemProperties.itemName : g.name;
+            if (requeue)
+            {
+                Retries[g] = used + 1;
+                Dropped.Add(g);
+                Log($"{name} goes back on the pile ({reason}).");
+            }
+            else
+            {
+                Dropped.Remove(g);
+                FinishedCargo.Add(g);
+                Log($"{name} stays by the door ({reason}).");
+            }
         }
 
         private int _spitCount;
@@ -740,6 +848,49 @@ namespace GoodForBusiness.Slimes
 
         private static bool TakingOff(StartOfRound round) => ShipRecall.Active || round.shipIsLeaving || round.inShipPhase;
 
+        /// <summary>Casts the spot down to real ground. A spot far above the ground under the slime falls back to that ground.</summary>
+        private static Vector3 GroundSpot(Vector3 spot, Vector3 under, StartOfRound round)
+        {
+            const int mask = 268437761;
+            float underY = under.y;
+            if (Physics.Raycast(under + Vector3.up * 1f, Vector3.down, out var u, 80f, mask, QueryTriggerInteraction.Ignore)) underY = u.point.y;
+            float spotY = spot.y;
+            if (Physics.Raycast(spot + Vector3.up * 0.5f, Vector3.down, out var h, 80f, mask, QueryTriggerInteraction.Ignore)) spotY = h.point.y;
+            float floorY = PorterDrop.FloorFor(spotY, underY);
+            if (Mathf.Abs(floorY - spotY) > 0.01f) return new Vector3(under.x, floorY, under.z);
+            return new Vector3(spot.x, floorY, spot.z);
+        }
+
+        /// <summary>Host only. Items dropped by a run: after 3 s any still in the air get the fall again, once.</summary>
+        private static readonly Dictionary<GrabbableObject, float> _airWatch = new Dictionary<GrabbableObject, float>();
+        private static readonly HashSet<GrabbableObject> _airFixed = new HashSet<GrabbableObject>();
+
+        internal static void AirNet(BusinessGooAI goo)
+        {
+            if (_airWatch.Count == 0) return;
+            List<GrabbableObject>? done = null;
+            foreach (var kv in _airWatch)
+            {
+                var g = kv.Key;
+                if (g == null) { (done ??= new List<GrabbableObject>()).Add(g!); continue; }
+                if (Time.time < kv.Value) continue;
+                (done ??= new List<GrabbableObject>()).Add(g);
+                try
+                {
+                    var floor = g.GetItemFloorPosition(g.transform.position);
+                    if (!PorterDrop.StillInAir(g.transform.position.y, floor.y, g.isHeld || g.isHeldByEnemy || g.isPocketed)) continue;
+                    if (!_airFixed.Add(g) || g.NetworkObject == null || !g.NetworkObject.IsSpawned) continue;
+                    var parent = g.transform.parent;
+                    bool aboard = g.isInElevator;
+                    var spot = new Vector3(g.transform.position.x, floor.y, g.transform.position.z);
+                    goo.PorterFallClientRpc(g.NetworkObject, parent != null ? parent.InverseTransformPoint(spot) : spot, aboard);
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Porter Slime: {g.itemProperties.itemName} was still in the air after its drop; sent it to the ground.");
+                }
+                catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Porter air check failed: " + e.Message); }
+            }
+            if (done != null) foreach (var d in done) _airWatch.Remove(d);
+        }
+
         /// <summary>Drops what the slime carries, beside it. Safe to call at any time. Each drop writes one log line.</summary>
         public void DropAll(string reason)
         {
@@ -757,8 +908,14 @@ namespace GoodForBusiness.Slimes
                 {
                     if (g == null || g.NetworkObject == null || !g.NetworkObject.IsSpawned) continue;
                     var spot = EquipmentDrop.FindSpot(origin, origin + Vector3.up * 0.4f, radius, aboard, round, out _);
+                    if (!aboard) spot = GroundSpot(spot, origin, round);
                     var local = parent != null ? parent.InverseTransformPoint(spot) : spot;
-                    _goo.PorterDropClientRpc(g.NetworkObject, local, aboard, aboard);
+                    if (aboard && reason == "delivered") _goo.PorterDropClientRpc(g.NetworkObject, local, aboard, aboard);
+                    else
+                    {
+                        _goo.PorterFallClientRpc(g.NetworkObject, local, aboard);
+                        if (reason != "delivered") _airWatch[g] = Time.time + PorterDrop.SafetyNetSeconds;
+                    }
                     Log($"dropped {g.itemProperties.itemName} ({reason}){(aboard ? " inside the ship" : "")}.");
                 }
             }

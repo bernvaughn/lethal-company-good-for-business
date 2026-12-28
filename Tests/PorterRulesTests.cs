@@ -250,6 +250,8 @@ namespace GoodForBusiness.Tests
             Assert.Equal("stuck (moved 0.4 m in 10 s)", PorterRules.TimeoutBlocker(true, 0.4f, false));
             Assert.Equal("slow route", PorterRules.TimeoutBlocker(true, 12f, false));
             Assert.Equal("hopping", PorterRules.TimeoutBlocker(true, 0f, true));
+            Assert.Equal("stuck (moved 0.0 m in 10 s), last refusal BodyBlocked by Hull", PorterRules.TimeoutBlocker(true, 0f, false, "BodyBlocked", "Hull"));
+            Assert.Equal("stuck (moved 0.0 m in 10 s), last refusal PathBlocked", PorterRules.TimeoutBlocker(true, 0f, false, "PathBlocked", ""));
         }
 
         [Fact]

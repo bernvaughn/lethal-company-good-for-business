@@ -1624,6 +1624,46 @@ namespace GoodForBusiness.Slimes
             if (credit && aboard) PorterShipCredit.Credit(item);
         }
 
+        /// <summary>
+        /// Every peer. Let-go cargo falls to the ground with the game's own fall. No coroutine runs on the slime,
+        /// so a death or a despawn cannot leave the item in the air. The item starts from where it is now.
+        /// </summary>
+        [ClientRpc]
+        internal void PorterFallClientRpc(NetworkObjectReference itemRef, Vector3 spotLocal, bool aboard)
+        {
+            if (!itemRef.TryGet(out var obj)) return;
+            var item = obj.GetComponent<GrabbableObject>();
+            if (item == null) return;
+            ReleaseFromBody(item);
+            try
+            {
+                var round = StartOfRound.Instance;
+                Transform? parent = aboard
+                    ? (round != null ? round.elevatorTransform : null)
+                    : (RoundManager.Instance != null ? RoundManager.Instance.spawnedScrapContainer : null);
+                if (parent != null) item.transform.SetParent(parent, true);
+                item.isInElevator = aboard;
+                item.isInShipRoom = aboard;
+                var spot = parent != null ? parent.TransformPoint(spotLocal) : spotLocal;
+                var floor = item.GetItemFloorPosition(spot + Vector3.up * 0.15f);
+                var startLocal = item.transform.localPosition;
+                item.startFallingPosition = startLocal;
+                item.targetFloorPosition = parent != null ? parent.InverseTransformPoint(floor) : floor;
+                item.fallTime = 0f;
+                item.hasHitGround = false;
+                item.reachedFloorTarget = false;
+            }
+            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Porter fall failed: " + e.Message); }
+        }
+
+        /// <summary>Host only. The last hop refusal and the object that caused it, for the stuck line.</summary>
+        internal void HopRefusalNow(out string refusal, out string blocker)
+        {
+            refusal = ""; blocker = "";
+            if (_hopper != null && _hopper.LastRefusal != HopRefusal.None) { refusal = _hopper.LastRefusal.ToString(); blocker = _hopper.LastBlocker; return; }
+            if (_stuck.LastRefusal != HopRefusal.None) refusal = _stuck.LastRefusal.ToString();
+        }
+
         private void ReleaseFromBody(GrabbableObject item)
         {
             item.parentObject = null;

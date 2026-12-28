@@ -28,6 +28,16 @@ namespace GoodForBusiness.Logic
             return CargoSpitStep.Spit;
         }
 
+        /// <summary>How far from the doorway a too-big slime may spit, in metres, plus its body radius.</summary>
+        public const float SpitRangeMeters = 12f;
+
+        public static float Range(float bodyRadius) => SpitRangeMeters + bodyRadius;
+
+        /// <summary>True when the slime is near enough to the door threshold to spit from where it stands.</summary>
+        public static bool InRange(float flatToThreshold, float bodyRadius) => flatToThreshold <= Range(bodyRadius);
+
+        public static string RangeLine(float dist, float range) => "spits from " + F1(dist) + " m (range " + F1(range) + " m)";
+
         /// <summary>True when the next thing may leave now.</summary>
         public static bool GapElapsed(float now, float lastSpit) => now - lastSpit >= GapSeconds;
 
@@ -52,6 +62,8 @@ namespace GoodForBusiness.Logic
 
         public static string PutLine(string kind, string item, float x, float y, float z, string why) =>
             kind + " Slime: put " + item + " on the ship at ship-local (" + F(x) + ", " + F(y) + ", " + F(z) + ") (" + why + ")";
+
+        private static string F1(float v) => v.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
 
         private static string F(float v) => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
     }

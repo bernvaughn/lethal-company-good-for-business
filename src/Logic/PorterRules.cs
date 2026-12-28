@@ -169,12 +169,19 @@ namespace GoodForBusiness.Logic
             => activeSeconds > limit && metersCloserLast12s < JobCourage.ProgressMeters;
 
         /// <summary>Why a run is stuck, for the time-out log.</summary>
-        public static string TimeoutBlocker(bool pathComplete, float movedLast10s, bool hopping)
+        public static string TimeoutBlocker(bool pathComplete, float movedLast10s, bool hopping, string refusal = "", string blockerObject = "")
         {
             if (hopping) return "hopping";
             if (!pathComplete) return "no nav path to the goal";
-            if (movedLast10s < 1f) return "stuck (moved " + F(movedLast10s) + " m in 10 s)";
+            if (movedLast10s < 1f) return "stuck (moved " + F(movedLast10s) + " m in 10 s)" + StuckWhy(refusal, blockerObject);
             return "slow route";
+        }
+
+        /// <summary>The named blocker of a stuck slime: ", last refusal X by Y". Empty when no refusal is known.</summary>
+        public static string StuckWhy(string refusal, string blockerObject)
+        {
+            if (string.IsNullOrEmpty(refusal) || refusal == "None") return "";
+            return ", last refusal " + refusal + (string.IsNullOrEmpty(blockerObject) ? "" : " by " + blockerObject);
         }
 
         private static string F(float v) => v.ToString("0.0", CultureInfo.InvariantCulture);
