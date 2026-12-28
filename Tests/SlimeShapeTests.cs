@@ -357,6 +357,29 @@ namespace GoodForBusiness.Tests
         }
     
         [Fact]
+        public void ForagerIsMossGreenAndFarFromScoutAndBattery()
+        {
+            var f = SlimeShape.BodyColor(SlimeType.Forager, 0.5f, 0.5f);
+            Assert.Equal((0.36f, 0.48f, 0.2f), f);
+            foreach (var k in new[] { SlimeType.Scout, SlimeType.Battery })
+            {
+                var o = SlimeShape.BodyColor(k, 0.5f, 0.5f);
+                float d = System.MathF.Sqrt((f.R - o.R) * (f.R - o.R) + (f.G - o.G) * (f.G - o.G) + (f.B - o.B) * (f.B - o.B));
+                Assert.True(d > 0.45f, k + " " + d);
+            }
+            foreach (SlimeType k in System.Enum.GetValues(typeof(SlimeType)))
+                if (k != SlimeType.None && k != SlimeType.Forager)
+                    Assert.NotEqual(f, SlimeShape.BodyColor(k, 0.5f, 0.5f));
+        }
+
+        [Fact]
+        public void ForagerBodyIsSeeThroughButItsFaceIsSolid()
+        {
+            Assert.Equal(SlimeShape.PorterBodyAlpha, SlimeShape.Opacity(SlimeType.Forager, 0.3f, 0.5f, 0f));
+            Assert.Equal(1f, SlimeShape.Opacity(SlimeType.Forager, 0.3f, 0.5f, 0.5f));
+        }
+
+        [Fact]
         public void OpenMouthIsWideAndBelowTheEyes()
         {
             Assert.True(SlimeShape.IsOpenMouth(0.5f, 0.5f));

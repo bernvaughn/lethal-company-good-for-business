@@ -42,6 +42,8 @@ namespace GoodForBusiness.Tests
             Assert.Equal(Api.SlimeKind.Distraction, Api.ToApi(SlimeType.Distraction));
             Assert.Equal(14, (int)Api.SlimeKind.Cooking);
             Assert.Equal(Api.SlimeKind.Cooking, Api.ToApi(SlimeType.Cooking));
+            Assert.Equal(15, (int)Api.SlimeKind.Forager);
+            Assert.Equal(Api.SlimeKind.Forager, Api.ToApi(SlimeType.Forager));
         }
 
         [Fact]

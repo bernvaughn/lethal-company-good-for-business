@@ -23,6 +23,7 @@ namespace GoodForBusiness.Logic
                 case SlimeType.Scout:
                 case SlimeType.Porter:
                 case SlimeType.Scavenger:
+                case SlimeType.Forager:
                 case SlimeType.BeeLover:
                 case SlimeType.Prospector:
                 case SlimeType.Rescue:
@@ -45,6 +46,7 @@ namespace GoodForBusiness.Logic
                 case SlimeType.Battery:
                 case SlimeType.Porter:
                 case SlimeType.Scavenger:
+                case SlimeType.Forager:
                 case SlimeType.Cooking:
                 case SlimeType.Scout:
                     return TooBigPlan.NearShip;

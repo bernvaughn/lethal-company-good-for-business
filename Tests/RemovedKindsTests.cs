@@ -19,7 +19,7 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void OtherKindsAreNotRemoved()
         {
-            foreach (var i in Enumerable.Range(0, 15).Where(i => i != 6)) Assert.False(RemovedKinds.IsRemoved(i));
+            foreach (var i in Enumerable.Range(0, 16).Where(i => i != 6)) Assert.False(RemovedKinds.IsRemoved(i));
             Assert.False(RemovedKinds.IsRemoved("Scout"));
             Assert.False(RemovedKinds.IsRemoved((string?)null));
         }

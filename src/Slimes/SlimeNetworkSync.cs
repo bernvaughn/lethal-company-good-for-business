@@ -1062,7 +1062,12 @@ namespace GoodForBusiness.Slimes
                 var item = obj.GetComponent<GrabbableObject>();
                 if (item == null) return;
                 if (take) SlimeCarry.TakeItem(transform, item, aboardOrPull, spot);
-                else SlimeCarry.DropItem(item, spot, aboardOrPull);
+                else
+                {
+                    SlimeCarry.DropItem(item, spot, aboardOrPull);
+                    var goo = GetComponent<BusinessGooAI>();
+                    if (goo != null && !aboardOrPull) item.isInFactory = goo.InFacility;
+                }
             }
             catch (System.Exception e)
             {

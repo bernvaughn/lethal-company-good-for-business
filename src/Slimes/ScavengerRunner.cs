@@ -35,6 +35,11 @@ namespace GoodForBusiness.Slimes
         private readonly CargoSpitter _spitter;
         private bool _spitting;
         private int _bodiesBefore;
+        private string _bodyName = "";
+        private (int id, Vector3 inside, Vector3 outside) _entrance;
+        private Vector3 _exitOut;
+        private float _legBest;
+        private float _legProgressAt;
 
         public ScavengerRunner(BusinessGooAI goo) { _goo = goo; _spitter = new CargoSpitter(goo); }
 
@@ -69,10 +74,16 @@ namespace GoodForBusiness.Slimes
                     ReachSeconds = cfg.ScavengerReachSeconds.Value,
                     ReachElapsed = Time.time - _reachStart,
                 };
+                if (_phase == ScavPhase.Idle && _goo.ScavInFacility) return TickIdleInside(round, cfg, landed, i.RecallActive);
                 if (_phase == ScavPhase.Idle)
                 {
                     if (!landed || i.RecallActive || i.MonsterNear || Time.time < _nextScan) return false;
-                    if (!PickCandidate(round, cfg)) { _nextScan = Time.time + ScanSeconds; return false; }
+                    if (!PickCandidate(round, cfg))
+                    {
+                        if (TryPickInside(round, cfg, landed, i.RecallActive)) { BeginInside(); return true; }
+                        _nextScan = Time.time + ScanSeconds;
+                        return false;
+                    }
                     i.HasCandidate = true;
                     i.RouteOk = RouteOk(round, _goal, out float len);
                     var a = ScavengerTrip.Decide(i);
@@ -92,7 +103,11 @@ namespace GoodForBusiness.Slimes
                 i.TargetAvailable = TargetAvailable();
                 i.TargetInside = _death != null && _death.Inside;
                 var pos = _goo.transform.position;
-                i.AtTarget = Flat(pos, _goal) <= _goo.BodyReach + (i.TargetInside ? HomeReach : TakeReach);
+                i.AtTarget = Flat(pos, _goal) <= _goo.BodyReach + (i.TargetInside ? HomeReach : TakeReach)
+                    && (_phase != ScavPhase.Inside || Mathf.Abs(pos.y - _goal.y) < 3f);
+                i.AtDoor = _phase == ScavPhase.ToDoor ? Flat(pos, _goal) <= _goo.BodyReach + HomeReach : Flat(pos, _goal) <= GrownHome.ArriveMeters;
+                i.PlayerNearby = _goo.ScavPlayerNearby;
+                i.StuckSeconds = Stuck(pos);
                 i.AtDeliver = _goo.ScavAtHome(round);
                 return Act(round, ScavengerTrip.Decide(i));
             }
@@ -111,6 +126,31 @@ namespace GoodForBusiness.Slimes
                 case ScavAction.GoToTarget:
                     _goo.ScavGoal(_goal, false);
                     return true;
+                case ScavAction.GoToDoor:
+                case ScavAction.GoToExit:
+                    _goo.ScavGoal(_goal, false);
+                    return true;
+                case ScavAction.EnterFacility:
+                    _goo.ScavEnter(round, _entrance.inside);
+                    _phase = ScavPhase.Inside;
+                    _goal = _body != null ? _body.transform.position : _entrance.inside;
+                    ResetLeg();
+                    _goo.ScavGoal(_goal, false);
+                    return true;
+                case ScavAction.ExitFacility:
+                    _goo.ScavExit(round, _exitOut);
+                    if (_phase == ScavPhase.CarryOut)
+                    {
+                        _phase = ScavPhase.Carry;
+                        _goo.ScavGoal(_goo.ScavHome(round), true);
+                    }
+                    else Finish(false, "left the facility");
+                    return true;
+                case ScavAction.TeleportToGoal:
+                    Log("stuck in the facility, jumping to the goal.");
+                    _goo.ScavTeleportInside(round, _goal);
+                    ResetLeg();
+                    return true;
                 case ScavAction.StartReach:
                     _phase = ScavPhase.Reach;
                     _reachStart = Time.time;
@@ -127,6 +167,7 @@ namespace GoodForBusiness.Slimes
                     _goo.ScavGoal(_goo.ScavHome(round), true);
                     return true;
                 case ScavAction.Deliver:
+                    if (_body != null) Log($"brought {_bodyName} to the ship.");
                     if (_goo.IsTooBig && CargoSpit.UseSpit(_goo.IsTooBig))
                     {
                         if (TakingOff(round)) PlaceInside(round, "ship taking off");
@@ -175,29 +216,189 @@ namespace GoodForBusiness.Slimes
 
         private bool PickBodyCandidate(StartOfRound round, Configuration.PluginConfig cfg)
         {
-            if (!SellBodies.Usable) return false;
-            var all = UnityEngine.Object.FindObjectsOfType<GrabbableObject>();
             var list = new List<ScavengerTrip.Body>();
             var objs = new List<GrabbableObject>();
-            foreach (var g in all)
-            {
-                if (g == null || g.deactivated || g.isInFactory || !SellBodies.IsBody(g) || FinishedCargo.Contains(g)) continue;
-                var no = g.NetworkObject;
-                if (no == null || !no.IsSpawned || Claimed.Contains(no.NetworkObjectId)) continue;
-                if (_ignore.TryGetValue(no.NetworkObjectId, out var until) && Time.time < until) continue;
-                var p = g.transform.position;
-                list.Add(new ScavengerTrip.Body { Id = objs.Count, X = p.x, Y = p.y, Z = p.z, Held = g.isHeld || g.isHeldByEnemy, InShip = g.isInShipRoom || g.isInElevator });
-                objs.Add(g);
-            }
+            ScanBodies(list, objs);
             var ship = round.elevatorTransform.position;
             var me = _goo.transform.position;
             int pick = ScavengerTrip.PickBody(list, ship.x, ship.y, ship.z, cfg.ScavengerHaulRangeMeters.Value, me.x, me.y, me.z);
             if (pick < 0) return false;
-            _body = objs[pick];
-            _death = null;
-            _goal = _body.transform.position;
-            Claimed.Add(_body.NetworkObject.NetworkObjectId);
+            Claim(objs[pick]);
+            _goal = _body!.transform.position;
             return true;
+        }
+
+        private void Claim(GrabbableObject body)
+        {
+            _body = body;
+            _death = null;
+            _bodyName = body.itemProperties != null ? body.itemProperties.itemName : "body";
+            Claimed.Add(body.NetworkObject.NetworkObjectId);
+            if (body is DeadSlimeItem ds) Log($"takes Dead Slime ({ds.SlimeKind}).");
+        }
+
+        /// <summary>Every free monster body and Dead Slime, with its place. Sell Bodies gates only the monster bodies.</summary>
+        private void ScanBodies(List<ScavengerTrip.Body> list, List<GrabbableObject> objs)
+        {
+            var all = UnityEngine.Object.FindObjectsOfType<GrabbableObject>();
+            foreach (var g in all)
+            {
+                if (g == null || g.deactivated || FinishedCargo.Contains(g)) continue;
+                bool slime = g is DeadSlimeItem;
+                if (!slime && !(SellBodies.Usable && SellBodies.IsBody(g))) continue;
+                var no = g.NetworkObject;
+                if (no == null || !no.IsSpawned || Claimed.Contains(no.NetworkObjectId)) continue;
+                if (_ignore.TryGetValue(no.NetworkObjectId, out var until) && Time.time < until) continue;
+                var p = g.transform.position;
+                bool held = g.isHeld || g.isHeldByEnemy;
+                bool inShip = g.isInShipRoom || g.isInElevator || ShipClearance.InShip(p);
+                list.Add(new ScavengerTrip.Body
+                {
+                    Id = objs.Count, X = p.x, Y = p.y, Z = p.z, Held = held, InShip = inShip, DeadSlime = slime,
+                    Inside = !held && !inShip && GooSpawner.InFacilityAt(p),
+                });
+                objs.Add(g);
+            }
+        }
+
+        private const int InsideScanMax = 6;
+
+        /// <summary>A grown slime with nothing outside looks for a body inside. Sets up a trip to the door when it finds one.</summary>
+        private bool TryPickInside(StartOfRound round, Configuration.PluginConfig cfg, bool landed, bool recall)
+        {
+            if (_goo.IsTooBig || !cfg.ScavengerEntersFacility.Value || !landed || recall) return false;
+            if (Time.time < _nextInsideScan) return false;
+            _nextInsideScan = Time.time + 10f;
+            var ents = _goo.ScavEntrances(round);
+            var pos = _goo.transform.position;
+            if (_goo.ScavAboard(round) && ShipWalkMap.Ready && !ShipWalkMap.CanLeave(pos)) return false;
+            var cand = InsideCandidates(pos);
+            bool found = cand.Count > 0 && ents.Count > 0;
+            if (!ScavengerTrip.GoesInside(true, _goo.IsTooBig, cfg.ScavengerEntersFacility.Value, false, ents.Count > 0, landed, recall, found)) return false;
+            var from = _goo.ScavRamp() ?? pos;
+            var outLegs = new float?[ents.Count];
+            for (int e = 0; e < ents.Count; e++) outLegs[e] = BusinessGooAI.NavLength(from, ents[e].outside, out float l) ? l : (float?)null;
+            var res = new List<ScavengerTrip.InsideBody>();
+            var entOf = new Dictionary<int, int>();
+            foreach (var (obj, k) in cand)
+            {
+                var legs = new List<(float? outside, float? inside)>();
+                for (int e = 0; e < ents.Count; e++)
+                    legs.Add((outLegs[e], BusinessGooAI.NavLength(ents[e].inside, obj.transform.position, out float il) ? il : (float?)null));
+                int best = ScavengerTrip.PickEntrance(legs);
+                if (best < 0) continue;
+                entOf[k] = best;
+                res.Add(new ScavengerTrip.InsideBody { Id = k, DeadSlime = obj is DeadSlimeItem, RouteMeters = legs[best].inside, TotalMeters = legs[best].outside!.Value + legs[best].inside!.Value });
+            }
+            int pick = ScavengerTrip.PickInside(res, cfg.ScavengerFacilityHaulMeters.Value);
+            if (pick < 0) return false;
+            var chosen = cand.Find(c => c.k == pick).obj;
+            var ent = ents[entOf[pick]];
+            Claim(chosen);
+            _entrance = ent;
+            _goal = ent.outside;
+            float total = 0f;
+            foreach (var r in res) if (r.Id == pick) total = r.RouteMeters ?? 0f;
+            _insideRoute = total;
+            Log($"goes into the facility for {_bodyName} (route {total:0} m).");
+            return true;
+        }
+
+        private float _nextInsideScan;
+        private float _insideRoute;
+
+        private List<(GrabbableObject obj, int k)> InsideCandidates(Vector3 pos)
+        {
+            var list = new List<ScavengerTrip.Body>();
+            var objs = new List<GrabbableObject>();
+            ScanBodies(list, objs);
+            var found = new List<(GrabbableObject obj, int k)>();
+            for (int k = 0; k < list.Count; k++) if (list[k].Inside) found.Add((objs[k], k));
+            found.Sort((a, b) => Flat(pos, a.obj.transform.position).CompareTo(Flat(pos, b.obj.transform.position)));
+            if (found.Count > InsideScanMax) found.RemoveRange(InsideScanMax, found.Count - InsideScanMax);
+            return found;
+        }
+
+        private void BeginInside()
+        {
+            _phase = ScavPhase.ToDoor;
+            JobCourage.Tally.Start("Scavenger");
+            _items.Clear();
+            _carriedPlayer = -1;
+            ResetLeg();
+            _goo.ScavGoal(_goal, false);
+        }
+
+        /// <summary>The slime stands inside with no trip: it picks up the next body in reach of its route, or walks out.</summary>
+        private bool TickIdleInside(StartOfRound round, Configuration.PluginConfig cfg, bool landed, bool recall)
+        {
+            if (_goo.isEnemyDead || _goo.Captured || recall) return false;
+            var pos = _goo.transform.position;
+            if (landed && cfg.ScavengerEntersFacility.Value && !_goo.TripGaveUp && !_goo.IsTooBig)
+            {
+                int best = -1;
+                float bestD = float.MaxValue;
+                bool bestSlime = true;
+                GrabbableObject? pickObj = null;
+                foreach (var (obj, k) in InsideCandidates(pos))
+                {
+                    if (!BusinessGooAI.NavLength(pos, obj.transform.position, out float len) || len > cfg.ScavengerFacilityHaulMeters.Value) continue;
+                    bool slime = obj is DeadSlimeItem;
+                    if (best < 0 || (bestSlime && !slime) || (bestSlime == slime && len < bestD)) { best = k; bestD = len; bestSlime = slime; pickObj = obj; }
+                }
+                if (pickObj != null)
+                {
+                    Claim(pickObj);
+                    _entrance = default;
+                    _goal = pickObj.transform.position;
+                    Log($"goes into the facility for {_bodyName} (route {bestD:0} m).");
+                    _phase = ScavPhase.Inside;
+                    JobCourage.Tally.Start("Scavenger");
+                    _items.Clear();
+                    _carriedPlayer = -1;
+                    ResetLeg();
+                    _goo.ScavGoal(_goal, false);
+                    return true;
+                }
+            }
+            return BeginLeave(round);
+        }
+
+        /// <summary>Picks the nearest exit and starts the walk out.</summary>
+        private bool BeginLeave(StartOfRound round)
+        {
+            if (!PickExit(round, default)) return false;
+            _phase = ScavPhase.Leave;
+            ResetLeg();
+            _goo.ScavGoal(_goal, false);
+            return true;
+        }
+
+        /// <summary>Sets the goal to the nearest exit by walking route. <paramref name="fallback"/> is the door the slime came by.</summary>
+        private bool PickExit(StartOfRound round, (int id, Vector3 inside, Vector3 outside) fallback)
+        {
+            var ents = _goo.ScavEntrances(round);
+            var pos = _goo.transform.position;
+            var opts = new List<EntranceOption>();
+            foreach (var e in ents) opts.Add(new EntranceOption(e.id, BusinessGooAI.NavLength(pos, e.inside, out float l) ? l : (float?)null, Flat(pos, e.inside)));
+            int id = GrownHome.PickNearest(opts);
+            foreach (var e in ents)
+                if (e.id == id) { _goal = e.inside; _exitOut = e.outside; return true; }
+            if (fallback.inside != default) { _goal = fallback.inside; _exitOut = fallback.outside; return true; }
+            return false;
+        }
+
+        private void ResetLeg()
+        {
+            _legBest = float.MaxValue;
+            _legProgressAt = Time.time;
+        }
+
+        private float Stuck(Vector3 pos)
+        {
+            float d = Flat(pos, _goal);
+            if (d < _legBest - 1f || _legBest == float.MaxValue) { _legBest = d; _legProgressAt = Time.time; }
+            return Time.time - _legProgressAt;
         }
 
         private void ReleaseCandidate(bool ignoreIt)
@@ -227,7 +428,7 @@ namespace GoodForBusiness.Slimes
 
         private void RefreshGoal(StartOfRound round)
         {
-            if (_phase == ScavPhase.Carry) return;
+            if (_phase == ScavPhase.Carry || _phase == ScavPhase.CarryOut || _phase == ScavPhase.Leave || _phase == ScavPhase.ToDoor) return;
             if (_body != null) _goal = _body.transform.position;
             else if (_death != null && !_death.Inside) _goal = DeathPlace(_death);
         }
@@ -302,10 +503,20 @@ namespace GoodForBusiness.Slimes
                 }
                 if (pull) sync.TendrilClientRpc(_goal, false);
             }
-            Log($"took {ScavengerLoad.Describe(_carriedPlayer >= 0, _body != null, _items.Count - (_body != null ? 1 : 0))}.");
+            bool indoors = _phase == ScavPhase.Inside;
+            if (indoors) Log($"took {_bodyName} inside the facility.");
+            else Log($"took {Load()}.");
             if (_carriedPlayer < 0 && _items.Count == 0)
             {
                 Finish(true, "nothing to bring back");
+                return;
+            }
+            if (indoors)
+            {
+                _phase = ScavPhase.CarryOut;
+                if (!PickExit(round, _entrance)) { Put(round, _goo.transform.position, "no exit known"); return; }
+                ResetLeg();
+                _goo.ScavGoal(_goal, false);
                 return;
             }
             _phase = ScavPhase.Carry;
@@ -335,11 +546,12 @@ namespace GoodForBusiness.Slimes
                 }
                 Log($"{how} {Load()} {(aboard ? "on the ship" : "at " + origin)}. Bodies in ship before {before}, after {Bodies(round)}.");
             }
+            if (_body != null && !how.StartsWith("delivered")) Log($"left {_bodyName} ({how}).");
             _carriedPlayer = -1;
             Finish(false, how);
         }
 
-        private string Load() => ScavengerLoad.Describe(_carriedPlayer >= 0, _body != null, _items.Count - (_body != null ? 1 : 0));
+        private string Load() => ScavengerLoad.Describe(_carriedPlayer >= 0, _body != null, _items.Count - (_body != null ? 1 : 0), _body is DeadSlimeItem);
 
         private static bool TakingOff(StartOfRound round) => GoodForBusiness.Patches.ShipRecall.Active || round.shipIsLeaving || round.inShipPhase;
 
@@ -407,7 +619,7 @@ namespace GoodForBusiness.Slimes
         {
             if (_phase == ScavPhase.Reach) _goo.Sync?.TendrilClientRpc(_goal, false);
             bool delivered = !abort;
-            if (_phase != ScavPhase.Idle)
+            if (_phase != ScavPhase.Idle && _phase != ScavPhase.Leave)
             {
                 if (abort) JobCourage.Tally.Abandon("Scavenger", why);
                 else JobCourage.Tally.Finish("Scavenger");
@@ -435,7 +647,7 @@ namespace GoodForBusiness.Slimes
         {
             if (!_goo.IsServer || _phase == ScavPhase.Idle) return;
             var round = StartOfRound.Instance;
-            if (_phase == ScavPhase.Carry && round != null) Put(round, _goo.transform.position, "dropped (fled)");
+            if ((_phase == ScavPhase.Carry || _phase == ScavPhase.CarryOut) && round != null) Put(round, _goo.transform.position, "dropped (fled)");
             else Finish(true, "fled");
         }
 
@@ -443,7 +655,7 @@ namespace GoodForBusiness.Slimes
         {
             if (_phase == ScavPhase.Idle) return;
             var round = StartOfRound.Instance;
-            if (_phase == ScavPhase.Carry && round != null) Put(round, _goo.transform.position, "dropped (slime died)");
+            if ((_phase == ScavPhase.Carry || _phase == ScavPhase.CarryOut) && round != null) Put(round, _goo.transform.position, "dropped (slime died)");
             else Finish(true, "slime died");
         }
 
@@ -451,7 +663,8 @@ namespace GoodForBusiness.Slimes
         public void OnRecall(StartOfRound round, string reason = "ship taking off")
         {
             if (_phase == ScavPhase.Idle) return;
-            if (_phase == ScavPhase.Carry && _goo.IsTooBig) PlaceInside(round, reason);
+            if (_phase == ScavPhase.CarryOut) Put(round, _goo.transform.position, reason);
+            else if (_phase == ScavPhase.Carry && _goo.IsTooBig) PlaceInside(round, reason);
             else if (_phase == ScavPhase.Carry) Put(round, _goo.ScavHome(round), $"delivered ({reason})");
             else Finish(true, reason);
         }

@@ -40,7 +40,7 @@ namespace GoodForBusiness.Logic
             grown = (data & GrownBit) != 0;
             fed = data < 0 ? 0 : (data >> FedShift) & MaxFed;
             if (data >= 0 && kind != SlimeType.None) return true;
-            if (kind == SlimeType.None) kind = SlimeType.Equipment;
+            if (kind == SlimeType.None || data < 0) kind = SlimeType.Equipment; // a negative value is bad data, whatever its kind bits say
             if (data < 0) { grown = false; fed = 0; }
             return false;
         }

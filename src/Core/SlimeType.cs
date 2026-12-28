@@ -16,6 +16,7 @@ namespace GoodForBusiness.Core
         Scavenger = 11,
         Casino = 12,
         Distraction = 13,
-        Cooking = 14
+        Cooking = 14,
+        Forager = 15
     }
 }

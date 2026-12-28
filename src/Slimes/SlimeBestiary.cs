@@ -65,6 +65,9 @@ namespace GoodForBusiness.Slimes
                 case "ProspectorCost": return N(c.GrowthCostFor(SlimeType.Prospector));
                 case "BatteryCost": return N(c.GrowthCostFor(SlimeType.Battery));
                 case "RescueCost": return N(c.GrowthCostFor(SlimeType.Rescue));
+                case "ForagerCost": return N(c.GrowthCostFor(SlimeType.Forager));
+                case "ForageRangeMeters": return N(c.ForageRangeMeters.Value);
+                case "ForageRangeMetersTooBig": return N(c.ForageRangeMetersTooBig.Value);
                 case "PorterCost": return N(c.GrowthCostFor(SlimeType.Porter));
                 case "ScavengerCost": return N(c.GrowthCostFor(SlimeType.Scavenger));
                 case "CasinoCost": return N(c.GrowthCostFor(SlimeType.Casino));
@@ -82,6 +85,7 @@ namespace GoodForBusiness.Slimes
                 case "RescueSeconds": return N(c.RescueSeconds.Value);
                 case "DigestSeconds": return N(c.RescueDigestSeconds.Value);
                 case "HaulRangeMeters": return N(c.ScavengerHaulRangeMeters.Value);
+                case "FacilityHaulMeters": return N(c.ScavengerFacilityHaulMeters.Value);
                 case "ReachSeconds": return N(c.ScavengerReachSeconds.Value);
                 case "RodRangeMeters": return N(c.BatteryRodRangeMeters.Value);
                 case "PickupMeters": return N(c.PorterPickupMeters.Value);

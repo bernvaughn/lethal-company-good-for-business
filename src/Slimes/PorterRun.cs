@@ -63,7 +63,11 @@ namespace GoodForBusiness.Slimes
 
         private readonly CargoSpitter _spitter;
 
-        public PorterRun(BusinessGooAI goo) { _goo = goo; _spitter = new CargoSpitter(goo); }
+        public PorterRun(BusinessGooAI goo, bool forager = false) { _goo = goo; _spitter = new CargoSpitter(goo); Forager = forager; }
+
+        /// <summary>True for a Forager Slime: the same run, with a pile of loose outdoor items (see <see cref="ForageRules"/>).</summary>
+        public bool Forager { get; }
+        private string Label => Forager ? "Forager" : "Porter";
 
         public bool Active => _phase != Phase.Idle;
         public Vector3? GoalPoint { get; private set; }
@@ -71,7 +75,7 @@ namespace GoodForBusiness.Slimes
         public int CarriedCount => _carried.Count + (_pushing ? 1 : 0);
 
         private static bool DebugOn => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
-        private static void Log(string text) { if (DebugOn) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Porter Slime: " + text); }
+        private void Log(string text) { if (DebugOn) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + Label + " Slime: " + text); }
 
         private static float Flat(Vector3 a, Vector3 b) { a.y = 0f; b.y = 0f; return (a - b).magnitude; }
 
@@ -152,7 +156,7 @@ namespace GoodForBusiness.Slimes
                 };
                 float landedFor = 0f;
                 ItemDropship? ship = null;
-                if (_goo.IsTooBig && !aboard && cfg.GiantsOpenDropship.Value && DropshipOpenPatch.TryGetLanded(out var landed, out landedFor))
+                if (!Forager && _goo.IsTooBig && !aboard && cfg.GiantsOpenDropship.Value && DropshipOpenPatch.TryGetLanded(out var landed, out landedFor))
                 {
                     ship = landed;
                     input.OpenDropship = DropshipOpen.Ready(true, false, false, true, landedFor, cfg.DropshipOpenDelaySeconds.Value)
@@ -307,7 +311,7 @@ namespace GoodForBusiness.Slimes
             _clock.Reset();
             _samples.Clear();
             _cart = null;
-            if (ShoppingCart.Usable)
+            if (!Forager && ShoppingCart.Usable)
             {
                 float reach = GoodForBusinessPlugin.ModConfig.PorterPickupMeters.Value;
                 foreach (var c in ShoppingCart.FindCarts())
@@ -333,7 +337,7 @@ namespace GoodForBusiness.Slimes
             var here = _goo.transform.position;
             _routeMeters = Flat(here, _pile[0].transform.position) + Flat(_pile[0].transform.position, _goo.PorterHome(StartOfRound.Instance));
             _limit = PorterRules.RunTimeoutSeconds(_routeMeters);
-            if (!_tallied) JobCourage.Tally.Start("Porter");
+            if (!_tallied) JobCourage.Tally.Start(Label);
             _tallied = true;
             Log($"starts a run, {_pile.Count} item(s) in the pile{(_cart != null ? ", with a cart" : "")}, time limit {_limit:0} s.");
             StartHunt();
@@ -594,6 +598,7 @@ namespace GoodForBusiness.Slimes
 
         private void BuildPile(StartOfRound round, bool company, List<GrabbableObject>? keep = null)
         {
+            if (Forager) { BuildForagePile(round, keep); return; }
             if (keep == null) ReleaseClaims();
             _pile.Clear();
             _leftOut.Clear();
@@ -638,6 +643,63 @@ namespace GoodForBusiness.Slimes
             _pile.Sort((a, b) => Flat(a.transform.position, here).CompareTo(Flat(b.transform.position, here)));
         }
 
+        /// <summary>Host only: where a loose item lay when it was last seen, and since when it has lain still.</summary>
+        private static readonly Dictionary<GrabbableObject, (Vector3 pos, float since)> ForageStill = new Dictionary<GrabbableObject, (Vector3, float)>();
+        private int _forageNoted;
+
+        /// <summary>The Forager's pile: loose items outdoors that no player held and the dropship did not bring.</summary>
+        private void BuildForagePile(StartOfRound round, List<GrabbableObject>? keep)
+        {
+            if (keep == null) ReleaseClaims();
+            _pile.Clear();
+            _leftOut.Clear();
+            _noted = 0;
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            var never = SlimeCombat.ParseNames(cfg.NeverForages.Value);
+            float range = ForageRules.RangeFor(_goo.IsTooBig, cfg.ForageRangeMeters.Value, cfg.ForageRangeMetersTooBig.Value);
+            var delivered = DropshipOpenPatch.Delivered;
+            delivered.RemoveWhere(d => d == null);
+            var gone = new List<GrabbableObject>();
+            foreach (var k in ForageStill.Keys) if (k == null) gone.Add(k);
+            foreach (var k in gone) ForageStill.Remove(k);
+            int inRange = 0;
+            var reasons = new List<string>();
+            float now = Time.time;
+            foreach (var g in UnityEngine.Object.FindObjectsOfType<GrabbableObject>())
+            {
+                if (g == null || (keep != null && keep.Contains(g))) continue;
+                string name = g.itemProperties != null ? g.itemProperties.itemName : g.name;
+                bool atRest = false;
+                if (g.isHeld || g.isPocketed || g.isHeldByEnemy) ForageStill.Remove(g);
+                else
+                {
+                    var pos = g.transform.position;
+                    if (!ForageStill.TryGetValue(g, out var e) || (e.pos - pos).magnitude > DropMoveMeters) { e = (pos, now); ForageStill[g] = e; }
+                    atRest = ForageRules.AtRest(now - e.since);
+                }
+                var f = Facts(g, delivered.Contains(g));
+                float meters = f.ShipMeters;
+                f.PorterDropped = Dropped.Contains(g);
+                f.InRange = meters >= 0f && meters <= range;
+                f.AtRest = atRest;
+                f.IsBody = f.IsBody || (SellBodies.Usable && SellBodies.IsBody(g));
+                string? why = ForageRules.LeftOutWhy(f, never);
+                // Count only what lies outdoors in range, so the ship's own scrap does not flood the log.
+                bool relevant = !f.InShipRoom && !f.InFactory && !f.Held && !f.Pocketed && !f.HeldByEnemy && !f.HasParent && f.InRange && !f.HasBeenHeld && !f.FromDropship;
+                if (relevant) inRange++;
+                if (why != null) { if (relevant) reasons.Add(name + " (" + why + ")"); continue; }
+                if (Claimed.Contains(g)) { reasons.Add(name + " (claimed)"); continue; }
+                if (TurretDeferred.TryGetValue(g, out var defUntil) && PorterRules.Deferred(defUntil, now)) { reasons.Add(name + " (turret fire)"); continue; }
+                if (g.NetworkObject == null || !g.NetworkObject.IsSpawned) { reasons.Add(name + " (not spawned)"); continue; }
+                _pile.Add(g);
+            }
+            _noted = inRange;
+            _forageNoted = _pile.Count;
+            if (keep == null) DiagLine(ForageRules.InRangeLine(_pile.Count, reasons), "forage:" + SlimeLaunch.LandingId);
+            var here = _goo.transform.position;
+            _pile.Sort((a, b) => Flat(a.transform.position, here).CompareTo(Flat(b.transform.position, here)));
+        }
+
         private PorterItemSource SourceOf(GrabbableObject g)
             => _source.TryGetValue(g, out var s) ? s : DropshipOpenPatch.Delivered.Contains(g) ? PorterItemSource.Dropship : Dropped.Contains(g) ? PorterItemSource.Porter : PorterItemSource.Player;
 
@@ -663,7 +725,9 @@ namespace GoodForBusiness.Slimes
             if (_cart != null) Claimed.Remove(_cart);
         }
 
-        private int Limit() => PorterRules.CarryCountFor(GoodForBusinessPlugin.ModConfig.PorterCarryCountPerSizeStage.Value, _goo.SizeStage.Value);
+        private int Limit() => Forager
+            ? ForageRules.CarryCountFor(GoodForBusinessPlugin.ModConfig.ForagerCarryCountPerSizeStage.Value, _goo.SizeStage.Value, _goo.IsTooBig)
+            : PorterRules.CarryCountFor(GoodForBusinessPlugin.ModConfig.PorterCarryCountPerSizeStage.Value, _goo.SizeStage.Value);
 
         private void SetGoal(Vector3 p, bool returning) { GoalPoint = p; Returning = returning; _goo.PorterGoTo(p, returning); }
 
@@ -682,7 +746,7 @@ namespace GoodForBusiness.Slimes
             if (_pile.Count == 0 || full) { Leave(); return; }
             var target = _pile[0];
             var here = _goo.transform.position;
-            if (CheckTraps(here, target.transform.position)) return;
+            if (!Forager && CheckTraps(here, target.transform.position)) return;
             if (_pile.Count == 0) { Leave(); return; }
             target = _pile[0];
             float d = Flat(here, target.transform.position);
@@ -708,7 +772,8 @@ namespace GoodForBusiness.Slimes
                 int slot = _carried.Count;
                 _carried.Add(target);
                 _goo.PorterGrabClientRpc(target.NetworkObject, slot, Limit());
-                Log($"picked up {target.itemProperties.itemName} from {PorterRules.SourceText(SourceOf(target))} ({_carried.Count} of {Limit()}).");
+                if (Forager) Log(ForageRules.TakesLine(target.itemProperties.itemName, Math.Max(0f, ShipMeters(target))));
+                else Log($"picked up {target.itemProperties.itemName} from {PorterRules.SourceText(SourceOf(target))} ({_carried.Count} of {Limit()}).");
             }
             Claimed.Remove(target);
             Dropped.Remove(target);
@@ -726,7 +791,7 @@ namespace GoodForBusiness.Slimes
                 TurretDeferred[g] = Time.time + PorterRules.TurretDeferSeconds;
                 Claimed.Remove(g);
                 _pile.RemoveAt(i);
-                if (first) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + PorterRules.TurretLine(g.itemProperties != null ? g.itemProperties.itemName : g.name));
+                if (first) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + (Forager ? ForageRules.TurretLine(g.itemProperties != null ? g.itemProperties.itemName : g.name) : PorterRules.TurretLine(g.itemProperties != null ? g.itemProperties.itemName : g.name)));
             }
             if (TurretDeferred.Count > 0)
             {
@@ -838,8 +903,9 @@ namespace GoodForBusiness.Slimes
             int count = _carried.Count;
             if (_pushing && _cart != null) count += Math.Max(0, _cart.GetComponentsInChildren<GrabbableObject>().Length - 1);
             foreach (var g in _carried) Dropped.Remove(g);
+            if (Forager) foreach (var g in _carried) if (g != null) Log(ForageRules.BroughtLine(g.itemProperties.itemName));
             DropAll("delivered");
-            Log(PorterRules.DeliveredLine(count));
+            if (!Forager) Log(PorterRules.DeliveredLine(count));
             End("delivered");
         }
 
@@ -934,9 +1000,10 @@ namespace GoodForBusiness.Slimes
                 Log(PorterStuck.LastResortLine(g.itemProperties != null ? g.itemProperties.itemName : g.name));
             }
             _carried.Clear();
-            if (round != null && cargo.Count > 0) _spitter.PlaceInsideNow("Porter", cargo, "stuck by the ship door, last resort");
+            if (round != null && cargo.Count > 0) _spitter.PlaceInsideNow(Label, cargo, "stuck by the ship door, last resort");
             _spitCount = cargo.Count;
-            Log(PorterRules.DeliveredLine(_spitCount));
+            if (Forager) foreach (var c in cargo) { if (c.Item != null) Log(ForageRules.BroughtLine(c.Item.itemProperties.itemName)); }
+            else Log(PorterRules.DeliveredLine(_spitCount));
             End("delivered");
         }
 
@@ -959,7 +1026,7 @@ namespace GoodForBusiness.Slimes
             if (requeue)
             {
                 Retries[g] = used + 1;
-                Dropped.Add(g);
+                if (!Forager) Dropped.Add(g);
                 Log($"{name} goes back on the pile ({reason}).");
             }
             else
@@ -971,6 +1038,7 @@ namespace GoodForBusiness.Slimes
         }
 
         private int _spitCount;
+        private readonly List<string> _spitNames = new List<string>();
         private bool _spitCart;
 
         /// <summary>In front of the doorway: the items go through it one at a time. A cart stays on the deck by the doorway.</summary>
@@ -982,8 +1050,10 @@ namespace GoodForBusiness.Slimes
             if (_pushing && _cart != null) _spitCount += Math.Max(0, _cart.GetComponentsInChildren<GrabbableObject>().Length - 1);
             var cargo = new List<Cargo>();
             foreach (var g in _carried) if (g != null) cargo.Add(new Cargo(g, true));
+            _spitNames.Clear();
+            foreach (var g in _carried) if (g != null) _spitNames.Add(g.itemProperties.itemName);
             _carried.Clear();
-            _spitter.Begin("Porter", cargo, forced);
+            _spitter.Begin(Label, cargo, forced);
             _phase = Phase.Spitting;
         }
 
@@ -992,7 +1062,8 @@ namespace GoodForBusiness.Slimes
             if (!_spitter.Tick()) return;
             if (_spitCart && _cart != null) FinishedCargo.Add(_cart);
             DropAll("delivered"); // only the cart is left to put down
-            Log(PorterRules.DeliveredLine(_spitCount));
+            if (Forager) foreach (var n in _spitNames) Log(ForageRules.BroughtLine(n));
+            else Log(PorterRules.DeliveredLine(_spitCount));
             End("delivered");
         }
 
@@ -1075,7 +1146,7 @@ namespace GoodForBusiness.Slimes
                 foreach (var g in _carried)
                 {
                     Claimed.Remove(g);
-                    if (g != null && reason != "delivered") Dropped.Add(g);
+                    if (g != null && reason != "delivered" && !Forager) Dropped.Add(g);
                 }
                 _carried.Clear();
                 if (_pushing && _cart != null) Claimed.Remove(_cart);
@@ -1087,7 +1158,15 @@ namespace GoodForBusiness.Slimes
         /// Host only. A monster hit this slime. It drops what it carries and picks it up again on its next try.
         /// Nothing else makes a run drop its load, except a recall, a shut door or a time-out.
         /// </summary>
-        public void OnHit(string attacker)
+        public void OnHit(string attacker) => LetGo("hit by " + attacker, n => PorterRules.HitLine(attacker, n));
+
+        /// <summary>Host only. A Forager that runs from a monster drops its load where it stands. The items go back on its pile.</summary>
+        public void OnFlee()
+        {
+            if (Forager) LetGo("fled", n => "ran from a monster, dropped " + n + " item(s); they go back on the pile.");
+        }
+
+        private void LetGo(string reason, Func<int, string> line)
         {
             if (_phase == Phase.Idle) return;
             if (_phase == Phase.Spitting)
@@ -1097,8 +1176,8 @@ namespace GoodForBusiness.Slimes
             }
             if (_carried.Count == 0 && !_pushing) return;
             var items = new List<GrabbableObject>(_carried);
-            Log(PorterRules.HitLine(attacker, items.Count));
-            DropAll("hit by " + attacker);
+            Log(line(items.Count));
+            DropAll(reason);
             _cart = null;
             for (int i = items.Count - 1; i >= 0; i--)
             {
@@ -1125,8 +1204,9 @@ namespace GoodForBusiness.Slimes
                 {
                     var cargo = new List<Cargo>();
                     foreach (var g in items) if (g != null) cargo.Add(new Cargo(g, true));
-                    _spitter.PlaceInsideNow("Porter", cargo, "ship taking off");
+                    _spitter.PlaceInsideNow(Label, cargo, "ship taking off");
                     foreach (var g in items) { Claimed.Remove(g); Dropped.Remove(g); }
+                    if (Forager) foreach (var n in cargo) if (n.Item != null) Log(ForageRules.BroughtLine(n.Item.itemProperties.itemName));
                     _carried.Clear();
                     if (_pushing) DropAll(reason);
                     return;
@@ -1135,7 +1215,7 @@ namespace GoodForBusiness.Slimes
                 foreach (var g in items)
                 {
                     FinishedCargo.Add(g);
-                    if (g != null) Log(CargoSpit.DeckLine("Porter", g.itemProperties.itemName, "door shut"));
+                    if (g != null) Log(CargoSpit.DeckLine(Label, g.itemProperties.itemName, "door shut"));
                 }
                 return;
             }
@@ -1159,13 +1239,13 @@ namespace GoodForBusiness.Slimes
             if (_phase != Phase.Idle)
             {
                 Log(fullLine ?? $"run ended ({reason}).");
-                if (reason == "delivered") JobCourage.Tally.Finish("Porter");
-                else JobCourage.Tally.Abandon("Porter", reason);
+                if (reason == "delivered") JobCourage.Tally.Finish(Label);
+                else JobCourage.Tally.Abandon(Label, reason);
             }
             _phase = Phase.Idle;
             GoalPoint = null;
             // A Porter that delivered and sees more dropship items goes straight out again.
-            bool more = reason == "delivered" && DropshipOpenPatch.Delivered.Any(d => d != null);
+            bool more = reason == "delivered" && (Forager ? _forageNoted > 0 : DropshipOpenPatch.Delivered.Any(d => d != null));
             _nextScan = more ? Time.time : Time.time + ScanSeconds;
             if (_goo.IsTooBig) _goo.PorterClearGaveUp();
             _goo.PorterRunEnded();
