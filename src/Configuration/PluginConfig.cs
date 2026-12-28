@@ -346,6 +346,22 @@ namespace GoodForBusiness.Configuration
             }
         }
 
+        private void MigrateHurtVolume(ConfigFile config)
+        {
+            try
+            {
+                var moved = ConfigRules.MigratedOldDefault(HurtSoundVolume.Value, HurtNote.OldVolumeDefault, HurtNote.VolumeDefault);
+                if (moved == null) return;
+                HurtSoundVolume.Value = moved.Value;
+                GoodForBusinessPlugin.Log?.LogInfo("[GoodForBusiness] Moved [Visuals] HurtSoundVolume to the new default 0.8");
+                config.Save();
+            }
+            catch (System.Exception e)
+            {
+                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not move HurtSoundVolume to the new default. " + e.Message);
+            }
+        }
+
         private void MigrateDangerDefaults(ConfigFile config)
         {
             try
@@ -957,6 +973,7 @@ namespace GoodForBusiness.Configuration
             HookStageBonus(PorterCarryCountPerSizeStage, PorterRules.DefaultCarryCounts, 1f, PorterRules.MaxCarry, false);
             MigrateOldRegrow(config);
             MigrateDangerDefaults(config);
+            MigrateHurtVolume(config);
             RetireOldDangerKeys(config);
             HookStageBonus(BatteryChargePerSizeStage, StageBonus.DefaultBatteryCharge, 1f, float.MaxValue, false);
             OnHealthChanged(GrownSlimeHealthPerSizeStage);

@@ -444,7 +444,7 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | `EatingAnimation` | true | A slime opens its mouth, the item flies in, it chews with a crunch. A too-big Rescue Slime lunges at a monster. A refused item gets a head shake. Visual only. False plays the old eat sound. |
 | `ScoutMoteCloud` | true | A too-big Scout Slime with an active scent trail has a slow cloud of the trail's motes around its body. Visual only. |
 | `RefuseSoundVolume` | 0.25 | Volume of the one soft note a slime makes when it shakes its head at a refused item (0.2 s, heard within about 8 m, gone by 15 m). 0 to 1. 0 turns the sound off, the shake still plays. |
-| `HurtSoundVolume` | 0.3 | Volume of the small falling note a slime makes when it is hit and survives (0.15 s, higher for a small slime, lower for a big one, heard within about 8 m, gone by 15 m). One per slime per 0.5 s, and 3 at a time across all slimes. 0 to 1. 0 turns the sound off for players; monsters still hear a hurt slime (14 m). A killing hit plays the death burst instead. |
+| `HurtSoundVolume` | 0.8 | Volume of the falling squeak a slime makes when it is hit and survives (0.25 s, 900 Hz for the smallest slime down to 500 Hz for the largest, starts 0.1 s after the hit, full volume within 3 m, gone by 25 m, played on the monster sound mixer group). An old value of 0.3 moves to 0.8. One per slime per 0.5 s, and 3 at a time across all slimes. 0 to 1. 0 turns the sound off for players; monsters still hear a hurt slime (14 m). A killing hit plays the death burst instead. |
 
 ### Behaviour
 
