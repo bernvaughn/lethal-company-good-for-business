@@ -18,6 +18,8 @@ namespace GoodForBusiness.Slimes
         private readonly StripStall _stripStall = new StripStall();
         private FoundStrip? _stripNow;
         private FoundStrip? _bridgeLeg;
+        /// <summary>The NoFloor rescue stays off until this time (s) after a bridge leg, so the hop off the end is not rescued.</summary>
+        private float _bridgeLegUntil;
         private readonly HashSet<(int landing, int x, int z, bool use)> _stripLogged = new HashSet<(int, int, int, bool)>();
 
         private enum BridgeStepResult { None, Use, Handled }
@@ -88,6 +90,7 @@ namespace GoodForBusiness.Slimes
                 rules.KeepFromDoor = false;
                 _stripNow = s;
                 _bridgeLeg = s;
+                _bridgeLegUntil = Time.time + 15f;
                 hopGoal = new Vector3(spots[0].x, pos.y, spots[0].z);
                 return BridgeStepResult.Use;
             }

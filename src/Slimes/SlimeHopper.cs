@@ -691,7 +691,7 @@ namespace GoodForBusiness.Slimes
                         if (outside)
                         {
                             var center = new Vector3(cc.x, y + HopLanding.OutsideBodyLift(radius), cc.z);
-                            if (!SphereHitsOther(center, radius, mask, out blocker))
+                            if (!SphereHitsOther(center, radius, mask, out blocker, rules.Strip != null ? y + StripLowBlocker : float.NegativeInfinity))
                             {
                                 if (rules.BuildingClearance <= 0f) return false;
                                 if (!BuildingProbe.Blocked(new Vector3(cc.x, y, cc.z), BuildingClearance.TestRadius(radius, rules.BuildingClearance), transform, out blocker)) return false;
@@ -843,10 +843,13 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
-        private bool SphereHitsOther(Vector3 center, float radius, int mask, out Collider? blocker)
+        /// <summary>On a bridge strip a collider whose top is within this height (m) of the floor is the abutment or the deck, not a wall.</summary>
+        private const float StripLowBlocker = 0.4f;
+
+        private bool SphereHitsOther(Vector3 center, float radius, int mask, out Collider? blocker, float ignoreBelowTop = float.NegativeInfinity)
         {
             foreach (var col in Physics.OverlapSphere(center, radius, mask, QueryTriggerInteraction.Ignore))
-                if (!IsMine(col)) { blocker = col; return true; }
+                if (!IsMine(col) && col.bounds.max.y > ignoreBelowTop) { blocker = col; return true; }
             blocker = null;
             return false;
         }

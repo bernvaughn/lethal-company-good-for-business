@@ -61,6 +61,8 @@ namespace GoodForBusiness.Logic
         public const float BodyMargin = 0.1f;
         /// <summary>Open ground may lie this far (m) from a strip end, past an abutment or a ramp.</summary>
         public const float LeadIn = 8f;
+        /// <summary>The lead-out runs this far (m) past the first open ground, so the last hop leaves the abutment.</summary>
+        public const float LeadOutPast = 3f;
         /// <summary>Two narrow runs split by at most this much (m) are one strip.</summary>
         public const float MergeGap = 1f;
 
@@ -148,13 +150,16 @@ namespace GoodForBusiness.Logic
                 strip.LeadIn.Insert(0, (samples[k].X, samples[k].Y, samples[k].Z));
             }
             d = 0f;
+            float openAt = -1f;
             for (int k = last + 1; k < samples.Count; k++)
             {
                 float dx = samples[k].X - samples[k - 1].X, dz = samples[k].Z - samples[k - 1].Z;
                 d += (float)Math.Sqrt(dx * dx + dz * dz);
-                if (d > LeadIn || IsNarrow(samples[k], MaxWidth)) break;
+                if (d > LeadIn + LeadOutPast || IsNarrow(samples[k], MaxWidth)) break;
                 strip.LeadOut.Add((samples[k].X, samples[k].Y, samples[k].Z));
-                if (samples[k].Width >= OpenWidth) break;
+                // Keep going a little past the first open sample: the hop off the deck ends on solid ground, not on the abutment.
+                if (openAt < 0f && samples[k].Width >= OpenWidth) openAt = d;
+                if (openAt >= 0f && d - openAt >= LeadOutPast) break;
             }
             return strip;
         }
@@ -246,7 +251,7 @@ namespace GoodForBusiness.Logic
         /// is half the width plus the agent radius to each side. The body is squeezed to it, as for a squeeze opening.
         /// </summary>
         public static float BodyRadiusOnStrip(float bodyRadius, float stripWidth, float agentRadius) =>
-            Math.Max(0.2f, Math.Min(bodyRadius, stripWidth * 0.5f + agentRadius - BridgeStrip.BodyMargin));
+            Math.Max(0.2f, Math.Min(Math.Min(bodyRadius, stripWidth * 0.5f + agentRadius - BridgeStrip.BodyMargin), agentRadius + BridgeStrip.BodyMargin));
 
         /// <summary>True when the straight chord a to b stays within halfWidth of the line.</summary>
         public static bool ChordOnStrip((float x, float z) a, (float x, float z) b, IReadOnlyList<(float x, float y, float z)> line, float halfWidth)
