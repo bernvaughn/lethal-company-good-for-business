@@ -90,6 +90,18 @@ namespace GoodForBusiness.Tests
 
         [Fact]
         public void MovedLine_Text() =>
-            Assert.Equal("Slime moved clear of Wall (layer Default), 3.5 m", BuildingClearance.MovedLine("Wall", "Default", 3.5f));
+            Assert.Equal("Slime moved clear of Wall (layer Default), 3.5 m", BuildingClearance.MovedLine("Wall", "Default", 3.5f, 0));
+
+        [Fact]
+        public void MovedLine_ShowsCargoKept() =>
+            Assert.Equal("Slime moved clear of Wall (layer Default), 3.5 m (keeps 2 cargo)", BuildingClearance.MovedLine("Wall", "Default", 3.5f, 2));
+
+        [Fact]
+        public void LowTerrainDoesNotCountButATerrainWallDoes()
+        {
+            Assert.False(BuildingClearance.Counts(new ColliderFacts { IsTerrain = true, RiseAboveFloor = 0.4f, LargestExtent = 500f }));
+            Assert.True(BuildingClearance.Counts(new ColliderFacts { IsTerrain = true, RiseAboveFloor = 3f, LargestExtent = 500f }));
+            Assert.True(BuildingClearance.Counts(new ColliderFacts { LargestExtent = 5f }));
+        }
     }
 }

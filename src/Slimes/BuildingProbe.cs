@@ -31,6 +31,19 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
+        /// <summary>
+        /// Height of the ground collider's nearest point to a probe 2 m above the body. Flat or sloped ground beneath gives about 0 or less.
+        /// A wall or cliff near the body gives its height. Only convex colliders and terrain support ClosestPoint.
+        /// </summary>
+        private static float RiseOf(Collider c, Transform? self)
+        {
+            if (self == null) return 0f;
+            bool ok = c is TerrainCollider || c is BoxCollider || c is SphereCollider || c is CapsuleCollider || (c is MeshCollider m && m.convex);
+            var probe = self.position + Vector3.up * 2f;
+            var p = ok ? c.ClosestPoint(probe) : c.bounds.ClosestPoint(probe);
+            return p.y - self.position.y;
+        }
+
         internal static ColliderFacts FactsOf(Collider c, Transform? self, StartOfRound round)
         {
             var size = c.bounds.size;
@@ -43,6 +56,8 @@ namespace GoodForBusiness.Slimes
                 IsCreature = c.GetComponentInParent<EnemyAI>() is EnemyAI e && !(e is BusinessGooAI) || c.GetComponentInParent<GameNetcodeStuff.PlayerControllerB>() != null,
                 IsSlime = c.GetComponentInParent<BusinessGooAI>() != null,
                 LargestExtent = Mathf.Max(size.x, Mathf.Max(size.y, size.z)),
+                IsTerrain = c is TerrainCollider || c.name.IndexOf("terrain", System.StringComparison.OrdinalIgnoreCase) >= 0,
+                RiseAboveFloor = RiseOf(c, self),
             };
         }
     }

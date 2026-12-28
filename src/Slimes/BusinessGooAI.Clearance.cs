@@ -45,11 +45,24 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
+        /// <summary>Host only. A stuck Porter with cargo hops toward the door stand point. The cargo rides on its carry points.</summary>
+        internal bool PorterHopToward(Vector3 goal) =>
+            _hopper != null && !_hopper.IsHopping
+            && _hopper.TryHopToward(goal, new HopRules { Outside = true, KeepOutOfRoom = true, BuildingClearance = IsTooBig ? Mathf.Max(0.01f, BuildingProbe.Clearance) : 0f });
+
         /// <summary>Host only. Every few seconds a too-big slime outside that overlaps a building moves to the nearest clear spot.</summary>
+        /// <summary>A Porter with cargo near the doorway: the stuck rule owns it. A teleport of 8 to 11 m would only undo its approach.</summary>
+        private bool PorterCarryingNearShip(StartOfRound round)
+        {
+            var run = Porter;
+            if (run == null || !run.Active || run.CarriedCount == 0) return false;
+            return CargoDoor.TryGet(this, round, out var door) && Flat(transform.position, door.Threshold) <= PorterStuck.SpitReachMeters;
+        }
+
         private void BuildingClearTick(StartOfRound round)
         {
             if (!IsTooBig || Time.time < _buildingCheckAt) return;
-            if (InFacility || IsAway || Captured || isEnemyDead || IsFloating || InChain || JobBusy) return;
+            if (InFacility || IsAway || Captured || isEnemyDead || IsFloating || InChain || JobBusy || PorterCarryingNearShip(round)) return;
             if (!round.shipHasLanded || round.inShipPhase || round.shipIsLeaving || round.elevatorTransform == null) return;
             if (SlimeLaunch.IsLaunching(_sync) || (_hopper != null && _hopper.IsHopping) || IsAboard(round) || AtDeck(round)) return;
             _buildingCheckAt = Time.time + BuildingClearance.CheckSeconds;
@@ -67,7 +80,7 @@ namespace GoodForBusiness.Slimes
             float d = Flat(pos, spot);
             float hopMax = HopLength.Range(SizeConfig.StageScale(SizeStage.Value), GoodForBusinessPlugin.ModConfig.HopLengthMultiplier.Value).max;
             var how = BuildingClearance.MoveFor(d, hopMax, BodyRadius);
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BuildingClearance.MovedLine(hit.name, LayerMask.LayerToName(hit.gameObject.layer), d) + $" ({Kind}, {how.ToString().ToLowerInvariant()})");
+            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BuildingClearance.MovedLine(hit.name, LayerMask.LayerToName(hit.gameObject.layer), d, Porter != null ? Porter.CarriedCount : 0) + $" ({Kind}, {how.ToString().ToLowerInvariant()})");
             _stuck.Reset();
             var ship = round.elevatorTransform;
             if (how == ClearMove.Hop && _hopper != null
