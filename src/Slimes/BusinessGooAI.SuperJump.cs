@@ -16,6 +16,7 @@ namespace GoodForBusiness.Slimes
     {
         private float _superJumpReadyAt;
         private bool _travelJump;
+        private float _travelUntil;
         private float _lastRefusalLogAt = -100f;
         private static readonly List<float> SuperJumpStarts = new List<float>();
         private static readonly List<float> BoingTimes = new List<float>();
@@ -35,8 +36,11 @@ namespace GoodForBusiness.Slimes
             SizeStages.MaxStage(SizeStages.ParseCosts(GoodForBusinessPlugin.ModConfig.StageGrowthCosts.Value));
 
         /// <summary>Host only. Sends one flight. Every flight of the mod goes through here, so all share the move and the log line.</summary>
-        private void SendLaunch(Vector3 from, Vector3 to, float duration, float peak, float delay, bool local, bool route, Vector3 via1, Vector3 via2, float windUp, string reason)
+        private void SendLaunch(Vector3 from, Vector3 to, float duration, float peak, float delay, bool local, bool route, Vector3 via1, Vector3 via2, float windUp, string reason, bool travel = false)
         {
+            // Only a travel jump carries on from where it lands. Any other flight clears a stale flag, so it never skips its own landing rules.
+            _travelJump = travel;
+            _travelUntil = Time.time + delay + windUp + duration + 3f;
             if (!SuperJumpOn)
             {
                 LaunchClientRpc(from, to, duration, peak, delay, local, route, via1, via2);
@@ -178,13 +182,12 @@ namespace GoodForBusiness.Slimes
             float duration = SuperJumpArc.Duration(flat);
             float windUp = SuperJumpWindUp(round, false);
             _superJumpReadyAt = Time.time + windUp + duration + SuperJumpCooldown.Wait(cfg.SuperJumpCooldownSeconds.Value, (float)_rng.NextDouble());
-            _travelJump = true;
             _launchInward = false;
             _launchTo = landing;
             _stuck.NoteHop(Time.time);
             _plan.HopStarted();
             NoteMove(pos, landing, DoorCross.Launch);
-            SendLaunch(pos, landing, duration, peaks[idx], 0f, false, false, default, default, windUp, reason);
+            SendLaunch(pos, landing, duration, peaks[idx], 0f, false, false, default, default, windUp, reason, true);
             return true;
         }
 

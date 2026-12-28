@@ -547,7 +547,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. The Equipment Slime errand to Self Sorting Storage, or null.</summary>
         internal StorageErrand? Errand;
 
-        internal bool Hopping => (_hopper != null && _hopper.IsHopping) || _travelJump;
+        internal bool Hopping => (_hopper != null && _hopper.IsHopping) || (_travelJump && Time.time < _travelUntil);
         internal float ProbeHeight => TargetProbe;
         internal bool AboardNow(StartOfRound round) => IsAboard(round);
 

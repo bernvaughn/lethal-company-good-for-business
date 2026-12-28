@@ -539,7 +539,7 @@ namespace GoodForBusiness.Slimes
         {
             var round = StartOfRound.Instance;
             serverPosition = transform.position;
-            if (_travelJump)
+            if (_travelJump && Time.time < _travelUntil + 5f)
             {
                 // A travel jump: the slime carries on with its job from where it landed.
                 _travelJump = false;
