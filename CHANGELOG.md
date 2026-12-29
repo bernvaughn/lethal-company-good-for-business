@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Removed the unused `UnityProject/` placeholder asset project and the `parked/` pre-rewrite code. Neither was built or shipped.
 - Fix: A too-big Porter waits outside a delivered turret’s fire until it settles. If hit, it finishes eating or escapes and retries. Grown Porters avoid turret fire even on item runs.
 - Fix: Porters bring Slime Eggs from player drops and dropship deliveries to the ship floor. Foragers collect untouched surface eggs. All carriers leave eggs inside the facility. On Experimentation, build `23b8887` logged `pile empty: Slime Egg (egg)` after a player dropped a bought egg (2026-12-29). Unproven until a play test.
 
