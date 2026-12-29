@@ -119,7 +119,7 @@ namespace GoodForBusiness.Slimes
             }
         }
 
-        private bool HoldsRescueSpot => Kind == SlimeType.Rescue && !_rInsideTarget && _rGoal.HasValue
+        private bool HoldsRescueSpot => Kind == Core.SlimeType.Rescue && !_rInsideTarget && _rGoal.HasValue
             && (Time.time < _rLandingUntil || _rBesideSince >= 0f
                 || Flat(transform.position, _rGoal.Value) <= RescueRoute.ArriveRadius + TargetRadius);
 
