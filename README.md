@@ -490,6 +490,7 @@ Carriers use the jump for their jobs: a Porter or Forager to a far loose item an
 | `SuperJumpMinMeters` | 25 | Walk length over which a slime jumps. 5 to 200. |
 | `SuperJumpMaxMeters` | 80 | Farthest jump of a grown slime, in a straight line. 10 to 300. |
 | `SuperJumpMaxMetersTooBig` | 150 | Farthest jump of a too-big slime. 10 to 300. |
+| `BridgeMaxMeters` | 150 | Only for bridges. Maximum straight-line distance in metres, out or home. A too-big slime uses the larger of this and `SuperJumpMaxMetersTooBig`. 10 to 300. |
 | `SuperJumpCooldownSeconds` | 8 | Wait between two voluntary jumps of one slime (plus up to a quarter more). 0 to 120. |
 | `SuperJumpWindUpSeconds` | 0.6 | Time the slime squeezes down before the boing. 0 to 3. |
 | `SuperJumpSoundVolume` | 0.8 | Volume of the boing and the thud. 0 to 1. |
