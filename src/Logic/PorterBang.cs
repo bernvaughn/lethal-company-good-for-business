@@ -2,7 +2,7 @@ using System;
 
 namespace GoodForBusiness.Logic
 {
-    /// <summary>A muffled bang: a low-passed noise burst with a fast decay. Pure samples, like <see cref="ProspectorSniff"/>.</summary>
+    /// <summary>A muffled bang: a low-passed noise burst with a fast decay. Pure samples.</summary>
     public static class PorterBang
     {
         public const int SampleRate = 22050;

@@ -62,7 +62,6 @@ namespace GoodForBusiness.Slimes
                 case "LanternCost": return N(c.GrowthCostFor(SlimeType.Lantern));
                 case "ScoutCost": return N(c.GrowthCostFor(SlimeType.Scout));
                 case "MedicCost": return N(c.GrowthCostFor(SlimeType.Medic));
-                case "ProspectorCost": return N(c.GrowthCostFor(SlimeType.Prospector));
                 case "RescueCost": return N(c.GrowthCostFor(SlimeType.Rescue));
                 case "ForagerCost": return N(c.GrowthCostFor(SlimeType.Forager));
                 case "ForageRangeMeters": return N(c.ForageRangeMeters.Value);

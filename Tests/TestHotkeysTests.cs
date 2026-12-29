@@ -15,9 +15,18 @@ namespace GoodForBusiness.Tests
         public void AllKindsStages_Cases(int limit, int max, int[] expected)
             => Assert.Equal(expected, TestHotkeys.AllKindsStages(limit, max));
 
-        [Fact] public void AllKindsMessage_Default() => Assert.Equal("Test hotkey: spawned 28 slimes (14 kinds, grown and too big).", TestHotkeys.AllKindsMessage(28, 14, true, true));
+        [Fact]
+        public void AllKindsMessage_Default()
+        {
+            int kinds = SlimeKindTable.All.Count;
+            int max = SizeStages.MaxStage(SizeStages.ParseCosts(SizeStages.DefaultCosts));
+            var stages = TestHotkeys.AllKindsStages(SizeStages.DefaultDoorLimit, max);
+            Assert.Equal("Test hotkey: spawned 24 slimes (12 kinds, grown and too big).",
+                TestHotkeys.AllKindsMessage(kinds * stages.Length, kinds, true, true));
+        }
+
         [Fact] public void AllKindsMessage_Singular() => Assert.Equal("Test hotkey: spawned 1 slime (1 kind, too big only).", TestHotkeys.AllKindsMessage(1, 1, false, true));
-        [Fact] public void AllKindsMessage_GrownOnly() => Assert.Equal("Test hotkey: spawned 14 slimes (14 kinds, grown only).", TestHotkeys.AllKindsMessage(14, 14, true, false));
+        [Fact] public void AllKindsMessage_GrownOnly() => Assert.Equal("Test hotkey: spawned 12 slimes (12 kinds, grown only).", TestHotkeys.AllKindsMessage(12, 12, true, false));
 
         [Theory]
         [InlineData(SlimeType.Medic, 0.934f, "Test hotkey: spawned a Medic baby slime (size factor 0.93).")]
