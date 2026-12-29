@@ -353,16 +353,16 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (round == null) return;
             WatchShip(round);
-            ShipWalkMap.Refresh(round);
+            using (FrameWatch.Time("walk map refresh")) ShipWalkMap.Refresh(round);
             RecallTick();
             if (!isEnemyDead) { ClearDoorway(round, false); ClearOpening(round); ClearDoorTooBig(round); }
             if (isEnemyDead) return;
             ToDeckTick(round);
-            LandingLaunchHost.Tick(round);
-            ShipChainHost.Tick(round);
-            OrbitFloatHost.Tick(round);
+            using (FrameWatch.Time("landing launch tick")) LandingLaunchHost.Tick(round);
+            using (FrameWatch.Time("ship chain tick")) ShipChainHost.Tick(round);
+            using (FrameWatch.Time("orbit float tick")) OrbitFloatHost.Tick(round);
             MedicMealHost.Tick(round);
-            LaunchTick(round);
+            using (FrameWatch.Time("launch tick")) LaunchTick(round);
             if (SlimeLaunch.IsLaunching(_sync)) return;
             UpdateFace();
             if (IsFloating) return; // floats in orbit: the drive poses it
@@ -371,7 +371,7 @@ namespace GoodForBusiness.Slimes
             if (_aiTimer >= Mathf.Max(0.1f, AIIntervalTime))
             {
                 _aiTimer = 0f;
-                try { DoAIInterval(); }
+                try { using (FrameWatch.Time("AI interval")) DoAIInterval(); }
                 catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Goo update problem: {e.Message}"); }
             }
             HeadHomeTick(round);

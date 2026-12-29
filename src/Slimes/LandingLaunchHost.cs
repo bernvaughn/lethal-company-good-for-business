@@ -21,6 +21,12 @@ namespace GoodForBusiness.Slimes
         private const float Margin = LaunchSpots.ApartExtra;
         private const float WidenStep = 10f;
 
+        private const int MaxRoofRetries = 6;
+        private const int MaxLateTries = 5;
+        private const float LateRetrySeconds = 1f;
+        private static readonly LaunchRetry LateRetry = new LaunchRetry(LateRetrySeconds, MaxLateTries);
+        private static bool _roofGaveUpLogged;
+        private static int _roofRetryFrame = -1;
         private static float _roofRetryAt;
         private static int _sumFor, _sumPlaced, _sumTotal, _sumLoose;
         private static float _sumLandedAt = -1f;
@@ -40,17 +46,33 @@ namespace GoodForBusiness.Slimes
         {
             _doneFor = 0; _roofUsed = false; _roofRetryAt = 0f; _roofRetries = 0; PendingSpits.Reset();
             _backstopFor = 0; _endLoggedFor = 0; _probeWaitSince = -1f; _sweepAt = 0f; _present = _planned = _roofCount = _late = 0; _missed.Clear(); _waitOrbit.Clear();
+            LateRetry.Clear(); _roofGaveUpLogged = false; _roofRetryFrame = -1;
+        }
+
+        /// <summary>Host only. A too-big slime that found no spot in the descent waits in its orbit for the timed retry.</summary>
+        internal static void Wait(BusinessGooAI g)
+        {
+            if (!_roofUsed) _roofRetryAt = Time.realtimeSinceStartup + RoofRetry.FirstSeconds;
+            _roofUsed = true;
+            if (_waitOrbit.Add(g.NetworkObjectId))
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime waits in its orbit (too big, {g.Kind}): no usable launch spot yet; the search is final for this try.");
         }
 
         /// <summary>Host only. Present too-big slimes the plan missed, launched at once while the ship is still coming down.</summary>
         private static void LateSweep(StartOfRound round, int id)
         {
-            if (Time.time < _sweepAt) return;
-            _sweepAt = Time.time + RetrySeconds;
+            if (Time.realtimeSinceStartup < _sweepAt) return;
+            _sweepAt = Time.realtimeSinceStartup + RetrySeconds;
             foreach (var g in GooSpawner.Live.ToArray())
             {
                 if (g == null || !g.IsSpawned) continue;
                 if (g.LaunchGate(round, id, out _) != LaunchGateStep.Ready) continue;
+                if (!LateRetry.TryNow(g.NetworkObjectId, Time.realtimeSinceStartup, Time.frameCount))
+                {
+                    if (LateRetry.ShouldLogGiveUp(g.NetworkObjectId))
+                        GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Late landing launch gave up (too big, {g.Kind}) after {MaxLateTries} tries: the slime waits for take-off.");
+                    continue;
+                }
                 string why = _missed.TryGetValue(g.NetworkObjectId, out var w) ? w : "not present at planning";
                 if (g.LaunchLate(round, id, why)) _late++;
             }
@@ -76,7 +98,16 @@ namespace GoodForBusiness.Slimes
             ReleaseRoof(round);
             PendingSpits.Tick(round);
             TickSummary(round);
-            if (_roofUsed && !round.inShipPhase && !round.shipIsLeaving && Time.time >= _roofRetryAt) { RetryRoof(round); _roofRetryAt = Time.time + RoofRetry.Delay(_roofRetries); }
+            if (_roofUsed && !round.inShipPhase && !round.shipIsLeaving && Time.realtimeSinceStartup >= _roofRetryAt && Time.frameCount > _roofRetryFrame)
+            {
+                _roofRetryFrame = Time.frameCount;
+                if (_roofRetries >= MaxRoofRetries) GiveUpRoof(round);
+                else
+                {
+                    using (FrameWatch.Time("roof retry")) RetryRoof(round);
+                    _roofRetryAt = Time.realtimeSinceStartup + RoofRetry.Delay(_roofRetries);
+                }
+            }
             if (!GoodForBusinessPlugin.ModConfig.LaunchOnLanding.Value) return;
             int id = SlimeLaunch.LandingId;
             if (id == 0 || round.inShipPhase || round.shipIsLeaving) return;
@@ -103,6 +134,7 @@ namespace GoodForBusiness.Slimes
             {
                 _backstopFor = id;
                 _probeWaitSince = -1f;
+                LateRetry.Clear(); _roofGaveUpLogged = false; _roofRetries = 0; _roofRetryFrame = -1;
                 _present = _planned = _roofCount = _late = 0;
                 _missed.Clear();
                 foreach (var g in GooSpawner.Live.ToArray())
@@ -259,7 +291,7 @@ namespace GoodForBusiness.Slimes
             int looseCount = two.LooseCount;
             if (roof.Count > 0)
             {
-                if (!_roofUsed) _roofRetryAt = Time.time + RoofRetry.FirstSeconds;
+                if (!_roofUsed) _roofRetryAt = Time.realtimeSinceStartup + RoofRetry.FirstSeconds;
                 _roofUsed = true;
                 if (!round.shipHasLanded)
                 {
@@ -321,6 +353,21 @@ namespace GoodForBusiness.Slimes
                 $"[GoodForBusiness] {LandingLaunchLines.Plan(_present, go, roof.Count, waiting.Count, LandingLaunchLines.Reasons(waiting))}, hull box {hmax.x - hmin.x:0.0} x {hmax.z - hmin.z:0.0} m ({src}), strict pass: sectors {plan.SectorsUsed}/{plan.Sectors}, searched to {plan.BandSearched:0} m, reached {plan.BandReached:0} m (limit {wideMax:0} m){(two.LoosePass != null ? $", probe-only pass: sectors {two.LoosePass.SectorsUsed}/{two.LoosePass.Sectors}, searched to {two.LoosePass.BandSearched:0} m, reached {two.LoosePass.BandReached:0} m" : "")}, spacing {plan.SpacingUsed:0.0} m, {looseCount} on probe-only spots, spots refused: {tally.Format()}, planned in {planMs:0} ms, gap {gap:0.00} s, last lands {expected - since - lastLands:0.0} s before expected touchdown.");
         }
 
+
+        /// <summary>The retries of this landing are used up: no more searches. Once the ship has landed, the slimes in orbit take the roof.</summary>
+        private static void GiveUpRoof(StartOfRound round)
+        {
+            if (!_roofGaveUpLogged)
+            {
+                _roofGaveUpLogged = true;
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Landing spot retry gave up after {MaxRoofRetries} tries: the slimes that wait stay above the roof until take-off.");
+            }
+            if (!round.shipHasLanded) return;
+            var orbiters = new List<BusinessGooAI>();
+            foreach (var g in GooSpawner.Live.ToArray())
+                if (g != null && g.IsSpawned && WaitsForSpot(g) && !g.IsOnRoof) orbiters.Add(g);
+            if (orbiters.Count > 0) PlaceAllOnRoof(round, SlimeLaunch.LandingId, orbiters);
+        }
 
         /// <summary>Host only. Slimes above the roof, or waiting in their orbit, look for a spot again with the same rule as the first plan.</summary>
         private static void RetryRoof(StartOfRound round)
@@ -429,7 +476,7 @@ namespace GoodForBusiness.Slimes
             all.Add(late);
             var radii = new float[all.Count];
             for (int i = 0; i < radii.Length; i++) radii[i] = all[i].LaunchRadius;
-            if (!_roofUsed) _roofRetryAt = Time.time + RoofRetry.FirstSeconds;
+            if (!_roofUsed) _roofRetryAt = Time.realtimeSinceStartup + RoofRetry.FirstSeconds;
             _roofUsed = true;
             var layout = RoofLayout(round, radii, hmin, hmax);
             for (int i = 0; i < all.Count; i++) all[i].WaitAboveRoof(round, id, layout[i]);

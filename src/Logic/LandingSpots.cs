@@ -30,9 +30,25 @@ namespace GoodForBusiness.Logic
     /// </summary>
     public static class FallbackSpread
     {
+        /// <summary>The most rings one scan walks, and the farthest gap it tries, however long the caller's predicate says "blocked".</summary>
+        public const int MaxRings = 400;
+        public const float MaxGap = 150f;
+
         public static (float x, float z)[] Points((float x, float z) hullMin, (float x, float z) hullMax, (float x, float z) laneDir,
-            IReadOnlyList<float> radii, float startGap, float margin, Func<(float x, float z), float, bool>? blocked = null)
+            IReadOnlyList<float> radii, float startGap, float margin, Func<(float x, float z), float, bool>? blocked = null) =>
+            Points(hullMin, hullMax, laneDir, radii, startGap, margin, blocked, int.MaxValue, MaxGap, MaxRings, out _);
+
+        /// <summary>
+        /// The same scan with a cap: at most <paramref name="maxChecks"/> calls of <paramref name="blocked"/> (each one is a physics or nav-mesh
+        /// query in the game), at most <paramref name="maxRings"/> rings, and no ring farther than <paramref name="maxGap"/>. When a cap ends the
+        /// scan, <paramref name="cutShort"/> is true and the slimes still without a point get the "far out" points as always.
+        /// </summary>
+        public static (float x, float z)[] Points((float x, float z) hullMin, (float x, float z) hullMax, (float x, float z) laneDir,
+            IReadOnlyList<float> radii, float startGap, float margin, Func<(float x, float z), float, bool>? blocked,
+            int maxChecks, float maxGap, int maxRings, out bool cutShort)
         {
+            cutShort = false;
+            int checks = 0;
             int n = radii.Count;
             var result = new (float x, float z)[n];
             var done = new bool[n];
@@ -46,8 +62,10 @@ namespace GoodForBusiness.Logic
             Array.Sort(order, (a, b) => radii[a] != radii[b] ? radii[b].CompareTo(radii[a]) : a.CompareTo(b));
             int left = n;
             float gap = startGap + maxR;
-            for (int ring = 0; ring < 400 && left > 0; ring++, gap += 2f * maxR + margin)
+            for (int ring = 0; ring < maxRings && left > 0; ring++, gap += 2f * maxR + margin)
             {
+                if (gap > maxGap) { cutShort = true; break; }
+                if (cutShort) break;
                 float perimeter = 2f * ((hullMax.x - hullMin.x) + (hullMax.z - hullMin.z)) + 2f * (float)Math.PI * gap;
                 int angles = Math.Max(16, (int)(perimeter / Math.Max(0.5f, maxR * 0.5f)));
                 var pts = ShipHull.RingPoints(hullMin, hullMax, gap, gap, angles, 1);
@@ -72,7 +90,13 @@ namespace GoodForBusiness.Logic
                             float dx = k.x - t.x, dz = k.z - t.z, need = r + t.r + margin;
                             if (dx * dx + dz * dz < need * need) { clear = false; break; }
                         }
-                        if (!clear || (blocked != null && blocked((k.x, k.z), r))) continue;
+                        if (!clear) continue;
+                        if (blocked != null)
+                        {
+                            if (checks >= maxChecks) { cutShort = true; break; }
+                            checks++;
+                            if (blocked((k.x, k.z), r)) continue;
+                        }
                         result[s] = (k.x, k.z);
                         taken.Add((k.x, k.z, r));
                         done[s] = true;

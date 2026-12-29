@@ -32,6 +32,9 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>True while a grid is being built over frames.</summary>
         public static bool Building => _job != null;
+
+        /// <summary>True when this landing's grid is built and holds ground. Until then every probe sample fails.</summary>
+        public static bool GridReady => _gridId == SlimeLaunch.LandingId && _builtId == _gridId && _builtOk;
         private static int _builtId = int.MinValue;
         private static bool _builtLanded;
         private static bool _builtOk;

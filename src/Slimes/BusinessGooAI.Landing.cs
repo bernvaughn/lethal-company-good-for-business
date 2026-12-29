@@ -134,10 +134,18 @@ namespace GoodForBusiness.Slimes
         {
             EndLeftoverJobs(round, "late landing launch");
             bool fromFloat = OutsideTheShip();
-            ChainClear();
             var (tmin, tmax) = LaunchRules.TooBigPlanFor(Kind) == TooBigPlan.NearShip ? NearShipBandNow() : LaunchBandNow(true);
-            bool got = TryFindLaunchSpot(round, tmin, tmax, true, out var spot, out bool usedFallback);
-            if (!got && !round.shipHasLanded) return false; // the moon may still be loading
+            bool got = TryFindLaunchSpot(round, tmin, tmax, true, out var spot, out bool usedFallback, true, out bool deferred);
+            if (deferred) return false; // the frame's search budget is used up: nothing ran, the sweep asks again after its wait
+            if (!got && !round.shipHasLanded)
+            {
+                // The result is final for this landing: the slime keeps its orbit place and the capped timed retry looks again.
+                KeepOrbitWaiting(id);
+                LandingLaunchHost.Wait(this);
+                return false;
+            }
+            ChainClear(); // the orbit stops only now, when the slime really leaves it
+            ShipChainHost.Forget(this);
             GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LandingLaunchLines.Late(Kind.ToString(), reason));
             _launchedLanding = id;
             _wasFloating = false;
@@ -163,6 +171,7 @@ namespace GoodForBusiness.Slimes
         {
             bool fromFloat = OutsideTheShip();
             ChainClear(); // the orbit stops in this very frame, before the launch takes the slime off the ship
+            ShipChainHost.Forget(this); // a release that is still running must not put the launched slime on a shell again
             _launchedLanding = id;
             _wasFloating = false;
             BeginLaunch(round, spot, fallback, false, null, delay, false, true, "landing launch");
@@ -202,6 +211,7 @@ namespace GoodForBusiness.Slimes
         {
             bool fromFloat = OutsideTheShip();
             if (IsOnRoof) EndRoofWait(round); else ChainClear(); // a slime in its orbit leaves it as the first plan's slimes do
+            ShipChainHost.Forget(this);
             _wasFloating = false;
             BeginLaunch(round, spot, false, false, null, 0f, false, true, "landing launch");
             StartLandingFlight(fromFloat);

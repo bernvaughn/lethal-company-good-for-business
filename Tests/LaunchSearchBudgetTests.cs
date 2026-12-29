@@ -1,0 +1,169 @@
+using GoodForBusiness.Logic;
+using Xunit;
+
+namespace GoodForBusiness.Tests;
+
+public class FallbackSpreadBudgetTests
+{
+    private readonly Xunit.Abstractions.ITestOutputHelper _out;
+    public FallbackSpreadBudgetTests(Xunit.Abstractions.ITestOutputHelper o) { _out = o; }
+
+    private static readonly (float x, float z) Min = (-12f, -11f), Max = (11f, 10.7f);
+
+    [Fact]
+    public void OldScanWithAnAlwaysBlockedPredicateWalksAllRings()
+    {
+        int calls = 0;
+        var pts = FallbackSpread.Points(Min, Max, (1f, 0f), new[] { 3f }, 4f, 1f, (c, r) => { calls++; return true; },
+            int.MaxValue, float.MaxValue, 400, out bool cut);
+        _out.WriteLine("old calls: " + calls);
+        Assert.False(cut);
+        Assert.True(calls > 1_000_000, "old behaviour, for the PR: " + calls);
+        Assert.Single(pts);
+    }
+
+    [Fact]
+    public void CappedScanStopsAtMaxChecksAndStillGivesEverySlimeAPoint()
+    {
+        int calls = 0;
+        var radii = new[] { 3f, 3f, 2f, 1.5f };
+        var pts = FallbackSpread.Points(Min, Max, (1f, 0f), radii, 4f, 1f, (c, r) => { calls++; return true; }, 150, FallbackSpread.MaxGap, FallbackSpread.MaxRings, out bool cut);
+        Assert.True(cut);
+        Assert.True(calls <= 150);
+        Assert.Equal(radii.Length, pts.Length);
+        Assert.Equal(radii.Length, new HashSet<(float, float)>(pts).Count); // no shared point
+    }
+
+    [Fact]
+    public void ZeroChecksRunsNoPredicate()
+    {
+        int calls = 0;
+        var pts = FallbackSpread.Points(Min, Max, (1f, 0f), new[] { 3f }, 4f, 1f, (c, r) => { calls++; return true; }, 0, FallbackSpread.MaxGap, FallbackSpread.MaxRings, out bool cut);
+        Assert.Equal(0, calls);
+        Assert.True(cut);
+        Assert.Single(pts);
+    }
+
+    [Fact]
+    public void GapLimitEndsTheScan()
+    {
+        int calls = 0;
+        FallbackSpread.Points(Min, Max, (1f, 0f), new[] { 3f }, 4f, 1f, (c, r) => { calls++; return true; }, int.MaxValue, 40f, 400, out bool cut);
+        Assert.True(cut);
+        Assert.True(calls < 20000);
+    }
+
+    [Fact]
+    public void OpenGroundNeedsNoCut()
+    {
+        var pts = FallbackSpread.Points(Min, Max, (1f, 0f), new[] { 3f, 3f }, 4f, 1f, null, 100, 150f, 400, out bool cut);
+        Assert.False(cut);
+        Assert.NotEqual(pts[0], pts[1]);
+    }
+}
+
+public class LaunchSearchBudgetTests
+{
+    [Fact]
+    public void OneSearchIsCappedAndStopsOnce()
+    {
+        var b = new LaunchSearchBudget();
+        Assert.True(b.Begin(1));
+        int ran = 0;
+        while (b.Charge(9)) ran++;
+        Assert.True(ran * 9 <= LaunchSearchBudget.PerSearch);
+        Assert.True(b.Exhausted);
+        Assert.False(b.Charge(1));
+    }
+
+    [Fact]
+    public void FrameCapAllowsTwoSearchesThenDefersWithZeroCost()
+    {
+        var b = new LaunchSearchBudget();
+        for (int i = 0; i < 2; i++) { Assert.True(b.Begin(7)); while (b.Charge(1)) { } }
+        Assert.False(b.Begin(7));
+        Assert.Equal(LaunchSearchBudget.PerSearch, b.Used); // the deferred call charged nothing more
+        Assert.True(b.Begin(8)); // next frame
+    }
+
+    [Fact]
+    public void DoorBatchIgnoresTheFrameCap()
+    {
+        var b = new LaunchSearchBudget();
+        for (int i = 0; i < 5; i++) { Assert.True(b.Begin(3, false)); while (b.Charge(1)) { } }
+    }
+}
+
+public class LaunchRetryTests
+{
+    private static int Tries(float frameSeconds, float totalSeconds)
+    {
+        var r = new LaunchRetry(5f, 3);
+        int tries = 0, frame = 0;
+        for (float t = 0f; t < totalSeconds; t += frameSeconds) if (r.TryNow(1, t, ++frame)) tries++;
+        return tries;
+    }
+
+    [Fact]
+    public void SameNumberOfTriesAtSixtyFpsAndAtNineSecondsPerFrame()
+    {
+        Assert.Equal(3, Tries(1f / 60f, 600f));
+        Assert.Equal(3, Tries(9f, 600f));
+    }
+
+    [Fact]
+    public void WaitsBetweenTriesAndNeverRetriesInTheSameFrame()
+    {
+        var r = new LaunchRetry(5f, 3);
+        Assert.True(r.TryNow(1, 0f, 1));
+        Assert.False(r.TryNow(1, 1f, 2));
+        Assert.False(r.TryNow(1, 100f, 1));
+        Assert.True(r.TryNow(1, 5f, 3));
+    }
+
+    [Fact]
+    public void GiveUpIsLoggedOnce()
+    {
+        var r = new LaunchRetry(1f, 2);
+        r.TryNow(1, 0f, 1); r.TryNow(1, 1f, 2);
+        Assert.True(r.GaveUp(1));
+        Assert.True(r.ShouldLogGiveUp(1));
+        Assert.False(r.ShouldLogGiveUp(1));
+        Assert.False(r.TryNow(1, 50f, 50));
+    }
+}
+
+public class ChainLandingHandoffTests
+{
+    [Theory]
+    [InlineData(ChainSlot.Waiting, ChainHandoff.ToOrbit)]
+    [InlineData(ChainSlot.InChain, ChainHandoff.ToOrbit)]
+    [InlineData(ChainSlot.Releasing, ChainHandoff.ToOrbit)]
+    [InlineData(ChainSlot.OnShell, ChainHandoff.KeepOrbit)]
+    public void EverySlimeEndsInOneState(ChainSlot slot, ChainHandoff want) => Assert.Equal(want, ChainLandingHandoff.Decide(slot));
+}
+
+public class FrameCostTests
+{
+    [Fact]
+    public void UnderTheLimitLogsNothing()
+    {
+        var c = new FrameCost();
+        c.Add("a", 20); c.Add("a", 20);
+        Assert.Empty(c.EndFrame(10f, 1));
+    }
+
+    [Fact]
+    public void OverTheLimitNamesTheSystemAndLogsOncePerSecond()
+    {
+        var c = new FrameCost();
+        c.Add("launch", 30); c.Add("launch", 40); c.Add("chain", 5);
+        var lines = c.EndFrame(10f, 5);
+        Assert.Single(lines);
+        Assert.Equal("Frame cost: launch 70 ms (frame 5)", lines[0]);
+        c.Add("launch", 90);
+        Assert.Empty(c.EndFrame(10.5f, 6));
+        c.Add("launch", 90);
+        Assert.Single(c.EndFrame(11.1f, 7));
+    }
+}

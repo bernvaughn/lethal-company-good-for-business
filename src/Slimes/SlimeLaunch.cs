@@ -81,8 +81,9 @@ namespace GoodForBusiness.Slimes
             if (net != null && net.IsServer)
             {
                 if ((edge & ShipEdge.LandingStart) != 0) ProbedGround.BeginLanding();
-                LandingLaunchHost.Plan(round);
-                if (LandingLaunchHost.PlanDone && ProbedGround.Building) ProbedGround.Pump();
+                if ((edge & ShipEdge.LandingStart) != 0) ShipChainHost.SettleForLanding(round);
+                using (FrameWatch.Time("landing plan")) LandingLaunchHost.Plan(round);
+                if (LandingLaunchHost.PlanDone && ProbedGround.Building) { using (FrameWatch.Time("probe grid")) ProbedGround.Pump(); }
                 ProbedGround.LogColumnWrites(LandingLaunchHost.PlanDone || round.shipHasLanded || round.shipIsLeaving);
             }
         }

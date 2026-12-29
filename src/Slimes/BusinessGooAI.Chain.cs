@@ -302,6 +302,55 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
+        /// <summary>A slime that launches is no longer the chain's: a release that is still running must not put it on a shell.</summary>
+        public static void Forget(BusinessGooAI g)
+        {
+            if (g == null) return;
+            Waiting.Remove(g);
+            Chain.Remove(g);
+            Shells.Remove(g.NetworkObjectId);
+            ReleaseOffsets.Remove(g.NetworkObjectId);
+            for (int i = Releasing.Count - 1; i >= 0; i--) if (Releasing[i].G == g) Releasing.RemoveAt(i);
+            if (Chain.Count == 0 && Releasing.Count == 0 && Waiting.Count == 0) _phase = Phase.None;
+        }
+
+        /// <summary>
+        /// Host only, at the start of a descent. A take-off chain that is still gathering or releasing ends now: every slime it holds goes
+        /// straight to its shell orbit (each slime is in exactly one state), and the chain is idle before the landing plan runs.
+        /// </summary>
+        public static void SettleForLanding(StartOfRound round)
+        {
+            if (!IsHost || _phase == Phase.None || round.elevatorTransform == null) return;
+            float now = Now;
+            int held = Chain.Count + Waiting.Count + Releasing.Count;
+            int toOrbit = 0;
+            for (int i = 0; i < Chain.Count; i++) if (ChainLandingHandoff.Decide(ChainSlot.InChain) == ChainHandoff.ToOrbit) toOrbit++;
+            for (int i = 0; i < Waiting.Count; i++) if (ChainLandingHandoff.Decide(ChainSlot.Waiting) == ChainHandoff.ToOrbit) toOrbit++;
+            foreach (var r in Releasing) if (ChainLandingHandoff.Decide(r.G != null && r.G.OnShell ? ChainSlot.OnShell : ChainSlot.Releasing) == ChainHandoff.ToOrbit) toOrbit++;
+            if (_phase == Phase.TakeOff) StartRelease(round, now); // gathers stragglers and assigns shells to the whole chain
+            ReleaseOffsets.Clear(); // nobody waits for ring mates: all leave now
+            TickRelease(round, now);
+            var c = OrbitFloatHost.Centre(round);
+            foreach (var r in Releasing.ToArray())
+            {
+                if (r.G == null || r.G.OnShell) continue;
+                var from = r.G.transform.localPosition;
+                ShipChainView.Hull(round, out var min, out var max, out _);
+                float bottom = ShipHullBox.TryGetBottom(round, out float b) ? b : c.y - 6f;
+                float top = ShipHullBox.TryGetTop(round, out float t) ? t : c.y + 6f;
+                var safe = ChainStrands.SafeStart((from.x, from.y, from.z), r.G.OrbitRadius, min, max, bottom, top);
+                var start = new Vector3(safe.x, safe.y, safe.z);
+                var dir = start - c;
+                if (dir.sqrMagnitude < 0.01f) dir = Vector3.down;
+                r.G.ChainRelease(r.Shell, start, dir, now);
+            }
+            Releasing.Clear();
+            Waiting.Clear();
+            Chain.Clear();
+            _phase = Phase.None;
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: the descent began while the chain held {held} slime(s); {toOrbit} went straight to their orbits, the rest were there already.");
+        }
+
         /// <summary>Logs a refused teleport of a too-big slime, once per recall.</summary>
         public static void LogRefusal(BusinessGooAI g, string why)
         {
