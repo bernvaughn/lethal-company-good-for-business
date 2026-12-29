@@ -36,8 +36,6 @@ namespace GoodForBusiness.Logic
         public const float JoinBudgetSeconds = 8f;
         public const float MaxJoinSpeedFactor = 3f;
         public const float MinJoinSeconds = 1f;
-        /// <summary>The widest row, from the hull edge, must fit in this many metres.</summary>
-        public const float MaxRowReach = 40f;
         /// <summary>Clear space kept between two strands and between a strand and the door lane, in metres.</summary>
         public const float Margin = 1f;
         /// <summary>Half the width of the lane in front of the ship door, in metres.</summary>
@@ -341,10 +339,6 @@ namespace GoodForBusiness.Logic
         /// <summary>Strands swing down once the ground is farther than the longest hanging reach plus the clearance (or after a wait with no ground).</summary>
         public static bool ShouldSwingDown(float groundDistance, float longestReach, float clearance, float secondsSinceLever)
             => groundDistance >= 0f ? groundDistance - longestReach > clearance : secondsSinceLever > FallbackSwingSeconds;
-
-        /// <summary>At landing the strands swing up when the ground comes within the clearance and the margin of the longest reach.</summary>
-        public static bool ShouldSwingUp(float groundDistance, float longestReach, float clearance)
-            => groundDistance >= 0f && groundDistance - longestReach <= clearance + SwingUpMargin;
 
         /// <summary>
         /// A late slime flies faster: the speed is raised from <paramref name="flySpeed"/> up to 3 times that so it arrives in

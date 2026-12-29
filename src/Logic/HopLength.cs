@@ -55,15 +55,6 @@ namespace GoodForBusiness.Logic
             return (Peak * scale * (float)Math.Pow(k, 0.75), Duration * (float)Math.Sqrt(scale) * (float)Math.Pow(k, 0.2));
         }
 
-        /// <summary>Mean ground speed (m/s) of a hop run: mean length over take-off, air time and pause.</summary>
-        public static float TravelSpeed(float scale, float multiplier, float pause)
-        {
-            float m = ClampMultiplier(multiplier);
-            var (min, max) = Range(scale, m);
-            var arc = Arc(scale, m);
-            return (min + max) * 0.5f / (TakeOffSeconds + arc.duration + pause);
-        }
-
         /// <summary>
         /// Draws candidate spots tier by tier, full length first, then shorter. ok decides one spot.
         /// Returns the first spot that passes, with the length factor of its tier (tier share x multiplier).

@@ -40,15 +40,6 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void FactorOneIsStrictBox()
-        {
-            Assert.Equal(0.9f * 0.5f, Squeeze.SqueezedHalf(0.5f, 1f), 5);
-            Assert.Equal(0.9f * 0.5f * 0.33f, Squeeze.SqueezedHalf(0.5f, 0.33f), 5);
-            Assert.Equal(0.9f * 0.5f * 0.2f, Squeeze.SqueezedHalf(0.5f, 0.01f), 5);
-            Assert.Equal(0.9f * 0.5f, Squeeze.SqueezedHalf(0.5f, 5f), 5);
-        }
-
-        [Fact]
         public void SlimeInOpeningBlocksSegment()
         {
             var slimes = new List<(float x, float z, float r)> { (0.5f, 0.1f, 0.4f) };

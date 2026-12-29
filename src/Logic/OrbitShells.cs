@@ -501,23 +501,6 @@ namespace GoodForBusiness.Logic
             return start;
         }
 
-        /// <summary>
-        /// When each slime starts its gather, in seconds from the first, for slimes in gather order. Ring mates go one after the other
-        /// (each waits for the previous mate's flight to end); slimes on other shells start at once.
-        /// </summary>
-        public static float[] GatherSchedule(IReadOnlyList<ShellOrbit> orbits)
-        {
-            var start = new float[orbits.Count];
-            var freeAt = new Dictionary<int, float>();
-            for (int i = 0; i < orbits.Count; i++)
-            {
-                int key = RingKey(orbits[i]);
-                start[i] = freeAt.TryGetValue(key, out float f) ? f : 0f;
-                freeAt[key] = start[i] + GatherSeconds + RingMateGapSeconds;
-            }
-            return start;
-        }
-
         public static float GatherSeconds => GatherASeconds + GatherBSeconds;
     }
 }

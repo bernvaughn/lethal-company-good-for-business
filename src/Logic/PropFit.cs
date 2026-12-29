@@ -35,27 +35,6 @@ namespace GoodForBusiness.Logic
         /// <summary>The factor to apply to a world length on one axis, so that it holds in the root's local space.</summary>
         public static float InverseScale(float rootScale) => 1f / Safe(rootScale);
 
-        /// <summary>
-        /// The world up of the body's local Y after vanilla's rest rotation Euler(restX, yaw + floorYOffset + 90, restZ).
-        /// With a rest of (0, 0) it is (0, 1, 0) for every yaw.
-        /// </summary>
-        public static void RestUp(float restX, float restZ, float yawDegrees, out float x, out float y, out float z)
-        {
-            const float Rad = 0.017453292f;
-            // Unity applies Z, then X, then Y. The local up (0,1,0) goes through the same steps.
-            float a = restZ * Rad;
-            float ux = -(float)System.Math.Sin(a);
-            float uy = (float)System.Math.Cos(a);
-            float uz = 0f;
-            float b = restX * Rad;
-            float y2 = uy * (float)System.Math.Cos(b) - uz * (float)System.Math.Sin(b);
-            float z2 = uy * (float)System.Math.Sin(b) + uz * (float)System.Math.Cos(b);
-            float c = (yawDegrees + 90f) * Rad;
-            x = ux * (float)System.Math.Cos(c) + z2 * (float)System.Math.Sin(c);
-            y = y2;
-            z = -ux * (float)System.Math.Sin(c) + z2 * (float)System.Math.Cos(c);
-        }
-
         private static float Clamp(float v) => v < MinAxis ? MinAxis : v;
         private static float Safe(float scale) => scale > MinScale ? scale : 1f;
     }

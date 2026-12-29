@@ -86,13 +86,6 @@ namespace GoodForBusiness.Logic
             return table[Math.Max(0, Math.Min(stage, table.Length - 1))];
         }
 
-        /// <summary>Width of the door opening from the two jamb hit points along the lateral axis. 0 when unknown.</summary>
-        public static float DoorWidthFromHits(float left, float right)
-        {
-            float w = Math.Abs(right - left);
-            return float.IsNaN(w) || float.IsInfinity(w) ? 0f : w;
-        }
-
         /// <summary>Each lifted entry is this much above the one before.</summary>
         public const float LiftFactor = 1.25f;
 

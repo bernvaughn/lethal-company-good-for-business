@@ -14,7 +14,6 @@ namespace GoodForBusiness.Logic
         public readonly float X, Y, Z, Lift, PosXZ;
         public BodyPoseResult(float x, float y, float z, float lift, float posXZ = 1f) { X = x; Y = y; Z = z; Lift = lift; PosXZ = posXZ; }
         public static BodyPoseResult Neutral => new BodyPoseResult(1f, 1f, 1f, 1f);
-        public bool IsNeutral => X == 1f && Y == 1f && Z == 1f && Lift == 1f && PosXZ == 1f;
     }
 
     /// <summary>

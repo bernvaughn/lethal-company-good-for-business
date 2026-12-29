@@ -46,14 +46,6 @@ namespace GoodForBusiness.Logic
             !(f.IsTrigger || f.IsOwn || f.IsShip || f.IsItem || f.IsCreature || f.IsSlime || f.LargestExtent < SmallPropMeters
               || (f.IsTerrain && f.RiseAboveFloor <= TerrainWallMeters));
 
-        public static bool SphereOverlapsBox((float x, float y, float z) c, float r, (float x, float y, float z) min, (float x, float y, float z) max)
-        {
-            float dx = Math.Max(Math.Max(min.x - c.x, 0f), c.x - max.x);
-            float dy = Math.Max(Math.Max(min.y - c.y, 0f), c.y - max.y);
-            float dz = Math.Max(Math.Max(min.z - c.z, 0f), c.z - max.z);
-            return dx * dx + dy * dy + dz * dz < r * r;
-        }
-
         /// <summary>True when the body at this ground spot overlaps nothing. The callback gets the lifted sphere centre and the test radius.</summary>
         public static bool IsSpotClear(float x, float z, float floorY, float testRadius, Func<(float x, float y, float z), float, bool> overlaps) =>
             !overlaps((x, CenterY(floorY, testRadius), z), testRadius);

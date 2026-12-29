@@ -73,13 +73,5 @@ namespace GoodForBusiness.Tests
             Assert.True(HullKeepOut.ShouldFlyIn(20f, 20f));
             Assert.False(HullKeepOut.ShouldFlyIn(20.1f, 20f));
         }
-
-        [Fact] public void Filter_SpotsUnderTheHullAreDropped()
-        {
-            var under = new List<(float x, float z)> { (0f, 0f), (5f, -5f), (11f, 0f) };
-            Assert.Empty(HullKeepOut.Filter(under, Min, Max, 1.5f));
-            var mixed = new List<(float x, float z)> { (0f, 0f), (30f, 0f) };
-            Assert.Equal(new[] { (30f, 0f) }, HullKeepOut.Filter(mixed, Min, Max, 1.5f));
-        }
     }
 }

@@ -75,15 +75,6 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void GlideStartsAtFromAndEndsAtTo()
-        {
-            var from = (1f, 2f, 3f);
-            var to = (11f, 12f, 13f);
-            Assert.Equal(from, OrbitFloat.Glide(from, to, 0f, 4f));
-            Assert.Equal(to, OrbitFloat.Glide(from, to, 9f, 4f));
-        }
-
-        [Fact]
         public void ClearRadiusAddsTheMargin()
         {
             float r = OrbitFloat.ClearRadius(new[] { (3f, 0f, 4f), (1f, 0f, 0f) }, (0f, 0f, 0f), 3f);
@@ -94,10 +85,8 @@ namespace GoodForBusiness.Tests
         public void EmptyLayoutIsEmpty() => Assert.Empty(OrbitFloat.Layout(new float[0], Clear, OrbitFloat.Gap, 0f));
 
         [Fact]
-        public void ALongFlightTakesLongerAndArcs()
+        public void ALongFlightArcs()
         {
-            Assert.Equal(OrbitFloat.LiftSeconds, OrbitFloat.LiftDuration(5f));
-            Assert.True(OrbitFloat.LiftDuration(80f) > OrbitFloat.LiftSeconds);
             Assert.Equal(0f, OrbitFloat.ArcHeight(80f, 0f, 10f), 3);
             Assert.Equal(0f, OrbitFloat.ArcHeight(80f, 10f, 10f), 3);
             Assert.True(OrbitFloat.ArcHeight(80f, 5f, 10f) > 5f);

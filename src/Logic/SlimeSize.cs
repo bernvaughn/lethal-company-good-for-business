@@ -5,7 +5,7 @@ namespace GoodForBusiness.Logic
 {
     /// <summary>
     /// Personal size factor of one slime. Shown size is stage size times this factor, for the slime's whole life.
-    /// The wander story reads <see cref="Bravery"/>. The too-big story reads <see cref="ClampForDoor"/>.
+    /// The wander story reads <see cref="Bravery"/>. The too-big story reads the door width.
     /// </summary>
     public static class SlimeSize
     {
@@ -60,18 +60,6 @@ namespace GoodForBusiness.Logic
             if (s + 1 < stageBravery.Count) value = Math.Min(value, stageBravery[s + 1]);
             if (s - 1 >= 0) value = Math.Max(value, stageBravery[s - 1]);
             return value;
-        }
-
-        /// <summary>
-        /// Keeps the picture honest about the door. A stage that fits looks narrower than the door.
-        /// The too-big stage looks wider. A door width of 0 or less means unknown.
-        /// </summary>
-        public static float ClampForDoor(float shownWidth, bool fitsByStage, float doorWidth, float margin = 0.05f)
-        {
-            if (doorWidth <= 0f) return shownWidth;
-            return fitsByStage
-                ? Math.Min(shownWidth, doorWidth * (1f - margin))
-                : Math.Max(shownWidth, doorWidth * (1f + margin));
         }
     }
 }

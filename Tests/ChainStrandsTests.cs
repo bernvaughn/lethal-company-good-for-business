@@ -9,6 +9,7 @@ namespace GoodForBusiness.Tests
     public class ChainStrandsTests
     {
         private static readonly (float x, float z) Min = (-6f, -8f), Max = (6f, 8f), Door = (0f, 8f);
+        private const float MaxRowReach = 40f; // the widest row, from the hull edge, must fit in this many metres
         private const float Bottom = -4f, Top = 4f, HingeY = Bottom - ShipChain.PivotGap;
 
         private static float[] Radii(int n) => Enumerable.Range(0, n).Select(i => i % 3 == 0 ? 1.4f : i % 3 == 1 ? 2.1f : 3.0f).ToArray();
@@ -104,7 +105,7 @@ namespace GoodForBusiness.Tests
                 var h = layout.Hinge(i);
                 if (h.Side == 3) Assert.True(Math.Abs(h.X - Door.x) >= ChainStrands.DoorHalfLane);
             }
-            Assert.All(slots, s => Assert.True(ChainStrands.RowReach(s.Depth, 2.12f) <= ChainStrands.MaxRowReach));
+            Assert.All(slots, s => Assert.True(ChainStrands.RowReach(s.Depth, 2.12f) <= MaxRowReach));
         }
 
         [Theory]
@@ -198,14 +199,12 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void StrandsSwingDownWhenHighAndUpWhenNearTheGround()
+        public void StrandsSwingDownWhenHigh()
         {
             Assert.False(ChainStrands.ShouldSwingDown(20f, 25f, 3f, 1f));
             Assert.True(ChainStrands.ShouldSwingDown(40f, 25f, 3f, 1f));
             Assert.False(ChainStrands.ShouldSwingDown(-1f, 25f, 3f, 2f));
             Assert.True(ChainStrands.ShouldSwingDown(-1f, 25f, 3f, ChainStrands.FallbackSwingSeconds + 1f));
-            Assert.False(ChainStrands.ShouldSwingUp(100f, 25f, 3f));
-            Assert.True(ChainStrands.ShouldSwingUp(35f, 25f, 3f));
         }
     }
 }

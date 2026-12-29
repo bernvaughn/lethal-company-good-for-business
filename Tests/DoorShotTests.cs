@@ -12,7 +12,79 @@ namespace GoodForBusiness.Tests
         private static readonly P3 Door = new P3(10, 1.25f, 4);
 
         private static bool Crosses(params P3[] pts) =>
-            DoorShot.CrossesOnlyAtDoor(pts, pts.Length, Lo, Hi, Door, (1f, 0f), 1f, 0f, 2.5f, 0.4f);
+            CrossesOnlyAtDoor(pts, pts.Length, Lo, Hi, Door, (1f, 0f), 1f, 0f, 2.5f, 0.4f);
+
+        /// <summary>
+        /// True when no segment leaves the room box except through the door rectangle, and none enters through the ceiling.
+        /// The box is ship-local. The door is a rectangle on the door plane: centre, flat outward normal, half width, bottom and top y.
+        /// A start outside the box (the upper floor) may enter it from the side, as the stairs do. The physical check is a sphere cast.
+        /// </summary>
+        private static bool CrossesOnlyAtDoor(IList<P3> points, int count, P3 roomMin, P3 roomMax, P3 doorCentre, (float x, float z) doorNormal,
+            float doorHalfWidth, float doorBottom, float doorTop, float radius)
+        {
+            float nl = (float)Math.Sqrt(doorNormal.x * doorNormal.x + doorNormal.z * doorNormal.z);
+            if (nl < 1e-4f) return false;
+            float nx = doorNormal.x / nl, nz = doorNormal.z / nl;
+            float lx = -nz, lz = nx;
+            for (int i = 1; i < count; i++)
+            {
+                var a = points[i - 1];
+                var b = points[i];
+                bool ina = Inside(a, roomMin, roomMax), inb = Inside(b, roomMin, roomMax);
+                if (ina && inb) continue;
+                if (!ina && !inb)
+                {
+                    // Both outside: only a segment cutting through the box would matter, and that is a wall crossing.
+                    if (SegmentHitsBox(a, b, roomMin, roomMax)) return false;
+                    continue;
+                }
+                if (ina)
+                {
+                    var exit = ExitPoint(a, b, roomMin, roomMax);
+                    float ox = exit.X - doorCentre.X, oz = exit.Z - doorCentre.Z;
+                    float along = ox * nx + oz * nz;
+                    float side = ox * lx + oz * lz;
+                    bool atDoor = Math.Abs(along) <= 0.6f + radius && Math.Abs(side) <= doorHalfWidth + 0.05f
+                        && exit.Y >= doorBottom - 0.05f && exit.Y <= doorTop + 0.05f;
+                    if (!atDoor) return false;
+                }
+                else
+                {
+                    var entry = ExitPoint(b, a, roomMin, roomMax);
+                    if (entry.Y >= roomMax.Y - 0.05f) return false; // never through the ceiling
+                }
+            }
+            return true;
+        }
+
+        private static bool Inside(P3 p, P3 lo, P3 hi) => p.X >= lo.X && p.X <= hi.X && p.Y >= lo.Y && p.Y <= hi.Y && p.Z >= lo.Z && p.Z <= hi.Z;
+
+        private static bool SegmentHitsBox(P3 a, P3 b, P3 lo, P3 hi)
+        {
+            float t0 = 0f, t1 = 1f;
+            return Clip(a.X, b.X - a.X, lo.X, hi.X, ref t0, ref t1) && Clip(a.Y, b.Y - a.Y, lo.Y, hi.Y, ref t0, ref t1)
+                && Clip(a.Z, b.Z - a.Z, lo.Z, hi.Z, ref t0, ref t1);
+        }
+
+        /// <summary>The point where the segment from the inside point <paramref name="a"/> to <paramref name="b"/> leaves the box.</summary>
+        private static P3 ExitPoint(P3 a, P3 b, P3 lo, P3 hi)
+        {
+            float t0 = 0f, t1 = 1f;
+            Clip(a.X, b.X - a.X, lo.X, hi.X, ref t0, ref t1);
+            Clip(a.Y, b.Y - a.Y, lo.Y, hi.Y, ref t0, ref t1);
+            Clip(a.Z, b.Z - a.Z, lo.Z, hi.Z, ref t0, ref t1);
+            return P3.Lerp(a, b, t1);
+        }
+
+        private static bool Clip(float p, float d, float lo, float hi, ref float t0, ref float t1)
+        {
+            if (Math.Abs(d) < 1e-6f) return p >= lo && p <= hi;
+            float ta = (lo - p) / d, tb = (hi - p) / d;
+            if (ta > tb) { float s = ta; ta = tb; tb = s; }
+            if (ta > t0) t0 = ta;
+            if (tb < t1) t1 = tb;
+            return t0 <= t1;
+        }
 
         [Fact]
         public void TheSwellLastsOneSecondAndTheShotEndsAtRest()
@@ -48,11 +120,8 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void TheSquashIsFullAtTheDoorPlaneAndGoneFarAway()
+        public void TheLookNarrowsWhileTheBodyIsSquashed()
         {
-            Assert.Equal(1f, DoorShot.SquashWeight(0f), 3);
-            Assert.Equal(0f, DoorShot.SquashWeight(DoorShot.SquashReach), 3);
-            Assert.Equal(0f, DoorShot.SquashWeight(-2f), 3);
             var full = DoorSqueeze.Scale(2.5f, 1.5f, DoorSqueeze.Margin);
             float t = DoorShot.TimeAtFraction(0.4f);
             var look = DoorShot.Look(t, 10f, 4f, full, 1.3f);

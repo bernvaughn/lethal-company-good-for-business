@@ -9,8 +9,10 @@ namespace GoodForBusiness.Tests
         public static float[] Scales()
             => SizeStages.ParseScales(SizeStages.DefaultScales).Concat(new[] { 2f, 12f, 1.8f }).ToArray();
 
+        private static float HalfHeight(float scale) => FeedBox.Size.y / 2f * scale;
+
         private static float Dist(float scale, float ex, float ey)
-            => InteractReach.BoxDistance(ex, ey - FeedBox.CenterY(scale), 0f, FeedBox.HalfWidth(scale), FeedBox.HalfHeight(scale), FeedBox.HalfWidth(scale));
+            => InteractReach.BoxDistance(ex, ey - FeedBox.CenterY(scale), 0f, FeedBox.HalfWidth(scale), HalfHeight(scale), FeedBox.HalfWidth(scale));
 
         [Fact] public void Box_EnclosesDome_AtEveryScale()
         {
@@ -19,8 +21,8 @@ namespace GoodForBusiness.Tests
                 float r = FeedBox.BodyRadius(s);
                 Assert.True(FeedBox.HalfWidth(s) >= r - 1e-4f, "width " + s);
                 Assert.True(FeedBox.HalfWidth(s) <= r + 0.02f * s, "pad " + s);
-                Assert.True(FeedBox.CenterY(s) - FeedBox.HalfHeight(s) <= 1e-4f, "bottom " + s);
-                Assert.True(FeedBox.CenterY(s) + FeedBox.HalfHeight(s) >= FeedBox.BodyHeight(s) - 1e-4f, "top " + s);
+                Assert.True(FeedBox.CenterY(s) - HalfHeight(s) <= 1e-4f, "bottom " + s);
+                Assert.True(FeedBox.CenterY(s) + HalfHeight(s) >= FeedBox.BodyHeight(s) - 1e-4f, "top " + s);
             }
         }
 

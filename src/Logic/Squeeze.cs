@@ -20,9 +20,6 @@ namespace GoodForBusiness.Logic
 
         public static float ClampFactor(float factor) => Math.Min(MaxFactor, Math.Max(MinFactor, factor));
 
-        /// <summary>Half width (m) of the squeezed path box. Factor 1 gives the strict box.</summary>
-        public static float SqueezedHalf(float radius, float factor) => BoxShare * radius * ClampFactor(factor);
-
         /// <summary>Width (m) of an opening from its clear half width.</summary>
         public static float OpeningWidth(float clearHalf) => 2f * clearHalf;
 

@@ -8,7 +8,15 @@ namespace GoodForBusiness.Tests
     {
         // A wall box: x from 10 to 11, wide in z, 8 m high.
         private static readonly (float, float, float) Min = (10f, 0f, -50f), Max = (11f, 8f, 50f);
-        private static bool Overlaps((float x, float y, float z) c, float r) => BuildingClearance.SphereOverlapsBox(c, r, Min, Max);
+        private static bool Overlaps((float x, float y, float z) c, float r) => SphereOverlapsBox(c, r, Min, Max);
+
+        private static bool SphereOverlapsBox((float x, float y, float z) c, float r, (float x, float y, float z) min, (float x, float y, float z) max)
+        {
+            float dx = Math.Max(Math.Max(min.x - c.x, 0f), c.x - max.x);
+            float dy = Math.Max(Math.Max(min.y - c.y, 0f), c.y - max.y);
+            float dz = Math.Max(Math.Max(min.z - c.z, 0f), c.z - max.z);
+            return dx * dx + dy * dy + dz * dz < r * r;
+        }
 
         [Fact]
         public void CenterClearButBodyOverlapping_IsRefused()
@@ -26,7 +34,7 @@ namespace GoodForBusiness.Tests
         public void GroundBelowTheBodyNeverCounts()
         {
             // A flat slab of ground under the spot.
-            bool Ground((float x, float y, float z) c, float r) => BuildingClearance.SphereOverlapsBox(c, r, (-99f, -5f, -99f), (99f, 0f, 99f));
+            bool Ground((float x, float y, float z) c, float r) => SphereOverlapsBox(c, r, (-99f, -5f, -99f), (99f, 0f, 99f));
             Assert.True(BuildingClearance.IsSpotClear(0f, 0f, 0f, 3.4f, Ground));
         }
 

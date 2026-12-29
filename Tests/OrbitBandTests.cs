@@ -164,32 +164,5 @@ namespace GoodForBusiness.Tests
             Assert.True(closest >= 0f, $"ring mates overlap in the drift by {-closest}");
             Assert.True(sched.Max() < 300f, "the release takes too long");
         }
-
-        [Fact]
-        public void RingMatesNeverPassEachOtherDuringTheGather()
-        {
-            var r = Radii(32);
-            var b = OrbitShells.AssignBand(r, Clear, Min, Max, Spread, 2);
-            // Links hang one under the other, a body width apart (several strands side by side).
-            var depths = new float[32];
-            for (int i = 1; i < 32; i++) depths[i] = depths[i - 1] + 7f;
-            var anchor = Enumerable.Range(0, 32).Select(i => (x: ((i % 8) - 3.5f) * 8f, y: -5f - depths[i / 8 * 2], z: 0f)).ToArray();
-            var start = OrbitShells.GatherSchedule(b.Orbits);
-            float closest = float.MaxValue;
-            for (float t = 0f; t < start.Max() + OrbitShells.GatherSeconds + 2f; t += 0.25f)
-                for (int i = 0; i < 32; i++)
-                    for (int j = i + 1; j < 32; j++)
-                    {
-                        if (Math.Abs(b.Orbits[i].Rho - b.Orbits[j].Rho) > 0.01f) continue;
-                        // Only while both are out on their sphere: near the chain, anchors and links are the chain's own business.
-                        var pi = OrbitShells.GatherPath(b.Orbits[i], anchor[i], start[i], t); var pj = OrbitShells.GatherPath(b.Orbits[j], anchor[j], start[j], t);
-                        if (Len(pi) < b.Orbits[i].Rho * 0.8f || Len(pj) < b.Orbits[j].Rho * 0.8f) continue;
-                        float gap = RingMateGap(b.Orbits, r, i, j, (k, tt) => OrbitShells.GatherPath(b.Orbits[k], anchor[k], start[k], tt), t);
-                        if (gap < 0.5f) Console.WriteLine($"GATHER {i},{j} t={t} st {start[i]:0.0},{start[j]:0.0} gap {gap:0.00} pos {OrbitShells.GatherPath(b.Orbits[i], anchor[i], start[i], t)} {OrbitShells.GatherPath(b.Orbits[j], anchor[j], start[j], t)}");
-                        closest = Math.Min(closest, gap);
-                    }
-            Console.WriteLine($"closest ring mate pass in the gather: {closest:0.00} m, last start {start.Max():0.0} s");
-            Assert.True(closest >= 0f, $"ring mates overlap in the gather by {-closest}");
-        }
     }
 }

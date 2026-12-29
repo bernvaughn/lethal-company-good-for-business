@@ -15,6 +15,8 @@ namespace GoodForBusiness.Tests
         private static float Dist((float x, float y, float z) a, (float x, float y, float z) b) =>
             (float)Math.Sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
 
+        private static float GateTime(EjectionPath.Lane lane) => lane.Delay + EjectionPath.ToDoorSeconds;
+
         private static EjectionPath.Lane Lane(int rank = 0, int count = 1, int seed = 7, bool outside = false) =>
             EjectionPath.Plan(rank, count, seed, 0.3f, outside);
 
@@ -37,7 +39,7 @@ namespace GoodForBusiness.Tests
         public void PassesItsGateNearTheDoor()
         {
             var lane = Lane(3, 10);
-            var p = EjectionPath.Position(Start, Door, Space, true, EjectionPath.GateTime(lane), lane);
+            var p = EjectionPath.Position(Start, Door, Space, true, GateTime(lane), lane);
             Assert.True(Dist(p, Door) <= EjectionPath.GateSpacing * 0.3f * (float)Math.Sqrt(10) + 0.01f);
         }
 
@@ -143,8 +145,8 @@ namespace GoodForBusiness.Tests
                 for (int i = 0; i < count; i++)
                     for (int j = i + 1; j < count; j++)
                     {
-                        if (inside[i] && t < EjectionPath.GateTime(lanes[i])) continue;
-                        if (inside[j] && t < EjectionPath.GateTime(lanes[j])) continue;
+                        if (inside[i] && t < GateTime(lanes[i])) continue;
+                        if (inside[j] && t < GateTime(lanes[j])) continue;
                         if (!inside[i] && t < lanes[i].Delay) continue;
                         if (!inside[j] && t < lanes[j].Delay) continue;
                         Assert.True(Dist(pos[i], pos[j]) >= radii[i] + radii[j] - 1e-3f,
