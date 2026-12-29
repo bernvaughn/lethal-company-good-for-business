@@ -285,6 +285,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> SuperJumpMinMeters { get; }
         public ConfigEntry<float> SuperJumpMaxMeters { get; }
         public ConfigEntry<float> SuperJumpMaxMetersTooBig { get; }
+        public ConfigEntry<float> SuperJumpBridgeMaxMeters { get; }
         public ConfigEntry<float> SuperJumpCooldownSeconds { get; }
         public ConfigEntry<float> SuperJumpWindUpSeconds { get; }
         public ConfigEntry<float> SuperJumpSoundVolume { get; }
@@ -822,6 +823,9 @@ namespace GoodForBusiness.Configuration
                     new AcceptableValueRange<float>(10f, 300f)));
             SuperJumpMaxMetersTooBig = config.Bind("Super Jump", "SuperJumpMaxMetersTooBig", 150f,
                 new ConfigDescription("The farthest a too-big slime jumps, in metres in a straight line.",
+                    new AcceptableValueRange<float>(10f, 300f)));
+            SuperJumpBridgeMaxMeters = config.Bind("Super Jump", "BridgeMaxMeters", 150f,
+                new ConfigDescription("Only for bridges. The farthest a slime jumps across a bridge, out or home, in a straight line in metres. A too-big slime uses the larger of this limit and SuperJumpMaxMetersTooBig.",
                     new AcceptableValueRange<float>(10f, 300f)));
             SuperJumpCooldownSeconds = config.Bind("Super Jump", "SuperJumpCooldownSeconds", 8f,
                 new ConfigDescription("Seconds a slime waits between two voluntary super jumps (plus up to a quarter more).",

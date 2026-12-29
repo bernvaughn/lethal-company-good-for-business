@@ -95,6 +95,12 @@ namespace GoodForBusiness.Logic
         /// <summary>The distance from the strip start to the strip end along the centre line (the bridge itself).</summary>
         public static float Deck(Strip s) => Progress((s.End.x, s.End.z), s.Centre).total;
 
+        public static float Reach(SuperJumpSize size, float ordinaryReach, float bridgeMax)
+        {
+            if (size == SuperJumpSize.Baby || ordinaryReach <= 0f) return 0f;
+            return size == SuperJumpSize.TooBig ? Math.Max(ordinaryReach, bridgeMax) : bridgeMax;
+        }
+
         /// <summary>What a slime at its place does about the strip ahead. A reach of zero (a baby, super jump off, not grown) is out of range.</summary>
         public static BridgeAction Decide(float span, float reach, bool atLaunch)
         {
