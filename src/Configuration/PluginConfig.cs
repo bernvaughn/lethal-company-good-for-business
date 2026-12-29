@@ -22,7 +22,8 @@ namespace GoodForBusiness.Configuration
 
         // Equipment slime
         public ConfigEntry<int> EquipmentSlimeWeight { get; }
-        public ConfigEntry<int> EquipmentSlimeGrowthCost { get; }
+        public ConfigEntry<string> EquipmentSlimeGrowthCost { get; }
+        public ConfigEntry<string> EquipmentSlimeStageGrowthCosts { get; }
         public ConfigEntry<string> AllowedItems { get; }
         public ConfigEntry<string> BlockedItems { get; }
         public ConfigEntry<SelectionMode> SelectionMode { get; }
@@ -34,13 +35,15 @@ namespace GoodForBusiness.Configuration
 
         // Bee lover slime
         public ConfigEntry<int> BeeLoverSlimeWeight { get; }
-        public ConfigEntry<int> BeeLoverSlimeGrowthCost { get; }
+        public ConfigEntry<string> BeeLoverSlimeGrowthCost { get; }
+        public ConfigEntry<string> BeeLoverSlimeStageGrowthCosts { get; }
         public ConfigEntry<int> SlimedBeehiveValue { get; }
         public ConfigEntry<float> BeeLoverTripSeconds { get; }
 
         // Medic slime
         public ConfigEntry<int> MedicSlimeWeight { get; }
-        public ConfigEntry<int> MedicSlimeGrowthCost { get; }
+        public ConfigEntry<string> MedicSlimeGrowthCost { get; }
+        public ConfigEntry<string> MedicSlimeStageGrowthCosts { get; }
         public ConfigEntry<bool> GoesToHurtPlayers { get; }
         public ConfigEntry<int> HurtPlayerHealth { get; }
         public ConfigEntry<float> HurtPlayerRangeMeters { get; }
@@ -56,7 +59,8 @@ namespace GoodForBusiness.Configuration
 
         // Lantern slime
         public ConfigEntry<int> LanternSlimeWeight { get; }
-        public ConfigEntry<int> LanternSlimeGrowthCost { get; }
+        public ConfigEntry<string> LanternSlimeGrowthCost { get; }
+        public ConfigEntry<string> LanternSlimeStageGrowthCosts { get; }
         public ConfigEntry<bool> LanternGoesInside { get; }
         public ConfigEntry<float> LanternBabyLightIntensity { get; }
         public ConfigEntry<float> LanternGrownLightIntensity { get; }
@@ -74,7 +78,8 @@ namespace GoodForBusiness.Configuration
 
         // Scout slime
         public ConfigEntry<int> ScoutSlimeWeight { get; }
-        public ConfigEntry<int> ScoutSlimeGrowthCost { get; }
+        public ConfigEntry<string> ScoutSlimeGrowthCost { get; }
+        public ConfigEntry<string> ScoutSlimeStageGrowthCosts { get; }
         public ConfigEntry<bool> ScoutGoesInside { get; }
         public ConfigEntry<float> ScoutWaitSeconds { get; }
         public ConfigEntry<float> ScoutHopPauseSeconds { get; }
@@ -85,7 +90,8 @@ namespace GoodForBusiness.Configuration
 
         // Scavenger slime (needs Sell Bodies)
         public ConfigEntry<int> ScavengerSlimeWeight { get; }
-        public ConfigEntry<int> ScavengerSlimeGrowthCost { get; }
+        public ConfigEntry<string> ScavengerSlimeGrowthCost { get; }
+        public ConfigEntry<string> ScavengerSlimeStageGrowthCosts { get; }
         public ConfigEntry<float> ScavengerHaulRangeMeters { get; }
         public ConfigEntry<float> ScavengerReachSeconds { get; }
         public ConfigEntry<bool> ScavengerEntersFacility { get; }
@@ -93,7 +99,8 @@ namespace GoodForBusiness.Configuration
 
         // Casino slime (needs Lethal Casino)
         public ConfigEntry<int> CasinoSlimeWeight { get; }
-        public ConfigEntry<int> CasinoSlimeGrowthCost { get; }
+        public ConfigEntry<string> CasinoSlimeGrowthCost { get; }
+        public ConfigEntry<string> CasinoSlimeStageGrowthCosts { get; }
         public ConfigEntry<string> CasinoWorthlessFeedRangePerSizeStage { get; }
         public ConfigEntry<string> CasinoChipValueRangePerSizeStage { get; }
         public ConfigEntry<bool> CasinoEatsKeys { get; }
@@ -104,7 +111,8 @@ namespace GoodForBusiness.Configuration
 
         // Rescue slime (needs Hung to Dry)
         public ConfigEntry<int> RescueSlimeWeight { get; }
-        public ConfigEntry<int> RescueSlimeGrowthCost { get; }
+        public ConfigEntry<string> RescueSlimeGrowthCost { get; }
+        public ConfigEntry<string> RescueSlimeStageGrowthCosts { get; }
         public ConfigEntry<bool> RescueGoesInside { get; }
         public ConfigEntry<float> RescueRangeMeters { get; }
         public ConfigEntry<float> RescueRangeMetersTooBig { get; }
@@ -116,7 +124,8 @@ namespace GoodForBusiness.Configuration
 
         // Porter slime
         public ConfigEntry<int> PorterSlimeWeight { get; }
-        public ConfigEntry<int> PorterSlimeGrowthCost { get; }
+        public ConfigEntry<string> PorterSlimeGrowthCost { get; }
+        public ConfigEntry<string> PorterSlimeStageGrowthCosts { get; }
         public ConfigEntry<float> PorterPickupMeters { get; }
         public ConfigEntry<string> PorterCarryCountPerSizeStage { get; }
         public ConfigEntry<bool> GiantsOpenDropship { get; }
@@ -127,7 +136,8 @@ namespace GoodForBusiness.Configuration
 
         // Forager slime
         public ConfigEntry<int> ForagerSlimeWeight { get; }
-        public ConfigEntry<int> ForagerSlimeGrowthCost { get; }
+        public ConfigEntry<string> ForagerSlimeGrowthCost { get; }
+        public ConfigEntry<string> ForagerSlimeStageGrowthCosts { get; }
         public ConfigEntry<float> ForageRangeMeters { get; }
         public ConfigEntry<float> ForageRangeMetersTooBig { get; }
         public ConfigEntry<string> ForagerCarryCountPerSizeStage { get; }
@@ -135,7 +145,8 @@ namespace GoodForBusiness.Configuration
 
         // Distraction slime
         public ConfigEntry<int> DistractionSlimeWeight { get; }
-        public ConfigEntry<int> DistractionSlimeGrowthCost { get; }
+        public ConfigEntry<string> DistractionSlimeGrowthCost { get; }
+        public ConfigEntry<string> DistractionSlimeStageGrowthCosts { get; }
         public ConfigEntry<float> DistractionJumpReachMeters { get; }
         public ConfigEntry<float> DistractionJumpReachMetersTooBig { get; }
         public ConfigEntry<float> DistractionNoticeMeters { get; }
@@ -144,15 +155,79 @@ namespace GoodForBusiness.Configuration
 
         // Cooking slime
         public ConfigEntry<int> CookingSlimeWeight { get; }
-        public ConfigEntry<int> CookingSlimeGrowthCost { get; }
+        public ConfigEntry<string> CookingSlimeGrowthCost { get; }
+        public ConfigEntry<string> CookingSlimeStageGrowthCosts { get; }
         public ConfigEntry<string> CookingForageCountPerSizeStage { get; }
 
-        /// <summary>Growth cost for a slime kind, from config.</summary>
+        private const string PerKindCostText = "Total scrap value to feed before this kind grows. Empty uses [Grown Slime] GrowthCost. A whole number above 0 here wins for this kind only. A change applies to slimes that are already fed.";
+        private const string PerKindStagesText = "Comma-separated extra scrap value per size stage above the first grown size, for this kind only. Empty uses [Grown Slime] StageGrowthCosts. A list here wins for this kind only. It needs the same number of entries as [Grown Slime] StageGrowthCosts, each a whole number above 0.";
+
+        private Dictionary<Core.SlimeType, (ConfigEntry<string> Cost, ConfigEntry<string> Stages)>? _kindCosts;
+        private readonly HashSet<string> _warnedCosts = new HashSet<string>();
+
+        private Dictionary<Core.SlimeType, (ConfigEntry<string> Cost, ConfigEntry<string> Stages)> KindCosts()
+            => _kindCosts ??= new Dictionary<Core.SlimeType, (ConfigEntry<string>, ConfigEntry<string>)>
+            {
+                [Core.SlimeType.Equipment] = (EquipmentSlimeGrowthCost, EquipmentSlimeStageGrowthCosts),
+                [Core.SlimeType.BeeLover] = (BeeLoverSlimeGrowthCost, BeeLoverSlimeStageGrowthCosts),
+                [Core.SlimeType.Medic] = (MedicSlimeGrowthCost, MedicSlimeStageGrowthCosts),
+                [Core.SlimeType.Lantern] = (LanternSlimeGrowthCost, LanternSlimeStageGrowthCosts),
+                [Core.SlimeType.Scout] = (ScoutSlimeGrowthCost, ScoutSlimeStageGrowthCosts),
+                [Core.SlimeType.Scavenger] = (ScavengerSlimeGrowthCost, ScavengerSlimeStageGrowthCosts),
+                [Core.SlimeType.Casino] = (CasinoSlimeGrowthCost, CasinoSlimeStageGrowthCosts),
+                [Core.SlimeType.Rescue] = (RescueSlimeGrowthCost, RescueSlimeStageGrowthCosts),
+                [Core.SlimeType.Porter] = (PorterSlimeGrowthCost, PorterSlimeStageGrowthCosts),
+                [Core.SlimeType.Forager] = (ForagerSlimeGrowthCost, ForagerSlimeStageGrowthCosts),
+                [Core.SlimeType.Distraction] = (DistractionSlimeGrowthCost, DistractionSlimeStageGrowthCosts),
+                [Core.SlimeType.Cooking] = (CookingSlimeGrowthCost, CookingSlimeStageGrowthCosts),
+            };
+
+        /// <summary>The per-kind stage cost text, or empty.</summary>
+        public string KindStageCostText(Core.SlimeType kind) => KindCosts().TryGetValue(kind, out var e) ? e.Stages.Value : "";
+
+        /// <summary>First growth step for a slime kind: its own setting, else [Grown Slime] GrowthCost.</summary>
         public int GrowthCostFor(Core.SlimeType kind)
-            => kind == Core.SlimeType.Forager ? ForagerSlimeGrowthCost.Value : kind == Core.SlimeType.Cooking ? CookingSlimeGrowthCost.Value : kind == Core.SlimeType.Distraction ? DistractionSlimeGrowthCost.Value : kind == Core.SlimeType.Casino ? CasinoSlimeGrowthCost.Value : kind == Core.SlimeType.Scavenger ? ScavengerSlimeGrowthCost.Value : kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, RescueSlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
+        {
+            int all = AllSlimesGrowthCost.Value;
+            if (!KindCosts().TryGetValue(kind, out var e)) return all;
+            int v = GrowthCostRules.ResolveFirst(e.Cost.Value, all, out _);
+            return v;
+        }
+
+        /// <summary>Extra cost per stage for a slime kind: its own list, else [Grown Slime] StageGrowthCosts.</summary>
+        public int[] StageCostsFor(Core.SlimeType kind)
+        {
+            var all = SizeStages.ParseCosts(StageGrowthCosts.Value);
+            if (!KindCosts().TryGetValue(kind, out var e)) return all;
+            return GrowthCostRules.ResolveStages(e.Stages.Value, all, out _);
+        }
+
+        /// <summary>Checks every per-kind cost entry. Warns once per bad text.</summary>
+        private void CheckKindCosts()
+        {
+            int all = AllSlimesGrowthCost.Value;
+            var allStages = SizeStages.ParseCosts(StageGrowthCosts.Value);
+            foreach (var pair in KindCosts())
+            {
+                GrowthCostRules.ResolveFirst(pair.Value.Cost.Value, all, out var badCost);
+                WarnCost(pair.Value.Cost, badCost, all.ToString(), "Expected a whole number above 0");
+                GrowthCostRules.ResolveStages(pair.Value.Stages.Value, allStages, out var badStages);
+                WarnCost(pair.Value.Stages, badStages, string.Join(",", allStages), "Expected " + allStages.Length + " whole numbers above 0, comma-separated");
+            }
+        }
+
+        private void WarnCost(ConfigEntry<string> entry, bool bad, string fallback, string reason)
+        {
+            string id = entry.Definition.Section + "|" + entry.Definition.Key;
+            string mark = id + "|" + entry.Value;
+            if (!bad) { _warnedCosts.RemoveWhere(x => x.StartsWith(id + "|")); return; }
+            if (!_warnedCosts.Add(mark)) return;
+            GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] " + GrowthCostRules.WarningText(entry.Definition.Section, entry.Definition.Key, fallback, reason));
+        }
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
+        public ConfigEntry<int> AllSlimesGrowthCost { get; }
         public ConfigEntry<string> StageGrowthCosts { get; }
         public ConfigEntry<float> BabySize { get; }
         public ConfigEntry<string> SizePerSizeStage { get; }
@@ -333,143 +408,6 @@ namespace GoodForBusiness.Configuration
                     + (def.RequiredModGuid != null ? $" Needs the mod {def.RequiredModName}. Without it this kind is off." : "");
                 KindEnabled[def.Kind] = config.Bind(SlimeKindTable.Section, def.ConfigKey, true, text);
             }
-            MigrateOldEnableKeys(config);
-        }
-
-        /// <summary>One time, best effort: move the old [Medic Slime] RegrowPerDay value to [Grown Slime] RegrowPerDay.</summary>
-        private void RetireOldDangerKeys(ConfigFile config)
-        {
-            try
-            {
-                var prop = typeof(ConfigFile).GetProperty("OrphanedEntries", Compat.Reflect.All);
-                var orphans = prop?.GetValue(config) as Dictionary<ConfigDefinition, string>;
-                if (orphans == null) return;
-                bool any = false;
-                foreach (var key in ConfigRules.RetiredDangerKeys)
-                    any |= orphans.Remove(new ConfigDefinition("Danger", key));
-                bool distract = false;
-                foreach (var key in ConfigRules.RetiredDistractionKeys)
-                    distract |= orphans.Remove(new ConfigDefinition("Distraction Slime", key));
-                if (distract)
-                    GoodForBusinessPlugin.Log?.LogInfo("[GoodForBusiness] Retired the old [Distraction Slime] Distracts setting. Its value is not used. See NeverDistracts.");
-                if (!any && !distract) return;
-                if (!any) { config.Save(); return; }
-                GoodForBusinessPlugin.Log?.LogInfo("[GoodForBusiness] Retired the old [Danger] MonstersThatAttackSlimes and HungToDrySpidersAttackSlimes settings. Their values are not used. See MonstersThatIgnoreSlimes.");
-                config.Save();
-            }
-            catch (System.Exception e)
-            {
-                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not drop the retired Danger settings. They are ignored. " + e.Message);
-            }
-        }
-
-        private void MigrateRescueRange(ConfigFile config)
-        {
-            try
-            {
-                var moved = ConfigRules.MigratedOldDefault(RescueRangeMeters.Value, RescueRules.OldRescueRange, RescueRules.DefaultRescueRange);
-                if (moved == null) return;
-                RescueRangeMeters.Value = moved.Value;
-                GoodForBusinessPlugin.Log?.LogInfo("[GoodForBusiness] Moved [Rescue Slime] RescueRangeMeters to the new default 80");
-                config.Save();
-            }
-            catch (System.Exception e)
-            {
-                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not move RescueRangeMeters to the new default. " + e.Message);
-            }
-        }
-
-        private void MigrateHurtVolume(ConfigFile config)
-        {
-            try
-            {
-                var moved = ConfigRules.MigratedOldDefault(HurtSoundVolume.Value, HurtNote.OldVolumeDefault, HurtNote.VolumeDefault);
-                if (moved == null) return;
-                HurtSoundVolume.Value = moved.Value;
-                GoodForBusinessPlugin.Log?.LogInfo("[GoodForBusiness] Moved [Visuals] HurtSoundVolume to the new default 0.8");
-                config.Save();
-            }
-            catch (System.Exception e)
-            {
-                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not move HurtSoundVolume to the new default. " + e.Message);
-            }
-        }
-
-        private void MigrateDangerDefaults(ConfigFile config)
-        {
-            try
-            {
-                var any = false;
-                any |= MigrateList(MonstersThatIgnoreSlimes, SlimeCombat.DefaultIgnored, SlimeCombat.PreviousIgnored);
-                any |= MigrateList(HarmlessCreatures, SlimeCombat.DefaultHarmless, SlimeCombat.PreviousHarmless);
-                any |= MigrateList(MonstersThatIgnoreTooBigSlimes, SlimeCombat.DefaultIgnoredTooBig, SlimeCombat.PreviousIgnoredTooBig);
-                any |= MigrateList(MonstersToAlwaysKeepClearOf, SlimeCombat.DefaultAlwaysKeepClear, SlimeCombat.PreviousAlwaysKeepClear);
-                if (any) config.Save();
-            }
-            catch (System.Exception e)
-            {
-                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not move the [Danger] name lists to the new defaults. " + e.Message);
-            }
-        }
-
-        private static bool MigrateList(ConfigEntry<string> entry, string newDefault, string[] previous)
-        {
-            var moved = ConfigRules.MigratedNameList(entry.Value, newDefault, previous);
-            if (moved == null) return false;
-            var added = System.Linq.Enumerable.Except(SlimeCombat.ParseNames(moved), SlimeCombat.ParseNames(entry.Value));
-            entry.Value = moved;
-            GoodForBusinessPlugin.Log?.LogInfo($"[GoodForBusiness] Moved [Danger] {entry.Definition.Key} to the new default (added {string.Join(", ", added)}).");
-            return true;
-        }
-
-        private void MigrateOldRegrow(ConfigFile config)
-        {
-            try
-            {
-                var prop = typeof(ConfigFile).GetProperty("OrphanedEntries", Compat.Reflect.All);
-                var orphans = prop?.GetValue(config) as Dictionary<ConfigDefinition, string>;
-                if (orphans == null) return;
-                var old = new ConfigDefinition("Medic Slime", "RegrowPerDay");
-                if (!orphans.TryGetValue(old, out var raw)) return;
-                var moved = ConfigRules.MigratedRegrow(raw, GrownSlimeRegrowPerDay.Value, (float)GrownSlimeRegrowPerDay.DefaultValue);
-                orphans.Remove(old);
-                if (moved.HasValue)
-                {
-                    GrownSlimeRegrowPerDay.Value = moved.Value;
-                    GoodForBusinessPlugin.Log?.LogInfo($"[GoodForBusiness] Moved [Medic Slime] RegrowPerDay ({raw}) to [Grown Slime] RegrowPerDay.");
-                }
-                config.Save();
-            }
-            catch (System.Exception e)
-            {
-                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not move the old RegrowPerDay setting. The default is used. " + e.Message);
-            }
-        }
-
-        /// <summary>One time, best effort: move the old [&lt;Kind&gt; Slime] Enable values to [Slime Kinds].</summary>
-        private void MigrateOldEnableKeys(ConfigFile config)
-        {
-            try
-            {
-                var prop = typeof(ConfigFile).GetProperty("OrphanedEntries", Compat.Reflect.All);
-                var orphans = prop?.GetValue(config) as Dictionary<ConfigDefinition, string>;
-                if (orphans == null) return;
-                bool moved = false;
-                foreach (var def in SlimeKindTable.All)
-                {
-                    var old = new ConfigDefinition(def.Name.Replace("BeeLover", "Bee Lover") + " Slime", "Enable");
-                    if (!orphans.TryGetValue(old, out var raw)) continue;
-                    if (bool.TryParse(raw, out var value)) KindEnabled[def.Kind].Value = value;
-                    orphans.Remove(old);
-                    moved = true;
-                    GoodForBusinessPlugin.Log?.LogInfo($"[GoodForBusiness] Moved [{old.Section}] Enable ({raw}) to [{SlimeKindTable.Section}] {def.ConfigKey}.");
-                }
-                if (moved) config.Save();
-            }
-            catch (System.Exception e)
-            {
-                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not move the old Enable settings to [Slime Kinds]. Defaults are used. " + e.Message);
-            }
         }
 
         public PluginConfig(ConfigFile config)
@@ -502,9 +440,10 @@ namespace GoodForBusiness.Configuration
             EquipmentSlimeWeight = config.Bind("Equipment Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
                     new AcceptableValueRange<int>(0, 1000000)));
-            EquipmentSlimeGrowthCost = config.Bind("Equipment Slime", "GrowthCost", 300,
-                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
-                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            EquipmentSlimeGrowthCost = config.Bind("Equipment Slime", "GrowthCost", "",
+                new ConfigDescription(PerKindCostText, null));
+            EquipmentSlimeStageGrowthCosts = config.Bind("Equipment Slime", "StageGrowthCosts", "",
+                new ConfigDescription(PerKindStagesText, null));
             const string NameRules = "Comma-separated. Names match the store name or the prefab name, without case, spaces or punctuation. Only full names match.";
             AllowedItems = config.Bind("Equipment Slime", "AllowedItems", "",
                 new ConfigDescription("Only these items can drop. " + NameRules + " Empty means every store item, minus BlockedItems.", null));
@@ -527,8 +466,11 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Part of its full health a hurt slime regains over one whole day on a moon. It follows the day clock, so nothing regrows in orbit. 0 turns it off. Applies to every kind.",
                     new AcceptableValueRange<float>(0f, 1f)));
 
+            AllSlimesGrowthCost = config.Bind("Grown Slime", "GrowthCost", GrowthCostRules.DefaultGrowthCost,
+                new ConfigDescription("Total scrap value to feed before a slime grows, for every kind. A kind's own GrowthCost wins for that kind when it is not empty. A change applies to slimes that are already fed. Must be positive.",
+                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
             StageGrowthCosts = config.Bind("Grown Slime", "StageGrowthCosts", SizeStages.DefaultCosts,
-                new ConfigDescription("Comma-separated extra scrap value per size stage above the first grown size. A grown slime keeps growing when fed. Stage 0 is the first grown size and costs the slime's own GrowthCost. Each entry must be a whole number above 0.", null));
+                new ConfigDescription("Comma-separated extra scrap value per size stage above the first grown size, for every kind. A grown slime keeps growing when fed. Stage 0 is the first grown size and costs GrowthCost. A kind's own StageGrowthCosts wins for that kind when it is not empty. Each entry must be a whole number above 0.", null));
             BabySize = config.Bind("Baby Slime", "BabySize", BabySizeRules.Default,
                 new ConfigDescription("Size of a baby slime as a factor of the old baby size. 1 is the size before this setting existed. SizeVariation still applies on top. Grown sizes do not change. Applies to babies that already exist.",
                     new AcceptableValueRange<float>(BabySizeRules.Min, BabySizeRules.Max)));
@@ -542,9 +484,10 @@ namespace GoodForBusiness.Configuration
             BeeLoverSlimeWeight = config.Bind("Bee Lover Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
                     new AcceptableValueRange<int>(0, 1000000)));
-            BeeLoverSlimeGrowthCost = config.Bind("Bee Lover Slime", "GrowthCost", 400,
-                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
-                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            BeeLoverSlimeGrowthCost = config.Bind("Bee Lover Slime", "GrowthCost", "",
+                new ConfigDescription(PerKindCostText, null));
+            BeeLoverSlimeStageGrowthCosts = config.Bind("Bee Lover Slime", "StageGrowthCosts", "",
+                new ConfigDescription(PerKindStagesText, null));
             SlimedBeehiveValue = config.Bind("Bee Lover Slime", "SlimedBeehiveValue", 175,
                 new ConfigDescription("Sell value of a Slimed Beehive. The host value is used for every player. Must be positive. Used only when SlimedBeehiveValuePerSizeStage is empty.",
                     new AcceptableValueRange<int>(ConfigRules.BeehiveValueMin, int.MaxValue)));
@@ -558,9 +501,10 @@ namespace GoodForBusiness.Configuration
             MedicSlimeWeight = config.Bind("Medic Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
                     new AcceptableValueRange<int>(0, 1000000)));
-            MedicSlimeGrowthCost = config.Bind("Medic Slime", "GrowthCost", 300,
-                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
-                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            MedicSlimeGrowthCost = config.Bind("Medic Slime", "GrowthCost", "",
+                new ConfigDescription(PerKindCostText, null));
+            MedicSlimeStageGrowthCosts = config.Bind("Medic Slime", "StageGrowthCosts", "",
+                new ConfigDescription(PerKindStagesText, null));
             GoesToHurtPlayers = config.Bind("Medic Slime", "GoesToHurtPlayers", true, "Go to badly hurt players outside the facility.");
             HurtPlayerHealth = config.Bind("Medic Slime", "HurtPlayerHealth", 50,
                 new ConfigDescription("Go to players below this health.", new AcceptableValueRange<int>(1, 99)));
@@ -592,9 +536,10 @@ namespace GoodForBusiness.Configuration
             LanternSlimeWeight = config.Bind("Lantern Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
                     new AcceptableValueRange<int>(0, 1000000)));
-            LanternSlimeGrowthCost = config.Bind("Lantern Slime", "GrowthCost", 300,
-                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
-                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            LanternSlimeGrowthCost = config.Bind("Lantern Slime", "GrowthCost", "",
+                new ConfigDescription(PerKindCostText, null));
+            LanternSlimeStageGrowthCosts = config.Bind("Lantern Slime", "StageGrowthCosts", "",
+                new ConfigDescription(PerKindStagesText, null));
             LanternGoesInside = config.Bind("Lantern Slime", "GoesInside", true,
                 "When true, a grown Lantern Slime walks to the main entrance after the ship lands, goes into the facility and wanders there. It never goes in on the Company moon.");
             LanternBabyLightIntensity = config.Bind("Lantern Slime", "BabyLightLumen", 300f,
@@ -630,9 +575,10 @@ namespace GoodForBusiness.Configuration
             ScoutSlimeWeight = config.Bind("Scout Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
                     new AcceptableValueRange<int>(0, 1000000)));
-            ScoutSlimeGrowthCost = config.Bind("Scout Slime", "GrowthCost", 300,
-                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
-                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            ScoutSlimeGrowthCost = config.Bind("Scout Slime", "GrowthCost", "",
+                new ConfigDescription(PerKindCostText, null));
+            ScoutSlimeStageGrowthCosts = config.Bind("Scout Slime", "StageGrowthCosts", "",
+                new ConfigDescription(PerKindStagesText, null));
             ScoutGoesInside = config.Bind("Scout Slime", "GoesInside", true,
                 "When true, a grown Scout Slime walks to a fire exit (or the main entrance when the moon has none) after the ship lands and goes into the facility. It never goes in on the Company moon.");
             TrailMoteSeconds = config.Bind("Scout Slime", "TrailMoteSeconds", 20f,
@@ -655,9 +601,10 @@ namespace GoodForBusiness.Configuration
             ScavengerSlimeWeight = config.Bind("Scavenger Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
                     new AcceptableValueRange<int>(0, 1000000)));
-            ScavengerSlimeGrowthCost = config.Bind("Scavenger Slime", "GrowthCost", 300,
-                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
-                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            ScavengerSlimeGrowthCost = config.Bind("Scavenger Slime", "GrowthCost", "",
+                new ConfigDescription(PerKindCostText, null));
+            ScavengerSlimeStageGrowthCosts = config.Bind("Scavenger Slime", "StageGrowthCosts", "",
+                new ConfigDescription(PerKindStagesText, null));
             ScavengerHaulRangeMeters = config.Bind("Scavenger Slime", "HaulRangeMeters", 60f,
                 new ConfigDescription("A grown Scavenger Slime hauls a dead monster body or a Dead Slime to the ship when it lies outside within this many metres of the ship.", new AcceptableValueRange<float>(5f, 300f)));
             ScavengerEntersFacility = config.Bind("Scavenger Slime", "EntersFacility", true,
@@ -670,9 +617,10 @@ namespace GoodForBusiness.Configuration
             CasinoSlimeWeight = config.Bind("Casino Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind exists only when Lethal Casino is installed.",
                     new AcceptableValueRange<int>(0, 1000000)));
-            CasinoSlimeGrowthCost = config.Bind("Casino Slime", "GrowthCost", 300,
-                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
-                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            CasinoSlimeGrowthCost = config.Bind("Casino Slime", "GrowthCost", "",
+                new ConfigDescription(PerKindCostText, null));
+            CasinoSlimeStageGrowthCosts = config.Bind("Casino Slime", "StageGrowthCosts", "",
+                new ConfigDescription(PerKindStagesText, null));
             CasinoWorthlessFeedRangePerSizeStage = config.Bind("Casino Slime", "WorthlessFeedRangePerSizeStage", CasinoRules.DefaultFeedRanges,
                 "A grown Casino Slime that is fed an item worth 0 (a busted item, or a key) gets a random amount instead. One min-max range per size stage, comma separated. A bad entry uses the default for its stage. Each end is 0 to 10000.");
             CasinoChipValueRangePerSizeStage = config.Bind("Casino Slime", "ChipValueRangePerSizeStage", CasinoRules.DefaultChipRanges,
@@ -690,9 +638,10 @@ namespace GoodForBusiness.Configuration
             RescueSlimeWeight = config.Bind("Rescue Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind exists only when Hung to Dry is installed.",
                     new AcceptableValueRange<int>(0, 1000000)));
-            RescueSlimeGrowthCost = config.Bind("Rescue Slime", "GrowthCost", 300,
-                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
-                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            RescueSlimeGrowthCost = config.Bind("Rescue Slime", "GrowthCost", "",
+                new ConfigDescription(PerKindCostText, null));
+            RescueSlimeStageGrowthCosts = config.Bind("Rescue Slime", "StageGrowthCosts", "",
+                new ConfigDescription(PerKindStagesText, null));
             RescueGoesInside = config.Bind("Rescue Slime", "GoesInside", true,
                 "When true, a grown Rescue Slime goes into the facility by the main entrance to cut down a player wrapped or hanging inside. It never goes in on the Company moon.");
             RescueRangeMeters = config.Bind("Rescue Slime", "RescueRangeMeters", RescueRules.DefaultRescueRange,
@@ -713,9 +662,10 @@ namespace GoodForBusiness.Configuration
             ForagerSlimeWeight = config.Bind("Forager Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
                     new AcceptableValueRange<int>(0, 1000000)));
-            ForagerSlimeGrowthCost = config.Bind("Forager Slime", "GrowthCost", 300,
-                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
-                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            ForagerSlimeGrowthCost = config.Bind("Forager Slime", "GrowthCost", "",
+                new ConfigDescription(PerKindCostText, null));
+            ForagerSlimeStageGrowthCosts = config.Bind("Forager Slime", "StageGrowthCosts", "",
+                new ConfigDescription(PerKindStagesText, null));
             ForageRangeMeters = config.Bind("Forager Slime", "ForageRangeMeters", ForageRules.DefaultRangeMeters,
                 new ConfigDescription("A grown Forager Slime gathers loose items that lie outdoors within this many metres of the ship.", new AcceptableValueRange<float>(5f, 300f)));
             ForageRangeMetersTooBig = config.Bind("Forager Slime", "ForageRangeMetersTooBig", ForageRules.DefaultRangeMetersTooBig,
@@ -728,9 +678,10 @@ namespace GoodForBusiness.Configuration
             PorterSlimeWeight = config.Bind("Porter Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
                     new AcceptableValueRange<int>(0, 1000000)));
-            PorterSlimeGrowthCost = config.Bind("Porter Slime", "GrowthCost", 300,
-                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
-                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            PorterSlimeGrowthCost = config.Bind("Porter Slime", "GrowthCost", "",
+                new ConfigDescription(PerKindCostText, null));
+            PorterSlimeStageGrowthCosts = config.Bind("Porter Slime", "StageGrowthCosts", "",
+                new ConfigDescription(PerKindStagesText, null));
             PorterPickupMeters = config.Bind("Porter Slime", "PickupMeters", PorterRules.DefaultPickupMeters,
                 new ConfigDescription("A Porter Slime goes for scrap that a player has held before, when it lies within this many metres of the main entrance outside.", new AcceptableValueRange<float>(2f, 30f)));
             PorterCarryCountPerSizeStage = config.Bind("Porter Slime", "CarryCountPerSizeStage", PorterRules.DefaultCarryCounts,
@@ -749,9 +700,10 @@ namespace GoodForBusiness.Configuration
             DistractionSlimeWeight = config.Bind("Distraction Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
                     new AcceptableValueRange<int>(0, 1000000)));
-            DistractionSlimeGrowthCost = config.Bind("Distraction Slime", "GrowthCost", 300,
-                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
-                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            DistractionSlimeGrowthCost = config.Bind("Distraction Slime", "GrowthCost", "",
+                new ConfigDescription(PerKindCostText, null));
+            DistractionSlimeStageGrowthCosts = config.Bind("Distraction Slime", "StageGrowthCosts", "",
+                new ConfigDescription(PerKindStagesText, null));
             DistractionJumpReachMeters = config.Bind("Distraction Slime", "JumpReachMeters", 80f,
                 new ConfigDescription("How far a grown slime responds to a chase when super jumps are on.", new AcceptableValueRange<float>(1f, 300f)));
             DistractionJumpReachMetersTooBig = config.Bind("Distraction Slime", "JumpReachMetersTooBig", 150f,
@@ -766,9 +718,10 @@ namespace GoodForBusiness.Configuration
             CookingSlimeWeight = config.Bind("Cooking Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind only exists when the Farming and Cooking mod is installed.",
                     new AcceptableValueRange<int>(0, 1000000)));
-            CookingSlimeGrowthCost = config.Bind("Cooking Slime", "GrowthCost", 300,
-                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
-                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
+            CookingSlimeGrowthCost = config.Bind("Cooking Slime", "GrowthCost", "",
+                new ConfigDescription(PerKindCostText, null));
+            CookingSlimeStageGrowthCosts = config.Bind("Cooking Slime", "StageGrowthCosts", "",
+                new ConfigDescription(PerKindStagesText, null));
             CookingForageCountPerSizeStage = config.Bind("Cooking Slime", "ForageCountPerSizeStage", StageBonus.DefaultForageCounts,
                 new ConfigDescription("Comma-separated count per size stage, the first entry for the first grown size. A too-big Cooking Slime brings back this many raw ingredients on each landing on a moon. Each entry must be 0 or more. A short list uses the default for the missing stages.", null));
 
@@ -885,8 +838,6 @@ namespace GoodForBusiness.Configuration
                 "Grown slimes leave the ship and wander near it on a moon.");
             WanderRangePerSizeStage = config.Bind("Wander", "WanderRangePerSizeStage", WanderTable.DefaultRange,
                 "How far a grown slime may wander from its launch landing spot or the ramp, in metres per size stage. Applies only to an idle slime or one roaming for a job spot; never to a slime travelling to the facility, on a trip or going home.");
-            var migratedRange = WanderTable.MigrateRange(WanderRangePerSizeStage.Value);
-            if (migratedRange != WanderRangePerSizeStage.Value) WanderRangePerSizeStage.Value = migratedRange;
             TooBigRoamMetersPerSizeStage = config.Bind("Wander", "TooBigRoamMetersPerSizeStage", TooBigRoam.DefaultRange,
                 "How far from the ship ramp a slime too big for the ship roams while landed, in metres, one entry per size stage. Only the too-big stages are used. A braver slime goes a little farther.");
             LaunchOnLanding = config.Bind("Wander", "LaunchOnLanding", true,
@@ -1042,15 +993,17 @@ namespace GoodForBusiness.Configuration
             HookStageBonus(ScoutSpeedMultiplierPerSizeStage, StageBonus.DefaultScoutSpeedMultipliers, StageBonus.ScoutSpeedMin, float.MaxValue, false);
             HookStageBonus(ForagerCarryCountPerSizeStage, ForageRules.DefaultCarryCounts, 1f, ForageRules.MaxCarry, false);
             HookStageBonus(PorterCarryCountPerSizeStage, PorterRules.DefaultCarryCounts, 1f, PorterRules.MaxCarry, false);
-            MigrateOldRegrow(config);
-            MigrateDangerDefaults(config);
-            MigrateHurtVolume(config);
-            MigrateRescueRange(config);
-            RetireOldDangerKeys(config);
             OnHealthChanged(GrownSlimeHealthPerSizeStage);
             GrownSlimeHealthPerSizeStage.SettingChanged += (_, __) => OnHealthChanged(GrownSlimeHealthPerSizeStage);
             OnStageCostsChanged(StageGrowthCosts);
-            StageGrowthCosts.SettingChanged += (_, __) => OnStageCostsChanged(StageGrowthCosts);
+            StageGrowthCosts.SettingChanged += (_, __) => { OnStageCostsChanged(StageGrowthCosts); CheckKindCosts(); };
+            AllSlimesGrowthCost.SettingChanged += (_, __) => CheckKindCosts();
+            foreach (var pair in KindCosts())
+            {
+                pair.Value.Cost.SettingChanged += (_, __) => CheckKindCosts();
+                pair.Value.Stages.SettingChanged += (_, __) => CheckKindCosts();
+            }
+            CheckKindCosts();
             OnStageScalesChanged(SizePerSizeStage);
             SizePerSizeStage.SettingChanged += (_, __) => OnStageScalesChanged(SizePerSizeStage);
             OnHeadHomeChanged(HeadHomeTime);

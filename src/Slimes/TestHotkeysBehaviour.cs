@@ -112,7 +112,7 @@ namespace GoodForBusiness.Slimes
                         yield break;
                     }
                     var local = round.elevatorTransform.InverseTransformPoint(player.transform.position);
-                    long fed = SizeStages.Threshold(stage, cfg.GrowthCostFor(kind), SizeConfig.Costs);
+                    long fed = SizeStages.Threshold(stage, cfg.GrowthCostFor(kind), SizeConfig.CostsFor(kind));
                     int fedInt = (int)System.Math.Min(int.MaxValue, fed);
                     var record = new GrownSlimeRecord
                     {
