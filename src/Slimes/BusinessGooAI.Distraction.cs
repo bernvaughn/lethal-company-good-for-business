@@ -79,21 +79,21 @@ namespace GoodForBusiness.Slimes
         private void DanceStart(EnemyAI monster)
         {
             if (!GoodForBusinessPlugin.ModConfig.DanceWhileDistracting.Value || _sync == null) return;
-            var line = _dance.Start(Time.time, NameOf(monster));
+            var line = _dance.Start(Time.time, NameOf(monster), DistractRoute.Dist(Flat2(transform.position), Flat2(monster.transform.position)));
             _sync.DistractDancing.Value = true;
-            if (line != null && DistractDebug) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
+            if (line != null) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
         }
 
-        private void DanceEnd()
+        private void DanceEnd(string why)
         {
-            var line = _dance.End(Time.time);
+            var line = _dance.End(Time.time, why);
             if (_sync != null && _sync.IsServer && _sync.DistractDancing.Value) _sync.DistractDancing.Value = false;
-            if (line != null && DistractDebug) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
+            if (line != null) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
         }
 
         private void EndDistraction(string why)
         {
-            DanceEnd();
+            DanceEnd(why);
             if (_dTarget != null && Compat.JpogRaptor.IsRaptor(_dTarget)) Compat.JpogRaptor.Release(_dTarget);
             if (_dTarget == null) return;
             if (DistractDebug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Distraction Slime releases {NameOf(_dTarget)}: {why}.");
@@ -127,7 +127,7 @@ namespace GoodForBusiness.Slimes
             {
                 if (_dTarget.isEnemyDead || !_dTarget.isOutside || !DistractRoute.Draws(NameOf(_dTarget), ignored, never))
                 {
-                    EndDistraction("the monster is gone");
+                    EndDistraction(_dTarget.isEnemyDead ? "the monster is dead" : "the monster is gone");
                     return false;
                 }
                 float notice0 = DistractReach();
@@ -487,6 +487,7 @@ namespace GoodForBusiness.Slimes
                 _siren = AudioClip.Create("GfbDistractSiren", data.Length, 1, DistractSiren.SampleRate, false);
                 _siren.SetData(data, 0);
             }
+            if (IsFloating) return;
             if (creatureSFX != null) creatureSFX.PlayOneShot(_siren, DistractSiren.Volume);
         }
 

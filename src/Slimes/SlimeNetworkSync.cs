@@ -375,6 +375,17 @@ namespace GoodForBusiness.Slimes
 
         private float _happyUntil;
 
+        /// <summary>Host only. Clears every dance and face a moon left on this slime: emote dance, happy hold, Scared and Hurt.</summary>
+        internal void ClearVisualStates()
+        {
+            if (!IsServer || !IsSpawned) return;
+            _happyUntil = 0f;
+            _emotions.Clear(SlimeEmotion.Scared);
+            _emotions.Clear(SlimeEmotion.Hurt);
+            if (EmoteDancing.Value) EmoteDancing.Value = false;
+            PublishEmotion();
+        }
+
         /// <summary>Host only. Show the happy face for this long, over Sad and Excited. Hurt and Scared still win.</summary>
         internal void HoldHappy(float seconds)
         {
@@ -437,6 +448,7 @@ namespace GoodForBusiness.Slimes
                         Held = item != null && (item.isHeld || item.isHeldByEnemy),
                         OnFloor = item == null || item.hasHitGround,
                         RecallActive = ShipRecall.Active,
+                        Floating = Goo != null && Goo.IsFloating,
                         Ejecting = SlimeEjection.IsEjecting(this),
                     });
                 }

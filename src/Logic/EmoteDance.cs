@@ -12,6 +12,7 @@ namespace GoodForBusiness.Logic
         public bool OnFloor;
         public bool RecallActive;
         public bool Ejecting;
+        public bool Floating;
     }
 
     /// <summary>Pure rule: should a slime dance because the player it faces is emoting?</summary>
@@ -26,7 +27,7 @@ namespace GoodForBusiness.Logic
             if (!i.Enabled || !i.WatchedPlayerEmoting) return false;
             if (float.IsNaN(i.WatchedDistance) || i.WatchedDistance > Range) return false;
             if (i.Emotion == SlimeEmotion.Hurt || i.Emotion == SlimeEmotion.Scared || i.Emotion == SlimeEmotion.Dead) return false;
-            if (i.OnTrip || i.Held || !i.OnFloor || i.RecallActive || i.Ejecting) return false;
+            if (i.OnTrip || i.Held || !i.OnFloor || i.RecallActive || i.Ejecting || i.Floating) return false;
             return true;
         }
     }

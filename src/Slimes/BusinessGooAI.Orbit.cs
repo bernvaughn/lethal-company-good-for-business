@@ -82,6 +82,7 @@ namespace GoodForBusiness.Slimes
             OrbitBobSpeed.Value = slot.BobSpeed;
             OrbitOutYaw.Value = outYaw;
             OrbitStart.Value = now;
+            EndDanceStates("in orbit");
             OrbitDistance.Value = slot.Distance;
             _mode = Mode.Idle;
             _plan.Rest(1f);

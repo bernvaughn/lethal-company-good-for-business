@@ -90,6 +90,7 @@ namespace GoodForBusiness.Slimes
         {
             ChainPlace(slot);
             ChainStart.Value = start; ChainDuration.Value = duration;
+            EndDanceStates("joins the chain");
             ChainState.Value = ChainJoining;
         }
 
@@ -124,6 +125,7 @@ namespace GoodForBusiness.Slimes
             OrbitBobSpeed.Value = o.BobSpeed; OrbitTilt.Value = o.Tilt; OrbitTiltYaw.Value = o.TiltYaw;
             OrbitOutYaw.Value = outYaw; OrbitOutPitch.Value = outPitch; OrbitStart.Value = now;
             OrbitSpeed.Value = o.Omega;
+            EndDanceStates("in orbit");
             ChainState.Value = 0;
             OrbitDistance.Value = o.Rho;
             ChainHold();

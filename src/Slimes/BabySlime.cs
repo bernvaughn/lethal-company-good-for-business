@@ -1014,6 +1014,14 @@ namespace GoodForBusiness.Slimes
         private void ApplySquash(bool hopping, bool resting)
         {
             if (ApplyFlightPose()) return;
+            if (_sync != null && _sync.Goo != null && _sync.Goo.IsFloating)
+            {
+                // Chain or orbit: only the orbit pose and tumble. No dance resumes after landing.
+                if (_wiggled) { if (_pivot != null) SetBodyRot(_bodyRotBase); _wiggled = false; }
+                _distractStart = _emoteStart = -1f; _danceUntil = 0f;
+                ApplyPose(BodyPoseResult.Neutral);
+                return;
+            }
             float distractEnv = DistractEnvelope();
             bool distractDance = distractEnv > 0f && _sync != null && !hopping
                 && (_hopper == null || _hopper.SecondsSinceLanding >= SlimeSquash.SettleSeconds)

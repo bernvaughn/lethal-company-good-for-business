@@ -166,6 +166,7 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             int dmg = cfg.MonsterHitDamage.Value;
             goo.LastMonsterHitAt = Time.time;
+            goo.EndDanceStates("the slime is hit");
             int stage = goo.SizeStage.Value;
             var kind = goo.Kind;
             goo.TakeHit(dmg, monster);

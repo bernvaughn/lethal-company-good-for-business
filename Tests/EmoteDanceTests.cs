@@ -26,6 +26,7 @@ namespace GoodForBusiness.Tests
 
         [Fact] public void SadShowsHappyWhileDancing() => Assert.Equal(SlimeEmotion.Happy, SlimeEmotions.Shown(SlimeEmotion.Sad, true));
 
+        [Fact] public void Floating_NoDance() { var i = Base(); i.Floating = true; Assert.False(EmoteDance.ShouldDance(i)); }
         [Fact] public void Trip_NoDance() { var i = Base(); i.OnTrip = true; Assert.False(EmoteDance.ShouldDance(i)); }
         [Fact] public void Disabled_NoDance() { var i = Base(); i.Enabled = false; Assert.False(EmoteDance.ShouldDance(i)); }
         [Fact] public void NotEmoting_NoDance() { var i = Base(); i.WatchedPlayerEmoting = false; Assert.False(EmoteDance.ShouldDance(i)); }

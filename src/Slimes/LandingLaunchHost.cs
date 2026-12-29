@@ -102,7 +102,11 @@ namespace GoodForBusiness.Slimes
                 _present = _planned = _roofCount = _late = 0;
                 _missed.Clear();
                 foreach (var g in GooSpawner.Live.ToArray())
-                    if (g != null && g.IsSpawned && g.IsTooBig) g.EndLeftoverJobs(round, "leftover at landing start");
+                {
+                    if (g == null || !g.IsSpawned) continue;
+                    g.EndDanceStates("new landing");
+                    if (g.IsTooBig) g.EndLeftoverJobs(round, "leftover at landing start");
+                }
             }
             var ready = new List<BusinessGooAI>();
             var waiting = new List<string>();

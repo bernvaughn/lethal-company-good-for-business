@@ -87,6 +87,7 @@ namespace GoodForBusiness.Slimes
         private void BeginJobFlee(StartOfRound round, EnemyAI? from, bool hit = false)
         {
             if (_jf.Active) return;
+            if (DistractActive) EndDistraction(hit ? "the slime is hit" : "the slime flees");
             var cfg = GoodForBusinessPlugin.ModConfig;
             string kind = Kind.ToString();
             from ??= NearestMonster(40f, true);

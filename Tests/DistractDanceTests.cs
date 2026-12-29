@@ -9,14 +9,33 @@ namespace GoodForBusiness.Tests
         public void StartAndEndLogOnceEach()
         {
             var d = new DistractDance();
-            Assert.Null(d.End(1f));
-            Assert.Equal("Distraction Slime dance: start (Raptor)", d.Start(10f, "Raptor"));
+            Assert.Null(d.End(1f, "x"));
+            Assert.Equal("Distraction Slime dance: start (Raptor, 12 m)", d.Start(10f, "Raptor", 12.2f));
             Assert.True(d.On);
-            Assert.Null(d.Start(11f, "Raptor"));
-            Assert.Equal("Distraction Slime dance: end (5 seconds)", d.End(15f));
+            Assert.Null(d.Start(11f, "Raptor", 5f));
+            Assert.Equal("Distraction Slime dance: end (the monster is dead, 5 seconds)", d.End(15f, "the monster is dead"));
             Assert.False(d.On);
-            Assert.Null(d.End(16f));
-            Assert.NotNull(d.Start(20f, "MouthDog"));
+            Assert.Null(d.End(16f, "x"));
+            Assert.NotNull(d.Start(20f, "MouthDog", 3f));
+        }
+
+        [Theory]
+        [InlineData("the monster is dead")]
+        [InlineData("the monster is gone")]
+        [InlineData("too far")]
+        [InlineData("the slime flees")]
+        [InlineData("the slime is hit")]
+        [InlineData("joins the chain")]
+        [InlineData("in orbit")]
+        [InlineData("boards the ship")]
+        [InlineData("new landing")]
+        [InlineData("ship leaving")]
+        public void EveryEndReasonIsLogged(string why)
+        {
+            var d = new DistractDance();
+            d.Start(0f, "Raptor", 1f);
+            Assert.Contains(why, d.End(2f, why));
+            Assert.False(d.On);
         }
 
         [Fact]
