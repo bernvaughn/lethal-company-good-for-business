@@ -492,6 +492,8 @@ A slime uses it when its walk to the destination is longer than `SuperJumpMinMet
 
 No super jump inside the facility, for babies, or while a monster that attacks the slime is within reach. A slime waits `SuperJumpCooldownSeconds` between voluntary jumps (and at most two start in any second). When no spot or arc is found the slime walks as before; with `DebugLogging` on the log says why (`Slime super jump (<kind>, stage n): <reason>, from (...) to (...), x m, flight t s` and `Slime super jump refused (<kind>): <reason> (<tally>)`).
 
+Carriers use the jump for their jobs: a Porter or Forager to a far loose item and home with it; a Porter to the dropship and (too big) to a delivered turret or mine; a Scavenger to a far body or Dead Slime outside and home with it; a Bee Lover to its beehive and home with the Slimed Beehive. The load comes along, one slime goes to a target, and no jump lands in a turret's fire. The log names the reason (`fetch`, `carry home`, `dropship`, `trap`, `hive`).
+
 | Key | Default | Meaning |
 |---|---|---|
 | `SuperJumpEnabled` | true | False gives the old walking, the old plain launches and the teleports. |

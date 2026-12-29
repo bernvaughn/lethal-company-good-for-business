@@ -27,11 +27,11 @@ namespace GoodForBusiness.Logic
         public const float Margin = 3f;
         public const float StuckSeconds = 4f;
 
-        /// <summary>A too-big Porter leaps. A grown one walks when that fits, else it launches. A walk that cannot make it is never chosen when a faster way exists.</summary>
+        /// <summary>Prefer an enabled leap when it fits. A walk that cannot make it is never chosen when a faster way exists.</summary>
         public static DropshipPlan Choose(DropshipEta e)
         {
             bool Fits(float? t) => t.HasValue && t.Value + Margin <= e.TimeLeft;
-            if (e.TooBig && e.LeapOn && e.Leap.HasValue && (Fits(e.Leap) || !Fits(e.Walk)))
+            if (e.LeapOn && e.Leap.HasValue && (Fits(e.Leap) || !Fits(e.Walk)))
                 return new DropshipPlan { Way = DropshipWay.Leap, Eta = e.Leap.Value, Late = !Fits(e.Leap) };
             if (Fits(e.Walk)) return new DropshipPlan { Way = DropshipWay.Walk, Eta = e.Walk!.Value };
             DropshipPlan best = default;
@@ -43,7 +43,7 @@ namespace GoodForBusiness.Logic
                 any = true;
             }
             Try(DropshipWay.Walk, e.Walk);
-            if (e.TooBig && e.LeapOn) Try(DropshipWay.Leap, e.Leap);
+            if (e.LeapOn) Try(DropshipWay.Leap, e.Leap);
             if (!e.TooBig) Try(DropshipWay.Launch, e.Launch);
             if (!any) return new DropshipPlan { Way = DropshipWay.Walk, Eta = float.PositiveInfinity, Late = true };
             return best;

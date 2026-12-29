@@ -161,15 +161,18 @@ namespace GoodForBusiness.Bees
             // A too-big slime that stands outside comes back to that spot. Otherwise it comes back to the deck.
             Vector3? outsideSpot = tooBig && round != null && !_goo.OnDeck(round) ? transform.position : (Vector3?)null;
             Hives(out var byId0);
-            Vector3 sum = Vector3.zero;
-            int found = 0;
+            Vector3? nearest = null;
             foreach (var id in hiveIds)
-                if (byId0.TryGetValue(id, out var hb) && hb != null) { sum += hb.transform.position; found++; }
-            var away = _goo.BeeAwayPoint(found > 0 ? sum / found : (Vector3?)null);
+            {
+                if (!byId0.TryGetValue(id, out var bees) || bees == null || !View(bees).IsFree) continue;
+                var point = bees.hive.transform.position;
+                if (!nearest.HasValue || (point - transform.position).sqrMagnitude < (nearest.Value - transform.position).sqrMagnitude)
+                    nearest = point;
+            }
 
             Phase.Value = (int)BeeTripPhase.Leaving;
             TripClientRpc(true, 0, false);
-            _goo.BeeLeaveFlight(away);
+            _goo.BeeLeaveFlight(nearest);
             float guard = Time.time + 40f;
             bool early = false;
             while (SlimeLaunch.IsLaunching(_sync) && Time.time < guard)
@@ -212,7 +215,7 @@ namespace GoodForBusiness.Bees
             // Fly home from the hive's direction.
             round = StartOfRound.Instance;
             Phase.Value = (int)BeeTripPhase.Returning;
-            float flight = round != null ? _goo.BeeReturnFlight(round, outsideSpot) : 0f;
+            float flight = round != null ? _goo.BeeReturnFlight(round, outsideSpot, toSpit) : 0f;
             float limit = Time.time + flight + 2f;
             while (SlimeLaunch.IsLaunching(_sync) && Time.time < limit) yield return null;
             if (SlimeLaunch.IsLaunching(_sync))
@@ -255,8 +258,8 @@ namespace GoodForBusiness.Bees
             var round = StartOfRound.Instance;
             if (prefab == null || round == null || round.elevatorTransform == null) return false;
             var pos = transform.position + transform.forward * 0.6f;
-            // A too-big slime that roams outside puts the hive on the deck, so it is not marked in-ship on the ground.
-            if (_goo != null && _goo.IsTooBig && !_goo.OnDeck(round)) pos = _goo.DeckPoint(round);
+            // A return jump can land beside the door. Put the hive on the deck in that case.
+            if (_goo != null && !_goo.OnDeck(round)) pos = _goo.DeckPoint(round);
             if (count > 1)
             {
                 float ang = index * Mathf.PI * 2f / count;
