@@ -36,6 +36,7 @@ namespace GoodForBusiness.Compat
         private static bool _patched;
 
         public static bool Patched => _patched;
+        internal static int GameTypes => Array.FindAll(Types, t => t != null).Length;
 
         // ---- Patching ----
 
@@ -80,7 +81,7 @@ namespace GoodForBusiness.Compat
 
         private static Type? Resolve(int index, string game)
         {
-            var t = Reflect.FindTypeAnywhere(Ns + TypeNames[index]);
+            var t = LethalCasino.Link.TypeOf(Ns + TypeNames[index]);
             Types[index] = t;
             if (t == null) CasinoWatch.Missing(game, "type " + Ns + TypeNames[index]);
             return t;

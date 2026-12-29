@@ -17,6 +17,23 @@ public class CoverageTests
     private static string Read(string rel) => File.ReadAllText(Path.Combine(Root(), rel));
 
     [Fact]
+    public void Every_link_has_a_lobby_probe()
+    {
+        var probes = Regex.Matches(Read("src/Compat/SoftMods.cs"), @"For\(ModSpecs\.(\w+)\)\.Check\(")
+            .Select(m => typeof(ModSpecs).GetField(m.Groups[1].Value)!.GetValue(null)).Cast<ModSpec>();
+        Assert.Equal(ModSpecs.All.OrderBy(s => s.Guid), probes.OrderBy(s => s.Guid));
+    }
+
+    [Fact]
+    public void Craft_core_loads_before_farm_and_cook()
+    {
+        var plugin = Read("src/GoodForBusinessPlugin.cs");
+        int core = plugin.IndexOf("BepInDependency(Compat.FarmAndCook.CraftCoreGuid, BepInDependency.DependencyFlags.SoftDependency)");
+        int cook = plugin.IndexOf("BepInDependency(Compat.FarmAndCook.Guid, BepInDependency.DependencyFlags.SoftDependency)");
+        Assert.True(core >= 0 && core < cook);
+    }
+
+    [Fact]
     public void Every_soft_dependency_in_the_plugin_has_a_spec()
     {
         var plugin = Read("src/GoodForBusinessPlugin.cs");

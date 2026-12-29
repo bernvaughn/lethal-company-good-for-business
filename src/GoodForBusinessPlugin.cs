@@ -17,6 +17,8 @@ namespace GoodForBusiness
     [BepInDependency(Compat.LethalGorilla.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.JpogRaptor.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.LethalCasinoPlusGames.Guid, BepInDependency.DependencyFlags.SoftDependency)]
+    // Farm and Cook 1.6.0 indexes Craft Core's itemList in Awake before registering recipes.
+    [BepInDependency(Compat.FarmAndCook.CraftCoreGuid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.FarmAndCook.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.RandomDelivery.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.ShoppingCart.Guid, BepInDependency.DependencyFlags.SoftDependency)]

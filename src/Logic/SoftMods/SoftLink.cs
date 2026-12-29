@@ -137,6 +137,25 @@ namespace GoodForBusiness.Logic.SoftMods
         /// <summary>True when the link is Ready and the object is an instance of the type. Never looks at the object's name.</summary>
         public bool IsInstance(string typeFullName, object? o) => o != null && TypeOf(typeFullName) is Type t && t.IsInstanceOfType(o);
 
+        /// <summary>Diagnostics must never turn off a working link or stop the other probes.</summary>
+        public void Check(string noun, Func<int> read, Func<string>? detail = null)
+        {
+            Resolve();
+            if (State == LinkState.Absent) return;
+            string prefix = $"{Spec.Name} {Version} self-check";
+            try
+            {
+                int count = Ready ? read() : 0;
+                string extra = Ready && detail != null ? " " + detail() + "." : "";
+                _log(count > 0 ? SoftLogLevel.Info : SoftLogLevel.Warning,
+                    $"{prefix} read {count} {noun}." + extra + (count > 0 ? "" : $" Check {Spec.Feature}."));
+            }
+            catch (Exception e)
+            {
+                _log(SoftLogLevel.Warning, $"{prefix} read 0 {noun}. {e.GetType().Name}: {e.Message}");
+            }
+        }
+
         /// <summary>Turns the link off for good and logs one Warning that names the mod, its version and what failed. Later calls log nothing.</summary>
         public void Fail(string what)
         {

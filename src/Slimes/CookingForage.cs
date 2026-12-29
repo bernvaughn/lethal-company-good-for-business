@@ -14,6 +14,7 @@ namespace GoodForBusiness.Slimes
 
         public static void OnShipLanded()
         {
+            FarmAndCook.OnLanding();
             var net = NetworkManager.Singleton;
             var cfg = GoodForBusinessPlugin.ModConfig;
             if (net == null || !net.IsServer || !cfg.EnableMod.Value) return;

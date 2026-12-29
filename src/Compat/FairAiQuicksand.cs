@@ -15,6 +15,8 @@ namespace GoodForBusiness.Compat
         private static readonly SoftLink Link = SoftMods.For(ModSpecs.FairAi);
         private const string Fallback = "[Mobs] BusinessGoo.Quicksand Kill = false in BepInEx/config/GoldenKitten.FairAI.cfg";
 
+        internal static bool Patched { get; private set; }
+
         public static void TryPatch(Harmony harmony)
         {
             if (!Link.Ready) return;
@@ -23,7 +25,7 @@ namespace GoodForBusiness.Compat
                 var method = Link.Member("FairAI.Patches.QuickSandPatch", "SetSinking") as MethodInfo;
                 if (method == null) throw new MissingMethodException("FairAI.Patches.QuickSandPatch.SetSinking");
                 var prefix = typeof(FairAiQuicksand).GetMethod(nameof(Prefix), BindingFlags.Static | BindingFlags.NonPublic);
-                harmony.Patch(method, prefix: new HarmonyMethod(prefix));
+                Patched = harmony.Patch(method, prefix: new HarmonyMethod(prefix)) != null;
             }
             catch (Exception e)
             {
