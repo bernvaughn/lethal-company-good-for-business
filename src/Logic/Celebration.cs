@@ -4,7 +4,7 @@ namespace GoodForBusiness.Logic
     public enum DanceReason
     {
         ItemMade = 0,
-        ProspectorDone = 1,
+        // 1 was ProspectorDone. Never reuse it.
         MedicBite = 2,
         ScoutReachedMain = 3,
         BeehiveFound = 4,

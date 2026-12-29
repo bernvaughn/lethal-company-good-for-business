@@ -19,7 +19,7 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void OtherKindsAreNotRemoved()
         {
-            foreach (var i in Enumerable.Range(0, 16).Where(i => i != 6 && i != 8)) Assert.False(RemovedKinds.IsRemoved(i));
+            foreach (var i in Enumerable.Range(0, 16).Where(i => i != 6 && i != 7 && i != 8)) Assert.False(RemovedKinds.IsRemoved(i));
             Assert.False(RemovedKinds.IsRemoved("Scout"));
             Assert.False(RemovedKinds.IsRemoved((string?)null));
         }
@@ -47,19 +47,46 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void KindIdsAreStable()
         {
-            Assert.Equal(7, (int)SlimeType.Prospector);
             Assert.Equal(9, (int)SlimeType.Rescue);
             Assert.Equal(10, (int)SlimeType.Porter);
             Assert.Equal(11, (int)SlimeType.Scavenger);
             Assert.Equal(12, (int)SlimeType.Casino);
             Assert.Equal(13, (int)SlimeType.Distraction);
             Assert.Equal(14, (int)SlimeType.Cooking);
-            Assert.Equal(7, (int)GoodForBusinessAPI.SlimeKind.Prospector);
             Assert.Equal(14, (int)GoodForBusinessAPI.SlimeKind.Cooking);
             Assert.DoesNotContain(6, System.Enum.GetValues(typeof(SlimeType)).Cast<int>());
             Assert.DoesNotContain(6, System.Enum.GetValues(typeof(GoodForBusinessAPI.SlimeKind)).Cast<int>());
+            Assert.DoesNotContain(7, System.Enum.GetValues(typeof(SlimeType)).Cast<int>());
+            Assert.DoesNotContain(7, System.Enum.GetValues(typeof(GoodForBusinessAPI.SlimeKind)).Cast<int>());
             Assert.DoesNotContain(8, System.Enum.GetValues(typeof(SlimeType)).Cast<int>());
             Assert.DoesNotContain(8, System.Enum.GetValues(typeof(GoodForBusinessAPI.SlimeKind)).Cast<int>());
+        }
+
+        [Fact]
+        public void ProspectorIsRemoved()
+        {
+            Assert.True(RemovedKinds.IsRemoved(7));
+            Assert.True(RemovedKinds.IsRemoved("Prospector"));
+            Assert.Equal("Prospector", RemovedKinds.NameOf(7));
+            Assert.Equal("Removed kind in save: Prospector, dropped", RemovedKinds.LogLine("Prospector"));
+            Assert.True(BabySlimeSave.IsRemovedKind(7));
+            Assert.True(BabySlimeSave.IsRemovedKind(7 | (1 << 4) | (50 << 5)));
+        }
+
+        [Fact]
+        public void EachGrownProspectorIsDroppedWithoutWarning()
+        {
+            var json = """
+                {"v":1,"slimes":[
+                    {"kind":"Prospector"},
+                    {"kind":"Scout"},
+                    {"kind":"Prospector","sizeStage":3}
+                ]}
+                """;
+            var read = GrownSlimeSave.Read(json);
+            Assert.Null(read.Warning);
+            Assert.Equal("Scout", Assert.Single(read.Records).Kind);
+            Assert.Equal(new[] { "Prospector", "Prospector" }, read.Removed.ToArray());
         }
 
         [Fact]

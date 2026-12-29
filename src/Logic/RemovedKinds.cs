@@ -5,12 +5,15 @@ namespace GoodForBusiness.Logic
     {
         public const int BananaId = 6;
         public const string BananaName = "Banana";
+        public const int ProspectorId = 7;
+        public const string ProspectorName = "Prospector";
         public const int BatteryId = 8;
         public const string BatteryName = "Battery";
 
         private static readonly (int Id, string Name)[] Table =
         {
             (BananaId, BananaName),
+            (ProspectorId, ProspectorName),
             (BatteryId, BatteryName),
         };
 

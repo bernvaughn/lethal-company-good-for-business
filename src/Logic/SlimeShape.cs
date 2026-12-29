@@ -172,9 +172,6 @@ namespace GoodForBusiness.Logic
                 case SlimeType.Porter:
                     // Tan, with a dark-brown strap band that runs diagonally round the body.
                     return IsStrap(u, v) ? (0.36f, 0.22f, 0.1f) : (0.8f, 0.64f, 0.42f);
-                case SlimeType.Prospector:
-                    // Gold-brown, with a sparse sparkle of near-white gold texels.
-                    return Sparkle(u, v) ? (1f, 0.95f, 0.7f) : (0.78f, 0.58f, 0.25f);
                 case SlimeType.Casino:
                     // A poker chip: deep red with white bands that run round the body.
                     return IsChipBand(v) ? (0.96f, 0.95f, 0.92f) : (0.62f, 0.06f, 0.1f);
@@ -231,18 +228,6 @@ namespace GoodForBusiness.Logic
         /// <summary>Texel opacity. A Porter body is see-through, so the carried items show. The strap and the face stay solid. Other kinds are solid.</summary>
         public static float Opacity(SlimeType kind, float u, float v, float faceCoverage)
             => kind == SlimeType.Scavenger || kind == SlimeType.Forager ? (faceCoverage > 0f ? 1f : PorterBodyAlpha) : kind != SlimeType.Porter || faceCoverage > 0f || IsStrap(u, v) ? 1f : PorterBodyAlpha;
-
-        /// <summary>True for about 2 percent of texels. A fixed hash of the 128 x 128 texel, so the result never changes.</summary>
-        public static bool Sparkle(float u, float v)
-        {
-            int x = (int)Math.Floor(u * 128f), y = (int)Math.Floor(v * 128f);
-            unchecked
-            {
-                uint h = (uint)x * 73856093u ^ (uint)y * 19349663u;
-                h ^= h >> 13; h *= 1274126177u; h ^= h >> 16;
-                return h % 100u < 2u;
-            }
-        }
 
         /// <summary>Height (texture v) where the frosting starts at texture column u. A small wave, above the face.</summary>
         public static float FrostingEdge(float u)

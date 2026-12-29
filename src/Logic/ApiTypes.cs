@@ -21,8 +21,7 @@ namespace GoodForBusiness
             Medic = 3,
             Lantern = 4,
             Scout = 5,
-            // 6 was Banana. 8 was Battery. They are retired. Never reuse them.
-            Prospector = 7,
+            // 6 was Banana. 7 was Prospector. 8 was Battery. They are retired. Never reuse them.
             Rescue = 9,
             Porter = 10,
             Scavenger = 11,
@@ -36,7 +35,7 @@ namespace GoodForBusiness
         public enum DanceReason
         {
             ItemMade = 0,
-            ProspectorDone = 1,
+            // 1 was ProspectorDone. Never reuse it.
             MedicBite = 2,
             ScoutReachedMain = 3,
             BeehiveFound = 4,
@@ -72,7 +71,6 @@ namespace GoodForBusiness
                 case SlimeType.Medic: return SlimeKind.Medic;
                 case SlimeType.Lantern: return SlimeKind.Lantern;
                 case SlimeType.Scout: return SlimeKind.Scout;
-                case SlimeType.Prospector: return SlimeKind.Prospector;
                 case SlimeType.Rescue: return SlimeKind.Rescue;
                 case SlimeType.Porter: return SlimeKind.Porter;
                 case SlimeType.Scavenger: return SlimeKind.Scavenger;

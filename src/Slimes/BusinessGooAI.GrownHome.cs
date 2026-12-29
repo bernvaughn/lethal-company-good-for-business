@@ -6,7 +6,7 @@ namespace GoodForBusiness.Slimes
 {
     /// <summary>
     /// Host only. A door-size slime that grows inside the facility walks to the nearest entrance on the indoor nav mesh,
-    /// leaves by it the way the Prospector does, and goes home outdoors. The decisions are in <see cref="GrownHome"/>.
+    /// leaves by it, and goes home outdoors. The decisions are in <see cref="GrownHome"/>.
     /// This part reads the game and moves the slime.
     /// </summary>
     public partial class BusinessGooAI
