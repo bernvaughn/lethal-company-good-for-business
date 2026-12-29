@@ -37,7 +37,7 @@ namespace GoodForBusiness.Slimes
             if (goo != null && goo.isEnemyDead) return null;
             var item = sync.GetComponent<BabySlimeItem>();
 
-            var costs = SizeConfig.Costs;
+            var costs = SizeConfig.CostsFor(kind);
             bool grown = sync.Grown.Value && goo != null;
             var row = new SlimeRow { Kind = kind, Grown = grown, Fed = sync.Fed.Value, MaxStage = SizeStages.MaxStage(costs) };
             if (grown)

@@ -62,9 +62,9 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void BabyNotGrownKeepsFraction()
         {
-            Assert.Equal(200, KindConversion.MapBabyFed(100, false, 300, 600, Extra));
-            Assert.Equal(50, KindConversion.MapBabyFed(100, false, 300, 150, Extra));
-            Assert.Equal(149, KindConversion.MapBabyFed(299, false, 300, 150, Extra));
+            Assert.Equal(200, KindConversion.MapBabyFed(100, false, 300, 600, Extra, Extra));
+            Assert.Equal(50, KindConversion.MapBabyFed(100, false, 300, 150, Extra, Extra));
+            Assert.Equal(149, KindConversion.MapBabyFed(299, false, 300, 150, Extra, Extra));
         }
 
         [Theory]
@@ -79,11 +79,11 @@ namespace GoodForBusiness.Tests
             foreach (var fed in new[] { (int)lo, (int)(lo + hi) / 2, (int)hi - 1 })
             {
                 if (stage >= 2) break;
-                var m = KindConversion.MapGrownFed(fed, stage, oldCost, newCost, Extra);
+                var m = KindConversion.MapGrownFed(fed, stage, oldCost, newCost, Extra, Extra);
                 Assert.Equal(stage, SizeStages.StageFor(m, newCost, Extra));
             }
             var mid = (int)((lo + hi) / 2);
-            if (stage < 2 && oldCost == newCost) Assert.Equal(mid, KindConversion.MapGrownFed(mid, stage, oldCost, newCost, Extra));
+            if (stage < 2 && oldCost == newCost) Assert.Equal(mid, KindConversion.MapGrownFed(mid, stage, oldCost, newCost, Extra, Extra));
         }
 
         [Fact]
@@ -91,9 +91,9 @@ namespace GoodForBusiness.Tests
         {
             long oldTop = SizeStages.Threshold(2, 300, Extra);
             long newTop = SizeStages.Threshold(2, 400, Extra);
-            Assert.Equal((int)newTop + 50, KindConversion.MapGrownFed((int)oldTop + 50, 2, 300, 400, Extra));
-            Assert.Equal((int)newTop, KindConversion.MapGrownFed((int)oldTop - 10, 2, 300, 400, Extra));
-            Assert.Equal(300, KindConversion.MapGrownFed(0, 0, 300, 300, Extra));
+            Assert.Equal((int)newTop + 50, KindConversion.MapGrownFed((int)oldTop + 50, 2, 300, 400, Extra, Extra));
+            Assert.Equal((int)newTop, KindConversion.MapGrownFed((int)oldTop - 10, 2, 300, 400, Extra, Extra));
+            Assert.Equal(300, KindConversion.MapGrownFed(0, 0, 300, 300, Extra, Extra));
         }
 
         [Fact]
@@ -105,7 +105,7 @@ namespace GoodForBusiness.Tests
                 SizeFactor = 1.2f, AbilityUsedToday = true,
                 CookHeld = new List<HeldIngredientRecord> { new HeldIngredientRecord { Name = "x", Value = 1 } },
             };
-            KindConversion.Convert(r, SlimeType.Lantern, 300, 300, Extra);
+            KindConversion.Convert(r, SlimeType.Lantern, 300, 300, Extra, Extra);
             Assert.Equal("Lantern", r.Kind);
             Assert.Null(r.CookHeld);
             Assert.Equal(7, r.Health);

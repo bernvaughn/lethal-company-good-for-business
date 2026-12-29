@@ -51,23 +51,15 @@ namespace GoodForBusiness.Tests
         public void NonPositiveScrap_ChangesNothing(int scrap) => Assert.Equal(25, Growth.AddFed(25, scrap));
         [Fact] public void NegativeFed_BecomesZero() => Assert.Equal(5, Growth.AddFed(-3, 5));
         [Fact] public void ZeroCost_CountsAsOne() { Assert.True(Growth.IsGrown(1, 0)); Assert.False(Growth.IsGrown(0, 0)); }
-        [Fact] public void CostFor_PicksPerKind()
+        [Fact] public void KindNamesOfKinds()
         {
-            Assert.Equal(300, Growth.CostFor(SlimeType.Equipment, 300, 400, 500));
-            Assert.Equal(400, Growth.CostFor(SlimeType.BeeLover, 300, 400, 500));
-            Assert.Equal(500, Growth.CostFor(SlimeType.Medic, 300, 400, 500));
             Assert.Equal("Medic Slime", Growth.KindName(SlimeType.Medic));
-            Assert.Equal(600, Growth.CostFor(SlimeType.Lantern, 300, 400, 500, 600));
             Assert.Equal("Lantern Slime", Growth.KindName(SlimeType.Lantern));
-            Assert.Equal(700, Growth.CostFor(SlimeType.Scout, 300, 400, 500, 600, 700));
             Assert.Equal("Scout Slime", Growth.KindName(SlimeType.Scout));
-            Assert.Equal(900, Growth.CostFor(SlimeType.Rescue, 300, 400, 500, 600, 700, 900));
             Assert.Equal("Rescue Slime", Growth.KindName(SlimeType.Rescue));
-            Assert.Equal(900, Growth.CostFor(SlimeType.Porter, 300, 400, 500, 600, 700, porterCost: 900));
             Assert.Equal("Porter Slime", Growth.KindName(SlimeType.Porter));
             Assert.Equal("Scavenger Slime", Growth.KindName(SlimeType.Scavenger));
             Assert.Equal("Casino Slime", Growth.KindName(SlimeType.Casino));
-            Assert.Equal(910, Growth.CostFor(SlimeType.Distraction, 300, 400, 500, 600, 700, distractionCost: 910));
             Assert.Equal("Distraction Slime", Growth.KindName(SlimeType.Distraction));
             Assert.Equal("Cooking Slime", Growth.KindName(SlimeType.Cooking));
             Assert.Equal("Forager Slime", Growth.KindName(SlimeType.Forager));
@@ -75,7 +67,7 @@ namespace GoodForBusiness.Tests
             Assert.Equal("grown", Growth.ScanText(SlimeType.Medic, 300, 300, true));
             Assert.Equal("grown", Growth.ScanText(SlimeType.Equipment, 0, 300, true));
         }
-        [Fact] public void KindNames()
+        [Fact] public void KindNamesPerKind()
         {
             Assert.Equal("Equipment Slime", Growth.KindName(SlimeType.Equipment));
             Assert.Equal("Bee Lover Slime", Growth.KindName(SlimeType.BeeLover));
