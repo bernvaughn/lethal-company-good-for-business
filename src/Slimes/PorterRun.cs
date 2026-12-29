@@ -425,7 +425,7 @@ namespace GoodForBusiness.Slimes
                     IsTurret = tu != null,
                     PileMeters = pile,
                     SlimeMeters = bad ? float.MaxValue : Flat(here, t!.transform.position),
-                    GivenUp = !bad && _huntGivenUp.Contains(t!),
+                    GivenUp = !bad && (_huntGivenUp.Contains(t!) || Live.Values.Any(run => run != this && run.IsLiveRun && run._hunt == t)),
                     Gone = bad,
                     Settling = !bad && !Watch.Settled(TrapId(t!), Time.time),
                 });
@@ -657,11 +657,11 @@ namespace GoodForBusiness.Slimes
             var e = new DropshipEta
             {
                 Walk = walk,
-                Leap = aboard ? (float?)null : fly,
+                Leap = aboard && !GoodForBusinessPlugin.ModConfig.SuperJumpEnabled.Value ? (float?)null : fly,
                 Launch = aboard ? 6f + DropshipDispatch.WalkSeconds(flat, speed) : fly,
                 TimeLeft = timeLeft,
                 TooBig = _goo.IsTooBig,
-                LeapOn = GoodForBusinessPlugin.ModConfig.GiantPorterLeap.Value,
+                LeapOn = _goo.IsTooBig ? GoodForBusinessPlugin.ModConfig.GiantPorterLeap.Value : GoodForBusinessPlugin.ModConfig.SuperJumpEnabled.Value,
             };
             _walkEta = walk ?? float.PositiveInfinity;
             return DropshipDispatch.Choose(e);
@@ -1037,6 +1037,24 @@ namespace GoodForBusiness.Slimes
             : PorterRules.CarryCountFor(GoodForBusinessPlugin.ModConfig.PorterCarryCountPerSizeStage.Value, _goo.SizeStage.Value);
 
         private void SetGoal(Vector3 p, bool returning) { GoalPoint = p; Returning = returning; _goo.PorterGoTo(p, returning); }
+
+        // The current pile head can change after a refill or a player pickup. Read it again before take-off.
+        internal bool TryJump(StartOfRound round, bool stuck)
+        {
+            if (_goo.JobFleeActive || _pushing || !GoalPoint.HasValue) return false;
+            if (_phase == Phase.ToShip && Returning)
+                return _goo.TryCarrierJump(round, _goo.CarrierJumpHome(round), CarrierLeg.CarryHome,
+                    $"{_carried.Count} items", load: _carried.Count, routeBlocked: stuck);
+            if (_phase == Phase.ToTrap && _hunt != null && _hunt.IsSpawned)
+                return _goo.TryCarrierJump(round, _hunt.transform.position, CarrierLeg.Trap,
+                    _huntTurret != null ? "Turret" : "Landmine", routeBlocked: stuck);
+            if (_phase != Phase.ToPile || _pile.Count == 0 || _cart != null) return false;
+            var item = _pile[0];
+            if (item == null || item.isHeld || item.isHeldByEnemy || !item.NetworkObject.IsSpawned || InShipNow(item)) return false;
+            return _goo.TryCarrierJump(round, item.transform.position, CarrierLeg.Fetch,
+                item.itemProperties != null ? item.itemProperties.itemName : item.name,
+                Claimed.HolderOf(item) == Me, TurretVerdict(item, false).Action != TurretItemAction.Take, routeBlocked: stuck);
+        }
 
         private void TickPile(StartOfRound round)
         {

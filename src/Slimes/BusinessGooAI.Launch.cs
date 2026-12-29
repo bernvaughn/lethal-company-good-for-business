@@ -484,12 +484,13 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Host only. The leave flight: a door-size slime hops out of the door first, a too-big one flies from where it stands.</summary>
-        internal void BeeLeaveFlight(Vector3 away)
+        internal void BeeLeaveFlight(Vector3? hive)
         {
             var round = StartOfRound.Instance;
             if (round == null || round.elevatorTransform == null) return;
             _hopper?.CancelForCapture();
-            BeginLaunch(round, away, false, false, null, 0f, !IsTooBig);
+            if (hive.HasValue && TryCarrierJump(round, hive.Value, CarrierLeg.Hive, "Beehive", beeTrip: true)) return;
+            BeginLaunch(round, BeeAwayPoint(hive), false, false, null, 0f, !IsTooBig);
         }
 
         /// <summary>Host only. The leave flight ended (or was cut short). Nothing else is to run for this slime.</summary>
@@ -503,8 +504,13 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Host only. Flies the slime home in ship-local space from where it is. Returns the flight time.</summary>
-        internal float BeeReturnFlight(StartOfRound round, Vector3? outsideSpot)
+        internal float BeeReturnFlight(StartOfRound round, Vector3? outsideSpot, int load)
         {
+            if (load > 0 && !round.shipIsLeaving && !ShipRecall.Active &&
+                TryCarrierJump(round, CarrierJumpHome(round), CarrierLeg.CarryHome, "Slimed Beehive", load: load, beeTrip: true))
+                return _travelUntil - Time.time;
+
+            // The trip must still return when the voluntary jump is unavailable or the ship takes off.
             Vector3 to;
             if (IsTooBig)
                 to = outsideSpot.HasValue && !round.shipIsLeaving && SpotUsable(round, outsideSpot.Value) ? outsideSpot.Value : DeckPoint(round);
@@ -529,7 +535,7 @@ namespace GoodForBusiness.Slimes
             _plan.Rest(duration + 3f);
             float beeWind = SuperJumpWindUp(round, false);
             _plan.Rest(beeWind + duration + 3f);
-            SendLaunch(from, to, duration, peak, 0f, true, false, default, default, beeWind, "bee return");
+            SendLaunch(from, to, duration, peak, 0f, true, false, default, default, beeWind, load > 0 ? CarrierJump.Reason(CarrierLeg.CarryHome, "Slimed Beehive") : "bee return");
             return duration + beeWind;
         }
 
