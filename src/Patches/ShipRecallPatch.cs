@@ -32,7 +32,7 @@ namespace GoodForBusiness.Patches
             if (round == null || !IsHost) return;
             if (DistractTally.Landing.Total > 0)
             {
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + DistractTally.Landing.Summary());
+                ModLog.Info(DistractTally.Landing.Summary());
                 DistractTally.Landing.Reset();
             }
             foreach (var g in GooSpawner.Live.ToArray())
@@ -64,9 +64,9 @@ namespace GoodForBusiness.Patches
                 // The recall walk has ended its trips. Any job still open (a Porter run in orbit, a trip that never got home) ends now.
                 foreach (var goo in GooSpawner.Live.ToArray())
                     if (goo != null && goo.IsSpawned && StartOfRound.Instance != null) goo.EndLeftoverJobs(StartOfRound.Instance, "ship left");
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + JobCourage.Tally.Line());
+                ModLog.Info(JobCourage.Tally.Line());
                 JobCourage.Tally.Reset();
-                if (DropshipOpenPatch.Tally.Seen > 0) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + DropshipOpenPatch.Tally.Line());
+                if (DropshipOpenPatch.Tally.Seen > 0) ModLog.Info(DropshipOpenPatch.Tally.Line());
                 DropshipOpenPatch.Tally.Reset();
             }
             if (IsHost && StartOfRound.Instance != null)

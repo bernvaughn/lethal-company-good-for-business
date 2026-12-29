@@ -9,11 +9,31 @@ namespace GoodForBusiness.Slimes
         private string? GoFast(StartOfRound round, Vector3 point, string why, System.Func<System.Collections.Generic.List<(float x, float z)>>? aim = null)
         {
             if (!InFacility && TrySuperJump(round, point, why, candidates: (aim ?? (() => BesideAim(point)))())) return null;
+            return WalkOrLaunch(round, point, why);
+        }
+
+        // A rescue already tried its own landing rings. Continue on foot without another jump attempt.
+        private string? WalkOrLaunch(StartOfRound round, Vector3 point, string why, bool rescue = false, bool changedLeg = false)
+        {
+            if (rescue && Hopping) return null;
             bool aboard = !IsTooBig && IsAboard(round);
             bool deck = IsTooBig && AtDeck(round);
             if (aboard && !ShipWalkMap.CanLeave(transform.position)) return LeaveByLaunchNow(round, LeaveReason.NoWalkRoute, why);
-            if (deck && !NavLength(transform.position, point, out _)) return DeckLaunch(round);
-            if (_plan.Mode == TravelMode.Resting) _plan.SetGoal((point.x, point.z), false);
+            float meters = 0f;
+            if (deck && !NavLength(transform.position, point, out meters)) return DeckLaunch(round);
+            if (!rescue)
+            {
+                if (_plan.Mode == TravelMode.Resting) _plan.SetGoal((point.x, point.z), false);
+                return null;
+            }
+
+            // On open ground a straight walk is valid even without a nav mesh (BuildRescueCandidates).
+            if (!RescueRoute.StartWalk(_plan, Flat2(point), changedLeg) || _rWalkLogged) return null;
+            _rWalkLogged = true;
+            bool nav = deck || NavLength(transform.position, point, out meters);
+            string path = nav ? $"{meters:0} m (nav)" : $"{Flat(transform.position, point):0} m (straight)";
+            string refusal = string.IsNullOrEmpty(_superJumpWhy) ? "unavailable" : _superJumpWhy;
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime walks: jump refused ({refusal}), route {path}.");
             return null;
         }
 

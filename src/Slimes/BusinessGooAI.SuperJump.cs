@@ -129,7 +129,7 @@ namespace GoodForBusiness.Slimes
         /// </summary>
         internal bool TrySuperJump(StartOfRound round, Vector3 destination, string reason, bool routeBlocked = false, bool beeTrip = false,
             IReadOnlyList<(float x, float z)>? candidates = null, List<(float x, float z, float r)>? extraDiscs = null, bool forced = false,
-            float? maxMeters = null)
+            float? maxMeters = null, bool rescue = false)
         {
             _superJumpWhy = "";
             if (!IsServer || !SuperJumpOn) return false;
@@ -137,7 +137,11 @@ namespace GoodForBusiness.Slimes
             var pos = transform.position;
             if (_sync == null || !_sync.Grown.Value || _hopper == null || _hopper.IsHopping || SlimeLaunch.IsLaunching(_sync) || isEnemyDead || Captured || IsFloating || (IsAway && !beeTrip) || round.elevatorTransform == null) return false;
             float straight = Flat(pos, destination);
-            if (straight < 2f * TargetRadius + 1f) return false;
+            if (straight < 2f * TargetRadius + 1f)
+            {
+                _superJumpWhy = "too close";
+                return false;
+            }
             float monster = NearestMonster(out var who);
             bool attacked = who != null && monster <= MonsterAttack.ProfileFor(who.enemyType != null ? who.enemyType.enemyName : null).Reach + 3f;
             var input = new SuperJumpInput
@@ -164,20 +168,30 @@ namespace GoodForBusiness.Slimes
                 if (go == SuperJumpGo.TooFar || go == SuperJumpGo.UnderAttack || go == SuperJumpGo.Near) _superJumpReadyAt = Mathf.Max(_superJumpReadyAt, Time.time + SuperJumpCooldown.RetrySeconds);
                 return false;
             }
-            if (!forced && !SuperJumpCooldown.GateOpen(SuperJumpStarts, Time.time)) { _superJumpReadyAt = Time.time + SuperJumpCooldown.RetrySeconds; return false; }
+            if (!forced && !SuperJumpCooldown.GateOpen(SuperJumpStarts, Time.time))
+            {
+                _superJumpWhy = "jump gate busy";
+                _superJumpReadyAt = Time.time + SuperJumpCooldown.RetrySeconds;
+                return false;
+            }
 
             float r = TargetRadius;
             var dest = destination;
-            if (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(dest)) { RefuseSuperJump("the destination is aboard"); _superJumpReadyAt = Time.time + SuperJumpCooldown.RetrySeconds; return false; }
-            var discs = OutsideDiscs(round, this);
+            if (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(dest))
+            {
+                _superJumpWhy = "the destination is aboard";
+                RefuseSuperJump(_superJumpWhy);
+                _superJumpReadyAt = Time.time + SuperJumpCooldown.RetrySeconds;
+                return false;
+            }
+            var slimes = OutsideDiscs(round, this);
+            var discs = rescue ? new List<(float x, float z, float r)>() : slimes;
             if (round.allPlayerScripts != null)
                 foreach (var pl in round.allPlayerScripts)
                     if (pl != null && pl.isPlayerControlled && !pl.isPlayerDead) discs.Add((pl.transform.position.x, pl.transform.position.z, 0.6f));
             if (extraDiscs != null) discs.AddRange(extraDiscs);
-            var cands = candidates ?? SuperJumpSpots.Candidates((dest.x, dest.z), r);
+            var cands = rescue ? HelperJump.RescueRing(Flat2(dest), r) : candidates ?? SuperJumpSpots.Candidates((dest.x, dest.z), r);
             var mines = Object.FindObjectsOfType<Landmine>();
-            var pick = SuperJumpSpots.Pick(cands, r, discs, p => SpotProbe(round, p, dest.y, r, mines));
-            if (!pick.Found) { _superJumpWhy = "no clear landing spot"; _superJumpReadyAt = Time.time + SuperJumpCooldown.RetrySeconds; RefuseSuperJump("no clear landing spot near the destination", pick.Counts()); return false; }
             float arcR = Squeeze.ArcRadius(r, cfg.SqueezeMinOpening.Value);
             bool aboard = IsAboard(round);
             Vector3 landing = default;
@@ -185,12 +199,12 @@ namespace GoodForBusiness.Slimes
             int idx = -1;
             string blocker = "";
             var misses = new List<string>();
-            foreach (var s in pick.Spots)
+            bool ClearArc((float x, float y, float z) s)
             {
                 landing = new Vector3(s.x, s.y, s.z);
-                if (ShipDoorGate.Blocks(round, pos, landing, DoorCross.Launch)) { misses.Add("ship door shut"); continue; }
+                if (ShipDoorGate.Blocks(round, pos, landing, DoorCross.Launch)) { misses.Add("ship door shut"); return false; }
                 float f = Flat(pos, landing);
-                if (candidates != null && f > input.MaxMeters) { misses.Add("landing beyond jump range"); continue; }
+                if ((rescue || candidates != null) && f > input.MaxMeters) { misses.Add("landing beyond jump range"); return false; }
                 peaks = SuperJumpArc.Peaks(f, pos.y, landing.y);
                 var land = landing;
                 idx = LadderJump.FirstClearPeak(T3(pos), (landing.x, landing.y, landing.z), peaks, q =>
@@ -199,10 +213,41 @@ namespace GoodForBusiness.Slimes
                     if (b) blocker = name;
                     return b;
                 }, SuperJumpArc.Samples(f));
-                if (idx >= 0) break;
+                if (idx >= 0) return true;
                 misses.Add($"{f:0.0} m, {peaks.Length} peaks to {peaks[peaks.Length - 1]:0} m, blocked by {blocker}");
+                return false;
             }
-            if (idx < 0) { _superJumpWhy = "no clear arc: " + string.Join("; ", misses); _superJumpReadyAt = Time.time + SuperJumpCooldown.RetrySeconds; RefuseSuperJump("no clear arc", string.Join("; ", misses)); return false; }
+
+            // Check the arc as each rescue spot passes, so blocked arcs cannot exhaust the six normal picks.
+            var pick = SuperJumpSpots.Pick(cands, r, discs, p => SpotProbe(round, p, dest.y, r, mines, rescue),
+                rescueSlimes: rescue ? slimes : null, clearArc: rescue ? ClearArc : null);
+            if (!pick.Found && misses.Count == 0)
+            {
+                _superJumpWhy = "no clear landing spot";
+                _superJumpReadyAt = Time.time + SuperJumpCooldown.RetrySeconds;
+                RefuseSuperJump("no clear landing spot near the destination", pick.Counts());
+                return false;
+            }
+            if (!rescue)
+            {
+                foreach (var spot in pick.Spots)
+                    if (ClearArc(spot)) break;
+            }
+            if (idx < 0)
+            {
+                string details = string.Join("; ", misses.GetRange(0, Mathf.Min(misses.Count, SuperJumpSpots.MaxPicks)));
+                if (misses.Count > SuperJumpSpots.MaxPicks) details += $"; {misses.Count} arcs refused in total";
+                _superJumpWhy = "no clear arc: " + details;
+                _superJumpReadyAt = Time.time + SuperJumpCooldown.RetrySeconds;
+                RefuseSuperJump("no clear arc", details);
+                return false;
+            }
+            if (rescue)
+            {
+                bool wide = pick.Tried > HelperJump.BesideCount;
+                string line = SuperJumpLog.RescueSpotLine(T3(landing), Flat(dest, landing), pick.Waived, wide);
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
+            }
             SuperJumpCooldown.GateAllow(SuperJumpStarts, Time.time); // the start takes a slot
             float flat = Flat(pos, landing);
             float duration = SuperJumpArc.Duration(flat);
@@ -211,6 +256,12 @@ namespace GoodForBusiness.Slimes
             _launchInward = false;
             _launchTo = landing;
             _stuck.NoteHop();
+            if (rescue)
+            {
+                // Give neighbours a separation tick even when a wide landing is outside the cut-down range.
+                _rLandingUntil = Time.time + windUp + duration + 1.5f;
+                _plan.SetGoal(Flat2(dest), false);
+            }
             if (!beeTrip) _plan.HopStarted();
             NoteMove(pos, landing, DoorCross.Launch);
             SendLaunch(pos, landing, duration, peaks[idx], 0f, false, false, default, default, windUp, reason, !beeTrip);
@@ -337,13 +388,19 @@ namespace GoodForBusiness.Slimes
             return "to its destination";
         }
 
-        private (float? y, SpotReject why) SpotProbe(StartOfRound round, (float x, float z) p, float guessY, float r, Landmine[] mines)
+        private (float? y, SpotReject why) SpotProbe(StartOfRound round, (float x, float z) p, float guessY, float r, Landmine[] mines, bool rescue)
         {
             Vector3? f = FloorAt(round, p.x, guessY, p.z);
             if (!f.HasValue && NavMesh.SamplePosition(new Vector3(p.x, guessY, p.z), out var hit, 12f, NavMesh.AllAreas) && Flat(hit.position, new Vector3(p.x, guessY, p.z)) <= 1.5f)
                 f = hit.position;
             if (!f.HasValue) return (null, SpotReject.NoFloor);
             var g = f.Value;
+            // The nav mesh can snap sideways. Probe the actual landing column.
+            if (rescue)
+            {
+                g.x = p.x;
+                g.z = p.z;
+            }
             if (IsShipBelow(round, g)) return (null, SpotReject.Roof);
             if (BodyBlockedAtRadius(g, r)) return (null, SpotReject.Body);
             if (WaterSurface.TryFind(g, g.y, out _)) return (null, SpotReject.Water);
@@ -351,9 +408,11 @@ namespace GoodForBusiness.Slimes
             if (DangerScan.ActiveTurretCovers(g)) return (null, SpotReject.Turret);
             foreach (var m in mines)
                 if (m != null && Flat(m.transform.position, g) < 2f) return (null, SpotReject.Mine);
-            if (InDoorLane(round, g, r)) return (null, SpotReject.DoorLane);
+            bool lane = InDoorLane(round, g, r);
+            if (lane && !rescue) return (null, SpotReject.DoorLane);
             if (GoodForBusinessAPI.IsWanderBlocked(g)) return (null, SpotReject.Wander);
-            return (g.y, SpotReject.None);
+            if (rescue && !HopFloorProbe.Passes(round, g, HopScale, transform, "rescue", out _)) return (null, SpotReject.NoFloor);
+            return (g.y, lane ? SpotReject.DoorLane : SpotReject.None);
         }
 
         /// <summary>Only solid terrain or a big building part at this arc point blocks. The first 3 m and the last 3 m are free (the ship, the ground).</summary>

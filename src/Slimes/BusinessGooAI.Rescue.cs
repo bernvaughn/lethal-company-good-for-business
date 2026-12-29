@@ -13,6 +13,8 @@ namespace GoodForBusiness.Slimes
     {
         private float _rBesideSince = -1f;
         private float _rLegSince;
+        private bool _rWalkLogged;
+        private float _rLandingUntil;
         private float _rNextPick;
         private float _rHoldUntil;
         /// <summary>The rescue rules set the mode, so they must reset it when they let go.</summary>
@@ -117,9 +119,15 @@ namespace GoodForBusiness.Slimes
             }
         }
 
+        private bool HoldsRescueSpot => Kind == Core.SlimeType.Rescue && !_rInsideTarget && _rGoal.HasValue
+            && (Time.time < _rLandingUntil || _rBesideSince >= 0f
+                || Flat(transform.position, _rGoal.Value) <= RescueRoute.ArriveRadius + TargetRadius);
+
         private void ClearRescue()
         {
             _rTarget = -1;
+            _rWalkLogged = false;
+            _rLandingUntil = 0f;
             _rGoal = null;
             _rBesideSince = -1f;
             if (_rActive && (_mode == Mode.Out || _mode == Mode.ToDoor)) { _mode = Mode.Idle; _toDoorSince = -1f; _plan.Rest(1f); }
@@ -148,6 +156,7 @@ namespace GoodForBusiness.Slimes
                 if (want != _rTarget)
                 {
                     _rTarget = want;
+                    _rWalkLogged = false;
                     _rLegSince = Time.time;
                 }
                 ReportRescue(round, pick, range, turnBack);
@@ -169,6 +178,7 @@ namespace GoodForBusiness.Slimes
             var action = RescueRoute.Decide(new RescueInput
             {
                 HasTarget = target != null,
+                TooBig = IsTooBig,
                 TargetInside = _rInsideTarget,
                 Aboard = aboard,
                 CanLaunch = CanLaunchOut(round),
@@ -203,10 +213,11 @@ namespace GoodForBusiness.Slimes
             if (action != RescueAction.Wait && action != RescueAction.Free) _rBesideSince = -1f;
             if (action != RescueAction.None) _rActive = true;
             if (target != null && goal.HasValue && !_rInsideTarget && !InFacility
-                && (action == RescueAction.GoToDoor || action == RescueAction.GoToTarget || action == RescueAction.TeleportToGoal)
-                && TrySuperJump(round, goal.Value, reason, candidates: BesideAim(goal.Value)))
+                && (action == RescueAction.GoToTarget || action == RescueAction.TeleportToGoal)
+                && Time.time >= _superJumpReadyAt && TrySuperJump(round, goal.Value, reason, rescue: true))
             {
-                // The headline case: land beside the cocoon. The walk then ends at once and the cut-down runs as before.
+                // A wide landing continues on foot after the flight.
+                _rWalkLogged = false;
                 _mode = Mode.Out;
                 _rLegSince = Time.time;
                 _toDoorSince = -1f;
@@ -258,15 +269,17 @@ namespace GoodForBusiness.Slimes
                 case RescueAction.GoToTarget:
                     {
                         var want = InFacility ? Mode.Inside : Mode.Out;
-                        if (_mode != want) { _mode = want; _plan.Rest(1f); }
-                        else if (goal.HasValue && GoFast(round, goal.Value, reason) is string stuck)
+                        bool changed = _mode != want;
+                        _mode = want;
+                        if (changed && InFacility) _plan.Rest(1f);
+                        else if (goal.HasValue && WalkOrLaunch(round, goal.Value, reason, rescue: !InFacility, changedLeg: changed) is string stuck)
                         {
                             if (Time.time >= _rStuckLogAt) { _rStuckLogAt = Time.time + 10f; GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime cannot set off: {stuck}."); }
                         }
                     }
                     return true;
                 case RescueAction.LaunchOut:
-                    if (goal.HasValue && GoFast(round, goal.Value, reason) is string noLaunch)
+                    if (goal.HasValue && WalkOrLaunch(round, goal.Value, reason, rescue: true) is string noLaunch)
                     {
                         if (Time.time >= _rStuckLogAt) { _rStuckLogAt = Time.time + 10f; GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime cannot leave the ship: {noLaunch}."); }
                         return false;

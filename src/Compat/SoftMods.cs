@@ -49,10 +49,8 @@ namespace GoodForBusiness.Compat
 
         private static void Log(SoftLogLevel level, string text)
         {
-            var log = GoodForBusinessPlugin.Log;
-            if (log == null) return;
-            if (level == SoftLogLevel.Warning) log.LogWarning("[GoodForBusiness] " + text);
-            else log.LogInfo("[GoodForBusiness] " + text);
+            if (level == SoftLogLevel.Warning) ModLog.Warn(text);
+            else ModLog.Info(text);
         }
 
         private static bool _checked;

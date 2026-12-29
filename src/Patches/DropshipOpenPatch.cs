@@ -30,7 +30,7 @@ namespace GoodForBusiness.Patches
 
         private static void Say(string line)
         {
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
+            ModLog.Debug(line);
         }
 
         /// <summary>How long a landed dropship stays: read from the game's Update code once, cut by a shorter observed stay.</summary>
@@ -47,7 +47,7 @@ namespace GoodForBusiness.Patches
                         foreach (var ins in PatchProcessor.GetCurrentInstructions(AccessTools.Method(typeof(ItemDropship), "Update"))) il.Add((ins.opcode.Name, ins.operand));
                         _read = GoodForBusiness.Logic.DropshipTimer.LeaveSeconds(il);
                     }
-                    catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Could not read the dropship timer: " + e.Message); }
+                    catch (Exception e) { ModLog.Warn("Could not read the dropship timer: " + e.Message); }
                     Say("dropship stays " + GoodForBusiness.Logic.DropshipTimer.Effective(_read, null) + " s " + (_read.HasValue ? "(read from the game)" : "(not found, 30 s assumed)"));
                 }
                 return GoodForBusiness.Logic.DropshipTimer.Effective(_read, _observed);
@@ -85,7 +85,7 @@ namespace GoodForBusiness.Patches
                     Say("dropship announced (stays " + StaySeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s)");
                     GoodForBusiness.Slimes.PorterRun.DispatchDropship(__instance);
                 }
-                catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Dropship announce failed: " + e.Message); }
+                catch (Exception e) { ModLog.Warn("Dropship announce failed: " + e.Message); }
             }
         }
 
@@ -108,7 +108,7 @@ namespace GoodForBusiness.Patches
                     Claim.Reset();
                     _landedAt = -1f;
                 }
-                catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Dropship leave watch failed: " + e.Message); }
+                catch (Exception e) { ModLog.Warn("Dropship leave watch failed: " + e.Message); }
             }
         }
 
@@ -143,14 +143,14 @@ namespace GoodForBusiness.Patches
             try
             {
                 Tally.NoteOpened(OpenedByPorter);
-                if (!OpenedByPorter && Claim.Owner.HasValue && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Porter Slime: a player opened the dropship first.");
+                if (!OpenedByPorter && Claim.Owner.HasValue && ModLog.DebugOn)
+                    ModLog.Info("Porter Slime: a player opened the dropship first.");
                 Claim.Reset();
                 _landedAt = -1f;
                 var props = StartOfRound.Instance != null ? StartOfRound.Instance.propsContainer : null;
                 _before = props != null ? props.childCount : 0;
             }
-            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Dropship watch failed: " + e.Message); }
+            catch (Exception e) { ModLog.Warn("Dropship watch failed: " + e.Message); }
         }
 
         /// <summary>A new delivery clears an old give-up on every live Porter and shows the Porter in the jobs line.</summary>
@@ -185,7 +185,7 @@ namespace GoodForBusiness.Patches
                 }
                 if (refs.Count > 0) round.SyncScrapValuesClientRpc(refs.ToArray(), values.ToArray());
             }
-            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Could not set the value of a bought egg: " + e.Message); }
+            catch (Exception e) { ModLog.Warn("Could not set the value of a bought egg: " + e.Message); }
         }
 
         [HarmonyPostfix]
@@ -206,16 +206,16 @@ namespace GoodForBusiness.Patches
                 if (added > 0) ValueBoughtEggs(fresh);
                 if (added > 0)
                 {
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Dropship opened: {added} delivered item(s) noted for Porter Slimes.");
+                    ModLog.Info($"Dropship opened: {added} delivered item(s) noted for Porter Slimes.");
                     foreach (var g in fresh)
                     {
                         string name = g.itemProperties != null ? g.itemProperties.itemName : g.name;
                         string? why = g.NetworkObject == null || !g.NetworkObject.IsSpawned ? "not spawned" : GoodForBusiness.Logic.PorterRules.LeftOutWhy(GoodForBusiness.Slimes.PorterRun.Facts(g, true));
-                        GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + GoodForBusiness.Logic.PorterRules.PileLine(name, why));
+                        ModLog.Info(GoodForBusiness.Logic.PorterRules.PileLine(name, why));
                     }
                 }
             }
-            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Dropship watch failed: " + e.Message); }
+            catch (Exception e) { ModLog.Warn("Dropship watch failed: " + e.Message); }
         }
     }
 }

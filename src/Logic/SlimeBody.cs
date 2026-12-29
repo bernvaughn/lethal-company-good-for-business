@@ -186,13 +186,13 @@ namespace GoodForBusiness.Logic
         }
     }
 
-    /// <summary>Slimes keep apart. The higher id moves when two discs overlap.</summary>
+    /// <summary>Slimes yield to a rescuer beside its player. Otherwise the higher id moves on overlap.</summary>
     public static class Separation
     {
         public const float Tolerance = 0.05f;
 
-        public static bool ShouldYield(ulong myId, ulong otherId, float dist, float r1, float r2) =>
-            myId > otherId && dist < r1 + r2 - Tolerance;
+        public static bool ShouldYield(ulong myId, ulong otherId, float dist, float r1, float r2, bool otherRescuing = false, bool rescuing = false) =>
+            !rescuing && (otherRescuing || myId > otherId) && dist < r1 + r2 - Tolerance;
 
         /// <summary>
         /// The heading (radians, 0 = +z, as the hop code uses it) that leads away from the overlapping discs: away from their

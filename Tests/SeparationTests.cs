@@ -8,6 +8,14 @@ namespace GoodForBusiness.Tests
     public class SeparationTests
     {
         [Fact]
+        public void EvenALowerIdMovesAsideForARescuer()
+        {
+            Assert.True(Separation.ShouldYield(2, 5, 0.1f, 0.2f, 0.2f, true));
+            Assert.False(Separation.ShouldYield(5, 2, 0.1f, 0.2f, 0.2f, false, true));
+            Assert.False(Separation.ShouldYield(2, 5, 1f, 0.2f, 0.2f, true));
+        }
+
+        [Fact]
         public void HigherIdYieldsOnOverlap() => Assert.True(Separation.ShouldYield(5, 2, 0.1f, 0.2f, 0.2f));
 
         [Fact]

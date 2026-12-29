@@ -87,7 +87,8 @@ namespace GoodForBusiness.Slimes
             float r = BodyRadius;
             bool inDoor = ShipClearance.DoorZone(transform.position, r) || InDoorLane(round, transform.position, r)
                 || !DoorClearLocal(round, transform.position, r) || AtDeck(round);
-            if (!_doorWatch.Update(inDoor, Time.time)) return;
+            bool rescuing = Kind == Core.SlimeType.Rescue && (_rTarget >= 0 || Time.time < _rHoldUntil);
+            if (!_doorWatch.Update(inDoor, Time.time, rescuing)) return;
             if (!TooBigRestSpot(round, out var rest)) return;
             if (MoveTo(rest, "cleared an opening", $", exit door, body {r:0.0} m"))
             {

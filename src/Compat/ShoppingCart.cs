@@ -118,7 +118,7 @@ namespace GoodForBusiness.Compat
         public static void Recount(GrabbableObject cart)
         {
             try { _recount?.Invoke(cart, null); }
-            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Shopping Cart recount failed: " + e.Message); }
+            catch (Exception e) { ModLog.Warn("Shopping Cart recount failed: " + e.Message); }
         }
     }
 }

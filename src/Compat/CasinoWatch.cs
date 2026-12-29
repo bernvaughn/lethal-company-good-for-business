@@ -65,20 +65,18 @@ namespace GoodForBusiness.Compat
         private static string _interiorText = "";
         private static readonly RaycastHit[] RayHits = new RaycastHit[24];
 
-        private static bool Debug => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
-
         /// <summary>Logs a missing member once. The game then stops reacting (it is still watched).</summary>
         public static void Missing(string game, string member)
         {
             var line = Members.Missing(game, member);
-            if (line != null) GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] " + line);
+            if (line != null) ModLog.Warn(line);
         }
 
         /// <summary>Logs a missing member once but keeps reacting. For a detail the reaction can live without.</summary>
         public static void Soft(string game, string member)
         {
             if (Members.ShouldLog(game, member))
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Casino game {game}: {member} was not found. The slime reacts without it.");
+                ModLog.Warn($"Casino game {game}: {member} was not found. The slime reacts without it.");
         }
 
         public static bool IsHost => NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
@@ -92,8 +90,8 @@ namespace GoodForBusiness.Compat
             {
                 if (!IsHost) return;
                 if (e.Kind == CasinoEventKind.Result && Members.IsBroken(e.Game)) { /* watched, not reacted to */ }
-                else if (Debug && Seen.Add(e.Game + "/" + e.Kind))
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Casino event {e.Game} {e.Kind} bet {e.Bet} payout {e.Payout} at {e.X:0.0},{e.Y:0.0},{e.Z:0.0}.");
+                else if (ModLog.DebugOn && Seen.Add(e.Game + "/" + e.Kind))
+                    ModLog.Info($"Casino event {e.Game} {e.Kind} bet {e.Bet} payout {e.Payout} at {e.X:0.0},{e.Y:0.0},{e.Z:0.0}.");
                 var pos = new Vector3(e.X, e.Y, e.Z);
                 if (e.Kind == CasinoEventKind.Start || e.Kind == CasinoEventKind.Running)
                 {
@@ -104,12 +102,12 @@ namespace GoodForBusiness.Compat
                 }
                 if (e.Kind == CasinoEventKind.Result && Members.IsBroken(e.Game)) { Active.Remove(key); return; }
                 try { OnEvent?.Invoke(e); }
-                catch (Exception ex) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Casino event handler failed: {ex.Message}"); }
+                catch (Exception ex) { ModLog.Warn($"Casino event handler failed: {ex.Message}"); }
                 if (e.Kind == CasinoEventKind.Result || e.Kind == CasinoEventKind.End) Active.Remove(key);
             }
             catch (Exception ex)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Casino event failed: {ex.Message}");
+                ModLog.Warn($"Casino event failed: {ex.Message}");
             }
         }
 
@@ -128,7 +126,7 @@ namespace GoodForBusiness.Compat
             }
             catch (Exception ex)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Casino tick failed: {ex.Message}");
+                ModLog.Warn($"Casino tick failed: {ex.Message}");
             }
         }
 
@@ -198,13 +196,13 @@ namespace GoodForBusiness.Compat
                 if (text != _interiorText)
                 {
                     _interiorText = text;
-                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Casino interior: " + text + ".");
+                    ModLog.Info("Casino interior: " + text + ".");
                 }
             }
             catch (Exception ex)
             {
                 if (Members.ShouldLog("Casino building", ex.GetType().Name))
-                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Could not read the casino building ({ex.GetType().Name}: {ex.Message}).");
+                    ModLog.Warn($"Could not read the casino building ({ex.GetType().Name}: {ex.Message}).");
             }
         }
 
@@ -337,7 +335,7 @@ namespace GoodForBusiness.Compat
             {
                 _nextDoorTry = Time.time + 10f;
                 if (Members.ShouldLog("Casino door", ex.GetType().Name))
-                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Could not find the casino door ({ex.GetType().Name}: {ex.Message}).");
+                    ModLog.Warn($"Could not find the casino door ({ex.GetType().Name}: {ex.Message}).");
             }
             return _door;
         }
@@ -348,7 +346,7 @@ namespace GoodForBusiness.Compat
             // Once per landing, or again only when the door moved by more than 1 m.
             if (_doorLogged == line) return;
             _doorLogged = line;
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
+            ModLog.Info(line);
         }
 
         private static CasinoDoor? GuessDoor(Vector3 toward)

@@ -119,6 +119,77 @@ namespace GoodForBusiness.Tests
             Assert.Equal(4.5f, SuperJumpArc.Duration(1000f), 3);
         }
 
+        private static readonly (float x, float z, float r)[] Empty = System.Array.Empty<(float, float, float)>();
+
+        [Fact]
+        public void RescueTakesNearestReachableLaneEvenAmongSlimes()
+        {
+            var ring = HelperJump.RescueRing((0f, 0f), 2f);
+            var slime = new[] { (ring[0].x, ring[0].z, 1f) };
+            var pick = SuperJumpSpots.Pick(ring, 2f, Empty, _ => (0f, SpotReject.DoorLane),
+                rescueSlimes: slime, clearArc: _ => true);
+            Assert.Equal((ring[0].x, 0f, ring[0].z), Assert.Single(pick.Spots));
+            Assert.Equal(SpotWaiver.DoorLane | SpotWaiver.Slime, pick.Waived);
+            var line = SuperJumpLog.RescueSpotLine(pick.Spots[0], 3f, pick.Waived, false);
+            Assert.Contains("door lane and slime", line);
+            Assert.Contains("(3.0, 0.0, 0.0)", line);
+            Assert.Contains("3.0 m", line);
+            Assert.DoesNotContain("widened", line);
+            Assert.False(SuperJumpSpots.Pick(ring, 2f, Empty, _ => (0f, SpotReject.DoorLane)).Found);
+            Assert.False(SuperJumpSpots.Pick(ring, 2f, Empty, _ => (null, SpotReject.DoorLane), rescueSlimes: slime).Found);
+        }
+
+        [Fact]
+        public void SlimeAloneIsWaivedOnlyForRescue()
+        {
+            var slimes = new[] { (1f, 0f, 0.6f) };
+            var spots = new[] { (1f, 0f) };
+            Assert.False(SuperJumpSpots.Pick(spots, 1f, slimes, Ok).Found);
+            var rescue = SuperJumpSpots.Pick(spots, 1f, Empty, Ok, rescueSlimes: slimes);
+            Assert.True(rescue.Found);
+            Assert.Equal(SpotWaiver.Slime, rescue.Waived);
+        }
+
+        [Fact]
+        public void PlayerStillBlocksRescueEvenOnSlimeInLane()
+        {
+            var player = new[] { (0f, 0f, 0.6f) };
+            var pick = SuperJumpSpots.Pick(new[] { (1f, 0f) }, 1f, player, _ => (0f, SpotReject.DoorLane),
+                rescueSlimes: new[] { (1f, 0f, 1f) });
+            Assert.False(pick.Found);
+        }
+
+        [Theory]
+        [InlineData(SpotReject.Body)]
+        [InlineData(SpotReject.Water)]
+        [InlineData(SpotReject.Wander)]
+        [InlineData(SpotReject.NoFloor)]
+        public void SlimeCannotHideUnsafeRescueFloor(SpotReject refusal)
+        {
+            var pick = SuperJumpSpots.Pick(new[] { (1f, 0f) }, 1f, Empty, _ => (null, refusal),
+                rescueSlimes: new[] { (1f, 0f, 1f) });
+            Assert.False(pick.Found);
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void RescueWidensWhenNearFloorsOrArcsFail(bool blockedFloor)
+        {
+            var ring = HelperJump.RescueRing((0f, 0f), 1f);
+            var distances = ring.Select(p => DistractRoute.Dist(p, (0f, 0f))).ToArray();
+            Assert.Equal(15f, distances.Last(), 3);
+            for (int i = 1; i < distances.Length; i++) Assert.True(distances[i] >= distances[i - 1] - 0.001f);
+            int wide = HelperJump.BesideCount;
+            Assert.True(distances[wide] > 2.75f);
+            var pick = SuperJumpSpots.Pick(ring, 1f, Empty,
+                p => blockedFloor && DistractRoute.Dist(p, (0f, 0f)) < 3f ? (null, SpotReject.Body) : Ok(p),
+                rescueSlimes: Empty, clearArc: s => blockedFloor || s.x == ring[wide].x);
+            Assert.Equal((ring[wide].x, 0f, ring[wide].z), Assert.Single(pick.Spots));
+            Assert.Equal(SpotWaiver.None, pick.Waived);
+            Assert.Contains("widened ring", SuperJumpLog.RescueSpotLine(pick.Spots[0], distances[wide], pick.Waived, true));
+        }
+
         private static (float? y, SpotReject why) Ok((float x, float z) _) => (0f, SpotReject.None);
 
         [Fact]
