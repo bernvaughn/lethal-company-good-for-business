@@ -9,6 +9,18 @@ namespace GoodForBusiness.Tests
         private static TrapSighting S(int id = 1, float y = 0f, bool grounded = true, bool listed = true, bool spawned = true, float pile = 3f, float slime = 6f) =>
             new TrapSighting { Id = id, IsTurret = true, Listed = listed, Spawned = spawned, Grounded = grounded, X = 5f, Y = y, Z = 5f, PileMeters = pile, SlimeMeters = slime };
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void DeliveredTurretApproachStartsOnTheFirstClearSettledTick(bool alreadyOutside)
+        {
+            var watch = new TrapWatch();
+            if (!alreadyOutside) watch.Update(0f, new[] { S(y: 4f, grounded: false) });
+            watch.Update(1f, new[] { S() });
+            Assert.False(PorterTurretWait.CanApproach(watch.Settled(1, 1.9f), false, true));
+            Assert.True(PorterTurretWait.CanApproach(watch.Settled(1, 2f), false, true));
+        }
+
         [Fact]
         public void SeenOnce()
         {
