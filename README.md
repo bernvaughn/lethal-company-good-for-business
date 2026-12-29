@@ -48,20 +48,20 @@ Each mod is read by reflection (Interactive Terminal API is the one hard link, k
 
 ## The 12 slime kinds
 
-| Kind | Look | Growth cost | What it gives |
+| Kind | Look | Growth cost (default) | What it gives |
 |---|---|---|---|
-| Equipment | Blue | 300 | One random store item on each day the ship lands on a moon. It has value 0. |
-| Bee Lover | Yellow and black | 400 | Once a day it flies out of the ship door toward a free hive and is gone for 60 seconds. It flies back in, the hive goes and the slime spits out a Slimed Beehive (value 175 at the smallest size). Every player gets a tip when it leaves and when it is back. While it is away its scan tag, feed prompt and collider are off. A too-big one takes every free hive on the moon in its trip and spits one Slimed Beehive per hive. |
-| Lantern | Amber, glows | 300 | A grown one goes into the facility and lights it. A too-big one stays near the ship while it is landed and gives three things: a thin beam of light straight up that shows from anywhere on the moon, a searchlight (`SearchlightMeters`, 60 m) that locks on the outdoor monster closest to the ship (a thin line, gold to red, with a pulsing red spot on the monster; no tip or text), and a warm glow at the ship door and outside the main entrance and each fire exit. They stop when it dies. |
-| Scout | Mint green | 300 | A grown one walks through the facility to the main entrance. Follow it out. A too-big one cannot enter. When the ship has landed it sheds mint-green motes that drift from the deck toward the facility, and a stream of motes inside runs along the route to the main entrance. Follow the motes to find the way out. A too-big one on the ground also wears a slow cloud of the same motes (`Visuals.ScoutMoteCloud`), faint without a trail and full with one, so you can always tell it is a Scout. |
-| Porter | Tan, with a dark-brown strap and a handle; its body is see-through | 300 | A grown one carries scrap that a player has held before, from the main entrance, and the dropship's deliveries, to the ship. A too-big one carries more, stands in front of the ship door and spits each item through it onto the ship floor. |
-| Distraction | Hazard orange with a bright cyan band; it plays a loud siren | 300 | A grown one, while the ship is landed, goes out when any monster that attacks slimes (not on `MonstersThatIgnoreSlimes`, not on its `NeverDistracts`) starts a chase on a player or comes near one, and it is within `NoticeMeters` of the slime. It hops away from the crew and draws the monster after it, and pulls a monster that chases a player off the player. It can be hurt and die. A too-big one, at any size, cannot be killed by the monsters it draws: they hold it for a few seconds and let it go. |
-| Scavenger | Dull bone-white, a bone or two inside | 300 | Needs the mod Sell Bodies. A grown one hauls dead monster bodies and Dead Slimes to the ship, and goes into the facility for one when none lies outside. A too-big one brings back dead crewmates and the items they held. |
-| Casino | Deep red with white bands, like a poker chip | 300 | Needs the mod Lethal Casino. A grown one eats a worthless item (a busted item, or a key) for a random amount of food. A too-big one spits out a bag of casino chips each time the ship lands at the Company. |
-| Forager | Moss green with leaves and berries inside | 300 | Collects loose outdoor items that players have never held. A too-big one carries several per trip. |
-| Cooking | Purple pot with a chef hat | 300 | Needs the Farming and Cooking mod. A grown one is a living crockpot: feed it ingredients and it spits out the cooked dish. A too-big one brings back raw ingredients on each landing (`ForageCountPerSizeStage`, default 0,0,2,4 for stages 0 to 3). |
-| Medic | A cake | 300 | A hurt player presses E on it with empty hands. A bite heals 20 health and costs the Medic health, so it looks smaller. It never kills the Medic. |
-| Rescue | Pale silver-white, with a darker silk stripe | 300 | Needs the mod Hung to Dry. A grown one hops to a wrapped or hanging teammate within 80 m and cuts them down after 8 seconds beside them. A too-big one goes too, within 150 m, and eats a spider that attacks it or comes within 4 m, digests for 120 seconds, then spits out a Silk Bundle (scrap, 40 to 90). |
+| Equipment | Blue | 100 | One random store item on each day the ship lands on a moon. It has value 0. |
+| Bee Lover | Yellow and black | 100 | Once a day it flies out of the ship door toward a free hive and is gone for 60 seconds. It flies back in, the hive goes and the slime spits out a Slimed Beehive (value 175 at the smallest size). Every player gets a tip when it leaves and when it is back. While it is away its scan tag, feed prompt and collider are off. A too-big one takes every free hive on the moon in its trip and spits one Slimed Beehive per hive. |
+| Lantern | Amber, glows | 100 | A grown one goes into the facility and lights it. A too-big one stays near the ship while it is landed and gives three things: a thin beam of light straight up that shows from anywhere on the moon, a searchlight (`SearchlightMeters`, 60 m) that locks on the outdoor monster closest to the ship (a thin line, gold to red, with a pulsing red spot on the monster; no tip or text), and a warm glow at the ship door and outside the main entrance and each fire exit. They stop when it dies. |
+| Scout | Mint green | 100 | A grown one walks through the facility to the main entrance. Follow it out. A too-big one cannot enter. When the ship has landed it sheds mint-green motes that drift from the deck toward the facility, and a stream of motes inside runs along the route to the main entrance. Follow the motes to find the way out. A too-big one on the ground also wears a slow cloud of the same motes (`Visuals.ScoutMoteCloud`), faint without a trail and full with one, so you can always tell it is a Scout. |
+| Porter | Tan, with a dark-brown strap and a handle; its body is see-through | 100 | A grown one carries scrap that a player has held before, from the main entrance, and the dropship's deliveries, to the ship. A too-big one carries more, stands in front of the ship door and spits each item through it onto the ship floor. |
+| Distraction | Hazard orange with a bright cyan band; it plays a loud siren | 100 | A grown one, while the ship is landed, goes out when any monster that attacks slimes (not on `MonstersThatIgnoreSlimes`, not on its `NeverDistracts`) starts a chase on a player or comes near one, and it is within `NoticeMeters` of the slime. It hops away from the crew and draws the monster after it, and pulls a monster that chases a player off the player. It can be hurt and die. A too-big one, at any size, cannot be killed by the monsters it draws: they hold it for a few seconds and let it go. |
+| Scavenger | Dull bone-white, a bone or two inside | 100 | Needs the mod Sell Bodies. A grown one hauls dead monster bodies and Dead Slimes to the ship, and goes into the facility for one when none lies outside. A too-big one brings back dead crewmates and the items they held. |
+| Casino | Deep red with white bands, like a poker chip | 100 | Needs the mod Lethal Casino. A grown one eats a worthless item (a busted item, or a key) for a random amount of food. A too-big one spits out a bag of casino chips each time the ship lands at the Company. |
+| Forager | Moss green with leaves and berries inside | 100 | Collects loose outdoor items that players have never held. A too-big one carries several per trip. |
+| Cooking | Purple pot with a chef hat | 100 | Needs the Farming and Cooking mod. A grown one is a living crockpot: feed it ingredients and it spits out the cooked dish. A too-big one brings back raw ingredients on each landing (`ForageCountPerSizeStage`, default 0,0,2,4 for stages 0 to 3). |
+| Medic | A cake | 100 | A hurt player presses E on it with empty hands. A bite heals 20 health and costs the Medic health, so it looks smaller. It never kills the Medic. |
+| Rescue | Pale silver-white, with a darker silk stripe | 100 | Needs the mod Hung to Dry. A grown one hops to a wrapped or hanging teammate within 80 m and cuts them down after 8 seconds beside them. A too-big one goes too, within 150 m, and eats a spider that attacks it or comes within 4 m, digests for 120 seconds, then spits out a Silk Bundle (scrap, 40 to 90). |
 
 ### Unavailable kinds in a save
 
@@ -164,7 +164,7 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 
 ### Slime Kinds
 
-The host decides. A kind that is off never comes out of an egg, and the test hotkey never spawns it. The other kinds share its chance. Slimes of that kind that already exist stay and keep working. An unhatched egg of that kind picks another kind when it hatches. With every kind off, eggs do not spawn (this needs a restart) and the log shows one warning. The log shows the kinds that are on and off at start. LethalConfig lists these entries like any other (not tested). Old `[<Kind> Slime] Enable` values move here once, and the old keys leave the file.
+The host decides. A kind that is off never comes out of an egg, and the test hotkey never spawns it. The other kinds share its chance. Slimes of that kind that already exist stay and keep working. An unhatched egg of that kind picks another kind when it hatches. With every kind off, eggs do not spawn (this needs a restart) and the log shows one warning. The log shows the kinds that are on and off at start. LethalConfig lists these entries like any other (not tested).
 
 | Key | Default | What it does |
 |---|---|---|
@@ -201,7 +201,8 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | Key | Default | Meaning |
 |---|---|---|
 | `Weight` | 10 | Chance weight when an egg picks its kind. 0 means never. |
-| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `GrowthCost` | empty | Scrap value to feed before it grows. Empty uses `[Grown Slime] GrowthCost`. A whole number above 0 wins for this kind only. |
+| `StageGrowthCosts` | empty | Extra scrap per size stage for this kind. Empty uses `[Grown Slime] StageGrowthCosts`. A list wins for this kind only and needs the same number of entries. |
 | `AllowedItems` | empty | If set, only these store items drop. |
 | `BlockedItems` | `Clipboard, ToyCube` | Items that never drop. Ignored when AllowedItems is set. |
 | `SelectionMode` | PriceWeighted | `Random` or `PriceWeighted` (cheap items more likely). |
@@ -213,7 +214,8 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | Key | Default | Meaning |
 |---|---|---|
 | `Weight` | 10 | Chance weight when an egg picks its kind. |
-| `GrowthCost` | 400 | Scrap value to feed before it grows. |
+| `GrowthCost` | empty | Scrap value to feed before it grows. Empty uses `[Grown Slime] GrowthCost`. A whole number above 0 wins for this kind only. |
+| `StageGrowthCosts` | empty | Extra scrap per size stage for this kind. Empty uses `[Grown Slime] StageGrowthCosts`. A list wins for this kind only and needs the same number of entries. |
 | `SlimedBeehiveValue` | 175 | Sell value of a Slimed Beehive. Used only when the per-stage list is empty. |
 | `SlimedBeehiveValuePerSizeStage` | 175,225,275,325 | Value per size stage. Empty uses `SlimedBeehiveValue`. |
 | `TripSeconds` | 60 | Seconds from the end of the flight out to the start of the flight home. |
@@ -223,7 +225,8 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | Key | Default | Meaning |
 |---|---|---|
 | `Weight` | 10 | Chance weight when an egg picks its kind. |
-| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `GrowthCost` | empty | Scrap value to feed before it grows. Empty uses `[Grown Slime] GrowthCost`. A whole number above 0 wins for this kind only. |
+| `StageGrowthCosts` | empty | Extra scrap per size stage for this kind. Empty uses `[Grown Slime] StageGrowthCosts`. A list wins for this kind only and needs the same number of entries. |
 | `BiteHeal` | 20 | Health one bite heals. |
 | `BiteSteps` | 3 | One bite takes the first grown size's full health (`HealthPerSizeStage`) divided by this number off the Medic, at least 1. A bite never kills it. |
 | `GoesToHurtPlayers` | true | A grown or too-big Medic outside goes to a badly hurt player outside the facility, by super jump when the player is far, lands beside them (not on top) and waits. The player still presses E for a bite. False keeps the old behaviour (the Medic stays where it is). |
@@ -241,7 +244,8 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | Key | Default | Meaning |
 |---|---|---|
 | `Weight` | 10 | Chance weight when an egg picks its kind. |
-| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `GrowthCost` | empty | Scrap value to feed before it grows. Empty uses `[Grown Slime] GrowthCost`. A whole number above 0 wins for this kind only. |
+| `StageGrowthCosts` | empty | Extra scrap per size stage for this kind. Empty uses `[Grown Slime] StageGrowthCosts`. A list wins for this kind only and needs the same number of entries. |
 | `GoesInside` | true | A grown one goes into the facility. Never on the Company moon. |
 | `BabyLightLumen` / `GrownLightLumen` | 300 / 12000 | Light strength (lumen) at baby and grown size. |
 | `BabyLightMeters` / `GrownLightMeters` | 6 / 30 | Light range in metres at baby and grown size. |
@@ -263,7 +267,8 @@ Light by place: the Lantern's light is full in the facility. On the ship, and fo
 | Key | Default | Meaning |
 |---|---|---|
 | `Weight` | 10 | Chance weight when an egg picks its kind. |
-| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `GrowthCost` | empty | Scrap value to feed before it grows. Empty uses `[Grown Slime] GrowthCost`. A whole number above 0 wins for this kind only. |
+| `StageGrowthCosts` | empty | Extra scrap per size stage for this kind. Empty uses `[Grown Slime] StageGrowthCosts`. A list wins for this kind only and needs the same number of entries. |
 | `GoesInside` | true | A grown one goes in by a fire exit (the main entrance when the moon has none). Never on the Company moon. |
 | `WaitSeconds` | 30 | Seconds it waits at the main entrance before it walks the route again. |
 | `HopPauseSeconds` | 0.5 | Rest between hops on its route. |
@@ -299,7 +304,8 @@ A too-big Scavenger brings back the fallen. When a crewmate dies outside, the sl
 | Key | Default | Meaning |
 |---|---|---|
 | `Weight` | 10 | Chance weight when an egg picks its kind. |
-| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `GrowthCost` | empty | Scrap value to feed before it grows. Empty uses `[Grown Slime] GrowthCost`. A whole number above 0 wins for this kind only. |
+| `StageGrowthCosts` | empty | Extra scrap per size stage for this kind. Empty uses `[Grown Slime] StageGrowthCosts`. A list wins for this kind only and needs the same number of entries. |
 | `HaulRangeMeters` | 60 | A grown one hauls a monster body or Dead Slime that lies outside within this many metres of the ship. |
 | `EntersFacility` | true | With nothing outside, a grown one goes into the facility for a body. false keeps it outside. A too-big one never goes in. |
 | `FacilityHaulMeters` | 120 | The longest walking route from the door to a body inside that a grown one will take on. |
@@ -324,7 +330,8 @@ When a player wins, the slime cheers: a happy face, a bouncing dance and a short
 | Key | Default | Meaning |
 |---|---|---|
 | `Weight` | 10 | Chance weight when an egg picks its kind. |
-| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `GrowthCost` | empty | Scrap value to feed before it grows. Empty uses `[Grown Slime] GrowthCost`. A whole number above 0 wins for this kind only. |
+| `StageGrowthCosts` | empty | Extra scrap per size stage for this kind. Empty uses `[Grown Slime] StageGrowthCosts`. A list wins for this kind only and needs the same number of entries. |
 | `WorthlessFeedRangePerSizeStage` | `10-40,20-60,30-80,40-100` | The random amount for an item worth 0, as min-max per size stage. A bad entry uses the default for its stage. |
 | `ChipValueRangePerSizeStage` | `0-0,0-0,50-150,100-300` | The value of the chips a too-big one spits out at the Company, as min-max per size stage. |
 | `EatsKeys` | true | A Casino Slime eats keys. Other kinds still refuse them. |
@@ -358,9 +365,10 @@ A too-big Rescue Slime eats a spider. A spider on the `EatsMonsters` list that a
 | Key | Default | Meaning |
 |---|---|---|
 | `Weight` | 10 | Chance weight when an egg picks its kind. |
-| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `GrowthCost` | empty | Scrap value to feed before it grows. Empty uses `[Grown Slime] GrowthCost`. A whole number above 0 wins for this kind only. |
+| `StageGrowthCosts` | empty | Extra scrap per size stage for this kind. Empty uses `[Grown Slime] StageGrowthCosts`. A list wins for this kind only and needs the same number of entries. |
 | `GoesInside` | true | A grown one goes into the facility to cut down a player there. Never on the Company moon. |
-| `RescueRangeMeters` | 80 | A wrapped or hanging player this close is a target for a grown one. The length is the nav route, or the straight line when there is no nav path. An unedited old 40 moves to 80. |
+| `RescueRangeMeters` | 80 | A wrapped or hanging player this close is a target for a grown one. The length is the nav route, or the straight line when there is no nav path. |
 | `RescueRangeMetersTooBig` | 150 | The same range for a too-big one. A too-big one goes to a player outside and eats the guard spider. |
 | `RescueSeconds` | 8 | Seconds beside the player before the cut. |
 | `EatRangeMeters` | 4 | A too-big one eats a listed spider this close. |
@@ -381,7 +389,8 @@ It gathers the loose items on the surface that belong to neither the Porter (ite
 | Key | Default | Meaning |
 |---|---|---|
 | `Weight` | 10 | Chance weight when an egg picks its kind. |
-| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `GrowthCost` | empty | Scrap value to feed before it grows. Empty uses `[Grown Slime] GrowthCost`. A whole number above 0 wins for this kind only. |
+| `StageGrowthCosts` | empty | Extra scrap per size stage for this kind. Empty uses `[Grown Slime] StageGrowthCosts`. A list wins for this kind only and needs the same number of entries. |
 | `ForageRangeMeters` | 60 | How far from the ship a grown Forager looks (5 to 300). |
 | `ForageRangeMetersTooBig` | 120 | The same for a too-big Forager (5 to 400). |
 | `CarryCountPerSizeStage` | 1,1,3,6 | Items per trip, per size stage. Only the too-big slime carries more than one. |
@@ -400,7 +409,8 @@ A **too-big** Cooking Slime forages: on each landing on a moon (not the Company 
 | Key | Default | Meaning |
 |---|---|---|
 | `Weight` | 10 | Chance weight when an egg picks its kind. |
-| `GrowthCost` | 300 | Scrap value to feed before it grows. |
+| `GrowthCost` | empty | Scrap value to feed before it grows. Empty uses `[Grown Slime] GrowthCost`. A whole number above 0 wins for this kind only. |
+| `StageGrowthCosts` | empty | Extra scrap per size stage for this kind. Empty uses `[Grown Slime] StageGrowthCosts`. A list wins for this kind only and needs the same number of entries. |
 | `ForageCountPerSizeStage` | 0,0,2,4 | Raw ingredients a too-big one brings back per landing, per size stage. |
 
 With `[General] DebugLogging` on, the log shows recipes matched, dishes made and items foraged.
@@ -416,8 +426,9 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | Key | Default | Meaning |
 |---|---|---|
 | `HealthPerSizeStage` | `4,6,9,12` | Health per size stage. One shovel hit does 1 damage. |
-| `RegrowPerDay` | 0.5 | Part of its full health a hurt slime of any kind regains over one in-game day on a moon (0 to 1). 0 turns it off. Nothing regrows in orbit. An old `[Medic Slime] RegrowPerDay` value moves here once. |
-| `StageGrowthCosts` | `300,500,800` | Extra scrap per size stage above the first grown size. A grown slime keeps eating up to its top stage. |
+| `RegrowPerDay` | 0.5 | Part of its full health a hurt slime of any kind regains over one in-game day on a moon (0 to 1). 0 turns it off. Nothing regrows in orbit. |
+| `GrowthCost` | 100 | Scrap value to feed before a slime grows, for every kind. A kind's own `GrowthCost` wins for that kind when it is not empty. |
+| `StageGrowthCosts` | `200,200,400` | Extra scrap per size stage above the first grown size, for every kind. With `GrowthCost` 100 the totals are 100, 300, 500 and 900. A kind's own `StageGrowthCosts` wins for that kind when it is not empty. A grown slime keeps eating up to its top stage. |
 | `SizePerSizeStage` | `2,3,4.5,6` | Size per stage, as a multiple of the base body radius: **0.40 m**, a baby at `BabySize` 1 (0.22 m mesh radius times a 1.8 boost). Body radius = 0.40 m x entry x the slime's own `SizeVariation`. The default `2,3,4.5,6` gives 0.79, 1.19, 1.78 and 2.38 m at variation 1. `BabySize` does not change them. The list must rise: a flat or falling entry is lifted (x1.25 per step) and a warning is logged. The door no longer changes the drawn size. |
 | `DoorLimitStage` | `2` | From this stage up a slime is too big for the ship door. It looks sad only while it floats outside the ship (in orbit, or above the roof with no place to land), is excited on the way down, and is happy with a short dance when it lands on a moon, then shows its normal face (see `TooBigFloatInOrbit`) and roams on the ground near the ship while landed (see `TooBigRoamMetersPerSizeStage`). Stage 0 is the first grown size. -1 means never. |
 | `TooBigFloatInOrbit` | `true` | While the ship is in orbit, a too-big slime floats in space on a ring around the ship, further out the bigger it is. A slime that grows too big inside the ship walks to the ship door (from upstairs it takes the stairs first), squashes narrow so it fits the doorway, slides through and pops back to full size outside, on every screen. If it cannot reach the door in 10 s, it fades out and fades back in just outside the door. From the door it drifts out along the door's normal and then round the ring to its slot, so it never passes through the floor, ceiling, walls or windows. Floating slimes keep apart, never pass through the ship and cannot be hurt. Each slot has its own height (see `OrbitHeightSpreadMeters`) and each slime its own bob phase and speed. They come down beside the ship at landing. When the ship starts to leave, slimes outside fly back in an arc to their float spot (never into the ship room), and follow the ship up. Scan reaches a floating slime; feeding does not, because the hull blocks the prompt. When false, a too-big slime rests on the deck in orbit. |
@@ -507,7 +518,7 @@ Carriers use the jump for their jobs: a Porter or Forager to a far loose item an
 | `EatingAnimation` | true | A slime opens its mouth, the item flies in, it chews with a crunch. A too-big Rescue Slime lunges at a monster. A refused item gets a head shake. Visual only. False plays the old eat sound. |
 | `ScoutMoteCloud` | true | A too-big Scout Slime on the ground has a slow cloud of scent motes around its body: faint without a scent trail, full with one. Visual only. |
 | `RefuseSoundVolume` | 0.25 | Volume of the one soft note a slime makes when it shakes its head at a refused item (0.2 s, heard within about 8 m, gone by 15 m). 0 to 1. 0 turns the sound off, the shake still plays. |
-| `HurtSoundVolume` | 0.8 | Volume of the falling squeak a slime makes when it is hit and survives (0.25 s, 900 Hz for the smallest slime down to 500 Hz for the largest, starts 0.1 s after the hit, full volume within 3 m, gone by 25 m, played on the monster sound mixer group). An old value of 0.3 moves to 0.8. One per slime per 0.5 s, and 3 at a time across all slimes. 0 to 1. 0 turns the sound off for players; monsters still hear a hurt slime (14 m). A killing hit plays the death burst instead. |
+| `HurtSoundVolume` | 0.8 | Volume of the falling squeak a slime makes when it is hit and survives (0.25 s, 900 Hz for the smallest slime down to 500 Hz for the largest, starts 0.1 s after the hit, full volume within 3 m, gone by 25 m, played on the monster sound mixer group). One per slime per 0.5 s, and 3 at a time across all slimes. 0 to 1. 0 turns the sound off for players; monsters still hear a hurt slime (14 m). A killing hit plays the death burst instead. |
 
 ### Behaviour
 
@@ -556,7 +567,7 @@ A door-size slime that grows inside the facility goes home. It walks to the near
 | `LaunchStaggerSeconds` | 0.15 | Seconds between door-size slimes leaving the ship at landing, nearest the door first (0 to 2). 0 launches them all at once. The whole launch never takes longer than 4 s: with many slimes the gap shrinks to fit. |
 | `LaunchOnLanding` | true | Slimes fly off the ship in an arc, so they need no walk route to the ground. Too-big slimes launch at the start of the landing descent, one after another, from where they float or stand, and all land before touchdown, so players see the arcs. Each lands on its own spot of walkable ground in front of the ship's landed position (the door side first, then the sides, then further out), never in water, under the ship, in a building or on another slime. A slime with no such spot gets its own point further out. Slimes that overlap hop apart, and a slime under the map returns to the ground. Kinds with a job at the ship (Distraction, Lantern, Porter, Scavenger, Cooking, Scout) walk back and rest in a ring `TooBigNearShipMinMeters` to `TooBigNearShipMaxMeters` from the hull (a bigger slime stands further back). No too-big slime rests in the 6 m wide lane out from the door and ramp. Other too-big kinds roam where they landed. Door-size Lantern, Scout, Porter, Scavenger, Bee Lover and Rescue slimes fly out on the first door opening after each landing, also when the door is already open, and the walk route does not start first. They leave one after another, nearest the door first, `LaunchStaggerSeconds` apart (the whole launch takes 4 s at most), each hopping to the doorway and out through it with a soft pop. A landing spot is on the ground, never on the outer deck, the ramp or any part of the ship, and lies between `LaunchMinMeters` and `LaunchMaxMeters` from the hull. The Company moon has no nav mesh, so there the mod finds ground by probing down around the ship (level, away from edges, water, the ship, the sell desk, hatch and bell, and joined to the ship), and launches, roams and walks use that ground. Medic, Equipment, Cooking and Casino slimes and the Distraction Slime stay on or near the ship, except on the Company moon, where the on-ship kinds are flung off too. When false, slimes use the walk route. Every launch spot (too-big, door, fallback, fly-home target) must pass the same floor test the hop uses: a floor under it and a floor to hop onto. With no such spot a slime does not launch and stays in its orbit, on the deck or aboard. Spots keep clear of big structures other mods build near the ship (the Lethal Casino hall is exact; other large colliders outside the moon's scene are scanned). A slime outside that is refused `NoFloor` 5 times in a row, with no hop since it landed, moves itself to the nearest ground that passes and logs `Slime self-rescue`. On the Company moon too-big slimes do not launch: they keep their orbit through the visit and rejoin at take-off. The Casino Slime still goes out for its casino visit. Each landing logs `Landing <n> on <moon>`. |
 | `HeadHomeTime` | `9:00 PM` | When every slime outside heads back to the ship (before the midnight leave). Door-size slimes go in through the door, or fly in when no walk route exists. Too-big slimes gather beside the ship. |
-| `WanderRangePerSizeStage` | `25,30,40,50` | Metres per size stage. A slime that flew out measures from its landing spot, else from the ramp. A config with the old default `3,12,24,40` changes to the new one on load; a custom value stays. |
+| `WanderRangePerSizeStage` | `25,30,40,50` | Metres per size stage. A slime that flew out measures from its landing spot, else from the ramp. |
 | `TooBigRoamMetersPerSizeStage` | `15,15,20,30` | Metres from the ramp that a too-big slime roams while landed, per size stage. Only the too-big stages are used. A braver slime goes farther. |
 | `CompanyMoonRangeMultiplier` | 2 | On the Company moon a grown slime's range is multiplied by this (1 to 10). |
 | `TurnBackDistancePerSizeStage` | `25,18,12,8` | Metres a monster may come before an idle wandering slime turns back. A slime on a trip uses the two settings below. |

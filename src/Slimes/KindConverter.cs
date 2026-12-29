@@ -19,7 +19,7 @@ namespace GoodForBusiness.Slimes
         private static Dictionary<SlimeType, int> _costs = new Dictionary<SlimeType, int>();
         private static IReadOnlyList<(SlimeType Kind, bool Enabled, int Weight)> _table
             = new List<(SlimeType, bool, int)>();
-        private static int[] _extra = new int[0];
+        private static Dictionary<SlimeType, int[]> _extras = new Dictionary<SlimeType, int[]>();
         private static readonly Dictionary<SlimeType, int> Counts = new Dictionary<SlimeType, int>();
 
         public static void BeginLoad()
@@ -35,20 +35,23 @@ namespace GoodForBusiness.Slimes
             _saveFile = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.currentSaveFileName : "";
             _states = new Dictionary<SlimeType, KindState>();
             _costs = new Dictionary<SlimeType, int>();
+            _extras = new Dictionary<SlimeType, int[]>();
             foreach (var def in SlimeKindTable.All)
             {
                 _states[def.Kind] = cfg.KindStateOf(def);
                 _costs[def.Kind] = cfg.GrowthCostFor(def.Kind);
+                _extras[def.Kind] = SizeConfig.CostsFor(def.Kind);
             }
             var rows = new List<(SlimeType, bool, int)>();
             foreach (var r in cfg.EggKindTable())
                 rows.Add((r.Kind, _states.TryGetValue(r.Kind, out var s) && s == KindState.On, r.Weight));
             _table = rows;
-            _extra = SizeConfig.Costs;
             _ready = true;
         }
 
-        private static int CostOf(SlimeType kind) => _costs.TryGetValue(kind, out var c) ? c : 300;
+        private static int CostOf(SlimeType kind) => _costs.TryGetValue(kind, out var c) ? c : GrowthCostRules.DefaultGrowthCost;
+
+        private static int[] ExtraOf(SlimeType kind) => _extras.TryGetValue(kind, out var e) ? e : SizeConfig.Costs;
 
         private static bool Unavailable(SlimeType kind, out KindState why)
         {
@@ -84,7 +87,7 @@ namespace GoodForBusiness.Slimes
         {
             if (!Unavailable(kind, out var why)) return false;
             if (!Pick(kind, "baby", raw, pos.x, pos.y, pos.z, out var to)) return false;
-            fed = KindConversion.MapBabyFed(fed, grown, CostOf(kind), CostOf(to), _extra);
+            fed = KindConversion.MapBabyFed(fed, grown, CostOf(kind), CostOf(to), ExtraOf(kind), ExtraOf(to));
             Note(kind, why, to, "baby");
             kind = to;
             return true;
@@ -95,7 +98,7 @@ namespace GoodForBusiness.Slimes
             if (!SlimeKinds.TryParse(r.Kind, out var kind)) return false;
             if (!Unavailable(kind, out var why)) return false;
             if (!Pick(kind, "grown" + index, 0, r.X, r.Y, r.Z, out var to)) return false;
-            KindConversion.Convert(r, to, CostOf(kind), CostOf(to), _extra);
+            KindConversion.Convert(r, to, CostOf(kind), CostOf(to), ExtraOf(kind), ExtraOf(to));
             Note(kind, why, to, KindConversion.StageForm(r.SizeStage));
             return true;
         }

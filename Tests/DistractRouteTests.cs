@@ -117,12 +117,6 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void DistractsKeyIsRetired()
-        {
-            Assert.Contains("Distracts", ConfigRules.RetiredDistractionKeys);
-        }
-
-        [Fact]
         public void HopAwayIsNeverCloserToAPlayerOrTheShip()
         {
             var players = new[] { (0f, 0f) };

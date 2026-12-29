@@ -13,7 +13,6 @@ namespace GoodForBusiness.Logic
         public const float MinDistance = 3f;
         public const float MaxDistance = 25f;
         public const float VolumeDefault = 0.8f;
-        public const float OldVolumeDefault = 0.3f;
         public const float DelaySeconds = 0.1f;
         public const float VolumeMin = 0f;
         public const float VolumeMax = 1f;

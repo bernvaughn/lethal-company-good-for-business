@@ -19,6 +19,23 @@ namespace GoodForBusiness.Slimes
             }
         }
 
+        private static string? _kindAllText;
+        private static readonly System.Collections.Generic.Dictionary<Core.SlimeType, (string? Text, int[] Costs)> _kindCosts
+            = new System.Collections.Generic.Dictionary<Core.SlimeType, (string?, int[])>();
+
+        /// <summary>Stage costs for a kind: its own list, else the all-slimes list. Cached per text.</summary>
+        public static int[] CostsFor(Core.SlimeType kind)
+        {
+            var all = Costs;
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            if (!_kindAllText?.Equals(_costText) ?? true) { _kindCosts.Clear(); _kindAllText = _costText; }
+            var own = cfg.KindStageCostText(kind);
+            if (_kindCosts.TryGetValue(kind, out var hit) && hit.Text == own) return hit.Costs;
+            var res = GrowthCostRules.ResolveStages(own, all, out _);
+            _kindCosts[kind] = (own, res);
+            return res;
+        }
+
         /// <summary>The effective table: strictly increasing, one entry per stage.</summary>
         public static float[] Scales
         {
