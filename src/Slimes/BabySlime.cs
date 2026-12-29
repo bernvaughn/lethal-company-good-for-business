@@ -196,7 +196,7 @@ namespace GoodForBusiness.Slimes
         }
 
         internal SlimeForm Form => _item != null || _sync == null || !_sync.Grown.Value ? SlimeForm.Baby
-            : SizeConfig.IsTooBig(CreatureStage) ? SlimeForm.TooBig : SlimeForm.Grown;
+            : _sync.Goo != null && _sync.Goo.IsTooBig ? SlimeForm.TooBig : SlimeForm.Grown;
 
         private static void RefuseLog(string line)
         {
@@ -555,7 +555,7 @@ namespace GoodForBusiness.Slimes
                     bool heals = grown && goo != null && goo.IsHurt;
                     int growValue = heals ? SlimeHealth.FeedSplit((int)Mathf.Floor(goo!.Health.Value + 0.001f), goo.MaxHealth.Value, fedValue).rest : fedValue;
                     bool tooBigNext = SizeStages.BecomesTooBig(CreatureStage, grown, _sync.Fed.Value,
-                        growValue, _sync.Cost.Value, SizeConfig.Costs, SizeConfig.DoorLimit);
+                        growValue, _sync.Cost.Value, SizeConfig.CostsFor(_sync.SlimeKind), SizeConfig.DoorLimit);
                     _trigger.hoverTip = FeedRules.TipFor(verdict, feedValue, food, mult, tooBigNext, heals, lucky);
                     _trigger.disabledHoverTip = FeedRules.TipFor(verdict, feedValue, food, mult, false, heals, lucky);
                     if (cookOffer) { _trigger.hoverTip = CookingRules.CookTip; _trigger.disabledHoverTip = CookingRules.BusyTip; }
@@ -592,7 +592,7 @@ namespace GoodForBusiness.Slimes
                 bool plainScan = _item != null || !grown;
                 _scan.subText = plainScan
                     ? Growth.ScanText(_sync.SlimeKind, _sync.Fed.Value, _sync.Cost.Value, grown)
-                    : SizeStages.ScanText(_sync.Fed.Value, CreatureStage, _sync.Cost.Value, SizeConfig.Costs, SizeConfig.DoorLimit);
+                    : SizeStages.ScanText(_sync.Fed.Value, CreatureStage, _sync.Cost.Value, SizeConfig.CostsFor(_sync.SlimeKind), SizeConfig.DoorLimit);
                 if (_sync.SlimeKind == SlimeType.Casino) _scan.subText += "\n" + CasinoRules.LuckyScan;
                 if (_item == null && grown && _sync.SlimeKind == SlimeType.Cooking)
                 {

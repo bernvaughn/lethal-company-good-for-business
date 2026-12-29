@@ -38,13 +38,13 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>Maps a baby's fed total. A baby that has not grown keeps its fraction of the stage 0 cost.</summary>
-        public static int MapBabyFed(int fed, bool grown, int oldCost, int newCost, int[] extra)
+        public static int MapBabyFed(int fed, bool grown, int oldCost, int newCost, int[] oldExtra, int[] newExtra)
         {
             if (fed < 0) fed = 0;
             if (grown)
             {
-                int stage = SizeStages.StageFor(fed, oldCost, extra);
-                return MapGrownFed(fed, stage, oldCost, newCost, extra);
+                int stage = SizeStages.StageFor(fed, oldCost, oldExtra);
+                return MapGrownFed(fed, stage, oldCost, newCost, oldExtra, newExtra);
             }
             oldCost = Math.Max(1, oldCost);
             newCost = Math.Max(1, newCost);
@@ -54,17 +54,17 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>Keeps the size stage and the fraction of progress to the next stage.</summary>
-        public static int MapGrownFed(int fed, int stage, int oldCost, int newCost, int[] extra)
+        public static int MapGrownFed(int fed, int stage, int oldCost, int newCost, int[] oldExtra, int[] newExtra)
         {
-            int top = SizeStages.MaxStage(extra);
+            int top = SizeStages.MaxStage(newExtra);
             if (stage < 0) stage = 0;
             if (stage > top) stage = top;
-            long oldLo = SizeStages.Threshold(stage, oldCost, extra);
-            long newLo = SizeStages.Threshold(stage, newCost, extra);
+            long oldLo = SizeStages.Threshold(stage, oldCost, oldExtra);
+            long newLo = SizeStages.Threshold(stage, newCost, newExtra);
             if (stage >= top)
                 return (int)Math.Min(int.MaxValue, newLo + Math.Max(0, fed - oldLo));
-            long oldHi = SizeStages.Threshold(stage + 1, oldCost, extra);
-            long newHi = SizeStages.Threshold(stage + 1, newCost, extra);
+            long oldHi = SizeStages.Threshold(stage + 1, oldCost, oldExtra);
+            long newHi = SizeStages.Threshold(stage + 1, newCost, newExtra);
             double span = Math.Max(1, oldHi - oldLo);
             double frac = Math.Max(0.0, Math.Min((fed - oldLo) / span, 0.999999));
             long result = newLo + (long)Math.Floor(frac * (newHi - newLo));
@@ -74,9 +74,9 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>Changes the kind and maps the fed total. Resets state that only fits another kind.</summary>
-        public static GrownSlimeRecord Convert(GrownSlimeRecord r, SlimeType to, int oldCost, int newCost, int[] extra)
+        public static GrownSlimeRecord Convert(GrownSlimeRecord r, SlimeType to, int oldCost, int newCost, int[] oldExtra, int[] newExtra)
         {
-            r.Fed = MapGrownFed(r.Fed, r.SizeStage, oldCost, newCost, extra);
+            r.Fed = MapGrownFed(r.Fed, r.SizeStage, oldCost, newCost, oldExtra, newExtra);
             r.Kind = SlimeKinds.Name(to);
             if (to != SlimeType.Cooking) r.CookHeld = null;
             return r;

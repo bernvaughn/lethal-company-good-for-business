@@ -7,7 +7,7 @@ using UnityEngine;
 namespace GoodForBusiness.Slimes
 {
     /// <summary>
-    /// The scent trail of a too-big Scout Slime. The host sends the route once per landing. Each peer draws it
+    /// The scent trail of a too-big Scout Slime. The host keeps the route for the whole landing. Each peer draws it
     /// with one world-space particle system (at most MaxMotes + LaunchMotes particles) filled from the same
     /// formula, so every player sees the same trail. No object is networked per mote.
     /// </summary>
@@ -21,69 +21,113 @@ namespace GoodForBusiness.Slimes
 
         private ParticleSystem? _ps;
         private ParticleSystem.Particle[]? _buf;
-        private List<(float x, float y, float z)> _route = new List<(float x, float y, float z)>();
+        private readonly List<(float x, float y, float z)> _route = new List<(float x, float y, float z)>();
         private List<float> _spawn = new List<float>();
         private float _length, _lifetime;
-        private Vector3 _launchTo;
-        private float _startedAt;
-        private bool _active;
+        private Vector3 _launchFrom, _launchTo;
+        private double _startedAt;
+        private int _held, _requested, _lastSerial;
+        private float _retryAt;
         private float _cloudAlpha;
+        private ScoutCloudState? _cloudState;
+        private bool _drawn;
+        private Material? _lit;
         private BusinessGooAI? _goo;
         private SlimeHopper? _hopper;
 
-        public bool Active => _active;
+        private readonly NetworkVariable<int> _serial = new NetworkVariable<int>(
+            0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        private Vector3[] _corners = System.Array.Empty<Vector3>();
+        private float _spacing;
+        public bool Active => _serial.Value != 0;
 
-        // ---- Host ----
-
+        // Publish the serial first. Each observer fetches the route when ready, including on late spawn.
+        // A one-shot broadcast could arrive before its serial or before the observer finished loading.
         public void HostStart(Vector3[] route, Vector3 launchTo, float lifetime, float spacing)
         {
-            if (!IsServer) return;
-            StartTrailClientRpc(route, launchTo, lifetime, spacing);
+            if (!IsServer || !IsSpawned || route.Length < 2) return;
+            _corners = route;
+            _spacing = spacing;
+            _serial.Value = ++_lastSerial;
+            Receive(_serial.Value, route, transform.position, launchTo, lifetime, spacing, NetworkManager.ServerTime.Time);
         }
 
         public void HostStop()
         {
-            if (!IsServer || !_active) return;
-            StopTrailClientRpc();
+            if (!IsServer || !Active) return;
+            _serial.Value = 0;
+            _corners = System.Array.Empty<Vector3>();
+            Clear("host stopped");
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void RequestTrailServerRpc(int serial, ServerRpcParams request = default)
+        {
+            if (!IsSpawned || !ScentTrailSync.Matches(_serial.Value, serial)) return;
+            var target = new ClientRpcParams
+            {
+                Send = new ClientRpcSendParams { TargetClientIds = new[] { request.Receive.SenderClientId } }
+            };
+            StartTrailClientRpc(serial, _corners, _launchFrom, _launchTo, _lifetime, _spacing, _startedAt, target);
         }
 
         [ClientRpc]
-        private void StartTrailClientRpc(Vector3[] route, Vector3 launchTo, float lifetime, float spacing)
+        private void StartTrailClientRpc(int serial, Vector3[] route, Vector3 launchFrom, Vector3 launchTo, float lifetime, float spacing,
+            double startedAt, ClientRpcParams _ = default)
         {
-            _route = new List<(float x, float y, float z)>(route.Length);
+            if (!IsSpawned || !ScentTrailSync.Matches(_serial.Value, serial) || serial == _held) return;
+            if (route == null || route.Length < 2)
+            {
+                if (DebugEnabled) Log($"Scent trail {serial} received an empty route. Will retry.");
+                return;
+            }
+            Receive(serial, route, launchFrom, launchTo, lifetime, spacing, startedAt);
+        }
+
+        private void Receive(int serial, Vector3[] route, Vector3 launchFrom, Vector3 launchTo, float lifetime, float spacing, double startedAt)
+        {
+            Clear("replaced");
             foreach (var p in route) _route.Add((p.x, p.y + MoteLift, p.z));
             _length = ScentTrail.Length(_route);
             _spawn = ScentTrail.SpawnDistances(_length, spacing);
             _lifetime = lifetime;
-            _launchTo = launchTo + Vector3.up * MoteLift;
-            _startedAt = Time.time;
-            _active = true;
-            EnsureSystem();
+            _launchFrom = launchFrom;
+            _launchTo = launchTo;
+            _startedAt = startedAt;
+            _held = serial;
+            if (DebugEnabled) Log(ScentTrailSync.Received(serial, route.Length, _length));
         }
 
-        [ClientRpc]
-        private void StopTrailClientRpc() => Clear();
+        private static bool DebugEnabled => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
+        private void Log(string line) => GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime {NetworkObjectId} {line}");
 
         public override void OnNetworkDespawn()
         {
-            Clear();
-            if (_ps != null) Destroy(_ps.gameObject);
+            Clear("despawn");
+            _cloudAlpha = 0f;
+            _requested = 0;
+            _cloudState = null;
+            if (_ps != null) _ps.Clear();
             base.OnNetworkDespawn();
         }
 
-        private void OnDestroy()
+        public override void OnDestroy()
         {
+            if (_lit != null) Destroy(_lit);
             if (_ps != null) Destroy(_ps.gameObject);
+            base.OnDestroy();
         }
 
-        // Stops the trail. A fading cloud keeps its particles, so the clear happens only when no cloud shows.
-        private void Clear()
+        private void Clear(string reason)
         {
-            _active = false;
-            if (_ps != null && _cloudAlpha <= 0f) _ps.Clear();
+            if (_held == 0) return;
+            if (DebugEnabled) Log(ScentTrailSync.Cleared(_held, reason));
+            _held = 0;
+            _drawn = false;
+            _route.Clear();
+            _spawn.Clear();
+            if (_ps != null) _ps.Clear();
         }
-
-        // ---- Every peer ----
 
         private void EnsureSystem()
         {
@@ -93,6 +137,8 @@ namespace GoodForBusiness.Slimes
             _ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             var main = _ps.main;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
+            // The system origin can be far outside the indoor camera's view.
+            main.cullingMode = ParticleSystemCullingMode.AlwaysSimulate;
             main.loop = true;
             main.playOnAwake = false;
             main.maxParticles = ScentTrail.MaxMotes + LaunchMotes + ScoutMoteCloud.MaxMotes;
@@ -109,9 +155,9 @@ namespace GoodForBusiness.Slimes
             r.mesh = prim.GetComponent<MeshFilter>().sharedMesh;
             Destroy(prim);
             var shader = Shader.Find("HDRP/Lit");
-            if (shader != null)
+            if (shader != null && shader.isSupported)
             {
-                var mat = new Material(shader);
+                var mat = _lit = new Material(shader);
                 if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", Mint);
                 if (mat.HasProperty("_EmissiveColor")) mat.SetColor("_EmissiveColor", new Color(0.4f, 2.6f, 1.4f));
                 if (mat.HasProperty("_UseEmissiveIntensity")) mat.SetFloat("_UseEmissiveIntensity", 0f);
@@ -119,70 +165,96 @@ namespace GoodForBusiness.Slimes
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
                 r.sharedMaterial = mat;
             }
+            else
+            {
+                r.sharedMaterial = GlowMaterials.Additive();
+                var block = new MaterialPropertyBlock();
+                block.SetColor(GlowMaterials.ColorId, Mint);
+                block.SetColor(GlowMaterials.EmissiveId, Mint * 2.6f);
+                r.SetPropertyBlock(block);
+            }
             _buf = new ParticleSystem.Particle[ScentTrail.MaxMotes + LaunchMotes + ScoutMoteCloud.MaxMotes];
             _ps.Play();
         }
 
         private void LateUpdate()
         {
-            if (_goo == null) _goo = GetComponent<BusinessGooAI>();
-            if (_hopper == null) _hopper = GetComponent<SlimeHopper>();
-            var goo = _goo;
-            bool scout = goo != null && goo.Kind == SlimeType.Scout && goo.IsTooBig;
-            if (!_active && _cloudAlpha <= 0f && !scout) return;
-            var round = StartOfRound.Instance;
-            bool hardOff = round == null || !round.shipHasLanded || round.inShipPhase || round.shipIsLeaving
-                || (goo != null && (goo.IsOrbiting || goo.IsFloating));
-            if (hardOff)
+            if (!IsSpawned) return;
+            int serial = _serial.Value;
+            if (_held != 0 && _held != serial) Clear(serial == 0 ? "host stopped" : "replaced");
+            if (!IsServer && ScentTrailSync.Request(serial, _held, _requested, Time.unscaledTime, _retryAt))
             {
-                _cloudAlpha = 0f;
-                if (_ps != null) Clear();
-                return;
+                if (DebugEnabled) Log($"Scent trail {serial} requesting route.");
+                _requested = serial;
+                _retryAt = Time.unscaledTime + ScentTrailSync.RetrySeconds;
+                RequestTrailServerRpc(serial);
             }
-            bool dead = goo != null && goo.isEnemyDead;
-            bool wantCloud = scout && !dead && _hopper != null && GoodForBusinessPlugin.ModConfig.ScoutMoteCloud.Value;
-            if (wantCloud && _ps == null) EnsureSystem();
-            if (_ps == null || _buf == null) return;
-            _cloudAlpha = ScoutMoteCloud.Step(_cloudAlpha, Time.deltaTime, ScoutMoteCloud.Target(wantCloud, _active));
-            if (dead && _active) _active = false;
 
+            Draw(serial);
+        }
+
+        private void Draw(int serial)
+        {
+            if (_goo == null) _goo = GetComponent<BusinessGooAI>();
+            var goo = _goo;
+            if (goo == null) return;
+            bool scout = goo.Kind == SlimeType.Scout;
+            if (!scout && !Active && _cloudAlpha <= 0f) return;
+            if (_hopper == null) _hopper = GetComponent<SlimeHopper>();
+            var state = ScentTrailSync.Cloud(scout, goo.GiantOnMoon.Value,
+                GoodForBusinessPlugin.ModConfig.ScoutMoteCloud.Value, _hopper != null);
+            if (_cloudState != state && DebugEnabled) Log("Scout cloud " + state + ".");
+            _cloudState = state;
+            bool wantCloud = state == ScoutCloudState.On;
+            bool drawTrail = ScentTrailSync.Matches(serial, _held);
+            if (!goo.GiantOnMoon.Value) _cloudAlpha = 0f;
+            if (wantCloud || drawTrail) EnsureSystem();
+            if (_ps == null || _buf == null) return;
+            _cloudAlpha = ScoutMoteCloud.Step(_cloudAlpha, Time.deltaTime, ScoutMoteCloud.Target(wantCloud, drawTrail));
+
+            double now = NetworkManager.ServerTime.Time;
             int n = 0;
-            if (_active)
+            if (drawTrail)
             {
-                float since = Time.time - _startedAt;
+                float since = ScentTrailSync.Elapsed(now, _startedAt);
                 if (since < ScentTrail.LaunchSeconds + LaunchTravelSeconds)
                 {
-                    var from = transform.position + Vector3.up * MoteLift;
                     for (int i = 0; i < LaunchMotes; i++)
                     {
                         float t = (since - i * (ScentTrail.LaunchSeconds / LaunchMotes)) / LaunchTravelSeconds;
                         if (t < 0f || t > 1f) continue;
                         float a = t < 0.15f ? t / 0.15f : (t > 0.7f ? (1f - t) / 0.3f : 1f);
-                        Put(n++, Vector3.Lerp(from, _launchTo, t), a);
+                        Put(n++, Vector3.Lerp(_launchFrom, _launchTo, t) + Vector3.up * MoteLift, a);
                     }
                 }
                 for (int i = 0; i < _spawn.Count && n < ScentTrail.MaxMotes + LaunchMotes; i++)
                 {
-                    var m = ScentTrail.Mote(_spawn[i], ScentTrail.Phase(i, _lifetime), Time.time, _lifetime, ScentTrail.MoteSpeed, _length);
+                    var m = ScentTrail.Mote(_spawn[i], ScentTrail.Phase(i, _lifetime), since, _lifetime, ScentTrail.MoteSpeed, _length);
                     if (m.alpha <= 0f) continue;
                     var (pos, _) = ScentTrail.PointAt(_route, m.distance);
                     Put(n++, new Vector3(pos.x, pos.y, pos.z), m.alpha);
                 }
             }
-            if (_cloudAlpha > 0f && goo != null && _hopper != null)
+            int trailCount = n;
+            if (_cloudAlpha > 0f && _hopper != null)
             {
-                int count = ScoutMoteCloud.Count(goo.SizeStage.Value, SizeConfig.DoorLimit);
+                int count = ScoutMoteCloud.Count(goo.SizeStage.Value, goo.FirstGiantStage.Value);
                 float r = _hopper.Radius;
                 var centre = transform.position + Vector3.up * (SlimeBody.Height(_hopper.BodyScale) * 0.5f);
                 int shown = ScoutMoteCloud.Shown(count, _cloudAlpha);
                 float scale = ScoutMoteCloud.MoteScale(_cloudAlpha);
                 for (int i = 0; i < shown && n < _buf.Length; i++)
                 {
-                    var (ox, oy, oz) = ScoutMoteCloud.Offset(i, count, Time.time, r);
+                    var (ox, oy, oz) = ScoutMoteCloud.Offset(i, count, (float)now, r);
                     Put(n++, centre + new Vector3(ox, oy, oz), scale);
                 }
             }
             _ps.SetParticles(_buf, n);
+            if (!_drawn && trailCount > 0)
+            {
+                _drawn = true;
+                if (DebugEnabled) Log(ScentTrailSync.Drawn(_held, trailCount, _lit != null ? _lit.shader.name : "additive fallback"));
+            }
         }
 
         private void Put(int i, Vector3 pos, float alpha)
