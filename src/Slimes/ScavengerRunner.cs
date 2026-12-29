@@ -75,6 +75,24 @@ namespace GoodForBusiness.Slimes
         private static bool Debug => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
         private static void Log(string m) { if (Debug) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Scavenger Slime: " + m); }
 
+        internal bool TryJump(StartOfRound round, bool stuck)
+        {
+            if (_goo.JobFleeActive || _spitting) return false;
+            if (_phase == ScavPhase.Carry)
+                return _goo.TryCarrierJump(round, _goo.CarrierJumpHome(round), CarrierLeg.CarryHome,
+                    Load(), load: _items.Count + (_carriedPlayer >= 0 ? 1 : 0), routeBlocked: stuck);
+            return _phase == ScavPhase.ToTarget && TryFetchJump(round, stuck);
+        }
+
+        private bool TryFetchJump(StartOfRound round, bool blocked)
+        {
+            if (!TargetAvailable() || (_death != null && _death.Inside)) return false;
+            bool mine = _death != null || (_body != null && _body.NetworkObject != null
+                && Claimed.Contains(_body.NetworkObject.NetworkObjectId));
+            return _goo.TryCarrierJump(round, _goal, CarrierLeg.Fetch, _death != null ? "crewmate body" : _bodyName,
+                mine, DangerScan.ActiveTurretCovers(_goal), routeBlocked: blocked);
+        }
+
         /// <summary>Called every AI interval. Returns true when the trip owns this tick.</summary>
         public bool Tick(StartOfRound round, float monster, float turnBack)
         {
@@ -118,7 +136,12 @@ namespace GoodForBusiness.Slimes
                     i.HasCandidate = true;
                     i.RouteOk = RouteOk(round, _goal, out float len);
                     var a = ScavengerTrip.Decide(i);
-                    if (a == ScavAction.GoToTarget) { Begin(round, len); return true; }
+                    bool jumped = a == ScavAction.NoRoute && TryFetchJump(round, true);
+                    if (CarrierJump.KeepClaim(jumped, a == ScavAction.GoToTarget))
+                    {
+                        Begin(round, jumped ? Flat(_goo.transform.position, _goal) : len);
+                        return true;
+                    }
                     if (a == ScavAction.NoRoute && Time.time >= _nextNoRouteLog)
                     {
                         _nextNoRouteLog = Time.time + 60f;

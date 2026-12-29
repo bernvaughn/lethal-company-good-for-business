@@ -22,6 +22,15 @@ namespace GoodForBusiness.Tests
             Assert.False(p.Late);
         }
 
+        [Theory]
+        [InlineData(true, DropshipWay.Leap)]
+        [InlineData(false, DropshipWay.Walk)]
+        public void GrownPrefersAnEnabledSuperJump(bool enabled, DropshipWay expected)
+        {
+            var plan = DropshipDispatch.Choose(new DropshipEta { Walk = 10f, Leap = 4f, TimeLeft = 30f, LeapOn = enabled });
+            Assert.Equal(expected, plan.Way);
+        }
+
         [Fact]
         public void TooBigLeaps()
         {

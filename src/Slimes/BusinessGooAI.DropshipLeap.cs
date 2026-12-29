@@ -35,6 +35,18 @@ namespace GoodForBusiness.Slimes
             var ship2 = round.elevatorTransform;
             if (_hopper == null || _hopper.IsHopping || ship2 == null) { why = "not ready"; return false; }
             var pos = transform.position;
+            if (SuperJumpOn)
+            {
+                if (!TryCarrierJump(round, lever, CarrierLeg.Dropship, "dropship"))
+                {
+                    why = "super jump refused";
+                    return false;
+                }
+                meters = Flat(pos, _launchTo!.Value);
+                seconds = SuperJumpArc.Duration(meters);
+                return true;
+            }
+            if (!IsTooBig) { why = "super jump disabled"; return false; }
             float r = TargetRadius;
             var discs = OutsideDiscs(round, this);
             if (round.allPlayerScripts != null)
@@ -86,16 +98,6 @@ namespace GoodForBusiness.Slimes
             NoteMove(pos, landing, DoorCross.Launch);
             meters = flat;
             seconds = duration;
-            if (SuperJumpOn)
-            {
-                // The one move: wind-up, boing, arc, landing squash. The Porter carries on from the landing as after any hop.
-                float windUp = SuperJumpWindUp(round, false);
-                _superJumpReadyAt = Time.time + windUp + duration + GoodForBusinessPlugin.ModConfig.SuperJumpCooldownSeconds.Value;
-                _launchInward = false;
-                _launchTo = landing;
-                SendLaunch(pos, landing, duration, peaks[idx], 0f, false, false, default, default, windUp, "to the dropship", true);
-                return true;
-            }
             LeapClientRpc(ship2.InverseTransformPoint(pos), ship2.InverseTransformPoint(landing), peaks[idx], duration);
             return true;
         }

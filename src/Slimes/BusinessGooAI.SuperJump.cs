@@ -125,13 +125,13 @@ namespace GoodForBusiness.Slimes
         /// Host only. A voluntary super jump to <paramref name="destination"/> (a place near an item, a body, a player, a door). True when the flight started.
         /// False means the slime walks as before; the reason is logged with debug logging on.
         /// </summary>
-        internal bool TrySuperJump(StartOfRound round, Vector3 destination, string reason, bool routeBlocked = false,
+        internal bool TrySuperJump(StartOfRound round, Vector3 destination, string reason, bool routeBlocked = false, bool beeTrip = false,
             System.Func<List<(float x, float z)>>? aim = null)
         {
             if (!IsServer || !SuperJumpOn) return false;
             var cfg = GoodForBusinessPlugin.ModConfig;
             var pos = transform.position;
-            if (_sync == null || _hopper == null || _hopper.IsHopping || SlimeLaunch.IsLaunching(_sync) || isEnemyDead || Captured || IsFloating || IsAway || round.elevatorTransform == null) return false;
+            if (_sync == null || !_sync.Grown.Value || _hopper == null || _hopper.IsHopping || SlimeLaunch.IsLaunching(_sync) || isEnemyDead || Captured || IsFloating || (IsAway && !beeTrip) || round.elevatorTransform == null) return false;
             float straight = Flat(pos, destination);
             if (straight < 2f * TargetRadius + 1f) return false;
             float monster = NearestMonster(out var who);
@@ -203,11 +203,21 @@ namespace GoodForBusiness.Slimes
             _launchInward = false;
             _launchTo = landing;
             _stuck.NoteHop(Time.time);
-            _plan.HopStarted();
+            if (!beeTrip) _plan.HopStarted();
             NoteMove(pos, landing, DoorCross.Launch);
-            SendLaunch(pos, landing, duration, peaks[idx], 0f, false, false, default, default, windUp, reason, true);
+            SendLaunch(pos, landing, duration, peaks[idx], 0f, false, false, default, default, windUp, reason, !beeTrip);
             return true;
         }
+
+        internal bool TryCarrierJump(StartOfRound round, Vector3 to, CarrierLeg leg, string target,
+            bool ownsTarget = true, bool covered = false, int load = 0, bool routeBlocked = false, bool beeTrip = false)
+        {
+            if (!CarrierJump.CanStart(leg, ownsTarget, covered, load, InFacility)) return false;
+            return TrySuperJump(round, to, CarrierJump.Reason(leg, target), routeBlocked, beeTrip);
+        }
+
+        internal Vector3 CarrierJumpHome(StartOfRound round) =>
+            IsTooBig ? PorterHome(round) : RampFoot(round);
 
         /// <summary>Host only. Called before each walking hop: a far goal, a blocked route or a stuck slime takes the super jump instead.</summary>
         private bool TrySuperJumpTravel(StartOfRound round, Vector3 pos)
@@ -215,6 +225,10 @@ namespace GoodForBusiness.Slimes
             if (!SuperJumpOn || InFacility || ShipRecall.Active || _plan.Mode == TravelMode.Resting || Time.time < _superJumpReadyAt) return false;
             // The job supplies its own landing ring. Never retry with a point on top of its target.
             if (_medicPlayer != null || _dTarget != null || _rGoal.HasValue && !_rInsideTarget) return false;
+            // Jobs own the target and its claim. Never retry a veto through generic travel.
+            bool stuckLeg = _stuck.StuckSeconds(Time.time) >= SuperJumpRules.StuckSeconds;
+            if (_porter != null && _porter.Active) return _porter.TryJump(round, stuckLeg);
+            if (Scav != null && Scav.Active) return Scav.TryJump(round, stuckLeg);
             var to = GoalIs3() ? _goal3!.Value : new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z);
             if (InShip(round, to)) return false;
             var cfg = GoodForBusinessPlugin.ModConfig;
