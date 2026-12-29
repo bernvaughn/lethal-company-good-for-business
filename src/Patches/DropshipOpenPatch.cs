@@ -164,6 +164,30 @@ namespace GoodForBusiness.Patches
             }
         }
 
+        /// <summary>
+        /// Host only. The dropship never rolls a scrap value, so a bought egg would sell for 0. Give it the value a found egg gets,
+        /// through the game's own value sync, so the host and every client agree and the scan text shows it.
+        /// </summary>
+        private static void ValueBoughtEggs(List<GrabbableObject> fresh)
+        {
+            try
+            {
+                var round = RoundManager.Instance;
+                if (round == null || !GoodForBusinessPlugin.ModConfig.EggSoldInStore.Value) return;
+                var refs = new List<Unity.Netcode.NetworkObjectReference>();
+                var values = new List<int>();
+                int raw = GoodForBusiness.Logic.EggKinds.RawScrapValue(GoodForBusinessPlugin.ModConfig.EggValue.Value);
+                foreach (var g in fresh)
+                {
+                    if (!(g is GoodForBusiness.Egg.SlimeEggItem) || g.scrapValue != 0 || g.NetworkObject == null || !g.NetworkObject.IsSpawned) continue;
+                    refs.Add(g.NetworkObject);
+                    values.Add(GoodForBusiness.Logic.SlimeEggStore.BoughtValue(raw, round.scrapValueMultiplier));
+                }
+                if (refs.Count > 0) round.SyncScrapValuesClientRpc(refs.ToArray(), values.ToArray());
+            }
+            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Could not set the value of a bought egg: " + e.Message); }
+        }
+
         [HarmonyPostfix]
         private static void Postfix()
         {
@@ -179,6 +203,7 @@ namespace GoodForBusiness.Patches
                     if (g != null && Delivered.Add(g)) { added++; fresh.Add(g); }
                 }
                 if (added > 0) NoteDelivery();
+                if (added > 0) ValueBoughtEggs(fresh);
                 if (added > 0)
                 {
                     GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Dropship opened: {added} delivered item(s) noted for Porter Slimes.");

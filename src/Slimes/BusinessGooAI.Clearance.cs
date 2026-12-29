@@ -18,6 +18,26 @@ namespace GoodForBusiness.Slimes
         /// <summary>True when this is a too-big slime and its body at this ground point overlaps a building.</summary>
         private bool BodyBlockedAt(Vector3 ground) => IsTooBig && BuildingProbe.Blocked(ground, BuildingTestRadius, transform, out _);
 
+        /// <summary>True when this slime's whole body fits at the ground point (sphere and column test).</summary>
+        internal bool BodyFitsAt(Vector3 ground) => LandingSpotClear(ground, BodyRadius, out _);
+
+        /// <summary>The Casino Slime's chip bag waits for the entrance (see CasinoRunner). Not saved.</summary>
+        internal bool CasinoChipPending { get; set; }
+
+        /// <summary>True for a too-big slime when an outward landing spot fails the one body-clear test (sphere and column). Landing paths only.</summary>
+        private bool LandingSpotBlockedAt(Vector3 ground) => IsTooBig && !LandingSpotClear(ground, BodyRadius, out _);
+
+        /// <summary>
+        /// The one test of an outward landing spot for a too-big body: the lifted sphere of the live check, then the column test of
+        /// every solid collider on any layer (Default included) with the plan margin. A spot that fails is never used.
+        /// </summary>
+        internal bool LandingSpotClear(Vector3 ground, float radius, out Collider? hit)
+        {
+            hit = null;
+            if (BuildingProbe.Blocked(ground, BuildingClearance.TestRadius(radius, BuildingProbe.Clearance), transform, out hit)) return false;
+            return !BuildingProbe.ColumnBlocked(ground, radius, BodyClear.PlanMargin, transform, out hit);
+        }
+
         /// <summary>The nearest ground spot around a point where the whole body fits. Outside the hull, the door lane and water.</summary>
         private bool NearestClearSpot(Vector3 from, out Vector3 spot)
         {

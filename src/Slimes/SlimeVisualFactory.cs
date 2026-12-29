@@ -318,13 +318,13 @@ namespace GoodForBusiness.Slimes
             if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.35f);
             if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.35f);
             if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
-            if (kind == SlimeType.Lantern || kind == SlimeType.Battery)
+            if (kind == SlimeType.Lantern)
             {
                 // The body is the light source: emit its own texture, so the face stays dark.
                 if (mat.HasProperty("_EmissiveColorMap"))
                     mat.SetTexture("_EmissiveColorMap", MakeGlowEmissiveTexture(kind, emotion, coverage));
                 if (mat.HasProperty("_UseEmissiveIntensity")) mat.SetFloat("_UseEmissiveIntensity", 0f);
-                if (mat.HasProperty("_EmissiveColor")) mat.SetColor("_EmissiveColor", kind == SlimeType.Battery ? BatteryFull() : LanternFull());
+                if (mat.HasProperty("_EmissiveColor")) mat.SetColor("_EmissiveColor", LanternFull());
                 mat.EnableKeyword("_EMISSIVE_COLOR_MAP");
                 mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
             }
@@ -393,16 +393,10 @@ namespace GoodForBusiness.Slimes
             return new Color(e.R, e.G, e.B);
         }
 
-        private static Color BatteryFull()
-        {
-            var e = BatteryCharge.BodyEmissive(BatteryCharge.Full, GoodForBusinessPlugin.ModConfig.BatteryGlowStrength.Value);
-            return new Color(e.R, e.G, e.B);
-        }
-
-        /// <summary>Glow emissive map (Battery and Lantern): the body colour, black on the face and a margin around it, so no mip level lights the face.</summary>
+        /// <summary>Glow emissive map (Lantern): the body colour, black on the face and a margin around it, so no mip level lights the face.</summary>
         private static Texture2D MakeGlowEmissiveTexture(SlimeType kind, SlimeEmotion emotion, float[] coverage)
         {
-            var mask = BatteryCharge.EmissiveFaceMask(coverage, TexW, TexH, 6);
+            var mask = LanternDim.EmissiveFaceMask(coverage, TexW, TexH, 6);
             var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
             {
                 wrapModeU = TextureWrapMode.Repeat,

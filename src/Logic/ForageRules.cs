@@ -21,24 +21,11 @@ namespace GoodForBusiness.Logic
         /// <summary>Why an item is not a forage item, or null when it is. The first reason that applies wins.</summary>
         public static string? LeftOutWhy(PorterItemFacts f, ISet<string>? never)
         {
-            if (f.Finished) return "finished this landing";
-            if (f.Held) return "held";
-            if (f.HeldByEnemy) return "held by a monster";
-            if (f.Pocketed) return "pocketed";
-            if (f.Deactivated) return "deactivated";
-            if (f.HasParent) return "on a parent";
-            if (f.InContainer) return "in a container";
-            if (f.InShipRoom) return "in the ship";
-            if (f.OnCompanyCounter) return "on the Company counter";
-            if (f.InFactory) return "in the facility";
-            if (f.IsBody) return "body";
-            if (f.IsSlime) return "slime";
-            if (f.IsEgg) return "egg";
-            if (PorterRules.IsNeverCarried(f.Name)) return "never carried (" + f.Name + ")";
+            var not = LooseItemCarrier.NotLooseWhy(f);
+            if (not != null) return not;
+            var owner = LooseItemCarrier.For(f, out string why);
+            if (owner != ItemCarrier.Forager) return LooseItemCarrier.OtherCarrierWhy(owner, why);
             if (never != null && never.Contains((f.Name ?? "").Trim())) return "on NeverForages";
-            if (f.HasBeenHeld) return "a player held it";
-            if (f.FromDropship) return "from the dropship";
-            if (f.PorterDropped) return "a Porter's cargo";
             if (!f.InRange) return "out of range";
             if (!f.AtRest) return "not at rest";
             return null;

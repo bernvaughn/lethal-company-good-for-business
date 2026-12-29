@@ -19,7 +19,7 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void OtherKindsAreNotRemoved()
         {
-            foreach (var i in Enumerable.Range(0, 16).Where(i => i != 6)) Assert.False(RemovedKinds.IsRemoved(i));
+            foreach (var i in Enumerable.Range(0, 16).Where(i => i != 6 && i != 8)) Assert.False(RemovedKinds.IsRemoved(i));
             Assert.False(RemovedKinds.IsRemoved("Scout"));
             Assert.False(RemovedKinds.IsRemoved((string?)null));
         }
@@ -48,7 +48,6 @@ namespace GoodForBusiness.Tests
         public void KindIdsAreStable()
         {
             Assert.Equal(7, (int)SlimeType.Prospector);
-            Assert.Equal(8, (int)SlimeType.Battery);
             Assert.Equal(9, (int)SlimeType.Rescue);
             Assert.Equal(10, (int)SlimeType.Porter);
             Assert.Equal(11, (int)SlimeType.Scavenger);
@@ -59,6 +58,35 @@ namespace GoodForBusiness.Tests
             Assert.Equal(14, (int)GoodForBusinessAPI.SlimeKind.Cooking);
             Assert.DoesNotContain(6, System.Enum.GetValues(typeof(SlimeType)).Cast<int>());
             Assert.DoesNotContain(6, System.Enum.GetValues(typeof(GoodForBusinessAPI.SlimeKind)).Cast<int>());
+            Assert.DoesNotContain(8, System.Enum.GetValues(typeof(SlimeType)).Cast<int>());
+            Assert.DoesNotContain(8, System.Enum.GetValues(typeof(GoodForBusinessAPI.SlimeKind)).Cast<int>());
+        }
+
+        [Fact]
+        public void BatteryIsRemoved()
+        {
+            Assert.True(RemovedKinds.IsRemoved(8));
+            Assert.True(RemovedKinds.IsRemoved("Battery"));
+            Assert.Equal("Battery", RemovedKinds.NameOf(8));
+            Assert.Equal("Removed kind in save: Battery, dropped", RemovedKinds.LogLine("Battery"));
+            Assert.False(RemovedKinds.IsRemoved(9));
+        }
+
+        [Fact]
+        public void BatteryGrownRecordWithChargeIsDropped()
+        {
+            var json = "{\"v\":1,\"slimes\":[{\"kind\":\"Battery\",\"fed\":1,\"charge\":50},{\"kind\":\"Scout\",\"fed\":2}]}";
+            var read = GrownSlimeSave.Read(json);
+            Assert.Single(read.Records);
+            Assert.Equal("Scout", read.Records[0].Kind);
+            Assert.Equal(new[] { "Battery" }, read.Removed.ToArray());
+        }
+
+        [Fact]
+        public void BatteryBabyDataKindIsRemoved()
+        {
+            Assert.True(BabySlimeSave.IsRemovedKind(8));
+            Assert.True(BabySlimeSave.IsRemovedKind(8 | (1 << 4) | (50 << 5)));
         }
     }
 }

@@ -88,6 +88,8 @@ namespace GoodForBusiness.Logic
             IEnumerable<PoolCandidate> items = allow.Count > 0
                 ? all.Where(c => allow.Any(n => Matches(c, n)))
                 : all.Where(c => !block.Any(n => Matches(c, n)));
+            // The store egg is never spat out, even when AllowedItems names it.
+            items = items.Where(c => !Matches(c, "slimeegg"));
             return new PoolResult(items.ToList(), unmatched);
         }
 

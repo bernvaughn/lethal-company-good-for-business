@@ -33,8 +33,8 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void LogLinesNameTheParts()
         {
-            Assert.Contains("TooBig", RefusePress.ShownLine("Battery", SlimeForm.TooBig, "Egg", FeedVerdict.Egg));
-            Assert.Contains("Cooldown", RefusePress.IgnoredLine("Battery", SlimeForm.Baby, "Egg", RefuseIgnore.Cooldown));
+            Assert.Contains("TooBig", RefusePress.ShownLine("Scout", SlimeForm.TooBig, "Egg", FeedVerdict.Egg));
+            Assert.Contains("Cooldown", RefusePress.IgnoredLine("Scout", SlimeForm.Baby, "Egg", RefuseIgnore.Cooldown));
         }
     }
 }

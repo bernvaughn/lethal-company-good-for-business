@@ -9,7 +9,8 @@ namespace GoodForBusiness.Slimes
     /// </summary>
     internal static class BuildingProbe
     {
-        private static readonly Collider[] Buffer = new Collider[64];
+        private static readonly Collider[] Buffer = new Collider[256];
+        private static bool _fullLogged;
 
         public static float Clearance => GoodForBusinessPlugin.ModConfig.BuildingClearanceMeters.Value;
 
@@ -21,30 +22,74 @@ namespace GoodForBusiness.Slimes
             if (round == null) return false;
             var center = new Vector3(ground.x, BuildingClearance.CenterY(ground.y, testRadius), ground.z);
             int n = Physics.OverlapSphereNonAlloc(center, testRadius, Buffer, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            NoteFull(n);
             for (int i = 0; i < n; i++)
             {
                 var c = Buffer[i];
-                if (c == null || !BuildingClearance.Counts(FactsOf(c, self, round))) continue;
+                if (c == null || !BuildingClearance.Counts(FactsOf(c, self, round, ground))) continue;
                 hit = c;
                 return true;
             }
             return false;
         }
 
+        private static void NoteFull(int n)
+        {
+            if (n < Buffer.Length || _fullLogged) return;
+            _fullLogged = true;
+            GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Body probe buffer is full (" + Buffer.Length + " colliders): a blocking collider may be missed.");
+        }
+
+        /// <summary>
+        /// Column test for a landing spot: the nearest point of every solid collider (any layer the players collide with, Default included)
+        /// to the body axis at a few heights. Catches a low box beside the body that the lifted sphere misses. Non-convex meshes are left to
+        /// the sphere test, because their bounds would count a floor mesh as a wall.
+        /// </summary>
+        public static bool ColumnBlocked(Vector3 ground, float bodyRadius, float margin, Transform? self, out Collider? hit)
+        {
+            hit = null;
+            var round = StartOfRound.Instance;
+            if (round == null) return false;
+            float reach = bodyRadius + margin;
+            var center = new Vector3(ground.x, ground.y + bodyRadius, ground.z);
+            int n = Physics.OverlapBoxNonAlloc(center, new Vector3(reach, bodyRadius, reach), Buffer, Quaternion.identity, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            NoteFull(n);
+            var heights = BodyClear.SampleHeights(bodyRadius);
+            for (int i = 0; i < n; i++)
+            {
+                var c = Buffer[i];
+                if (c == null || !(c is BoxCollider || c is SphereCollider || c is CapsuleCollider || (c is MeshCollider m && m.convex))) continue;
+                var facts = FactsOf(c, self, round, ground);
+                if (!BuildingClearance.Counts(facts)) continue;
+                foreach (float h in heights)
+                {
+                    var p = c.ClosestPoint(new Vector3(ground.x, ground.y + h, ground.z));
+                    if (!BodyClear.Blocks(facts, (p.x, p.y, p.z), (ground.x, ground.z), ground.y, bodyRadius, margin)) continue;
+                    hit = c;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>The name and layer of a collider for a log line.</summary>
+        public static string Describe(Collider? c) => c == null ? "?" : c.name + " (layer " + LayerMask.LayerToName(c.gameObject.layer) + ")";
+
         /// <summary>
         /// Height of the ground collider's nearest point to a probe 2 m above the body. Flat or sloped ground beneath gives about 0 or less.
         /// A wall or cliff near the body gives its height. Only convex colliders and terrain support ClosestPoint.
         /// </summary>
-        private static float RiseOf(Collider c, Transform? self)
+        private static float RiseOf(Collider c, Transform? self, Vector3? floorRef)
         {
-            if (self == null) return 0f;
+            if (self == null && !floorRef.HasValue) return 0f;
+            var origin = floorRef ?? self!.position;
             bool ok = c is TerrainCollider || c is BoxCollider || c is SphereCollider || c is CapsuleCollider || (c is MeshCollider m && m.convex);
-            var probe = self.position + Vector3.up * 2f;
+            var probe = origin + Vector3.up * 2f;
             var p = ok ? c.ClosestPoint(probe) : c.bounds.ClosestPoint(probe);
-            return p.y - self.position.y;
+            return p.y - origin.y;
         }
 
-        internal static ColliderFacts FactsOf(Collider c, Transform? self, StartOfRound round)
+        internal static ColliderFacts FactsOf(Collider c, Transform? self, StartOfRound round, Vector3? floorRef = null)
         {
             var size = c.bounds.size;
             return new ColliderFacts
@@ -57,7 +102,7 @@ namespace GoodForBusiness.Slimes
                 IsSlime = c.GetComponentInParent<BusinessGooAI>() != null,
                 LargestExtent = Mathf.Max(size.x, Mathf.Max(size.y, size.z)),
                 IsTerrain = c is TerrainCollider || c.name.IndexOf("terrain", System.StringComparison.OrdinalIgnoreCase) >= 0,
-                RiseAboveFloor = RiseOf(c, self),
+                RiseAboveFloor = RiseOf(c, self, floorRef),
             };
         }
     }

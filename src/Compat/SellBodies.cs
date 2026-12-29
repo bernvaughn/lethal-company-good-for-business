@@ -1,4 +1,5 @@
 using System;
+using GoodForBusiness.Logic.SoftMods;
 using BepInEx.Bootstrap;
 using BepInEx.Configuration;
 using UnityEngine;
@@ -13,11 +14,11 @@ namespace GoodForBusiness.Compat
     internal static class SellBodies
     {
         public const string Guid = "Entity378.sellbodies";
-        private static bool? _loaded;
         private static bool _looked;
         private static Type? _syncer;
 
-        public static bool Loaded => _loaded ??= Chainloader.PluginInfos.ContainsKey(Guid);
+        private static readonly SoftLink Link = SoftMods.For(ModSpecs.SellBodies);
+        public static bool Loaded => Link.Ready;
 
         /// <summary>True when Sell Bodies is loaded and its body component was found.</summary>
         public static bool Usable
@@ -28,9 +29,7 @@ namespace GoodForBusiness.Compat
                 if (!_looked)
                 {
                     _looked = true;
-                    _syncer = Reflect.FindType("SellBodies", "SellBodies.Monos.BodySyncer");
-                    if (_syncer == null)
-                        GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Sell Bodies is loaded, but its BodySyncer type was not found. Scavenger Slimes will not haul monster bodies.");
+                    _syncer = Link.TypeOf("SellBodies.Monos.BodySyncer");
                 }
                 return _syncer != null;
             }

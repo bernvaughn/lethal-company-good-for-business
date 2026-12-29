@@ -123,7 +123,6 @@ namespace GoodForBusiness.Slimes
                         SizeStage = stage,
                         SizeFactor = SlimeSize.Roll(cfg.SizeVariation.Value, Random.value),
                         Health = 0,
-                        Charge = null,
                     };
                     var go = GooSpawner.TrySpawnObject(record, null, false, out var err);
                     if (go != null) { spawned++; made.Add(stage); }

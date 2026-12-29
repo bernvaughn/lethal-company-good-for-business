@@ -221,6 +221,13 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Looks for walkable ship floor inside the doorway. With strict, the line from the mouth must be clear.</summary>
         private bool FindInside(CargoDoorInfo door, StartOfRound round, bool strict, Cargo c, Vector3 mouth, out Vector3 spot)
+            => FindFloor(door, round, _used, strict ? (Func<Vector3, bool>)(s => Blocked(door.Threshold + Vector3.up, s + Vector3.up * 0.5f, round)) : null, out spot);
+
+        /// <summary>
+        /// Looks for walkable ship floor inside the doorway that is 0.6 m or more from every spot in <paramref name="used"/>.
+        /// A candidate for which <paramref name="blocked"/> is true is skipped.
+        /// </summary>
+        internal static bool FindFloor(CargoDoorInfo door, StartOfRound round, IList<Vector3> used, Func<Vector3, bool>? blocked, out Vector3 spot)
         {
             spot = default;
             float baseY = door.Threshold.y;
@@ -234,9 +241,9 @@ namespace GoodForBusiness.Slimes
                 if (ShipWalkMap.Ready && !(ShipWalkMap.OnMap(s, out var kind) && kind == FloorKind.Ship)) continue;
                 if (Physics.CheckSphere(s + Vector3.up * 0.25f, 0.2f, round.collidersAndRoomMask, QueryTriggerInteraction.Ignore)) continue;
                 bool taken = false;
-                foreach (var u in _used) if ((u - s).sqrMagnitude < 0.36f) { taken = true; break; }
+                foreach (var u in used) if ((u - s).sqrMagnitude < 0.36f) { taken = true; break; }
                 if (taken) continue;
-                if (strict && Blocked(door.Threshold + Vector3.up, s + Vector3.up * 0.5f, round)) continue;
+                if (blocked != null && blocked(s)) continue;
                 spot = s;
                 return true;
             }

@@ -37,7 +37,7 @@ namespace GoodForBusiness.Patches
         public static void Apply()
         {
             var net = NetworkManager.Singleton;
-            if (net == null || !net.IsServer || RodStrike.Active) return;
+            if (net == null || !net.IsServer) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
             int damage = cfg.ExplosionDamage.Value;
             if (damage <= 0) return;
@@ -48,7 +48,7 @@ namespace GoodForBusiness.Patches
                 if (goo == null || goo.isEnemyDead || goo.IsFloating || goo.Captured) continue;
                 if (SlimeEjection.IsEjecting(goo.Sync) || SlimeLaunch.IsLaunching(goo.Sync)) continue;
                 float dist = DistanceTo(goo, Position);
-                if (!ExplosionRules.Hurts(true, false, dist, DamageRange, damage)) continue;
+                if (!ExplosionRules.Hurts(true, dist, DamageRange, damage)) continue;
                 if (round != null && Physics.Linecast(Position, goo.transform.position + Vector3.up * 0.4f,
                         round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) continue;
                 if (cfg.DebugLogging.Value)
@@ -95,7 +95,7 @@ namespace GoodForBusiness.Patches
         {
             try
             {
-                if (ExplosionScope.Active && !RodStrike.Active) ExplosionScope.Apply();
+                if (ExplosionScope.Active) ExplosionScope.Apply();
             }
             catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Explosion slime hit failed: " + e.Message); }
             finally { ExplosionScope.Close(); }

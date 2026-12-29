@@ -357,11 +357,11 @@ namespace GoodForBusiness.Tests
         }
     
         [Fact]
-        public void ForagerIsMossGreenAndFarFromScoutAndBattery()
+        public void ForagerIsMossGreenAndFarFromScout()
         {
             var f = SlimeShape.BodyColor(SlimeType.Forager, 0.5f, 0.5f);
             Assert.Equal((0.36f, 0.48f, 0.2f), f);
-            foreach (var k in new[] { SlimeType.Scout, SlimeType.Battery })
+            foreach (var k in new[] { SlimeType.Scout })
             {
                 var o = SlimeShape.BodyColor(k, 0.5f, 0.5f);
                 float d = System.MathF.Sqrt((f.R - o.R) * (f.R - o.R) + (f.G - o.G) * (f.G - o.G) + (f.B - o.B) * (f.B - o.B));

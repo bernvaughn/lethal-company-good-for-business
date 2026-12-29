@@ -63,6 +63,7 @@ namespace GoodForBusiness.Logic
         private readonly float _cell, _ox, _oz;
         private readonly bool[] _ground;
         private readonly float[] _y;
+        private readonly ProbeHit[]?[] _alts;
 
         public int Count { get; private set; }
         public ProbeStats Stats;
@@ -74,6 +75,7 @@ namespace GoodForBusiness.Logic
             _half = half; _n = half * 2 + 1; _cell = cell; _ox = ox; _oz = oz;
             _ground = new bool[_n * _n];
             _y = new float[_n * _n];
+            _alts = new ProbeHit[_n * _n][];
         }
 
         private int Idx(int ix, int iz) => (iz + _half) * _n + ix + _half;
@@ -143,6 +145,7 @@ namespace GoodForBusiness.Logic
                     if (edge) { st.DroppedEdge++; continue; }
                     cand[g.Idx(ix, iz)] = true;
                     g._y[g.Idx(ix, iz)] = c.Y;
+                    g._alts[g.Idx(ix, iz)] = c.Alts;
                 }
 
             // Keep only the part joined to the seed.
@@ -283,6 +286,21 @@ namespace GoodForBusiness.Logic
             var (ix, iz) = CellOf(x, z);
             if (!In(ix, iz) || !_ground[Idx(ix, iz)]) return false;
             return !y.HasValue || Math.Abs(y.Value - _y[Idx(ix, iz)]) <= 0.8f;
+        }
+
+        /// <summary>
+        /// True when the XZ point lies in a ground cell and a surface of that column (the picked one, or any other the probe saw: a crate top,
+        /// a platform by the door) is within <paramref name="tol"/> of the height. A walk node on such a surface is still ground, not a link.
+        /// </summary>
+        public bool IsGroundAny(float x, float z, float y, float tol)
+        {
+            var (ix, iz) = CellOf(x, z);
+            if (!In(ix, iz) || !_ground[Idx(ix, iz)]) return false;
+            if (Math.Abs(y - _y[Idx(ix, iz)]) <= tol) return true;
+            var alts = _alts[Idx(ix, iz)];
+            if (alts == null) return false;
+            foreach (var a in alts) if (Math.Abs(y - a.Y) <= tol) return true;
+            return false;
         }
 
         /// <summary>The ground cell centre nearest to the point, within maxR metres.</summary>

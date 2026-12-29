@@ -1,24 +1,23 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using BepInEx.Bootstrap;
+using GoodForBusiness.Logic.SoftMods;
 
 namespace GoodForBusiness.Compat
 {
     /// <summary>Reads LethalLevelLoader content tags by reflection. Empty when it is missing.</summary>
     public static class LllTags
     {
-        private const string Guid = "imabatby.lethallevelloader";
-        private static bool _off;
+        private static readonly SoftLink Link = SoftMods.For(ModSpecs.LethalLevelLoader);
         private static int _builtCount = -1;
         private static readonly Dictionary<Item, List<string>> Map = new Dictionary<Item, List<string>>();
 
         public static IReadOnlyList<string> For(Item item)
         {
-            if (_off || item == null || !Chainloader.PluginInfos.ContainsKey(Guid)) return Array.Empty<string>();
+            if (item == null || !Link.Ready) return Array.Empty<string>();
             try
             {
-                var patched = Reflect.FindType("LethalLevelLoader", "LethalLevelLoader.PatchedContent");
+                var patched = Link.TypeOf("LethalLevelLoader.PatchedContent");
                 var list = patched != null ? Reflect.Get(patched, "ExtendedItems") as IList : null;
                 if (list == null) return Array.Empty<string>();
                 if (list.Count != _builtCount)
@@ -40,8 +39,7 @@ namespace GoodForBusiness.Compat
             }
             catch (Exception e)
             {
-                _off = true;
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] LethalLevelLoader food tags are off: {e.GetType().Name}: {e.Message}");
+                Link.Fail($"reading tags failed ({e.GetType().Name}: {e.Message})");
                 return Array.Empty<string>();
             }
         }

@@ -78,7 +78,6 @@ namespace GoodForBusiness.Logic
         {
             r.Fed = MapGrownFed(r.Fed, r.SizeStage, oldCost, newCost, extra);
             r.Kind = SlimeKinds.Name(to);
-            if (to != SlimeType.Battery) r.Charge = null;
             if (to != SlimeType.Cooking) r.CookHeld = null;
             return r;
         }

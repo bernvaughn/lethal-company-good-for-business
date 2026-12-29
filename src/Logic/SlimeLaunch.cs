@@ -27,7 +27,6 @@ namespace GoodForBusiness.Logic
                 case SlimeType.BeeLover:
                 case SlimeType.Prospector:
                 case SlimeType.Rescue:
-                case SlimeType.Battery:
                     return DoorPlan.PopOut;
                 case SlimeType.Distraction:
                     return DoorPlan.PopOutNearShip;
@@ -43,7 +42,6 @@ namespace GoodForBusiness.Logic
             {
                 case SlimeType.Distraction:
                 case SlimeType.Lantern:
-                case SlimeType.Battery:
                 case SlimeType.Porter:
                 case SlimeType.Scavenger:
                 case SlimeType.Forager:

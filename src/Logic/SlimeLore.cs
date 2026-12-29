@@ -41,13 +41,13 @@ namespace GoodForBusiness.Logic
         public static readonly IReadOnlyDictionary<string, string> Defaults = new Dictionary<string, string>
         {
             ["EquipmentCost"] = "300", ["BeeLoverCost"] = "400", ["LanternCost"] = "300", ["ScoutCost"] = "300",
-            ["MedicCost"] = "300", ["SlimeBiteHeal"] = "3", ["ProspectorCost"] = "300", ["BatteryCost"] = "300",
+            ["MedicCost"] = "300", ["SlimeBiteHeal"] = "3", ["ProspectorCost"] = "300",
             ["RescueCost"] = "300", ["PorterCost"] = "300", ["ScavengerCost"] = "300", ["CasinoCost"] = "300", ["DistractionCost"] = "300", ["CookingCost"] = "300", ["NoticeMeters"] = "40", ["ForagerCost"] = "300", ["ForageRangeMeters"] = "60", ["ForageRangeMetersTooBig"] = "120",
             ["DoorLimitStage"] = "2", ["TripSeconds"] = "60", ["BeehiveValue"] = "175",
             ["GrownLightMeters"] = "30", ["SearchlightMeters"] = "60", ["ScoutWaitSeconds"] = "30",
             ["BiteHeal"] = "20", ["BananaCalmSeconds"] = "90", ["BananaPeaceMeters"] = "30",
             ["RescueSeconds"] = "8", ["DigestSeconds"] = "120", ["HaulRangeMeters"] = "60", ["FacilityHaulMeters"] = "120",
-            ["ReachSeconds"] = "20", ["RodRangeMeters"] = "25", ["PickupMeters"] = "8",
+            ["ReachSeconds"] = "20", ["PickupMeters"] = "8",
         };
 
         public static readonly IReadOnlyList<SlimeLoreEntry> All = new[]
@@ -76,13 +76,9 @@ namespace GoodForBusiness.Logic
                 "A pup that sniffs at everything. Feed it {ProspectorCost} and it learns to find more scrap.",
                 "It follows its nose into the facility. It stops in the nearest room that still holds scrap nobody has touched, and waits for you to follow.",
                 "Too big for the ship, and good at the Company desk. Sell enough, and it will give one thing back."),
-            new SlimeLoreEntry(SlimeType.Battery, "BATTERY SLIME", "battery",
-                "A yellow-green jelly with a bright core. The core dims as the charge drops. Grows with {BatteryCost}.",
-                "Hold a flashlight or other battery item and press E on it. The slime gives the item its charge. The charge grows back over a day on a moon. It waits inside the facility.",
-                "A lightning rod. In a storm, strikes that would land within {RodRangeMeters} m of it hit the slime. It takes no damage and its charge becomes full."),
             new SlimeLoreEntry(SlimeType.Rescue, "RESCUE SLIME", "rescue",
                 "A pale jelly with a dark stripe, like a thread of silk. Grows with {RescueCost}. Needs Hung to Dry.",
-                "It hops to a teammate who is wrapped in web or hung up, waits beside them, and cuts them down after {RescueSeconds} seconds. It will not walk toward a spider that is too close.",
+                "It hops to a teammate who is wrapped in web or hung up, waits beside them, and cuts them down after {RescueSeconds} seconds. It will not walk toward a spider that is too close. A big one can go far.",
                 "No friend of spiders. It eats a spider that attacks it or comes close, digests for {DigestSeconds} seconds, then spits out a Silk Bundle to sell."),
             new SlimeLoreEntry(SlimeType.Porter, "PORTER SLIME", "porter",
                 "Tan, with a dark strap and a handle on top. Grows with {PorterCost}.",

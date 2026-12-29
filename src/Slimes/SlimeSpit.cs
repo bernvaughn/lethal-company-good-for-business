@@ -7,6 +7,7 @@ namespace GoodForBusiness.Slimes
     {
         public static void Spawn(BusinessGooAI goo, Item item, int value, string who, StartOfRound round, bool debug, bool happy = true)
         {
+            if (MadeItemSpit.TrySpit(goo, item, value, who, round, happy)) return;
             var origin = goo.transform.position;
             bool aboard = round.shipInnerRoomBounds != null && ShipClearance.InShip(origin);
             var body = origin + Vector3.up * 0.4f;

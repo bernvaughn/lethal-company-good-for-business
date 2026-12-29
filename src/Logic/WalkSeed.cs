@@ -61,13 +61,20 @@ namespace GoodForBusiness.Logic
     }
 
     /// <summary>Why a landing spot was refused. Counted once per candidate cell.</summary>
-    public enum SpotRefusal { NoGround, Blocked, Water, NoNavPath, HopNoStartFloor, HopNoWayOut, Structure, Hull, DoorLane, Body }
+    public enum SpotRefusal { NoGround, Blocked, Water, NoNavPath, HopNoStartFloor, HopNoWayOut, Structure, Hull, DoorLane, Body, Solid }
 
     public sealed class RoofTally
     {
         private readonly int[] _counts = new int[Enum.GetValues(typeof(SpotRefusal)).Length];
         public const int WarnAbove = 3;
+        private readonly Dictionary<string, int> _solids = new Dictionary<string, int>();
         public void Add(SpotRefusal r) => _counts[(int)r]++;
+        /// <summary>A spot refused for a solid collider. The name (with the layer) shows in the summary.</summary>
+        public void AddSolid(string collider)
+        {
+            _counts[(int)SpotRefusal.Solid]++;
+            _solids[collider] = _solids.TryGetValue(collider, out int n) ? n + 1 : 1;
+        }
         public int Get(SpotRefusal r) => _counts[(int)r];
 
         public static string Label(SpotRefusal r)
@@ -83,6 +90,7 @@ namespace GoodForBusiness.Logic
                 case SpotRefusal.Structure: return "structure";
                 case SpotRefusal.Hull: return "hull";
                 case SpotRefusal.DoorLane: return "door lane";
+                case SpotRefusal.Solid: return "solid";
                 default: return "body";
             }
         }
@@ -91,8 +99,17 @@ namespace GoodForBusiness.Logic
         {
             var parts = new List<string>();
             foreach (SpotRefusal r in Enum.GetValues(typeof(SpotRefusal)))
-                if (_counts[(int)r] > 0) parts.Add($"{Label(r)} {_counts[(int)r]}");
+                if (_counts[(int)r] > 0) parts.Add($"{Label(r)} {_counts[(int)r]}" + (r == SpotRefusal.Solid ? SolidNames() : ""));
             return parts.Count == 0 ? "none" : string.Join(", ", parts);
+        }
+
+        private string SolidNames()
+        {
+            var names = new List<string>();
+            foreach (var kv in _solids) names.Add(kv.Key + " x" + kv.Value);
+            names.Sort(StringComparer.Ordinal);
+            if (names.Count > 5) { names.RemoveRange(5, names.Count - 5); names.Add("..."); }
+            return " [" + string.Join(", ", names) + "]";
         }
 
         public static bool ShouldWarn(int onRoof) => onRoof > WarnAbove;

@@ -11,12 +11,12 @@ namespace GoodForBusiness.Tests
         private static readonly SlimeKindDef Modded = new SlimeKindDef(SlimeType.Scout, "Casino", "EnableCasino", "x.casino", "Lethal Casino");
 
         [Fact]
-        public void TableHasFourteenUniqueKindsAndKeys()
+        public void TableHasThirteenUniqueKindsAndKeys()
         {
             var all = SlimeKindTable.All;
-            Assert.Equal(14, all.Count);
-            Assert.Equal(14, all.Select(d => d.Kind).Distinct().Count());
-            Assert.Equal(new[] { "EnableEquipment", "EnableBeeLover", "EnableLantern", "EnableScout", "EnableMedic", "EnableProspector", "EnableBattery", "EnableRescue", "EnablePorter", "EnableScavenger", "EnableCasino", "EnableDistraction", "EnableForager", "EnableCooking" }, all.Select(d => d.ConfigKey).ToArray());
+            Assert.Equal(13, all.Count);
+            Assert.Equal(13, all.Select(d => d.Kind).Distinct().Count());
+            Assert.Equal(new[] { "EnableEquipment", "EnableBeeLover", "EnableLantern", "EnableScout", "EnableMedic", "EnableProspector", "EnableRescue", "EnablePorter", "EnableScavenger", "EnableCasino", "EnableDistraction", "EnableForager", "EnableCooking" }, all.Select(d => d.ConfigKey).ToArray());
             Assert.All(all.Where(d => d.Kind != SlimeType.Rescue && d.Kind != SlimeType.Scavenger && d.Kind != SlimeType.Casino && d.Kind != SlimeType.Cooking), d => Assert.Null(d.RequiredModGuid));
         }
 

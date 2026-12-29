@@ -128,7 +128,6 @@ namespace GoodForBusiness.Slimes
                 var ai = go.GetComponent<BusinessGooAI>();
                 // Network variables may not be written before Spawn(). SetPendingSave applies them right after it.
                 sync.SetPendingSave(kind, record.Fed, true, record.SizeFactor, record.LifetimeFed);
-                sync.SetPendingCharge(BatteryCharge.Sanitize(record.Charge));
                 ai.Prepare(record.SizeStage, record.Health, record.AbilityUsedToday);
                 ai.PendingCook = record.CookHeld;
                 go.GetComponent<NetworkObject>().Spawn(true);
@@ -175,7 +174,6 @@ namespace GoodForBusiness.Slimes
                 LifetimeFed = baby.LifetimeFed,
                 SizeStage = SizeStages.StageFor(baby.Fed.Value, baby.Cost.Value, SizeConfig.Costs),
                 SizeFactor = baby.PersonalSize,
-                Charge = baby.Charge.Value,
             };
             var bounds = round.shipInnerRoomBounds;
             var here = baby.transform.position;

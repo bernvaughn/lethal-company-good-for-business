@@ -1,9 +1,9 @@
 using System;
+using GoodForBusiness.Logic.SoftMods;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using BepInEx.Bootstrap;
 using GoodForBusiness.Logic;
 using UnityEngine;
 
@@ -17,7 +17,6 @@ namespace GoodForBusiness.Compat
     {
         public const string Guid = "zigzag.SelfSortingStorage";
         private const string Asm = "SelfSortingStorage";
-        private static bool? _loaded;
         private static bool _resolved, _broken;
         private static Type? _cupboard, _data, _pluginType;
         private static ConstructorInfo? _dataCtor;
@@ -26,7 +25,8 @@ namespace GoodForBusiness.Compat
         private static MethodInfo? _storeData, _isFull, _spawnItem, _setSize, _dropSfx, _netQty, _dispQty, _isValid;
         private static FieldInfo? _texts;
 
-        public static bool Loaded => _loaded ??= Chainloader.PluginInfos.ContainsKey(Guid);
+        private static readonly SoftLink Link = SoftMods.For(ModSpecs.SelfSortingStorage);
+        public static bool Loaded => Link.Ready;
 
         /// <summary>True when the mod is loaded and every member resolved.</summary>
         public static bool Usable
@@ -193,7 +193,7 @@ namespace GoodForBusiness.Compat
         {
             if (_broken) return;
             _broken = true;
-            GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Self Sorting Storage support is off: " + why);
+            Link.Fail(why);
         }
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using GoodForBusiness.Logic.SoftMods;
 using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
@@ -35,18 +36,17 @@ namespace GoodForBusiness.Compat
             _tried = true;
             try
             {
-                var type = Reflect.FindType("HungToDry", TypeName);
+                var type = HungToDry.Link.TypeOf(TypeName);
                 if (type == null) throw new MissingMemberException(TypeName);
-                var flags = BindingFlags.Public | BindingFlags.Static;
-                _wrapped = Need(type, "IsWrapped", flags);
-                _hung = Need(type, "IsHung", flags);
-                _ground = Need(type, "IsOnGround", flags);
-                _buried = Need(type, "IsBuried", flags);
-                _dormant = Need(type, "IsDormant", flags);
-                _cocoon = Need(type, "GetCocoonPosition", flags);
-                _cut = Need(type, "CutDown", flags);
-                _list = Need(type, "GetWrappedPlayers", flags);
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Rescue Slimes can cut down players wrapped by Hung to Dry.");
+                _wrapped = Need("IsWrapped");
+                _hung = Need("IsHung");
+                _ground = Need("IsOnGround");
+                _buried = Need("IsBuried");
+                _dormant = Need("IsDormant");
+                _cocoon = Need("GetCocoonPosition");
+                _cut = Need("CutDown");
+                _list = Need("GetWrappedPlayers");
+                GoodForBusiness.Slimes.RescueWatch.LogVersion(type);
             }
             catch (Exception e)
             {
@@ -54,14 +54,14 @@ namespace GoodForBusiness.Compat
             }
         }
 
-        private static MethodInfo Need(Type type, string name, BindingFlags flags)
-            => type.GetMethod(name, flags) ?? throw new MissingMethodException(TypeName, name);
+        private static MethodInfo Need(string name)
+            => HungToDry.Link.Member(TypeName, name) as MethodInfo ?? throw new MissingMethodException(TypeName, name);
 
         private static void Break(string why)
         {
             if (_broken) return;
             _broken = true;
-            GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Rescue Slime is off: {why}. Hung to Dry is left alone.");
+            HungToDry.Link.Fail(why + ". Hung to Dry is left alone");
         }
 
         private static bool Flag(MethodInfo? m, PlayerControllerB p)

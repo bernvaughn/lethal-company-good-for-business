@@ -101,13 +101,12 @@ namespace GoodForBusiness.Tests
         {
             var r = new GrownSlimeRecord
             {
-                Kind = "Battery", X = 1, Y = 2, Z = 3, Fed = 900, LifetimeFed = 900, Health = 7, SizeStage = 1,
-                SizeFactor = 1.2f, AbilityUsedToday = true, Charge = 40f,
+                Kind = "Scout", X = 1, Y = 2, Z = 3, Fed = 900, LifetimeFed = 900, Health = 7, SizeStage = 1,
+                SizeFactor = 1.2f, AbilityUsedToday = true,
                 CookHeld = new List<HeldIngredientRecord> { new HeldIngredientRecord { Name = "x", Value = 1 } },
             };
             KindConversion.Convert(r, SlimeType.Lantern, 300, 300, Extra);
             Assert.Equal("Lantern", r.Kind);
-            Assert.Null(r.Charge);
             Assert.Null(r.CookHeld);
             Assert.Equal(7, r.Health);
             Assert.Equal(1, r.SizeStage);
@@ -116,9 +115,6 @@ namespace GoodForBusiness.Tests
             Assert.True(r.AbilityUsedToday);
             Assert.Equal(3f, r.Z);
             Assert.Equal(900, r.Fed);
-            r.Charge = 40f;
-            KindConversion.Convert(r, SlimeType.Battery, 300, 300, Extra);
-            Assert.Equal(40f, r.Charge);
         }
 
         [Fact]

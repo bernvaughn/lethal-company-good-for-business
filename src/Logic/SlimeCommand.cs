@@ -34,6 +34,7 @@ namespace GoodForBusiness.Logic
             if (words.Count > 0 && words[0] == "info") words.RemoveAt(0);
             if (words.Count == 0 || words[0] != Word) return null;
             if (words.Count == 1) return new SlimeCommandResult(null);
+            if (words[1] == "egg" || words[1] == "eggs") return null;
             var rest = words.Skip(1).ToList();
             var entry = SlimeLore.Find(rest[0]) ?? (rest.Count > 1 ? SlimeLore.Find(string.Concat(rest)) : null);
             return new SlimeCommandResult(entry?.Kind);

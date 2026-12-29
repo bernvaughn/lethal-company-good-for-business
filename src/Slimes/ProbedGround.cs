@@ -118,6 +118,15 @@ namespace GoodForBusiness.Slimes
             return Grid.IsGround(p.x, p.z, p.y);
         }
 
+        /// <summary>Ground at the point at any height the probe saw in its column, within the tolerance.</summary>
+        public static bool IsGroundAny(Vector3 p, float tol)
+        {
+            var round = StartOfRound.Instance;
+            if (round == null || !Active(round)) return false;
+            Ensure(round);
+            return Grid.IsGroundAny(p.x, p.z, p.y, tol);
+        }
+
         /// <summary>How many 1 m cells of probed ground lie in a ship-local rectangle (measured in the world, beside the ship). 0 when the probe is off.</summary>
         public static int CountIn(float minX, float maxX, float minZ, float maxZ, StartOfRound round)
         {

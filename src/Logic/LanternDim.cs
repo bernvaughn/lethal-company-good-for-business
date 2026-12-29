@@ -99,5 +99,29 @@ namespace GoodForBusiness.Logic
             float v = float.IsNaN(strength) ? DefaultGlowStrength : Math.Max(0f, Math.Min(MaxGlowStrength, strength));
             return (v, v, v);
         }
+
+        /// <summary>
+        /// Emissive face mask for a texture of w by h texels: 1 on the body, 0 on the face and within
+        /// <paramref name="margin"/> texels of it, so far mip levels keep the face dark. U wraps, V clamps.
+        /// </summary>
+        public static float[] EmissiveFaceMask(float[] coverage, int w, int h, int margin)
+        {
+            var mask = new float[w * h];
+            for (int i = 0; i < mask.Length; i++) mask[i] = 1f;
+            margin = Math.Max(0, margin);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    if (coverage[y * w + x] <= 0.01f) continue;
+                    for (int dy = -margin; dy <= margin; dy++)
+                    {
+                        int yy = y + dy;
+                        if (yy < 0 || yy >= h) continue;
+                        for (int dx = -margin; dx <= margin; dx++)
+                            mask[yy * w + ((x + dx) % w + w) % w] = 0f;
+                    }
+                }
+            return mask;
+        }
     }
 }

@@ -10,7 +10,7 @@ namespace GoodForBusiness.Tests
     {
         [Theory]
         [InlineData(SlimeType.Lantern)] [InlineData(SlimeType.Scout)] [InlineData(SlimeType.Porter)] [InlineData(SlimeType.Scavenger)]
-        [InlineData(SlimeType.BeeLover)] [InlineData(SlimeType.Prospector)] [InlineData(SlimeType.Rescue)] [InlineData(SlimeType.Battery)]
+        [InlineData(SlimeType.BeeLover)] [InlineData(SlimeType.Prospector)] [InlineData(SlimeType.Rescue)]
         public void AwayKinds_PopOut(SlimeType kind)
         {
             Assert.Equal(DoorPlan.PopOut, LaunchRules.DoorSizePlan(kind, false));
@@ -33,7 +33,7 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void TooBig_NearShipAndRoamSets()
         {
-            foreach (var k in new[] { SlimeType.Distraction, SlimeType.Lantern, SlimeType.Battery, SlimeType.Porter, SlimeType.Scavenger, SlimeType.Forager, SlimeType.Cooking, SlimeType.Scout })
+            foreach (var k in new[] { SlimeType.Distraction, SlimeType.Lantern, SlimeType.Porter, SlimeType.Scavenger, SlimeType.Forager, SlimeType.Cooking, SlimeType.Scout })
                 Assert.Equal(TooBigPlan.NearShip, LaunchRules.TooBigPlanFor(k));
             foreach (var k in new[] { SlimeType.BeeLover, SlimeType.Rescue, SlimeType.Medic, SlimeType.Equipment, SlimeType.Casino, SlimeType.Prospector })
                 Assert.Equal(TooBigPlan.Roam, LaunchRules.TooBigPlanFor(k));

@@ -129,6 +129,7 @@ namespace GoodForBusiness.Slimes
                 && parent != (round != null ? round.elevatorTransform : null)
                 && parent != (RoundManager.Instance != null ? RoundManager.Instance.spawnedScrapContainer : null)
                 && parent.GetComponentInParent<GrabbableObject>() != null;
+            bool made = SlimeMade.Has(g);
             return new PorterItemFacts
             {
                 Name = props != null ? props.itemName : "",
@@ -141,11 +142,15 @@ namespace GoodForBusiness.Slimes
                 InShipRoom = InShipNow(g),
                 ShipMeters = ShipMeters(g),
                 FlaggedInShip = g.isInShipRoom || g.isInElevator,
-                InFactory = g.isInFactory,
+                // A spawned item keeps isInFactory at its default (true), so a slime-made item is judged by its position.
+                InFactory = made ? GooSpawner.InFacilityAt(g.transform.position) : g.isInFactory,
+                MadeBySlime = made,
+                PorterDropped = Dropped.Contains(g),
                 HasBeenHeld = g.hasBeenHeld,
                 FromDropship = delivered,
-                IsBody = g is RagdollGrabbableObject,
-                IsSlime = g is BabySlimeItem || g is DeadSlimeItem || g.GetComponent<BabySlime>() != null,
+                IsBody = g is RagdollGrabbableObject || (SellBodies.Usable && SellBodies.IsBody(g)),
+                IsDeadSlime = g is DeadSlimeItem,
+                IsSlime = g is BabySlimeItem || g.GetComponent<BabySlime>() != null,
                 IsEgg = g is Egg.SlimeEggItem,
                 Finished = FinishedCargo.Contains(g),
             };
@@ -931,13 +936,11 @@ namespace GoodForBusiness.Slimes
                 }
                 var f = Facts(g, delivered.Contains(g));
                 float meters = f.ShipMeters;
-                f.PorterDropped = Dropped.Contains(g);
                 f.InRange = meters >= 0f && meters <= range;
                 f.AtRest = atRest;
-                f.IsBody = f.IsBody || (SellBodies.Usable && SellBodies.IsBody(g));
                 string? why = ForageRules.LeftOutWhy(f, never);
-                // Count only what lies outdoors in range, so the ship's own scrap does not flood the log.
-                bool relevant = !f.InShipRoom && !f.InFactory && !f.Held && !f.Pocketed && !f.HeldByEnemy && !f.HasParent && f.InRange && !f.HasBeenHeld && !f.FromDropship;
+                // Count only what lies outdoors in range, so the ship's own scrap does not flood the log. An item that another carrier owns is listed with its reason.
+                bool relevant = !f.InShipRoom && !f.InFactory && !f.Held && !f.Pocketed && !f.HeldByEnemy && !f.HasParent && f.InRange;
                 if (relevant) inRange++;
                 if (why != null) { if (relevant) reasons.Add(name + " (" + why + ")"); continue; }
                 int holder = Claimed.HolderOf(g);
@@ -949,6 +952,7 @@ namespace GoodForBusiness.Slimes
             }
             _noted = inRange;
             _forageNoted = _pile.Count;
+            _leftOut.AddRange(reasons);
             if (keep == null) DiagLine(ForageRules.InRangeLine(_pile.Count, reasons), "forage:" + SlimeLaunch.LandingId);
             var here = _goo.transform.position;
             _pile.Sort((a, b) => Flat(a.transform.position, here).CompareTo(Flat(b.transform.position, here)));

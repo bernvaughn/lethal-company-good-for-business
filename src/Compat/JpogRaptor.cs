@@ -1,7 +1,7 @@
 using System;
 using System.Reflection;
 using System.Collections.Generic;
-using BepInEx.Bootstrap;
+using GoodForBusiness.Logic.SoftMods;
 using HarmonyLib;
 using UnityEngine;
 
@@ -16,9 +16,8 @@ namespace GoodForBusiness.Compat
     internal static class JpogRaptor
     {
         public const string Guid = "JPOGRaptor";
-        private static bool? _loaded;
+        private static readonly SoftLink Link = SoftMods.For(ModSpecs.Raptor);
         private static bool _resolved;
-        private static string? _broken;
         private static Type? _type;
         private static FieldInfo? _responding, _noisePos, _moveStart;
         private static MethodInfo? _stateHelper;
@@ -28,54 +27,45 @@ namespace GoodForBusiness.Compat
         private static readonly Dictionary<EnemyAI, (Transform slime, float until)> Held = new Dictionary<EnemyAI, (Transform, float)>();
         public const float HoldSeconds = 1.5f;
 
-        public static bool Loaded => _loaded ??= Chainloader.PluginInfos.ContainsKey(Guid);
+        /// <summary>True when JPOG Raptor is installed and every member this mod reads was found.</summary>
+        public static bool Loaded => Link.Ready;
 
-        /// <summary>Plugin Awake: resolve once, patch the raptor's AI tick, and log exactly one line.</summary>
+        /// <summary>Plugin Awake: resolve once and patch the raptor's AI tick. The link logs exactly one line.</summary>
         public static void Init(Harmony harmony)
         {
-            if (!Loaded) { GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] JPOG Raptor not installed; raptor redirect off."); return; }
             Resolve();
-            if (_broken == null) TryPatch(harmony);
-            if (_broken == null) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Distraction Slimes can redirect JPOG raptors.");
-            else GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] JPOG raptor redirect off: " + _broken);
+            if (Link.Ready) TryPatch(harmony);
         }
 
         private static void TryPatch(Harmony harmony)
         {
             try
             {
-                var m = _type!.GetMethod("DoAIInterval", Reflect.All | BindingFlags.DeclaredOnly);
-                if (m == null) { _broken = "DoAIInterval not found"; return; }
+                var m = Link.Member(ModSpecs.RaptorType, "DoAIInterval") as MethodInfo;
+                if (m == null) { Link.Fail("DoAIInterval not found"); return; }
                 harmony.Patch(m, prefix: new HarmonyMethod(typeof(JpogRaptor).GetMethod(nameof(Prefix), BindingFlags.Static | BindingFlags.NonPublic)));
             }
-            catch (Exception e) { _broken = "patch failed: " + (e.InnerException?.Message ?? e.Message); }
+            catch (Exception e) { Link.Fail("patching DoAIInterval failed (" + (e.InnerException?.Message ?? e.Message) + ")"); }
         }
 
         private static void Resolve()
         {
-            if (_resolved) return;
+            if (_resolved || !Link.Ready) return;
             _resolved = true;
-            try
-            {
-                _type = Reflect.FindTypeAnywhere("JPOGRaptor.JPOGRaptorAI");
-                if (_type == null) { _broken = "JPOGRaptor.JPOGRaptorAI not found"; return; }
-                _responding = _type.GetField("respondingToHelpCall", Reflect.All);
-                _noisePos = _type.GetField("noisePositionGuess", Reflect.All);
-                _moveStart = _type.GetField("helpCallMoveStartTime", Reflect.All);
-                string? missing = _responding == null ? "respondingToHelpCall" : _noisePos == null ? "noisePositionGuess" : _moveStart == null ? "helpCallMoveStartTime" : null;
-                if (missing != null) { _broken = missing + " not found"; return; }
-                // Optional: sets previousBehaviourStateIndex and the search speed. Without it the index is set directly.
-                _stateHelper = _type.GetMethod("StateSwitchHelper", Reflect.All);
-                var ps = _stateHelper?.GetParameters();
-                if (ps == null || ps.Length != 1 || !(ps[0].ParameterType.IsEnum || ps[0].ParameterType == typeof(int))) _stateHelper = null;
-                else _stateHelperParam = ps[0].ParameterType;
-            }
-            catch (Exception e) { _broken = e.Message; }
+            _type = Link.TypeOf(ModSpecs.RaptorType);
+            _responding = Link.Member(ModSpecs.RaptorType, "respondingToHelpCall") as FieldInfo;
+            _noisePos = Link.Member(ModSpecs.RaptorType, "noisePositionGuess") as FieldInfo;
+            _moveStart = Link.Member(ModSpecs.RaptorType, "helpCallMoveStartTime") as FieldInfo;
+            // Optional: sets previousBehaviourStateIndex and the search speed. Without it the index is set directly.
+            _stateHelper = Link.Member(ModSpecs.RaptorType, "StateSwitchHelper") as MethodInfo;
+            var ps = _stateHelper?.GetParameters();
+            if (ps == null || ps.Length != 1 || !(ps[0].ParameterType.IsEnum || ps[0].ParameterType == typeof(int))) _stateHelper = null;
+            else _stateHelperParam = ps[0].ParameterType;
         }
 
         public static bool IsRaptor(EnemyAI? m)
         {
-            if (m == null || !Loaded) return false;
+            if (m == null || !Link.Ready) return false;
             Resolve();
             return _type != null && _type.IsInstanceOfType(m);
         }
@@ -87,7 +77,7 @@ namespace GoodForBusiness.Compat
         {
             try
             {
-                if (!IsRaptor(r) || _broken != null) return _broken ?? "not a raptor";
+                if (!IsRaptor(r)) return "not a raptor";
                 return Logic.RaptorDraw.WhyNotTaken(r.currentBehaviourStateIndex, r.targetPlayer != null, _responding!.GetValue(r) is true, Held.ContainsKey(r));
             }
             catch (Exception e) { return e.Message; }
@@ -100,7 +90,7 @@ namespace GoodForBusiness.Compat
             try
             {
                 Resolve();
-                if (_broken != null) { why = _broken; return false; }
+                if (!Link.Ready) { why = "JPOG Raptor link is off"; return false; }
                 if (!r.IsOwner) { why = "the raptor is not owned by the host"; return false; }
                 why = Logic.RaptorDraw.WhyNotSettable(r.currentBehaviourStateIndex);
                 if (why != null) return false;
@@ -108,13 +98,13 @@ namespace GoodForBusiness.Compat
                 Steer(r, slime.position);
                 return true;
             }
-            catch (Exception e) { why = e.InnerException?.Message ?? e.Message; return false; }
+            catch (Exception e) { why = e.InnerException?.Message ?? e.Message; Link.Fail("steering a raptor failed (" + why + ")"); return false; }
         }
 
         /// <summary>Each lure tick: keep the hold alive.</summary>
         public static void KeepTarget(EnemyAI r, Transform slime)
         {
-            try { if (IsRaptor(r) && _broken == null && Held.ContainsKey(r)) Held[r] = (slime, Time.time + HoldSeconds); }
+            try { if (IsRaptor(r) && Held.ContainsKey(r)) Held[r] = (slime, Time.time + HoldSeconds); }
             catch { }
         }
 
@@ -130,7 +120,7 @@ namespace GoodForBusiness.Compat
         {
             try
             {
-                if (_broken != null || !Held.TryGetValue(__instance, out var h)) return true;
+                if (!Link.Ready || !Held.TryGetValue(__instance, out var h)) return true;
                 if (__instance == null || __instance.isEnemyDead || h.slime == null || Time.time >= h.until)
                 {
                     Held.Remove(__instance!);
@@ -141,7 +131,7 @@ namespace GoodForBusiness.Compat
                 if (Logic.RaptorDraw.WhyNotSettable(__instance.currentBehaviourStateIndex) != null) return true;
                 Steer(__instance, h.slime.position);
             }
-            catch (Exception e) { _broken = "redirect failed: " + e.Message; GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] JPOG raptor redirect off: " + _broken); }
+            catch (Exception e) { Link.Fail("redirect failed (" + e.Message + ")"); }
             return true;
         }
 

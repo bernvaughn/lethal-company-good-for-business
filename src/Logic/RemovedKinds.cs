@@ -5,12 +5,32 @@ namespace GoodForBusiness.Logic
     {
         public const int BananaId = 6;
         public const string BananaName = "Banana";
+        public const int BatteryId = 8;
+        public const string BatteryName = "Battery";
 
-        public static bool IsRemoved(int id) => id == BananaId;
+        private static readonly (int Id, string Name)[] Table =
+        {
+            (BananaId, BananaName),
+            (BatteryId, BatteryName),
+        };
 
-        public static bool IsRemoved(string? name) => name == BananaName;
+        public static bool IsRemoved(int id)
+        {
+            foreach (var r in Table) if (r.Id == id) return true;
+            return false;
+        }
 
-        public static string NameOf(int id) => id == BananaId ? BananaName : id.ToString();
+        public static bool IsRemoved(string? name)
+        {
+            foreach (var r in Table) if (r.Name == name) return true;
+            return false;
+        }
+
+        public static string NameOf(int id)
+        {
+            foreach (var r in Table) if (r.Id == id) return r.Name;
+            return id.ToString();
+        }
 
         public static string LogLine(string name) => $"Removed kind in save: {name}, dropped";
     }

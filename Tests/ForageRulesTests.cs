@@ -36,15 +36,16 @@ namespace GoodForBusiness.Tests
             Check(f => { f.Deactivated = true; return f; }, "deactivated");
             Check(f => { f.HasParent = true; return f; }, "on a parent");
             Check(f => { f.InContainer = true; return f; }, "in a container");
-            Check(f => { f.InShipRoom = true; return f; }, "in the ship");
+            Check(f => { f.InShipRoom = true; return f; }, "in the ship (30.0 m from the ship)");
             Check(f => { f.OnCompanyCounter = true; return f; }, "on the Company counter");
             Check(f => { f.InFactory = true; return f; }, "in the facility");
-            Check(f => { f.IsBody = true; return f; }, "body");
+            Check(f => { f.IsBody = true; return f; }, "Scavenger's (body)");
+            Check(f => { f.IsDeadSlime = true; return f; }, "Scavenger's (body)");
             Check(f => { f.IsSlime = true; return f; }, "slime");
             Check(f => { f.IsEgg = true; return f; }, "egg");
-            Check(f => { f.HasBeenHeld = true; return f; }, "a player held it");
-            Check(f => { f.FromDropship = true; return f; }, "from the dropship");
-            Check(f => { f.PorterDropped = true; return f; }, "a Porter's cargo");
+            Check(f => { f.HasBeenHeld = true; return f; }, "Porter's (a player held it)");
+            Check(f => { f.FromDropship = true; return f; }, "Porter's (from the dropship)");
+            Check(f => { f.PorterDropped = true; return f; }, "Porter's (a Porter's cargo)");
             Check(f => { f.InRange = false; return f; }, "out of range");
             Check(f => { f.AtRest = false; return f; }, "not at rest");
         }
