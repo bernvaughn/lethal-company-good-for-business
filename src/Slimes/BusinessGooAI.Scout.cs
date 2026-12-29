@@ -176,7 +176,6 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
-        private bool _trailActive;
         private float _trailRetryAt;
         private ScentTrailEffect? _trail;
 
@@ -189,16 +188,15 @@ namespace GoodForBusiness.Slimes
             if (Kind != SlimeType.Scout) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool company = round.currentLevel != null && round.currentLevel.sceneName == SlimeWander.CompanySceneName;
-            bool landed = round.shipHasLanded && !round.inShipPhase && !round.shipIsLeaving;
-            bool want = IsTooBig && landed && !company && !isEnemyDead && !Captured;
-            if (_trail == null) _trail = GetComponent<ScentTrailEffect>();
-            if (!want)
+            if (!GiantOnMoon.Value || company)
             {
-                if (_trailActive) { _trail?.HostStop(); _trailActive = false; }
-                if (!landed) { _trailRetryAt = 0f; _trailMisses.Reset(); }
+                _trail?.HostStop();
+                _trailRetryAt = 0f;
+                _trailMisses.Reset();
                 return;
             }
-            if (_trailActive || _trail == null || Time.time < _trailRetryAt) return;
+            if (_trail == null) _trail = GetComponent<ScentTrailEffect>();
+            if (_trail == null || _trail.Active || Time.time < _trailRetryAt) return;
             _trailRetryAt = Time.time + 10f;
             RefreshDoors(round, true);
             if (!_doorIn.HasValue || !_doorOut.HasValue)
@@ -280,7 +278,6 @@ namespace GoodForBusiness.Slimes
             float length = ScentTrail.Length(route);
             int motes = ScentTrail.SpawnDistances(length, spacing).Count;
             _trail.HostStart(corners, _doorOut.Value, lifetime, spacing);
-            _trailActive = true;
             if (cfg.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Scent trail starts from {tries[pick].Label}{how}: route {length:0} m, {corners.Length} corners, {motes} motes, mote life {lifetime:0} s, spacing {spacing:0.#} m.");
         }

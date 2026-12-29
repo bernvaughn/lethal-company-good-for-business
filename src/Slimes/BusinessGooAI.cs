@@ -102,7 +102,29 @@ namespace GoodForBusiness.Slimes
         internal System.Collections.Generic.List<HeldIngredientRecord>? PendingCook { get; set; }
 
         /// <summary>This slime is at its size stage for being too big for the ship door.</summary>
-        public bool IsTooBig => SizeConfig.IsTooBig(SizeStage.Value);
+        public bool IsTooBig => IsServer ? SizeConfig.IsTooBig(SizeStage.Value)
+            : FirstGiantStage.Value >= 0 && SizeStage.Value >= FirstGiantStage.Value;
+
+        internal readonly NetworkVariable<int> FirstGiantStage = new NetworkVariable<int>(
+            -1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        internal readonly NetworkVariable<bool> GiantOnMoon = new NetworkVariable<bool>(
+            false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        // Run before capture, flight and death can skip the AI interval.
+        private void PublishGiantState()
+        {
+            var round = StartOfRound.Instance;
+            int limit = SizeConfig.DoorLimit;
+            FirstGiantStage.Value = SizeConfig.IsTooBig(limit) ? limit : -1;
+            GiantOnMoon.Value = round != null && TooBigAbility.GiantOnMoon(IsTooBig, round.shipHasLanded,
+                round.shipIsLeaving, round.inShipPhase, IsFloating, isEnemyDead, Captured);
+            if (_trail != null && !GiantOnMoon.Value && _trail.Active)
+            {
+                _trail.HostStop();
+                _trailRetryAt = 0f;
+                _trailMisses.Reset();
+            }
+        }
 
         private TooBigAbility.TooBigFace _faceShown;
         private TooBigAbility.LandingFlight _flight;
@@ -229,6 +251,7 @@ namespace GoodForBusiness.Slimes
             _plan.Rest(UnityEngine.Random.Range(2f, 6f));
             _nextRoll = Time.time + UnityEngine.Random.Range(10f, 30f);
             SizeStage.Value = _pendingStage;
+            PublishGiantState();
             AbilityUsedToday = _pendingUsed;
             int full = FullHealth(_pendingStage);
             enemyHP = SlimeHealth.Clamp(_pendingHealth > 0 ? _pendingHealth : full, full);
@@ -329,6 +352,7 @@ namespace GoodForBusiness.Slimes
 
         public override void Update()
         {
+            if (IsServer && IsSpawned) PublishGiantState();
             if (Captured)
             {
                 if (IsServer && Porter != null && Porter.CarriedCount > 0) Porter.End("slime captured");
@@ -2353,6 +2377,7 @@ namespace GoodForBusiness.Slimes
             if (isEnemyDead || IsFloating) return;
             isEnemyDead = true;
             if (!IsServer) return;
+            PublishGiantState();
             Scav?.OnDeath();
             Casino?.OnDeath();
             Porter?.End("slime died");

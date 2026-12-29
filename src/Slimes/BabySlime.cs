@@ -196,7 +196,7 @@ namespace GoodForBusiness.Slimes
         }
 
         internal SlimeForm Form => _item != null || _sync == null || !_sync.Grown.Value ? SlimeForm.Baby
-            : SizeConfig.IsTooBig(CreatureStage) ? SlimeForm.TooBig : SlimeForm.Grown;
+            : _sync.Goo != null && _sync.Goo.IsTooBig ? SlimeForm.TooBig : SlimeForm.Grown;
 
         private static void RefuseLog(string line)
         {

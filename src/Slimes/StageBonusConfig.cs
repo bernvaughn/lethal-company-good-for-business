@@ -19,10 +19,10 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>1 at the first too-big stage, more above it. See TooBigAbility.</summary>
-        public static float GiantBoost(int stage)
+        public static float GiantBoost(int stage, int firstGiantStage)
         {
             Lantern(stage); // refreshes the cached list
-            return TooBigAbility.GiantBoostMultiplier(_lantern, LanternDefaults, stage, SizeConfig.DoorLimit);
+            return TooBigAbility.GiantBoostMultiplier(_lantern, LanternDefaults, stage, firstGiantStage);
         }
 
         public static float ScoutSpeed(int stage)
