@@ -40,10 +40,6 @@ namespace GoodForBusiness.Logic
             }
         }
 
-        /// <summary>The stage of a flight t seconds after its start delay.</summary>
-        public static LandingFlight StageAt(float t, float duration)
-            => t < 0f ? LandingFlight.Waiting : t < duration ? LandingFlight.Flying : LandingFlight.Down;
-
         public static string HappyLandingLine(string kind) => $"Slime happy landing ({kind}).";
     }
 }

@@ -10,10 +10,6 @@ namespace GoodForBusiness.Logic
 
         /// <summary>An idle slime that is not mid-hop yields. A busy slime, a carrier or a hopping slime does not.</summary>
         public static bool Yields(bool otherBusy, bool otherCarrying, bool otherHopping) => !otherBusy && !otherCarrying && !otherHopping;
-
-        /// <summary>Whether a refusal by another slime or by the door keep-out still applies to this hop.</summary>
-        public static bool RefusalApplies(bool carrier, float metersToDoor, bool otherYields) =>
-            !(carrier && InLastHops(metersToDoor) && otherYields);
     }
 
     /// <summary>Where a slime on a job aims on its way home. A grown slime that will not fly in aims at the ramp foot.</summary>

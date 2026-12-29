@@ -158,7 +158,7 @@ namespace GoodForBusiness.Tests
             Assert.Equal(1, q.Next());
             q.Remove(1);
             Assert.Equal(3, q.Next());
-            q.DropAlive(p => p == 3);
+            q.Remove(3);
             Assert.Equal(2, q.Next());
             q.Clear();
             Assert.Equal(-1, q.Next());

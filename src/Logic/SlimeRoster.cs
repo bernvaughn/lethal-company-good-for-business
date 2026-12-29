@@ -30,8 +30,6 @@ namespace GoodForBusiness.Logic
     {
         public const string Command = "slimes list";
         public const int BarWidth = 10;
-        public const int MaxLine = 50;
-
         public static string StageWord(SlimeRow r) => !r.Grown ? "baby" : r.TooBig ? "too big" : "grown";
 
         public static string PlaceWord(SlimePlace p)
@@ -76,7 +74,7 @@ namespace GoodForBusiness.Logic
             return r.Grown && r.Stage >= r.MaxStage ? s + " (full)" : s;
         }
 
-        /// <summary>Three short lines, each under <see cref="MaxLine"/> characters.</summary>
+        /// <summary>Three short lines, each under 50 characters.</summary>
         public static string[] RowLines(SlimeRow r) => new[]
         {
             NameOf(r.Kind) + " - " + StageWord(r) + " - " + PlaceWord(r.Place),

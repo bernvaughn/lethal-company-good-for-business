@@ -10,25 +10,25 @@ namespace GoodForBusiness.Tests
         private static PorterItemFacts Ok() => new PorterItemFacts { Name = "Bottles", HasBeenHeld = true };
 
         [Fact]
-        public void HeldBeforeScrapMayBeCarried() => Assert.True(PorterRules.MayCarry(Ok()));
+        public void HeldBeforeScrapMayBeCarried() => Assert.Null(PorterRules.LeftOutWhy(Ok()));
 
         [Fact]
         public void DeliveredItemMayBeCarried()
         {
             var f = new PorterItemFacts { Name = "Flashlight", FromDropship = true };
-            Assert.True(PorterRules.MayCarry(f));
+            Assert.Null(PorterRules.LeftOutWhy(f));
         }
 
         [Fact]
         public void DeliveredNeverHeldItemIsCarriedEvenWithFactoryFlag()
-            => Assert.True(PorterRules.MayCarry(new PorterItemFacts { Name = "Walkie-talkie", FromDropship = true, InFactory = true }));
+            => Assert.Null(PorterRules.LeftOutWhy(new PorterItemFacts { Name = "Walkie-talkie", FromDropship = true, InFactory = true }));
 
         [Fact]
         public void HeldBeforeItemInFactoryIsRefused()
         {
             var f = new PorterItemFacts { Name = "Bottles", HasBeenHeld = true, InFactory = true };
             Assert.Equal("in the facility", PorterRules.LeftOutWhy(f));
-            Assert.False(PorterRules.MayCarry(f));
+            Assert.NotNull(PorterRules.LeftOutWhy(f));
         }
 
         [Theory]
@@ -61,11 +61,10 @@ namespace GoodForBusiness.Tests
                 case "Forager's (loose item)": f.HasBeenHeld = false; break;
             }
             Assert.Equal(why, PorterRules.LeftOutWhy(f));
-            Assert.Equal(PorterRules.LeftOutWhy(f) == null, PorterRules.MayCarry(f));
         }
 
         [Fact]
-        public void UntouchedScrapIsNeverCarried() => Assert.False(PorterRules.MayCarry(new PorterItemFacts { Name = "Bottles" }));
+        public void UntouchedScrapIsNeverCarried() => Assert.NotNull(PorterRules.LeftOutWhy(new PorterItemFacts { Name = "Bottles" }));
 
         [Theory]
         [InlineData("Hive")]
@@ -76,31 +75,31 @@ namespace GoodForBusiness.Tests
         {
             var f = Ok();
             f.Name = name;
-            Assert.False(PorterRules.MayCarry(f));
+            Assert.NotNull(PorterRules.LeftOutWhy(f));
             f.FromDropship = true;
-            Assert.False(PorterRules.MayCarry(f));
+            Assert.NotNull(PorterRules.LeftOutWhy(f));
         }
 
         [Fact]
         public void NothingHeldOrStoredIsCarried()
         {
-            var f = Ok(); f.Held = true; Assert.False(PorterRules.MayCarry(f));
-            f = Ok(); f.HeldByEnemy = true; Assert.False(PorterRules.MayCarry(f));
-            f = Ok(); f.Pocketed = true; Assert.False(PorterRules.MayCarry(f));
-            f = Ok(); f.Deactivated = true; Assert.False(PorterRules.MayCarry(f));
-            f = Ok(); f.HasParent = true; Assert.False(PorterRules.MayCarry(f));
-            f = Ok(); f.InContainer = true; Assert.False(PorterRules.MayCarry(f));
-            f = Ok(); f.InShipRoom = true; Assert.False(PorterRules.MayCarry(f));
-            f = Ok(); f.InFactory = true; Assert.False(PorterRules.MayCarry(f));
-            f = Ok(); f.IsBody = true; Assert.False(PorterRules.MayCarry(f));
-            f = Ok(); f.IsSlime = true; Assert.False(PorterRules.MayCarry(f));
+            var f = Ok(); f.Held = true; Assert.NotNull(PorterRules.LeftOutWhy(f));
+            f = Ok(); f.HeldByEnemy = true; Assert.NotNull(PorterRules.LeftOutWhy(f));
+            f = Ok(); f.Pocketed = true; Assert.NotNull(PorterRules.LeftOutWhy(f));
+            f = Ok(); f.Deactivated = true; Assert.NotNull(PorterRules.LeftOutWhy(f));
+            f = Ok(); f.HasParent = true; Assert.NotNull(PorterRules.LeftOutWhy(f));
+            f = Ok(); f.InContainer = true; Assert.NotNull(PorterRules.LeftOutWhy(f));
+            f = Ok(); f.InShipRoom = true; Assert.NotNull(PorterRules.LeftOutWhy(f));
+            f = Ok(); f.InFactory = true; Assert.NotNull(PorterRules.LeftOutWhy(f));
+            f = Ok(); f.IsBody = true; Assert.NotNull(PorterRules.LeftOutWhy(f));
+            f = Ok(); f.IsSlime = true; Assert.NotNull(PorterRules.LeftOutWhy(f));
         }
 
         [Fact]
         public void PlayerDroppedEggGoesToThePorterOnlyOutsideTheFacility()
         {
             var egg = Ok(); egg.Name = "Slime Egg"; egg.IsEgg = true;
-            Assert.True(PorterRules.MayCarry(egg));
+            Assert.Null(PorterRules.LeftOutWhy(egg));
             Assert.Equal("Porter pile: Slime Egg - in the pile", PorterRules.PileLine(egg.Name, PorterRules.LeftOutWhy(egg)));
             egg.InFactory = true;
             Assert.Equal("in the facility", PorterRules.LeftOutWhy(egg));
@@ -148,97 +147,6 @@ namespace GoodForBusiness.Tests
             }
         }
 
-        private static PorterInput Base() => new PorterInput { Enabled = true, ShipOpen = true, CarryLimit = 2, PileCount = 3 };
-
-        [Fact]
-        public void GoesToAPileThenLoadsThenGoesToTheShip()
-        {
-            var i = Base();
-            Assert.Equal(PorterAction.GoToPile, PorterRules.Decide(i));
-            i.AtPile = true;
-            Assert.Equal(PorterAction.Load, PorterRules.Decide(i));
-            i.CarriedCount = 2; i.AtPile = false;
-            Assert.Equal(PorterAction.GoToShip, PorterRules.Decide(i));
-            i.AtShip = true;
-            Assert.Equal(PorterAction.Drop, PorterRules.Decide(i));
-        }
-
-        [Fact]
-        public void AMonsterHoldsTheRunBackAndKeepsTheLoad()
-        {
-            var i = Base();
-            i.CarriedCount = 1; i.MonsterNear = true;
-            Assert.Equal(PorterAction.HoldBack, PorterRules.Decide(i));
-            i.CarriedCount = 0;
-            Assert.Equal(PorterAction.HoldBack, PorterRules.Decide(i));
-        }
-
-        [Fact]
-        public void OnlyAHitDropsTheLoad()
-        {
-            var i = Base();
-            i.CarriedCount = 1; i.Hit = true;
-            Assert.Equal(PorterAction.DropAll, PorterRules.Decide(i));
-            i = Base(); i.CarriedCount = 1; i.Hit = true; i.MonsterNear = true;
-            Assert.Equal(PorterAction.DropAll, PorterRules.Decide(i));
-            i = Base(); i.CarriedCount = 1; i.Fleeing = true;
-            Assert.NotEqual(PorterAction.DropAll, PorterRules.Decide(i));
-        }
-
-        [Fact]
-        public void RecallOrAShutDoorDropsTheLoad()
-        {
-            var i = Base(); i.CarriedCount = 1; i.RecallActive = true;
-            Assert.Equal(PorterAction.DropAll, PorterRules.Decide(i));
-            i = Base(); i.CarriedCount = 1; i.ShipOpen = false;
-            Assert.Equal(PorterAction.DropAll, PorterRules.Decide(i));
-        }
-
-        [Fact]
-        public void AboardOrGaveUpDoesNotHoldBack()
-        {
-            var i = Base(); i.CarriedCount = 1; i.MonsterNear = true; i.Aboard = true;
-            Assert.NotEqual(PorterAction.HoldBack, PorterRules.Decide(i));
-            i = Base(); i.CarriedCount = 1; i.MonsterNear = true; i.GaveUp = true;
-            Assert.Equal(PorterAction.GoToShip, PorterRules.Decide(i));
-        }
-
-        private static readonly HashSet<string> None = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        private static readonly HashSet<string> Ignoring = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Flowerman", "Puffer", "Stegosaurus" };
-        private static readonly HashSet<string> IgnoringTooBig = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Baboon hawk" };
-        private static readonly HashSet<string> Harmless = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Manticoil" };
-
-        private static bool Hits(string name, bool dead = false, float d = 10f, float turn = 20f, bool tooBig = false)
-            => PorterRules.Interrupts(name, dead, d, turn, tooBig, Ignoring, IgnoringTooBig, Harmless);
-
-        [Fact]
-        public void ARealThreatInsideTheDistanceInterrupts() => Assert.True(Hits("Baboon hawk"));
-
-        [Fact]
-        public void AHarmlessCreatureDoesNotInterrupt() => Assert.False(Hits("Manticoil"));
-
-        [Theory]
-        [InlineData("Flowerman")]
-        [InlineData("Puffer")]
-        public void AMonsterThatIgnoresSlimesDoesNotInterrupt(string name) => Assert.False(Hits(name));
-
-        [Fact]
-        public void ATooBigPorterIgnoresWhatIgnoresTooBigSlimes()
-        {
-            Assert.False(Hits("Baboon hawk", tooBig: true));
-            Assert.True(Hits("Baboon hawk", tooBig: false));
-        }
-
-        [Fact]
-        public void ATooFarOrDeadMonsterDoesNotInterrupt()
-        {
-            Assert.False(Hits("Baboon hawk", d: 20f));
-            Assert.False(Hits("Baboon hawk", d: 35f));
-            Assert.False(Hits("Baboon hawk", dead: true));
-        }
-
-        [Fact]
-        public void TheStegosaurusAlwaysInterrupts() => Assert.True(Hits("Stegosaurus"));
 
         [Fact]
         public void TheTimeLimitGrowsWithTheRouteAndIsClamped()
@@ -272,24 +180,6 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void ATooBigPorterEatsATrapAndAGrownOneRefuses()
-        {
-            var i = Base(); i.TrapNear = true; i.TooBig = true;
-            Assert.Equal(PorterAction.Eat, PorterRules.Decide(i));
-            i.TooBig = false;
-            Assert.Equal(PorterAction.Refuse, PorterRules.Decide(i));
-        }
-
-        [Fact]
-        public void OffOrClosedDoesNothing()
-        {
-            var i = Base(); i.Enabled = false;
-            Assert.Equal(PorterAction.None, PorterRules.Decide(i));
-            i = Base(); i.ShipOpen = false;
-            Assert.Equal(PorterAction.None, PorterRules.Decide(i));
-        }
-    
-        [Fact]
         public void DeliveredOutsideItem_IsTakenAgainUnlessFinished()
         {
             // The loop: a too-big Porter leaves the item outside the ship, and the next run took it again.
@@ -297,7 +187,7 @@ namespace GoodForBusiness.Tests
             Assert.Null(PorterRules.LeftOutWhy(f));
             f.Finished = true;
             Assert.Equal("finished this landing", PorterRules.LeftOutWhy(f));
-            Assert.False(PorterRules.MayCarry(f));
+            Assert.NotNull(PorterRules.LeftOutWhy(f));
         }
 
         [Fact]
@@ -305,7 +195,7 @@ namespace GoodForBusiness.Tests
         {
             int taken = 0;
             for (int n = 0; n < 4; n++)
-                if (PorterRules.MayCarry(new PorterItemFacts { Name = "Item" + n, FromDropship = true, Finished = n == 0 })) taken++;
+                if (PorterRules.LeftOutWhy(new PorterItemFacts { Name = "Item" + n, FromDropship = true, Finished = n == 0 }) == null) taken++;
             Assert.Equal(3, taken);
         }
 
@@ -339,7 +229,7 @@ namespace GoodForBusiness.Tests
         public void FlaggedDropshipItemOutsideTheShipIsCarried()
         {
             var f = new PorterItemFacts { Name = "Flashlight", FromDropship = true, FlaggedInShip = true, InShipRoom = false, ShipMeters = 20f };
-            Assert.True(PorterRules.MayCarry(f));
+            Assert.Null(PorterRules.LeftOutWhy(f));
             Assert.Null(PorterRules.LeftOutWhy(f));
         }
 
@@ -347,7 +237,7 @@ namespace GoodForBusiness.Tests
         public void FlaggedPlayerDropOutsideTheShipIsCarried()
         {
             var f = new PorterItemFacts { Name = "Cup", HasBeenHeld = true, FlaggedInShip = true, InShipRoom = false, ShipMeters = 20f };
-            Assert.True(PorterRules.MayCarry(f));
+            Assert.Null(PorterRules.LeftOutWhy(f));
         }
 
         [Theory]
@@ -356,7 +246,7 @@ namespace GoodForBusiness.Tests
         public void UnflaggedItemInsideTheShipIsNotCarried(bool dropship)
         {
             var f = new PorterItemFacts { Name = "Cup", HasBeenHeld = true, FromDropship = dropship, FlaggedInShip = false, InShipRoom = true, ShipMeters = 2.5f };
-            Assert.False(PorterRules.MayCarry(f));
+            Assert.NotNull(PorterRules.LeftOutWhy(f));
             Assert.Equal("in the ship (2.5 m from the ship)", PorterRules.LeftOutWhy(f));
         }
 
@@ -372,7 +262,7 @@ namespace GoodForBusiness.Tests
         [Fact] public void FreshDelivery_WithParentOrContainer_IsCarried_ButAHeldOneIsNot()
         {
             var f = new PorterItemFacts { Name = "Wheat Seeds", FromDropship = true, HasParent = true, InContainer = true };
-            Assert.True(PorterRules.MayCarry(f));
+            Assert.Null(PorterRules.LeftOutWhy(f));
             f.HasBeenHeld = true;
             Assert.Equal("on a parent", PorterRules.LeftOutWhy(f));
             f = new PorterItemFacts { Name = "Hacking Tool", FromDropship = true, InContainer = true, Held = true };

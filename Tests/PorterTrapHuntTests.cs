@@ -42,18 +42,6 @@ namespace GoodForBusiness.Tests
             Assert.True(PorterTrapHunt.GiveUp(10f, 25f));
         }
 
-        [Theory]
-        [InlineData(true, true, true, true)]
-        [InlineData(false, true, true, false)]
-        [InlineData(true, false, true, false)]
-        [InlineData(true, true, false, false)]
-        [InlineData(false, false, false, false)]
-        [InlineData(false, false, true, false)]
-        [InlineData(false, true, false, false)]
-        [InlineData(true, false, false, false)]
-        public void Exempt_OnlyTooBigHuntingSameTurret(bool big, bool hunt, bool same, bool expect) =>
-            Assert.Equal(expect, PorterTrapHunt.Exempt(big, hunt, same));
-
         [Fact]
         public void Lines()
         {

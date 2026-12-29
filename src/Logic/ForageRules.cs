@@ -31,8 +31,6 @@ namespace GoodForBusiness.Logic
             return null;
         }
 
-        public static bool IsForageItem(PorterItemFacts f, ISet<string>? never) => LeftOutWhy(f, never) == null;
-
         /// <summary>The search range for a size.</summary>
         public static float RangeFor(bool tooBig, float range, float rangeTooBig) => tooBig ? rangeTooBig : range;
 
@@ -54,7 +52,5 @@ namespace GoodForBusiness.Logic
         public static string TakesLine(string item, float meters) => "takes " + item + ", " + F(meters) + " m from the ship";
 
         public static string BroughtLine(string item) => "brought " + item + " to the ship";
-
-        public static string TurretLine(string item) => "Forager Slime leaves " + item + " in a turret's fire; takes it later.";
     }
 }

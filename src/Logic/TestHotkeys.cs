@@ -12,10 +12,6 @@ namespace GoodForBusiness.Logic
         public static bool CanAct(bool enabled, bool typingChat, bool inTerminal, bool menuOpen)
             => enabled && !typingChat && !inTerminal && !menuOpen;
 
-        /// <summary>Only a spawned, known-kind baby grows. Grown is the last stage today.</summary>
-        public static bool ShouldGrow(bool spawned, SlimeType kind, bool grown)
-            => SkipReason(spawned, kind, grown) == GrowSkip.None;
-
         public enum GrowSkip { None, NotSpawned, KindNone, AlreadyGrown }
 
         /// <summary>Why F10 leaves a slime alone. Checked in this order: not spawned, kind none, already grown.</summary>

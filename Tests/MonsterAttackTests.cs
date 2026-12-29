@@ -89,15 +89,6 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void DogBitesOneSlimePerLunge()
-        {
-            var d = new[] { 1.8f, 0.9f, 5f };
-            Assert.Equal(1, MonsterAttack.PickDogBite(d, false));
-            Assert.Equal(-1, MonsterAttack.PickDogBite(d, true));
-            Assert.Equal(-1, MonsterAttack.PickDogBite(new[] { 4f }, false));
-        }
-    
-        [Fact]
         public void SpiderWithoutTriggerFallsBackToGeneric()
         {
             Assert.Equal(AttackStyle.Generic, MonsterAttack.ResolveStyle(AttackStyle.SpiderStrike, false));

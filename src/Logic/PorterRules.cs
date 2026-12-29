@@ -38,21 +38,6 @@ namespace GoodForBusiness.Logic
     /// <summary>Where a pile item came from. The pick-up log names it.</summary>
     public enum PorterItemSource { Dropship, Porter, Player }
 
-    /// <summary>What a Porter Slime does next.</summary>
-    public enum PorterAction { None, GoToPile, Load, GoToShip, Drop, DropAll, Eat, Refuse, HoldBack }
-
-    public struct PorterInput
-    {
-        public bool Enabled, ShipOpen, RecallActive, MonsterNear, Fleeing, TooBig;
-        /// <summary>The slime was hit since the last step. It drops the load.</summary>
-        public bool Hit;
-        /// <summary>The slime is inside the ship, or the hold gave up. Neither holds back again.</summary>
-        public bool Aboard, GaveUp;
-        public int CarriedCount, CarryLimit, PileCount;
-        public bool AtPile, AtShip, TrapAtPile, TrapNear;
-        public bool PileGone;
-    }
-
     /// <summary>Pure rules for the Porter Slime: what it may carry, how many, the cart room and the next step.</summary>
     public static class PorterRules
     {
@@ -75,10 +60,6 @@ namespace GoodForBusiness.Logic
 
         /// <summary>True while the item is still deferred.</summary>
         public static bool Deferred(float until, float now) => now < until;
-
-        public static string TurretLine(string item) => "Porter leaves " + item + " in a turret's fire; takes it later.";
-
-        public static bool MayCarry(PorterItemFacts f) => LeftOutWhy(f) == null;
 
         /// <summary>Why an item may not be carried, or null when it may.</summary>
         public static string? LeftOutWhy(PorterItemFacts f)
@@ -152,13 +133,6 @@ namespace GoodForBusiness.Logic
 
         public const float TimeoutBase = 30f, TimeoutPerMeter = 4f, TimeoutMin = 150f, TimeoutMax = 600f;
 
-        /// <summary>
-        /// True when this monster interrupts a run: alive, inside the turn-back distance, and able to hurt the Porter at its size
-        /// (not harmless, not ignoring it). The Stegosaurus is always feared.
-        /// </summary>
-        public static bool Interrupts(string? name, bool dead, float distance, float turnBack, bool tooBig, ISet<string> ignored, ISet<string> ignoredTooBig, ISet<string> harmless)
-            => !dead && distance < turnBack && SlimeCombat.Threatens(name, SlimeType.Porter, tooBig, ignored, ignoredTooBig, harmless);
-
         /// <summary>Seconds a run may take. It grows with the route (pile and home) and is clamped.</summary>
         public static float RunTimeoutSeconds(float routeMeters)
             => Math.Max(TimeoutMin, Math.Min(TimeoutMax, TimeoutBase + TimeoutPerMeter * Math.Max(0f, routeMeters)));
@@ -199,22 +173,5 @@ namespace GoodForBusiness.Logic
                + ", goal (" + F(goalX) + ", " + F(goalZ) + ") " + F(goalDist) + " m away, blocker: " + blocker + ".";
 
         public static string DeliveredLine(int count) => "delivered " + count + " item(s) to the ship.";
-
-        /// <summary>The next step. A hit drops the load. A monster holds the run back and keeps the load. A recall or a closed door ends it.</summary>
-        public static PorterAction Decide(PorterInput i)
-        {
-            if (i.Hit && i.CarriedCount > 0) return PorterAction.DropAll;
-            if (i.CarriedCount > 0 && (i.RecallActive || !i.ShipOpen)) return PorterAction.DropAll;
-            if (!i.Enabled || i.RecallActive || !i.ShipOpen) return PorterAction.None;
-            if (i.MonsterNear && !i.Aboard && !i.GaveUp) return PorterAction.HoldBack;
-            if (i.CarriedCount > 0 && i.AtShip && !i.AtPile) return PorterAction.Drop;
-            if (i.TrapNear)
-                return i.TooBig ? PorterAction.Eat : PorterAction.Refuse;
-            bool full = i.CarriedCount >= i.CarryLimit;
-            if (i.CarriedCount > 0 && (full || i.PileCount == 0 || i.PileGone || i.GaveUp)) return PorterAction.GoToShip;
-            if (i.PileCount == 0) return PorterAction.None;
-            if (i.AtPile) return PorterAction.Load;
-            return PorterAction.GoToPile;
-        }
     }
 }

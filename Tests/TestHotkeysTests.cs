@@ -43,10 +43,10 @@ namespace GoodForBusiness.Tests
         [Fact] public void CanAct_Terminal() => Assert.False(TestHotkeys.CanAct(true, false, true, false));
         [Fact] public void CanAct_Menu() => Assert.False(TestHotkeys.CanAct(true, false, false, true));
 
-        [Fact] public void ShouldGrow_Baby() => Assert.True(TestHotkeys.ShouldGrow(true, SlimeType.Equipment, false));
-        [Fact] public void ShouldGrow_Grown() => Assert.False(TestHotkeys.ShouldGrow(true, SlimeType.BeeLover, true));
-        [Fact] public void ShouldGrow_KindNone() => Assert.False(TestHotkeys.ShouldGrow(true, SlimeType.None, false));
-        [Fact] public void ShouldGrow_NotSpawned() => Assert.False(TestHotkeys.ShouldGrow(false, SlimeType.Equipment, false));
+        [Fact] public void ShouldGrow_Baby() => Assert.True(TestHotkeys.SkipReason(true, SlimeType.Equipment, false) == TestHotkeys.GrowSkip.None);
+        [Fact] public void ShouldGrow_Grown() => Assert.False(TestHotkeys.SkipReason(true, SlimeType.BeeLover, true) == TestHotkeys.GrowSkip.None);
+        [Fact] public void ShouldGrow_KindNone() => Assert.False(TestHotkeys.SkipReason(true, SlimeType.None, false) == TestHotkeys.GrowSkip.None);
+        [Fact] public void ShouldGrow_NotSpawned() => Assert.False(TestHotkeys.SkipReason(false, SlimeType.Equipment, false) == TestHotkeys.GrowSkip.None);
 
         [Theory]
         [InlineData(true, SlimeType.Equipment, false, TestHotkeys.GrowSkip.None)]
