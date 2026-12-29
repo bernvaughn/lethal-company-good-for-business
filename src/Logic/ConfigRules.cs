@@ -9,12 +9,6 @@ namespace GoodForBusiness.Logic
         public const float CasinoWatchMetersMin = 2f;
         public const float CasinoWatchMetersMax = 40f;
 
-        /// <summary>Old [Danger] keys that are retired. An old config loads and the keys are dropped.</summary>
-        public static readonly string[] RetiredDangerKeys = { "MonstersThatAttackSlimes", "HungToDrySpidersAttackSlimes" };
-
-        /// <summary>Old [Distraction Slime] keys that are retired.</summary>
-        public static readonly string[] RetiredDistractionKeys = { "Distracts" };
-
         public const int RarityMin = 0;
         public const int EggValueMin = 1;
         public const int StorePriceMin = 0;
@@ -102,37 +96,6 @@ namespace GoodForBusiness.Logic
             if (value < min) return min;
             if (value > max) return max;
             return value;
-        }
-
-        /// <summary>
-        /// The value for [Grown Slime] RegrowPerDay after the old [Medic Slime] value is moved over.
-        /// Null when there is nothing to move: no old value, a bad one, or the new key was already changed.
-        /// </summary>
-        public static float? MigratedRegrow(string? oldRaw, float newValue, float newDefault)
-        {
-            if (oldRaw == null) return null;
-            if (!float.TryParse(oldRaw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var old)) return null;
-            if (float.IsNaN(old) || float.IsInfinity(old)) return null;
-            if (System.Math.Abs(newValue - newDefault) > 1e-6f) return null;
-            return Clamp(old, 0f, 1f);
-        }
-
-        /// <summary>
-        /// The new default for a name list that still holds an earlier default (same names, any order, case or spacing).
-        /// Null when the list was edited, is empty, or already is the new default.
-        /// </summary>
-        /// <summary>The new default when the value still equals the old default, else null (an edited value stays).</summary>
-        public static float? MigratedOldDefault(float current, float oldDefault, float newDefault) =>
-            Math.Abs(current - oldDefault) < 0.0001f ? newDefault : (float?)null;
-
-        public static string? MigratedNameList(string? current, string newDefault, System.Collections.Generic.IEnumerable<string> previousDefaults)
-        {
-            if (string.IsNullOrWhiteSpace(current)) return null;
-            var now = SlimeCombat.ParseNames(current);
-            if (now.Count == 0 || now.SetEquals(SlimeCombat.ParseNames(newDefault))) return null;
-            foreach (var prev in previousDefaults)
-                if (now.SetEquals(SlimeCombat.ParseNames(prev))) return newDefault;
-            return null;
         }
     }
 }

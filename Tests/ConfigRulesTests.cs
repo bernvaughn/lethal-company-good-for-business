@@ -29,18 +29,6 @@ namespace GoodForBusiness.Tests
 
         [Fact] public void NaN_GivesMin() => Assert.Equal(0.1f, ConfigRules.Clamp(float.NaN, 0.1f, 5f));
 
-        [Fact] public void MigratedRegrow_MovesOldValue()
-            => Assert.Equal(0.25f, ConfigRules.MigratedRegrow("0.25", 0.5f, 0.5f));
-        [Fact] public void MigratedRegrow_KeepsChangedNewValue()
-            => Assert.Null(ConfigRules.MigratedRegrow("0.25", 0.8f, 0.5f));
-        [Fact] public void MigratedRegrow_IgnoresMissingOrBad()
-        {
-            Assert.Null(ConfigRules.MigratedRegrow(null, 0.5f, 0.5f));
-            Assert.Null(ConfigRules.MigratedRegrow("abc", 0.5f, 0.5f));
-        }
-        [Fact] public void MigratedRegrow_ClampsOldValue()
-            => Assert.Equal(1f, ConfigRules.MigratedRegrow("7", 0.5f, 0.5f));
-
         [Fact] public void WideLaunchMeters_NeverBelowLanding()
         {
             Assert.Equal(80f, ConfigRules.WideLaunchMeters(ConfigRules.LaunchMaxWideDefault, 40f));
@@ -64,41 +52,6 @@ namespace GoodForBusiness.Tests
             Assert.Equal(18f, ConfigRules.ChainMaxDepthDefault);
             Assert.Equal(12, ConfigRules.Clamp(99, 1, 12));
 
-        }
-        [Fact]
-        public void MigratedOldDefault_MovesOnlyTheOldDefault()
-        {
-            Assert.Equal(0.8f, ConfigRules.MigratedOldDefault(0.3f, 0.3f, 0.8f));
-            Assert.Null(ConfigRules.MigratedOldDefault(0.5f, 0.3f, 0.8f));
-            Assert.Null(ConfigRules.MigratedOldDefault(0.8f, 0.3f, 0.8f));
-            Assert.Null(ConfigRules.MigratedOldDefault(0f, 0.3f, 0.8f));
-        }
-
-        [Fact]
-        public void MigratedNameList_MovesEveryPreviousDefault()
-        {
-            foreach (var prev in SlimeCombat.PreviousIgnored)
-                Assert.Equal(SlimeCombat.DefaultIgnored, ConfigRules.MigratedNameList(prev, SlimeCombat.DefaultIgnored, SlimeCombat.PreviousIgnored));
-            foreach (var prev in SlimeCombat.PreviousHarmless)
-                Assert.Equal(SlimeCombat.DefaultHarmless, ConfigRules.MigratedNameList(prev, SlimeCombat.DefaultHarmless, SlimeCombat.PreviousHarmless));
-            foreach (var prev in SlimeCombat.PreviousIgnoredTooBig)
-                Assert.Equal(SlimeCombat.DefaultIgnoredTooBig, ConfigRules.MigratedNameList(prev, SlimeCombat.DefaultIgnoredTooBig, SlimeCombat.PreviousIgnoredTooBig));
-        }
-
-        [Fact]
-        public void MigratedNameList_IgnoresOrderCaseAndSpaces()
-        {
-            Assert.Equal(SlimeCombat.DefaultHarmless, ConfigRules.MigratedNameList(" docile locust bees ,MANTICOIL", SlimeCombat.DefaultHarmless, SlimeCombat.PreviousHarmless));
-        }
-
-        [Theory]
-        [InlineData("Manticoil, Docile Locust Bees, Hoarding bug")]
-        [InlineData("")]
-        [InlineData(null)]
-        [InlineData("Manticoil, Docile Locust Bees, Tulip Snake")]
-        public void MigratedNameList_LeavesEditedEmptyAndNewAlone(string? current)
-        {
-            Assert.Null(ConfigRules.MigratedNameList(current, SlimeCombat.DefaultHarmless, SlimeCombat.PreviousHarmless));
         }
     }
 }

@@ -38,6 +38,8 @@ namespace GoodForBusiness.Slimes
         private static int _builtId = int.MinValue;
         private static bool _builtLanded;
         private static bool _builtOk;
+        private const int MaxBuildsPerPhase = 3;
+        private static int _builds, _lastFailureFrame;
         private static float _retryAt;
         private static int _activeId = int.MinValue;
 
@@ -51,7 +53,7 @@ namespace GoodForBusiness.Slimes
                 _writer.DeferUntilPlan();
             _started = null;
             _columnTime = null;
-            _jobs = _frames = 0;
+            _jobs = _frames = _builds = 0;
             _work = _longest = 0;
             _job = null;
             _activeId = int.MinValue;
@@ -104,9 +106,11 @@ namespace GoodForBusiness.Slimes
                 else { Pump(); return; }
             }
             if (_builtId == id && _builtOk && (_builtLanded || !landed)) return;
-            if (_builtId == id && !_builtOk && _builtLanded == landed && Time.realtimeSinceStartup < _retryAt) return;
-            if (_builtId == id && !_builtOk)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ground probe retry ({(landed ? "landed" : "descent")}): the last build found no ground near the ship's door point, building again.");
+            // Touchdown gets its own attempts because the ground may load after the descent.
+            if (_builtId != id || _builtLanded != landed) _builds = 0;
+            if (_builds >= MaxBuildsPerPhase) return;
+            if (_builds > 0 && (Time.realtimeSinceStartup < _retryAt || Time.frameCount <= _lastFailureFrame + 1)) return;
+            _builds++;
             _started ??= Time.time;
             _jobs++;
             _jobId = id; _jobLanded = landed;
@@ -128,11 +132,17 @@ namespace GoodForBusiness.Slimes
             _longest = System.Math.Max(_longest, job.LongestMs);
             if (!job.Done) return;
             _job = null;
+            if (job.Error != null || !_builtOk)
+            {
+                _lastFailureFrame = Time.frameCount;
+                _retryAt = Time.realtimeSinceStartup + 1f;
+                if (_builds == MaxBuildsPerPhase)
+                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Ground probe gave up after {_builds} builds ({(_jobLanded ? "landed" : "descent")}).");
+            }
             if (job.Error != null)
             {
                 GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Ground probe problem (job {_jobs}, {job.Summary()}): {job.Error.Message}");
                 _builtId = _jobId; _builtLanded = _jobLanded; _builtOk = false;
-                _retryAt = Time.realtimeSinceStartup + 1f;
                 return;
             }
             var cfg = GoodForBusinessPlugin.ModConfig;
@@ -352,7 +362,6 @@ namespace GoodForBusiness.Slimes
 
             _grid = grid; _gridId = id;
             _builtId = id; _builtLanded = landed; _builtOk = grid.Count > 0;
-            _retryAt = Time.realtimeSinceStartup + 1f;
             var s = grid.Stats;
             _logStats = $"{s.Ground} ground nodes, dropped {s.DroppedEdge} edge, {s.DroppedSlope} slope, {s.DroppedIsland} island, {s.Water} water ({s.WaterTrigger} water trigger, {s.OpenSea} open sea: {s.NoHit} no hit, {s.FarBelow} far below), {s.DroppedKeepOut} keep-out, seed height {s.SeedY:0.0}, reference floor {(float.IsNaN(refFloor) ? "none" : refFloor.ToString("0.0"))}, landing point height {centre.y:0.0}";
             var top = new List<KeyValuePair<int, int>>(offLayers);

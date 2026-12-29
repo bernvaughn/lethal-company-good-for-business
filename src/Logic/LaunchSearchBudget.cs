@@ -12,8 +12,8 @@ namespace GoodForBusiness.Logic
     {
         public const int PerSearch = 200;
         public const int PerFrame = 400;
-        /// <summary>Unit costs. A hop-floor test casts a centre ray and a ring of eight.</summary>
-        public const int SampleCost = 1, RayCost = 1, HopFloorCost = 9, BodyClearCost = 2, PathCost = 2;
+        /// <summary>A sample can also check the ship origin. Floor hits each charge their water ray separately.</summary>
+        public const int SampleCost = 2, RayCost = 1, BodyClearCost = 2, PathCost = 2;
 
         private int _frame = int.MinValue, _frameUsed, _used;
 
@@ -21,14 +21,12 @@ namespace GoodForBusiness.Logic
         public bool Exhausted { get; private set; }
         public int Remaining => Math.Max(0, PerSearch - _used);
 
-        /// <summary>
-        /// Starts a search in this frame. False means: not now (the frame has less than one search's budget left). With
-        /// <paramref name="frameCap"/> false only the per-search cap applies (the door batch launches many slimes in one frame).
-        /// </summary>
-        public bool Begin(int frame, bool frameCap = true)
+        public bool CanBegin(int frame) => frame != _frame || PerFrame - _frameUsed >= PerSearch;
+
+        public bool Begin(int frame)
         {
+            if (!CanBegin(frame)) return false;
             if (frame != _frame) { _frame = frame; _frameUsed = 0; }
-            if (frameCap && PerFrame - _frameUsed < PerSearch) return false;
             _used = 0;
             Exhausted = false;
             return true;
@@ -63,7 +61,7 @@ namespace GoodForBusiness.Logic
         public bool TryNow(ulong key, float now, int frame)
         {
             _state.TryGetValue(key, out var st);
-            if (st.tries >= _maxTries || now < st.next || frame <= st.frame) return false;
+            if (st.tries >= _maxTries || now < st.next || (st.tries > 0 && frame <= st.frame + 1)) return false;
             st.tries++;
             st.next = now + _seconds;
             st.frame = frame;
@@ -102,9 +100,11 @@ namespace GoodForBusiness.Logic
         public const double LimitMs = 50.0;
         private readonly Dictionary<string, double> _ms = new Dictionary<string, double>();
         private float _lastLog = float.NegativeInfinity;
+        private double _total;
 
-        public void Add(string system, double ms)
+        public void Add(string system, double ms, bool nested = false)
         {
+            if (!nested) _total += ms;
             _ms.TryGetValue(system, out var v);
             _ms[system] = v + ms;
         }
@@ -113,13 +113,16 @@ namespace GoodForBusiness.Logic
         public List<string> EndFrame(float now, int frame)
         {
             var lines = new List<string>();
-            if (now - _lastLog >= 1f)
+            if (_total > LimitMs && now - _lastLog >= 1f)
             {
+                var culture = System.Globalization.CultureInfo.InvariantCulture;
+                var systems = new List<string>();
                 foreach (var kv in _ms)
-                    if (kv.Value > LimitMs)
-                        lines.Add("Frame cost: " + kv.Key + " " + kv.Value.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " ms (frame " + frame.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")");
-                if (lines.Count > 0) _lastLog = now;
+                    systems.Add(kv.Key + " " + kv.Value.ToString("0", culture) + " ms");
+                lines.Add("Frame cost: " + string.Join(", ", systems) + " (frame " + frame.ToString(culture) + ")");
+                _lastLog = now;
             }
+            _total = 0;
             _ms.Clear();
             return lines;
         }

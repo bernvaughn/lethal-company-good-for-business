@@ -8,6 +8,17 @@ namespace GoodForBusiness.Tests
         private static LandingLaunchFacts Orbiting() => new LandingLaunchFacts { TooBig = true, Alive = true, OnShip = true, Floating = true };
 
         [Fact]
+        public void FallbackLaunchStaysFinalAfterFlightAndOrbitWaitBlocksLateSearch()
+        {
+            var f = Orbiting();
+            f.AlreadyLaunched = true;
+            Assert.Equal(LaunchGateStep.NotPresent, LandingLaunchGate.Decide(f, out _, out _));
+            f.AlreadyLaunched = false;
+            f.OnRoof = true;
+            Assert.Equal(LaunchGateStep.NotPresent, LandingLaunchGate.Decide(f, out _, out _));
+        }
+
+        [Fact]
         public void PorterWithAnOpenRunFromTheLastLandingIsReadyAndItsRunEnds()
         {
             var f = Orbiting();

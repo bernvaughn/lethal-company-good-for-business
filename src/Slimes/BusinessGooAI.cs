@@ -1610,7 +1610,7 @@ namespace GoodForBusiness.Slimes
             if (busy.Length > 0) return "launch busy: " + busy;
             var (min, max) = LaunchBandNow(false);
             if (!TryFindLaunchSpot(round, min, max, false, out var spot, out bool usedFallback)) return "no ground it can hop from";
-            BeginLaunch(round, spot, usedFallback, false, null, 0f, true);
+            BeginLaunch(round, spot, usedFallback, false, null, 0f, true, spotChecked: true);
             _lastLeaveLaunch = Time.time;
             _leaveStall.Reset();
             GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Slime leaves by launch (" + (why == LeaveReason.NoWalkRoute ? "no walk route" : "stuck leaving, " + detail) + "): " + Kind);

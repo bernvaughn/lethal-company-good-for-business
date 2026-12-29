@@ -8,12 +8,18 @@ namespace GoodForBusiness.Slimes
     internal static class FrameWatch
     {
         private static readonly FrameCost Cost = new FrameCost();
-        private static int _frame = -1;
+        private static int _frame = -1, _depth;
 
         private static bool On => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
 
         /// <summary>Starts a timer. Dispose it (a using) to add the time to the system.</summary>
-        public static Scope Time(string system) => new Scope(system, On ? Stopwatch.GetTimestamp() : 0);
+        public static Scope Time(string system)
+        {
+            if (!On) return default;
+            Flush();
+            _depth++;
+            return new Scope(system, Stopwatch.GetTimestamp());
+        }
 
         public readonly struct Scope : System.IDisposable
         {
@@ -23,12 +29,13 @@ namespace GoodForBusiness.Slimes
             public void Dispose()
             {
                 if (_start == 0) return;
-                Flush();
-                Cost.Add(_system, (Stopwatch.GetTimestamp() - _start) * 1000.0 / Stopwatch.Frequency);
+                // A nested timer names part of its parent. Count the elapsed time only once.
+                _depth--;
+                Cost.Add(_system, (Stopwatch.GetTimestamp() - _start) * 1000.0 / Stopwatch.Frequency, _depth > 0);
             }
         }
 
-        // The previous frame's totals are written when the first timer of the next frame closes.
+        // The previous frame's totals are written when the first timer of the next frame starts.
         private static void Flush()
         {
             int f = UnityEngine.Time.frameCount;

@@ -35,6 +35,7 @@ namespace GoodForBusiness.Slimes
         private static int _backstopFor, _endLoggedFor;
         private static float _probeWaitSince = -1f;
         private static float _sweepAt;
+        private static int _sweepFrame = -2;
         private static int _present, _planned, _roofCount, _late;
         /// <summary>Too-big slimes that found no spot in the descent. They keep their orbit place and tumble until a retry finds one.</summary>
         private static readonly HashSet<ulong> _waitOrbit = new HashSet<ulong>();
@@ -49,11 +50,18 @@ namespace GoodForBusiness.Slimes
             LateRetry.Clear(); _roofGaveUpLogged = false; _roofRetryFrame = -1;
         }
 
+        private static void ScheduleRoof()
+        {
+            if (_roofUsed) return;
+            _roofRetryAt = Time.realtimeSinceStartup + RoofRetry.FirstSeconds;
+            _roofRetryFrame = Time.frameCount;
+            _roofUsed = true;
+        }
+
         /// <summary>Host only. A too-big slime that found no spot in the descent waits in its orbit for the timed retry.</summary>
         internal static void Wait(BusinessGooAI g)
         {
-            if (!_roofUsed) _roofRetryAt = Time.realtimeSinceStartup + RoofRetry.FirstSeconds;
-            _roofUsed = true;
+            ScheduleRoof();
             if (_waitOrbit.Add(g.NetworkObjectId))
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime waits in its orbit (too big, {g.Kind}): no usable launch spot yet; the search is final for this try.");
         }
@@ -61,12 +69,14 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Present too-big slimes the plan missed, launched at once while the ship is still coming down.</summary>
         private static void LateSweep(StartOfRound round, int id)
         {
-            if (Time.realtimeSinceStartup < _sweepAt) return;
+            if (Time.realtimeSinceStartup < _sweepAt || Time.frameCount <= _sweepFrame + 1) return;
+            _sweepFrame = Time.frameCount;
             _sweepAt = Time.realtimeSinceStartup + RetrySeconds;
             foreach (var g in GooSpawner.Live.ToArray())
             {
                 if (g == null || !g.IsSpawned) continue;
                 if (g.LaunchGate(round, id, out _) != LaunchGateStep.Ready) continue;
+                if (!BusinessGooAI.SearchBudget.CanBegin(Time.frameCount)) break;
                 if (!LateRetry.TryNow(g.NetworkObjectId, Time.realtimeSinceStartup, Time.frameCount))
                 {
                     if (LateRetry.ShouldLogGiveUp(g.NetworkObjectId))
@@ -98,10 +108,14 @@ namespace GoodForBusiness.Slimes
             ReleaseRoof(round);
             PendingSpits.Tick(round);
             TickSummary(round);
-            if (_roofUsed && !round.inShipPhase && !round.shipIsLeaving && Time.realtimeSinceStartup >= _roofRetryAt && Time.frameCount > _roofRetryFrame)
+            if (_roofUsed && !round.inShipPhase && !round.shipIsLeaving && Time.realtimeSinceStartup >= _roofRetryAt && Time.frameCount > _roofRetryFrame + 1
+                && BusinessGooAI.SearchBudget.CanBegin(Time.frameCount))
             {
                 _roofRetryFrame = Time.frameCount;
-                if (_roofRetries >= MaxRoofRetries) GiveUpRoof(round);
+                if (_roofRetries >= MaxRoofRetries)
+                {
+                    if (!_roofGaveUpLogged || (round.shipHasLanded && _waitOrbit.Count > 0)) GiveUpRoof(round);
+                }
                 else
                 {
                     using (FrameWatch.Time("roof retry")) RetryRoof(round);
@@ -134,7 +148,12 @@ namespace GoodForBusiness.Slimes
             {
                 _backstopFor = id;
                 _probeWaitSince = -1f;
-                LateRetry.Clear(); _roofGaveUpLogged = false; _roofRetries = 0; _roofRetryFrame = -1;
+                LateRetry.Clear();
+                _roofGaveUpLogged = false;
+                _roofRetries = 0;
+                _roofRetryFrame = Time.frameCount;
+                _sweepAt = 0f;
+                _sweepFrame = -2;
                 _present = _planned = _roofCount = _late = 0;
                 _missed.Clear();
                 foreach (var g in GooSpawner.Live.ToArray())
@@ -178,6 +197,7 @@ namespace GoodForBusiness.Slimes
             }
             string reason = mesh ? "nav mesh at ramp" : round.shipHasLanded ? "touchdown" :
                 ProbedGround.Building || !ground ? "touchdown budget" : "probe ready";
+            if (!BusinessGooAI.SearchBudget.Begin(Time.frameCount)) return;
             _doneFor = id;
             Run(round, id, ready, budget, waiting, started);
             LogTiming(reason, (float)(SliceTime.NowMs() - started) / 1000f);
@@ -241,6 +261,8 @@ namespace GoodForBusiness.Slimes
             var cacheLoose = new Dictionary<(float, float), (bool ok, Vector3 p)>();
             var tally = new RoofTally();
             bool probeOnly = false;
+            var queries = BusinessGooAI.SearchBudget;
+            queries.Charge(3); // origin, probe activation and structure scan
             bool haveOrigin = NavMesh.SamplePosition(LandedShipPose.ToWorld(round, ship.InverseTransformPoint(GroundOrigin(round, lead))), out var o, 6f, NavMesh.AllAreas);
             var path = new NavMeshPath();
 
@@ -261,6 +283,7 @@ namespace GoodForBusiness.Slimes
                 if (dangers.Count > 0 && !DangerZones.Safe(dangers, (hit.p.x, hit.p.z), r)) return false;
                 if (ShipHull.Distance(c, hmin, hmax) < r + 2f) { tally.Add(SpotRefusal.Hull); return false; } // clear of the ship's landing path
                 if (DoorLane.Blocks(c, (lf.x, lf.z), (lane.x, lane.y), r)) { tally.Add(SpotRefusal.DoorLane); return false; }
+                if (!queries.Charge(LaunchSearchBudget.BodyClearCost)) return false;
                 if (lead.BodyBlockedAtRadius(hit.p, r, out var by)) { tally.AddSolid(by); return false; }
                 return true;
             }
@@ -275,7 +298,7 @@ namespace GoodForBusiness.Slimes
             }
             float t0 = Time.realtimeSinceStartup;
             var two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => { probeOnly = false; return Valid(c, r); },
-                (c, r) => { probeOnly = true; return Valid(c, r); }, minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap);
+                (c, r) => { probeOnly = true; return Valid(c, r); }, minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap, stop: () => queries.Exhausted);
             probeOnly = false;
             var plan = two.Strict;
             float planMs = (Time.realtimeSinceStartup - t0) * 1000f;
@@ -291,8 +314,7 @@ namespace GoodForBusiness.Slimes
             int looseCount = two.LooseCount;
             if (roof.Count > 0)
             {
-                if (!_roofUsed) _roofRetryAt = Time.realtimeSinceStartup + RoofRetry.FirstSeconds;
-                _roofUsed = true;
+                ScheduleRoof();
                 if (!round.shipHasLanded)
                 {
                     // In the descent a slime with no spot keeps its orbit place and tumble. The retry plans for it every second.
@@ -375,7 +397,12 @@ namespace GoodForBusiness.Slimes
             var wait = new List<BusinessGooAI>();
             foreach (var g in GooSpawner.Live.ToArray())
                 if (g != null && g.IsSpawned && (g.IsOnRoof || WaitsForSpot(g))) wait.Add(g);
-            if (wait.Count == 0) return;
+            if (wait.Count == 0)
+            {
+                _roofUsed = false;
+                return;
+            }
+            if (!BusinessGooAI.SearchBudget.Begin(Time.frameCount)) return;
             wait.Sort((a, b) => a.NetworkObjectId.CompareTo(b.NetworkObjectId));
             _roofRetries++;
             var cfg = GoodForBusinessPlugin.ModConfig;
@@ -397,6 +424,8 @@ namespace GoodForBusiness.Slimes
                 var cw = LandedShipPose.ToLocal(round, new Vector3(cl.x, 0f, cl.z));
                 claimedLocal.Add((cw.x, cw.z, cl.r));
             }
+            var queries = BusinessGooAI.SearchBudget;
+            queries.Charge(3); // origin, probe activation and structure scan
             bool haveOrigin = NavMesh.SamplePosition(LandedShipPose.ToWorld(round, ship.InverseTransformPoint(GroundOrigin(round, lead))), out var o, 6f, NavMesh.AllAreas);
             var path = new NavMeshPath();
             var tally = new RoofTally();
@@ -413,12 +442,13 @@ namespace GoodForBusiness.Slimes
                 if (ForeignStructures.Blocks(hit.p, r)) { tally.Add(SpotRefusal.Structure); return false; }
                 if (ShipHull.Distance(c, hmin, hmax) < r + 2f) { tally.Add(SpotRefusal.Hull); return false; }
                 if (DoorLane.Blocks(c, (lf.x, lf.z), (lane.x, lane.y), r)) { tally.Add(SpotRefusal.DoorLane); return false; }
+                if (!queries.Charge(LaunchSearchBudget.BodyClearCost)) return false;
                 if (lead.BodyBlockedAtRadius(hit.p, r, out var by)) { tally.AddSolid(by); return false; }
                 return true;
             }
             // The same two-pass rule as the first plan (strict, then probe-only), so a retry never places what the first plan could not.
             var two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => { probeOnly = false; return Valid(c, r); },
-                (c, r) => { probeOnly = true; return Valid(c, r); }, minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap);
+                (c, r) => { probeOnly = true; return Valid(c, r); }, minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap, stop: () => queries.Exhausted);
             probeOnly = false;
             int moved = 0;
             var still = new List<int>();
@@ -431,9 +461,10 @@ namespace GoodForBusiness.Slimes
                 moved++;
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime leaves its wait (too big, {wait[i].Kind}): spot at ({two.Spots[i]!.Value.x:0}, {two.Spots[i]!.Value.z:0}), {ShipHull.Distance(two.Spots[i]!.Value, hmin, hmax):0} m from the hull{(two.Loose[i] ? ", probe-only" : "")} (retry {_roofRetries}).");
             }
+            if (still.Count == 0) _roofUsed = false;
             if (still.Count > 0 && cfg.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Retry {_roofRetries}: {still.Count} slimes still wait; strict pass searched to {two.Strict.BandSearched:0} m; spots refused: {tally.Format()}.");
-            // The ship has touched down: a slime with no spot now goes above the roof for the rest of the visit.
+            // At touchdown, roof slots replace the waiting orbits until a later retry or take-off.
             if (round.shipHasLanded && still.Count > 0)
             {
                 var orbiters = new List<BusinessGooAI>();
@@ -476,8 +507,7 @@ namespace GoodForBusiness.Slimes
             all.Add(late);
             var radii = new float[all.Count];
             for (int i = 0; i < radii.Length; i++) radii[i] = all[i].LaunchRadius;
-            if (!_roofUsed) _roofRetryAt = Time.realtimeSinceStartup + RoofRetry.FirstSeconds;
-            _roofUsed = true;
+            ScheduleRoof();
             var layout = RoofLayout(round, radii, hmin, hmax);
             for (int i = 0; i < all.Count; i++) all[i].WaitAboveRoof(round, id, layout[i]);
             _roofCount++;
@@ -521,13 +551,17 @@ namespace GoodForBusiness.Slimes
         {
             var w = LandedShipPose.ToWorld(round, new Vector3(c.x, 0f, c.z));
             w.y = groundY;
+            var queries = BusinessGooAI.SearchBudget;
+            if (!queries.Charge(LaunchSearchBudget.SampleCost)) return (false, default);
             if (!ProbedGround.Sample(w, 6f, out var p)) { tally.Add(SpotRefusal.NoGround); return (false, default); }
+            if (!queries.Charge(2)) return (false, default); // floor and water
             p = SnapToFloor(round, p);
             if (GoodForBusinessAPI.IsWanderBlocked(p)) { tally.Add(SpotRefusal.Blocked); return (false, default); }
             if (WaterSurface.TryFind(p, p.y, out _)) { tally.Add(SpotRefusal.Water); return (false, default); }
             if (probeOnly) return (true, p); // real ground, dry, not blocked: the walk checks are skipped
+            if (haveOrigin && !queries.Charge(LaunchSearchBudget.PathCost)) return (false, default);
             if (haveOrigin && !(NavMesh.CalculatePath(origin, p, NavMesh.AllAreas, path) && path.status == NavMeshPathStatus.PathComplete)) { tally.Add(SpotRefusal.NoNavPath); return (false, default); }
-            if (!HopFloorProbe.Passes(round, p, scale, null, "too big", out _)) { tally.Add(SpotRefusal.HopNoStartFloor); return (false, default); } // the hop's own floor test
+            if (!HopFloorProbe.Passes(round, p, scale, null, "too big", out _, queries)) { tally.Add(SpotRefusal.HopNoStartFloor); return (false, default); } // the hop's own floor test
             return (true, p);
         }
     }

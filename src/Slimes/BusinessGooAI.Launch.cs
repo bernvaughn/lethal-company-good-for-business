@@ -101,14 +101,15 @@ namespace GoodForBusiness.Slimes
                 if (id == 0 && round.shipHasLanded) id = -1; // joined after the descent: launch once now
                 if (id == 0 || _launchedLanding == id) return;
                 // The plan owns the descent launch: until it has run, this slime waits (no search, no cost).
-                if (!round.shipHasLanded && !LandingLaunchHost.PlanDone) return;
+                if (id > 0 && !LandingLaunchHost.PlanDone) return;
                 // The landing launch (LandingLaunchHost) sends the slimes at the descent start. A slime that was not ready then, or joined late, goes
                 // from here once the descent has started or the ship has landed.
                 if (!LandedShipPose.DescentStarted && !round.shipHasLanded) return;
+                if (!SearchBudget.CanBegin(Time.frameCount)) return;
                 EndLeftoverJobs(round, "landing launch");
                 if (!AtDeck(round) && !_wasFloating) { _launchedLanding = id; LogLaunchSkip(id, "too big", "not on the deck"); return; }
                 var (tmin, tmax) = LaunchRules.TooBigPlanFor(Kind) == TooBigPlan.NearShip ? NearShipBandNow() : LaunchBandNow(true);
-                bool got = TryFindLaunchSpot(round, tmin, tmax, true, out var spot, out bool usedFallback, true, out bool deferred);
+                bool got = TryFindLaunchSpot(round, tmin, tmax, true, out var spot, out bool usedFallback, out bool deferred);
                 if (deferred) return; // the frame's search budget is used up: the search has not run, so this costs nothing
                 _launchedLanding = id; // the result is final for this landing, a fallback spot too
                 if (!got && !round.shipHasLanded)
@@ -121,7 +122,7 @@ namespace GoodForBusiness.Slimes
                 }
                 if (!got) { LogLaunchSkip(id, "too big", "no ground it can hop from"); LandingLaunchHost.PlaceOnRoof(round, id, this); return; }
                 _wasFloating = false;
-                BeginLaunch(round, spot, usedFallback, false, null, 0f, false, true, "landing launch");
+                BeginLaunch(round, spot, usedFallback, false, null, 0f, false, true, "landing launch", spotChecked: true);
                 return;
             }
             var step = DoorLaunchDecide(round, out int key, out var reason);
@@ -149,16 +150,19 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Host only. Launches this slime out of the door after <paramref name="delay"/> seconds. Marks the landing as done.</summary>
-        internal void LaunchThroughDoor(StartOfRound round, int key, float delay)
+        internal bool LaunchThroughDoor(StartOfRound round, int key, float delay)
         {
-            _doorLaunched = key;
             var (min, max) = LaunchBandNow(false);
-            if (!TryFindLaunchSpot(round, min, max, false, out var pop, out bool usedFallback, false, out _))
+            bool got = TryFindLaunchSpot(round, min, max, false, out var pop, out bool usedFallback, out bool deferred);
+            if (deferred) return false;
+            _doorLaunched = key;
+            if (!got)
             {
                 LogLaunchSkip(key, "door", "no ground it can hop from");
-                return;
+                return true;
             }
-            BeginLaunch(round, pop, usedFallback, false, null, delay, true);
+            BeginLaunch(round, pop, usedFallback, false, null, delay, true, spotChecked: true);
+            return true;
         }
 
         /// <summary>Host only. Flat distance to the inside door point, for the launch order.</summary>
@@ -188,61 +192,64 @@ namespace GoodForBusiness.Slimes
             return hit.collider != null && hit.collider.transform.IsChildOf(round.elevatorTransform);
         }
 
-        /// <summary>
-        /// A walkable ground point at hull distance [minD, maxD]: on the nav mesh, on the ground (never the outer deck, the ramp or
-        /// any part of the ship), not water, not blocked, and joined to the ship's ground point. With none, a point straight out
-        /// from the door, then the point beside the outside door (found is false).
-        /// </summary>
-        /// <summary>The query budget of the launch-spot search: 200 per search, 400 per frame for all searches (see LaunchSearchBudget).</summary>
-        private const int SpreadMaxChecks = 1500;
+        // Leave enough for the origin, path check, and the final body and floor checks.
+        private const int FinishReserve = 40;
         private const float SpreadExtraMeters = 40f;
         internal static readonly LaunchSearchBudget SearchBudget = new LaunchSearchBudget();
 
-        /// <summary>One-off callers (a door shot, fast travel): the search runs now, with the per-search cap only.</summary>
+        /// <summary>One-off callers use their existing alternate exit when the frame is full.</summary>
         private bool TryFindLaunchSpot(StartOfRound round, float minD, float maxD, bool keepOffShip, out Vector3 spot, out bool fallback) =>
-            TryFindLaunchSpot(round, minD, maxD, keepOffShip, out spot, out fallback, false, out _);
+            TryFindLaunchSpot(round, minD, maxD, keepOffShip, out spot, out fallback, out _);
 
-        internal bool TryFindLaunchSpot(StartOfRound round, float minD, float maxD, bool keepOffShip, out Vector3 spot, out bool fallback, bool frameCap, out bool deferred)
+        internal bool TryFindLaunchSpot(StartOfRound round, float minD, float maxD, bool keepOffShip, out Vector3 spot, out bool fallback, out bool deferred)
         {
             spot = default;
             fallback = false;
-            deferred = !SearchBudget.Begin(Time.frameCount, frameCap);
+            deferred = !SearchBudget.Begin(Time.frameCount);
             if (deferred) return false;
             using var _ = FrameWatch.Time("launch spot search");
-            bool found = false;
-            Vector3 result = FindLaunchSpot(round, minD, maxD, keepOffShip, out found);
-            if (SearchBudget.Exhausted && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime launch spot search ({Kind}) used its {LaunchSearchBudget.PerSearch} query budget; the fallback is used.");
+            SearchBudget.Charge(3); // probe activation and the structure scan
+            ProbedGround.Ensure(round);
+            bool pendingGrid = ProbedGround.Active(round) && !ProbedGround.GridReady;
+            if (keepOffShip && pendingGrid)
+            {
+                LogFallback("probe grid pending, waits for ground");
+                return false;
+            }
+            Vector3 result = FindLaunchSpot(round, minD, maxD, keepOffShip, pendingGrid, out bool found, out bool refused);
+            if (refused) return false;
             if (!found)
             {
                 fallback = true;
                 // Every fallback point passes the same floor test. A point that fails is no launch spot.
-                if (!SpotUsable(round, result)) return false;
+                if (SearchBudget.Exhausted || !SpotUsable(round, result, SearchBudget)) return false;
             }
-            // One body-clear test for every outward too-big spot (ring, roof retry, every fallback, and the point RoomFor gives).
-            // A spot that fails is not used: the slime waits above the roof, or in orbit, and takes the next free one.
+            // Resolve crowding once, within this search. BeginLaunch uses this exact spot.
+            result = RoomFor(result, false, SearchBudget);
             if (IsTooBig)
             {
-                var placed = RoomFor(result, false);
-                if (!LandingSpotClear(placed, BodyRadius, out var hit))
+                if (!SearchBudget.Charge(LaunchSearchBudget.BodyClearCost)) return false;
+                if (!LandingSpotClear(result, BodyRadius, out var hit))
                 {
                     GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BodyClear.RefusedLine(Kind.ToString(), hit != null ? hit.name : "?", hit != null ? LayerMask.LayerToName(hit.gameObject.layer) : "?")
                         + (fallback ? ", fallback spot" : "") + ", waiting for a free spot");
                     return false;
                 }
             }
+            if (SearchBudget.Exhausted) return false;
             spot = result;
             return true;
         }
 
         /// <summary>True when the hop could start from the point: a floor under it, and a floor to hop onto. Clear of other mods' structures.</summary>
-        private bool SpotUsable(StartOfRound round, Vector3 p) =>
+        private bool SpotUsable(StartOfRound round, Vector3 p, LaunchSearchBudget? budget = null) =>
             !ForeignStructures.Blocks(p, BodyRadius)
-            && HopFloorProbe.Passes(round, p, HopScale, null, IsTooBig ? "too big" : "door", out _);
+            && HopFloorProbe.Passes(round, p, HopScale, null, IsTooBig ? "too big" : "door", out _, budget);
 
-        private Vector3 FindLaunchSpot(StartOfRound round, float minD, float maxD, bool keepOffShip, out bool found)
+        private Vector3 FindLaunchSpot(StartOfRound round, float minD, float maxD, bool keepOffShip, bool pendingGrid, out bool found, out bool refused)
         {
             found = false;
+            refused = false;
             ForeignStructures.Ensure(round);
             float radius = BodyRadius;
             var foot = RampFoot(round);
@@ -251,18 +258,17 @@ namespace GoodForBusiness.Slimes
             var valid = new List<(float x, float z)>();
             // The ship is still up in the descent when a too-big slime launches: sample the nav mesh at the landing height.
             float groundY = round.shipHasLanded ? foot.y : LandingCenter(round).y;
-            ProbedGround.Ensure(round);
             if (ShipHullBox.TryGet(round, out var hmin, out var hmax))
             {
                 foreach (var c in ShipHull.RingPoints(hmin, hmax, minD, maxD, 16, keepOffShip ? 8 : 4))
                 {
-                    if (SearchBudget.Exhausted) break;
+                    if (SearchBudget.Remaining < FinishReserve || SearchBudget.Exhausted) break;
                     var w = ShipWorld(round, new Vector3(c.x, 0f, c.z));
                     w.y = groundY;
                     TryAddSpot(round, w, minD, maxD, ground, valid, keepOffShip);
                 }
             }
-            if (ShipWalkMap.Ready && ShipWalkMap.HasRoute)
+            if (SearchBudget.Remaining >= FinishReserve && ShipWalkMap.Ready && ShipWalkMap.HasRoute)
                 TryAddSpot(round, ShipWalkMap.GroundEnd, minD, maxD, ground, valid, keepOffShip);
             var others = LaunchOthers(round);
             Vector3 origin = ShipGroundPoint(round);
@@ -301,16 +307,16 @@ namespace GoodForBusiness.Slimes
                 float[] offsets = keepOffShip ? new[] { side, -side } : new[] { 0f };
                 foreach (float off in offsets)
                 {
-                    if (!SearchBudget.Charge(LaunchSearchBudget.SampleCost + LaunchSearchBudget.RayCost + LaunchSearchBudget.BodyClearCost + LaunchSearchBudget.HopFloorCost)) break;
-                    for (float t = 0f; t <= 60f; t += 1f)
+                    for (float t = 0f; t <= 60f && SearchBudget.Remaining >= FinishReserve; t += 1f)
                     {
                         var w = ShipWorld(round, new Vector3(lf.x + dir.x * t - dir.y * off, 0f, lf.z + dir.y * t + dir.x * off));
                         w.y = groundY;
                         if (ShipHullBox.DistanceLanded(round, w) < minD + 1f) continue;
+                        if (!SearchBudget.Charge(LaunchSearchBudget.SampleCost + 2 * LaunchSearchBudget.RayCost + LaunchSearchBudget.BodyClearCost)) break;
                         if (ProbedGround.Sample(w, 6f, out var fh)
                             && LaunchSpots.IsGround(IsShipBelow(round, fh), ShipHullBox.DistanceLanded(round, fh), minD)
                             && !GoodForBusinessAPI.IsWanderBlocked(fh) && !WaterSurface.TryFind(fh, fh.y, out _)
-                            && !LandingSpotBlockedAt(fh) && SpotUsable(round, fh))
+                            && !LandingSpotBlockedAt(fh) && SpotUsable(round, fh, SearchBudget))
                         {
                             LogFallback(why + (keepOffShip ? ", out beside the door lane" : ", straight out from the door"));
                             return fh;
@@ -325,32 +331,38 @@ namespace GoodForBusiness.Slimes
                 var lf2 = ship.InverseTransformPoint(foot);
                 var dir2 = LaneDir(lf2, hmin, hmax);
                 var taken = BusinessGooAI.OutsideDiscs(round, this);
-                // With the probe active and its grid not built, every sample fails: scanning rings is wasted work. The slime gets the
-                // far-out point, which fails the floor test, and the caller makes that final for this landing.
-                bool gridPending = ProbedGround.Active(round) && !ProbedGround.GridReady;
-                bool cut = false;
+                // Skip ring construction while the landing grid is empty.
+                if (pendingGrid || SearchBudget.Remaining < FinishReserve || SearchBudget.Exhausted)
+                {
+                    LogFallback(why + (pendingGrid ? ", probe grid pending" : ", query limit"));
+                    refused = true;
+                    return default;
+                }
                 var pts = FallbackSpread.Points(hmin, hmax, (dir2.x, dir2.y), new[] { radius }, minD, LaunchSpots.ApartExtra, (c, r) =>
                 {
                     var w = ShipWorld(round, new Vector3(c.x, 0f, c.z));
                     if (DoorLane.Blocks(c, (lf2.x, lf2.z), (dir2.x, dir2.y), r) || !HopTargets.IsClear((w.x, w.z), r, taken)) return true;
-                    if (!SearchBudget.Charge(LaunchSearchBudget.SampleCost)) return true;
+                    if (SearchBudget.Remaining < FinishReserve || !SearchBudget.Charge(LaunchSearchBudget.SampleCost)) return true;
                     bool hasCell = ProbedGround.Sample(w, 6f, out var sp);
-                    if (hasCell && !SearchBudget.Charge(LaunchSearchBudget.BodyClearCost + LaunchSearchBudget.HopFloorCost)) return true;
-                    if (hasCell && !SpotUsable(round, sp)) return true;
-                    // A too-big body needs a probed cell and room: the "own spread point" is never blind.
+                    if (hasCell && !SearchBudget.Charge(LaunchSearchBudget.BodyClearCost)) return true;
+                    if (hasCell && !SpotUsable(round, sp, SearchBudget)) return true;
+                    // A too-big body needs a probed cell and room.
                     return IsTooBig && (!hasCell || !LandingSpotClear(sp, r, out _));
-                }, gridPending ? 0 : SpreadMaxChecks, maxD + SpreadExtraMeters, FallbackSpread.MaxRings, out cut);
-                if (cut && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime launch spread scan cut short ({Kind}): {(gridPending ? "probe grid not built" : "check limit")}.");
+                }, SearchBudget.Remaining, maxD + SpreadExtraMeters, FallbackSpread.MaxRings, out bool cut);
+                if (cut)
+                {
+                    // The synthetic far-out point has not passed any lane or clearance tests.
+                    LogFallback(why + ", spread check limit");
+                    refused = true;
+                    return default;
+                }
                 var sw = ShipWorld(round, new Vector3(pts[0].x, 0f, pts[0].z));
                 sw.y = groundY;
                 LogFallback(why + ", own spread point");
-                return ProbedGround.Sample(sw, 6f, out var sg) ? sg : sw;
+                return SearchBudget.Charge(LaunchSearchBudget.SampleCost) && ProbedGround.Sample(sw, 6f, out var sg) ? sg : sw;
             }
             LogFallback(why + ", beside the outside door");
-            var doorSpot = ProbedGround.Sample(foot, 4f, out var dh) ? dh : foot;
-            if (LandingSpotBlockedAt(doorSpot) && NearestClearSpot(doorSpot, out var clear)) return clear;
-            return doorSpot;
+            return SearchBudget.Charge(LaunchSearchBudget.SampleCost) && ProbedGround.Sample(foot, 4f, out var dh) ? dh : foot;
         }
 
         /// <summary>A ship-local point in world space. In the descent the ship is still up, so the landed pose is used.</summary>
@@ -369,14 +381,14 @@ namespace GoodForBusiness.Slimes
             if (!SearchBudget.Charge(LaunchSearchBudget.SampleCost)) return;
             if (!ProbedGround.Sample(candidate, 6f, out var p)) return;
             if (GoodForBusinessAPI.IsWanderBlocked(p)) return;
-            if (WaterSurface.TryFind(p, p.y, out _)) return;
+            if (!SearchBudget.Charge(LaunchSearchBudget.RayCost) || WaterSurface.TryFind(p, p.y, out _)) return;
             float hd = ShipHullBox.DistanceLanded(round, p); // the nav sample can move the point toward the hull
             if (hd < minD || hd > maxD) return;
-            if (!SearchBudget.Charge(LaunchSearchBudget.RayCost + LaunchSearchBudget.BodyClearCost + LaunchSearchBudget.HopFloorCost)) return;
+            if (!SearchBudget.Charge(LaunchSearchBudget.RayCost + LaunchSearchBudget.BodyClearCost)) return;
             if (!LaunchSpots.IsGround(IsShipBelow(round, p), hd, minD)) return;
             if (avoidLane && InDoorLane(round, p, BodyRadius)) return; // a too-big slime never rests in front of the door
             if (LandingSpotBlockedAt(p)) return; // the whole body must fit beside a building
-            if (!SpotUsable(round, p)) return;
+            if (!SpotUsable(round, p, SearchBudget)) return;
             ground[(p.x, p.z)] = p;
             valid.Add((p.x, p.z));
         }
@@ -409,11 +421,12 @@ namespace GoodForBusiness.Slimes
         private Vector3? _launchTo;
 
         /// <summary>Host only. Sends the launch. <paramref name="inward"/> is a return flight into the ship.</summary>
-        private void BeginLaunch(StartOfRound round, Vector3 to, bool fallback, bool inward, float? peakOverride = null, float delay = 0f, bool doorRoute = false, bool noWindUp = false, string? reason = null)
+        private void BeginLaunch(StartOfRound round, Vector3 to, bool fallback, bool inward, float? peakOverride = null, float delay = 0f, bool doorRoute = false, bool noWindUp = false, string? reason = null, bool spotChecked = false)
         {
             float windUp = SuperJumpWindUp(round, noWindUp);
             var from = transform.position;
-            to = RoomFor(to, inward || (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(to))); // never a point another slime holds
+            if (!spotChecked)
+                to = RoomFor(to, inward || (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(to))); // never a point another slime holds
             NoteMove(from, to, inward ? DoorCross.FlyHome : DoorCross.Launch);
             float dist = Vector3.Distance(from, to);
             float duration = LaunchPath.Duration(dist);
@@ -753,6 +766,8 @@ namespace GoodForBusiness.Slimes
 
         private const float HullMargin = 1.5f;
         private float _underHullCheckAt;
+        private readonly LaunchRetry _hullRetry = new LaunchRetry(1f, 3);
+        private int _hullLanding;
         private (float x, float z)? _approachSet;
 
         /// <summary>Host only. Where a returning slime heads: the ship's home point aboard, else a point outside the hull to fly in from.</summary>
@@ -834,12 +849,20 @@ namespace GoodForBusiness.Slimes
             if (!HullKeepOut.Inside((l.x, l.z), hmin, hmax, 0f)) return;
             if (InDoorLane(round, transform.position, 0f)) return; // on the ramp
             bool home = _mode == Mode.Returning || ShipRecall.Active || HeadHomeNow();
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime under the hull, flying {(home ? "in" : "out")} ({Kind}): ship-local ({l.x:0.0}, {l.y:0.0}, {l.z:0.0})");
             if (home) { BeginLaunch(round, InsideDoorPoint(round), false, true); return; }
             var (min, max) = LaunchBandNow(false);
-            if (!TryFindLaunchSpot(round, min, max, false, out var spot, out _)) return;
-            BeginLaunch(round, spot, false, false);
+            if (_hullLanding != SlimeLaunch.LandingId)
+            {
+                _hullLanding = SlimeLaunch.LandingId;
+                _hullRetry.Clear();
+            }
+            if (!SearchBudget.CanBegin(Time.frameCount) || !_hullRetry.TryNow(0, Time.realtimeSinceStartup, Time.frameCount)) return;
+            if (!TryFindLaunchSpot(round, min, max, false, out var spot, out _))
+            {
+                if (_hullRetry.ShouldLogGiveUp(0)) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Under-hull launch gave up ({Kind}) after three tries.");
+                return;
+            }
+            BeginLaunch(round, spot, false, false, spotChecked: true);
         }
 
         /// <summary>Logs the reason a slime turns for home. One line per turn-back.</summary>
@@ -917,11 +940,14 @@ namespace GoodForBusiness.Slimes
     /// <summary>Host only. At landing the door-size slimes that are due fly out one after another, nearest the door first.</summary>
     internal static class DoorLaunchBatch
     {
+        private static int _batchFrame = -1;
         private static int _cursorKey;
         private static float _cursor;
 
         public static void Run(StartOfRound round, int key)
         {
+            if (_batchFrame == Time.frameCount || !BusinessGooAI.SearchBudget.CanBegin(Time.frameCount)) return;
+            _batchFrame = Time.frameCount;
             var goos = new List<BusinessGooAI>();
             var dist = new List<float>();
             foreach (var g in GooSpawner.Live.ToArray())
@@ -936,17 +962,17 @@ namespace GoodForBusiness.Slimes
             float offset = _cursorKey == key ? Mathf.Clamp(_cursor - Time.time, 0f, LaunchStagger.MaxTotalSeconds) : 0f;
             var delays = LaunchStagger.Plan(dist, setting, offset);
             float gap = LaunchStagger.Gap(goos.Count, setting);
-            float last = 0f;
-            foreach (float d in delays) last = Mathf.Max(last, d);
-            _cursorKey = key;
-            _cursor = Time.time + last + gap;
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Door launch: {goos.Count} slimes, gap {gap:0.00} s, total {last:0.0} s, setting {setting:0.00} s");
             // Nearest first, so each landing spot is picked with the earlier ones in place.
             var order = new List<int>();
             for (int i = 0; i < goos.Count; i++) order.Add(i);
             order.Sort((a, b) => delays[a] != delays[b] ? delays[a].CompareTo(delays[b]) : a.CompareTo(b));
-            foreach (int i in order) goos[i].LaunchThroughDoor(round, key, delays[i]);
+            foreach (int i in order)
+            {
+                // Deferred slimes keep their pending key. Reserve stagger time only for searches that ran.
+                if (!goos[i].LaunchThroughDoor(round, key, delays[i])) break;
+                _cursorKey = key;
+                _cursor = Time.time + delays[i] + gap;
+            }
         }
     }
 }

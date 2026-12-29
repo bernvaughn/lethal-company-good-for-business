@@ -322,22 +322,23 @@ namespace GoodForBusiness.Slimes
         {
             if (!IsHost || _phase == Phase.None || round.elevatorTransform == null) return;
             float now = Now;
+            Prune();
             int held = Chain.Count + Waiting.Count + Releasing.Count;
-            int toOrbit = 0;
-            for (int i = 0; i < Chain.Count; i++) if (ChainLandingHandoff.Decide(ChainSlot.InChain) == ChainHandoff.ToOrbit) toOrbit++;
-            for (int i = 0; i < Waiting.Count; i++) if (ChainLandingHandoff.Decide(ChainSlot.Waiting) == ChainHandoff.ToOrbit) toOrbit++;
-            foreach (var r in Releasing) if (ChainLandingHandoff.Decide(r.G != null && r.G.OnShell ? ChainSlot.OnShell : ChainSlot.Releasing) == ChainHandoff.ToOrbit) toOrbit++;
+            int toOrbit = Chain.Count + Waiting.Count;
+            foreach (var r in Releasing) if (r.G != null && !r.G.OnShell) toOrbit++;
             if (_phase == Phase.TakeOff) StartRelease(round, now); // gathers stragglers and assigns shells to the whole chain
             ReleaseOffsets.Clear(); // nobody waits for ring mates: all leave now
             TickRelease(round, now);
             var c = OrbitFloatHost.Centre(round);
-            foreach (var r in Releasing.ToArray())
+            ShipChainView.Hull(round, out var min, out var max, out _);
+            float bottom = ShipHullBox.TryGetBottom(round, out float b) ? b : c.y - 6f;
+            float top = ShipHullBox.TryGetTop(round, out float t) ? t : c.y + 6f;
+            foreach (var r in Releasing)
             {
-                if (r.G == null || r.G.OnShell) continue;
+                if (r.G == null) continue;
+                var slot = r.G.OnShell ? ChainSlot.OnShell : ChainSlot.Releasing;
+                if (ChainLandingHandoff.Decide(slot) == ChainHandoff.KeepOrbit) continue;
                 var from = r.G.transform.localPosition;
-                ShipChainView.Hull(round, out var min, out var max, out _);
-                float bottom = ShipHullBox.TryGetBottom(round, out float b) ? b : c.y - 6f;
-                float top = ShipHullBox.TryGetTop(round, out float t) ? t : c.y + 6f;
                 var safe = ChainStrands.SafeStart((from.x, from.y, from.z), r.G.OrbitRadius, min, max, bottom, top);
                 var start = new Vector3(safe.x, safe.y, safe.z);
                 var dir = start - c;

@@ -87,10 +87,34 @@ public class LaunchSearchBudgetTests
     }
 
     [Fact]
-    public void DoorBatchIgnoresTheFrameCap()
+    public void FiftySlimesShareOneFrameCapAndDeferredSlimesFinish()
     {
-        var b = new LaunchSearchBudget();
-        for (int i = 0; i < 5; i++) { Assert.True(b.Begin(3, false)); while (b.Charge(1)) { } }
+        var budget = new LaunchSearchBudget();
+        int pending = 50;
+        for (int frame = 1; frame <= 25; frame++)
+        {
+            int cost = 0;
+            while (pending > 0 && budget.Begin(frame))
+            {
+                Assert.True(budget.Charge(LaunchSearchBudget.PerSearch));
+                cost += budget.Used;
+                pending--;
+            }
+            Assert.Equal(LaunchSearchBudget.PerFrame, cost);
+        }
+        Assert.Equal(0, pending);
+    }
+
+    [Fact]
+    public void CappedLandingPlanStopsBeforeScanningMoreBands()
+    {
+        int probes = 0;
+        bool Blocked((float x, float z) c, float r) { probes++; return false; }
+        var plan = RingSpots.PlanTwoPass(Enumerable.Repeat(3f, 25).ToArray(), (-12f, -11f), (11f, 10.7f),
+            (1f, 0f), Array.Empty<(float, float, float)>(), Blocked, Blocked, 4f, 30f, 150f, 10f, 1f, 0.2f,
+            stop: () => probes >= 100);
+        Assert.Equal(100, probes);
+        Assert.All(plan.Spots, spot => Assert.Null(spot));
     }
 }
 
@@ -118,14 +142,15 @@ public class LaunchRetryTests
         Assert.True(r.TryNow(1, 0f, 1));
         Assert.False(r.TryNow(1, 1f, 2));
         Assert.False(r.TryNow(1, 100f, 1));
-        Assert.True(r.TryNow(1, 5f, 3));
+        Assert.False(r.TryNow(1, 100f, 2)); // even a long stall must leave a frame free
+        Assert.True(r.TryNow(1, 101f, 3));
     }
 
     [Fact]
     public void GiveUpIsLoggedOnce()
     {
         var r = new LaunchRetry(1f, 2);
-        r.TryNow(1, 0f, 1); r.TryNow(1, 1f, 2);
+        r.TryNow(1, 0f, 1); r.TryNow(1, 1f, 3);
         Assert.True(r.GaveUp(1));
         Assert.True(r.ShouldLogGiveUp(1));
         Assert.False(r.ShouldLogGiveUp(1));
@@ -146,6 +171,18 @@ public class ChainLandingHandoffTests
 public class FrameCostTests
 {
     [Fact]
+    public void CombinedFrameCostCountsNestedSearchOnlyOnce()
+    {
+        var c = new FrameCost();
+        c.Add("search", 30, nested: true);
+        c.Add("launch", 40);
+        Assert.Empty(c.EndFrame(1f, 1));
+        c.Add("launch", 40);
+        c.Add("plan", 15);
+        Assert.Contains("plan 15 ms", Assert.Single(c.EndFrame(2f, 2)));
+    }
+
+    [Fact]
     public void UnderTheLimitLogsNothing()
     {
         var c = new FrameCost();
@@ -160,7 +197,7 @@ public class FrameCostTests
         c.Add("launch", 30); c.Add("launch", 40); c.Add("chain", 5);
         var lines = c.EndFrame(10f, 5);
         Assert.Single(lines);
-        Assert.Equal("Frame cost: launch 70 ms (frame 5)", lines[0]);
+        Assert.Equal("Frame cost: launch 70 ms, chain 5 ms (frame 5)", lines[0]);
         c.Add("launch", 90);
         Assert.Empty(c.EndFrame(10.5f, 6));
         c.Add("launch", 90);

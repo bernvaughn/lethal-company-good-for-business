@@ -26,24 +26,11 @@ namespace GoodForBusiness.Logic
         /// <summary>Monsters that hurt whatever is near without targeting it. A slime always goes around them.</summary>
         public const string DefaultAlwaysKeepClear = "Stegosaurus,Red Locust Bees,Turret";
         public const string TurretName = "Turret";
-        public static readonly string[] PreviousAlwaysKeepClear = { "Stegosaurus,Red Locust Bees" };
         public const string RedLocustBees = "Red Locust Bees";
         /// <summary>Hung to Dry spiders. The Jumping Spider is left out: the crew can adopt it as a pet.</summary>
         public const string HungToDrySpiders = "Old Tarantula,Orb Weaver,Ogre-faced Spider,Trapdoor Spider,Tarantula Wolf Spider";
         /// <summary>Monsters that attack a door-size grown slime but never a too-big one.</summary>
         public const string DefaultIgnoredTooBig = "Raptor,Bunker Spider,Centipede,Baboon hawk," + HungToDrySpiders + ",Jumping Spider," + RedLocustBees;
-        /// <summary>Earlier defaults of the three lists. A config that still holds one is unedited and moves to the new default.</summary>
-        public static readonly string[] PreviousIgnored =
-        {
-            "Flowerman,Girl,Masked,Manticoil,Docile Locust Bees,Hoarding bug,Blob,Puffer",
-            "Flowerman,Girl,Masked,Manticoil,Docile Locust Bees,Hoarding bug,Blob",
-        };
-        public static readonly string[] PreviousHarmless = { "Manticoil, Docile Locust Bees" };
-        public static readonly string[] PreviousIgnoredTooBig =
-        {
-            "Raptor,Bunker Spider,Centipede,Baboon hawk," + HungToDrySpiders + ",Jumping Spider",
-            "Raptor,Bunker Spider,Centipede,Baboon hawk,Puffer," + HungToDrySpiders + ",Jumping Spider",
-        };
         public const float ScaredRefreshSeconds = 1f;
         public const string DefaultKinds = "Equipment,BeeLover,Lantern,Scout";
         public const float MeetRange = 8f;

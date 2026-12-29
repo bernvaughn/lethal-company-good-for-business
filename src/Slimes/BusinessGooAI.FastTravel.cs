@@ -28,7 +28,7 @@ namespace GoodForBusiness.Slimes
             if (busy.Length > 0) return "launch busy: " + busy;
             var (min, max) = LaunchBandNow(true);
             if (!TryFindLaunchSpot(round, min, max, true, out var spot, out bool usedFallback)) return "no ground it can hop from";
-            BeginLaunch(round, spot, usedFallback, false);
+            BeginLaunch(round, spot, usedFallback, false, spotChecked: true);
             _lastLeaveLaunch = Time.time;
             GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {Kind} Slime leaves the deck by launch (too big).");
             return null;

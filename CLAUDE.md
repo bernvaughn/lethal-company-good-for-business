@@ -1,0 +1,10 @@
+# Contributor notes
+
+## Config rules
+
+- Never change, ignore or reinterpret a setting because of the value it holds. A setting is used as written.
+- To change a default, change the default only. Do not move, copy or rewrite old values, old lists or old keys. The mod is unpublished, so there are no old config files to carry forward.
+- A value that cannot be parsed or is out of range falls back to the default, with one warning that names the setting.
+- A renamed or removed setting stays in the file as an orphan. Do not read it.
+- Save-file handling of removed kinds (`RemovedKinds`) is save data, not config, and is allowed.
+- `Tests/ConfigAsWrittenTests.cs` guards this rule. It fails if `PluginConfig.cs` gains a migration or any write other than the invalid-value reset.

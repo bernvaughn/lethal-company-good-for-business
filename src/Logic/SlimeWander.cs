@@ -9,8 +9,6 @@ namespace GoodForBusiness.Logic
     {
         public const string DefaultRange = "25,30,40,50";
 
-        public static string MigrateRange(string text) =>
-            text != null && text.Replace(" ", "").Trim() == "3,12,24,40" ? DefaultRange : text!;
         public const string DefaultTurnBack = "25,18,12,8";
 
         public static float[] Parse(string? text, string fallback)
