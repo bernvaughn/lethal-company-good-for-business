@@ -287,6 +287,10 @@ namespace GoodForBusiness.Slimes
             else if (NetworkObject.IsSpawned) NetworkObject.Despawn();
         }
 
+        /// <summary>The host decided these kinds are new to the crew. Every peer shows the tips.</summary>
+        [ClientRpc]
+        internal void NewKindTipClientRpc(int[] kinds) => Egg.NewKindTips.Show(kinds);
+
         [ClientRpc]
         private void LeftBehindClientRpc(int kind)
         {

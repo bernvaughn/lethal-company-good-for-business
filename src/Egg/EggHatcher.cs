@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using GameNetcodeStuff;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
@@ -23,6 +24,16 @@ namespace GoodForBusiness.Egg
             var counters = new Dictionary<PlayerControllerB, int>();
             var usedSpots = new Dictionary<PlayerControllerB, List<(float X, float Z)>>();
             int hatched = 0;
+            // Living slimes per kind, counted once before the batch. The new babies are not in it.
+            var aliveBefore = new Dictionary<SlimeType, int>();
+            foreach (var s in SlimeNetworkSync.All)
+            {
+                if (s == null || !s.IsSpawned || (s.Goo != null && s.Goo.isEnemyDead)) continue;
+                aliveBefore.TryGetValue(s.SlimeKind, out int n);
+                aliveBefore[s.SlimeKind] = n + 1;
+            }
+            var hatchedKinds = new List<SlimeType>();
+            var hatchedSyncs = new List<SlimeNetworkSync?>();
             var eggs = Object.FindObjectsOfType<SlimeEggItem>();
             foreach (var egg in eggs)
             {
@@ -48,10 +59,28 @@ namespace GoodForBusiness.Egg
                     counters[holder!] = index;
                 }
                 else spot = egg.transform.position;
-                Hatch(round, prefab, egg, hatchKind, spot);
+                hatchedSyncs.Add(Hatch(round, prefab, egg, hatchKind, spot));
+                hatchedKinds.Add(hatchKind);
                 hatched++;
             }
+            Announce(aliveBefore, hatchedKinds, hatchedSyncs);
             return hatched;
+        }
+
+        private static void Announce(Dictionary<SlimeType, int> aliveBefore, List<SlimeType> kinds, List<SlimeNetworkSync?> syncs)
+        {
+            if (kinds.Count == 0) return;
+            var (decisions, announced) = HatchNotice.Decide(aliveBefore, kinds, GoodForBusinessPlugin.ModConfig.AnnounceNewKind.Value);
+            foreach (var d in decisions) ModLog.Debug(HatchNotice.LogLine(d));
+            if (announced.Count == 0) return;
+            // Any new baby of the batch carries the RPC. Use the last one that is still spawned.
+            for (int i = syncs.Count - 1; i >= 0; i--)
+            {
+                var sync = syncs[i];
+                if (sync == null || !sync.IsSpawned) continue;
+                sync.NewKindTipClientRpc(announced.Select(k => (int)k).ToArray());
+                return;
+            }
         }
 
         private static Vector3 FindHeldSpot(StartOfRound round, Vector3 holderPos, ref int index, List<(float X, float Z)> used)
@@ -77,17 +106,21 @@ namespace GoodForBusiness.Egg
             return holderPos;
         }
 
-        private static void Hatch(StartOfRound round, GameObject prefab, SlimeEggItem egg, SlimeType kind, Vector3 spot)
+        private static SlimeNetworkSync? Hatch(StartOfRound round, GameObject prefab, SlimeEggItem egg, SlimeType kind, Vector3 spot)
         {
-            float factor = SpawnBaby(round, prefab, kind, spot, true);
+            float factor = SpawnBaby(round, prefab, kind, spot, true, out var sync);
             GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Egg hatched into a {kind} baby slime (size factor {factor:0.00}) at {spot}.");
             egg.HatchClientRpc();
             if (egg.NetworkObject.IsSpawned)
                 egg.NetworkObject.Despawn();
+            return sync;
         }
 
         /// <summary>Spawns one baby slime. Shared by egg hatching and the test hotkey. Returns its size factor.</summary>
         internal static float SpawnBaby(StartOfRound round, GameObject prefab, SlimeType kind, Vector3 spot, bool inShip)
+            => SpawnBaby(round, prefab, kind, spot, inShip, out _);
+
+        internal static float SpawnBaby(StartOfRound round, GameObject prefab, SlimeType kind, Vector3 spot, bool inShip, out SlimeNetworkSync sync)
         {
             // Rest the flat bottom on the floor.
             var origin = spot + Vector3.up * 0.5f;
@@ -103,7 +136,7 @@ namespace GoodForBusiness.Egg
             item.hasHitGround = true;
             item.isInElevator = inShip;
             item.isInShipRoom = inShip;
-            var sync = go.GetComponent<SlimeNetworkSync>();
+            sync = go.GetComponent<SlimeNetworkSync>();
             var cfg = GoodForBusinessPlugin.ModConfig;
             float factor = SlimeSize.Roll(cfg.SizeVariation.Value, Random.value);
             sync.Init(kind, factor);

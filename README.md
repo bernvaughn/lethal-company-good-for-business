@@ -195,6 +195,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `Value` | 5 | Scrap value of the egg. A bought egg sells for the same value. |
 | `StorePrice` | 100 | Price in the Company store, 0 to 9999. Needs a restart. |
 | `SoldInStore` | true | Sell the egg in the Company store. False keeps it scrap only. Needs a restart. |
+| `AnnounceNewKind` | true | Show a short tip to every player when an egg hatches a slime whose kind has no other living slime (any size, anywhere, in orbit too). Dead slimes and eggs do not count. The host's setting decides for everyone. |
 
 ### Equipment Slime
 

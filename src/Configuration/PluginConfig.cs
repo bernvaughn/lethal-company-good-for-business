@@ -19,6 +19,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> EggValue { get; }
         public ConfigEntry<int> EggStorePrice { get; }
         public ConfigEntry<bool> EggSoldInStore { get; }
+        public ConfigEntry<bool> AnnounceNewKind { get; }
 
         // Equipment slime
         public ConfigEntry<int> EquipmentSlimeWeight { get; }
@@ -436,6 +437,8 @@ namespace GoodForBusiness.Configuration
                     new AcceptableValueRange<int>(ConfigRules.StorePriceMin, ConfigRules.StorePriceMax)));
             EggSoldInStore = config.Bind("Slime Egg", "SoldInStore", true,
                 "Sell the egg in the Company store. False keeps the egg as scrap only. Needs a restart. Must match on all players.");
+            AnnounceNewKind = config.Bind("Slime Egg", "AnnounceNewKind", true,
+                "Show a short tip to every player when an egg hatches a slime whose kind has no other living slime (any size, anywhere, in orbit too). Dead slimes and eggs do not count. The host's setting decides for everyone. A client's own setting has no effect.");
 
             // Equipment slime
             EquipmentSlimeWeight = config.Bind("Equipment Slime", "Weight", 10,
