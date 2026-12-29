@@ -210,7 +210,7 @@ namespace GoodForBusiness.Slimes
             using var _ = FrameWatch.Time("launch spot search");
             SearchBudget.Charge(3); // probe activation and the structure scan
             ProbedGround.Ensure(round);
-            bool pendingGrid = ProbedGround.Active(round) && !ProbedGround.GridReady;
+            bool pendingGrid = ProbeGridWait.Pending(ProbedGround.Active(round), ProbedGround.GridReady, ProbedGround.GaveUp);
             if (keepOffShip && pendingGrid)
             {
                 LogFallback("probe grid pending, waits for ground");

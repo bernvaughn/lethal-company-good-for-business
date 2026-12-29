@@ -204,3 +204,55 @@ public class FrameCostTests
         Assert.Single(c.EndFrame(11.1f, 7));
     }
 }
+
+public class PlanBudgetTests
+{
+    private const int CellCost = 26; // one strict cell: sample, floor, water, path, hop floor with its ring, body check
+
+    private static int CellsPlaced(int slimes)
+    {
+        var b = new LaunchSearchBudget();
+        Assert.True(b.Begin(1, slimes));
+        int cells = 0;
+        while (b.Charge(CellCost)) cells++;
+        return cells;
+    }
+
+    [Fact]
+    public void OneSlimeKeepsTheTwoHundredUnitCap() => Assert.True(CellsPlaced(1) <= 8);
+
+    [Fact]
+    public void TwentyFiveTooBigSlimesGetEnoughUnitsForACellEach()
+    {
+        Assert.True(CellsPlaced(25) >= 25 * 3); // room for a few tries per slime in open ground
+        Assert.Equal(5000, LaunchSearchBudget.LimitFor(25));
+    }
+
+    [Fact]
+    public void LimitIsCappedForAHardFrameTime()
+    {
+        Assert.Equal(LaunchSearchBudget.MaxPlan, LaunchSearchBudget.LimitFor(500));
+        Assert.Equal(LaunchSearchBudget.PerSearch, LaunchSearchBudget.LimitFor(0));
+    }
+
+    [Fact]
+    public void ABigPlanUsesUpTheFrameForOtherSearches()
+    {
+        var b = new LaunchSearchBudget();
+        b.Begin(4, 25);
+        while (b.Charge(26)) { }
+        Assert.False(b.CanBegin(4));
+        Assert.True(b.CanBegin(5));
+    }
+}
+
+public class ProbeGridWaitTests
+{
+    [Theory]
+    [InlineData(true, false, false, true)]   // building or not yet tried: wait
+    [InlineData(true, true, false, false)]   // ready: search
+    [InlineData(true, false, true, false)]   // every build failed: the capped scan runs, no endless wait
+    [InlineData(false, false, false, false)] // nav mesh moon: never waits
+    public void WaitsOnlyWhileAGridCanStillCome(bool active, bool ready, bool gaveUp, bool pending) =>
+        Assert.Equal(pending, ProbeGridWait.Pending(active, ready, gaveUp));
+}

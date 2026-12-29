@@ -34,6 +34,9 @@ namespace GoodForBusiness.Slimes
         public static bool Building => _job != null;
 
         /// <summary>True when this landing's grid is built and holds ground. Until then every probe sample fails.</summary>
+        /// <summary>True when every build of this phase failed and none runs now: no grid will come.</summary>
+        public static bool GaveUp => _job == null && _builds >= MaxBuildsPerPhase && !GridReady;
+
         public static bool GridReady => _gridId == SlimeLaunch.LandingId && _builtId == _gridId && _builtOk;
         private static int _builtId = int.MinValue;
         private static bool _builtLanded;

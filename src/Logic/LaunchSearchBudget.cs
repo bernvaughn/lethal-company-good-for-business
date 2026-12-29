@@ -19,15 +19,27 @@ namespace GoodForBusiness.Logic
 
         public int Used => _used;
         public bool Exhausted { get; private set; }
-        public int Remaining => Math.Max(0, PerSearch - _used);
+        /// <summary>Most units one planning pass may take, however many slimes it plans (about 100 ms at 10 microseconds a query).</summary>
+        public const int MaxPlan = 10000;
+        private int _limit = PerSearch;
+        public int Limit => _limit;
+        public int Remaining => Math.Max(0, _limit - _used);
+
+        /// <summary>The units a pass over <paramref name="slimes"/> slimes may take: one search's worth for each, up to <see cref="MaxPlan"/>.</summary>
+        public static int LimitFor(int slimes) => Math.Min(MaxPlan, PerSearch * Math.Max(1, slimes));
 
         public bool CanBegin(int frame) => frame != _frame || PerFrame - _frameUsed >= PerSearch;
 
-        public bool Begin(int frame)
+        /// <summary>
+        /// Starts a search. A plan or retry pass for several slimes passes their number: it gets one search's worth for each, so every slime
+        /// can be placed. A single-slime search keeps the 200-unit cap.
+        /// </summary>
+        public bool Begin(int frame, int slimes = 1)
         {
             if (!CanBegin(frame)) return false;
             if (frame != _frame) { _frame = frame; _frameUsed = 0; }
             _used = 0;
+            _limit = LimitFor(slimes);
             Exhausted = false;
             return true;
         }
@@ -36,7 +48,7 @@ namespace GoodForBusiness.Logic
         public bool Charge(int units)
         {
             if (Exhausted) return false;
-            if (_used + units > PerSearch) { Exhausted = true; return false; }
+            if (_used + units > _limit) { Exhausted = true; return false; }
             _used += units;
             _frameUsed += units;
             return true;
@@ -126,5 +138,18 @@ namespace GoodForBusiness.Logic
             _ms.Clear();
             return lines;
         }
+    }
+}
+
+namespace GoodForBusiness.Logic
+{
+    /// <summary>When the launch search must wait for the ground probe grid.</summary>
+    public static class ProbeGridWait
+    {
+        /// <summary>
+        /// Wait only while a grid can still come: the probe is active, the grid is not ready, and the builds have not all failed.
+        /// After the build gave up, the capped scan runs: a slime still gets its own spread point.
+        /// </summary>
+        public static bool Pending(bool probeActive, bool gridReady, bool buildGaveUp) => probeActive && !gridReady && !buildGaveUp;
     }
 }

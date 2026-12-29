@@ -197,7 +197,7 @@ namespace GoodForBusiness.Slimes
             }
             string reason = mesh ? "nav mesh at ramp" : round.shipHasLanded ? "touchdown" :
                 ProbedGround.Building || !ground ? "touchdown budget" : "probe ready";
-            if (!BusinessGooAI.SearchBudget.Begin(Time.frameCount)) return;
+            if (!BusinessGooAI.SearchBudget.Begin(Time.frameCount, ready.Count)) return;
             _doneFor = id;
             Run(round, id, ready, budget, waiting, started);
             LogTiming(reason, (float)(SliceTime.NowMs() - started) / 1000f);
@@ -402,7 +402,7 @@ namespace GoodForBusiness.Slimes
                 _roofUsed = false;
                 return;
             }
-            if (!BusinessGooAI.SearchBudget.Begin(Time.frameCount)) return;
+            if (!BusinessGooAI.SearchBudget.Begin(Time.frameCount, wait.Count)) return;
             wait.Sort((a, b) => a.NetworkObjectId.CompareTo(b.NetworkObjectId));
             _roofRetries++;
             var cfg = GoodForBusinessPlugin.ModConfig;
