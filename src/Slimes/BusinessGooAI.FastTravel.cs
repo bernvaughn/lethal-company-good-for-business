@@ -14,6 +14,7 @@ namespace GoodForBusiness.Slimes
         /// </summary>
         internal string? GoFast(StartOfRound round, Vector3 point, string why)
         {
+            if (!InFacility && TrySuperJump(round, point, why == "rescue" ? "to a wrapped player" : why)) return null;
             bool aboard = !IsTooBig && IsAboard(round);
             bool deck = IsTooBig && AtDeck(round);
             if (aboard && !ShipWalkMap.CanLeave(transform.position)) return LeaveByLaunchNow(round, LeaveReason.NoWalkRoute, why);
