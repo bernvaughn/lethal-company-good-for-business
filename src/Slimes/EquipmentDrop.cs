@@ -21,7 +21,6 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (round == null || round.currentLevel == null || ItemPool.IsCompanyScene(round.currentLevel.sceneName)) return;
 
-            bool warnedEmpty = false;
             foreach (var goo in GooSpawner.Live.ToArray())
             {
                 if (goo == null || !goo.IsSpawned || goo.isEnemyDead) continue;

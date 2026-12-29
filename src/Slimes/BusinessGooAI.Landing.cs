@@ -27,7 +27,6 @@ namespace GoodForBusiness.Slimes
             return !clear;
         }
         internal static Vector2 LaneDirOf(Vector3 localFoot, (float x, float z) hmin, (float x, float z) hmax) => LaneDir(localFoot, hmin, hmax);
-        internal bool LandingProbeFree => !IsFloating || OnShell || InChain;
 
         /// <summary>Discs of the slimes that stand outside, and the goals of those that fly. The slime itself and the floating, aboard and facility ones are left out.</summary>
         internal static List<(float x, float z, float r)> OutsideDiscs(StartOfRound round, BusinessGooAI? except, ICollection<BusinessGooAI>? alsoSkip = null)

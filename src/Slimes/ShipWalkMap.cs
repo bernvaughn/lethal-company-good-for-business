@@ -821,15 +821,6 @@ namespace GoodForBusiness.Slimes
 
         public static bool OverlapsOpening(Vector3 world, float radius) => OverlapsOpening(world, radius, out _);
 
-        /// <summary>True when the point lies on the covered ship floor (a room, a stair), where openings are measured.</summary>
-        public static bool OnCoveredShip(Vector3 world)
-        {
-            if (_graph == null || _ship == null) return false;
-            var l = _ship.InverseTransformPoint(world);
-            int n = _graph.NearestNode(l.x, l.y + 0.1f, l.z, 0.75f);
-            return n >= 0 && _graph[n].Kind == FloorKind.Ship && _graph[n].Covered;
-        }
-
         /// <summary>
         /// True when a body of this radius can walk from one point to the other without squeezing: both lie in the same
         /// region of nodes wide enough for the body. A point off the map, or on a floor of another level, passes.

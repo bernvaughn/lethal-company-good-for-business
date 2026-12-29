@@ -28,8 +28,6 @@ namespace GoodForBusiness.Slimes
         public bool NoExitDoorSqueeze;
         /// <summary>On a bridge strip: hop only along its centre line, and count the nav mesh height as floor.</summary>
         public StripGuide? Strip;
-        /// <summary>This hop may cross a shut ship door. No hop caller sets it: only a launch, a fly-home or a door shot passes a shut door.</summary>
-        public bool DoorPass;
         /// <summary>The slime carries a load home. Within the last hops it passes the door keep-out and idle slimes (see RightOfWay).</summary>
         public bool Carrier;
 
@@ -56,7 +54,6 @@ namespace GoodForBusiness.Slimes
     public class SlimeHopper : NetworkBehaviour
     {
         internal static readonly List<SlimeHopper> All = new List<SlimeHopper>();
-        private const float BaseRadius = 0.12f;
         private const float MinHop = HopLength.MinHop;
         internal const float PlayerRadius = 0.4f;
         private const float DoorKeepOut = 1.5f;
@@ -662,7 +659,7 @@ namespace GoodForBusiness.Slimes
                 }
                 if (rules.KeepInBox && !HopTargets.InBox(c, (bounds.min.x, bounds.min.z), (bounds.max.x, bounds.max.z), radius)) { _tally.Add(HopRefusal.OutsideShipBox); return false; }
                 if (rules.KeepFromDoor && !carrierNear && hasDoor && !HopTargets.OutsideKeepOut(c, (doorPos.x, doorPos.z), DoorKeepOut * Mathf.Max(1f, scale * 0.5f))) { _tally.Add(HopRefusal.DoorKeepOut); return false; }
-                if (!rules.DoorPass && ShipDoorGate.Blocks(round, worldFrom, new Vector3(c.x, worldFrom.y, c.z), _squeezePass ? DoorCross.Squeeze : DoorCross.Hop, false)) { _tally.Add(HopRefusal.DoorShut); return false; }
+                if (ShipDoorGate.Blocks(round, worldFrom, new Vector3(c.x, worldFrom.y, c.z), _squeezePass ? DoorCross.Squeeze : DoorCross.Hop, false)) { _tally.Add(HopRefusal.DoorShut); return false; }
                 if (rules.KeepOutOfRoom && !bounds.Contains(worldFrom) && bounds.Contains(new Vector3(c.x, bounds.center.y, c.z))) { _tally.Add(HopRefusal.OutsideShipBox); return false; }
                 if (!HopTargets.IsClearOrSeparating((worldFrom.x, worldFrom.z), c, radius, slimeDiscs)) { _tally.Add(HopRefusal.OtherSlime); return false; } // a slime in a pile may hop away
                 if (!HopTargets.IsClear(c, radius, playerDiscs)) { _tally.Add(HopRefusal.Player); return false; }

@@ -24,7 +24,6 @@ namespace GoodForBusiness.Logic
     {
         public const float PlayerBlockMeters = 6f;
         public const float WaitRingExtra = 3f;
-        public const float EatDanceSeconds = 6f;
 
         /// <summary>A Medic never eats from itself.</summary>
         public static bool CanEatFrom(ulong eaterId, ulong medicId) => eaterId != medicId;

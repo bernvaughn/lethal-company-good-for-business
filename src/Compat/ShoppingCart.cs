@@ -15,7 +15,6 @@ namespace GoodForBusiness.Compat
     internal static class ShoppingCart
     {
         public const string Guid = "com.github.WhiteSpike.ShoppingCart";
-        private const string Asm = "CustomItemBehaviourLibrary";
         private const string BaseType = "CustomItemBehaviourLibrary.AbstractItems.ContainerBehaviour";
         private static bool _resolved, _broken;
         private static Type? _container;

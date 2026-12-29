@@ -10,8 +10,6 @@ namespace GoodForBusiness.Logic
         public const string DefaultFeedRanges = "10-40,20-60,30-80,40-100";
         public const string DefaultChipRanges = "0-0,0-0,50-150,100-300";
         public const int ValueCap = 10000;
-        public const string ChipName = "Chips";
-        public const string LuckyChipName = "Lucky Chip";
         public const string KeyEntry = "key";
         public const string LuckyTip = "I'm feeling lucky! (feed): Hold [E]";
         public const string LuckyScan = "Lucky feeds start when grown";

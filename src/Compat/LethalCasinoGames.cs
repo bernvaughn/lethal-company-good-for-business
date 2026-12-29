@@ -35,8 +35,6 @@ namespace GoodForBusiness.Compat
         private static readonly string[] TypeNames = { "SlotMachine", "Blackjack", "Roulette", "TheWheel" };
         private static bool _patched;
 
-        public static bool Patched => _patched;
-
         // ---- Patching ----
 
         public static void TryPatch(Harmony harmony)

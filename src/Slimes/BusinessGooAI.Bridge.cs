@@ -24,8 +24,6 @@ namespace GoodForBusiness.Slimes
 
         private enum BridgeStepResult { None, Use, Handled }
 
-        private static (int, int) Cell(Vector3 v) => (Mathf.RoundToInt(v.x), Mathf.RoundToInt(v.z));
-
         private bool LogOnce(FoundStrip s, bool use)
         {
             var st = s.Strip.Start;

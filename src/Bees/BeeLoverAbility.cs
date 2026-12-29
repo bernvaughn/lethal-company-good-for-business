@@ -32,12 +32,6 @@ namespace GoodForBusiness.Bees
         /// <summary>Host only. True while a trip runs, after the day's job is done, or while a free hive is left.</summary>
         public bool HasWork { get; private set; }
 
-        public static bool HasWorkFor(BusinessGooAI goo)
-        {
-            var a = goo != null ? goo.GetComponent<BeeLoverAbility>() : null;
-            return a != null && a.HasWork;
-        }
-
         private void Awake()
         {
             _goo = GetComponent<BusinessGooAI>();

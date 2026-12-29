@@ -26,8 +26,6 @@ namespace GoodForBusiness.Logic
     public static class HitSource
     {
         public const string Unknown = "unknown";
-        /// <summary>A hit record is fresh for this long.</summary>
-        public const float FreshSeconds = 1.5f;
 
         /// <summary>"name (Type)", or just one of them, or "unknown" when both are empty.</summary>
         public static string Name(string? objectName, string? typeName)

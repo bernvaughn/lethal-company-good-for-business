@@ -42,7 +42,6 @@ namespace GoodForBusiness.Logic
         public const float BobMeters = 0.3f;
         public const float BobRadiansPerSecond = 0.5f;
         private const float TwoPi = (float)(Math.PI * 2.0);
-        public const float DefaultHeightSpread = 10f;
         public const float MaxSizeSpread = 1.5f;
         public const float MinBobSpeed = 0.35f;
         public const float MaxBobSpeed = 0.7f;

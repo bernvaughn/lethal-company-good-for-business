@@ -12,7 +12,6 @@ namespace GoodForBusiness.Compat
     {
         public const string Guid = "FlipMods.TooManyEmotes";
         private static bool _resolved, _broken;
-        private static IDictionary? _controllers;
         private static FieldInfo? _controllersField;
         private static MemberInfo? _isEmoting;
 
@@ -44,19 +43,6 @@ namespace GoodForBusiness.Compat
             _controllersField = Link.Member("EmoteControllerPlayer", "allPlayerEmoteControllers") as FieldInfo;
             _isEmoting = Link.Member("EmoteControllerPlayer", "isPerformingEmote");
             if (_controllersField == null || _isEmoting == null) Break("EmoteControllerPlayer.allPlayerEmoteControllers / isPerformingEmote not found");
-        }
-
-        /// <summary>Find a field or property by name on the type or any base type (isPerformingEmote lives on EmoteController, as a field).</summary>
-        private static MemberInfo? FindMember(Type? type, string name)
-        {
-            for (var t = type; t != null; t = t.BaseType)
-            {
-                var f = t.GetField(name, Reflect.All | BindingFlags.DeclaredOnly);
-                if (f != null) return f;
-                var p = t.GetProperty(name, Reflect.All | BindingFlags.DeclaredOnly);
-                if (p != null) return p;
-            }
-            return null;
         }
 
         private static bool ReadBool(MemberInfo member, object target)

@@ -215,7 +215,6 @@ namespace GoodForBusiness.Logic
     {
         public const float DeckOverhang = 1.5f;
         public const float DropDepth = 2f;
-        public const float StepTolerance = 0.5f;
         public const float Stride = 0.25f;
 
         /// <summary>

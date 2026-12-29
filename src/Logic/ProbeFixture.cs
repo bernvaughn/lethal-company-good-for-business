@@ -11,8 +11,6 @@ namespace GoodForBusiness.Logic
         public int Half;
         public float Cell, OriginX, OriginZ, SeedX, SeedZ, SeedFloorY;
         public ProbeCell[] Cells = new ProbeCell[0];
-        /// <summary>Layer and collider name of each hit, by column index, in the order of the column's hits (for reading only).</summary>
-        public Dictionary<int, string> Notes = new Dictionary<int, string>();
     }
 
     /// <summary>

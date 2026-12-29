@@ -36,7 +36,6 @@ namespace GoodForBusiness.Logic
     /// <summary>The Medic Slime goes to a badly hurt player outside. Healing stays the player's bite. Pure logic.</summary>
     public static class MedicCall
     {
-        public const int DefaultLevel = 50;
 
         /// <summary>The most hurt player the Medic goes to, then the nearest. -1 for none.</summary>
         public static int Pick(IReadOnlyList<MedicPlayer> players, int level, float range, float jumpReach)

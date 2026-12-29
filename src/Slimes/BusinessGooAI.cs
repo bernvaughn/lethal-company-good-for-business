@@ -43,7 +43,6 @@ namespace GoodForBusiness.Slimes
         public SlimeNetworkSync? Sync => _sync;
         private int _pendingStage;
         private int _pendingHealth;
-        private bool _wasMoving;
         private float _nextScan;
         private float _fleeUntil;
         internal bool Fleeing => _fleeUntil > 0f;
@@ -118,7 +117,6 @@ namespace GoodForBusiness.Slimes
         private TooBigAbility.TooBigFace _faceShown;
         private TooBigAbility.LandingFlight _flight;
         private bool _flightFromFloat;
-        private bool _comingInside;
         private float _squeezeUntil;
 
         /// <summary>
@@ -1176,9 +1174,6 @@ namespace GoodForBusiness.Slimes
         }
 
         // ---- Lantern trip (host) ----
-
-        /// <summary>The point of the main entrance, outside (true) or inside (false). Null when the level has none.</summary>
-        private static Vector3? MainDoor(bool outside) => outside ? _doorOut : _doorIn;
 
         private static readonly DoorLookup DoorCache = new DoorLookup();
         private static Vector3? _doorOut, _doorIn;
@@ -2472,8 +2467,6 @@ namespace GoodForBusiness.Slimes
             }
             return best;
         }
-
-        private float NearestMonster() => NearestMonster(out _);
 
         private float NearestMonster(out EnemyAI? who)
         {

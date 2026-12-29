@@ -31,8 +31,6 @@ namespace GoodForBusiness.Logic
         /// <summary>A turret fires 30 m ahead, within about a third of its rotation range (15 degrees each way).</summary>
         public const float TurretRange = 30f;
         public const float TurretHalfAngleDeg = 15f;
-        /// <summary>A turret zone is wider than the shot by this many degrees, so a slime stays well out of the line.</summary>
-        public const float TurretMarginDeg = 10f;
 
         public static string MoveOffLine(string kind, string danger, float distance, string? reason = null)
             => "Slime moves off (" + kind + "): " + danger + " " + distance.ToString("0.0", CultureInfo.InvariantCulture) + " m" + (reason != null ? ", " + reason : "");

@@ -10,7 +10,6 @@ namespace GoodForBusiness.Logic.SoftMods
     public static class ModSpecs
     {
         private static MemberSpec F(string n, bool opt = false) => new MemberSpec(n, Field, opt);
-        private static MemberSpec P(string n, bool opt = false) => new MemberSpec(n, Property, opt);
         private static MemberSpec FP(string n, bool opt = false) => new MemberSpec(n, FieldOrProperty, opt);
         private static MemberSpec M(string n, bool opt = false, string? param = null) => new MemberSpec(n, Method, opt, param);
 

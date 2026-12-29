@@ -98,13 +98,6 @@ namespace GoodForBusiness.Slimes
             }
         }
 
-        /// <summary>The turret zones only. Do not change the list.</summary>
-        public static IReadOnlyList<DangerZone> TurretZones()
-        {
-            Refresh();
-            return TurretOnly;
-        }
-
         /// <summary>True when the zone belongs to this turret.</summary>
         public static bool IsZoneOf(DangerZone z, Turret? t)
         {

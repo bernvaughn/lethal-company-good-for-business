@@ -28,7 +28,6 @@ namespace GoodForBusiness.Slimes
         private readonly Dictionary<ulong, string> _leftLogged = new Dictionary<ulong, string>();
         private int _leftLanding = -1;
         private readonly Dictionary<int, TurretItemVerdict> _verdicts = new Dictionary<int, TurretItemVerdict>();
-        private readonly Dictionary<int, string> _lefts = new Dictionary<int, string>();
 
         /// <summary>The turret that covers the body this trip goes to take at its own risk, or null. Only until the body is taken. A hit still sends the slime away.</summary>
         internal Turret? RiskTurret
@@ -431,13 +430,11 @@ namespace GoodForBusiness.Slimes
             _goal = ent.outside;
             float total = 0f;
             foreach (var r in res) if (r.Id == pick) total = r.RouteMeters ?? 0f;
-            _insideRoute = total;
             Log($"goes into the facility for {_bodyName} (route {total:0} m).");
             return true;
         }
 
         private float _nextInsideScan;
-        private float _insideRoute;
 
         private List<(GrabbableObject obj, int k)> InsideCandidates(Vector3 pos)
         {

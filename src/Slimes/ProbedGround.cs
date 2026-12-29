@@ -206,7 +206,7 @@ namespace GoodForBusiness.Slimes
                 bool inCasino = CasinoWatch.InteriorColumn(x, z, out float roomMin, out float roomMax);
                 RoomHits.Clear();
                 Cols.Clear();
-                bool oldTop = false, anyTop = false; int topLayer = 0; float topY = float.MinValue;
+                bool anyTop = false; int topLayer = 0; float topY = float.MinValue;
                 for (int i = 0; i < n; i++)
                 {
                     var h = Hits[i];
@@ -222,7 +222,7 @@ namespace GoodForBusiness.Slimes
                     int layer = col.gameObject.layer;
                     if ((mask & (1 << layer)) == 0)
                     {
-                        if (h.point.y > topY && h.point.y > bestY) { anyTop = true; oldTop = false; topLayer = layer; topY = h.point.y; }
+                        if (h.point.y > topY && h.point.y > bestY) { anyTop = true; topLayer = layer; topY = h.point.y; }
                         continue;
                     }
                     if (col.GetComponentInParent<GrabbableObject>() != null || col.GetComponentInParent<EnemyAI>() != null

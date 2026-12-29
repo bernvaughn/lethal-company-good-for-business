@@ -10,8 +10,6 @@ namespace GoodForBusiness.Logic
     /// </summary>
     public static class MedicBites
     {
-        public const int HealDefault = 20;
-        public const int StepsDefault = 3;
         public const int MaxPlayerHealth = 100;
 
         /// <summary>Can this player take a bite now? The bite may never take the slime to 0 health.</summary>

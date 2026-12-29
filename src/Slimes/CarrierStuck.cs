@@ -58,9 +58,6 @@ namespace GoodForBusiness.Slimes
                 _log($"refused by {refusal}{(blocker.Length > 0 ? " (" + blocker + ")" : "")} for {secs:0} s at ({pos.x:0.0}, {pos.y:0.0}, {pos.z:0.0}).");
         }
 
-        /// <summary>Restarts only the progress clock, as after a new goal.</summary>
-        public void ResetProgress() => _progress.Reset();
-
         private static bool Route(Vector3 from, Vector3 to)
         {
             var path = new UnityEngine.AI.NavMeshPath();

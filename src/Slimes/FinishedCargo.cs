@@ -34,6 +34,5 @@ namespace GoodForBusiness.Slimes
 
         public static bool Contains(GrabbableObject? g) { Refresh(); return g != null && Items.Contains(g); }
 
-        public static bool ContainsBody(int player) { Refresh(); return Bodies.Contains(player); }
     }
 }

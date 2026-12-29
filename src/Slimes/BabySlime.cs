@@ -58,8 +58,6 @@ namespace GoodForBusiness.Slimes
         private float _deathStart;
         private float _deathSeconds = 1f;
         private static AudioClip? _eatClip;
-        /// <summary>A baby slime item is drawn and grabbed this much bigger than the base body, so a player can see it.</summary>
-        internal const float ItemSizeBoost = SlimeBody.BabyBoost;
 
         private int CreatureStage => _item == null && _sync != null && _sync.Goo != null ? _sync.Goo.SizeStage.Value : 0;
 

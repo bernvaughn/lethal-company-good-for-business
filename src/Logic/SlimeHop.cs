@@ -38,8 +38,6 @@ namespace GoodForBusiness.Logic
         private bool _hopInFlight;
 
         public bool IsHopping => _hopping;
-        public int HopsLeft => _hopsLeft;
-        public float IdleRemaining => _timer;
 
         /// <summary>Advance by dt. Returns StartHop when the caller must pick a target and start one hop.</summary>
         public HopEvent Tick(float dt, bool canHop, HopSettings settings, Random rng)

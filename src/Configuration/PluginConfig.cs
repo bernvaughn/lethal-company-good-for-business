@@ -8,8 +8,6 @@ namespace GoodForBusiness.Configuration
 {
     public class PluginConfig
     {
-        private readonly ConfigFile _config;
-
         // General
         public ConfigEntry<bool> EnableMod { get; }
         public ConfigEntry<bool> DebugLogging { get; }
@@ -68,8 +66,6 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> LanternShipLightFactor { get; }
         public ConfigEntry<float> LanternDaylightFactor { get; }
         public ConfigEntry<float> LanternGlowStrength { get; }
-        public ConfigEntry<float> LighthouseLumen { get; }
-        public ConfigEntry<float> LighthouseMeters { get; }
         public ConfigEntry<bool> GiantBeacon { get; }
         public ConfigEntry<bool> GiantSearchlight { get; }
         public ConfigEntry<bool> GiantDoorGlow { get; }
@@ -182,7 +178,6 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> NotFoodNames { get; }
 
         // Visuals
-        public ConfigEntry<bool> SlimesFacePlayers { get; }
         public ConfigEntry<bool> SlimeSquish { get; }
         public ConfigEntry<float> SqueezeMinDrawnWidth { get; }
         public ConfigEntry<float> SqueezeMaxDrawnHeight { get; }
@@ -199,7 +194,6 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> JumpBoost { get; }
         public ConfigEntry<float> BounceSoundVolume { get; }
         public ConfigEntry<bool> DanceWithEmotes { get; }
-        public ConfigEntry<float> SlimeBobAmount { get; }
         public ConfigEntry<int> SizeVariation { get; }
 
         // Behaviour
@@ -263,7 +257,6 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> ChainMaxDepthMeters { get; }
         public ConfigEntry<float> LaunchMinMeters { get; }
         public ConfigEntry<float> LaunchMaxMeters { get; }
-        public ConfigEntry<float> TooBigLaunchSecondsBeforeTouchdown { get; }
         public ConfigEntry<float> TooBigNearShipMinMeters { get; }
         public ConfigEntry<float> TooBigNearShipMaxMeters { get; }
         public ConfigEntry<string> TooBigRoamMetersPerSizeStage { get; }
@@ -482,8 +475,6 @@ namespace GoodForBusiness.Configuration
 
         public PluginConfig(ConfigFile config)
         {
-            _config = config;
-
             // General
             EnableMod = config.Bind("General", "EnableMod", true, "Enable the GoodForBusiness mod. Needs a game restart. Every player must use the same value: with it off, the mod adds no network prefabs, so that player cannot join a host that has it on.");
             DebugLogging = config.Bind("General", "DebugLogging", false, "Enable debug logging.");
@@ -625,10 +616,6 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("Strength of the Lantern's body glow. 0 turns it off. At most 1, so the body never turns white and the face stays dark.", new AcceptableValueRange<float>(0f, Logic.LanternDim.MaxGlowStrength)));
             LanternLightMultiplierPerSizeStage = config.Bind("Lantern Slime", "LightMultiplierPerSizeStage", StageBonus.DefaultLanternMultipliers,
                 new ConfigDescription("Comma-separated multiplier per size stage, the first entry for the first grown size. It scales the grown lumen and range. Each entry must be 0 or more. A short list uses the default for the missing stages.", null));
-            LighthouseLumen = config.Bind("Lantern Slime", "LighthouseLumen", 80000f,
-                new ConfigDescription("(Unused, kept so old configs load.) Light strength (lumen) of a too-big Lantern Slime on the deck, while the ship is landed. A bigger size stage above the first too-big stage makes it stronger.", new AcceptableValueRange<float>(0f, 1000000f)));
-            LighthouseMeters = config.Bind("Lantern Slime", "LighthouseMeters", 60f,
-                new ConfigDescription("(Unused, kept so old configs load.) Light range in metres of a too-big Lantern Slime on the deck, while the ship is landed. It lights the ground around the ship.", new AcceptableValueRange<float>(0f, 200f)));
             GiantBeacon = config.Bind("Lantern Slime", "GiantBeacon", true,
                 "A too-big Lantern on a moon sends a thin column of light straight up, visible from anywhere on the moon.");
             GiantSearchlight = config.Bind("Lantern Slime", "GiantSearchlight", true,
@@ -830,7 +817,6 @@ namespace GoodForBusiness.Configuration
                 "Comma-separated words, matched like FoodNames. A match is never food, whatever the other boxes say. The item can still be fed, without the bonus.");
 
             // Visuals
-            SlimesFacePlayers = config.Bind("Visuals", "SlimesFacePlayers", true, "Slimes will face the nearest player.");
             DeathBurst = config.Bind("Visuals", "DeathBurst", true, "A dying slime swells and bursts into goo. False plays the old shrink. Visual only.");
             SlimeSquish = config.Bind("Visuals", "SlimeSquish", true, "Slimes squash and stretch when they bob and hop. Visual only.");
             SqueezeMinDrawnWidth = config.Bind("Visuals", "SqueezeMinDrawnWidth", DoorSqueeze.MinDrawnWidthDefault,
@@ -850,9 +836,6 @@ namespace GoodForBusiness.Configuration
             BounceMaxSpeed = config.Bind("Bounce", "BounceMaxSpeed", SlimeBounce.MaxSpeedDefault, new ConfigDescription("The largest bounce speed in metres per second, jump boost included. About 7.5 m of height at 24.", new AcceptableValueRange<float>(SlimeBounce.MaxSpeedLow, SlimeBounce.MaxSpeedHigh)));
             JumpBoost = config.Bind("Bounce", "JumpBoost", SlimeBounce.JumpBoostDefault, new ConfigDescription("Holding jump at the moment of landing multiplies the bounce speed by this. 1 gives no boost.", new AcceptableValueRange<float>(SlimeBounce.JumpBoostMin, SlimeBounce.JumpBoostMax)));
             BounceSoundVolume = config.Bind("Bounce", "BounceSoundVolume", SlimeBounce.VolumeDefault, new ConfigDescription("Volume of the soft boing a slime makes when a player bounces on it. 0 turns the sound off.", new AcceptableValueRange<float>(SlimeBounce.VolumeMin, SlimeBounce.VolumeMax)));
-            SlimeBobAmount = config.Bind("Visuals", "SlimeBobAmount", 0.5f,
-                new ConfigDescription("Amount slimes bob up and down while idle. Must be non-negative.",
-                    new AcceptableValueRange<float>(ConfigRules.BobMin, float.MaxValue)));
 
             // Behaviour
             SlimesHop = config.Bind("Behaviour", "SlimesHop", true, "Slimes hop to new spots in the ship between idle spells.");
@@ -910,7 +893,7 @@ namespace GoodForBusiness.Configuration
             TooBigRoamMetersPerSizeStage = config.Bind("Wander", "TooBigRoamMetersPerSizeStage", TooBigRoam.DefaultRange,
                 "How far from the ship ramp a slime too big for the ship roams while landed, in metres, one entry per size stage. Only the too-big stages are used. A braver slime goes a little farther.");
             LaunchOnLanding = config.Bind("Wander", "LaunchOnLanding", true,
-                "Slimes fly off the ship in an arc when it lands, so they do not need a walk route to the ground. Too-big slimes go shortly before touchdown (see TooBigLaunchSecondsBeforeTouchdown). Slimes with a job away from the ship go on the first door opening after each landing (also when the door is already open). When false, slimes use the walk route.");
+                "Slimes fly off the ship in an arc when it lands, so they do not need a walk route to the ground. Too-big slimes go at the start of the landing descent. Slimes with a job away from the ship go on the first door opening after each landing (also when the door is already open). When false, slimes use the walk route.");
             LaunchStaggerSeconds = config.Bind("Wander", "LaunchStaggerSeconds", LaunchStagger.Default,
                 new ConfigDescription("Seconds between door-size slimes leaving the ship at landing, nearest the door first. 0 launches them all at once. The whole launch never takes longer than 4 seconds: with many slimes the gap shrinks to fit.",
                     new AcceptableValueRange<float>(LaunchStagger.Min, LaunchStagger.Max)));
@@ -981,9 +964,6 @@ namespace GoodForBusiness.Configuration
             LaunchMaxMeters = config.Bind("Wander", "LaunchMaxMeters", ConfigRules.LaunchMaxMetersDefault,
                 new ConfigDescription("A launched door-size slime lands at most this far from the ship's hull, in metres. It is always at least 1 m more than LaunchMinMeters.",
                     new AcceptableValueRange<float>(ConfigRules.LaunchMaxMetersMin, ConfigRules.LaunchMaxMetersMax)));
-            TooBigLaunchSecondsBeforeTouchdown = config.Bind("Wander", "TooBigLaunchSecondsBeforeTouchdown", ConfigRules.TooBigLaunchLeadDefault,
-                new ConfigDescription("(Unused, kept so old configs load.) Too-big slimes now launch at the start of the landing descent, one after another, and all land before touchdown.",
-                    new AcceptableValueRange<float>(ConfigRules.TooBigLaunchLeadMin, ConfigRules.TooBigLaunchLeadMax)));
             TooBigNearShipMinMeters = config.Bind("Wander", "TooBigNearShipMinMeters", ConfigRules.NearShipMinMetersDefault,
                 new ConfigDescription("A too-big slime that stays near the ship rests at least this far from the hull (outer deck included) to its edge, in metres. A bigger slime stands further back.",
                     new AcceptableValueRange<float>(ConfigRules.NearShipMinMetersMin, ConfigRules.NearShipMinMetersMax)));

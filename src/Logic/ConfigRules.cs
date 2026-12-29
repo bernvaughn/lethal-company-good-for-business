@@ -26,7 +26,6 @@ namespace GoodForBusiness.Logic
         public const float TripSecondsMax = 3600f;
         public const int FoodMultiplierMin = 1;
         public const int FoodMultiplierMax = 100;
-        public const float BobMin = 0f;
         public const float IdleSecondsMin = 1f;
         public const float IdleSecondsMax = 600f;
         public const float CompanyRangeMultiplierMin = 1f;
@@ -63,9 +62,6 @@ namespace GoodForBusiness.Logic
         public const float ChainMaxDepthMin = 6f;
         public const float ChainMaxDepthMax = 60f;
         public const float ChainMaxDepthDefault = 18f;
-        public const float TooBigLaunchLeadMin = 0f;
-        public const float TooBigLaunchLeadMax = 15f;
-        public const float TooBigLaunchLeadDefault = 3f;
         public const float NearShipMinMetersMin = 2f;
         public const float NearShipMinMetersMax = 60f;
         public const float NearShipMinMetersDefault = 15f;

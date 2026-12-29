@@ -185,9 +185,6 @@ namespace GoodForBusiness.Slimes
             return deck;
         }
 
-        private bool WorldBlocked(StartOfRound round, Vector3 a, Vector3 b, float radius, bool arc = false)
-            => WorldHit(round, round.elevatorTransform, a, b, radius, arc).HasValue;
-
         private ShotBlocker? WorldBlocked(StartOfRound round, Transform ship, Vector3 localA, Vector3 localB, float radius, bool arc)
             => WorldHit(round, ship, ship.TransformPoint(localA), ship.TransformPoint(localB), radius, arc);
 

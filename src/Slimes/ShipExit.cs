@@ -56,8 +56,6 @@ namespace GoodForBusiness.Slimes
         }
 
         public static Vector3 InsideWorld(StartOfRound round) => ToWorld(round, Get(round)?.Inside);
-        public static Vector3 ThresholdWorld(StartOfRound round) => ToWorld(round, Get(round)?.Threshold);
-        public static Vector3 OutsideWorld(StartOfRound round) => ToWorld(round, Get(round)?.Outside);
         public static bool TryOutsideWorld(StartOfRound? round, out Vector3 p)
         {
             var r = Get(round);
@@ -69,11 +67,6 @@ namespace GoodForBusiness.Slimes
             var r = Get(round);
             p = r != null ? round!.elevatorTransform.TransformPoint(r.Threshold) : default;
             return r != null;
-        }
-        public static Vector3 NormalWorld(StartOfRound round)
-        {
-            var r = Get(round);
-            return r != null ? round.elevatorTransform.TransformDirection(r.Normal) : round.elevatorTransform.right;
         }
 
         /// <summary>The opening width. 0 when no exit is known (then no size is clamped).</summary>

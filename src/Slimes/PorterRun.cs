@@ -30,7 +30,6 @@ namespace GoodForBusiness.Slimes
         private static int _trapWatchLanding = -1;
         private float _nextWatch;
         private readonly Dictionary<int, NetworkObject> _watchObjs = new Dictionary<int, NetworkObject>();
-        private List<TrapSighting> _sights = new List<TrapSighting>();
 
         static PorterRun() { TurretRiskSlots.LiveTests.Add(id => Live.TryGetValue(id, out var r) && r.IsLiveRun); }
 
@@ -484,7 +483,6 @@ namespace GoodForBusiness.Slimes
                     X = p.x, Y = p.y, Z = p.z, PileMeters = pile, SlimeMeters = Flat(here, p),
                 });
             }
-            _sights = sights;
             var fresh = Watch.Update(Time.time, sights);
             if (DebugOn)
                 foreach (var s in fresh)

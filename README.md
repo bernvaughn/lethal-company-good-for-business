@@ -257,7 +257,6 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `SearchlightMeters` | 60 | Reach of the searchlight from the ship. Each size stage above the first too-big stage adds half. |
 | `SearchlightIgnore` | (empty) | More monster names the searchlight skips. |
 | `SearchlightBrightness` | 0.25 | Brightness of the searchlight line and its red landing spot, 0 to 1. 1 is the old strength. 0 hides the line. |
-| `LighthouseLumen`, `LighthouseMeters` | | Unused, kept so old configs load. |
 
 Light by place: the Lantern's light is full in the facility. On the ship, and for a too-big Lantern floating in orbit, it is `ShipLightFactor`. Outside it is `DaylightFactor` by day and rises to full at night (dusk runs 17:00 to 20:00 on the game clock; eclipse, storm, fog, flood, rain and dust darken the sky by their own amounts). The host works the factor out from the synced clock and weather, not from the sun light (the game dims that for a player who is inside), so every player sees the same level. The light fades over about 1.5 s. The beacon, searchlight and door glows follow the outdoor rule: dim by day, brightest at night, in fog and in an eclipse. The roof light casts no shadows, so at night it can still light the ship's inside.
 
@@ -501,8 +500,6 @@ Carriers use the jump for their jobs: a Porter or Forager to a far loose item an
 
 | Key | Default | Meaning |
 |---|---|---|
-| `SlimesFacePlayers` | true | Slimes face the nearest player. |
-| `SlimeBobAmount` | 0.5 | How much slimes bob while idle. |
 | `SizeVariation` | 20 | Percent each slime may differ from its stage size. 0 turns it off. |
 | `SlimeSquish` | true | Slimes squash and stretch when they bob and hop. Visual only. |
 | `SqueezeMinDrawnWidth` | 0.65 | A squeezing slime (hop through an opening, exit door) is drawn no narrower than this share (0.3 to 1) of its width. Visual only. |
@@ -556,7 +553,6 @@ A door-size slime that grows inside the facility goes home. It walks to the near
 | `LadderJumpMaxRiseMeters` | 25 | The most height such a jump covers, up or down, in metres (2 to 50). |
 | `LaunchMinMeters` | `10` | A launched slime lands at least this far from the ship's hull, outer deck and ramp included, in metres (2 to 40). |
 | `LaunchMaxMeters` | `20` | A launched door-size slime lands at most this far from the hull, in metres (4 to 60). Always at least 1 m above `LaunchMinMeters`. |
-| `TooBigLaunchSecondsBeforeTouchdown` | `3` | Unused, kept so old configs load. Too-big slimes now launch at the start of the landing descent. |
 | `TooBigNearShipMinMeters` | `15` | A too-big slime that stays near the ship rests at least this far from the hull, outer deck included, to its edge, in metres (2 to 60). |
 | `TooBigNearShipMaxMeters` | `25` | The most it rests from the hull to its edge, in metres (4 to 100). Always at least 1 m above the min. |
 | `LaunchStaggerSeconds` | 0.15 | Seconds between door-size slimes leaving the ship at landing, nearest the door first (0 to 2). 0 launches them all at once. The whole launch never takes longer than 4 s: with many slimes the gap shrinks to fit. |

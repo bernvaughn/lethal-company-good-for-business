@@ -19,7 +19,6 @@ namespace GoodForBusiness.Logic
     {
         /// <summary>A slime farther than this from the emoting player does not join in.</summary>
         public const float Range = 12f;
-        public const float EaseSeconds = SlimeDance.Ease;
 
         public static bool ShouldDance(EmoteDanceInput i)
         {

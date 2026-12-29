@@ -22,8 +22,6 @@ namespace GoodForBusiness.Logic
         public const float TrailRadiansPerMeterSecond = 0.04f;
         /// <summary>Seconds between two links letting go in orbit.</summary>
         public const float ReleaseIntervalSeconds = 1.2f;
-        /// <summary>Least seconds between two drops near the ground.</summary>
-        public const float DropIntervalSeconds = 0.6f;
         /// <summary>The lowest link drops when it would come this close to the ground.</summary>
         public const float DropClearance = 3f;
         /// <summary>Extra seconds one join needs after the one before it, so the order of arrival holds.</summary>
@@ -102,8 +100,6 @@ namespace GoodForBusiness.Logic
         public static bool ShouldDrop(float reach, float groundDistance, float clearance)
             => groundDistance >= 0f && groundDistance - reach <= clearance;
 
-        /// <summary>True when the lowest link already touches the ground, so the drop interval does not apply.</summary>
-        public static bool Breached(float reach, float groundDistance) => groundDistance >= 0f && groundDistance - reach <= 0f;
 
         /// <summary>The server time the link at <paramref name="indexFromBottom"/> (0 = the lowest) lets go.</summary>
         public static float ReleaseTime(int indexFromBottom, float start) => start + indexFromBottom * ReleaseIntervalSeconds;

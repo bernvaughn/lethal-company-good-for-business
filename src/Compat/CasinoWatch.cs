@@ -33,7 +33,6 @@ namespace GoodForBusiness.Compat
         public Vector3 Pos;
         public ulong? Player;
         public float Until;
-        public Transform? Root;
     }
 
     /// <summary>
@@ -133,7 +132,6 @@ namespace GoodForBusiness.Compat
             }
         }
 
-        public static IEnumerable<CasinoActive> ActiveGames => Active.Values;
 
         /// <summary>The nearest game that runs, and its distance to a point. False when none runs.</summary>
         public static bool NearestActive(Vector3 from, out CasinoActive? best, out float dist)
@@ -581,15 +579,6 @@ namespace GoodForBusiness.Compat
                 if (d <= range && d < dist) { dist = d; best = g; found = true; }
             }
             return found;
-        }
-
-        public static PlayerControllerB? PlayerById(ulong? id)
-        {
-            var round = StartOfRound.Instance;
-            if (!id.HasValue || round == null || round.allPlayerScripts == null) return null;
-            foreach (var p in round.allPlayerScripts)
-                if (p != null && p.isPlayerControlled && p.actualClientId == id.Value) return p;
-            return null;
         }
 
         /// <summary>Forget everything. Called when a round ends.</summary>

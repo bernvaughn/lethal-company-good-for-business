@@ -44,7 +44,7 @@ namespace GoodForBusiness.Slimes
         private float _dwellEnd;
         private readonly System.Random _rng = new System.Random();
         private const float DoorReach = 1.5f;
-        private bool _climbFailed, _stopLogged, _stoppedAtSpot;
+        private bool _climbFailed, _stopLogged;
         private Vector3? _footSpot;
         private float _footSince;
         private float _chipWhyAt;
@@ -172,7 +172,7 @@ namespace GoodForBusiness.Slimes
             _tourPos = null;
             _tourLastPos = null;
             _dwellEnd = 0f;
-            _climbFailed = _stopLogged = _stoppedAtSpot = false;
+            _climbFailed = _stopLogged = false;
             _footSpot = null;
             Log(what + ".");
         }
@@ -243,7 +243,6 @@ namespace GoodForBusiness.Slimes
             bool arrived = CasinoEntrance.Arrived(Flat(pos, spot), pos.y - spot.y);
             bool shortOfSpot = !arrived && planFailed && _climbFailed && kind == EntranceSpot.FootOfSteps && Time.time - _footSince > 20f;
             _hold = arrived || shortOfSpot;
-            _stoppedAtSpot = arrived;
             if (_hold) { NoteStop(why, kind, pos, shortOfSpot); FaceGame(round); }
             else _goo.ScavGoal(spot, false);
             return true;
