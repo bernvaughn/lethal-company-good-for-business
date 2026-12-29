@@ -70,11 +70,11 @@ namespace GoodForBusiness.Compat
                 Field(slots, Slots, "gamblingPlayer", true);
                 Field(slots, Slots, "resultOutcome", false);
                 Field(wh, Wheel, "minimumItemValue", false);
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Casino Slimes can read the Lethal Casino games.");
+                ModLog.Info("Casino Slimes can read the Lethal Casino games.");
             }
             catch (Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Casino Slime game reading is off ({e.GetType().Name}: {e.Message}).");
+                ModLog.Warn($"Casino Slime game reading is off ({e.GetType().Name}: {e.Message}).");
             }
         }
 

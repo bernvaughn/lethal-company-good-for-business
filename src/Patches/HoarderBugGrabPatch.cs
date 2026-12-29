@@ -16,13 +16,12 @@ namespace GoodForBusiness.Patches
                 if (item == null) return;
                 var baby = item.GetComponent<BabySlime>();
                 if (baby == null) return;
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] A hoarding bug took a baby slime.");
+                ModLog.Debug("A hoarding bug took a baby slime.");
                 baby.PlayAlarm();
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Bug grab alarm failed: {e.Message}");
+                ModLog.Warn($"Bug grab alarm failed: {e.Message}");
             }
         }
     }

@@ -10,7 +10,7 @@ namespace GoodForBusiness.Patches
         {
             Compat.FarmAndCook.Reset();
             Compat.SoftMods.SelfCheck(__instance);
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Harmony patches active (StartOfRound.Start).");
+            ModLog.Info("Harmony patches active (StartOfRound.Start).");
         }
     }
 }

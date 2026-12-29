@@ -55,7 +55,7 @@ namespace GoodForBusiness.Compat
             catch (Exception e)
             {
                 if (!_looked)
-                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Lethal Casino {Link.Version}: could not read the chips ({e.GetType().Name}: {e.Message}). Casino chips are off.");
+                    ModLog.Warn($"Lethal Casino {Link.Version}: could not read the chips ({e.GetType().Name}: {e.Message}). Casino chips are off.");
                 _looked = true;
             }
             _looked = _chip != null || _looked;

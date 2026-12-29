@@ -51,8 +51,8 @@ namespace GoodForBusiness.Patches
                 if (!ExplosionRules.Hurts(true, dist, DamageRange, damage)) continue;
                 if (round != null && Physics.Linecast(Position, goo.transform.position + Vector3.up * 0.4f,
                         round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) continue;
-                if (cfg.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Explosion hurt slime ({goo.Kind}, stage {goo.SizeStage.Value}): cause {cause}, {damage} damage, distance {dist:0.#} m.");
+                if (ModLog.DebugOn)
+                    ModLog.Info($"Explosion hurt slime ({goo.Kind}, stage {goo.SizeStage.Value}): cause {cause}, {damage} damage, distance {dist:0.#} m.");
                 goo.ExplosionHit(damage, cause, Position, Source == ExplosionSource.OldBirdMissile ? SourceEnemy : null);
             }
         }
@@ -87,7 +87,7 @@ namespace GoodForBusiness.Patches
                 ExplosionScope.Source = ExplosionScope.Context;
                 ExplosionScope.SourceEnemy = ExplosionScope.ContextEnemy;
             }
-            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Explosion scope failed: " + e.Message); }
+            catch (Exception e) { ModLog.Warn("Explosion scope failed: " + e.Message); }
         }
 
         [HarmonyFinalizer]
@@ -97,7 +97,7 @@ namespace GoodForBusiness.Patches
             {
                 if (ExplosionScope.Active) ExplosionScope.Apply();
             }
-            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Explosion slime hit failed: " + e.Message); }
+            catch (Exception e) { ModLog.Warn("Explosion slime hit failed: " + e.Message); }
             finally { ExplosionScope.Close(); }
             return __exception;
         }

@@ -78,7 +78,7 @@ namespace GoodForBusiness.Patches
                 else yield return ins;
             }
             if (count == 0)
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] No Despawn call found in {where}. Slimes use the respawn fallback.");
+                ModLog.Warn($"No Despawn call found in {where}. Slimes use the respawn fallback.");
         }
     }
 

@@ -71,13 +71,13 @@ namespace GoodForBusiness.Patches
                 if (!Last.TryGetValue(__instance, out var prev) || prev != goo)
                 {
                     Last[__instance] = goo;
-                    if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                        GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Old Bird targets slime ({goo.Kind}, stage {goo.SizeStage.Value}) at {dist:0.#} m.");
+                    if (ModLog.DebugOn)
+                        ModLog.Info($"Old Bird targets slime ({goo.Kind}, stage {goo.SizeStage.Value}) at {dist:0.#} m.");
                 }
             }
             catch (Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Old Bird slime check failed: " + e.Message);
+                ModLog.Warn("Old Bird slime check failed: " + e.Message);
             }
         }
     }
