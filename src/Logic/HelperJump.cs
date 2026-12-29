@@ -12,8 +12,20 @@ namespace GoodForBusiness.Logic
 
         public static List<(float x, float z)> BesideRing((float x, float z) target, (float x, float z) slime, float radius)
         {
-            var spots = LaunchSpots.RingPoints(target, radius + 1f, radius + 1.75f, 8, 2);
+            var spots = LaunchSpots.RingPoints(target, radius + 1f, radius + 1.75f, Angles, 2);
             spots.Sort((a, b) => DistractRoute.Dist(a, slime).CompareTo(DistractRoute.Dist(b, slime)));
+            return spots;
+        }
+
+        public const float RescueWideMeters = 15f;
+        private const int Angles = 8;
+        public const int BesideCount = 2 * Angles;
+
+        // RingPoints emits the inner rings first. Only rescues keep searching past the two beside rings.
+        public static List<(float x, float z)> RescueRing((float x, float z) target, float radius)
+        {
+            var spots = LaunchSpots.RingPoints(target, radius + 1f, radius + 1.75f, Angles, 2);
+            spots.AddRange(LaunchSpots.RingPoints(target, radius + 2.5f, RescueWideMeters, Angles, 6));
             return spots;
         }
 

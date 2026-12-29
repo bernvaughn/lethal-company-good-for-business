@@ -82,6 +82,9 @@ namespace GoodForBusiness.Logic
         /// <summary>Seconds with no progress inside the facility before an unseen jump to the goal.</summary>
         public const float StuckTeleportSeconds = 60f;
 
+        public static bool AfterNoRoute(bool recordedInside, bool insideNow) =>
+            !recordedInside && insideNow;
+
         public static ScavAction Decide(ScavengerInput i)
         {
             if (i.Phase == ScavPhase.CarryOut)
@@ -238,12 +241,17 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>The oldest death, or -1.</summary>
-        public int Next()
+        public int Next() => Next(_ => true);
+
+        public int Next(Func<int, bool> accept)
         {
-            if (_entries.Count == 0) return -1;
-            int best = 0;
-            for (int k = 1; k < _entries.Count; k++) if (_entries[k].Time < _entries[best].Time) best = k;
-            return _entries[best].Player;
+            int best = -1;
+            for (int k = 0; k < _entries.Count; k++)
+            {
+                if (best >= 0 && _entries[k].Time >= _entries[best].Time) continue;
+                if (accept(_entries[k].Player)) best = k;
+            }
+            return best < 0 ? -1 : _entries[best].Player;
         }
 
         public void Remove(int player) => _entries.RemoveAll(e => e.Player == player);

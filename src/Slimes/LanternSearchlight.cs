@@ -43,7 +43,7 @@ namespace GoodForBusiness.Slimes
             if (host && Time.time >= _nextPick) { _nextPick = Time.time + PickEvery; HostPick(cfg, stage); }
             Resolve(_goo.SearchTarget.Value);
             float server = NetworkManager.Singleton != null ? (float)NetworkManager.Singleton.ServerTime.Time : Time.time;
-            float reach = LanternSearchlightRules.Reach(cfg.SearchlightMeters.Value, stage, SizeConfig.DoorLimit);
+            float reach = LanternSearchlightRules.Reach(cfg.SearchlightMeters.Value, stage, _goo.FirstGiantStage.Value);
             Vector3 origin = _pivot!.position;
             if (_target != null)
                 _pivot.rotation = Quaternion.LookRotation(_target.position + Vector3.up - origin);
@@ -183,7 +183,7 @@ namespace GoodForBusiness.Slimes
                     });
                 }
                 int at = LanternSearchlightRules.Pick(_candidates, _candidates.Count,
-                    LanternSearchlightRules.Reach(cfg.SearchlightMeters.Value, stage, SizeConfig.DoorLimit),
+                    LanternSearchlightRules.Reach(cfg.SearchlightMeters.Value, stage, _goo.FirstGiantStage.Value),
                     Cached(cfg.MonstersThatIgnoreSlimes.Value, ref _ignoreText, ref _ignored),
                     Cached(cfg.HarmlessCreatures.Value, ref _harmlessText, ref _harmless),
                     Cached(cfg.SearchlightIgnore.Value, ref _extraText, ref _extra));

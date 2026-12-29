@@ -12,11 +12,11 @@ namespace GoodForBusiness.Patches
         private static void Postfix()
         {
             try { EquipmentDrop.OnShipLanded(); }
-            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Landing drop failed: {e.Message}"); }
+            catch (Exception e) { ModLog.Warn($"Landing drop failed: {e.Message}"); }
             try { CasinoChips.OnShipLanded(); }
-            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Casino chip drop failed: {e.Message}"); }
+            catch (Exception e) { ModLog.Warn($"Casino chip drop failed: {e.Message}"); }
             try { CookingForage.OnShipLanded(); }
-            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Cooking forage failed: {e.Message}"); }
+            catch (Exception e) { ModLog.Warn($"Cooking forage failed: {e.Message}"); }
         }
     }
 
@@ -28,7 +28,7 @@ namespace GoodForBusiness.Patches
         private static void Postfix()
         {
             try { GrownSlimeStore.StartNewDay(); }
-            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] New day reset failed: {e.Message}"); }
+            catch (Exception e) { ModLog.Warn($"New day reset failed: {e.Message}"); }
         }
     }
 }

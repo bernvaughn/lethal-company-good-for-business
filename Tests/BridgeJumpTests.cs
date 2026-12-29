@@ -75,16 +75,54 @@ namespace GoodForBusiness.Tests
             Assert.False(BridgeJump.AtLaunch((0f, 0f, launch.z - 20f), s, R));
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void GrownSlimeCanJump131MetersOutAndHome(bool home)
+        {
+            var route = Route(12, 125, 12);
+            var strip = One(home ? Reverse(route) : route);
+            float span = BridgeJump.Span(strip, R);
+            float reach = BridgeJump.Reach(SuperJumpSize.Grown, 80f, 150f);
+            Assert.Equal(131f, span);
+            Assert.Equal(150f, reach);
+            Assert.Equal(BridgeAction.Jump, BridgeJump.Decide(span, reach, true));
+            var jump = new SuperJumpInput
+            {
+                Enabled = true, Size = SuperJumpSize.Grown, RouteBlocked = true,
+                StraightMeters = span, MaxMeters = reach, MinMeters = 25f,
+            };
+            Assert.Equal(SuperJumpGo.Go, SuperJumpRules.Decide(jump));
+            Assert.Equal(4.5f, SuperJumpArc.Duration(span));
+            var peaks = SuperJumpArc.Peaks(span, 0f, 0f);
+            int samples = SuperJumpArc.Samples(span);
+            Assert.Equal(30f, Assert.Single(peaks));
+            Assert.Equal(66, samples);
+            var from = BridgeJump.LaunchPoint(strip, R);
+            var to = BridgeJump.LandingCentre(strip, R);
+            Assert.Equal(0, LadderJump.FirstClearPeak(from, to, peaks, p => p.y <= 0f, samples));
+            float middle = (from.z + to.z) / 2f;
+            Assert.Equal(-1, LadderJump.FirstClearPeak(from, to, peaks, p => System.Math.Abs(p.z - middle) < 2f, samples));
+        }
+
+        [Theory]
+        [InlineData(SuperJumpSize.Baby, 80f, 0f)]
+        [InlineData(SuperJumpSize.Grown, 0f, 0f)]
+        [InlineData(SuperJumpSize.Grown, 200f, 120f)]
+        [InlineData(SuperJumpSize.TooBig, 200f, 200f)]
+        [InlineData(SuperJumpSize.TooBig, 100f, 120f)]
+        public void BridgeReachRespectsSizeAndEligibility(SuperJumpSize size, float ordinary, float expected)
+            => Assert.Equal(expected, BridgeJump.Reach(size, ordinary, 120f));
+
         [Fact]
         public void CrossingBeyondRangeIsNotTriedAndTheLogGivesTheDistanceAndTheLimit()
         {
-            var s = One(Route(12, 100, 12));
-            float span = BridgeJump.Span(s, R);
-            Assert.True(span > 80f && span < 150f);
-            Assert.Equal(BridgeAction.OutOfRange, BridgeJump.Decide(span, 80f, true));
-            Assert.Equal(BridgeAction.Jump, BridgeJump.Decide(span, 150f, true)); // a too big slime reaches it
-            string line = BridgeJump.OutOfRangeLine("Scout", "fixed", 1, 96f, 80f, "it picks another goal on its own side");
-            Assert.Equal("Slime cannot cross a bridge (fixed #1) (Scout): 96.0 m, limit 80.0 m, it picks another goal on its own side", line);
+            float reach = BridgeJump.Reach(SuperJumpSize.Grown, 80f, 150f);
+            float span = BridgeJump.Span(One(Route(12, 154, 12)), R);
+            Assert.Equal(160f, span);
+            Assert.Equal(BridgeAction.OutOfRange, BridgeJump.Decide(span, reach, true));
+            string line = BridgeJump.OutOfRangeLine("Scout", "fixed", 1, span, reach, "it picks another goal on its own side");
+            Assert.Equal("Slime cannot cross a bridge (fixed #1) (Scout): 160.0 m, limit 150.0 m, it picks another goal on its own side", line);
         }
 
         [Fact]

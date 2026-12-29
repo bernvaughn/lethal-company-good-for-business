@@ -244,10 +244,14 @@ namespace GoodForBusiness.Logic
 
     public enum SpotReject { None, NoFloor, Body, Water, Roof, Building, Turret, Mine, Slime, DoorLane, Wander }
 
+    [Flags]
+    public enum SpotWaiver { None = 0, DoorLane = 1, Slime = 2 }
+
     public struct SuperJumpPick
     {
         public bool Found;
         public List<(float x, float y, float z)> Spots;
+        public SpotWaiver Waived;
         public int Tried, NoFloor, Body, Water, Roof, Building, Turret, Mine, Slime, DoorLane, Wander;
 
         /// <summary>"12 tried, 3 no floor, 2 water" with the empty causes left out.</summary>
@@ -279,10 +283,13 @@ namespace GoodForBusiness.Logic
 
         /// <summary>
         /// Tests each candidate with <paramref name="probe"/>, which returns the ground height or the cause of the refusal.
-        /// A candidate on another slime (inside a disc) is refused first. Returns up to <see cref="MaxPicks"/> spots in candidate order.
+        /// Players and reservations always block. For a rescue, pass slime discs separately and test the arc
+        /// before accepting the first reachable spot. Ordinary jumps take up to <see cref="MaxPicks"/> floor spots.
         /// </summary>
         public static SuperJumpPick Pick(IReadOnlyList<(float x, float z)> candidates, float bodyRadius,
-            IReadOnlyCollection<(float x, float z, float r)> discs, Func<(float x, float z), (float? y, SpotReject why)> probe, int max = MaxPicks)
+            IReadOnlyCollection<(float x, float z, float r)> discs, Func<(float x, float z), (float? y, SpotReject why)> probe, int max = MaxPicks,
+            IReadOnlyCollection<(float x, float z, float r)>? rescueSlimes = null,
+            Func<(float x, float y, float z), bool>? clearArc = null)
         {
             var res = new SuperJumpPick { Spots = new List<(float x, float y, float z)>() };
             foreach (var c in candidates)
@@ -291,7 +298,9 @@ namespace GoodForBusiness.Logic
                 res.Tried++;
                 if (!HopTargets.IsClear(c, bodyRadius, discs)) { res.Slime++; continue; }
                 var (y, why) = probe(c);
-                if (!y.HasValue || why != SpotReject.None)
+                // A rescue still checks players and reservations above, and all hazards before the lane.
+                bool lane = rescueSlimes != null && why == SpotReject.DoorLane;
+                if (!y.HasValue || (why != SpotReject.None && !lane))
                 {
                     switch (why)
                     {
@@ -308,7 +317,15 @@ namespace GoodForBusiness.Logic
                     }
                     continue;
                 }
-                res.Spots.Add((c.x, y.Value, c.z));
+                var spot = (c.x, y.Value, c.z);
+                if (clearArc != null && !clearArc(spot)) continue;
+                res.Spots.Add(spot);
+                if (rescueSlimes != null)
+                {
+                    if (lane) res.Waived |= SpotWaiver.DoorLane;
+                    if (!HopTargets.IsClear(c, bodyRadius, rescueSlimes)) res.Waived |= SpotWaiver.Slime;
+                    break; // first reachable rescue spot, in distance order
+                }
             }
             res.Found = res.Spots.Count > 0;
             return res;
@@ -321,6 +338,14 @@ namespace GoodForBusiness.Logic
         public static string Line(string kind, int stage, string reason, (float x, float y, float z) from, (float x, float y, float z) to, float meters, float seconds) =>
             "Slime super jump (" + kind + ", stage " + stage.ToString(CultureInfo.InvariantCulture) + "): " + reason + ", from " + P(from) + " to " + P(to)
             + ", " + F(meters) + " m, flight " + F(seconds) + " s";
+
+        public static string RescueSpotLine((float x, float y, float z) spot, float meters, SpotWaiver waived, bool widened)
+        {
+            string rules = waived == SpotWaiver.None ? "none" :
+                waived == SpotWaiver.DoorLane ? "door lane" : waived == SpotWaiver.Slime ? "slime" : "door lane and slime";
+            return "Rescue Slime landing " + P(spot) + ", " + F(meters) + " m from player, waived " + rules
+                + (widened ? ", widened ring" : "");
+        }
 
         public static string RefusedLine(string kind, string reason, string tally) =>
             "Slime super jump refused (" + kind + "): " + reason + (string.IsNullOrEmpty(tally) ? "" : " (" + tally + ")");

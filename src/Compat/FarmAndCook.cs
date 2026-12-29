@@ -220,10 +220,10 @@ namespace GoodForBusiness.Compat
 
         private static void LogRecipes(SoftLogLevel level, string message)
         {
-            string text = $"[GoodForBusiness] Farming and Cooking {Link.Version} {PluginType}.crockpot {message}";
+            string text = $"Farming and Cooking {Link.Version} {PluginType}.crockpot {message}";
             if (level == SoftLogLevel.Info)
             {
-                GoodForBusinessPlugin.Log.LogInfo(text);
+                ModLog.Info(text);
                 return;
             }
 
@@ -245,7 +245,7 @@ namespace GoodForBusiness.Compat
                 }
             }
             catch (Exception e) { text += " Station diagnostics failed: " + e.Message; }
-            GoodForBusinessPlugin.Log.LogWarning(text);
+            ModLog.Warn(text);
         }
 
         private static void BreakIds(string why)

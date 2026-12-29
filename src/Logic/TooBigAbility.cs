@@ -7,6 +7,10 @@ namespace GoodForBusiness.Logic
     {
         public const float StepMultiplier = 1.4f;
 
+        /// <summary>The host decides when a grounded Scout or Lantern can show its moon effects.</summary>
+        public static bool GiantOnMoon(bool tooBig, bool landed, bool leaving, bool shipPhase, bool floating, bool dead, bool captured)
+            => tooBig && landed && !leaving && !shipPhase && !floating && !dead && !captured;
+
         /// <summary>1 at the first too-big stage. Above it, the ratio of the lantern list when that rises, else 1.4 per stage.</summary>
         public static float GiantBoostMultiplier(float[]? table, float[]? defaults, int stage, int firstTooBig)
         {
