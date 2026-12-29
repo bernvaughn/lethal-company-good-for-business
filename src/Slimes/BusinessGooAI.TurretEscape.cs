@@ -84,7 +84,7 @@ namespace GoodForBusiness.Slimes
             // The run clocks and door timers must not count the escape.
             _cooldownUntil = 0f;
             _toDoorSince = -1f;
-            _moveAt = _legSince = _pLegSince = now;
+            _moveAt = _legSince = now;
             _movePos = transform.position;
             _plan.Rest(0.1f);
         }

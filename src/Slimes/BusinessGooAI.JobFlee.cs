@@ -50,7 +50,7 @@ namespace GoodForBusiness.Slimes
 
         private bool _tallyOpen;
 
-        /// <summary>The Scout, Lantern, Prospector and Rescue trips: counted from the first step out to being aboard again. Porter and Scavenger count in their runners.</summary>
+        /// <summary>The Scout, Lantern and Rescue trips: counted from the first step out to being aboard again. Porter and Scavenger count in their runners.</summary>
         private void TallyTrip(bool inShip)
         {
             if (Kind == SlimeType.Porter || Kind == SlimeType.Forager || Kind == SlimeType.Scavenger || Kind == SlimeType.Casino || Kind == SlimeType.Distraction) return;
@@ -131,7 +131,7 @@ namespace GoodForBusiness.Slimes
                 // The run clocks and door timers must not count the flee.
                 _cooldownUntil = 0f;
                 _toDoorSince = -1f;
-                _moveAt = _legSince = _pLegSince = now;
+                _moveAt = _legSince = now;
                 _movePos = transform.position;
                 _plan.Rest(0.1f);
                 return false;

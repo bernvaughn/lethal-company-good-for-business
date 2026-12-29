@@ -107,14 +107,6 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> CasinoWatchMeters { get; }
 
 
-        // Prospector slime
-        public ConfigEntry<int> ProspectorSlimeWeight { get; }
-        public ConfigEntry<int> ProspectorSlimeGrowthCost { get; }
-        public ConfigEntry<bool> ProspectorGoesInside { get; }
-        public ConfigEntry<int> ProspectorReturnMinItems { get; }
-        public ConfigEntry<int> ProspectorReturnChancePerItem { get; }
-        public ConfigEntry<float> ProspectorReturnTopShare { get; }
-
         // Rescue slime (needs Hung to Dry)
         public ConfigEntry<int> RescueSlimeWeight { get; }
         public ConfigEntry<int> RescueSlimeGrowthCost { get; }
@@ -162,7 +154,7 @@ namespace GoodForBusiness.Configuration
 
         /// <summary>Growth cost for a slime kind, from config.</summary>
         public int GrowthCostFor(Core.SlimeType kind)
-            => kind == Core.SlimeType.Forager ? ForagerSlimeGrowthCost.Value : kind == Core.SlimeType.Cooking ? CookingSlimeGrowthCost.Value : kind == Core.SlimeType.Distraction ? DistractionSlimeGrowthCost.Value : kind == Core.SlimeType.Casino ? CasinoSlimeGrowthCost.Value : kind == Core.SlimeType.Scavenger ? ScavengerSlimeGrowthCost.Value : kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, ProspectorSlimeGrowthCost.Value, RescueSlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
+            => kind == Core.SlimeType.Forager ? ForagerSlimeGrowthCost.Value : kind == Core.SlimeType.Cooking ? CookingSlimeGrowthCost.Value : kind == Core.SlimeType.Distraction ? DistractionSlimeGrowthCost.Value : kind == Core.SlimeType.Casino ? CasinoSlimeGrowthCost.Value : kind == Core.SlimeType.Scavenger ? ScavengerSlimeGrowthCost.Value : kind == Core.SlimeType.Rescue ? RescueSlimeGrowthCost.Value : Logic.Growth.CostFor(kind, EquipmentSlimeGrowthCost.Value, BeeLoverSlimeGrowthCost.Value, MedicSlimeGrowthCost.Value, LanternSlimeGrowthCost.Value, ScoutSlimeGrowthCost.Value, RescueSlimeGrowthCost.Value, PorterSlimeGrowthCost.Value);
 
         // Grown slime
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
@@ -334,7 +326,6 @@ namespace GoodForBusiness.Configuration
             (SlimeType.Scout, IsKindOn(SlimeType.Scout), ScoutSlimeWeight.Value),
             (SlimeType.Casino, IsKindOn(SlimeType.Casino), CasinoSlimeWeight.Value),
             (SlimeType.Scavenger, IsKindOn(SlimeType.Scavenger), ScavengerSlimeWeight.Value),
-            (SlimeType.Prospector, IsKindOn(SlimeType.Prospector), ProspectorSlimeWeight.Value),
             (SlimeType.Rescue, IsKindOn(SlimeType.Rescue), RescueSlimeWeight.Value),
             (SlimeType.Porter, IsKindOn(SlimeType.Porter), PorterSlimeWeight.Value),
             (SlimeType.Distraction, IsKindOn(SlimeType.Distraction), DistractionSlimeWeight.Value),
@@ -711,22 +702,6 @@ namespace GoodForBusiness.Configuration
             CasinoWatchMeters = config.Bind("Casino Slime", "WatchMeters", ConfigRules.CasinoWatchMetersDefault,
                 new ConfigDescription("How far from a game a Casino Slime reacts to it, in metres. It reacts to the nearest game that is played.",
                     new AcceptableValueRange<float>(ConfigRules.CasinoWatchMetersMin, ConfigRules.CasinoWatchMetersMax)));
-            // Prospector slime
-            ProspectorSlimeWeight = config.Bind("Prospector Slime", "Weight", 10,
-                new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
-                    new AcceptableValueRange<int>(0, 1000000)));
-            ProspectorSlimeGrowthCost = config.Bind("Prospector Slime", "GrowthCost", 300,
-                new ConfigDescription("Total scrap value to feed before the slime grows. A change applies to slimes that are already fed. Must be positive.",
-                    new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
-            ProspectorGoesInside = config.Bind("Prospector Slime", "GoesInside", true,
-                "When true, a grown Prospector Slime goes into the facility by the main entrance and walks to the nearest room that still holds scrap no player has held. It never goes in on the Company moon.");
-            ProspectorReturnMinItems = config.Bind("Prospector Slime", "ReturnMinItems", 5,
-                new ConfigDescription("A too-big Prospector Slime always returns one sold item when the crew sells this many items at the Company desk, or more.", new AcceptableValueRange<int>(1, 50)));
-            ProspectorReturnChancePerItem = config.Bind("Prospector Slime", "ReturnChancePerItem", 15,
-                new ConfigDescription("Percent chance per sold item that a too-big Prospector Slime returns one, for a sale smaller than ReturnMinItems. 4 items at 15 percent give 60 percent.", new AcceptableValueRange<int>(0, 100)));
-            ProspectorReturnTopShare = config.Bind("Prospector Slime", "ReturnTopShare", 0.25f,
-                new ConfigDescription("The returned item is picked at random from this share of the sold items, the most valuable first. The count is rounded up and is at least 1.", new AcceptableValueRange<float>(0.01f, 1f)));
-
             // Rescue slime
             RescueSlimeWeight = config.Bind("Rescue Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind exists only when Hung to Dry is installed.",
@@ -1033,7 +1008,7 @@ namespace GoodForBusiness.Configuration
             AlwaysKeepClearMeters = config.Bind("Wander", "AlwaysKeepClearMeters", Logic.MonsterDetour.AlwaysKeepClearDefault,
                 new ConfigDescription("How far a slime keeps from a monster on MonstersToAlwaysKeepClearOf, in metres. If the goal is inside this circle, the slime waits at its edge and retries.", new AcceptableValueRange<float>(2f, 50f)));
             BraveOnJobs = config.Bind("Wander", "BraveOnJobs", true,
-                "A slime on a job (Porter run, Scavenger trip, Scout, Lantern, Prospector, Rescue, or the way to the facility) is afraid only of a monster that targets it or just hit it. It ignores a monster that has not noticed it, and goes around it when it can. When it flees, it keeps its job and its load, and goes back to the job afterwards. false gives the older behavior: every dangerous monster near makes it wait, turn back or give up.");
+                "A slime on a job (Porter run, Scavenger trip, Scout, Lantern, Rescue, or the way to the facility) is afraid only of a monster that targets it or just hit it. It ignores a monster that has not noticed it, and goes around it when it can. When it flees, it keeps its job and its load, and goes back to the job afterwards. false gives the older behavior: every dangerous monster near makes it wait, turn back or give up.");
 
             SizeVariation = config.Bind("Visuals", "SizeVariation", SlimeSize.VariationDefault,
                 new ConfigDescription("How far each new slime's size may differ from its stage size, in percent. 0 turns it off. A change does not resize slimes that already exist.",

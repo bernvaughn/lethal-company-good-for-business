@@ -61,15 +61,13 @@ namespace GoodForBusiness.Tests
             Assert.Equal("Lantern Slime", Growth.KindName(SlimeType.Lantern));
             Assert.Equal(700, Growth.CostFor(SlimeType.Scout, 300, 400, 500, 600, 700));
             Assert.Equal("Scout Slime", Growth.KindName(SlimeType.Scout));
-            Assert.Equal(800, Growth.CostFor(SlimeType.Prospector, 300, 400, 500, 600, 700, 800));
-            Assert.Equal("Prospector Slime", Growth.KindName(SlimeType.Prospector));
-            Assert.Equal(900, Growth.CostFor(SlimeType.Rescue, 300, 400, 500, 600, 700, 800, 900));
+            Assert.Equal(900, Growth.CostFor(SlimeType.Rescue, 300, 400, 500, 600, 700, 900));
             Assert.Equal("Rescue Slime", Growth.KindName(SlimeType.Rescue));
-            Assert.Equal(900, Growth.CostFor(SlimeType.Porter, 300, 400, 500, 600, 700, 800, porterCost: 900));
+            Assert.Equal(900, Growth.CostFor(SlimeType.Porter, 300, 400, 500, 600, 700, porterCost: 900));
             Assert.Equal("Porter Slime", Growth.KindName(SlimeType.Porter));
             Assert.Equal("Scavenger Slime", Growth.KindName(SlimeType.Scavenger));
             Assert.Equal("Casino Slime", Growth.KindName(SlimeType.Casino));
-            Assert.Equal(910, Growth.CostFor(SlimeType.Distraction, 300, 400, 500, 600, 700, 800, distractionCost: 910));
+            Assert.Equal(910, Growth.CostFor(SlimeType.Distraction, 300, 400, 500, 600, 700, distractionCost: 910));
             Assert.Equal("Distraction Slime", Growth.KindName(SlimeType.Distraction));
             Assert.Equal("Cooking Slime", Growth.KindName(SlimeType.Cooking));
             Assert.Equal("Forager Slime", Growth.KindName(SlimeType.Forager));

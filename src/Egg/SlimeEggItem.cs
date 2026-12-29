@@ -23,6 +23,7 @@ namespace GoodForBusiness.Egg
         private MeshRenderer? _renderer;
         private bool _loggedReset;
         private SlimeType _savedKind = SlimeType.None;
+        private bool _dropOnSpawn;
 
         public override void Start()
         {
@@ -69,7 +70,9 @@ namespace GoodForBusiness.Egg
             if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime egg spawned at {transform.position} (server: {IsServer}).");
             if (!IsServer) return;
-            if (_savedKind != SlimeType.None)
+            if (_dropOnSpawn)
+                StartCoroutine(DespawnNextFrame());
+            else if (_savedKind != SlimeType.None)
                 ApplySavedKind();
             else if (EggType == SlimeType.None)
                 PickKind();
@@ -103,7 +106,13 @@ namespace GoodForBusiness.Egg
             if (RemovedKinds.IsRemoved(saveData))
             {
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {RemovedKinds.LogLine(RemovedKinds.NameOf(saveData))}");
-                return; // an egg is not a slime yet: it picks a new kind
+                // Earlier removals let the egg pick again. Drop saved Prospector eggs after spawn.
+                if (saveData == RemovedKinds.ProspectorId)
+                {
+                    _dropOnSpawn = true;
+                    if (IsSpawned) StartCoroutine(DespawnNextFrame());
+                }
+                return;
             }
             if (kind == SlimeType.None)
             {
@@ -114,6 +123,12 @@ namespace GoodForBusiness.Egg
             _savedKind = kind;
             if (IsSpawned && IsServer)
                 ApplySavedKind();
+        }
+
+        private System.Collections.IEnumerator DespawnNextFrame()
+        {
+            yield return null;
+            if (IsSpawned && NetworkObject != null) NetworkObject.Despawn(true);
         }
 
         private void ApplySavedKind()

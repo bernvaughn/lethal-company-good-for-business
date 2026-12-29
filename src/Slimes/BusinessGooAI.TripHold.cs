@@ -197,7 +197,7 @@ namespace GoodForBusiness.Slimes
             // The monster turn-back set a cooldown, and the door timers must not count the wait.
             _cooldownUntil = 0f;
             _toDoorSince = -1f;
-            _moveAt = _legSince = _pLegSince = Time.time;
+            _moveAt = _legSince = Time.time;
             _movePos = transform.position;
             if (InFacility)
             {

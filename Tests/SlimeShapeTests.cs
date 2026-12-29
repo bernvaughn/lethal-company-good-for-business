@@ -129,24 +129,6 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void ProspectorIsGoldBrownWithASparseSparkle()
-        {
-            int sparkles = 0, total = 0;
-            for (int x = 0; x < 128; x++)
-                for (int y = 0; y < 128; y++)
-                {
-                    total++;
-                    var c = SlimeShape.BodyColor(SlimeType.Prospector, (y + 0.5f) / 128f, (x + 0.5f) / 128f);
-                    if (SlimeShape.Sparkle((x + 0.5f) / 128f, (y + 0.5f) / 128f)) { sparkles++; Assert.True(c.B > 0.6f); }
-                    else Assert.Equal((0.78f, 0.58f, 0.25f), c);
-                }
-            double share = sparkles / (double)total;
-            Assert.InRange(share, 0.01, 0.035);
-            foreach (var k in new[] { SlimeType.Equipment, SlimeType.BeeLover, SlimeType.Lantern, SlimeType.Scout })
-                Assert.NotEqual(SlimeShape.BodyColor(SlimeType.Prospector, 0.3f, 0.01f), SlimeShape.BodyColor(k, 0.3f, 0.01f));
-        }
-
-        [Fact]
         public void RescueIsSilverWhiteWithADarkerSilkStripe()
         {
             int stripe = 0, total = 0;
@@ -160,7 +142,7 @@ namespace GoodForBusiness.Tests
                     else Assert.Equal((0.9f, 0.9f, 0.93f), c);
                 }
             Assert.InRange(stripe / (double)total, 0.1, 0.22);
-            foreach (var k in new[] { SlimeType.Equipment, SlimeType.BeeLover, SlimeType.Lantern, SlimeType.Scout, SlimeType.Prospector, SlimeType.Medic })
+            foreach (var k in new[] { SlimeType.Equipment, SlimeType.BeeLover, SlimeType.Lantern, SlimeType.Scout, SlimeType.Medic })
                 Assert.NotEqual(SlimeShape.BodyColor(SlimeType.Rescue, 0.3f, 0.5f), SlimeShape.BodyColor(k, 0.3f, 0.5f));
         }
 
@@ -184,7 +166,7 @@ namespace GoodForBusiness.Tests
                     }
                 }
             Assert.InRange(strap / (double)total, 0.05, 0.09);
-            foreach (var k in new[] { SlimeType.Equipment, SlimeType.BeeLover, SlimeType.Lantern, SlimeType.Scout, SlimeType.Prospector })
+            foreach (var k in new[] { SlimeType.Equipment, SlimeType.BeeLover, SlimeType.Lantern, SlimeType.Scout })
                 Assert.NotEqual(SlimeShape.BodyColor(SlimeType.Porter, 0.3f, 0.5f), SlimeShape.BodyColor(k, 0.3f, 0.5f));
         }
 
@@ -196,7 +178,7 @@ namespace GoodForBusiness.Tests
             // the face rows (eyes about 0.66 to 0.7, mouth about 0.58) stay orange
             foreach (var v in new[] { 0.5f, 0.58f, 0.66f, 0.7f })
                 Assert.Equal((1f, 0.45f, 0.05f), SlimeShape.BodyColor(SlimeType.Distraction, v, 0.5f));
-            foreach (var k in new[] { SlimeType.Equipment, SlimeType.BeeLover, SlimeType.Lantern, SlimeType.Scout, SlimeType.Prospector })
+            foreach (var k in new[] { SlimeType.Equipment, SlimeType.BeeLover, SlimeType.Lantern, SlimeType.Scout })
                 Assert.NotEqual(SlimeShape.BodyColor(SlimeType.Distraction, 0.7f, 0.3f), SlimeShape.BodyColor(k, 0.7f, 0.3f));
         }
 

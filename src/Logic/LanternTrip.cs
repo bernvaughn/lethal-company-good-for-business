@@ -31,7 +31,7 @@ namespace GoodForBusiness.Logic
         public bool GaveUp;
         /// <summary>Inside, the slime is on its way out. The way out is not delayed.</summary>
         public bool LeavingFacility;
-        /// <summary>Inside, the slime walks to a goal (Scout, Prospector, Rescue), so it may hold on the way in.</summary>
+        /// <summary>Inside, the slime walks to a goal (Scout and Rescue), so it may hold on the way in.</summary>
         public bool InsideRoute;
     }
 

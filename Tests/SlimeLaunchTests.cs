@@ -10,7 +10,7 @@ namespace GoodForBusiness.Tests
     {
         [Theory]
         [InlineData(SlimeType.Lantern)] [InlineData(SlimeType.Scout)] [InlineData(SlimeType.Porter)] [InlineData(SlimeType.Scavenger)]
-        [InlineData(SlimeType.BeeLover)] [InlineData(SlimeType.Prospector)] [InlineData(SlimeType.Rescue)]
+        [InlineData(SlimeType.BeeLover)] [InlineData(SlimeType.Rescue)]
         public void AwayKinds_PopOut(SlimeType kind)
         {
             Assert.Equal(DoorPlan.PopOut, LaunchRules.DoorSizePlan(kind, false));
@@ -35,7 +35,7 @@ namespace GoodForBusiness.Tests
         {
             foreach (var k in new[] { SlimeType.Distraction, SlimeType.Lantern, SlimeType.Porter, SlimeType.Scavenger, SlimeType.Forager, SlimeType.Cooking, SlimeType.Scout })
                 Assert.Equal(TooBigPlan.NearShip, LaunchRules.TooBigPlanFor(k));
-            foreach (var k in new[] { SlimeType.BeeLover, SlimeType.Rescue, SlimeType.Medic, SlimeType.Equipment, SlimeType.Casino, SlimeType.Prospector })
+            foreach (var k in new[] { SlimeType.BeeLover, SlimeType.Rescue, SlimeType.Medic, SlimeType.Equipment, SlimeType.Casino })
                 Assert.Equal(TooBigPlan.Roam, LaunchRules.TooBigPlanFor(k));
         }
 
