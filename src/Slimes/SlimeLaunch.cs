@@ -187,14 +187,14 @@ namespace GoodForBusiness.Slimes
                 if (f.Super && t >= 0f && !f.Boinged)
                 {
                     f.Boinged = true;
-                    if (!f.HasRoute) f.Goo?.PlayBoing();
+                    f.Goo?.PlayBoing();
                     SuperJumpPuff.At(tr.position);
                 }
                 if (f.HasRoute)
                 {
                     p = DoorRoute.Position(new[] { (f.From.x, f.From.y, f.From.z), (f.Via1.x, f.Via1.y, f.Via1.z), (f.Via2.x, f.Via2.y, f.Via2.z), (f.To.x, f.To.y, f.To.z) },
                         f.Legs, f.Peaks, t);
-                    if (!f.Started && t >= 0f) { f.Started = true; f.Goo?.PlayLaunchPop(); }
+                    if (!f.Started && t >= 0f) { f.Started = true; if (!f.Super) f.Goo?.PlayLaunchPop(); }
                 }
                 else p = LaunchPath.Position((f.From.x, f.From.y, f.From.z), (f.To.x, f.To.y, f.To.z), Mathf.Max(0f, t), f.Duration, f.Peak);
                 if (f.Local) tr.localPosition = new Vector3(p.x, p.y, p.z);
