@@ -130,7 +130,7 @@ namespace GoodForBusiness.Slimes
                     EndDistraction("the monster is gone");
                     return false;
                 }
-                float notice0 = cfg.DistractionNoticeMeters.Value;
+                float notice0 = DistractReach();
                 var cur = new DistractMonster { Outside = _dTarget.isOutside, Pos = Flat2(_dTarget.transform.position), Y = _dTarget.transform.position.y };
                 if (DistractRoute.ShouldRelease(Flat2(transform.position), transform.position.y, !InFacility, cur, notice0))
                 {
@@ -171,6 +171,9 @@ namespace GoodForBusiness.Slimes
                     BeginOutcome();
                 }
             }
+            // A chase beyond the lure reach: jump to the distraction distance first, then lure as usual.
+            _dApproach = JumpReach > 0f && DistractRoute.Dist3(Flat2(transform.position), transform.position.y, Flat2(_dTarget.transform.position), _dTarget.transform.position.y) > cfg.DistractionNoticeMeters.Value;
+            if (_dApproach) { DistractApproach(round, cfg.DistractionNoticeMeters.Value); return true; }
             // Quiet while the slime is near the crew or the ship, or the monster would pass a player to reach it.
             bool chasing = IsChasing(_dTarget);
             bool redirect = chasing && DistractRoute.CanRedirect(Flat2(transform.position), Flat2(_dTarget.transform.position), PlayerSpots(), Flat2(round.elevatorTransform.position), cfg.DistractionNoticeMeters.Value, DistractRoute.SafeMeters);
@@ -199,6 +202,48 @@ namespace GoodForBusiness.Slimes
         }
 
         private float _dNextRepick;
+        private bool _dApproach;
+        private Vector3? _dApproachSpot;
+        private float _dApproachLogAt;
+
+        /// <summary>The reach of this slime to a chase. The lure reach, or the jump reach when it can jump.</summary>
+        internal float DistractReach()
+        {
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            float notice = cfg.DistractionNoticeMeters.Value;
+            float jump = JumpReach;
+            if (jump <= 0f) return notice;
+            return Mathf.Max(notice, Mathf.Min(IsTooBig ? cfg.DistractionJumpReachMetersTooBig.Value : cfg.DistractionJumpReachMeters.Value, jump));
+        }
+
+        /// <summary>Host only. The slime is beyond the lure reach of a chasing monster: super jump to its distraction distance, or walk there.</summary>
+        private void DistractApproach(StartOfRound round, float notice)
+        {
+            var m = _dTarget;
+            if (m == null) return;
+            var mpos = m.transform.position;
+            var players = PlayerSpots();
+            var ship = Flat2(round.elevatorTransform.position);
+            float meters = HelperJump.DistractMeters(MonsterAttack.ProfileFor(m.enemyType != null ? m.enemyType.enemyName : null).Reach, TargetRadius);
+            (float x, float z)? chased = m.targetPlayer != null && !m.targetPlayer.isInsideFactory ? Flat2(m.targetPlayer.transform.position) : ((float x, float z)?)null;
+            var monster = Flat2(mpos);
+            List<(float x, float z)> Ring() => HelperJump.DistractRing(monster, chased, players, ship, meters, notice);
+            var ring = Ring();
+            if (ring.Count == 0)
+            {
+                _dApproachSpot = null;
+                if (Time.time >= _dApproachLogAt) { _dApproachLogAt = Time.time + 10f; GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Distraction Slime has no safe spot at {meters:0} m from {NameOf(m)}; it stays."); }
+                return;
+            }
+            var spot = new Vector3(ring[0].x, mpos.y, ring[0].z);
+            _dApproachSpot = spot;
+            if (_mode != Mode.Out) { _mode = Mode.Out; _plan.Rest(0f); }
+            if (GoFast(round, spot, HelperJump.Reason("distract", NameOf(m)), Ring) is string stuck && Time.time >= _dApproachLogAt)
+            {
+                _dApproachLogAt = Time.time + 10f;
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Distraction Slime cannot set off: {stuck}.");
+            }
+        }
         private bool _gateShutLogged;
         private readonly HashSet<ulong> _gorillaLogged = new HashSet<ulong>();
 
@@ -308,7 +353,6 @@ namespace GoodForBusiness.Slimes
             _chaseWatchAt = Time.time + 0.25f;
             var enemies = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
             if (enemies == null) return;
-            float reach = GoodForBusinessPlugin.ModConfig.DistractionNoticeMeters.Value;
             foreach (var e in enemies)
             {
                 if (e == null) continue;
@@ -316,12 +360,15 @@ namespace GoodForBusiness.Slimes
                 bool chasing = !e.isEnemyDead && e.isOutside && DistractRoute.Draws(NameOf(e), ignored, never) && IsChasing(e);
                 if (!Chases.Update(id, chasing) || !chasing) continue;
                 float best = float.PositiveInfinity;
+                bool covered = false;
                 foreach (var g in GooSpawner.Live)
                 {
                     if (g == null || g.Kind != SlimeType.Distraction || g.isEnemyDead || g.InFacility || g.IsAway || g.Errand != null) continue;
-                    best = Mathf.Min(best, Vector3.Distance(g.transform.position, e.transform.position));
+                    float d = Vector3.Distance(g.transform.position, e.transform.position);
+                    best = Mathf.Min(best, d);
+                    if (!DistractStart.OutOfReach(d, g.DistractReach())) covered = true;
                 }
-                if (float.IsPositiveInfinity(best) || !DistractStart.OutOfReach(best, reach)) continue;
+                if (float.IsPositiveInfinity(best) || covered) continue;
                 if (Chases.TryMarkTooFar(id)) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + DistractStart.TooFar(best));
             }
         }
@@ -351,7 +398,7 @@ namespace GoodForBusiness.Slimes
             var skips = new List<(int index, DistractSkip why)>();
             var here = Flat2(transform.position);
             float notice = GoodForBusinessPlugin.ModConfig.DistractionNoticeMeters.Value;
-            int i = DistractRoute.PickTarget(ms, PlayerSpots(), Flat2(round.elevatorTransform.position), here, transform.position.y, !InFacility, notice, ignored, never, skips);
+            int i = DistractRoute.PickTarget(ms, PlayerSpots(), Flat2(round.elevatorTransform.position), here, transform.position.y, !InFacility, notice, ignored, never, skips, DistractReach() > notice ? DistractReach() : 0f);
             if (DistractDebug)
                 foreach (var (idx, why) in skips)
                 {

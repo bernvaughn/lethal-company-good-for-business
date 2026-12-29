@@ -18,6 +18,7 @@ namespace GoodForBusiness.Logic
         public bool RouteOk;
         /// <summary>Straight (flat) distance from the slime to the player, in metres. For the log.</summary>
         public float Straight;
+        public float JumpReach;
         /// <summary>How the route was judged. For the log.</summary>
         public RescueRouteWhy RouteWhy;
         /// <summary>Name of the nearest monster that is a danger to this slime. For the log.</summary>
@@ -63,7 +64,7 @@ namespace GoodForBusiness.Logic
             if (c.Dormant) return RescueSkip.Dormant;
             if (!IsTarget(c)) return RescueSkip.Carried;
             if (!c.RouteOk) return RescueSkip.NoRoute;
-            if (float.IsNaN(c.Distance) || c.Distance > range) return RescueSkip.OutOfRange;
+            if (!HelperJump.InReach(c.Distance, c.Straight, range, c.JumpReach)) return RescueSkip.OutOfRange;
             if (c.SpiderDistance < turnBack) return RescueSkip.SpiderNear;
             return RescueSkip.Goes;
         }
@@ -72,7 +73,7 @@ namespace GoodForBusiness.Logic
         public static string Describe(RescueSkip skip, RescueCandidate c, float range, float turnBack, bool tooBig)
         {
             string size = tooBig ? "too big" : "grown";
-            string nums = $"straight {c.Straight:0} m, route {c.Distance:0} m, range {range:0} m, route {(c.RouteOk ? "ok" : "no")} ({c.RouteWhy}), {size}";
+            string nums = $"straight {c.Straight:0} m, route {c.Distance:0} m, range {range:0} m, jump {c.JumpReach:0} m, route {(c.RouteOk ? "ok" : "no")} ({c.RouteWhy}), {size}";
             switch (skip)
             {
                 case RescueSkip.Goes: return "goes: " + nums;
@@ -162,6 +163,7 @@ namespace GoodForBusiness.Logic
         /// <summary>The slime can leave the ship by the launch (launch on, nothing busy).</summary>
         public bool CanLaunch;
         public float DistanceToGoal;
+        public float BodyRadius;
         public float SecondsInLeg;
         public bool PlayerNearby;
         /// <summary>Seconds the slime has been beside the target. 0 when it is not there yet.</summary>
@@ -209,7 +211,7 @@ namespace GoodForBusiness.Logic
 
         private static RescueAction Leg(RescueInput i)
         {
-            if (i.DistanceToGoal <= ArriveRadius) return i.SecondsBeside >= i.RescueSeconds ? RescueAction.Free : RescueAction.Wait;
+            if (i.DistanceToGoal <= ArriveRadius + i.BodyRadius) return i.SecondsBeside >= i.RescueSeconds ? RescueAction.Free : RescueAction.Wait;
             return i.SecondsInLeg >= ScoutRoute.StuckSeconds && !i.PlayerNearby ? RescueAction.TeleportToGoal : RescueAction.GoToTarget;
         }
     }

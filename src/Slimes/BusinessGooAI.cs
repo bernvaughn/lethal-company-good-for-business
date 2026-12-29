@@ -514,7 +514,7 @@ namespace GoodForBusiness.Slimes
         /// or on a Distraction hop. Idle wandering (ship spots, moon spots, the too-big roam) keeps the idle rhythm.
         /// </summary>
         private bool IsTravelPace() =>
-            _dTarget != null || _fleeUntil > 0f || Errand != null || (Porter != null && Porter.Active) || (Scav != null && Scav.Active)
+            _medicPlayer != null || _dTarget != null || _fleeUntil > 0f || Errand != null || (Porter != null && Porter.Active) || (Scav != null && Scav.Active)
             || _mode == Mode.Returning || _mode == Mode.ToDoor || _mode == Mode.ToDeck
             || (Kind == SlimeType.Rescue && _rGoal.HasValue) || (Kind == SlimeType.Prospector && (_pRoom >= 0 || _pLeaving))
             || (Kind == SlimeType.Scout && _leg != ScoutLeg.None);
@@ -590,7 +590,20 @@ namespace GoodForBusiness.Slimes
                 SetGoal3(Casino.Goal, false);
                 return;
             }
-            if (_dTarget != null && _mode == Mode.Out) { PickDistractGoal(round); return; }
+            if (Kind == SlimeType.Rescue && _rGoal.HasValue && (_mode == Mode.Out || _mode == Mode.Inside))
+            {
+                var g = _rGoal.Value;
+                if (Flat(pos, g) > RescueRoute.ArriveRadius + TargetRadius) _plan.SetGoal((g.x, g.z), false);
+                else _plan.Rest(RestSeconds());
+                return;
+            }
+            if (_medicPlayer != null && _mode == Mode.Out) { MedicGoal(); return; }
+            if (_dTarget != null && _mode == Mode.Out)
+            {
+                if (_dApproach) { if (_dApproachSpot.HasValue) _plan.SetGoal((_dApproachSpot.Value.x, _dApproachSpot.Value.z), false); else _plan.Rest(1f); }
+                else PickDistractGoal(round);
+                return;
+            }
             if (_mode == Mode.Out)
             {
                 if (IsTooBig ? TryPickRoamSpot(out var spot) : TryPickMoonSpot(out spot)) _plan.SetGoal((spot.x, spot.z), false);
@@ -602,13 +615,6 @@ namespace GoodForBusiness.Slimes
                 var outDoor = TripOutDoor();
                 if (outDoor.HasValue) SetGoal3(outDoor.Value, false);
                 else { _mode = Mode.Idle; _plan.Rest(RestSeconds()); }
-                return;
-            }
-            if (Kind == SlimeType.Rescue && _rGoal.HasValue && (_mode == Mode.Out || _mode == Mode.Inside))
-            {
-                var g = _rGoal.Value;
-                if (Flat(pos, g) > RescueRoute.ArriveRadius) _plan.SetGoal((g.x, g.z), false);
-                else _plan.Rest(RestSeconds());
                 return;
             }
             if (GrownHomeInside)
@@ -2114,6 +2120,7 @@ namespace GoodForBusiness.Slimes
                     else { c.Distance = c.Straight; c.RouteWhy = RescueRouteWhy.StraightNoNav; }
                     c.RouteOk = true;
                 }
+                if (!p.isInsideFactory) c.JumpReach = JumpReach;
                 _rList.Add(c);
                 _rIndex.Add(index);
             }
@@ -2203,6 +2210,7 @@ namespace GoodForBusiness.Slimes
 
             if (target == null && InFacility && Time.time < _rHoldUntil) return true; // let the dance finish before it goes home
             var goal = _rGoal;
+            string reason = HelperJump.Reason("rescue", target != null ? target.playerUsername : "player");
             float toDoor = outDoor.HasValue ? Flat(transform.position, outDoor.Value) : 0f;
             var action = RescueRoute.Decide(new RescueInput
             {
@@ -2210,6 +2218,7 @@ namespace GoodForBusiness.Slimes
                 TargetInside = _rInsideTarget,
                 Aboard = aboard,
                 CanLaunch = CanLaunchOut(round),
+                BodyRadius = TargetRadius,
                 DistanceToGoal = goal.HasValue ? Flat(transform.position, goal.Value) : 0f,
                 SecondsInLeg = Time.time - _rLegSince,
                 PlayerNearby = PlayerNearby(LanternTrip.WatchDistance),
@@ -2241,7 +2250,7 @@ namespace GoodForBusiness.Slimes
             if (action != RescueAction.None) _rActive = true;
             if (target != null && goal.HasValue && !_rInsideTarget && !InFacility
                 && (action == RescueAction.GoToDoor || action == RescueAction.GoToTarget || action == RescueAction.TeleportToGoal)
-                && TrySuperJump(round, goal.Value, "to a wrapped player"))
+                && TrySuperJump(round, goal.Value, reason, aim: () => BesideAim(goal.Value)))
             {
                 // The headline case: land beside the cocoon. The walk then ends at once and the cut-down runs as before.
                 _mode = Mode.Out;
@@ -2291,14 +2300,14 @@ namespace GoodForBusiness.Slimes
                     {
                         var want = InFacility ? Mode.Inside : Mode.Out;
                         if (_mode != want) { _mode = want; _plan.Rest(1f); }
-                        else if (goal.HasValue && GoFast(round, goal.Value, "rescue") is string stuck)
+                        else if (goal.HasValue && GoFast(round, goal.Value, reason) is string stuck)
                         {
                             if (Time.time >= _rStuckLogAt) { _rStuckLogAt = Time.time + 10f; GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime cannot set off: {stuck}."); }
                         }
                     }
                     return true;
                 case RescueAction.LaunchOut:
-                    if (goal.HasValue && GoFast(round, goal.Value, "rescue") is string noLaunch)
+                    if (goal.HasValue && GoFast(round, goal.Value, reason) is string noLaunch)
                     {
                         if (Time.time >= _rStuckLogAt) { _rStuckLogAt = Time.time + 10f; GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime cannot leave the ship: {noLaunch}."); }
                         return false;
@@ -2392,7 +2401,7 @@ namespace GoodForBusiness.Slimes
         internal bool OnTrip => Errand != null || (Porter != null && Porter.Active) || IsAway || InFacility || _mode == Mode.ToDoor || _mode == Mode.Inside
             || (Kind == SlimeType.Scout && _leg != ScoutLeg.None)
             || (Kind == SlimeType.Prospector && (_pRoom >= 0 || _pLeaving))
-            || (Kind == SlimeType.Rescue && _rTarget >= 0);
+            || _medicPlayer != null || (Kind == SlimeType.Rescue && _rTarget >= 0);
 
         private bool CanHopNow()
         {
@@ -3136,6 +3145,7 @@ namespace GoodForBusiness.Slimes
             }
             if (Kind == SlimeType.Rescue && IsTooBig) RescueEater.Tick(this);
             if (!jobsOff && Kind == SlimeType.Rescue && HungToDryApi.Available && RunRescue(round, tripMonster, tripTurn)) return;
+            if (Kind == SlimeType.Medic && RunMedicCall(round, jobsOff)) return;
             if (MedicMealTick()) return;
             if (IsTooBig) { RunTooBig(round, monster, turnBack); return; }
 

@@ -81,6 +81,7 @@ namespace GoodForBusiness.Slimes
                 case "ScoutWaitSeconds": return N(c.ScoutWaitSeconds.Value);
                 case "BiteHeal": return N(c.MedicBiteHeal.Value);
                 case "SlimeBiteHeal": return N(c.MedicSlimeBiteHeal.Value);
+                case "MedicHurt": return N(c.HurtPlayerHealth.Value);
                 case "RescueSeconds": return N(c.RescueSeconds.Value);
                 case "DigestSeconds": return N(c.RescueDigestSeconds.Value);
                 case "HaulRangeMeters": return N(c.ScavengerHaulRangeMeters.Value);

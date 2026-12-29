@@ -120,7 +120,7 @@ namespace GoodForBusiness.Logic
         /// A monster that chases a player wins over a calm one. Then the one nearest the crew wins. Returns the index, or -1.
         /// Skip reasons for the others go to skips when given.
         /// </summary>
-        public static int PickTarget(IReadOnlyList<DistractMonster> monsters, IReadOnlyList<(float x, float z)> players, (float x, float z)? ship, (float x, float z) slime, float slimeY, bool slimeOutside, float noticeMeters, ISet<string> ignored, ISet<string> never, List<(int index, DistractSkip why)>? skips = null)
+        public static int PickTarget(IReadOnlyList<DistractMonster> monsters, IReadOnlyList<(float x, float z)> players, (float x, float z)? ship, (float x, float z) slime, float slimeY, bool slimeOutside, float noticeMeters, ISet<string> ignored, ISet<string> never, List<(int index, DistractSkip why)>? skips = null, float jumpReach = 0f)
         {
             int best = -1;
             float bestDist = float.PositiveInfinity;
@@ -129,6 +129,8 @@ namespace GoodForBusiness.Logic
             {
                 var m = monsters[i];
                 var why = Skip(m, slime, slimeY, slimeOutside, noticeMeters, ignored, never);
+                if (why == DistractSkip.TooFar && m.Chasing && Dist(slime, m.Pos) <= jumpReach && jumpReach > 0f)
+                    why = DistractSkip.None;
                 if (why == DistractSkip.None && !DistractStart.Triggers(m.Chasing, NearestPlayer(m.Pos, players), m.Speed, noticeMeters)) why = DistractSkip.NoThreat;
                 if (why != DistractSkip.None) { skips?.Add((i, why)); continue; }
                 float d = CrewDistance(m.Pos, players, ship);

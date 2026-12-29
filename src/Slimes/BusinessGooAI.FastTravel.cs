@@ -6,15 +6,10 @@ namespace GoodForBusiness.Slimes
 {
     public partial class BusinessGooAI
     {
-        /// <summary>
-        /// Host only. The one "get me to this point fast" call. The Rescue Slime asks it for its travel. It returns null when
-        /// the slime set off, or the reason it could not.
-        /// Today it walks, and it uses the launch from the ship or the deck when there is no walk out. The super jump
-        /// task (Slimes super jump across long distances) takes this body over: the rescue calls only this method.
-        /// </summary>
-        internal string? GoFast(StartOfRound round, Vector3 point, string why)
+        /// <summary>Jump beside the target, or use the normal ship exit and walking route.</summary>
+        private string? GoFast(StartOfRound round, Vector3 point, string why, System.Func<System.Collections.Generic.List<(float x, float z)>>? aim = null)
         {
-            if (!InFacility && TrySuperJump(round, point, why == "rescue" ? "to a wrapped player" : why)) return null;
+            if (!InFacility && TrySuperJump(round, point, why, aim: aim ?? (() => BesideAim(point)))) return null;
             bool aboard = !IsTooBig && IsAboard(round);
             bool deck = IsTooBig && AtDeck(round);
             if (aboard && !ShipWalkMap.CanLeave(transform.position)) return LeaveByLaunchNow(round, LeaveReason.NoWalkRoute, why);
@@ -36,7 +31,7 @@ namespace GoodForBusiness.Slimes
             if (!TryFindLaunchSpot(round, min, max, true, out var spot, out bool usedFallback)) return "no ground it can hop from";
             BeginLaunch(round, spot, usedFallback, false);
             _lastLeaveLaunch = Time.time;
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Rescue Slime leaves the deck by launch (too big).");
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {Kind} Slime leaves the deck by launch (too big).");
             return null;
         }
     }

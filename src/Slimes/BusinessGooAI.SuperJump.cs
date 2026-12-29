@@ -23,6 +23,19 @@ namespace GoodForBusiness.Slimes
         private AudioClip? _boingClip, _thudClip;
         private float _boingHz;
 
+        private float JumpReach
+        {
+            get
+            {
+                if (!SuperJumpOn || InFacility || IsAway || IsFloating || _sync == null || !_sync.Grown.Value) return 0f;
+                var cfg = GoodForBusinessPlugin.ModConfig;
+                return IsTooBig ? cfg.SuperJumpMaxMetersTooBig.Value : cfg.SuperJumpMaxMeters.Value;
+            }
+        }
+
+        private List<(float x, float z)> BesideAim(Vector3 target)
+            => HelperJump.BesideRing(Flat2(target), Flat2(transform.position), TargetRadius);
+
         private static bool SuperJumpOn => GoodForBusinessPlugin.ModConfig.SuperJumpEnabled.Value;
 
         /// <summary>The wind-up seconds for a flight started now. 0 when the move is off, not wanted, or the ship is about to leave.</summary>
@@ -112,7 +125,8 @@ namespace GoodForBusiness.Slimes
         /// Host only. A voluntary super jump to <paramref name="destination"/> (a place near an item, a body, a player, a door). True when the flight started.
         /// False means the slime walks as before; the reason is logged with debug logging on.
         /// </summary>
-        internal bool TrySuperJump(StartOfRound round, Vector3 destination, string reason, bool routeBlocked = false)
+        internal bool TrySuperJump(StartOfRound round, Vector3 destination, string reason, bool routeBlocked = false,
+            System.Func<List<(float x, float z)>>? aim = null)
         {
             if (!IsServer || !SuperJumpOn) return false;
             var cfg = GoodForBusinessPlugin.ModConfig;
@@ -151,7 +165,8 @@ namespace GoodForBusiness.Slimes
             if (round.allPlayerScripts != null)
                 foreach (var pl in round.allPlayerScripts)
                     if (pl != null && pl.isPlayerControlled && !pl.isPlayerDead) discs.Add((pl.transform.position.x, pl.transform.position.z, 0.6f));
-            var cands = SuperJumpSpots.Candidates((dest.x, dest.z), r);
+            // SpotProbe supplies only the height. The tested x/z is also the exact landing x/z.
+            var cands = aim != null ? aim() : SuperJumpSpots.Candidates((dest.x, dest.z), r);
             var mines = Object.FindObjectsOfType<Landmine>();
             var pick = SuperJumpSpots.Pick(cands, r, discs, p => SpotProbe(round, p, dest.y, r, mines));
             if (!pick.Found) { _superJumpReadyAt = Time.time + SuperJumpCooldown.RetrySeconds; RefuseSuperJump("no clear landing spot near the destination", pick.Counts()); return false; }
@@ -167,6 +182,7 @@ namespace GoodForBusiness.Slimes
                 landing = new Vector3(s.x, s.y, s.z);
                 if (ShipDoorGate.Blocks(round, pos, landing, DoorCross.Launch)) { misses.Add("ship door shut"); continue; }
                 float f = Flat(pos, landing);
+                if (aim != null && f > input.MaxMeters) { misses.Add("landing beyond jump range"); continue; }
                 peaks = SuperJumpArc.Peaks(f, pos.y, landing.y);
                 var land = landing;
                 idx = LadderJump.FirstClearPeak(T3(pos), (landing.x, landing.y, landing.z), peaks, q =>
@@ -197,6 +213,8 @@ namespace GoodForBusiness.Slimes
         private bool TrySuperJumpTravel(StartOfRound round, Vector3 pos)
         {
             if (!SuperJumpOn || InFacility || ShipRecall.Active || _plan.Mode == TravelMode.Resting || Time.time < _superJumpReadyAt) return false;
+            // The job supplies its own landing ring. Never retry with a point on top of its target.
+            if (_medicPlayer != null || _dTarget != null || _rGoal.HasValue && !_rInsideTarget) return false;
             var to = GoalIs3() ? _goal3!.Value : new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z);
             if (InShip(round, to)) return false;
             var cfg = GoodForBusinessPlugin.ModConfig;
