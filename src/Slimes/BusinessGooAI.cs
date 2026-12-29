@@ -112,7 +112,29 @@ namespace GoodForBusiness.Slimes
         internal System.Collections.Generic.List<HeldIngredientRecord>? PendingCook { get; set; }
 
         /// <summary>This slime is at its size stage for being too big for the ship door.</summary>
-        public bool IsTooBig => SizeConfig.IsTooBig(SizeStage.Value);
+        public bool IsTooBig => IsServer ? SizeConfig.IsTooBig(SizeStage.Value)
+            : FirstGiantStage.Value >= 0 && SizeStage.Value >= FirstGiantStage.Value;
+
+        internal readonly NetworkVariable<int> FirstGiantStage = new NetworkVariable<int>(
+            -1, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        internal readonly NetworkVariable<bool> GiantOnMoon = new NetworkVariable<bool>(
+            false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        // Run before capture, flight and death can skip the AI interval.
+        private void PublishGiantState()
+        {
+            var round = StartOfRound.Instance;
+            int limit = SizeConfig.DoorLimit;
+            FirstGiantStage.Value = SizeConfig.IsTooBig(limit) ? limit : -1;
+            GiantOnMoon.Value = round != null && TooBigAbility.GiantOnMoon(IsTooBig, round.shipHasLanded,
+                round.shipIsLeaving, round.inShipPhase, IsFloating, isEnemyDead, Captured);
+            if (_trail != null && !GiantOnMoon.Value && _trail.Active)
+            {
+                _trail.HostStop();
+                _trailRetryAt = 0f;
+                _trailMisses.Reset();
+            }
+        }
 
         private TooBigAbility.TooBigFace _faceShown;
         private TooBigAbility.LandingFlight _flight;
@@ -239,6 +261,7 @@ namespace GoodForBusiness.Slimes
             _plan.Rest(UnityEngine.Random.Range(2f, 6f));
             _nextRoll = Time.time + UnityEngine.Random.Range(10f, 30f);
             SizeStage.Value = _pendingStage;
+            PublishGiantState();
             AbilityUsedToday = _pendingUsed;
             int full = FullHealth(_pendingStage);
             enemyHP = SlimeHealth.Clamp(_pendingHealth > 0 ? _pendingHealth : full, full);
@@ -339,6 +362,7 @@ namespace GoodForBusiness.Slimes
 
         public override void Update()
         {
+            if (IsServer && IsSpawned) PublishGiantState();
             if (Captured)
             {
                 if (IsServer && Porter != null && Porter.CarriedCount > 0) Porter.End("slime captured");
@@ -2690,7 +2714,6 @@ namespace GoodForBusiness.Slimes
             if (_hopper != null) _hopper.PlayScripted(fromLocal, toLocal, squeeze);
         }
 
-        private bool _trailActive;
         private float _trailRetryAt;
         private ScentTrailEffect? _trail;
 
@@ -2703,16 +2726,15 @@ namespace GoodForBusiness.Slimes
             if (Kind != SlimeType.Scout) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool company = round.currentLevel != null && round.currentLevel.sceneName == SlimeWander.CompanySceneName;
-            bool landed = round.shipHasLanded && !round.inShipPhase && !round.shipIsLeaving;
-            bool want = IsTooBig && landed && !company && !isEnemyDead && !Captured;
-            if (_trail == null) _trail = GetComponent<ScentTrailEffect>();
-            if (!want)
+            if (!GiantOnMoon.Value || company)
             {
-                if (_trailActive) { _trail?.HostStop(); _trailActive = false; }
-                if (!landed) { _trailRetryAt = 0f; _trailMisses.Reset(); }
+                _trail?.HostStop();
+                _trailRetryAt = 0f;
+                _trailMisses.Reset();
                 return;
             }
-            if (_trailActive || _trail == null || Time.time < _trailRetryAt) return;
+            if (_trail == null) _trail = GetComponent<ScentTrailEffect>();
+            if (_trail == null || _trail.Active || Time.time < _trailRetryAt) return;
             _trailRetryAt = Time.time + 10f;
             RefreshDoors(round, true);
             if (!_doorIn.HasValue || !_doorOut.HasValue)
@@ -2794,7 +2816,6 @@ namespace GoodForBusiness.Slimes
             float length = ScentTrail.Length(route);
             int motes = ScentTrail.SpawnDistances(length, spacing).Count;
             _trail.HostStart(corners, _doorOut.Value, lifetime, spacing);
-            _trailActive = true;
             if (cfg.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Scent trail starts from {tries[pick].Label}{how}: route {length:0} m, {corners.Length} corners, {motes} motes, mote life {lifetime:0} s, spacing {spacing:0.#} m.");
         }
@@ -3227,6 +3248,7 @@ namespace GoodForBusiness.Slimes
             if (isEnemyDead || IsFloating) return;
             isEnemyDead = true;
             if (!IsServer) return;
+            PublishGiantState();
             Scav?.OnDeath();
             Casino?.OnDeath();
             Porter?.End("slime died");

@@ -68,9 +68,7 @@ namespace GoodForBusiness.Slimes
             if (_sync == null || _sync.SlimeKind != SlimeType.Lantern || !_sync.Grown.Value || _sync.Goo == null) return false;
             var goo = _sync.Goo;
             stage = goo.SizeStage.Value;
-            if (!goo.IsTooBig || goo.isEnemyDead || goo.IsFloating) return false;
-            var round = StartOfRound.Instance;
-            return round != null && round.shipHasLanded && !round.inShipPhase && !round.shipIsLeaving;
+            return goo.GiantOnMoon.Value;
         }
 
         /// <summary>The Lantern that runs the searchlight and door glows: the biggest stage, then the lowest id.</summary>
@@ -97,13 +95,15 @@ namespace GoodForBusiness.Slimes
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
             float f = _shownFactor < 0f ? 1f : _shownFactor;
-            float boost = StageBonusConfig.GiantBoost(stage);
+            var goo = _sync?.Goo;
+            if (goo == null) return;
+            float boost = StageBonusConfig.GiantBoost(stage, goo.FirstGiantStage.Value);
             _beacon.Run(transform, cfg.GiantBeacon.Value, f, boost);
             bool leader = IsLeader();
             bool host = _sync != null && _sync.IsServer;
-            if (leader && cfg.GiantSearchlight.Value && _sync!.Goo != null)
+            if (leader && cfg.GiantSearchlight.Value)
             {
-                _search ??= new LanternSearchlight(_sync.Goo, transform);
+                _search ??= new LanternSearchlight(goo, transform);
                 _search.Run(host, f, boost, stage);
             }
             else _search?.Off(host);

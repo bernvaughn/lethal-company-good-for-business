@@ -23,6 +23,17 @@ One evening. Two players. Tick each box. Write the result at the end.
 - [ ] Bee Lover Slime: after landing, it leaves for `TripSeconds`. If a free hive exists, a Slimed Beehive appears on the ship floor.
 - [ ] Grown slimes wander near the ship. When the ship leaves, they walk back. None is left behind.
 
+### Giant Scout and Lantern
+
+- [ ] Enable `ScoutMoteCloud` on both machines. Land with a too-big Scout and a too-big Lantern.
+- [ ] Let the client finish loading after the host logs the trail start. Check the mint cloud around the Scout.
+- [ ] Walk the same indoor route together. Compare the direction, spacing and movement of the motes.
+- [ ] Compare both debug logs. Match the trail number, corner count and length. Check for one first draw per player.
+- [ ] Check the Lantern beacon, searchlight and door glows on both screens.
+- [ ] Capture the Scout or take off. Check that both peers clear the trail once and log the reason.
+- [ ] If the lobby permits mid-round joins, join during an active trail. Check that motes resume along the route.
+- [ ] Land again. Check that both players see the new route.
+
 ## 2. Late join
 
 - [ ] Host hatches and feeds slimes, then goes to orbit.
