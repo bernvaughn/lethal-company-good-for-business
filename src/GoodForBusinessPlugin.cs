@@ -10,7 +10,6 @@ namespace GoodForBusiness
     [BepInDependency("GoldenKitten.FairAI", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("Militus.HungToDry", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("FlipMods.TooManyEmotes", BepInDependency.DependencyFlags.SoftDependency)]
-    [BepInDependency("zigzag.SelfSortingStorage", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.InteractiveTerminalBridge.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency("imabatby.lethallevelloader", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.LethalCasino.Guid, BepInDependency.DependencyFlags.SoftDependency)]

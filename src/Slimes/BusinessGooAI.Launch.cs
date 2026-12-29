@@ -96,7 +96,7 @@ namespace GoodForBusiness.Slimes
             if (round.elevatorTransform == null) return;
             if (IsTooBig)
             {
-                if (Captured || IsAway || InFacility || Errand != null || round.inShipPhase || round.shipIsLeaving || ShipRecall.Active) return;
+                if (Captured || IsAway || InFacility || round.inShipPhase || round.shipIsLeaving || ShipRecall.Active) return;
                 if (transform.parent != round.elevatorTransform || (_hopper != null && _hopper.IsHopping)) return;
                 int id = SlimeLaunch.LandingId;
                 if (id == 0 && round.shipHasLanded) id = -1; // joined after the descent: launch once now
@@ -133,7 +133,7 @@ namespace GoodForBusiness.Slimes
                 Leaving = round.shipIsLeaving, Recall = ShipRecall.Active, LandingKey = key, DoneKey = _doorLaunched,
                 Aboard = IsAboard(round), Plan = LaunchRules.DoorSizePlan(Kind, OnCompany(round)),
                 Hopping = _hopper != null && _hopper.IsHopping, OnShipParent = transform.parent == round.elevatorTransform,
-                Captured = Captured, Away = IsAway, InFacility = InFacility, Errand = Errand != null,
+                Captured = Captured, Away = IsAway, InFacility = InFacility,
                 PorterActive = Porter != null && Porter.Active, ScavActive = JobBusy,
             };
             return DoorLaunch.Decide(input, out reason);
@@ -430,7 +430,6 @@ namespace GoodForBusiness.Slimes
         internal void BeginTakeOffFlight(StartOfRound r, float distance, float delay, float duration)
         {
             _hopper?.CancelForCapture();
-            Errand?.Abort("ship taking off");
             var from = transform.position;
             var to = InsideDoorPoint(r);
             float peak = TakeOffFlight.Peak(distance);
@@ -827,7 +826,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. At the head-home time a free door-size slime outside turns for home.</summary>
         private void HeadHomeTick(StartOfRound round)
         {
-            if (!LaunchEnabled || IsTooBig || InFacility || IsAway || Captured || Errand != null || _mode == Mode.Returning) return;
+            if (!LaunchEnabled || IsTooBig || InFacility || IsAway || Captured || _mode == Mode.Returning) return;
             if (!round.shipHasLanded || round.shipIsLeaving || IsAboard(round) || SlimeLaunch.IsLaunching(_sync)) return;
             if (Porter != null && Porter.Active) return;
             if (JobBusy) return;

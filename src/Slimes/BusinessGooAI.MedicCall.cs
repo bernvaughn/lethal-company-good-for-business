@@ -48,7 +48,7 @@ namespace GoodForBusiness.Slimes
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool can = cfg.GoesToHurtPlayers.Value && !jobsOff && _sync != null && _sync.Grown.Value && round.shipHasLanded && !round.hangarDoorsClosed
-                && !ShipRecall.Active && !InFacility && !IsAway && Errand == null && !isEnemyDead;
+                && !ShipRecall.Active && !InFacility && !IsAway && !isEnemyDead;
             if (!can) { ClearMedicCall(_medicPlayer != null ? "the Medic cannot go now" : null); return false; }
             int level = cfg.HurtPlayerHealth.Value;
             int me = GetInstanceID();

@@ -878,7 +878,6 @@ namespace GoodForBusiness.Slimes
             if (_phase != Phase.ToDropship) blocker = "phase is " + _phase;
             else if (_goo.Hopping || _leapPending) blocker = "mid-hop or mid-leap";
             else if (_goo.JobFleeActive) blocker = "a flee";
-            else if (_goo.Errand != null) blocker = "an errand";
             else if (Time.time - _lastTickTime > 1.5f) blocker = "the Porter tick did not run (a hold or another action took the interval)";
             else if (!DropshipOpen.InReach(gap)) blocker = "gap over reach";
             else blocker = "unknown";

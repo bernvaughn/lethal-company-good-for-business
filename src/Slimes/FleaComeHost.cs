@@ -124,7 +124,7 @@ namespace GoodForBusiness.Slimes
             if (sync == null || !g.IsSpawned || g.isEnemyDead || !sync.Grown.Value || !ClingerFeed.SlimeFree(sync)) return false;
             if (g.IsAway || g.Captured || g.IsFloating || g.InChain || ShipChainHost.Holds(g)) return false;
             if (SlimeEjection.IsEjecting(sync) || SlimeLaunch.IsLaunching(sync)) return false;
-            if (g.Fleeing || g.Errand != null || GoodForBusiness.Patches.ShipRecall.Active) return false;
+            if (g.Fleeing || GoodForBusiness.Patches.ShipRecall.Active) return false;
             if (GaveUp.Contains((fleaId, g.NetworkObjectId))) return false;
             if (g.FleaTarget != null && !(current && g.FleaTarget == player)) return false;
             if (g.InFacility != player.isInsideFactory) return false;

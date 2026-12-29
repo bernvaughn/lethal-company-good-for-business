@@ -420,7 +420,7 @@ namespace GoodForBusiness.Logic
     {
         public bool Enabled, Landed, DoorsClosed, InShipPhase, Leaving, Recall;
         public int LandingKey, DoneKey;
-        public bool Aboard, Hopping, OnShipParent, Captured, Away, InFacility, Errand, PorterActive, ScavActive;
+        public bool Aboard, Hopping, OnShipParent, Captured, Away, InFacility, PorterActive, ScavActive;
         public DoorPlan Plan;
     }
 
@@ -441,7 +441,6 @@ namespace GoodForBusiness.Logic
             else if (i.Captured) reason = "captured";
             else if (i.Away) reason = "away";
             else if (i.InFacility) reason = "in the facility";
-            else if (i.Errand) reason = "on an errand";
             else if (i.PorterActive) reason = "Porter job running";
             else if (i.ScavActive) reason = "Scavenger job running";
             else if (i.Recall) reason = "ship recall";

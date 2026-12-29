@@ -12,7 +12,7 @@ namespace GoodForBusiness.Logic
         /// <summary>The slime is walking out (mode Out or ToDoor).</summary>
         public bool Leaving;
         public bool InShipPhase, Recall;
-        /// <summary>Floating, captured, in the facility, launching, hopping or on an errand in progress.</summary>
+        /// <summary>Floating, captured, in the facility, launching, or hopping.</summary>
         public bool Busy;
         public bool HasWalkRoute;
         public float StalledSeconds;

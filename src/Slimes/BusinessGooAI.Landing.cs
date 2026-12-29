@@ -120,7 +120,6 @@ namespace GoodForBusiness.Slimes
             Recall = ShipRecall.Active,
             PorterActive = Porter != null && Porter.Active,
             JobBusy = JobBusy,
-            Errand = Errand != null,
             Floating = IsFloating || _wasFloating,
             AtDeck = AtDeck(round),
         };
@@ -219,7 +218,7 @@ namespace GoodForBusiness.Slimes
             _separateAt = Time.time + 1f;
             if (!LaunchEnabled || isEnemyDead || Captured || IsAway || InFacility || IsFloating || InChain || _hopper == null) { _overlapSince = -1f; return; }
             if (!round.shipHasLanded || round.shipIsLeaving || round.inShipPhase || IsAboard(round) || SlimeLaunch.IsLaunching(_sync)) { _overlapSince = -1f; return; }
-            if (Errand != null || (Porter != null && Porter.Active) || JobBusy) { _overlapSince = -1f; return; }
+            if ((Porter != null && Porter.Active) || JobBusy) { _overlapSince = -1f; return; }
             var pos = transform.position;
             float r = TargetRadius;
             var overlapping = new List<(float x, float z)>();

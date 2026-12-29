@@ -254,7 +254,7 @@ namespace GoodForBusiness.Slimes
             _nextIdleDanger = Time.time + 1f;
             if (!IsServer || isEnemyDead || Captured || IsAway || IsFloating || InFacility || IsAboard(round) || ShipRecall.Active) return false;
             if (IsTooBig && AtDeck(round)) return false;
-            if (_dTarget != null || Errand != null || _hold.Active || _jf.Active || _gh.Active || (_hopper != null && _hopper.IsHopping)) return false;
+            if (_dTarget != null || _hold.Active || _jf.Active || _gh.Active || (_hopper != null && _hopper.IsHopping)) return false;
             if ((Porter != null && Porter.Active) || (Scav != null && Scav.Active)) return false;
             if (_plan.Mode != TravelMode.Resting) return false;
             // The turret escape owns turret zones.

@@ -34,7 +34,6 @@ None of these is needed. Each one adds something when it is installed.
 | FairAI | `GoldenKitten.FairAI` | Slimes ignore FairAI quicksand. | Slimes can sink in FairAI quicksand (set `Quicksand Kill = false` in its config). |
 | Hung to Dry | `Militus.HungToDry` | Rescue Slime and the silk bundle. | Those two are not added. |
 | TooManyEmotes | `FlipMods.TooManyEmotes` | Slimes join a player's emote. | Slimes do not join emotes. |
-| Self Sorting Storage | `zigzag.SelfSortingStorage` | Slimes put carried items in the storage unit. | Carried items drop on the floor. |
 | Interactive Terminal API | `WhiteSpike.InteractiveTerminalAPI` | The interactive slime list on the terminal. | The plain terminal page is used. |
 | LethalLevelLoader | `imabatby.lethallevelloader` | Food tags for what slimes eat. | Item names decide. |
 | DawnLib | `com.github.teamxiaolan.dawnlib` | Food tags for what slimes eat. | Item names decide. |
@@ -203,7 +202,6 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 |---|---|---|
 | `Weight` | 10 | Chance weight when an egg picks its kind. 0 means never. |
 | `GrowthCost` | 300 | Scrap value to feed before it grows. |
-| `UseSelfSortingStorage` | true | With Self Sorting Storage (Zigzag) installed, the slime hops to the storage and spits the daily item into it. A full or refusing storage, a too-big slime, or 20 seconds without reaching it drops the item beside the slime. Soft dependency. |
 | `AllowedItems` | empty | If set, only these store items drop. |
 | `BlockedItems` | `Clipboard, ToyCube` | Items that never drop. Ignored when AllowedItems is set. |
 | `SelectionMode` | PriceWeighted | `Random` or `PriceWeighted` (cheap items more likely). |
@@ -596,7 +594,6 @@ One component (`ShipExit`) finds the real exit opening of the ship in use, once 
 - The Bee Lover slime does not walk to the hive. It leaves and comes back.
 - No Equipment item on the Company moon.
 - Every player needs the mod and the host's config.
-- Self Sorting Storage (Zigzag): soft dependency, reflection only. Rules that other mods add to the storage cannot be checked.
 - Rescue Slime: a rescue frees the player the same way a teammate does, so a mask-trap cocoon still springs its Masked. A player a live spider carries is skipped. The digest is not saved, so a reload ends it and the Silk Bundle is not spat.
 - Compatibility with LethalLevelLoader, MoreCompany and LethalConfig is not tested.
 - Test hotkeys work for the host only.

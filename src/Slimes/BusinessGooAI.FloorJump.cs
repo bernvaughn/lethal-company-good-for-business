@@ -207,7 +207,7 @@ namespace GoodForBusiness.Slimes
         {
             if (_mode == Mode.Out || _mode == Mode.ToDoor) return FloorChangeReason.Leaving;
             if (_mode == Mode.Returning || _mode == Mode.ToDeck) return FloorChangeReason.Home;
-            if (Errand != null || JobBusy || (Porter != null && Porter.Active)) return FloorChangeReason.Job;
+            if (JobBusy || (Porter != null && Porter.Active)) return FloorChangeReason.Job;
             return FloorChangeReason.Wander;
         }
 
