@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using GameNetcodeStuff;
 using GoodForBusiness.Compat;
 using GoodForBusiness.Core;
@@ -37,17 +38,42 @@ namespace GoodForBusiness.Slimes
         private static bool _builtOk;
         private static float _retryAt;
         private static int _activeId = int.MinValue;
-        private static bool _active;
+
+        private static float? _started;
+        private static int _jobs, _frames;
+        private static double _work, _longest;
+
+        public static void BeginLanding()
+        {
+            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value && GoodForBusinessPlugin.ModConfig.LaunchOnLanding.Value)
+                _writer.DeferUntilPlan();
+            _started = null;
+            _columnTime = null;
+            _jobs = _frames = 0;
+            _work = _longest = 0;
+            _job = null;
+            _activeId = int.MinValue;
+        }
+
+        public static string TimingLine(float elapsed, float waited, string reason)
+        {
+            float? delay = _started - (LandedShipPose.DescentStarted ? LandedShipPose.DescentStartTime : SlimeLaunch.LandingStartTime);
+            string columns = !GoodForBusinessPlugin.ModConfig.DebugLogging.Value ? "off"
+                : _columnTime ?? (_job != null ? "pending" : "idle");
+            return LandingProbeWait.Line(elapsed, waited, reason, delay, _jobs, _frames, _work, _longest, columns);
+        }
 
         /// <summary>True when the moon has no nav mesh near the ship, so the probe stands in for it.</summary>
         public static bool Active(StartOfRound round)
         {
             int id = SlimeLaunch.LandingId;
-            if (_activeId == id && _active) return true;
-            bool on = !NavMesh.SamplePosition(ShipPoint(round), out _, 6f, NavMesh.AllAreas);
-            if (on) { _active = true; _activeId = id; }
-            else if (_activeId != id) { _active = false; _activeId = id; }
-            return _active;
+            if (round.inShipPhase || round.shipIsLeaving || (!round.shipHasLanded && !LandedShipPose.DescentStarted)) return false;
+            if (_activeId == id) return true;
+            var point = ShipPoint(round);
+            if (NavMesh.SamplePosition(point, out _, 6f, NavMesh.AllAreas)) return false;
+            _activeId = id;
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ground probe active: no nav mesh within 6 m of {point}, landed {round.shipHasLanded}.");
+            return true;
         }
 
         private static Vector3 ShipPoint(StartOfRound round)
@@ -79,6 +105,8 @@ namespace GoodForBusiness.Slimes
             if (_builtId == id && !_builtOk && _builtLanded == landed && Time.realtimeSinceStartup < _retryAt) return;
             if (_builtId == id && !_builtOk)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ground probe retry ({(landed ? "landed" : "descent")}): the last build found no ground near the ship's door point, building again.");
+            _started ??= Time.time;
+            _jobs++;
             _jobId = id; _jobLanded = landed;
             _job = new SliceRunner(Build(round, id, landed));
             Pump();
@@ -90,18 +118,25 @@ namespace GoodForBusiness.Slimes
             if (_job == null || _pumpedFrame == Time.frameCount) return;
             _pumpedFrame = Time.frameCount;
             var job = _job;
+            double before = job.TotalMs;
+            int frames = job.Frames;
             SliceTime.Run(job);
+            _work += job.TotalMs - before;
+            _frames += job.Frames - frames;
+            _longest = System.Math.Max(_longest, job.LongestMs);
             if (!job.Done) return;
             _job = null;
             if (job.Error != null)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Ground probe problem: {job.Error.Message}");
+                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Ground probe problem (job {_jobs}, {job.Summary()}): {job.Error.Message}");
                 _builtId = _jobId; _builtLanded = _jobLanded; _builtOk = false;
                 _retryAt = Time.realtimeSinceStartup + 1f;
                 return;
             }
             var cfg = GoodForBusinessPlugin.ModConfig;
-            if (cfg.DebugLogging.Value && (_builtOk || _jobLanded))
+            if (!_builtOk && !_jobLanded)
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ground probe failed (descent): {_logStats}, {job.Summary()}.");
+            else if (cfg.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ground probe used ({(_jobLanded ? "landed" : "descent")}): {_logStats}, {job.Summary()}.");
         }
 
@@ -324,26 +359,39 @@ namespace GoodForBusiness.Slimes
             for (int i = 0; i < top.Count && i < 3; i++) names.Add($"{LayerMask.LayerToName(top[i].Key)} {top[i].Value}");
             if (landed) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ground probe floor rule: {newLayerWins} columns now stand on a walkable layer the old mask missed; surfaces still above the floor on other layers: {(names.Count == 0 ? "none" : string.Join(", ", names))}.");
             LastGroundNodes = s.Ground;
-            if (record) WriteFixture(half, centre, seed, refFloor, cells, notes, landed);
-        }
-
-        /// <summary>Debug only: the probe columns in the test fixture format, one file per scene and phase, in BepInEx/config/GoodForBusiness.</summary>
-        private static void WriteFixture(int half, Vector3 centre, Vector3 seed, float refFloor, ProbeCell[] cells, Dictionary<int, string[]> notes, bool landed)
-        {
-            try
+            if (record)
             {
-                var d = new ProbeFixtureData { Half = half, Cell = 1f, OriginX = centre.x, OriginZ = centre.z, SeedX = seed.x, SeedZ = seed.z, SeedFloorY = refFloor, Cells = cells };
-                var text = ProbeFixture.Write(d, (ix, iz) => notes.TryGetValue(ProbeGrid.CellIndex(half, ix, iz), out var n) ? n : null);
+                var data = new ProbeFixtureData
+                {
+                    Half = half, Cell = 1f, OriginX = centre.x, OriginZ = centre.z,
+                    SeedX = seed.x, SeedZ = seed.z, SeedFloorY = refFloor, Cells = cells
+                };
                 string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
                 string dir = System.IO.Path.Combine(BepInEx.Paths.ConfigPath, "GoodForBusiness");
-                System.IO.Directory.CreateDirectory(dir);
                 string path = System.IO.Path.Combine(dir, $"probe-{scene}-{(landed ? "landed" : "descent")}.txt");
-                System.IO.File.WriteAllText(path, text);
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ground probe columns written to {path} (test fixture format).");
+                // The job owns these arrays. Once published they are read-only. Serialize retries in file order.
+                _columnTime = "pending";
+                _writes.Enqueue((id, path, _writer.Enqueue(data, notes, path)));
             }
-            catch (System.Exception e)
+        }
+
+        private static string? _columnTime;
+        private static readonly ProbeFixtureWriter _writer = new ProbeFixtureWriter();
+        private static readonly Queue<(int id, string path, Task<double> task)> _writes = new Queue<(int, string, Task<double>)>();
+
+        // Drain completed writes on the Unity thread. Never wait for the worker.
+        public static void LogColumnWrites(bool release)
+        {
+            if (release) _writer.Release();
+            while (_writes.Count > 0 && _writes.Peek().task.IsCompleted)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Ground probe columns not written: {e.Message}");
+                var (id, path, task) = _writes.Dequeue();
+                string time = task.IsFaulted ? "failed" : $"{task.Result:0.0} ms";
+                if (id == SlimeLaunch.LandingId) _columnTime = time;
+                if (task.IsFaulted)
+                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Ground probe column write failed for {path}: {task.Exception?.GetBaseException().Message}");
+                else
+                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Landing {id} ground probe column write {time} to {path}.");
             }
         }
 

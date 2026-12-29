@@ -6,11 +6,15 @@ namespace GoodForBusiness.Tests
 {
     public class LandingProbeWaitTests
     {
-        [Fact] public void ProbeBuildingAtDescentStart_Waits() => Assert.True(LandingProbeWait.ShouldWait(true, true, 20f, false));
-        [Fact] public void ProbeDoneWithGround_GoesAtOnce() => Assert.False(LandingProbeWait.ShouldWait(false, true, 20f, false));
-        [Fact] public void ProbeNeverFinishes_LaunchesWhenBudgetIsLow() => Assert.False(LandingProbeWait.ShouldWait(true, false, 3f, false));
-        [Fact] public void ShipLanded_NeverWaits() => Assert.False(LandingProbeWait.ShouldWait(true, false, 20f, true));
-        [Fact] public void NoGroundProbeDone_StillWaitsWhileBudgetRemains() => Assert.True(LandingProbeWait.ShouldWait(false, false, 10f, false));
+        [Theory]
+        [InlineData(true, true, true, 20f, false, false)]
+        [InlineData(false, true, true, 20f, false, true)]
+        [InlineData(false, false, true, 20f, false, false)]
+        [InlineData(false, false, false, 10f, false, true)]
+        [InlineData(false, true, false, 20f, true, false)]
+        [InlineData(false, true, false, 6.1f, false, false)]
+        public void WaitForRequiredGroundOnly(bool mesh, bool building, bool ground, float budget, bool landed, bool wait) =>
+            Assert.Equal(wait, LandingProbeWait.ShouldWait(mesh, building, ground, budget, 13, landed));
 
         private sealed class Clock { public double Now; }
         private static IEnumerator Job(Clock c, int n, double ms) { for (int i = 0; i < n; i++) { c.Now += ms; yield return null; } }
@@ -39,9 +43,13 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void Line_Wording()
         {
-            Assert.Equal("Landing launch waited 0.9 s for the ground probe (plan at 1.0 s after descent start, probe done)", LandingProbeWait.Line(0.9f, 1.0f, true, true));
-            Assert.Contains("probe still building, launched to keep the touchdown budget", LandingProbeWait.Line(15f, 17f, false, false));
-            Assert.Contains("no ground near the ramp foot", LandingProbeWait.Line(2f, 3f, true, false));
+            var line = LandingProbeWait.Line(3f, 1f, "nav mesh", 0.2f, 2, 108, 775, 150.4, "pending");
+            Assert.Contains("plan at 3.00 s", line);
+            Assert.Contains("waited 1.00 s (nav mesh)", line);
+            Assert.Contains("probe start 0.20 s, 2 jobs, 108 frames, work 775 ms", line);
+            Assert.Contains("column write pending", line);
+            Assert.False(LandingProbeWait.Late(3f));
+            Assert.True(LandingProbeWait.Late(3.01f));
         }
     }
 }

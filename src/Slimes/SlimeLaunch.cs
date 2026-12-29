@@ -77,6 +77,14 @@ namespace GoodForBusiness.Slimes
             }
             if ((edge & ShipEdge.DoorOpen) != 0) DoorOpenId++;
             LandedShipPose.Update(round, edge);
+            var net = NetworkManager.Singleton;
+            if (net != null && net.IsServer)
+            {
+                if ((edge & ShipEdge.LandingStart) != 0) ProbedGround.BeginLanding();
+                LandingLaunchHost.Plan(round);
+                if (LandingLaunchHost.PlanDone && ProbedGround.Building) ProbedGround.Pump();
+                ProbedGround.LogColumnWrites(LandingLaunchHost.PlanDone || round.shipHasLanded || round.shipIsLeaving);
+            }
         }
 
         /// <summary>Every peer. Starts the arc now.</summary>
