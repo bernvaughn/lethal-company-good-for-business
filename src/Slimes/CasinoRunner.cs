@@ -307,7 +307,16 @@ namespace GoodForBusiness.Slimes
                 if (_phase == CasinoVisitPhase.Inside) { _phase = CasinoVisitPhase.ToCasino; _leg = Leg.Door; _failedHops = 0; Log("outside again, back to the door."); }
                 var door = CasinoWatch.Door();
                 if (door == null) { _block = CasinoBlock.NoDoor; return StopAtEntrance(round, pos, CasinoBlock.NoDoor); }
-                if (_leg == Leg.Door && Flat(pos, door.Outside) <= DoorReach) { _leg = Leg.Doorway; _failedHops = 0; Log("at the door, going through."); }
+                if (_leg == Leg.Door && Flat(pos, door.Outside) <= DoorReach)
+                {
+                    // One slime at a time through the doorway.
+                    if (!BusinessGooAI.DoorTurns.MayEnter("casino", Time.time)) { _hold = true; _goo.CasinoJumpDoor = null; return true; }
+                    BusinessGooAI.DoorTurns.NoteEnter("casino", Time.time);
+                    _leg = Leg.Doorway; _failedHops = 0; Log("at the door, going through.");
+                }
+                _goo.CasinoJumpDoor = _leg == Leg.Door && !_goo.IsTooBig
+                    ? new DoorTarget("casino", "casino entrance", door.Outside, door.NormalX, door.NormalZ, Mathf.Max(1f, door.Width / 2f))
+                    : (DoorTarget?)null;
                 _goal = _leg == Leg.Door ? door.Outside : door.Inside;
                 _hold = false;
                 _goo.ScavGoal(_goal, false);
@@ -491,6 +500,8 @@ namespace GoodForBusiness.Slimes
         {
             if (_phase == CasinoVisitPhase.Idle) return;
             Log("visit ended: " + why + ".");
+            _goo.CasinoJumpDoor = null;
+            _goo.NoteLeftDoor("casino entrance");
             _phase = CasinoVisitPhase.Idle;
             _hold = false;
             _gamePos = null;

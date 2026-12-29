@@ -9,7 +9,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Jump beside the target, or use the normal ship exit and walking route.</summary>
         private string? GoFast(StartOfRound round, Vector3 point, string why, System.Func<System.Collections.Generic.List<(float x, float z)>>? aim = null)
         {
-            if (!InFacility && TrySuperJump(round, point, why, aim: aim ?? (() => BesideAim(point)))) return null;
+            if (!InFacility && TrySuperJump(round, point, why, candidates: (aim ?? (() => BesideAim(point)))())) return null;
             bool aboard = !IsTooBig && IsAboard(round);
             bool deck = IsTooBig && AtDeck(round);
             if (aboard && !ShipWalkMap.CanLeave(transform.position)) return LeaveByLaunchNow(round, LeaveReason.NoWalkRoute, why);

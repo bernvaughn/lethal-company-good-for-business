@@ -126,7 +126,7 @@ namespace GoodForBusiness.Slimes
         /// False means the slime walks as before; the reason is logged with debug logging on.
         /// </summary>
         internal bool TrySuperJump(StartOfRound round, Vector3 destination, string reason, bool routeBlocked = false, bool beeTrip = false,
-            System.Func<List<(float x, float z)>>? aim = null)
+            IReadOnlyList<(float x, float z)>? candidates = null, List<(float x, float z, float r)>? extraDiscs = null)
         {
             if (!IsServer || !SuperJumpOn) return false;
             var cfg = GoodForBusinessPlugin.ModConfig;
@@ -165,8 +165,8 @@ namespace GoodForBusiness.Slimes
             if (round.allPlayerScripts != null)
                 foreach (var pl in round.allPlayerScripts)
                     if (pl != null && pl.isPlayerControlled && !pl.isPlayerDead) discs.Add((pl.transform.position.x, pl.transform.position.z, 0.6f));
-            // SpotProbe supplies only the height. The tested x/z is also the exact landing x/z.
-            var cands = aim != null ? aim() : SuperJumpSpots.Candidates((dest.x, dest.z), r);
+            if (extraDiscs != null) discs.AddRange(extraDiscs);
+            var cands = candidates ?? SuperJumpSpots.Candidates((dest.x, dest.z), r);
             var mines = Object.FindObjectsOfType<Landmine>();
             var pick = SuperJumpSpots.Pick(cands, r, discs, p => SpotProbe(round, p, dest.y, r, mines));
             if (!pick.Found) { _superJumpReadyAt = Time.time + SuperJumpCooldown.RetrySeconds; RefuseSuperJump("no clear landing spot near the destination", pick.Counts()); return false; }
@@ -182,7 +182,7 @@ namespace GoodForBusiness.Slimes
                 landing = new Vector3(s.x, s.y, s.z);
                 if (ShipDoorGate.Blocks(round, pos, landing, DoorCross.Launch)) { misses.Add("ship door shut"); continue; }
                 float f = Flat(pos, landing);
-                if (aim != null && f > input.MaxMeters) { misses.Add("landing beyond jump range"); continue; }
+                if (candidates != null && f > input.MaxMeters) { misses.Add("landing beyond jump range"); continue; }
                 peaks = SuperJumpArc.Peaks(f, pos.y, landing.y);
                 var land = landing;
                 idx = LadderJump.FirstClearPeak(T3(pos), (landing.x, landing.y, landing.z), peaks, q =>
@@ -234,7 +234,89 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             float stuck = _stuck.StuckSeconds(Time.time);
             if (Flat(pos, to) <= cfg.SuperJumpMinMeters.Value && stuck < SuperJumpRules.StuckSeconds) return false;
+            var door = CasinoJumpDoor;
+            if (door.HasValue && Flat(to, door.Value.Point) < 1.5f) return TryDoorJump(round, door.Value, stuck >= SuperJumpRules.StuckSeconds);
+            if (_mode == Mode.ToDoor && !InFacility && Kind != SlimeType.Casino)
+            {
+                var trip = TripDoorTarget();
+                if (trip.HasValue && Flat(to, trip.Value.Point) < 1.5f) return TryDoorJump(round, trip.Value, stuck >= SuperJumpRules.StuckSeconds);
+            }
             return TrySuperJump(round, to, TravelReason(), stuck >= SuperJumpRules.StuckSeconds && Flat(pos, to) > 2f * TargetRadius + 1f);
+        }
+
+        private string? _lastDoorLabel;
+        private float _lastDoorAt = -100f;
+        private static readonly DoorLanding.Claims DoorClaims = new DoorLanding.Claims();
+        internal static readonly DoorTurn DoorTurns = new DoorTurn();
+
+        /// <summary>Set by the Casino runner while it heads for the casino entrance on the Company moon.</summary>
+        internal DoorTarget? CasinoJumpDoor;
+
+        internal void NoteLeftDoor(string label) { _lastDoorLabel = label; _lastDoorAt = Time.time; }
+
+        /// <summary>Clears the claims and turns. Called on each landing and scene change.</summary>
+        internal static void ResetDoorState() { DoorClaims.Clear(); DoorTurns.Clear(); }
+
+        /// <summary>The door a trip uses outside: its point, outward direction and name. Null when the moon has none.</summary>
+        private DoorTarget? TripDoorTarget()
+        {
+            var point = TripOutDoor();
+            if (!point.HasValue) return null;
+            bool fire = _hasFire && Flat(point.Value, _fireOut ?? point.Value) < 0.5f && (_doorOut == null || Flat(point.Value, _doorOut.Value) > 0.5f);
+            int id = fire ? _fireId : 0;
+            var fwd = fire ? _fireOutFwd : _doorOutFwd;
+            var n = OutwardNormal(point.Value, fwd);
+            return new DoorTarget(DoorLanding.Key(id), DoorLanding.Label(id), point.Value, n.x, n.y, 1.0f);
+        }
+
+        /// <summary>The flat direction away from the building. Checks the sign of the game's forward against the ground.</summary>
+        private Vector2 OutwardNormal(Vector3 door, Vector3? forward)
+        {
+            var round = StartOfRound.Instance;
+            var f = forward.HasValue ? new Vector2(forward.Value.x, forward.Value.z) : Vector2.zero;
+            if (f.sqrMagnitude < 0.01f)
+            {
+                var ship = round != null && round.elevatorTransform != null ? round.elevatorTransform.position : transform.position;
+                f = new Vector2(ship.x - door.x, ship.z - door.z);
+                return f.sqrMagnitude < 0.01f ? Vector2.up : f.normalized;
+            }
+            f.Normalize();
+            bool Walkable(Vector2 d) => NavMesh.SamplePosition(door + new Vector3(d.x, 0f, d.y) * 4f, out var hit, 2f, NavMesh.AllAreas)
+                && Flat(hit.position, door + new Vector3(d.x, 0f, d.y) * 4f) <= 1.5f;
+            bool a = Walkable(f), b = Walkable(-f);
+            if (a != b) return a ? f : -f;
+            if (round != null && round.elevatorTransform != null)
+            {
+                var s = round.elevatorTransform.position;
+                if (Vector2.Dot(f, new Vector2(s.x - door.x, s.z - door.z)) < 0f) return -f;
+            }
+            return f;
+        }
+
+        /// <summary>
+        /// Host only. A super jump to a door: lands on a spot a few metres in front of it, clear of the doorway and of the
+        /// spots other slimes hold. The same call as every other super jump; only the landing spots differ.
+        /// </summary>
+        internal bool TryDoorJump(StartOfRound round, DoorTarget door, bool routeBlocked)
+        {
+            if (!IsServer || !SuperJumpOn) return false;
+            int id = GetInstanceID();
+            float r = TargetRadius, now = Time.time;
+            int slot = DoorClaims.SlotFor(door.Key, id, now);
+            var cands = DoorLanding.Candidates((door.Point.x, door.Point.z), (door.NormalX, door.NormalZ), r, door.HalfWidth, slot);
+            var held = DoorClaims.Discs(door.Key, id, now);
+            bool started = TrySuperJump(round, door.Point, DoorLanding.ToDoor(door.Label), routeBlocked, false, cands, held);
+            if (started) DoorClaims.Claim(door.Key, id, _launchTo!.Value.x, _launchTo!.Value.z, r, now);
+            return started;
+        }
+
+        /// <summary>The slime goes in at this door: it gives up its landing claim and takes the turn.</summary>
+        private bool DoorMayEnter(string key) => DoorTurns.MayEnter(key, Time.time);
+
+        private void NoteDoorEntered(string key)
+        {
+            DoorTurns.NoteEnter(key, Time.time);
+            DoorClaims.Release(GetInstanceID());
         }
 
         private string TravelReason()
@@ -242,8 +324,8 @@ namespace GoodForBusiness.Slimes
             if (Kind == SlimeType.Rescue) return "to a player in need";
             if (Kind == SlimeType.Medic) return "to a player in need";
             if (Kind == SlimeType.Distraction) return "to a monster to distract";
-            if (_mode == Mode.ToDoor) return "to the main entrance";
-            if (_mode == Mode.Returning) return "going home";
+            if (_mode == Mode.ToDoor) return DoorLanding.ToDoor(TripDoorTarget()?.Label ?? "main entrance");
+            if (_mode == Mode.Returning) return _lastDoorLabel != null && Time.time - _lastDoorAt < 60f ? DoorLanding.Home(_lastDoorLabel) : "going home";
             return "to its destination";
         }
 
@@ -283,5 +365,18 @@ namespace GoodForBusiness.Slimes
             }
             return false;
         }
+    }
+}
+
+namespace GoodForBusiness.Slimes
+{
+    /// <summary>A door for the super jump: where it is, which way is out, how wide the doorway is.</summary>
+    internal readonly struct DoorTarget
+    {
+        public readonly string Key, Label;
+        public readonly UnityEngine.Vector3 Point;
+        public readonly float NormalX, NormalZ, HalfWidth;
+        public DoorTarget(string key, string label, UnityEngine.Vector3 point, float nx, float nz, float halfWidth)
+        { Key = key; Label = label; Point = point; NormalX = nx; NormalZ = nz; HalfWidth = halfWidth; }
     }
 }

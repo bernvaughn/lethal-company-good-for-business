@@ -1169,9 +1169,16 @@ namespace GoodForBusiness.Slimes
         internal void ScavExit(StartOfRound round, Vector3 outside)
         {
             ClearTripHold(false);
+            NoteLeftDoor(LabelAtOutside(outside));
             Teleport(round.elevatorTransform.InverseTransformPoint(outside), false);
             _mode = Mode.Returning;
             _plan.Rest(0.5f);
+        }
+
+        private static string LabelAtOutside(Vector3 outside)
+        {
+            foreach (var e in _entrances) if (Flat(e.outside, outside) < 2f) return DoorLanding.Label(e.id);
+            return DoorLanding.Label(0);
         }
 
         /// <summary>The stuck fallback: lands on a point inside the facility.</summary>
@@ -1192,6 +1199,8 @@ namespace GoodForBusiness.Slimes
         /// <summary>The fire exit points, outside and inside. Both are the main entrance points when the moon has no fire exit.</summary>
         private static Vector3? _fireOut, _fireIn;
         private static bool _hasFire;
+        private static int _fireId;
+        private static Vector3? _doorOutFwd, _fireOutFwd;
 
         /// <summary>
         /// Host only. Asks the game for the main entrance once per landing. The game logs an error when there is none,
@@ -1202,14 +1211,16 @@ namespace GoodForBusiness.Slimes
             bool landed = wanted && round.shipHasLanded && !round.inShipPhase && RoundManager.Instance != null;
             if (!DoorCache.ShouldLookup(landed, Time.time))
             {
-                if (!landed) { _doorOut = null; _doorIn = null; _fireOut = null; _fireIn = null; _hasFire = false; _entrances.Clear(); }
+                if (!landed) { _doorOut = null; _doorIn = null; _fireOut = null; _fireIn = null; _hasFire = false; _entrances.Clear(); ResetDoorState(); }
                 return;
             }
             var o = RoundManager.FindMainEntranceScript(true);
             var i = RoundManager.FindMainEntranceScript(false);
             _doorOut = o != null && o.entrancePoint != null ? o.entrancePoint.position : (Vector3?)null;
             _doorIn = i != null && i.entrancePoint != null ? i.entrancePoint.position : (Vector3?)null;
-            _fireOut = _doorOut; _fireIn = _doorIn; _hasFire = false;
+            _fireOut = _doorOut; _fireIn = _doorIn; _hasFire = false; _fireId = 0;
+            _doorOutFwd = o != null && o.entrancePoint != null ? o.entrancePoint.forward : (Vector3?)null;
+            _fireOutFwd = _doorOutFwd;
             var all = FindObjectsOfType<EntranceTeleport>();
             var ids = new System.Collections.Generic.List<int>();
             foreach (var e in all) if (e != null) ids.Add(e.entranceId);
@@ -1233,7 +1244,12 @@ namespace GoodForBusiness.Slimes
                     if (e == null || e.entranceId != fire || e.entrancePoint == null) continue;
                     if (e.isEntranceToBuilding) fo = e.entrancePoint.position; else fi = e.entrancePoint.position;
                 }
-                if (fo.HasValue && fi.HasValue) { _fireOut = fo; _fireIn = fi; _hasFire = true; }
+                if (fo.HasValue && fi.HasValue)
+                {
+                    _fireOut = fo; _fireIn = fi; _hasFire = true; _fireId = fire;
+                    foreach (var e in all)
+                        if (e != null && e.entranceId == fire && e.isEntranceToBuilding && e.entrancePoint != null) _fireOutFwd = e.entrancePoint.forward;
+                }
             }
             DoorCache.Report(_doorOut.HasValue && _doorIn.HasValue, Time.time);
         }
@@ -1343,7 +1359,7 @@ namespace GoodForBusiness.Slimes
                     }
                     return true;
                 case LanternAction.TeleportToDoor:
-                    if (outDoor.HasValue && TrySuperJump(round, outDoor.Value, "to the main entrance", true))
+                    if (outDoor.HasValue && TryDoorJump(round, TripDoorTarget()!.Value, true))
                     {
                         _doorFallback = true;
                         _toDoorSince = Time.time;
@@ -1358,6 +1374,11 @@ namespace GoodForBusiness.Slimes
                     _mode = Mode.ToDoor;
                     return true;
                 case LanternAction.Enter:
+                    if (TripDoorTarget() is DoorTarget gate)
+                    {
+                        if (!DoorMayEnter(gate.Key)) { _plan.Rest(0.4f); return true; }
+                        NoteDoorEntered(gate.Key);
+                    }
                     LogWhere("entering the facility");
                     NoteDoorReached();
                     _toDoorSince = -1f;
@@ -1468,7 +1489,7 @@ namespace GoodForBusiness.Slimes
                     }
                     return true;
                 case ScoutAction.TeleportToDoor:
-                    if (outDoor.HasValue && TrySuperJump(round, outDoor.Value, "to the main entrance", true))
+                    if (outDoor.HasValue && TryDoorJump(round, TripDoorTarget()!.Value, true))
                     {
                         _doorFallback = true;
                         _toDoorSince = Time.time;
@@ -1482,6 +1503,11 @@ namespace GoodForBusiness.Slimes
                     _mode = Mode.ToDoor;
                     return true;
                 case ScoutAction.Enter:
+                    if (TripDoorTarget() is DoorTarget gate)
+                    {
+                        if (!DoorMayEnter(gate.Key)) { _plan.Rest(0.4f); return true; }
+                        NoteDoorEntered(gate.Key);
+                    }
                     LogWhere("entering the facility");
                     NoteDoorReached();
                     _toDoorSince = -1f;
@@ -1965,7 +1991,7 @@ namespace GoodForBusiness.Slimes
                     }
                     return true;
                 case ProspectorAction.TeleportToDoor:
-                    if (outDoor.HasValue && TrySuperJump(round, outDoor.Value, "to the main entrance", true))
+                    if (outDoor.HasValue && TryDoorJump(round, TripDoorTarget()!.Value, true))
                     {
                         _doorFallback = true;
                         _toDoorSince = Time.time;
@@ -1979,6 +2005,11 @@ namespace GoodForBusiness.Slimes
                     _mode = Mode.ToDoor;
                     return true;
                 case ProspectorAction.Enter:
+                    if (TripDoorTarget() is DoorTarget gate)
+                    {
+                        if (!DoorMayEnter(gate.Key)) { _plan.Rest(0.4f); return true; }
+                        NoteDoorEntered(gate.Key);
+                    }
                     LogWhere("entering the facility");
                     NoteDoorReached();
                     _toDoorSince = -1f;
@@ -2020,6 +2051,7 @@ namespace GoodForBusiness.Slimes
                 case ProspectorAction.Exit:
                     if (DebugOn) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Prospector Slime is done for today and leaves the facility.");
                     AbilityUsedToday = true;
+                    if (TripDoorTarget() is DoorTarget exitDoor) NoteLeftDoor(exitDoor.Label);
                     Teleport(round.elevatorTransform.InverseTransformPoint(outDoor!.Value), false);
                     _mode = Mode.Returning;
                     _plan.Rest(1f);
@@ -2250,7 +2282,7 @@ namespace GoodForBusiness.Slimes
             if (action != RescueAction.None) _rActive = true;
             if (target != null && goal.HasValue && !_rInsideTarget && !InFacility
                 && (action == RescueAction.GoToDoor || action == RescueAction.GoToTarget || action == RescueAction.TeleportToGoal)
-                && TrySuperJump(round, goal.Value, reason, aim: () => BesideAim(goal.Value)))
+                && TrySuperJump(round, goal.Value, reason, candidates: BesideAim(goal.Value)))
             {
                 // The headline case: land beside the cocoon. The walk then ends at once and the cut-down runs as before.
                 _mode = Mode.Out;
@@ -2276,7 +2308,7 @@ namespace GoodForBusiness.Slimes
                     }
                     return true;
                 case RescueAction.TeleportToDoor:
-                    if (outDoor.HasValue && TrySuperJump(round, outDoor.Value, "to the main entrance", true))
+                    if (outDoor.HasValue && TryDoorJump(round, TripDoorTarget()!.Value, true))
                     {
                         _doorFallback = true;
                         _toDoorSince = Time.time;
@@ -2290,6 +2322,11 @@ namespace GoodForBusiness.Slimes
                     _mode = Mode.ToDoor;
                     return true;
                 case RescueAction.Enter:
+                    if (TripDoorTarget() is DoorTarget gate)
+                    {
+                        if (!DoorMayEnter(gate.Key)) { _plan.Rest(0.4f); return true; }
+                        NoteDoorEntered(gate.Key);
+                    }
                     LogWhere("entering the facility to rescue");
                     NoteDoorReached();
                     _toDoorSince = -1f;
