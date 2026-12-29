@@ -15,6 +15,15 @@ namespace GoodForBusiness.Tests
             new PoolCandidate("Shovel", "Shovel", 30, 4),
         };
 
+        [Theory]
+        [InlineData("", "")]
+        [InlineData("Slime Egg, shovel", "")]
+        public void StoreEggIsNeverInThePool(string allowed, string blocked)
+        {
+            var all = Store().Append(new PoolCandidate("Slime Egg", "GoodForBusiness_SlimeEgg", 100, 5)).ToArray();
+            Assert.DoesNotContain("Slime Egg", Names(ItemPool.Build(all, allowed, blocked)));
+        }
+
         private static string[] Names(PoolResult r) => r.Items.Select(i => i.ItemName).ToArray();
 
         [Fact]

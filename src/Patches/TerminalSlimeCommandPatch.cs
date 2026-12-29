@@ -23,12 +23,31 @@ namespace GoodForBusiness.Patches
         }
 
         /// <summary>The node a slime command opens, or null when the line is not ours.</summary>
-        internal static TerminalNode? Resolve(string? typed)
+        internal static TerminalNode? Resolve(string? typed, Terminal? terminal = null)
         {
+            var egg = ResolveEgg(typed, terminal);
+            if (egg != null) return egg;
             var cmd = SlimeCommand.Parse(typed);
             if (cmd == null) return null;
             TerminalNode? node = cmd.Value.Kind != null ? SlimeBestiary.NodeFor(cmd.Value.Kind.Value) : null;
             return node ?? SlimeBestiary.ListNode;
+        }
+
+        private static TerminalNode? NounNode(CompatibleNoun[]? nouns)
+            => nouns?.FirstOrDefault(n => n.noun != null && n.noun.word == SlimeEggStore.Noun)?.result;
+
+        /// <summary>The store egg's buy or info node. The game's start-of-word matching can pick the mod's own slimes word first, so we answer.</summary>
+        internal static TerminalNode? ResolveEgg(string? typed, Terminal? terminal)
+        {
+            if (terminal == null || !Egg.SlimeEggRegistration.ShopRegistered) return null;
+            var cmd = SlimeEggStore.ParseCommand(typed);
+            if (cmd == null || terminal.terminalNodes == null) return null;
+            string verb = cmd.Value.Kind == EggCommandKind.Info ? "info" : "buy";
+            var keyword = terminal.terminalNodes.allKeywords?.FirstOrDefault(k => k != null && k.word == verb);
+            var node = NounNode(keyword?.compatibleNouns);
+            if (node == null) return null;
+            if (cmd.Value.Kind == EggCommandKind.Buy) terminal.playerDefinedAmount = cmd.Value.Amount;
+            return node;
         }
 
         [HarmonyPrefix]
@@ -37,7 +56,7 @@ namespace GoodForBusiness.Patches
         {
             try
             {
-                var node = Resolve(Typed(__instance));
+                var node = Resolve(Typed(__instance), __instance);
                 if (node == null) return true;
                 __result = node;
                 return false;
@@ -55,7 +74,7 @@ namespace GoodForBusiness.Patches
         {
             try
             {
-                var node = Resolve(Typed(__instance));
+                var node = Resolve(Typed(__instance), __instance);
                 if (node != null) __result = node;
             }
             catch (System.Exception e)
@@ -104,6 +123,11 @@ namespace GoodForBusiness.Patches
                 cases.Add(new KeyValuePair<string, TerminalNode?>("info " + SlimeCommand.For(pair.Value), pair.Key));
             }
             cases.Add(new KeyValuePair<string, TerminalNode?>(SlimeCommand.Word, SlimeBestiary.ListNode));
+            if (Egg.SlimeEggRegistration.ShopRegistered)
+            {
+                cases.Add(new KeyValuePair<string, TerminalNode?>("buy slime egg", TerminalSlimeCommandPatch.ResolveEgg("buy slime egg", terminal)));
+                cases.Add(new KeyValuePair<string, TerminalNode?>("info slime egg", TerminalSlimeCommandPatch.ResolveEgg("info slime egg", terminal)));
+            }
 
             var oldText = terminal.screenText.text;
             var oldAdded = terminal.textAdded;

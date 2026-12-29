@@ -29,7 +29,7 @@ namespace GoodForBusiness.Logic
             if (f.OnCompanyCounter) return "on the Company counter";
             if (f.InFactory && !fresh) return "in the facility";
             if (f.IsSlime) return "slime";
-            if (f.IsEgg) return "egg";
+            if (f.IsEgg && !fresh) return "egg";
             if (PorterRules.IsNeverCarried(f.Name)) return "never carried (" + f.Name + ")";
             return null;
         }

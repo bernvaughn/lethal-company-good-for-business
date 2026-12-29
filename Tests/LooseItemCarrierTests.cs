@@ -76,6 +76,15 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void FreshDropshipEggGoesToThePorter()
+        {
+            var egg = Outside("Slime Egg"); egg.IsEgg = true; egg.FromDropship = true;
+            Assert.Equal(ItemCarrier.Porter, LooseItemCarrier.For(egg, out string why)); Assert.Equal("from the dropship", why);
+            egg.HasBeenHeld = true;
+            Assert.Equal(ItemCarrier.None, LooseItemCarrier.For(egg));
+        }
+
+        [Fact]
         public void EggAndLiveSlimeHaveNoCarrier()
         {
             var egg = Outside("Egg"); egg.IsEgg = true;

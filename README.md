@@ -105,6 +105,10 @@ The food is what the body would have sold for. With [Sell Bodies](https://thunde
 
 Sell Bodies body items are scrap, so a slime also eats a dead monster body at its scrap value.
 
+## Store
+
+With `[Slime Egg] SoldInStore` on (the default), the Company store sells the **Slime Egg** for 100 credits (`StorePrice`). Type `buy slime egg` (the dropship brings it) or `info slime egg`. It is the same egg as a found one: it hatches into a random kind and sells for the egg's scrap `Value`, not its price. The store's quota sales can discount it like any item. An Equipment Slime never spits out an egg.
+
 ## Terminal
 
 Each slime kind has a bestiary entry at the ship terminal with three parts: Baby, Grown and Too big. An entry unlocks the first time any player scans that kind, baby or grown, with the usual new-creature popup. Before that it shows "No data". Unlocks are saved with the save file and shared with every player.
@@ -140,6 +144,7 @@ A Thunderstore version cannot be replaced or deleted. Check the GitHub release b
 
 - Every player needs the mod. It adds network prefabs, so a player without it cannot join.
 - Every player must use the same config file as the host. The host's values decide gameplay. Copy the host's `com.bernvaughn.GoodForBusiness.cfg` to every player.
+- `StorePrice` and `SoldInStore` must match on all players. If the store lists differ, a client's purchase can deliver the wrong item.
 - `EnableMod` must match on all players. With it off, the mod does nothing and adds no network prefabs.
 - A bounce is decided on the falling player's own game. The squash and the boing are sent through the host and shown to everyone.
 - `NeverEatNames` and `AllowSlimedBeehive` are also read on the client. A different value gives wrong tips or a refused feed.
@@ -187,7 +192,9 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 |---|---|---|
 | `Rarity` | 15 | How often the egg spawns as scrap on every moon. 0 turns it off. |
 | `RarityOverrides` | empty | Per-moon rarity, for example `Titan:40,Rend:0`. |
-| `Value` | 5 | Scrap value of the egg. |
+| `Value` | 5 | Scrap value of the egg. A bought egg sells for the same value. |
+| `StorePrice` | 100 | Price in the Company store, 0 to 9999. Needs a restart. |
+| `SoldInStore` | true | Sell the egg in the Company store. False keeps it scrap only. Needs a restart. |
 
 ### Equipment Slime
 
@@ -265,7 +272,7 @@ Light by place: the Lantern's light is full in the facility. On the ship, and fo
 
 ### Porter Slime
 
-A grown Porter carries the crew's things to the ship. It carries only items a player has held before (the game's "has been held" flag) or items that came from the dropship. It never takes untouched scrap, beehives, bodies, slimes, eggs, or an item that someone holds.
+A grown Porter carries the crew's things to the ship. It carries only items a player has held before (the game's "has been held" flag) or items that came from the dropship. It never takes untouched scrap, beehives, bodies, slimes, eggs (except a bought egg fresh from the dropship that nobody has held), or an item that someone holds.
 
 - **Scrap run.** When held-before scrap lies within `PickupMeters` (default 8) of the main entrance outside, the slime hops there, takes up to `CarryCountPerSizeStage` items (default `2,3,5,8`, one number per size stage), carries them to the ship and drops them inside by the door. The ship counts them as it counts scrap that a player sets down there.
 - **Delivery run.** When the dropship has landed and opened, it does the same with the delivered items.

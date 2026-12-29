@@ -17,6 +17,9 @@ namespace GoodForBusiness.Logic
 
         public const int RarityMin = 0;
         public const int EggValueMin = 1;
+        public const int StorePriceMin = 0;
+        public const int StorePriceMax = 9999;
+        public const int StorePriceDefault = 100;
         public const int GrowthCostMin = 1;
         public const int BeehiveValueMin = 1;
         public const float TripSecondsMin = 1f;

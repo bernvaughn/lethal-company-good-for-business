@@ -90,7 +90,28 @@ namespace GoodForBusiness.Egg
             }
 
             Items.RegisterScrap(item, levelRarities, customRarities);
+            RegisterStore(item, cfg, log);
             log.LogInfo($"[GoodForBusiness] Registered Slime Egg as scrap, cloned from '{donorItem.itemName}' (rarity {cfg.EggRarity.Value}, {customRarities.Count + levelRarities.Count - 1} overrides).");
+        }
+
+        /// <summary>True once the egg is in the store.</summary>
+        internal static bool ShopRegistered { get; private set; }
+
+        /// <summary>The same Item goes in the store, so a bought egg is the same egg. Needs a restart to change.</summary>
+        private static void RegisterStore(Item item, Configuration.PluginConfig cfg, BepInEx.Logging.ManualLogSource log)
+        {
+            int kinds = EggKinds.Hatchable(cfg.EggKindTable()).Count;
+            if (!SlimeEggStore.Listed(cfg.EggSoldInStore.Value, kinds)) return;
+            int price = SlimeEggStore.Price(cfg.EggStorePrice.Value);
+            var info = ScriptableObject.CreateInstance<TerminalNode>();
+            info.name = "SlimeEggInfo";
+            info.displayText = SlimeEggStore.InfoText(cfg.EggValue.Value);
+            info.clearPreviousText = true;
+            info.maxCharactersToType = 25;
+            UnityEngine.Object.DontDestroyOnLoad(info);
+            Items.RegisterShopItem(item, null, null, info, price);
+            ShopRegistered = true;
+            log.LogInfo($"[GoodForBusiness] Slime Egg in the store at {price} credits.");
         }
 
         private static bool IsSingleVanillaMoon(Levels.LevelTypes type)

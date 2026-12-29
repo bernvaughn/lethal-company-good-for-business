@@ -19,6 +19,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> EggRarity { get; }
         public ConfigEntry<string> EggRarityOverrides { get; }
         public ConfigEntry<int> EggValue { get; }
+        public ConfigEntry<int> EggStorePrice { get; }
+        public ConfigEntry<bool> EggSoldInStore { get; }
 
         // Equipment slime
         public ConfigEntry<int> EquipmentSlimeWeight { get; }
@@ -493,6 +495,11 @@ namespace GoodForBusiness.Configuration
             EggValue = config.Bind("Slime Egg", "Value", 5,
                 new ConfigDescription("Scrap value of the egg. Must be positive.",
                     new AcceptableValueRange<int>(ConfigRules.EggValueMin, int.MaxValue)));
+            EggStorePrice = config.Bind("Slime Egg", "StorePrice", ConfigRules.StorePriceDefault,
+                new ConfigDescription("Price of the egg in the Company store, in credits. Needs a restart. Must match on all players.",
+                    new AcceptableValueRange<int>(ConfigRules.StorePriceMin, ConfigRules.StorePriceMax)));
+            EggSoldInStore = config.Bind("Slime Egg", "SoldInStore", true,
+                "Sell the egg in the Company store. False keeps the egg as scrap only. Needs a restart. Must match on all players.");
 
             // Equipment slime
             EquipmentSlimeWeight = config.Bind("Equipment Slime", "Weight", 10,

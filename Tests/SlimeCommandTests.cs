@@ -20,6 +20,12 @@ namespace GoodForBusiness.Tests
         }
 
         [Theory]
+        [InlineData("slime egg")]
+        [InlineData("info slime egg")]
+        [InlineData("slime eggs")]
+        public void EggIsNotOurs(string typed) => Assert.Null(SlimeCommand.Parse(typed));
+
+        [Theory]
         [InlineData("slime")]
         [InlineData("slime nonsense")]
         [InlineData("info slime")]
