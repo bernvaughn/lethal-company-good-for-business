@@ -151,7 +151,7 @@ namespace GoodForBusiness.Slimes
             float rise = to.y - pos.y;
             if (log)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime floor jump: kind {Kind}, size stage {SizeStage.Value}, ship-local {local} -> {ship.InverseTransformPoint(to)}, reason {(stuck ? "stuck" : "route")}{(unchecked_ ? ", arc unchecked" : "")}.");
-            _stuck.NoteHop(Time.time);
+            _stuck.NoteHop();
             _plan.HopStarted();
             _stall.Reset();
             NoteMove(pos, to, stuck ? DoorCross.StuckJump : DoorCross.FloorJump);
@@ -194,7 +194,7 @@ namespace GoodForBusiness.Slimes
             GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime last-resort jump ({(down ? "drop" : "leap")}): kind {Kind}, size stage {SizeStage.Value}, ship-local {local} -> {ship.InverseTransformPoint(to)}, reason {FloorReason()}, after {_gate.Count} counted refusals over {_gate.Seconds(Time.time):0} s.");
             _gate.Reset();
             _lastResortLogged = false;
-            _stuck.NoteHop(Time.time);
+            _stuck.NoteHop();
             _plan.HopStarted();
             _stall.Reset();
             NoteMove(pos, to, DoorCross.StuckJump);

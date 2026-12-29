@@ -43,7 +43,7 @@ namespace GoodForBusiness.Slimes
             _gh.Watch.Seed(Time.time, 1e9f);
             ClearTripHold(true);
             RefreshDoors(round, true);
-            PickGrownDoor(round, -1);
+            PickGrownDoor(-1);
             _plan.Rest(0.1f);
         }
 
@@ -55,7 +55,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Picks the nearest entrance by nav length (not <paramref name="exclude"/>), logs it when it is the first pick.</summary>
-        private bool PickGrownDoor(StartOfRound round, int exclude)
+        private bool PickGrownDoor(int exclude)
         {
             if (_entrances.Count == 0) return false;
             var pos = transform.position;
@@ -119,11 +119,11 @@ namespace GoodForBusiness.Slimes
                 return false;
             }
             var pos = transform.position;
-            if (_gh.Door < 0 && !PickGrownDoor(round, -1)) { RefreshDoors(round, true); PickGrownDoor(round, -1); }
+            if (_gh.Door < 0 && !PickGrownDoor(-1)) { RefreshDoors(round, true); PickGrownDoor(-1); }
             if (!TryEntrance(_gh.Door, out var door))
             {
                 // No entrance is known. Only the last resort can help, after the wait.
-                if (Time.time - _gh.Since >= GrownHome.TeleportSeconds) GrownHomeTeleport(round, "no entrance known", 0f);
+                if (Time.time - _gh.Since >= GrownHome.TeleportSeconds) GrownHomeTeleport("no entrance known", 0f);
                 return true;
             }
             if (Time.time >= _gh.NextDist)
@@ -132,7 +132,7 @@ namespace GoodForBusiness.Slimes
                 _gh.Dist = DoorDistance(pos);
                 _gh.Watch.Note(Time.time, _gh.Dist);
             }
-            if (!_hold.Active && !_holdGaveUp && tripMonster < tripTurn) return HoldTrip(round, tripTurn, door.inside);
+            if (!_hold.Active && !_holdGaveUp && tripMonster < tripTurn) return HoldTrip(round, door.inside);
 
             float nearest = NearestInsideDoor(pos, out int nearestId);
             bool stall = _gh.StallDue;
@@ -161,7 +161,7 @@ namespace GoodForBusiness.Slimes
                     break;
                 }
                 case GrownHomeStep.Teleport:
-                    GrownHomeTeleport(round, "no way past a refused hop", Flat(pos, door.inside));
+                    GrownHomeTeleport("no way past a refused hop", Flat(pos, door.inside));
                     return true;
                 case GrownHomeStep.Climb:
                     if (TryLadderJump(round, pos, door.inside, false)) return true;
@@ -172,7 +172,7 @@ namespace GoodForBusiness.Slimes
                     break;
                 case GrownHomeStep.OtherDoor:
                     _gh.UsedOther = true;
-                    if (PickGrownDoor(round, _gh.Door)) TryEntrance(_gh.Door, out door);
+                    if (PickGrownDoor(_gh.Door)) TryEntrance(_gh.Door, out door);
                     break;
             }
             // Keep the goal on the waypoint or the door. A flee, a hold or a waypoint arrival sends it elsewhere.
@@ -225,7 +225,7 @@ namespace GoodForBusiness.Slimes
             _plan.Rest(1f);
         }
 
-        private void GrownHomeTeleport(StartOfRound round, string why, float meters)
+        private void GrownHomeTeleport(string why, float meters)
         {
             string via = _gh.Door >= 0 ? GrownHome.Label(_gh.Door) : "entrance";
             float secs = Mathf.Max(GrownHome.TeleportSeconds, _gh.Watch.NoProgressSeconds(Time.time));

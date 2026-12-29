@@ -14,7 +14,7 @@ namespace GoodForBusiness.Slimes
             var ended = new List<string>();
             if (Porter != null && Porter.Active) { Porter.End(reason); ended.Add("Porter run"); }
             if (Scav != null && Scav.Active) { Scav.OnRecall(round, reason); ended.Add("Scavenger trip"); }
-            if (Casino != null && Casino.Active) { Casino.OnRecall(round, reason); ended.Add("Casino visit"); }
+            if (Casino != null && Casino.Active) { Casino.OnRecall(reason); ended.Add("Casino visit"); }
             if (DistractActive) { EndDistraction(reason); ended.Add("distraction"); }
             if (_hold.Active) { ClearTripHold(true); ended.Add("trip hold"); }
             if (_jf.Active) { _jf.Active = false; ended.Add("job flee"); }

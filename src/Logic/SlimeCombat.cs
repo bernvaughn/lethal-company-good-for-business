@@ -125,10 +125,10 @@ namespace GoodForBusiness.Logic
 
         /// <summary>
         /// True when a slime keeps clear of this monster by going around it, targeted or not. The monster must be on the keep-clear list.
-        /// A harmless creature and an ignore-list monster are not kept clear of. The too-big ignore list does not count here.
+        /// A harmless creature and an ignore-list monster are not kept clear of.
         /// A Bee Lover Slime is never kept clear of bees.
         /// </summary>
-        public static bool KeepsClearOf(string? enemyName, SlimeType kind, bool tooBig, ISet<string> keepClear, ISet<string> ignored, ISet<string> ignoredTooBig, ISet<string> harmless)
+        public static bool KeepsClearOf(string? enemyName, SlimeType kind, ISet<string> keepClear, ISet<string> ignored, ISet<string> harmless)
         {
             if (string.IsNullOrEmpty(enemyName) || enemyName == GooNames.EnemyName) return false;
             var name = enemyName!.Trim();

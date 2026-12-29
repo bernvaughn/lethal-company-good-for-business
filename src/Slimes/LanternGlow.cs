@@ -145,7 +145,7 @@ namespace GoodForBusiness.Slimes
             var goo = _sync.Goo;
             SlimePlace raw = _sync.Grown.Value && goo != null
                 ? SlimeRosterReader.PlaceOfGrown(_sync, goo, round)
-                : SlimeRosterReader.PlaceOfBaby(_sync, GetComponent<BabySlimeItem>(), round);
+                : SlimeRosterReader.PlaceOfBaby(_sync, GetComponent<BabySlimeItem>());
             LightPlace place;
             switch (raw)
             {

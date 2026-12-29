@@ -22,7 +22,7 @@ namespace GoodForBusiness.Tests
         {
             var w = new StuckWatch();
             w.NoteWant(0f);
-            w.NoteHop(15f);
+            w.NoteHop();
             Assert.False(w.RescueDue(30f));
             w.NoteWant(30f);
             Assert.True(w.RescueDue(50f));

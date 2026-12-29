@@ -51,7 +51,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Called by a trip runner when its gate says to hold back. Returns true so the runner owns the tick.</summary>
-        private bool HoldTrip(StartOfRound round, float turnBack, Vector3? routeGoal)
+        private bool HoldTrip(StartOfRound round, Vector3? routeGoal)
         {
             if (!_hold.Active)
             {
@@ -64,22 +64,22 @@ namespace GoodForBusiness.Slimes
                 if (_mode == Mode.ToDoor || _mode == Mode.Out) _mode = Mode.Idle;
                 _toDoorSince = -1f;
                 _plan.Rest(1f);
-                TickTripHold(round, turnBack, true);
+                TickTripHold(round, true);
             }
             return true;
         }
 
         /// <summary>Used by the Scavenger trip.</summary>
-        internal bool BeginTripHold(float turnBack, Vector3? routeGoal)
+        internal bool BeginTripHold(Vector3? routeGoal)
         {
             var round = StartOfRound.Instance;
-            return round != null && HoldTrip(round, turnBack, routeGoal);
+            return round != null && HoldTrip(round, routeGoal);
         }
 
         private void HoldFace() => _sync?.SetEmotion(SlimeEmotion.Scared, SlimeCombat.ScaredRefreshSeconds);
 
         /// <summary>Returns true while a hold is active and owns the tick.</summary>
-        private bool TickTripHold(StartOfRound round, float turnBack, bool first = false)
+        private bool TickTripHold(StartOfRound round, bool first = false)
         {
             if (!_hold.Active) return false;
             if (IsAboard(round)) { ClearTripHold(true); return false; }

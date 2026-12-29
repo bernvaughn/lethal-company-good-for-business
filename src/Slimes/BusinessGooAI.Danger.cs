@@ -275,7 +275,7 @@ namespace GoodForBusiness.Slimes
         /// Host only. A hit from a source that already hit this slime within five seconds: move out of its reach or sight.
         /// Skipped for a player, a slime on a job, a Distraction Slime that holds a monster, and a slime that is not outdoors.
         /// </summary>
-        private void MoveOffRepeat(string key, string name, Vector3 from)
+        private void MoveOffRepeat(string name, Vector3 from)
         {
             if (!IsServer || isEnemyDead || Captured || IsAway || IsFloating || InFacility || _dTarget != null) return;
             var round = StartOfRound.Instance;

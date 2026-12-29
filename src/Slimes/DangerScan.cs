@@ -63,7 +63,7 @@ namespace GoodForBusiness.Slimes
                 {
                     if (e == null || e.isEnemyDead || e is BusinessGooAI) continue;
                     var name = e.enemyType != null ? e.enemyType.enemyName : null;
-                    if (!SlimeCombat.KeepsClearOf(name, SlimeType.Equipment, false, keep, ignored, ignored, harmless)) continue;
+                    if (!SlimeCombat.KeepsClearOf(name, SlimeType.Equipment, keep, ignored, harmless)) continue;
                     Add(new DangerZone { Name = name!.Trim(), Pos = (e.transform.position.x, e.transform.position.z), Range = r }, name.EndsWith("Bees", System.StringComparison.OrdinalIgnoreCase));
                 }
             if (keep.Contains(SlimeCombat.RedLocustBees) && !ignored.Contains(SlimeCombat.RedLocustBees) && !harmless.Contains(SlimeCombat.RedLocustBees))

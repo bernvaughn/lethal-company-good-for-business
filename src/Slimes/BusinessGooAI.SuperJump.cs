@@ -209,7 +209,7 @@ namespace GoodForBusiness.Slimes
             _superJumpReadyAt = Time.time + windUp + duration + SuperJumpCooldown.Wait(cfg.SuperJumpCooldownSeconds.Value, (float)_rng.NextDouble());
             _launchInward = false;
             _launchTo = landing;
-            _stuck.NoteHop(Time.time);
+            _stuck.NoteHop();
             if (!beeTrip) _plan.HopStarted();
             NoteMove(pos, landing, DoorCross.Launch);
             SendLaunch(pos, landing, duration, peaks[idx], 0f, false, false, default, default, windUp, reason, !beeTrip);

@@ -600,7 +600,7 @@ namespace GoodForBusiness.Slimes
                 _takeOffFlight = false;
                 _mode = Mode.Idle;
                 Scav?.OnRecall(round);
-                Casino?.OnRecall(round);
+                Casino?.OnRecall();
                 if (Porter != null && Porter.CarriedCount > 0) Porter.End("ship taking off");
             }
         }
@@ -840,7 +840,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>True when the generic wander code, not a job, must run this slime now (head-home time).</summary>
-        private bool SkipJobsForHome(StartOfRound round) =>
+        private bool SkipJobsForHome() =>
             LaunchEnabled && !InFacility && HeadHomeNow()
             && !(Porter != null && Porter.Active) && !JobBusy;
     }

@@ -93,7 +93,7 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>Gives the claim to <paramref name="id"/> when it is free and the id did not fail. True when it owns it. A backup role goes to one other Porter when it is wanted.</summary>
-        public bool TryAssign(int id, float now)
+        public bool TryAssign(int id)
         {
             if (Owner == id || Backup == id) return true;
             if (_failed.Contains(id)) return false;

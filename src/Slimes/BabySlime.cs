@@ -700,7 +700,7 @@ namespace GoodForBusiness.Slimes
             if (!_built)
             {
                 if (_sync.SlimeKind == SlimeType.None) return;
-                Build(round);
+                Build();
             }
 
             UpdateFeedState();
@@ -1084,7 +1084,7 @@ namespace GoodForBusiness.Slimes
             SlimeVisualFactory.SetFace(_bodyRenderer, _sync.SlimeKind, (SlimeEmotion)e, open, BabySlimeRegistration.DonorMaterial);
         }
 
-        private void Build(StartOfRound round)
+        private void Build()
         {
             var pivotGo = new GameObject("Visual");
             _pivot = pivotGo.transform;

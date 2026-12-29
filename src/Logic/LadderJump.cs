@@ -203,7 +203,7 @@ namespace GoodForBusiness.Logic
         public static bool ArcBlocks(ColliderFacts f, float middleExtent) =>
             BuildingClearance.Counts(f) && f.LargestExtent >= BigLargest && middleExtent >= BigMiddle;
 
-        public static LadderFallback FallbackChoice(bool hasOther, bool alreadySwapped, bool inFacility) =>
+        public static LadderFallback FallbackChoice(bool hasOther, bool alreadySwapped) =>
             hasOther && !alreadySwapped ? LadderFallback.OtherEntrance : LadderFallback.Home;
 
         public static string JumpLine(string kind, string from, string to, float rise, float dist) =>

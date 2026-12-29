@@ -129,9 +129,7 @@ namespace GoodForBusiness.Slimes
         private float _pendingSize = 1f;
 
         /// <summary>Host only. Call before Spawn().</summary>
-        public void Init(SlimeType kind, int cost) => Init(kind, cost, 1f);
-
-        public void Init(SlimeType kind, int cost, float sizeFactor)
+        public void Init(SlimeType kind, float sizeFactor)
         {
             // Do not write a NetworkVariable before Spawn(): it warns, because it has no owner yet.
             // OnNetworkSpawn applies the values on the host. The cost comes from the config there.
@@ -748,7 +746,7 @@ namespace GoodForBusiness.Slimes
             if (verdict != BiteVerdict.Ok) { LogRefused(act, "verdict " + verdict, dist, limit); return; }
 
             _nextBite = Time.time + 0.5f;
-            goo!.SetHealth(hpBefore - step, "bite");
+            goo!.SetHealth(hpBefore - step);
             int heal = cfg.MedicBiteHeal.Value;
             if (cfg.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Medic bite heals {heal}, slime health {hpBefore} -> {goo.enemyHP} / {goo.FullHealthNow}.");
@@ -792,7 +790,7 @@ namespace GoodForBusiness.Slimes
             if (heals && Goo != null && Grown.Value)
             {
                 (healed, rest) = SlimeHealth.FeedSplit(Goo.enemyHP, Goo.FullHealthNow, value);
-                if (healed > 0) Goo.SetHealth(Goo.enemyHP + healed, "fed");
+                if (healed > 0) Goo.SetHealth(Goo.enemyHP + healed);
             }
             Fed.Value = Growth.AddFed(Fed.Value, rest);
             LifetimeFed = DeadSlimeRules.Add(LifetimeFed, value);

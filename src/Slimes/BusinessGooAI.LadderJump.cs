@@ -110,11 +110,11 @@ namespace GoodForBusiness.Slimes
         private bool TryLadderJump(StartOfRound round, Vector3 pos, Vector3 to, bool forced)
         {
             if (_hopper == null || _hopper.IsHopping || round.elevatorTransform == null || (!forced && Time.time < _nextLadderTry))
-                return forced && LadderFailed(round, new Climb { Foot = T3(pos), Top = T3(to) }, LadderRefusal.NoLanding, true);
-            if (!FindRouteClimb(pos, to, forced, out var climb)) { _ladderTries.Reset(); return forced && LadderFailed(round, new Climb { Foot = T3(pos), Top = T3(to) }, LadderRefusal.NoLanding, true); }
+                return forced && LadderFailed(new Climb { Foot = T3(pos), Top = T3(to) }, LadderRefusal.NoLanding, true);
+            if (!FindRouteClimb(pos, to, forced, out var climb)) { _ladderTries.Reset(); return forced && LadderFailed(new Climb { Foot = T3(pos), Top = T3(to) }, LadderRefusal.NoLanding, true); }
             var cfg = GoodForBusinessPlugin.ModConfig;
             var reason = LadderJump.CanStart(T3(pos), climb.Foot, climb.Top, cfg.LadderJumpReachMeters.Value, cfg.LadderJumpMaxRiseMeters.Value);
-            if (reason == LadderRefusal.TooFar) return forced && LadderFailed(round, climb, reason, true); // keep walking to the foot
+            if (reason == LadderRefusal.TooFar) return forced && LadderFailed(climb, reason, true); // keep walking to the foot
             _nextLadderTry = Time.time + 1f;
             float r = TargetRadius;
             float arcR = Squeeze.ArcRadius(r, cfg.SqueezeMinOpening.Value);
@@ -157,8 +157,8 @@ namespace GoodForBusiness.Slimes
                     _refusedEnd = climb.Top;
                 }
             }
-            if (reason != LadderRefusal.None) return LadderFailed(round, climb, reason, forced);
-            if (ShipDoorGate.Blocks(round, pos, landing, DoorCross.LadderJump)) return LadderFailed(round, climb, LadderRefusal.NoLanding, forced);
+            if (reason != LadderRefusal.None) return LadderFailed(climb, reason, forced);
+            if (ShipDoorGate.Blocks(round, pos, landing, DoorCross.LadderJump)) return LadderFailed(climb, LadderRefusal.NoLanding, forced);
             var ship = round.elevatorTransform;
             float rise = landing.y - pos.y;
             string Pt(Vector3 v) { var l = ship.InverseTransformPoint(v); return $"({l.x:0.0}, {l.y:0.0}, {l.z:0.0})"; }
@@ -166,7 +166,7 @@ namespace GoodForBusiness.Slimes
             GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LadderJump.JumpLine(Kind.ToString(), Pt(pos), Pt(landing), rise, Flat(pos, landing)));
             _ladderTries.Reset();
             _ladderStall.Reset();
-            _stuck.NoteHop(Time.time);
+            _stuck.NoteHop();
             _plan.HopStarted();
             NoteMove(pos, landing, DoorCross.LadderJump);
             JumpClientRpc(ship.InverseTransformPoint(pos), ship.InverseTransformPoint(landing), peak, FloorJump.Duration(Flat(pos, landing), rise));
@@ -201,7 +201,7 @@ namespace GoodForBusiness.Slimes
         private int _ladderGaveUpLanding = -1;
         private bool GaveUpLanding => _ladderGaveUpLanding == SlimeLaunch.LandingId;
 
-        private string Refused(StartOfRound round, Climb climb, LadderRefusal reason, string other) =>
+        private string Refused(Climb climb, LadderRefusal reason, string other) =>
             LadderJump.RefusedLine(Kind.ToString(), reason, climb.Foot, _refusedEnd.x == 0 && _refusedEnd.z == 0 ? climb.Top : _refusedEnd, _refusedTried, _refusedNearest, other, _refusedPointsShown);
 
         /// <summary>Only solid terrain or a building at this arc point blocks the arc.</summary>
@@ -219,14 +219,14 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>One try failed. After three the slime switches entrance, or goes home. It never stands at the foot.</summary>
-        private bool LadderFailed(StartOfRound round, Climb climb, LadderRefusal reason, bool forced)
+        private bool LadderFailed(Climb climb, LadderRefusal reason, bool forced)
         {
             // Five refusals in a row never lead to a sixth identical try: a stalled slime goes straight to the fallback.
             if (!_ladderTries.Fail(climb.Top) && !forced) return false; // the normal hop moves it, and the next try starts from there
             string stall = forced ? LadderJump.StallLine(Kind.ToString(), _ladderStall.LastKind, _ladderStall.Count, $"({climb.Foot.x:0.0}, {climb.Foot.y:0.0}, {climb.Foot.z:0.0})", "") : "";
             _ladderTries.Reset();
             _ladderStall.Reset();
-            return StallFallback(new Vector3(climb.Foot.x, climb.Foot.y, climb.Foot.z), forced, stall, other => Refused(round, climb, reason, other));
+            return StallFallback(new Vector3(climb.Foot.x, climb.Foot.y, climb.Foot.z), forced, stall, other => Refused(climb, reason, other));
         }
 
         /// <summary>
@@ -248,7 +248,7 @@ namespace GoodForBusiness.Slimes
                 if (InFacility) TeleportToShipIfOutside("no way past a refused hop");
                 return true;
             }
-            var choice = GaveUpLanding ? LadderFallback.Home : LadderJump.FallbackChoice(_hasFire, _tripDoorSwap, InFacility);
+            var choice = GaveUpLanding ? LadderFallback.Home : LadderJump.FallbackChoice(_hasFire, _tripDoorSwap);
             if (choice == LadderFallback.OtherEntrance)
             {
                 string other = Kind == SlimeType.Scout ? "main entrance" : "fire exit";

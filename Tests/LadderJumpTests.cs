@@ -132,9 +132,9 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void FallbackIsTheOtherEntranceOnceThenHome()
         {
-            Assert.Equal(LadderFallback.OtherEntrance, LadderJump.FallbackChoice(true, false, false));
-            Assert.Equal(LadderFallback.Home, LadderJump.FallbackChoice(true, true, false));
-            Assert.Equal(LadderFallback.Home, LadderJump.FallbackChoice(false, false, true));
+            Assert.Equal(LadderFallback.OtherEntrance, LadderJump.FallbackChoice(true, false));
+            Assert.Equal(LadderFallback.Home, LadderJump.FallbackChoice(true, true));
+            Assert.Equal(LadderFallback.Home, LadderJump.FallbackChoice(false, false));
         }
 
         [Fact]

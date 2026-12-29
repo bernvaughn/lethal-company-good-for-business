@@ -172,8 +172,8 @@ namespace GoodForBusiness.Slimes
             NextBite[id] = Time.time + cfg.SlimeBiteGapSeconds.Value;
             MedicNext[medic.NetworkObjectId] = Time.time + cfg.SlimeBiteGapSeconds.Value;
             int eaterBefore = eater.enemyHP;
-            medic.SetHealth(medicBefore - step, "slime bite");
-            eater.SetHealth(MedicBites.HealedHealth(eaterBefore, cfg.MedicSlimeBiteHeal.Value, eater.FullHealthNow), "medic bite");
+            medic.SetHealth(medicBefore - step);
+            eater.SetHealth(MedicBites.HealedHealth(eaterBefore, cfg.MedicSlimeBiteHeal.Value, eater.FullHealthNow));
             if (!ranged) medic.HoldStill(cfg.SlimeBiteGapSeconds.Value + 1f);
             eater.Celebrate(DanceReason.AteFromMedic);
             eater.Sync?.MedicMealClientRpc(medic.NetworkObject, ranged);

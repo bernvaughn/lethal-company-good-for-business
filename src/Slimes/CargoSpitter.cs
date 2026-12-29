@@ -86,7 +86,7 @@ namespace GoodForBusiness.Slimes
             {
                 mouth = Mouth(door);
                 lineClear = !Blocked(mouth, door.Threshold + Vector3.up, round) && !PlayerInDoorway(door);
-                spotFound = FindInside(door, round, true, c, mouth, out spot);
+                spotFound = FindInside(door, round, true, out spot);
             }
             if (_forced && hasDoor)
             {
@@ -118,7 +118,7 @@ namespace GoodForBusiness.Slimes
             float peak = 0f;
             if (how != "through the doorway")
             {
-                if (!FindInside(door, round, false, c, default, out spot)
+                if (!FindInside(door, round, false, out spot)
                     && !ShipWalkMap.NearestShipFloor(door.Threshold - door.Outward * 1.5f, out spot)) spot = ShipWalkMap.InsideDoor(round);
                 mouth = _goo.transform.position + Vector3.up * (0.8f * EquipmentDrop.BodyHeight(_goo));
                 var ship = round.elevatorTransform;
@@ -158,7 +158,7 @@ namespace GoodForBusiness.Slimes
             {
                 if (!c.Valid) continue;
                 Vector3 spot = default;
-                bool found = hasDoor && FindInside(door, round, false, c, default, out spot);
+                bool found = hasDoor && FindInside(door, round, false, out spot);
                 if (!found && hasDoor && ShipWalkMap.NearestShipFloor(door.Threshold - door.Outward * 1.5f, out var near)) { spot = near; found = true; }
                 if (!found) spot = ShipWalkMap.InsideDoor(round);
                 var from = c.Item != null ? c.Item.transform.position : _goo.transform.position + Vector3.up;
@@ -219,8 +219,8 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
-        /// <summary>Looks for walkable ship floor inside the doorway. With strict, the line from the mouth must be clear.</summary>
-        private bool FindInside(CargoDoorInfo door, StartOfRound round, bool strict, Cargo c, Vector3 mouth, out Vector3 spot)
+        /// <summary>Looks for walkable ship floor inside the doorway. With strict, the line from the door threshold must be clear.</summary>
+        private bool FindInside(CargoDoorInfo door, StartOfRound round, bool strict, out Vector3 spot)
             => FindFloor(door, round, _used, strict ? (Func<Vector3, bool>)(s => Blocked(door.Threshold + Vector3.up, s + Vector3.up * 0.5f, round)) : null, out spot);
 
         /// <summary>

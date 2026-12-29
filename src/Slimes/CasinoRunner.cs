@@ -86,7 +86,7 @@ namespace GoodForBusiness.Slimes
                 var inside = present ? CasinoWatch.PlayersInside() : new List<PlayerControllerB>();
                 bool going = present && CasinoWatch.PlayerGoing(PlayerGoingMeters);
                 var pos = _goo.transform.position;
-                ChipTick(round, landed, pos);
+                ChipTick(landed, pos);
                 if (_phase == CasinoVisitPhase.ToCasino) _failedHops = Math.Max(_failedHops, _goo.PlanFailedHops);
                 if (_phase == CasinoVisitPhase.ToCasino && _failedHops >= CasinoVisit.MaxFailedHops && _block == CasinoBlock.None)
                     _block = _leg == Leg.Door ? CasinoBlock.DoorUnreachable : CasinoBlock.DoorBlocked;
@@ -117,7 +117,7 @@ namespace GoodForBusiness.Slimes
                     // Out of the ship, free and not busy. A launch and the other jobs come first.
                     if (Time.time < _retryAt || _goo.AboardNow(round) || _goo.InFacility || _goo.Hopping) return false;
                 }
-                return Act(round, CasinoVisit.Decide(i), inside, pos);
+                return Act(CasinoVisit.Decide(i), inside, pos);
             }
             catch (Exception e)
             {
@@ -127,7 +127,7 @@ namespace GoodForBusiness.Slimes
             }
         }
 
-        private bool Act(StartOfRound round, CasinoVisitAction action, List<PlayerControllerB> inside, Vector3 pos)
+        private bool Act(CasinoVisitAction action, List<PlayerControllerB> inside, Vector3 pos)
         {
             switch (action)
             {
@@ -135,19 +135,19 @@ namespace GoodForBusiness.Slimes
                     if (_phase == CasinoVisitPhase.Idle)
                     {
                         var stop = CheckWayIn(pos);
-                        if (stop != CasinoBlock.None) return StopAtEntrance(round, pos, stop);
+                        if (stop != CasinoBlock.None) return StopAtEntrance(pos, stop);
                         Begin(CasinoVisitPhase.ToCasino, "going into the casino");
                     }
-                    return GoInside(round, inside, pos);
+                    return GoInside(inside, pos);
                 case CasinoVisitAction.GoToEntrance:
                     if (_phase != CasinoVisitPhase.AtEntrance)
                     {
                         string why = CasinoVisit.Why(_goo.IsTooBig, _block);
                         Begin(CasinoVisitPhase.AtEntrance, $"going to the entrance ({why})");
                     }
-                    return Entrance(round, pos);
+                    return Entrance(pos);
                 case CasinoVisitAction.Stay:
-                    return _phase == CasinoVisitPhase.AtEntrance ? Entrance(round, pos) : GoInside(round, inside, pos);
+                    return _phase == CasinoVisitPhase.AtEntrance ? Entrance(pos) : GoInside(inside, pos);
                 case CasinoVisitAction.Leave:
                     Finish(false, "the last player left");
                     return false;
@@ -192,16 +192,16 @@ namespace GoodForBusiness.Slimes
             return CasinoBlock.NoRoute;
         }
 
-        private bool StopAtEntrance(StartOfRound round, Vector3 pos, CasinoBlock why)
+        private bool StopAtEntrance(Vector3 pos, CasinoBlock why)
         {
             _block = why;
             Begin(CasinoVisitPhase.AtEntrance, $"going to the entrance ({CasinoVisit.Why(false, why)})");
-            return Entrance(round, pos);
+            return Entrance(pos);
         }
 
         // ---- The entrance ----
 
-        private bool Entrance(StartOfRound round, Vector3 pos)
+        private bool Entrance(Vector3 pos)
         {
             var door = CasinoWatch.Door();
             if (door == null) { Finish(true, "no entrance"); return false; }
@@ -213,7 +213,7 @@ namespace GoodForBusiness.Slimes
                 _goal = door.Outside;
                 _hold = Flat(pos, _goal) <= EntranceReach || planFailed;
                 NoteStop(why, EntranceSpot.Landing, pos, false);
-                if (_hold) FaceGame(round);
+                if (_hold) FaceGame();
                 else _goo.ScavGoal(_goal, false);
                 return true;
             }
@@ -243,7 +243,7 @@ namespace GoodForBusiness.Slimes
             bool arrived = CasinoEntrance.Arrived(Flat(pos, spot), pos.y - spot.y);
             bool shortOfSpot = !arrived && planFailed && _climbFailed && kind == EntranceSpot.FootOfSteps && Time.time - _footSince > 20f;
             _hold = arrived || shortOfSpot;
-            if (_hold) { NoteStop(why, kind, pos, shortOfSpot); FaceGame(round); }
+            if (_hold) { NoteStop(why, kind, pos, shortOfSpot); FaceGame(); }
             else _goo.ScavGoal(spot, false);
             return true;
         }
@@ -259,7 +259,7 @@ namespace GoodForBusiness.Slimes
         // ---- The chips bag ----
 
         /// <summary>A too-big Casino Slime makes its chips bag once it has stopped at the entrance; the bag lands on the ground in front of the casino.</summary>
-        private void ChipTick(StartOfRound round, bool landed, Vector3 pos)
+        private void ChipTick(bool landed, Vector3 pos)
         {
             if (!_goo.CasinoChipPending) return;
             if (_goo.isEnemyDead || !landed) return;
@@ -293,7 +293,7 @@ namespace GoodForBusiness.Slimes
 
         // ---- Inside ----
 
-        private bool GoInside(StartOfRound round, List<PlayerControllerB> inside, Vector3 pos)
+        private bool GoInside(List<PlayerControllerB> inside, Vector3 pos)
         {
             bool in_ = CasinoWatch.Inside(pos);
             if (_phase == CasinoVisitPhase.ToCasino && in_)
@@ -305,7 +305,7 @@ namespace GoodForBusiness.Slimes
             {
                 if (_phase == CasinoVisitPhase.Inside) { _phase = CasinoVisitPhase.ToCasino; _leg = Leg.Door; _failedHops = 0; Log("outside again, back to the door."); }
                 var door = CasinoWatch.Door();
-                if (door == null) { _block = CasinoBlock.NoDoor; return StopAtEntrance(round, pos, CasinoBlock.NoDoor); }
+                if (door == null) { _block = CasinoBlock.NoDoor; return StopAtEntrance(pos, CasinoBlock.NoDoor); }
                 if (_leg == Leg.Door && Flat(pos, door.Outside) <= DoorReach)
                 {
                     // One slime at a time through the doorway.
@@ -322,7 +322,7 @@ namespace GoodForBusiness.Slimes
                 return true;
             }
             if (_phase == CasinoVisitPhase.ToCasino) _phase = CasinoVisitPhase.Inside;
-            var game = WatchedGame(inside, pos, out var player);
+            var game = WatchedGame(inside, out var player);
             bool touring = false;
             if (game.HasValue) { _tourPos = null; _dwellEnd = 0f; }
             else
@@ -340,7 +340,7 @@ namespace GoodForBusiness.Slimes
             if (newGame && Time.time >= _nextPick)
             {
                 _nextPick = Time.time + PickGapSeconds;
-                if (PickSpot(round, game.Value, player, pos, out var spot))
+                if (PickSpot(game.Value, player, out var spot))
                 {
                     _gamePos = game.Value;
                     _goal = spot;
@@ -368,7 +368,7 @@ namespace GoodForBusiness.Slimes
                 _dwellEnd = Time.time + dwell;
                 Log($"at a game at ({game.Value.x:0.0}, {game.Value.z:0.0}) for {dwell:0} s.");
             }
-            if (_hold) FaceGame(round);
+            if (_hold) FaceGame();
             return true;
         }
 
@@ -392,7 +392,7 @@ namespace GoodForBusiness.Slimes
             return _tourPos;
         }
 
-        private void FaceGame(StartOfRound round)
+        private void FaceGame()
         {
             if (Time.time < _nextFace) return;
             _nextFace = Time.time + FaceRefreshSeconds;
@@ -406,7 +406,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>The position of the game a player uses: a game that runs near a player inside, else the nearest game to a player.</summary>
-        private Vector3? WatchedGame(List<PlayerControllerB> inside, Vector3 myPos, out PlayerControllerB? who)
+        private Vector3? WatchedGame(List<PlayerControllerB> inside, out PlayerControllerB? who)
         {
             who = null;
             Vector3? best = null;
@@ -427,7 +427,7 @@ namespace GoodForBusiness.Slimes
             return best;
         }
 
-        private bool PickSpot(StartOfRound round, Vector3 game, PlayerControllerB? player, Vector3 myPos, out Vector3 spot)
+        private bool PickSpot(Vector3 game, PlayerControllerB? player, out Vector3 spot)
         {
             spot = default;
             var g2 = (game.x, game.z);
@@ -518,7 +518,7 @@ namespace GoodForBusiness.Slimes
 
         public void OnFlee() { if (Active) Finish(true, "fled"); }
         public void OnDeath() { if (Active) Finish(true, "slime died"); }
-        public void OnRecall(StartOfRound round, string reason = "ship taking off") { if (Active) Finish(true, reason); }
+        public void OnRecall(string reason = "ship taking off") { if (Active) Finish(true, reason); }
 
         private static float Flat(Vector3 a, Vector3 b)
         {

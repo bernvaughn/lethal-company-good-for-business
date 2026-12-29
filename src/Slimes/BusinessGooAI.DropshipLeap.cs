@@ -93,7 +93,7 @@ namespace GoodForBusiness.Slimes
             if (idx < 0) { why = DropshipLeap.ArcMissLine(string.Join("; ", misses)); return false; }
             float flat = Flat(pos, landing);
             float duration = DropshipLeap.Duration(flat);
-            _stuck.NoteHop(Time.time);
+            _stuck.NoteHop();
             _plan.HopStarted();
             NoteMove(pos, landing, DoorCross.Launch);
             meters = flat;

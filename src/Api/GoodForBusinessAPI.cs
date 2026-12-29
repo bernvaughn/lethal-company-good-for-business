@@ -99,8 +99,10 @@ namespace GoodForBusiness
         public static float GetSizeFactor(GrabbableObject? slime) => slime == null ? 0f : GetSizeFactor(slime.gameObject);
 
         /// <summary>No slime is too big for the ship in this version, so this is always false.</summary>
+#pragma warning disable IDE0060 // Public API in API.md: callers pass the slime, so the parameter stays.
         public static bool IsTooBigForShip(GameObject? slime) => false;
         public static bool IsTooBigForShip(EnemyAI? slime) => false;
+#pragma warning restore IDE0060
 
         /// <summary>The amount fed and the cost to grow. False for a non-slime.</summary>
         public static bool GetGrowthProgress(GameObject? slime, out int fed, out int cost)

@@ -92,13 +92,13 @@ namespace GoodForBusiness.Tests
         public void OnlyOneOwnerAndOneBackup()
         {
             var c = new DropshipClaim();
-            Assert.True(c.TryAssign(1, 0f));
-            Assert.False(c.TryAssign(2, 0f));
+            Assert.True(c.TryAssign(1));
+            Assert.False(c.TryAssign(2));
             Assert.False(c.CanTake(2));
             c.RequestBackup("late");
             Assert.True(c.CanTake(2));
-            Assert.True(c.TryAssign(2, 0f));
-            Assert.False(c.TryAssign(3, 0f));
+            Assert.True(c.TryAssign(2));
+            Assert.False(c.TryAssign(3));
             Assert.True(c.Holds(2));
         }
 

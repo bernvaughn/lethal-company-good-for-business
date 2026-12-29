@@ -126,7 +126,7 @@ namespace GoodForBusiness.Compat
         }
 
         /// <summary>True on the host, in the receive handler: the one call per result.</summary>
-        private static bool Run(object instance, string game)
+        private static bool Run(object instance)
         {
             try
             {
@@ -164,7 +164,7 @@ namespace GoodForBusiness.Compat
         {
             try
             {
-                if (!Run(__instance, Slots)) return;
+                if (!Run(__instance)) return;
                 Emit(__instance, Slots, CasinoEventKind.Start, ToPlayer(playerRef));
             }
             catch (Exception e) { Fail(Slots, "StartGambleClientRpc", e); }
@@ -174,7 +174,7 @@ namespace GoodForBusiness.Compat
         {
             try
             {
-                if (!Run(__instance, Slots)) return;
+                if (!Run(__instance)) return;
                 var f = Field(Types[0], Slots, "resultOutcome", false);
                 bool jackpot = f != null && f.GetValue(__instance) as string == "three_sevens";
                 var pf = Field(Types[0], Slots, "gamblingPlayer", true);
@@ -200,13 +200,13 @@ namespace GoodForBusiness.Compat
 
         private static void BjStart(object __instance)
         {
-            try { if (Run(__instance, Blackjack)) Emit(__instance, Blackjack, CasinoEventKind.Start, null); }
+            try { if (Run(__instance)) Emit(__instance, Blackjack, CasinoEventKind.Start, null); }
             catch (Exception e) { Fail(Blackjack, "StartGameClientRpc", e); }
         }
 
         private static void BjDeal(object __instance)
         {
-            try { if (Run(__instance, Blackjack)) Emit(__instance, Blackjack, CasinoEventKind.Running, null); }
+            try { if (Run(__instance)) Emit(__instance, Blackjack, CasinoEventKind.Running, null); }
             catch (Exception e) { Fail(Blackjack, "DealCardClientRpc", e); }
         }
 
@@ -214,7 +214,7 @@ namespace GoodForBusiness.Compat
         {
             try
             {
-                if (!Run(__instance, Blackjack)) return;
+                if (!Run(__instance)) return;
                 var p = ToPlayer(playerRef);
                 if (p != null) BlackjackBets[(Id(__instance), p.actualClientId)] = betAmount;
             }
@@ -225,7 +225,7 @@ namespace GoodForBusiness.Compat
         {
             try
             {
-                if (header != "Blackjack Results" || !Run(__instance, Blackjack)) return;
+                if (header != "Blackjack Results" || !Run(__instance)) return;
                 var p = ToPlayer(playerRef);
                 var (won, lost) = CasinoResultText.Parse(body);
                 if (!CasinoResultText.HasResult(body)) return;
@@ -242,7 +242,7 @@ namespace GoodForBusiness.Compat
         {
             try
             {
-                if (!Run(__instance, Blackjack)) return;
+                if (!Run(__instance)) return;
                 int id = Id(__instance);
                 var gone = new List<(int, ulong)>();
                 foreach (var k in BlackjackBets.Keys) if (k.Item1 == id) gone.Add(k);
@@ -258,7 +258,7 @@ namespace GoodForBusiness.Compat
         {
             try
             {
-                if (!Run(__instance, Roulette)) return;
+                if (!Run(__instance)) return;
                 var p = ToPlayer(playerRef);
                 if (p == null) return;
                 var key = (Id(__instance), p.actualClientId);
@@ -272,7 +272,7 @@ namespace GoodForBusiness.Compat
         {
             try
             {
-                if (!Run(__instance, Roulette)) return;
+                if (!Run(__instance)) return;
                 var p = ToPlayer(playerRef);
                 if (p != null) RouletteBets.Remove((Id(__instance), p.actualClientId));
             }
@@ -281,7 +281,7 @@ namespace GoodForBusiness.Compat
 
         private static void RoStart(object __instance)
         {
-            try { if (Run(__instance, Roulette)) Emit(__instance, Roulette, CasinoEventKind.Start, null); }
+            try { if (Run(__instance)) Emit(__instance, Roulette, CasinoEventKind.Start, null); }
             catch (Exception e) { Fail(Roulette, "SpinWheelClientRpc", e); }
         }
 
@@ -289,7 +289,7 @@ namespace GoodForBusiness.Compat
         {
             try
             {
-                if (!Run(__instance, Roulette)) return;
+                if (!Run(__instance)) return;
                 var p = ToPlayer(playerRef);
                 var (won, lost) = CasinoResultText.Parse(resultTextBody);
                 if (!CasinoResultText.HasResult(resultTextBody)) return;
@@ -305,7 +305,7 @@ namespace GoodForBusiness.Compat
         {
             try
             {
-                if (!Run(__instance, Roulette)) return;
+                if (!Run(__instance)) return;
                 int id = Id(__instance);
                 var gone = new List<(int, ulong)>();
                 foreach (var k in RouletteBets.Keys) if (k.Item1 == id) gone.Add(k);
@@ -321,7 +321,7 @@ namespace GoodForBusiness.Compat
         {
             try
             {
-                if (!Run(__instance, Wheel)) return;
+                if (!Run(__instance)) return;
                 WheelPlayer.TryGetValue(Id(__instance), out var p);
                 Emit(__instance, Wheel, CasinoEventKind.Start, p);
             }
@@ -333,7 +333,7 @@ namespace GoodForBusiness.Compat
         {
             try
             {
-                if (!disablePoofsOnZero || !Run(__instance, Wheel)) return;
+                if (!disablePoofsOnZero || !Run(__instance)) return;
                 if (item.TryGet(out GrabbableObject g) && g != null) WheelPlayer[Id(__instance)] = g.playerHeldBy;
             }
             catch (Exception e) { Fail(Wheel, "UpdateScrapValueClientRpc", e); }
@@ -343,7 +343,7 @@ namespace GoodForBusiness.Compat
         {
             try
             {
-                if (!Run(__instance, Wheel)) return;
+                if (!Run(__instance)) return;
                 var f = Field(Types[3], Wheel, "minimumItemValue", false);
                 int bet = f != null && f.GetValue(__instance) is int b ? b : 25;
                 var p = ToPlayer(playerRef);

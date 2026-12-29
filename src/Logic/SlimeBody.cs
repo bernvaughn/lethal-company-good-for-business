@@ -168,7 +168,7 @@ namespace GoodForBusiness.Logic
         public HopRefusal LastRefusal { get; private set; }
 
         public void NoteWant(float t) { if (_wantSince < 0f) _wantSince = t; }
-        public void NoteHop(float t) { _wantSince = -1f; LastRefusal = HopRefusal.None; }
+        public void NoteHop() { _wantSince = -1f; LastRefusal = HopRefusal.None; }
         public void NoteRefusal(HopRefusal reason, float t) { LastRefusal = reason; NoteWant(t); }
         public void Reset() { _wantSince = -1f; LastRefusal = HopRefusal.None; }
 

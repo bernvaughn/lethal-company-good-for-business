@@ -222,7 +222,7 @@ namespace GoodForBusiness.Slimes
                 var cch = probeOnly ? cacheLoose : cache;
                 if (!cch.TryGetValue(c, out var hit))
                 {
-                    hit = Probe(round, lead, c, groundY, minD, haveOrigin, o.position, path, scale, tally, probeOnly);
+                    hit = Probe(round, c, groundY, haveOrigin, o.position, path, scale, tally, probeOnly);
                     cch[c] = hit;
                 }
                 if (!hit.ok) return false;
@@ -362,7 +362,7 @@ namespace GoodForBusiness.Slimes
             bool Valid((float x, float z) c, float r)
             {
                 var cch = probeOnly ? cacheLoose : cache;
-                if (!cch.TryGetValue(c, out var hit)) { hit = Probe(round, lead, c, groundY, minD, haveOrigin, o.position, path, scale, tally, probeOnly); cch[c] = hit; }
+                if (!cch.TryGetValue(c, out var hit)) { hit = Probe(round, c, groundY, haveOrigin, o.position, path, scale, tally, probeOnly); cch[c] = hit; }
                 if (!hit.ok) return false;
                 if (ForeignStructures.Blocks(hit.p, r)) { tally.Add(SpotRefusal.Structure); return false; }
                 if (ShipHull.Distance(c, hmin, hmax) < r + 2f) { tally.Add(SpotRefusal.Hull); return false; }
@@ -471,8 +471,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Ground at a ship-local candidate, at the landed height: walkable, dry, not blocked, joined to the ship's ground.</summary>
-        private static (bool ok, Vector3 p) Probe(StartOfRound round, BusinessGooAI lead, (float x, float z) c, float groundY, float minD,
-            bool haveOrigin, Vector3 origin, NavMeshPath path, float scale, RoofTally tally, bool probeOnly)
+        private static (bool ok, Vector3 p) Probe(StartOfRound round, (float x, float z) c, float groundY, bool haveOrigin, Vector3 origin, NavMeshPath path, float scale, RoofTally tally, bool probeOnly)
         {
             var w = LandedShipPose.ToWorld(round, new Vector3(c.x, 0f, c.z));
             w.y = groundY;

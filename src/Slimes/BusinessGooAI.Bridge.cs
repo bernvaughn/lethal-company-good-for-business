@@ -88,13 +88,13 @@ namespace GoodForBusiness.Slimes
                 hopGoal = launchV;
                 return BridgeStepResult.Clamp;
             }
-            return CrossBridge(round, pos, s, span);
+            return CrossBridge(round, pos, s);
         }
 
         /// <summary>What the slime does when it cannot cross, for the log line.</summary>
         private string BridgeInstead() => _mode == Mode.Returning ? "it waits for the take-off flight home" : "it picks another goal on its own side";
 
-        private BridgeStepResult CrossBridge(StartOfRound round, Vector3 pos, FoundStrip s, float span)
+        private BridgeStepResult CrossBridge(StartOfRound round, Vector3 pos, FoundStrip s)
         {
             var key = s.Cell;
             if (!_bridgeRetry.Ready(key, Time.time)) { _plan.Rest(Mathf.Max(0.5f, BridgeRetry.RetrySeconds * 0.5f)); return BridgeStepResult.Handled; }

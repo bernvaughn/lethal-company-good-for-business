@@ -106,7 +106,7 @@ namespace GoodForBusiness.Egg
             var sync = go.GetComponent<SlimeNetworkSync>();
             var cfg = GoodForBusinessPlugin.ModConfig;
             float factor = SlimeSize.Roll(cfg.SizeVariation.Value, Random.value);
-            sync.Init(kind, cfg.GrowthCostFor(kind), factor);
+            sync.Init(kind, factor);
             go.GetComponent<NetworkObject>().Spawn();
             if (inShip) item.PlaceInShipClientRpc(round.elevatorTransform.InverseTransformPoint(spot));
             else item.PlaceSpawnedClientRpc(spot, false);

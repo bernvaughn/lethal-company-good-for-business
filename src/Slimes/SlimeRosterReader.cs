@@ -52,7 +52,7 @@ namespace GoodForBusiness.Slimes
             else
             {
                 row.FedGoal = System.Math.Max(1, sync.Cost.Value);
-                row.Place = PlaceOfBaby(sync, item, round);
+                row.Place = PlaceOfBaby(sync, item);
             }
             return row;
         }
@@ -67,7 +67,7 @@ namespace GoodForBusiness.Slimes
             return ShipClearance.InShip(goo.transform.position) ? SlimePlace.Ship : SlimePlace.Outside;
         }
 
-        internal static SlimePlace PlaceOfBaby(SlimeNetworkSync sync, BabySlimeItem? item, StartOfRound? round)
+        internal static SlimePlace PlaceOfBaby(SlimeNetworkSync sync, BabySlimeItem? item)
         {
             if (sync.IsCaptured) return SlimePlace.Away;
             if (item == null) return SlimePlace.Outside;

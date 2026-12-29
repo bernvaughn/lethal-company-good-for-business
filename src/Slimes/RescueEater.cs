@@ -25,11 +25,11 @@ namespace GoodForBusiness.Slimes
                 GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime ate '{name}' at {dist:0.0} m ({(attacking ? "it attacked" : "in range")}). Digesting for {cfg.RescueDigestSeconds.Value:0} s.");
             goo.Sync.EatSpiderClientRpc(monster.NetworkObject);
             goo.Sync.HoldHappy(EatShow.MonsterSeconds + 0.5f);
-            goo.StartCoroutine(Finish(goo, monster));
+            goo.StartCoroutine(Finish(monster));
             return true;
         }
 
-        private static IEnumerator Finish(BusinessGooAI goo, EnemyAI monster)
+        private static IEnumerator Finish(EnemyAI monster)
         {
             yield return new WaitForSeconds(RescueRules.EatShowSeconds);
             if (monster == null || monster.isEnemyDead) yield break;

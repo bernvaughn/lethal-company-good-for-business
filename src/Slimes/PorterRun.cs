@@ -194,7 +194,7 @@ namespace GoodForBusiness.Slimes
             {
                 if (!cfg.SlimesWander.Value || ShipRecall.Active || !open || Time.time < _nextScan) return false;
                 _nextScan = Time.time + ScanSeconds;
-                BuildPile(round, company);
+                BuildPile(company);
                 var input = new PorterStartInput
                 {
                     Open = open, WanderOn = true, Recall = false,
@@ -245,7 +245,7 @@ namespace GoodForBusiness.Slimes
                         Begin();
                         break;
                     case PorterStartStep.OpenDropship:
-                        if (ship == null || !DropshipOpenPatch.Claim.TryAssign(_goo.GetInstanceID(), Time.time)) return false;
+                        if (ship == null || !DropshipOpenPatch.Claim.TryAssign(_goo.GetInstanceID())) return false;
                         BeginDropship(ship, landedFor, _incomingTimeLeft);
                         break;
                     default:
@@ -265,10 +265,10 @@ namespace GoodForBusiness.Slimes
             if (PorterRules.TimedOut(_clock.Active, _limit, CloserLast12s()))
             {
                 if (_phase == Phase.ToDropship) { FailDropship("run timed out"); return false; }
-                TimeOut(now);
+                TimeOut();
                 return false;
             }
-            if (_phase == Phase.Spitting) { TickSpit(round); return _phase != Phase.Idle; }
+            if (_phase == Phase.Spitting) { TickSpit(); return _phase != Phase.Idle; }
             if (_phase == Phase.ToDropship && DropshipOpenPatch.Claim.FleeTick(_goo.GetInstanceID(), _goo.JobFleeActive, now)) { FailDropship("fled for more than 20 s"); return false; }
             if (_phase == Phase.ToDropship && TryOpenNow(round)) return _phase != Phase.Idle;
             if (_goo.Hopping) return true;
@@ -285,7 +285,7 @@ namespace GoodForBusiness.Slimes
                 {
                     float d = _goo.PorterThreat(out var who);
                     Log(PorterRules.HoldLine(who, d, turnBack, CarriedCount));
-                    _goo.BeginTripHold(turnBack, GoalPoint);
+                    _goo.BeginTripHold(GoalPoint);
                     return true;
                 }
                 if (_phase == Phase.ToDropship) { FailDropship("a monster is near"); return false; }
@@ -334,7 +334,7 @@ namespace GoodForBusiness.Slimes
             if (_phase != Phase.Idle && extraMeters > 0f) _limit = Math.Min(_limit + extraMeters * PorterRules.TimeoutPerMeter, PorterRules.TimeoutMax * 2f);
         }
 
-        private void TimeOut(float now)
+        private void TimeOut()
         {
             var here = _goo.transform.position;
             if (_phase == Phase.ToShip && _carried.Count > 0 && !_pushing && CargoDoor.TryGet(_goo, StartOfRound.Instance, out var nearDoor)
@@ -758,7 +758,7 @@ namespace GoodForBusiness.Slimes
                 }
                 // A player opened it, or it left.
                 DropshipOpenPatch.Claim.Release(id, false);
-                BuildPile(round, company);
+                BuildPile(company);
                 if (_pile.Count > 0) Begin();
                 else End("the dropship was opened by a player or left");
                 return;
@@ -843,7 +843,7 @@ namespace GoodForBusiness.Slimes
             Log(DropshipOpen.OpenedLine() + " (" + _plan.Way.ToString().ToLowerInvariant() + ", " + landedFor.ToString("0.0") + " s after landing" + (midHop ? ", mid-hop" : "") + ")");
             DropshipOpenPatch.Claim.Release(id, false);
             bool company = round.currentLevel != null && round.currentLevel.sceneName == SlimeWander.CompanySceneName;
-            BuildPile(round, company);
+            BuildPile(company);
             if (_pile.Count > 0) Begin();
             else End("opened the dropship, nothing to carry");
             return true;
@@ -910,16 +910,16 @@ namespace GoodForBusiness.Slimes
             return PorterRules.PlayerDropReady(now - e.since, cfg.PlayerDropWaitSeconds.Value, NearestPlayer(pos), cfg.PlayerDropClearMeters.Value);
         }
 
-        private void BuildPile(StartOfRound round, bool company, List<GrabbableObject>? keep = null)
+        private void BuildPile(bool company, List<GrabbableObject>? keep = null)
         {
-            if (Forager) { BuildForagePile(round, keep); return; }
+            if (Forager) { BuildForagePile(keep); return; }
             if (keep == null) ReleaseClaims();
             SweepClaims();
             _pile.Clear();
             _leftOut.Clear();
             _noted = 0;
             var cfg = GoodForBusinessPlugin.ModConfig;
-            Vector3? door = company ? null : _goo.PorterEntrance(round);
+            Vector3? door = company ? null : _goo.PorterEntrance();
             float pick = cfg.PorterPickupMeters.Value;
             var delivered = DropshipOpenPatch.Delivered;
             delivered.RemoveWhere(d => d == null);
@@ -964,7 +964,7 @@ namespace GoodForBusiness.Slimes
         private int _forageNoted;
 
         /// <summary>The Forager's pile: loose items outdoors that no player held and the dropship did not bring.</summary>
-        private void BuildForagePile(StartOfRound round, List<GrabbableObject>? keep)
+        private void BuildForagePile(List<GrabbableObject>? keep)
         {
             if (keep == null) ReleaseClaims();
             SweepClaims();
@@ -1141,7 +1141,7 @@ namespace GoodForBusiness.Slimes
             if (_pile.Count == 0 || full) { Leave(); return; }
             var target = _pile[0];
             var here = _goo.transform.position;
-            if (!Forager && CheckTraps(here, target.transform.position)) return;
+            if (!Forager && CheckTraps(here)) return;
             if (_pile.Count == 0) { Leave(); return; }
             target = _pile[0];
             float d = Flat(here, target.transform.position);
@@ -1207,7 +1207,7 @@ namespace GoodForBusiness.Slimes
             _nextRefill = Time.time + ScanSeconds;
             var held = new List<GrabbableObject>(_pile);
             bool company = round.currentLevel != null && round.currentLevel.sceneName == SlimeWander.CompanySceneName;
-            BuildPile(round, company, held);
+            BuildPile(company, held);
             int room = Limit() - _carried.Count - held.Count;
             for (int i = 0; i < _pile.Count && room > 0; i++)
             {
@@ -1220,7 +1220,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Handles a trap near the slime. Returns true when it used this tick.</summary>
-        private bool CheckTraps(Vector3 here, Vector3 target)
+        private bool CheckTraps(Vector3 here)
         {
             if (!RandomDelivery.Loaded) return false;
             if (Time.time >= _nextTrapScan)
@@ -1389,7 +1389,7 @@ namespace GoodForBusiness.Slimes
             _phase = Phase.Spitting;
         }
 
-        private void TickSpit(StartOfRound round)
+        private void TickSpit()
         {
             if (!_spitter.Tick()) return;
             if (_spitCart && _cart != null) FinishedCargo.Add(_cart);
@@ -1402,7 +1402,7 @@ namespace GoodForBusiness.Slimes
         private static bool TakingOff(StartOfRound round) => ShipRecall.Active || round.shipIsLeaving || round.inShipPhase;
 
         /// <summary>Casts the spot down to real ground. A spot far above the ground under the slime falls back to that ground.</summary>
-        private static Vector3 GroundSpot(Vector3 spot, Vector3 under, StartOfRound round)
+        private static Vector3 GroundSpot(Vector3 spot, Vector3 under)
         {
             const int mask = 268437761;
             float underY = under.y;
@@ -1461,7 +1461,7 @@ namespace GoodForBusiness.Slimes
                 {
                     if (g == null || g.NetworkObject == null || !g.NetworkObject.IsSpawned) continue;
                     var spot = EquipmentDrop.FindSpot(origin, origin + Vector3.up * 0.4f, radius, aboard, round, out _);
-                    if (!aboard) spot = GroundSpot(spot, origin, round);
+                    if (!aboard) spot = GroundSpot(spot, origin);
                     var local = parent != null ? parent.InverseTransformPoint(spot) : spot;
                     if (aboard && reason == "delivered") _goo.PorterDropClientRpc(g.NetworkObject, local, aboard, aboard);
                     else

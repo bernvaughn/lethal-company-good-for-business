@@ -131,7 +131,7 @@ namespace GoodForBusiness.Slimes
             if (want <= now) return 0;
             SizeStage.Value = want;
             _nextRoomCheck = 0f; // check at once that the bigger body fits
-            SetHealth(FullHealth(want), "grew");
+            SetHealth(FullHealth(want));
             Celebrate(DanceReason.GrewStage);
             return want - now;
         }
@@ -143,7 +143,7 @@ namespace GoodForBusiness.Slimes
         internal int FullHealthNow => FullHealth(SizeStage.Value);
 
         /// <summary>Host only. Sets health, keeps it in range and tells every peer. Drops the regrow carry when it is full.</summary>
-        internal void SetHealth(int hp, string why)
+        internal void SetHealth(int hp)
         {
             if (!IsServer) return;
             int max = FullHealthNow;
@@ -722,7 +722,7 @@ namespace GoodForBusiness.Slimes
             }
             if (hopped)
             {
-                _stuck.NoteHop(Time.time);
+                _stuck.NoteHop();
                 _noFloor.NoteHop();
                 _noSpotLogged = false;
                 _plan.HopStarted();
@@ -741,7 +741,7 @@ namespace GoodForBusiness.Slimes
                     // Five refusals in a row at one place never lead to a sixth identical try. A too big slime never jumps: it goes to the fallback.
                     bool onJob = JobBusy || (Porter != null && Porter.Active);
                     if (!IsTooBig && TryLadderJump(round, pos, _ladderGoal, true)) return;
-                    if (IsTooBig && onJob && LadderFailed(round, new Climb { Foot = (pos.x, pos.y, pos.z), Top = (_ladderGoal.x, _ladderGoal.y, _ladderGoal.z) }, LadderRefusal.NoLanding, true)) return;
+                    if (IsTooBig && onJob && LadderFailed(new Climb { Foot = (pos.x, pos.y, pos.z), Top = (_ladderGoal.x, _ladderGoal.y, _ladderGoal.z) }, LadderRefusal.NoLanding, true)) return;
                 }
             }
             bool givingUp = _plan.FailedHops + 1 >= SlimeTravel.MaxFailedHops;
@@ -785,7 +785,7 @@ namespace GoodForBusiness.Slimes
 
         private void NoHop(Vector3 pos)
         {
-            _stuck.NoteHop(Time.time);
+            _stuck.NoteHop();
             _plan.HopLanded((pos.x, pos.z), RestSeconds());
         }
 
@@ -1351,7 +1351,7 @@ namespace GoodForBusiness.Slimes
                     if (_mode != Mode.Inside) { _mode = Mode.Inside; _plan.Rest(1f); }
                     return true;
                 case LanternAction.HoldBack:
-                    return HoldTrip(round, turnBack, outDoor);
+                    return HoldTrip(round, outDoor);
                 case LanternAction.FleeInside:
                     Flee(NearestMonster(turnBack + 1f) is EnemyAI m ? m.transform.position : transform.position);
                     return true;
@@ -1517,7 +1517,7 @@ namespace GoodForBusiness.Slimes
                     }
                     return true;
                 case ScoutAction.HoldBack:
-                    return HoldTrip(round, turnBack, InFacility ? goal : outDoor);
+                    return HoldTrip(round, InFacility ? goal : outDoor);
                 case ScoutAction.FleeInside:
                     Flee(NearestMonster(turnBack + 1f) is EnemyAI m ? m.transform.position : transform.position);
                     return true;
@@ -1558,7 +1558,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>A grown Porter inside the ship must have a way out. A too-big one is outside already.</summary>
         internal bool PorterCanStart(StartOfRound round) => IsTooBig || !IsAboard(round) || ShipWalkMap.CanLeave(transform.position);
 
-        internal Vector3? PorterEntrance(StartOfRound round) => _tripDoorSwap && _hasFire ? _fireOut : _doorOut;
+        internal Vector3? PorterEntrance() => _tripDoorSwap && _hasFire ? _fireOut : _doorOut;
 
         /// <summary>Where a trip ends: just inside the ship door, or the ground by the door for a too-big slime.</summary>
         internal Vector3 PorterHome(StartOfRound round)
@@ -1880,7 +1880,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Fills the candidate list from the players Hung to Dry says are wrapped.</summary>
         private bool CanLaunchOut(StartOfRound round) => LaunchEnabled && _sync != null && LeaveShipWhy(round) == null;
 
-        private void BuildRescueCandidates(StartOfRound round, bool company, bool aboard, Vector3? outDoor, Vector3? inDoor, bool goesInside, float turnBack)
+        private void BuildRescueCandidates(StartOfRound round, bool company, bool aboard, Vector3? outDoor, Vector3? inDoor, bool goesInside)
         {
             _rList.Clear();
             _rIndex.Clear();
@@ -1999,7 +1999,7 @@ namespace GoodForBusiness.Slimes
             if (Time.time >= _rNextPick && _rBesideSince < 0f)
             {
                 _rNextPick = Time.time + 1f;
-                BuildRescueCandidates(round, company, aboard, outDoor, inDoor, goesInside, turnBack);
+                BuildRescueCandidates(round, company, aboard, outDoor, inDoor, goesInside);
                 float range = RescueRules.RangeFor(IsTooBig, cfg.RescueRangeMeters.Value, cfg.RescueRangeMetersTooBig.Value);
                 int pick = RescueRules.PickTarget(_rList, range, turnBack);
                 int want = pick >= 0 ? _rIndex[pick] : -1;
@@ -2160,7 +2160,7 @@ namespace GoodForBusiness.Slimes
                     }
                     return true;
                 case RescueAction.HoldBack:
-                    return HoldTrip(round, turnBack, _rInsideTarget && !InFacility ? outDoor : goal);
+                    return HoldTrip(round, _rInsideTarget && !InFacility ? outDoor : goal);
                 case RescueAction.FleeInside:
                     Flee(NearestMonster(turnBack + 1f) is EnemyAI m ? m.transform.position : transform.position);
                     return true;
@@ -2429,7 +2429,7 @@ namespace GoodForBusiness.Slimes
         {
             if (e == null || e == this || e.isEnemyDead || e is BusinessGooAI) return false;
             var name = e.enemyType != null ? e.enemyType.enemyName : null;
-            return SlimeCombat.KeepsClearOf(name, Kind, IsTooBig, sets.KeepClear, sets.Ignored, sets.IgnoredTooBig, sets.Harmless);
+            return SlimeCombat.KeepsClearOf(name, Kind, sets.KeepClear, sets.Ignored, sets.Harmless);
         }
 
         /// <summary>The nearest monster that this slime keeps clear of, or infinity.</summary>
@@ -2483,7 +2483,7 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (!IsServer || isEnemyDead || Captured || round == null || round.elevatorTransform == null) return;
             if (Scav != null && Scav.Active) Scav.OnRecall(round);
-            Casino?.OnRecall(round);
+            Casino?.OnRecall();
             if (IsFloating) return; // already flying to, or floating at, its spot outside the ship
             if (IsAboard(round)) return;
             if (ShipRecall.Active && _recallGen == ShipRecall.Generation) return; // moved once in this recall
@@ -2896,7 +2896,7 @@ namespace GoodForBusiness.Slimes
                 fromRamp = d.magnitude;
             }
             if (inShip && _mode != Mode.Out && _launchAnchor.HasValue) _launchAnchor = null; // aboard again: wander from the ramp
-            bool homeNow = !IsTooBig && SkipJobsForHome(round);
+            bool homeNow = !IsTooBig && SkipJobsForHome();
             // A slime on its way to a goal goes around a monster. Idle wandering keeps the turn-back distance.
             float tripMonster = monster, tripTurn = turnBack;
             TripValues(round, homeNow, ref tripMonster, ref tripTurn);
@@ -2935,12 +2935,12 @@ namespace GoodForBusiness.Slimes
             }
             if (inShip && !(Porter != null && Porter.Active) && !(Scav != null && Scav.Active)) ResetJobCourage();
             if (inShip) { if (_hold.Active || _holdGaveUp || _tripDoorSwap) ClearTripHold(true); }
-            else if (TickTripHold(round, tripTurn)) return;
+            else if (TickTripHold(round)) return;
             if (!IsTooBig && GrownHomeTick(round, tripMonster, tripTurn)) return;
             // A slime that grew inside runs no job on its way out, outdoors too.
             bool jobsOff = homeNow || _gh.Active;
             if (!jobsOff && (Kind == SlimeType.Porter || Kind == SlimeType.Forager) && RunPorter(round, tripMonster, tripTurn)) return;
-            if (homeNow && Casino != null && Casino.Active) Casino.OnRecall(round);
+            if (homeNow && Casino != null && Casino.Active) Casino.OnRecall();
             if (!jobsOff && Kind == SlimeType.Casino && RunCasino(round, tripMonster, tripTurn)) return;
             if (!jobsOff && Kind == SlimeType.Scavenger && RunScavenger(round, tripMonster, tripTurn)) return;
             if (!jobsOff && Kind == SlimeType.Distraction && RunDistraction(round)) return;
@@ -3080,7 +3080,7 @@ namespace GoodForBusiness.Slimes
                     TickTurretEscape(StartOfRound.Instance, true);
                 else if (playerWhoHit == null && !_explosionHitting && _pendingCause == null && _hitNote.Known && Time.time - _hitNote.At < 0.5f
                     && _repeatHits.Note(_hitNote.Name, Time.time) && enemyHP > 0)
-                    MoveOffRepeat(_hitNote.Name, _lastCause, _hitNote.Pos);
+                    MoveOffRepeat(_lastCause, _hitNote.Pos);
             }
         }
 
@@ -3113,7 +3113,7 @@ namespace GoodForBusiness.Slimes
             bool stepAway = false;
             if (attacker != null && _dTarget == null && StartOfRound.Instance is StartOfRound hr && !InFacility)
             {
-                bool onJob = OnJobNow(hr, !IsTooBig && SkipJobsForHome(hr));
+                bool onJob = OnJobNow(hr, !IsTooBig && SkipJobsForHome());
                 stepAway = JobCourage.OnMonsterHit(GoodForBusinessPlugin.ModConfig.BraveOnJobs.Value, onJob) == JobCourage.HitAction.StepAway;
             }
             switch (reaction)
@@ -3128,12 +3128,12 @@ namespace GoodForBusiness.Slimes
                     if (attacker != null && _dTarget == null && StartOfRound.Instance is StartOfRound fr)
                     {
                         if (stepAway) StepAwayFromHit(fr, attacker);
-                        else if (GoodForBusinessPlugin.ModConfig.BraveOnJobs.Value && OnJobNow(fr, !IsTooBig && SkipJobsForHome(fr))) BeginJobFlee(fr, attacker, true);
+                        else if (GoodForBusinessPlugin.ModConfig.BraveOnJobs.Value && OnJobNow(fr, !IsTooBig && SkipJobsForHome())) BeginJobFlee(fr, attacker, true);
                     }
                     break;
                 case HitReaction.Flee:
                     if (_dTarget != null) break; // a Distraction Slime on the job never runs to the ship
-                    if (GoodForBusinessPlugin.ModConfig.BraveOnJobs.Value && StartOfRound.Instance is StartOfRound jr && OnJobNow(jr, !IsTooBig && SkipJobsForHome(jr)))
+                    if (GoodForBusinessPlugin.ModConfig.BraveOnJobs.Value && StartOfRound.Instance is StartOfRound jr && OnJobNow(jr, !IsTooBig && SkipJobsForHome()))
                     {
                         // A slime on a job keeps the job: the Scavenger lets go of its load, the Porter already dropped its items, then it runs and comes back.
                         Scav?.OnFlee();
