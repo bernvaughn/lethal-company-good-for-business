@@ -74,8 +74,6 @@ namespace GoodForBusiness.Compat
             For(ModSpecs.SellBodies).Check("body items", () => Prefabs(items, ModSpecs.SellBodies));
             For(ModSpecs.RandomDelivery).Check("trap lists (DeliveryTracker._traps)", () =>
                 StaticValue(ModSpecs.RandomDelivery, "_traps") is IEnumerable ? 1 : 0);
-            For(ModSpecs.SelfSortingStorage).Check("cupboard and memory members", () =>
-                SelfSortingStorage.Usable ? Bound(ModSpecs.SelfSortingStorage) : 0);
             For(ModSpecs.ShoppingCart).Check("cart prefabs", () => ShoppingCart.Usable
                 ? Prefabs(items.Where(i => i != null && string.Equals(i.itemName, PorterRules.CartName, StringComparison.OrdinalIgnoreCase)), ModSpecs.ShoppingCart) : 0);
             For(ModSpecs.Gorilla).Check("gorilla enemy prefabs", () => Enemies(round, ModSpecs.Gorilla));
