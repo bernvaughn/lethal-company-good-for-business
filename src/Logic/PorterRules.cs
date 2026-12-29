@@ -66,7 +66,7 @@ namespace GoodForBusiness.Logic
 
         /// <summary>
         /// Yes only for an item that a player has held before, or that came from the dropship, and that nobody holds now.
-        /// Untouched scrap, beehives, bodies, slimes, eggs and the cart itself are never carried.
+        /// Untouched scrap, beehives, bodies, slimes and the cart itself are never carried.
         /// The facility flag does not count for a delivered item that nobody has held: it lies at the dropship, outside,
         /// and the game may leave the flag at its default for a fresh spawn.
         /// </summary>

@@ -25,6 +25,16 @@ namespace GoodForBusiness.Tests
             var body = Outside("Dead Thumper"); body.IsBody = true; list.Add(("Sell Bodies body", body, ItemCarrier.Scavenger));
             var playerBody = Outside("Body"); playerBody.IsBody = true; playerBody.HasBeenHeld = true; list.Add(("player body", playerBody, ItemCarrier.Scavenger));
             var dead = Outside("Dead Slime"); dead.IsDeadSlime = true; list.Add(("Dead Slime", dead, ItemCarrier.Scavenger));
+            var egg = Outside("Slime Egg"); egg.IsEgg = true;
+            list.Add(("untouched surface egg", egg, ItemCarrier.Forager));
+            var dropped = egg; dropped.HasBeenHeld = true;
+            list.Add(("player dropped egg", dropped, ItemCarrier.Porter));
+            var delivered = egg; delivered.FromDropship = true;
+            list.Add(("fresh dropship egg", delivered, ItemCarrier.Porter));
+            delivered.HasBeenHeld = true;
+            list.Add(("player dropped a bought egg", delivered, ItemCarrier.Porter));
+            var lost = egg; lost.PorterDropped = true;
+            list.Add(("Porter dropped egg", lost, ItemCarrier.Porter));
             var key = Outside("Key"); list.Add(("key", key, ItemCarrier.Forager));
             var zero = Outside("Old Boot"); list.Add(("value-0 scrap", zero, ItemCarrier.Forager));
             foreach (var (n, f, c) in list) yield return new object[] { n, f, c };
@@ -75,22 +85,22 @@ namespace GoodForBusiness.Tests
             Assert.Contains("never carried", why);
         }
 
-        [Fact]
-        public void FreshDropshipEggGoesToThePorter()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void EggInTheFacilityHasNoCarrier(bool previouslyHeld)
         {
-            var egg = Outside("Slime Egg"); egg.IsEgg = true; egg.FromDropship = true;
-            Assert.Equal(ItemCarrier.Porter, LooseItemCarrier.For(egg, out string why)); Assert.Equal("from the dropship", why);
-            egg.HasBeenHeld = true;
-            Assert.Equal(ItemCarrier.None, LooseItemCarrier.For(egg));
+            var egg = Outside("Slime Egg"); egg.IsEgg = true;
+            egg.InFactory = true; egg.HasBeenHeld = previouslyHeld;
+            Assert.Equal(ItemCarrier.None, LooseItemCarrier.For(egg, out string why));
+            Assert.Equal("in the facility", why);
         }
 
         [Fact]
-        public void EggAndLiveSlimeHaveNoCarrier()
+        public void LiveSlimeHasNoCarrier()
         {
-            var egg = Outside("Egg"); egg.IsEgg = true;
-            Assert.Equal(ItemCarrier.None, LooseItemCarrier.For(egg, out string w1)); Assert.Equal("egg", w1);
             var baby = Outside("Slime"); baby.IsSlime = true;
-            Assert.Equal(ItemCarrier.None, LooseItemCarrier.For(baby, out string w2)); Assert.Equal("slime", w2);
+            Assert.Equal(ItemCarrier.None, LooseItemCarrier.For(baby, out string why)); Assert.Equal("slime", why);
         }
 
         [Fact]
