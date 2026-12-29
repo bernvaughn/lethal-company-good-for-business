@@ -42,7 +42,7 @@ namespace GoodForBusiness.Slimes
         private readonly BusinessGooAI _goo;
         private ScavPhase _phase = ScavPhase.Idle;
         private GrabbableObject? _body;           // a Sell Bodies body (grown trip)
-        private DeathRecord? _death;              // a crewmate death (too-big trip)
+        private DeathRecord? _death;              // a crewmate death
         private Vector3 _goal;
         private float _reachStart;
         private float _nextScan;
@@ -104,7 +104,7 @@ namespace GoodForBusiness.Slimes
             try
             {
                 var cfg = GoodForBusinessPlugin.ModConfig;
-                if (_goo.IsTooBig) ScavengerDeaths.Poll(round);
+                ScavengerDeaths.Poll(round);
                 bool landed = round.shipHasLanded && !round.inShipPhase && !round.shipIsLeaving;
                 if (_phase == ScavPhase.Idle && round.hangarDoorsClosed) landed = false; // a trip starts only once the door is open
                 var i = new ScavengerInput
@@ -132,16 +132,41 @@ namespace GoodForBusiness.Slimes
                     i.HasCandidate = true;
                     i.RouteOk = RouteOk(round, _goal, out float len);
                     var a = ScavengerTrip.Decide(i);
+                    if (a == ScavAction.NoRoute && _death != null)
+                    {
+                        bool recordedInside = _death.Inside;
+                        if (!recordedInside) ScavengerDeaths.Recheck(_death);
+                        if (ScavengerTrip.AfterNoRoute(recordedInside, _death.Inside))
+                        {
+                            var door = _goo.ScavMainDoor(round);
+                            if (!door.HasValue)
+                            {
+                                ScavengerDeaths.Explain(_death, "the body lies inside and there is no main entrance");
+                                ScavengerDeaths.Release(_death);
+                                _death = null;
+                                _nextScan = Time.time + ScanSeconds;
+                                return false;
+                            }
+                            ScavengerDeaths.Explain(_death, $"the target lies inside by {_death.Source}, switching to the main entrance");
+                            _goal = door.Value;
+                            i.RouteOk = RouteOk(round, _goal, out len);
+                            a = ScavengerTrip.Decide(i);
+                        }
+                    }
                     bool jumped = a == ScavAction.NoRoute && TryFetchJump(round, true);
                     if (CarrierJump.KeepClaim(jumped, a == ScavAction.GoToTarget))
                     {
                         Begin(jumped ? Flat(_goo.transform.position, _goal) : len);
                         return true;
                     }
+                    // Let a grown slime try a fire exit while this main-door route is blocked.
+                    if (a == ScavAction.NoRoute && _death != null && _death.Inside)
+                        _death.RetryReachAt = Time.time + IgnoreSeconds;
                     if (a == ScavAction.NoRoute && Time.time >= _nextNoRouteLog)
                     {
                         _nextNoRouteLog = Time.time + 60f;
-                        Log("no route to the target, staying on the deck.");
+                        if (_death != null) ScavengerDeaths.Explain(_death, _death.Inside ? "no route to the main entrance" : "no outside route to the load");
+                        else Log("no route to the target, staying on the deck.");
                     }
                     ReleaseCandidate(false);
                     _nextScan = Time.time + ScanSeconds;
@@ -151,7 +176,7 @@ namespace GoodForBusiness.Slimes
                 i.HasCandidate = true;
                 RefreshGoal();
                 i.TargetAvailable = TargetAvailable();
-                i.TargetInside = _death != null && _death.Inside;
+                i.TargetInside = _death != null && _death.Inside && _goo.IsTooBig;
                 var pos = _goo.transform.position;
                 i.AtTarget = Flat(pos, _goal) <= _goo.BodyReach + (i.TargetInside ? HomeReach : TakeReach)
                     && (_phase != ScavPhase.Inside || Mathf.Abs(pos.y - _goal.y) < 3f);
@@ -183,7 +208,7 @@ namespace GoodForBusiness.Slimes
                 case ScavAction.EnterFacility:
                     _goo.ScavEnter(round, _entrance.inside);
                     _phase = ScavPhase.Inside;
-                    _goal = _body != null ? _body.transform.position : _entrance.inside;
+                    _goal = _death != null ? DeathPlace(_death) : _body != null ? _body.transform.position : _entrance.inside;
                     ResetLeg();
                     _goo.ScavGoal(_goal, false);
                     return true;
@@ -250,22 +275,18 @@ namespace GoodForBusiness.Slimes
         {
             if (_goo.IsTooBig)
             {
-                var rec = ScavengerDeaths.Claim();
+                var rec = ScavengerDeaths.Claim(round, true);
                 if (rec != null)
                 {
-                    var p = round.allPlayerScripts[rec.Player];
-                    if (p != null && p.isPlayerDead)
+                    var goal = rec.Inside ? _goo.ScavMainDoor(round) : DeathPlace(rec);
+                    if (goal.HasValue)
                     {
                         _death = rec;
                         _body = null;
-                        _goal = rec.Inside ? (_goo.ScavMainDoor(round) ?? rec.Place) : DeathPlace(rec);
-                        if (!rec.Inside || _goo.ScavMainDoor(round).HasValue) return true;
-                        // No main entrance known: put the death back and stay on the deck.
-                        ScavengerDeaths.Release(rec);
-                        _death = null;
-                        Log("no main entrance found for a death inside, staying on the deck.");
-                        return false;
+                        _goal = goal.Value;
+                        return true;
                     }
+                    ScavengerDeaths.Release(rec);
                 }
             }
             return PickBodyCandidate(round, cfg);
@@ -400,24 +421,50 @@ namespace GoodForBusiness.Slimes
             var ents = _goo.ScavEntrances(round);
             var pos = _goo.transform.position;
             if (_goo.ScavAboard(round) && ShipWalkMap.Ready && !ShipWalkMap.CanLeave(pos)) return false;
+            if (ents.Count == 0) return false;
+            var death = ScavengerDeaths.Claim(round, false);
             var cand = InsideCandidates(pos);
-            bool found = cand.Count > 0 && ents.Count > 0;
-            if (!ScavengerTrip.GoesInside(true, _goo.IsTooBig, cfg.ScavengerEntersFacility.Value, false, ents.Count > 0, landed, recall, found)) return false;
+            if (death == null && cand.Count == 0) return false;
             var from = _goo.ScavRamp() ?? pos;
             var outLegs = new float?[ents.Count];
             for (int e = 0; e < ents.Count; e++) outLegs[e] = BusinessGooAI.NavLength(from, ents[e].outside, out float l) ? l : (float?)null;
+            float limit = cfg.ScavengerFacilityHaulMeters.Value;
             var res = new List<ScavengerTrip.InsideBody>();
             var entOf = new Dictionary<int, int>();
-            foreach (var (obj, k) in cand)
+
+            void AddRoute(int id, Vector3 target, bool slime)
             {
                 var legs = new List<(float? outside, float? inside)>();
                 for (int e = 0; e < ents.Count; e++)
-                    legs.Add((outLegs[e], BusinessGooAI.NavLength(ents[e].inside, obj.transform.position, out float il) ? il : (float?)null));
+                {
+                    float? indoor = BusinessGooAI.NavLength(ents[e].inside, target, out float il) ? il : (float?)null;
+                    legs.Add((outLegs[e], indoor <= limit ? indoor : null));
+                }
                 int best = ScavengerTrip.PickEntrance(legs);
-                if (best < 0) continue;
-                entOf[k] = best;
-                res.Add(new ScavengerTrip.InsideBody { Id = k, DeadSlime = obj is DeadSlimeItem, RouteMeters = legs[best].inside, TotalMeters = legs[best].outside!.Value + legs[best].inside!.Value });
+                if (best < 0) return;
+                entOf[id] = best;
+                res.Add(new ScavengerTrip.InsideBody { Id = id, DeadSlime = slime, RouteMeters = legs[best].inside, TotalMeters = legs[best].outside!.Value + legs[best].inside!.Value });
             }
+
+            if (death != null)
+            {
+                AddRoute(0, DeathPlace(death), false);
+                if (ScavengerTrip.PickInside(res, limit) >= 0)
+                {
+                    _death = death;
+                    _body = null;
+                    _bodyName = $"crewmate {death.Player}'s body";
+                    _entrance = ents[entOf[0]];
+                    _goal = _entrance.outside;
+                    Log($"goes into the facility for {_bodyName} by {death.Source} (route {res[0].RouteMeters:0} m).");
+                    return true;
+                }
+                ScavengerDeaths.Explain(death, $"no walking route to the body within {limit:0} m of an entrance");
+                death.RetryEntryAt = Time.time + IgnoreSeconds;
+                ScavengerDeaths.Release(death);
+                return false;
+            }
+            foreach (var (obj, k) in cand) AddRoute(k, obj.transform.position, obj is DeadSlimeItem);
             int pick = ScavengerTrip.PickInside(res, cfg.ScavengerFacilityHaulMeters.Value);
             if (pick < 0) return false;
             var chosen = cand.Find(c => c.k == pick).obj;
@@ -542,21 +589,15 @@ namespace GoodForBusiness.Slimes
         private static Vector3 DeathPlace(DeathRecord rec)
         {
             var body = SlimeCarry.BodyOf(rec.Player);
-            if (body != null && !body.deactivated) return BodyPos(body);
+            if (body != null && !body.deactivated) return ScavengerDeaths.BodyPos(body);
             return rec.Place;
-        }
-
-        private static Vector3 BodyPos(DeadBodyInfo body)
-        {
-            if (body.bodyParts != null && body.bodyParts.Length > 0 && body.bodyParts[0] != null) return body.bodyParts[0].transform.position;
-            return body.transform.position;
         }
 
         private void RefreshGoal()
         {
             if (_phase == ScavPhase.Carry || _phase == ScavPhase.CarryOut || _phase == ScavPhase.Leave || _phase == ScavPhase.ToDoor) return;
             if (_body != null) _goal = _body.transform.position;
-            else if (_death != null && !_death.Inside) _goal = DeathPlace(_death);
+            else if (_death != null && (!_death.Inside || _phase == ScavPhase.Inside)) _goal = DeathPlace(_death);
         }
 
         private bool TargetAvailable()
@@ -566,7 +607,13 @@ namespace GoodForBusiness.Slimes
             if (_death != null)
             {
                 var p = StartOfRound.Instance.allPlayerScripts[_death.Player];
-                return p != null && p.isPlayerDead;
+                if (p == null || !p.isPlayerDead) return false;
+                if (_phase == ScavPhase.ToDoor || _phase == ScavPhase.Inside)
+                {
+                    var body = SlimeCarry.BodyOf(_death.Player);
+                    if (body == null || body.deactivated) return false;
+                }
+                return true;
             }
             return false;
         }
@@ -591,7 +638,7 @@ namespace GoodForBusiness.Slimes
             JobCourage.Tally.Start("Scavenger");
             _items.Clear();
             _carriedPlayer = -1;
-            string what = _death != null ? $"crewmate {_death.Player} ({(_death.Inside ? "died inside" : "died outside")})" : "a monster body";
+            string what = _death != null ? $"crewmate {_death.Player} ({(_death.Inside ? "died inside" : "died outside")}, by {_death.Source})" : "a monster body";
             Log($"trip starts: target {what} at {_goal}, route {routeLength:0} m.");
             _goo.ScavGoal(_goal, false);
         }
@@ -602,7 +649,7 @@ namespace GoodForBusiness.Slimes
         {
             var sync = _goo.Sync;
             if (sync == null) { Finish(true, "no sync"); return; }
-            bool pull = _death != null && _death.Inside;
+            bool pull = _phase == ScavPhase.Reach;
             var pullTo = _goal;
             if (_body != null)
             {
@@ -631,7 +678,7 @@ namespace GoodForBusiness.Slimes
             }
             bool indoors = _phase == ScavPhase.Inside;
             TurretRiskSlots.FreeAll(Me);
-            if (indoors) Log($"took {_bodyName} inside the facility.");
+            if (indoors && _death == null) Log($"took {_bodyName} inside the facility.");
             else Log($"took {Load()}.");
             if (_carriedPlayer < 0 && _items.Count == 0)
             {

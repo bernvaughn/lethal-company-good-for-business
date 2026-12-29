@@ -12,6 +12,27 @@ namespace GoodForBusiness.Tests
         };
 
         [Fact]
+        public void NoOutsideRoute_SwitchesOnlyWhenTheBodyNowLiesInside()
+        {
+            Assert.True(ScavengerTrip.AfterNoRoute(false, true));
+            Assert.False(ScavengerTrip.AfterNoRoute(false, false));
+            Assert.False(ScavengerTrip.AfterNoRoute(true, true));
+        }
+
+        [Fact]
+        public void GrownCanClaimAnInsideDeathWithoutLosingAnOlderOutsideDeath()
+        {
+            var deaths = new DeathQueue();
+            deaths.Add(4, 1f);
+            deaths.Add(5, 2f);
+            deaths.Add(6, 3f);
+            Assert.Equal(5, deaths.Next(id => id != 4));
+            deaths.Remove(5);
+            Assert.Equal(4, deaths.Next());
+            Assert.Equal(-1, deaths.Next(id => id == 5));
+        }
+
+        [Fact]
         public void Idle_StartsWhenLandedWithRoute()
         {
             Assert.Equal(ScavAction.GoToTarget, ScavengerTrip.Decide(Base(ScavPhase.Idle)));

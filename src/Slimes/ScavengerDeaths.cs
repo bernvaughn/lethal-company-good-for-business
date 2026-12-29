@@ -1,16 +1,32 @@
 using System.Collections.Generic;
+using GoodForBusiness.Compat;
+using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using UnityEngine;
 
 namespace GoodForBusiness.Slimes
 {
-    /// <summary>One crewmate death a too-big Scavenger Slime may fetch.</summary>
+    /// <summary>One crewmate death a Scavenger Slime may fetch.</summary>
     internal sealed class DeathRecord
     {
         public int Player;
         public float Time;
         public bool Inside;
         public Vector3 Place;
+        public string Source = "";
+        public bool Reported;
+        public bool Wrapped;
+        public bool Hung;
+        public Vector3? Cocoon;
+        public bool GameFlag;
+        public string? BodyProblem;
+        public bool CanFetchItems => Items.Exists(it =>
+            it != null && !it.deactivated && !it.isHeld && !it.isHeldByEnemy && !it.isInShipRoom && !it.isInElevator &&
+            it.NetworkObject != null && it.NetworkObject.IsSpawned && !FinishedCargo.Contains(it) &&
+            (Inside ? it.isInFactory : Vector3.Distance(it.transform.position, Place) <= 10f));
+        public string? LastReason;
+        public float RetryReachAt;
+        public float RetryEntryAt;
         public List<GrabbableObject> Items = new List<GrabbableObject>();
     }
 
@@ -25,7 +41,7 @@ namespace GoodForBusiness.Slimes
 
         private static readonly DeathQueue Queue = new DeathQueue();
         private static readonly Dictionary<int, DeathRecord> Records = new Dictionary<int, DeathRecord>();
-        private static readonly Dictionary<int, List<GrabbableObject>> Snapshots = new Dictionary<int, List<GrabbableObject>>();
+        private static readonly Dictionary<int, DeathRecord> Snapshots = new Dictionary<int, DeathRecord>();
         private static readonly HashSet<int> Known = new HashSet<int>();
         private static float _next;
 
@@ -52,37 +68,125 @@ namespace GoodForBusiness.Slimes
                 {
                     if (!p.isPlayerControlled) continue;
                     if (Known.Remove(i)) { Queue.Remove(i); Records.Remove(i); }
-                    var snap = new List<GrabbableObject>();
+                    if (!Snapshots.TryGetValue(i, out var snap)) Snapshots[i] = snap = new DeathRecord { Player = i };
+                    snap.Items.Clear();
                     if (p.ItemSlots != null)
-                        foreach (var it in p.ItemSlots) if (it != null) snap.Add(it);
-                    Snapshots[i] = snap;
+                        foreach (var it in p.ItemSlots) if (it != null) snap.Items.Add(it);
+                    // Hung to Dry forgets dead players. Keep the last live report.
+                    snap.Wrapped = HungToDryApi.Available && HungToDryApi.IsWrapped(p);
+                    snap.Hung = snap.Wrapped && HungToDryApi.IsHung(p);
+                    snap.Cocoon = snap.Wrapped ? HungToDryApi.CocoonPosition(p) : null;
                     continue;
                 }
-                if (!Known.Add(i)) continue;
-                var rec = new DeathRecord { Player = i, Time = Time.time, Inside = p.isInsideFactory, Place = p.transform.position };
-                if (Snapshots.TryGetValue(i, out var items)) rec.Items = items;
-                Snapshots.Remove(i);
-                Records[i] = rec;
-                Queue.Add(i, rec.Time);
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Scavenger: crewmate {i} died {(rec.Inside ? "inside" : "outside")}, {rec.Items.Count} item(s) were held.");
+                if (Known.Add(i))
+                {
+                    if (!Snapshots.TryGetValue(i, out var rec)) rec = new DeathRecord { Player = i };
+                    Snapshots.Remove(i);
+                    rec.Time = Time.time;
+                    rec.GameFlag = p.isInsideFactory;
+                    rec.Place = rec.Cocoon ?? p.transform.position;
+                    Recheck(rec);
+                    Records[i] = rec;
+                    Queue.Add(i, rec.Time);
+                }
+                var death = Records[i];
+                if (death.Reported || Time.time - death.Time < SettleSeconds) continue;
+                // Give the ragdoll time to spawn before reporting that nothing can be taken.
+                bool originalSide = death.Inside;
+                string originalSource = death.Source;
+                bool moved = Recheck(death);
+                var pick = Assign(round, death);
+                string result = pick.reason;
+                if (moved) result = $"The body is now {(death.Inside ? "inside" : "outside")} by {death.Source}. {result}";
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + ScavengerDeathRules.Line(i, moved ? originalSide : death.Inside,
+                    moved ? originalSource : death.Source, death.GameFlag, death.Wrapped, death.Hung, death.Items.Count,
+                    result));
+                death.Reported = true;
+                death.LastReason = pick.reason;
+                if (death.BodyProblem != null && !death.CanFetchItems) Queue.Remove(i);
             }
         }
 
-        /// <summary>Takes the oldest settled death off the queue, or null.</summary>
-        public static DeathRecord? Claim()
+        public static Vector3 BodyPos(DeadBodyInfo body)
         {
-            int id = Queue.Next();
-            if (id < 0 || !Records.TryGetValue(id, out var rec)) return null;
-            if (Time.time - rec.Time < SettleSeconds) return null;
+            if (body.bodyParts != null && body.bodyParts.Length > 0 && body.bodyParts[0] != null) return body.bodyParts[0].transform.position;
+            return body.transform.position;
+        }
+
+        public static bool Recheck(DeathRecord rec)
+        {
+            var body = SlimeCarry.BodyOf(rec.Player);
+            var grab = body != null ? body.grabBodyObject : null;
+            rec.BodyProblem = ScavengerDeathRules.BodyProblem(body != null, body != null && body.deactivated,
+                grab != null && (grab.isHeld || grab.isHeldByEnemy));
+            bool wasInside = rec.Inside;
+            if (body != null && !body.deactivated)
+            {
+                rec.Place = BodyPos(body);
+                (rec.Inside, rec.Source) = ScavengerDeathRules.Decide(GooSpawner.InFacilityAt(rec.Place), null, false);
+            }
+            else if (rec.Source.Length == 0)
+            {
+                bool inside = GooSpawner.InFacilityAt(rec.Place);
+                (rec.Inside, rec.Source) = ScavengerDeathRules.Decide(null, rec.Cocoon.HasValue ? inside : (bool?)null, inside);
+            }
+            return wasInside != rec.Inside;
+        }
+
+        private static (DeathTrip trip, string reason) Assign(StartOfRound round, DeathRecord rec)
+        {
+            bool big = false, door = false, grown = false, entrances = false;
+            foreach (var goo in GooSpawner.Live)
+            {
+                if (goo == null || goo.Kind != SlimeType.Scavenger || goo.isEnemyDead || goo.Captured ||
+                    goo.ScavInFacility || goo.JobFleeActive || goo.JobBusy) continue;
+                if (goo.IsTooBig)
+                {
+                    big = true;
+                    door |= rec.Inside && Time.time >= rec.RetryReachAt && goo.ScavMainDoor(round).HasValue;
+                }
+                else if (rec.Inside)
+                {
+                    grown = true;
+                    entrances |= goo.ScavEntrances(round).Count > 0;
+                }
+            }
+            return ScavengerDeathRules.Pick(rec.Inside, rec.BodyProblem, rec.BodyProblem == null || rec.CanFetchItems ? rec.Items.Count : 0, big, door, grown,
+                GoodForBusinessPlugin.ModConfig.ScavengerEntersFacility.Value, entrances);
+        }
+
+        public static void Explain(DeathRecord rec, string reason)
+        {
+            if (rec.LastReason == reason) return;
+            rec.LastReason = reason;
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Scavenger: crewmate {rec.Player}, {reason}.");
+        }
+
+        /// <summary>Keep outside deaths queued when a grown slime looks for an inside body.</summary>
+        public static DeathRecord? Claim(StartOfRound round, bool tooBig)
+        {
+            int id = Queue.Next(player =>
+            {
+                var rec = Records[player];
+                if (!rec.Reported || (!tooBig && Time.time < rec.RetryEntryAt)) return false;
+                if (Recheck(rec)) Explain(rec, $"the body is now {(rec.Inside ? "inside" : "outside")} by {rec.Source}");
+                var pick = Assign(round, rec);
+                if (pick.trip == DeathTrip.None)
+                {
+                    if (rec.BodyProblem != null) Explain(rec, pick.reason);
+                    return false;
+                }
+                return tooBig ? pick.trip != DeathTrip.Enter : pick.trip == DeathTrip.Enter;
+            });
+            if (id < 0) return null;
             Queue.Remove(id);
-            return rec;
+            return Records[id];
         }
 
         /// <summary>A trip ended without the load. The death goes back in the queue, with its first time.</summary>
         public static void Release(DeathRecord rec)
         {
-            if (!Known.Contains(rec.Player)) return;
+            if (!Records.TryGetValue(rec.Player, out var current) || current != rec) return;
             Queue.Add(rec.Player, rec.Time);
         }
     }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix: Build `86ec5aa` logged `crewmate 0 died outside` and `no route to the target` after a death inside. The Scavenger read `isInsideFactory` after death cleared it. It now checks the body position and remembers the last Hung to Dry cocoon. It checks again before departure and when an outside route fails. A too-big Scavenger reaches from the main entrance. If none can reach, a grown one can enter by the shortest route. The log explains who takes the load or why the slime stays home. Unproven until a play test.
+
 - Removed every config migration. Owner rule (2026-12-29): "generally we shouldn't auto-change config from arbitrary values." The mod never changes, ignores or reinterprets a setting because of the value it holds; an unparseable or out-of-range value still falls back to the default with one warning naming the setting. Removed: the `[Rescue Slime] RescueRangeMeters` 40 to 80 move, the `[Visuals] HurtSoundVolume` 0.3 to 0.8 move, the old-list moves for `MonstersThatIgnoreSlimes`, `HarmlessCreatures`, `MonstersThatIgnoreTooBigSlimes` and `MonstersToAlwaysKeepClearOf`, the `[Medic Slime] RegrowPerDay` copy to `[Grown Slime] RegrowPerDay`, the `[<Kind> Slime] Enable` copy to `[Slime Kinds]`, the `[Wander] WanderRangePerSizeStage` `3,12,24,40` move, and the deletion of the orphan `MonstersThatAttackSlimes`, `HungToDrySpidersAttackSlimes` and `Distracts` keys. A config keeps its values as written; delete a line to get the new default. Old keys stay in the file as orphans and are ignored.
 
 - Removed the unused `UnityProject/` placeholder asset project and the `parked/` pre-rewrite code. Neither was built or shipped.

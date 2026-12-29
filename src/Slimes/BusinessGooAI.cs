@@ -1076,7 +1076,7 @@ namespace GoodForBusiness.Slimes
         internal Vector3? ScavMainDoor(StartOfRound round)
         {
             RefreshDoors(round, true);
-            return _tripDoorSwap && _hasFire ? _fireOut : _doorOut;
+            return _doorOut;
         }
 
         /// <summary>Where the ship ramp meets the ground, for route checks.</summary>
