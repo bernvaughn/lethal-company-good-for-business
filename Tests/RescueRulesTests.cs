@@ -205,6 +205,20 @@ namespace GoodForBusiness.Tests
 
         [Fact] public void NoTargetInsideGoesHome() { var i = Outside(); i.HasTarget = false; i.Trip.InFacility = true; Assert.Equal(RescueAction.TeleportHome, RescueRoute.Decide(i)); }
 
+        [Fact]
+        public void RefusedJumpStartsWalkingThisTickAndRetriesPreserveTheHop()
+        {
+            var plan = new TravelPlan();
+            plan.Rest(1f);
+            var goal = (57f, 0f);
+            Assert.True(RescueRoute.StartWalk(plan, goal, true));
+            Assert.Equal(goal, plan.Goal);
+            Assert.Equal(TravelEvent.NeedHop, plan.Tick(0f));
+            plan.HopStarted();
+            Assert.False(RescueRoute.StartWalk(plan, goal, false));
+            Assert.Equal(TravelEvent.None, plan.Tick(1f));
+        }
+
         [Fact] public void OutsideTargetIsWalkedTo() => Assert.Equal(RescueAction.GoToTarget, RescueRoute.Decide(Outside()));
 
         [Fact]
@@ -218,6 +232,16 @@ namespace GoodForBusiness.Tests
             Assert.Equal(RescueAction.Wait, RescueRoute.Decide(i));
             i.SecondsBeside = 8f;
             Assert.Equal(RescueAction.Free, RescueRoute.Decide(i));
+        }
+
+        [Fact]
+        public void TooBigKeepsWalkingOnALongRouteAfterJumpRefusal()
+        {
+            var i = Outside();
+            i.TooBig = true;
+            i.SecondsInLeg = ScoutRoute.StuckSeconds + 1f;
+            i.PlayerNearby = false;
+            Assert.Equal(RescueAction.GoToTarget, RescueRoute.Decide(i));
         }
 
         [Fact]

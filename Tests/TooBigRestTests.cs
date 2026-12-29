@@ -51,6 +51,17 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void DoorWatch_GivesTheRescueTimeThenClearsTheLane()
+        {
+            var watch = new TooBigRest.DoorWatch();
+            Assert.False(watch.Update(true, 0f));
+            Assert.False(watch.Update(true, 1.1f, rescuing: true));
+            Assert.False(watch.Update(true, 9f, rescuing: true));
+            Assert.False(watch.Update(true, 10f));
+            Assert.True(watch.Update(true, 11.1f));
+        }
+
+        [Fact]
         public void DoorWatch_StepOutResets()
         {
             var w = new TooBigRest.DoorWatch();

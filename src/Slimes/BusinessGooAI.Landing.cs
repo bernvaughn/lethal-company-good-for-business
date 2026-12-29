@@ -216,7 +216,8 @@ namespace GoodForBusiness.Slimes
             _separateAt = Time.time + 1f;
             if (!LaunchEnabled || isEnemyDead || Captured || IsAway || InFacility || IsFloating || InChain || _hopper == null) { _overlapSince = -1f; return; }
             if (!round.shipHasLanded || round.shipIsLeaving || round.inShipPhase || IsAboard(round) || SlimeLaunch.IsLaunching(_sync)) { _overlapSince = -1f; return; }
-            if ((Porter != null && Porter.Active) || JobBusy) { _overlapSince = -1f; return; }
+            bool holding = HoldsRescueSpot;
+            bool busy = (Porter != null && Porter.Active) || JobBusy;
             var pos = transform.position;
             float r = TargetRadius;
             var overlapping = new List<(float x, float z)>();
@@ -228,12 +229,14 @@ namespace GoodForBusiness.Slimes
                 if (Mathf.Abs(o.transform.position.y - pos.y) > 3f) continue;
                 float d = Flat(o.transform.position, pos);
                 if (d >= r + o.TargetRadius - Separation.Tolerance) continue;
+                bool rescuing = o.HoldsRescueSpot;
+                if (busy && !rescuing) continue;
                 overlapping.Add((o.transform.position.x, o.transform.position.z));
-                if (Separation.ShouldYield(NetworkObjectId, o.NetworkObjectId, d, r, o.TargetRadius)) yield = true;
+                if (Separation.ShouldYield(NetworkObjectId, o.NetworkObjectId, d, r, o.TargetRadius, rescuing, holding)) yield = true;
             }
             if (overlapping.Count == 0) { _overlapSince = -1f; return; }
             if (_overlapSince < 0f) _overlapSince = Time.time;
-            if (!yield) return; // the other slime with the lower id stays
+            if (!yield) return;
             if (_hopper.IsHopping) return;
             float head = Separation.AwayHeading((pos.x, pos.z), overlapping, NetworkObjectId);
             float hop = Mathf.Max(2f * r + 1f, 2f);

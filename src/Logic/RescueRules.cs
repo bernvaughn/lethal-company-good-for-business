@@ -157,6 +157,7 @@ namespace GoodForBusiness.Logic
         /// <summary>The outside and door rules. They are the Lantern rules, so the door crossing exists once.</summary>
         public LanternInput Trip;
         public bool HasTarget;
+        public bool TooBig;
         public bool TargetInside;
         /// <summary>The slime is on the ship.</summary>
         public bool Aboard;
@@ -175,6 +176,14 @@ namespace GoodForBusiness.Logic
     public static class RescueRoute
     {
         public const float ArriveRadius = 2.5f;
+
+        /// <summary>Replace even a roaming goal immediately, without resetting hop progress on each retry.</summary>
+        public static bool StartWalk(TravelPlan plan, (float x, float z) goal, bool changedLeg)
+        {
+            if (!changedLeg && plan.Mode == TravelMode.Travelling && plan.Goal == goal) return false;
+            plan.SetGoal(goal, false);
+            return true;
+        }
 
         public static RescueAction Decide(RescueInput i)
         {
@@ -212,6 +221,8 @@ namespace GoodForBusiness.Logic
         private static RescueAction Leg(RescueInput i)
         {
             if (i.DistanceToGoal <= ArriveRadius + i.BodyRadius) return i.SecondsBeside >= i.RescueSeconds ? RescueAction.Free : RescueAction.Wait;
+            // A long outside walk must not teleport a too-big body onto the player.
+            if (i.TooBig && !i.Trip.InFacility) return RescueAction.GoToTarget;
             return i.SecondsInLeg >= ScoutRoute.StuckSeconds && !i.PlayerNearby ? RescueAction.TeleportToGoal : RescueAction.GoToTarget;
         }
     }

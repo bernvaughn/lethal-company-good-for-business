@@ -39,9 +39,9 @@ namespace GoodForBusiness.Logic
             private float _since;
             private bool _in;
 
-            public bool Update(bool inDoor, float now)
+            public bool Update(bool inDoor, float now, bool rescuing = false)
             {
-                if (!inDoor) { _in = false; return false; }
+                if (!inDoor || rescuing) { _in = false; return false; }
                 if (!_in) { _in = true; _since = now; }
                 return now - _since > HoldSeconds;
             }
