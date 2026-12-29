@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using GoodForBusiness.Compat;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
-using Unity.Netcode;
 using UnityEngine;
 
 namespace GoodForBusiness.Slimes

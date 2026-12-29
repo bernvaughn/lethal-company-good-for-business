@@ -1,5 +1,4 @@
 using System;
-using GoodForBusiness.Core;
 
 namespace GoodForBusiness.Logic
 {

@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using GoodForBusiness.Logic;
-using Unity.Netcode;
 using UnityEngine;
 
 namespace GoodForBusiness.Slimes

@@ -2,7 +2,6 @@ using GameNetcodeStuff;
 using GoodForBusiness.Bees;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
-using Unity.Netcode;
 using UnityEngine;
 
 namespace GoodForBusiness.Slimes

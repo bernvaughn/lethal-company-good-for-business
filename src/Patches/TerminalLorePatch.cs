@@ -3,7 +3,6 @@ using System.Linq;
 using GoodForBusiness.Logic;
 using GoodForBusiness.Slimes;
 using HarmonyLib;
-using Unity.Netcode;
 using UnityEngine;
 
 namespace GoodForBusiness.Patches

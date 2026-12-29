@@ -1,9 +1,7 @@
-using System.Collections.Generic;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using GoodForBusiness.Patches;
 using UnityEngine;
-using UnityEngine.AI;
 
 namespace GoodForBusiness.Slimes
 {

@@ -1,4 +1,3 @@
-using System;
 
 namespace GoodForBusiness.Logic
 {

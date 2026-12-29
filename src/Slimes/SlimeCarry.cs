@@ -1,5 +1,4 @@
 using System;
-using GameNetcodeStuff;
 using UnityEngine;
 
 namespace GoodForBusiness.Slimes

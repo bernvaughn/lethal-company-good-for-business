@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using GameNetcodeStuff;
 using GoodForBusiness.Compat;
-using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using UnityEngine;
 using UnityEngine.AI;

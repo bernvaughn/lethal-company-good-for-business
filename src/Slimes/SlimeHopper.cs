@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using GoodForBusiness.Logic;
 using Unity.Netcode;
 using UnityEngine;
-using UnityEngine.AI;
 
 namespace GoodForBusiness.Slimes
 {

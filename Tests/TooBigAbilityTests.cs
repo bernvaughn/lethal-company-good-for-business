@@ -1,4 +1,3 @@
-using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using Xunit;
 

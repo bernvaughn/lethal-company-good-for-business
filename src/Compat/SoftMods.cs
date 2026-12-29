@@ -5,7 +5,6 @@ using GoodForBusiness.Logic;
 using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Bootstrap;
-using BepInEx.Logging;
 using GoodForBusiness.Logic.SoftMods;
 
 namespace GoodForBusiness.Compat
