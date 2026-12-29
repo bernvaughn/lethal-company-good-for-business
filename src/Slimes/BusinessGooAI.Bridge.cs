@@ -5,9 +5,9 @@ using UnityEngine;
 namespace GoodForBusiness.Slimes
 {
     /// <summary>
-    /// A narrow nav mesh corridor with a drop on both sides (a bridge, a catwalk). The route follows it, so the hop must too:
-    /// centre line only, with the nav mesh height as floor. A slime too big or too wide for it refuses it and takes the stall fallback.
-    /// Host only.
+    /// A narrow nav mesh corridor with a drop on both sides (a bridge, a catwalk). A slime never steps onto one: it stops on open
+    /// ground before the strip and super jumps to open ground past it, out and home. A strip beyond its range is not tried.
+    /// A slime found on a strip is jumped to the nearer end. Every retry runs on a timer, never per frame. Host only.
     /// </summary>
     public partial class BusinessGooAI
     {
@@ -15,30 +15,38 @@ namespace GoodForBusiness.Slimes
         private int _stripScanLanding = -1;
         private Vector3 _stripScanPos;
         private Vector3 _stripScanTo;
-        private readonly StripStall _stripStall = new StripStall();
-        private FoundStrip? _stripNow;
-        private FoundStrip? _bridgeLeg;
-        /// <summary>The NoFloor rescue stays off until this time (s) after a bridge leg, so the hop off the end is not rescued.</summary>
-        private float _bridgeLegUntil;
-        private readonly HashSet<(int landing, int x, int z, bool use)> _stripLogged = new HashSet<(int, int, int, bool)>();
+        private int _bridgeStateLanding = -1;
+        private readonly BridgeRetry _bridgeRetry = new BridgeRetry();
+        private readonly BridgeRetry _offBridgeRetry = new BridgeRetry();
+        /// <summary>Strips this slime does not cross this landing (out of range, or no clear arc after the tries), by start cell.</summary>
+        private readonly HashSet<(int, int)> _bridgeBlocked = new HashSet<(int, int)>();
+        private readonly HashSet<(int, int, int)> _bridgeLogged = new HashSet<(int, int, int)>();
+        private float _offBridgeAt;
+        private const float MinBridgeRest = 3f;
 
-        private enum BridgeStepResult { None, Use, Handled }
+        private enum BridgeStepResult { None, Clamp, Handled }
 
-        private bool LogOnce(FoundStrip s, bool use)
+        private void ResetBridgeState()
         {
-            var st = s.Strip.Start;
-            return _stripLogged.Add((SlimeLaunch.LandingId, Mathf.RoundToInt(st.x), Mathf.RoundToInt(st.z), use));
+            if (_bridgeStateLanding == SlimeLaunch.LandingId) return;
+            _bridgeStateLanding = SlimeLaunch.LandingId;
+            _bridgeRetry.Clear();
+            _offBridgeRetry.Clear();
+            _bridgeBlocked.Clear();
+            _bridgeLogged.Clear();
         }
 
+        private bool LogBridgeOnce(FoundStrip s, int what) => _bridgeLogged.Add((s.Cell.x, s.Cell.z, what));
+
         /// <summary>
-        /// Looks for a strip just ahead on the nav mesh route. Use: rules and hopGoal are set for a centre-line hop.
-        /// Handled: the slime refused the strip and the fallback ran (or it waits), so this tick is done.
+        /// Looks for a strip ahead on the nav mesh route. Clamp: hopGoal is the launch point, so the next hop never reaches the deck.
+        /// Handled: the slime jumped, waits, or gave up on the strip, so this tick is done. None: no strip is near.
         /// </summary>
-        private BridgeStepResult BridgeStep(Vector3 pos, Vector3 to, float maxHop, ref HopRules rules, out Vector3 hopGoal)
+        private BridgeStepResult BridgeStep(StartOfRound round, Vector3 pos, Vector3 to, float maxHop, bool outside, out Vector3 hopGoal)
         {
             hopGoal = pos;
-            _stripNow = null;
-            if (!rules.Outside || InFacility) return BridgeStepResult.None;
+            if (!outside || InFacility) return BridgeStepResult.None;
+            ResetBridgeState();
             if (_stripScanLanding != SlimeLaunch.LandingId || Flat(to, _stripScanTo) > 1f || Flat(pos, _stripScanPos) > 8f)
             {
                 _stripScanLanding = SlimeLaunch.LandingId;
@@ -50,82 +58,128 @@ namespace GoodForBusiness.Slimes
                 {
                     _strips = BridgeStrips.Scan(corners, out int dead, out string? note);
                     BridgeStrips.NoteScan(note);
-                    BridgeStrips.NoteKept(_strips, dead);
+                    BridgeStrips.NoteKept(_strips, dead, BodyRadius);
                 }
             }
-            foreach (var s in _strips)
+            if (_strips.Count == 0) return BridgeStepResult.None;
+            var onNow = BridgeStrips.On(pos);
+            if (onNow != null) { OffBridge(round, onNow); return BridgeStepResult.Handled; }
+            float r = BodyRadius;
+            var s = _strips[0];
+            var strip = s.Strip;
+            if (_bridgeBlocked.Contains(s.Cell)) return BridgeUnreachable(s, "");
+            float span = BridgeJump.Span(strip, r);
+            float reach = JumpReach;
+            var launch = BridgeJump.LaunchPoint(strip, r);
+            var launchV = new Vector3(launch.x, launch.y, launch.z);
+            bool near = Flat(pos, launchV) <= 2f * maxHop + BridgeJump.AtLaunchRadius + r;
+            bool atLaunch = BridgeJump.AtLaunch((pos.x, pos.y, pos.z), strip, r);
+            var act = BridgeJump.Decide(span, reach, atLaunch);
+            if (act == BridgeAction.OutOfRange)
             {
-                var guide = s.Strip.Guide;
-                var spots = StripHop.Spots((pos.x, pos.z), guide, maxHop, 0f, s.HalfWidth, _stripStall.StartTier);
-                if (spots.Count == 0) continue; // behind the slime, or every spot leaves the strip
-                float offset = StripHop.Offset((pos.x, pos.z), guide);
-                float onRadius = s.HalfWidth + BodyRadius + 0.5f;
-                bool near = offset <= 3f * maxHop;
-                if (!near) continue;
-                var fit = BridgeStrip.Check(BodyRadius, s.Strip.Narrowest, BridgeStrips.AgentRadius(), IsTooBig, s.Fallen, false);
-                if (fit != StripResult.Ok)
-                {
-                    string reason = BridgeStrip.Reason(fit);
-                    string kind = Kind.ToString();
-                    if (!LogOnce(s, false)) { NoHop(pos); return BridgeStepResult.Handled; }
-                    if (!StallFallback(pos, false, "", other => BridgeStrip.RefusesLine(s.Kind, kind, reason) + ", " + other))
-                        GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeStrip.RefusesLine(s.Kind, kind, reason));
-                    return BridgeStepResult.Handled;
-                }
-                // Hop along the guide once the slime is at it. Before that the route hop brings it there. A slime already on the leg stays on it.
-                bool sameLeg = _bridgeLeg != null && _bridgeLeg.Strip.Start == s.Strip.Start;
-                if (offset > onRadius + 0.5f * maxHop && !(sameLeg && offset <= 2f * maxHop)) continue;
-                if (LogOnce(s, true)) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeStrip.UsesLine(s.Kind, Kind.ToString()));
-                rules.Strip = new StripGuide
-                {
-                    Centre = guide,
-                    HalfWidth = s.HalfWidth,
-                    BodyRadius = StripHop.BodyRadiusOnStrip(BodyRadius, s.Strip.Narrowest, BridgeStrips.AgentRadius()),
-                    StartTier = _stripStall.StartTier,
-                };
-                rules.Leg = true; // progress is the strip's job: the guide leads forward
-                rules.KeepInBox = false;
-                rules.KeepFromDoor = false;
-                _stripNow = s;
-                _bridgeLeg = s;
-                _bridgeLegUntil = Time.time + 15f;
-                hopGoal = new Vector3(spots[0].x, pos.y, spots[0].z);
-                return BridgeStepResult.Use;
+                _bridgeBlocked.Add(s.Cell);
+                string limit = reach > 0f ? "" : " (this slime never super jumps now)";
+                string line = BridgeJump.OutOfRangeLine(Kind.ToString(), s.Kind, s.Id, span, reach, BridgeInstead()) + limit;
+                return BridgeUnreachable(s, line);
             }
-            _bridgeLeg = null;
-            return BridgeStepResult.None;
+            if (!near) return BridgeStepResult.None; // far from the strip: the route hop brings it there, the hop guard keeps it off the deck
+            if (act == BridgeAction.WalkToLaunch)
+            {
+                hopGoal = launchV;
+                return BridgeStepResult.Clamp;
+            }
+            return CrossBridge(round, pos, s, span);
         }
 
+        /// <summary>What the slime does when it cannot cross, for the log line.</summary>
+        private string BridgeInstead() => _mode == Mode.Returning ? "it waits for the take-off flight home" : "it picks another goal on its own side";
 
-        /// <summary>Logs the progress of a successful strip hop, once per hop.</summary>
-        private void NoteBridgeHop(Vector3 pos, float hopLen)
+        private BridgeStepResult CrossBridge(StartOfRound round, Vector3 pos, FoundStrip s, float span)
         {
-            if (_stripNow == null || !GoodForBusinessPlugin.ModConfig.DebugLogging.Value) return;
-            var (along, total) = StripHop.Progress((pos.x, pos.z), _stripNow.Strip.Guide);
-            var (n, m) = StripHop.HopCount(along, total - along, hopLen);
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeStrip.OnBridgeLine(_stripNow.Kind, n, m, _stripNow.Strip.Narrowest));
+            var key = s.Cell;
+            if (!_bridgeRetry.Ready(key, Time.time)) { _plan.Rest(Mathf.Max(0.5f, BridgeRetry.RetrySeconds * 0.5f)); return BridgeStepResult.Handled; }
+            float r = BodyRadius;
+            var c = BridgeJump.LandingCentre(s.Strip, r);
+            var ring = BridgeJump.LandingRing(s.Strip, r);
+            bool ok = TrySuperJump(round, new Vector3(c.x, c.y, c.z), "crossing a bridge", true, false, ring);
+            if (ok)
+            {
+                var landed = _launchTo ?? new Vector3(c.x, c.y, c.z);
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeJump.CrossLine(Kind.ToString(), SizeStage.Value, s.Kind, s.Id, Flat(pos, landed), (landed.x, landed.y, landed.z)));
+                return BridgeStepResult.Handled;
+            }
+            string why = _superJumpWhy;
+            // A wait, not a failure: the cooldown, a monster at the slime, or another slime in the way.
+            if (why == SuperJumpRules.Reason(SuperJumpGo.Cooldown) || why == SuperJumpRules.Reason(SuperJumpGo.UnderAttack) || why == "")
+            {
+                _plan.Rest(Mathf.Max(1f, SuperJumpCooldown.RetrySeconds));
+                return BridgeStepResult.Handled;
+            }
+            if (_bridgeRetry.Failed(key, Time.time))
+            {
+                _bridgeBlocked.Add(key);
+                return BridgeUnreachable(s, BridgeJump.NoArcLine(Kind.ToString(), s.Kind, s.Id, why, BridgeInstead()));
+            }
+            _plan.Rest(BridgeRetry.RetrySeconds);
+            return BridgeStepResult.Handled;
         }
 
         /// <summary>
-        /// A strip hop was refused. On a bridge leg the slime never takes a ladder jump, another door or the NoFloor rescue: it retries
-        /// along the guide with a shorter hop, and logs why. The stall fallback is for a real refusal from the fit check only.
+        /// The slime does not cross this strip. Logs once. On its own side it drops the goal and rests; on the far side it waits for
+        /// the take-off flight (it never gets "stays home this landing", and never takes the stall fallback).
         /// </summary>
-        private bool StripHopRefused(Vector3 pos)
+        private BridgeStepResult BridgeUnreachable(FoundStrip s, string line)
         {
-            var why = _hopper != null ? _hopper.LastRefusal : HopRefusal.None;
-            var act = BridgeLeg.Decide(why, _bridgeLeg != null, IsTooBig);
-            if (act == BridgeLegAction.Normal) return false;
-            if (act == BridgeLegAction.RetryShorter)
+            if (line.Length > 0 && LogBridgeOnce(s, 1)) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
+            if (_mode == Mode.Out || _mode == Mode.ToDoor)
             {
-                _stripStall.Refused();
-                if (_stripStall.Count % StripHop.RefusalsToStall == 1)
-                {
-                    string reason = $"{why}" + (_hopper != null && !string.IsNullOrEmpty(_hopper.LastBlocker) ? $", blocker {_hopper.LastBlocker}" : "")
-                        + $", retrying with a shorter hop (try {_stripStall.Count})";
-                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeStrip.HopRefusedLine(Kind.ToString(), reason));
-                }
+                _mode = Mode.Idle;
+                _toDoorSince = -1f;
+                _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
             }
-            _plan.Rest(RestSeconds());
+            _plan.Rest(Mathf.Max(RestSeconds(), MinBridgeRest));
+            return BridgeStepResult.Handled;
+        }
+
+        /// <summary>A slime on a strip jumps to the nearer end at once. Tries repeat on a timer and give up after the cap, logged once.</summary>
+        private void OffBridge(StartOfRound round, FoundStrip s)
+        {
+            var key = s.Cell;
+            if (!_offBridgeRetry.Ready(key, Time.time)) { _plan.Rest(1f); return; }
+            var pos = transform.position;
+            float r = BodyRadius;
+            var end = BridgeJump.NearerEnd((pos.x, pos.z), s.Strip);
+            var c = end == BridgeEnd.Launch ? BridgeJump.LaunchPoint(s.Strip, r) : BridgeJump.LandingCentre(s.Strip, r);
+            var ring = end == BridgeEnd.Launch ? BridgeJump.LaunchRing(s.Strip, r) : BridgeJump.LandingRing(s.Strip, r);
+            if (LogBridgeOnce(s, 2)) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeJump.OffBridgeLine(Kind.ToString(), s.Kind, s.Id, end));
+            if (TrySuperJump(round, new Vector3(c.x, c.y, c.z), "off a bridge", true, false, ring, null, true)) return;
+            if (_offBridgeRetry.Failed(key, Time.time) && LogBridgeOnce(s, 3))
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeJump.NoArcLine(Kind.ToString(), s.Kind, s.Id, "cannot jump off: " + _superJumpWhy, "it stays until take-off"));
+            _plan.Rest(BridgeRetry.RetrySeconds);
+        }
+
+        /// <summary>
+        /// Host only. Once a second: a slime that stands on a known strip for any reason (knocked, fed, spawned there) is jumped off.
+        /// The tick is a timer, and a failed try waits RetrySeconds, so nothing here runs every frame.
+        /// </summary>
+        private void OffBridgeTick()
+        {
+            if (Time.time < _offBridgeAt) return;
+            _offBridgeAt = Time.time + 1f;
+            if (!IsServer || InFacility || IsAway || Captured || isEnemyDead || IsFloating || _hopper == null || _hopper.IsHopping || SlimeLaunch.IsLaunching(_sync)) return;
+            if (_travelJump && Time.time < _travelUntil) return;
+            var round = StartOfRound.Instance;
+            if (round == null || round.elevatorTransform == null || IsAboard(round)) return;
+            ResetBridgeState();
+            var s = BridgeStrips.On(transform.position);
+            if (s != null) OffBridge(round, s);
+        }
+
+        /// <summary>The next hop goal lies on a known strip: no hop goes there. The slime rests and tries again on the timer.</summary>
+        private bool HopGoalOnBridge(Vector3 hopGoal)
+        {
+            if (!BridgeStrips.IsOnAny(hopGoal)) return false;
+            _plan.Rest(Mathf.Max(RestSeconds(), 1f));
             return true;
         }
     }

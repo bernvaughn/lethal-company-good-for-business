@@ -18,6 +18,8 @@ namespace GoodForBusiness.Slimes
         private bool _travelJump;
         private float _travelUntil;
         private float _lastRefusalLogAt = -100f;
+        /// <summary>Why the last TrySuperJump call refused (empty when it started a flight). The bridge crossing logs it once.</summary>
+        private string _superJumpWhy = "";
         private static readonly List<float> SuperJumpStarts = new List<float>();
         private static readonly List<float> BoingTimes = new List<float>();
         private AudioClip? _boingClip, _thudClip;
@@ -126,8 +128,9 @@ namespace GoodForBusiness.Slimes
         /// False means the slime walks as before; the reason is logged with debug logging on.
         /// </summary>
         internal bool TrySuperJump(StartOfRound round, Vector3 destination, string reason, bool routeBlocked = false, bool beeTrip = false,
-            IReadOnlyList<(float x, float z)>? candidates = null, List<(float x, float z, float r)>? extraDiscs = null)
+            IReadOnlyList<(float x, float z)>? candidates = null, List<(float x, float z, float r)>? extraDiscs = null, bool forced = false)
         {
+            _superJumpWhy = "";
             if (!IsServer || !SuperJumpOn) return false;
             var cfg = GoodForBusinessPlugin.ModConfig;
             var pos = transform.position;
@@ -149,14 +152,18 @@ namespace GoodForBusiness.Slimes
                 StuckSeconds = _stuck.StuckSeconds(Time.time),
                 MinMeters = cfg.SuperJumpMinMeters.Value,
                 MaxMeters = IsTooBig ? cfg.SuperJumpMaxMetersTooBig.Value : cfg.SuperJumpMaxMeters.Value,
+                Forced = forced,
             };
             var go = SuperJumpRules.Decide(input);
             if (go != SuperJumpGo.Go)
             {
+                _superJumpWhy = SuperJumpRules.Reason(go);
                 if (go == SuperJumpGo.TooFar || go == SuperJumpGo.UnderAttack) RefuseSuperJump(SuperJumpRules.Reason(go));
+                // A refusal with no retry time would run the route calculation again on every hop tick.
+                if (go == SuperJumpGo.TooFar || go == SuperJumpGo.UnderAttack || go == SuperJumpGo.Near) _superJumpReadyAt = Mathf.Max(_superJumpReadyAt, Time.time + SuperJumpCooldown.RetrySeconds);
                 return false;
             }
-            if (!SuperJumpCooldown.GateOpen(SuperJumpStarts, Time.time)) { _superJumpReadyAt = Time.time + SuperJumpCooldown.RetrySeconds; return false; }
+            if (!forced && !SuperJumpCooldown.GateOpen(SuperJumpStarts, Time.time)) { _superJumpReadyAt = Time.time + SuperJumpCooldown.RetrySeconds; return false; }
 
             float r = TargetRadius;
             var dest = destination;
@@ -169,7 +176,7 @@ namespace GoodForBusiness.Slimes
             var cands = candidates ?? SuperJumpSpots.Candidates((dest.x, dest.z), r);
             var mines = Object.FindObjectsOfType<Landmine>();
             var pick = SuperJumpSpots.Pick(cands, r, discs, p => SpotProbe(round, p, dest.y, r, mines));
-            if (!pick.Found) { _superJumpReadyAt = Time.time + SuperJumpCooldown.RetrySeconds; RefuseSuperJump("no clear landing spot near the destination", pick.Counts()); return false; }
+            if (!pick.Found) { _superJumpWhy = "no clear landing spot"; _superJumpReadyAt = Time.time + SuperJumpCooldown.RetrySeconds; RefuseSuperJump("no clear landing spot near the destination", pick.Counts()); return false; }
             float arcR = Squeeze.ArcRadius(r, cfg.SqueezeMinOpening.Value);
             bool aboard = IsAboard(round);
             Vector3 landing = default;
@@ -194,7 +201,7 @@ namespace GoodForBusiness.Slimes
                 if (idx >= 0) break;
                 misses.Add($"{f:0.0} m, {peaks.Length} peaks to {peaks[peaks.Length - 1]:0} m, blocked by {blocker}");
             }
-            if (idx < 0) { _superJumpReadyAt = Time.time + SuperJumpCooldown.RetrySeconds; RefuseSuperJump("no clear arc", string.Join("; ", misses)); return false; }
+            if (idx < 0) { _superJumpWhy = "no clear arc: " + string.Join("; ", misses); _superJumpReadyAt = Time.time + SuperJumpCooldown.RetrySeconds; RefuseSuperJump("no clear arc", string.Join("; ", misses)); return false; }
             SuperJumpCooldown.GateAllow(SuperJumpStarts, Time.time); // the start takes a slot
             float flat = Flat(pos, landing);
             float duration = SuperJumpArc.Duration(flat);

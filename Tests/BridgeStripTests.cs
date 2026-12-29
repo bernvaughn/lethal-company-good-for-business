@@ -84,71 +84,7 @@ namespace GoodForBusiness.Tests
             Assert.All(s.Centre, c => Assert.Equal(0.5f, c.x, 3));
         }
 
-        [Fact]
-        public void FitChecks()
-        {
-            Assert.Equal(StripResult.Ok, BridgeStrip.Check(0.3f, 1.4f, 0.5f, false, false, false));
-            Assert.Equal(StripResult.TooBig, BridgeStrip.Check(0.3f, 1.4f, 0.5f, true, false, false));
-            Assert.Equal(StripResult.Fallen, BridgeStrip.Check(0.3f, 1.4f, 0.5f, false, true, false));
-            Assert.Equal(StripResult.DeadEnd, BridgeStrip.Check(0.3f, 1.4f, 0.5f, false, false, true));
-            // half width 0.2 + agent 0.5 = 0.7: a body of 0.6 + 0.1 margin just does not fit
-            Assert.Equal(StripResult.TooWide, BridgeStrip.Check(0.61f, 0.4f, 0.5f, false, false, false));
-            Assert.Equal(StripResult.Ok, BridgeStrip.Check(0.55f, 0.4f, 0.5f, false, false, false));
-        }
-
-        private static List<(float x, float y, float z)> Line(params (float x, float z)[] p)
-        {
-            var l = new List<(float x, float y, float z)>();
-            foreach (var q in p) l.Add((q.x, 0f, q.z));
-            return l;
-        }
-
-        [Fact]
-        public void SpotsAreOnTheCentreLineAheadAndShort()
-        {
-            var line = Line((0.5f, 0f), (0.5f, 10f));
-            var spots = StripHop.Spots((0.2f, 2f), line, 0.9f);
-            Assert.NotEmpty(spots);
-            foreach (var s in spots)
-            {
-                Assert.Equal(0f, StripHop.Offset(s, line), 3);
-                Assert.True(s.z > 2f);
-                Assert.True(s.z - 2f <= 0.9f * 0.6f + 0.001f);
-            }
-            Assert.True(StripHop.OnStrip((0.9f, 4f), line, 0.5f));
-            Assert.False(StripHop.OnStrip((1.5f, 4f), line, 0.5f));
-        }
-
-        [Fact]
-        public void SpotsBendAlongACorner()
-        {
-            var line = Line((0f, 0f), (0f, 1f), (1f, 1f), (3f, 1f));
-            var spots = StripHop.Spots((0f, 0.8f), line, 2f);
-            Assert.All(spots, s => Assert.Equal(0f, StripHop.Offset(s, line), 3));
-            Assert.Contains(spots, s => s.x > 0.1f); // around the corner
-        }
-
-        [Fact]
-        public void LogLinesHaveTheAgreedFormat()
-        {
-            Assert.Equal("Walk map: 2 bridge strip(s) kept, narrowest 1.4 m", BridgeStrip.KeptLine(2, 1.4f, 0));
-            Assert.Equal("Slime route uses a bridge (fixed) (Scout)", BridgeStrip.UsesLine("fixed", "Scout"));
-            Assert.Equal("Slime refuses a bridge (collapsing): the bridge has fallen (Scout)", BridgeStrip.RefusesLine("collapsing", "Scout", BridgeStrip.Reason(StripResult.Fallen)));
-        }
-
-        [Fact]
-        public void StallFiresAfterThreeRefusals()
-        {
-            var s = new StripStall();
-            s.Refused(); s.Refused();
-            Assert.False(s.Due);
-            s.Refused();
-            Assert.True(s.Due);
-            s.Reset();
-            Assert.False(s.Due);
-        }
-
-        // Rockwell: deck top spans lateral -2.0..2.0, nav corridor half width 1.15, agent radius 0.35.
+        // The Rockwell deck: floor out to 2.0 m from the route, then nothing.
         private static float? RockwellDeck(float lateral) => lateral <= 2.0f ? 0f : (float?)null;
 
         [Fact]
@@ -196,79 +132,9 @@ namespace GoodForBusiness.Tests
             Assert.Equal(0, dropped);
             Assert.InRange(strips[0].Length, 110f, 113f);
             Assert.Equal(2.3f, strips[0].Narrowest, 2);
-            Assert.Equal(StripResult.Ok, BridgeStrip.Check(0.22f * 1.5f, 2.3f, 0.35f, false, false, false));
         }
 
         // Log numbers: a 1.2 m strip, slime radius 0.8 to 0.9, agent radius 0.5.
-        [Theory]
-        [InlineData(0.8f)]
-        [InlineData(0.9f)]
-        public void DoorSizeSlimeFitsA1p2Strip(float radius)
-        {
-            Assert.Equal(StripResult.Ok, BridgeStrip.Check(radius, 1.2f, 0.5f, false, false, false));
-            Assert.True(StripHop.BodyRadiusOnStrip(radius, 1.2f, 0.5f) <= 1.2f / 2f + 0.5f - BridgeStrip.BodyMargin + 1e-4f);
-            Assert.True(StripHop.BodyRadiusOnStrip(radius, 1.2f, 0.5f) >= 0.2f);
-        }
-
-        [Fact]
-        public void TooBigSlimeRefusesABridgeFirst()
-        {
-            Assert.Equal(StripResult.TooBig, BridgeStrip.Check(0.8f, 1.2f, 0.5f, true, true, true));
-            Assert.Equal(BridgeLegAction.Normal, BridgeLeg.Decide(HopRefusal.NoFloor, true, true));
-        }
-
-        [Fact]
-        public void NoFloorOnABridgeLegRetriesShorterNeverAFallback()
-        {
-            Assert.Equal(BridgeLegAction.RetryShorter, BridgeLeg.Decide(HopRefusal.NoFloor, true, false));
-            Assert.Equal(BridgeLegAction.RetryShorter, BridgeLeg.Decide(HopRefusal.PathBlocked, true, false));
-            Assert.Equal(BridgeLegAction.Wait, BridgeLeg.Decide(HopRefusal.OtherSlime, true, false));
-            Assert.Equal(BridgeLegAction.Normal, BridgeLeg.Decide(HopRefusal.NoFloor, false, false));
-        }
-
-        [Fact]
-        public void SpotsAndChordsStayOnABentStrip()
-        {
-            var line = Line((0f, 0f), (0f, 10f), (3f, 13f), (10f, 13f));
-            foreach (int tier in new[] { 0, 2, 4 })
-            {
-                var spots = StripHop.Spots((0f, 9f), line, 8f, 0f, 0.6f, tier);
-                Assert.NotEmpty(spots);
-                foreach (var sp in spots)
-                {
-                    Assert.True(StripHop.Offset(sp, line) <= 0.6f);
-                    Assert.True(StripHop.ChordOnStrip((0f, 9f), sp, line, 0.6f));
-                }
-            }
-        }
-
-        [Fact]
-        public void RetryTiersGetShorterAndNeverUnderTheFloor()
-        {
-            var line = Line((0f, 0f), (0f, 30f));
-            float prev = float.MaxValue;
-            for (int t = 0; t < StripHop.Tiers.Length; t++)
-            {
-                var spots = StripHop.Spots((0f, 1f), line, 6f, 0f, 0.6f, t);
-                Assert.NotEmpty(spots);
-                float first = spots[0].z - 1f;
-                Assert.True(first <= prev + 1e-4f);
-                Assert.True(first >= StripHop.MinStripHop - 1e-4f);
-                prev = first;
-            }
-        }
-
-        [Fact]
-        public void StallTierAdvancesWithRefusals()
-        {
-            var s = new StripStall();
-            Assert.Equal(0, s.StartTier);
-            s.Refused();
-            Assert.Equal(1, s.StartTier);
-            s.Reset();
-            Assert.Equal(0, s.StartTier);
-        }
-
         [Fact]
         public void LeadInAndLeadOutComeFromTheRouteSamples()
         {
@@ -276,17 +142,8 @@ namespace GoodForBusiness.Tests
             var strip = Assert.Single(BridgeStrip.Find(r, out _));
             Assert.Equal(3, strip.LeadIn.Count);
             Assert.Equal(2, strip.LeadOut.Count);
-            var g = strip.Guide;
-            Assert.Equal(strip.LeadIn.Count + strip.Centre.Count + strip.LeadOut.Count, g.Count);
-            for (int i = 1; i < g.Count; i++) Assert.True(g[i].z > g[i - 1].z);
-        }
-
-        [Fact]
-        public void BridgeLogLinesHaveTheAgreedFormat()
-        {
-            Assert.Equal("Slime on a bridge (Scout): hop 3 of 9, strip width 1.2 m", BridgeStrip.OnBridgeLine("Scout", 3, 9, 1.2f));
-            Assert.Equal("Slime bridge hop refused (Scout): NoFloor", BridgeStrip.HopRefusedLine("Scout", "NoFloor"));
-            Assert.Equal((3, 9), StripHop.HopCount(2f, 7f, 1f));
+            Assert.True(strip.LeadIn[strip.LeadIn.Count - 1].z < strip.Start.z);
+            Assert.True(strip.LeadOut[0].z > strip.End.z);
         }
 
         [Fact]
@@ -300,12 +157,10 @@ namespace GoodForBusiness.Tests
             Assert.Equal(2.5f, strip.Narrowest, 3);
         }
 
-        [Theory]
-        [InlineData(2.5f)]
-        [InlineData(1.2f)]
-        public void StripBodyNeverExceedsTheAgentRadiusPlusMargin(float width)
+        [Fact]
+        public void KeptLineHasTheAgreedFormat()
         {
-            Assert.True(StripHop.BodyRadiusOnStrip(0.9f, width, 0.5f) <= 0.5f + BridgeStrip.BodyMargin + 1e-4f);
+            Assert.Equal("Walk map: 2 bridge strip(s) kept, narrowest 1.4 m", BridgeStrip.KeptLine(2, 1.4f, 0));
         }
     }
 }

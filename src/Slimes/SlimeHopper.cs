@@ -26,23 +26,10 @@ namespace GoodForBusiness.Slimes
         public bool NoSqueeze;
         /// <summary>A too-big slime never squeezes through the ship's exit door by hopping (the door shot does that).</summary>
         public bool NoExitDoorSqueeze;
-        /// <summary>On a bridge strip: hop only along its centre line, and count the nav mesh height as floor.</summary>
-        public StripGuide? Strip;
         /// <summary>The slime carries a load home. Within the last hops it passes the door keep-out and idle slimes (see RightOfWay).</summary>
         public bool Carrier;
 
         public static HopRules Default(bool outside) => new HopRules { KeepInBox = !outside, KeepFromDoor = !outside, Outside = outside };
-    }
-
-    /// <summary>The centre line of the bridge strip a slime hops along.</summary>
-    internal sealed class StripGuide
-    {
-        public List<(float x, float y, float z)> Centre = new List<(float x, float y, float z)>();
-        public float HalfWidth;
-        /// <summary>The body radius fitted to the deck width. The body-width floor test uses it, not the full radius.</summary>
-        public float BodyRadius;
-        /// <summary>The hop tier to start from. A retry after a refusal starts shorter.</summary>
-        public int StartTier;
     }
 
     /// <summary>
@@ -591,7 +578,6 @@ namespace GoodForBusiness.Slimes
             _foundSqueeze = false;
             _narrowest = 0f;
             _squeezePass = false;
-            if (rules.Strip != null && rules.Strip.BodyRadius > 0f) radius = Mathf.Min(radius, rules.Strip.BodyRadius);
             bool found = SearchTarget(round, heading, goal, rules, scale, radius, probe, worldFrom, ref fromLocal, ref toLocal, out k);
             float factor = Squeeze.ClampFactor(GoodForBusinessPlugin.ModConfig.SqueezeMinOpening.Value);
             if (!found && !rules.NoSqueeze && factor < 1f)
@@ -616,8 +602,7 @@ namespace GoodForBusiness.Slimes
             k = 1f;
             var elevator = round.elevatorTransform;
             bool outside = rules.Outside;
-            if (!FloorY(worldFrom + Vector3.up * HopFloor.StartLift, worldFrom.y, HopFloor.StartSpan, out float floorY, out _)
-                && !(rules.Strip != null && NavFloor(worldFrom.x, worldFrom.z, worldFrom.y, out floorY, StripNavReach))) { _tally.Add(HopRefusal.NoFloor); return false; }
+            if (!FloorY(worldFrom + Vector3.up * HopFloor.StartLift, worldFrom.y, HopFloor.StartSpan, out float floorY, out _)) { _tally.Add(HopRefusal.NoFloor); return false; }
             float lift = worldFrom.y - floorY;
 
             var bounds = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds : new Bounds(worldFrom, Vector3.one * 100f);
@@ -671,8 +656,6 @@ namespace GoodForBusiness.Slimes
                 float stepLimit = rules.Leg && rules.MaxRise > 0f ? Mathf.Max(tolerance, HopLanding.LegStepLimit(flatHop)) : tolerance;
                 var surfaces = FloorSurfaces(new Vector3(c.x, HopLanding.ProbeTop(floorY, expected, stepLimit), c.z), HopLanding.ProbeSpan(floorY, expected, stepLimit));
                 var cc = c;
-                // On a bridge strip the nav mesh is the floor the route planner used, so it counts here too.
-                if (rules.Strip != null && NavFloor(c.x, c.z, floorY, out float navY, StripNavReach)) surfaces.Add((navY, false));
                 var landing = HopLanding.Decide(floorY, expected,
                     new LandingRules { StepLimit = stepLimit, MapGate = mapGate, MapGateInside = rules.Leg, SkipSweepOnMapStep = rules.Leg },
                     surfaces,
@@ -715,7 +698,7 @@ namespace GoodForBusiness.Slimes
                         if (outside)
                         {
                             var center = new Vector3(cc.x, y + HopLanding.OutsideBodyLift(radius), cc.z);
-                            if (!SphereHitsOther(center, radius, mask, out blocker, rules.Strip != null ? y + StripLowBlocker : float.NegativeInfinity))
+                            if (!SphereHitsOther(center, radius, mask, out blocker, float.NegativeInfinity))
                             {
                                 if (rules.BuildingClearance <= 0f) return false;
                                 if (!BuildingProbe.Blocked(new Vector3(cc.x, y, cc.z), BuildingClearance.TestRadius(radius, rules.BuildingClearance), transform, out blocker)) return false;
@@ -756,15 +739,7 @@ namespace GoodForBusiness.Slimes
                 return true;
             }
             (float x, float z) spot = default;
-            if (rules.Strip != null)
-            {
-                // Only the centre line, never sideways: the tally then holds the real reason the forward spots failed.
-                bool found = false;
-                foreach (var s in StripHop.Spots((worldFrom.x, worldFrom.z), rules.Strip.Centre, HopLength.Range(scale, multiplier).max, MinHop * scale, rules.Strip.HalfWidth, rules.Strip.StartTier))
-                    if (Try(s)) { spot = s; found = true; break; }
-                if (!found) return false;
-            }
-            else if (!HopLength.Pick((worldFrom.x, worldFrom.z), heading, range, multiplier, _rng, Try, out spot, out _)) return false;
+            if (!HopLength.Pick((worldFrom.x, worldFrom.z), heading, range, multiplier, _rng, Try, out spot, out _)) return false;
             k = HopLength.Factor(Mathf.Sqrt((spot.x - worldFrom.x) * (spot.x - worldFrom.x) + (spot.z - worldFrom.z) * (spot.z - worldFrom.z)), scale, multiplier);
             fromLocal = resFrom;
             toLocal = resTo;
@@ -802,19 +777,6 @@ namespace GoodForBusiness.Slimes
         /// <summary>Every surface a ray down from the point crosses within span, except this slime's own colliders.</summary>
         private List<(float y, bool ship)> FloorSurfaces(Vector3 from, float span) =>
             HopFloorProbe.Surfaces(StartOfRound.Instance, from, span, transform, Scale);
-
-        /// <summary>The nav mesh height at a point within 0.3 m flat and 0.6 m in height of nearY.</summary>
-        private const float StripNavReach = 0.8f;
-
-        private static bool NavFloor(float x, float z, float nearY, out float y, float reach = 0.3f)
-        {
-            y = 0f;
-            if (!NavMesh.SamplePosition(new Vector3(x, nearY, z), out var hit, Mathf.Max(0.6f, reach), NavMesh.AllAreas)) return false;
-            float dx = hit.position.x - x, dz = hit.position.z - z;
-            if (dx * dx + dz * dz > reach * reach || Mathf.Abs(hit.position.y - nearY) > 0.6f) return false;
-            y = hit.position.y;
-            return true;
-        }
 
         private readonly Dictionary<HopRefusal, string> _blockers = new Dictionary<HopRefusal, string>();
         private int _candidateLogs;
@@ -873,9 +835,6 @@ namespace GoodForBusiness.Slimes
             }
             return false;
         }
-
-        /// <summary>On a bridge strip a collider whose top is within this height (m) of the floor is the abutment or the deck, not a wall.</summary>
-        private const float StripLowBlocker = 0.4f;
 
         private bool SphereHitsOther(Vector3 center, float radius, int mask, out Collider? blocker, float ignoreBelowTop = float.NegativeInfinity)
         {

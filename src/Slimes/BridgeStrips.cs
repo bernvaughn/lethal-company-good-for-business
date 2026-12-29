@@ -12,6 +12,9 @@ namespace GoodForBusiness.Slimes
         /// <summary>fixed or collapsing.</summary>
         public string Kind = "fixed";
         public bool Fallen;
+        /// <summary>The order the landing found it in (1, 2, ...). Zero before it is registered.</summary>
+        public int Id;
+        public (int x, int z) Cell => (Mathf.RoundToInt(Strip.Start.x), Mathf.RoundToInt(Strip.Start.z));
         public float HalfWidth => Strip.Narrowest * 0.5f;
     }
 
@@ -27,8 +30,8 @@ namespace GoodForBusiness.Slimes
         private static int _bridgeLanding = -1;
         private static BridgeTrigger[] _triggers = new BridgeTrigger[0];
 
-        /// <summary>Strips already logged as kept this landing, by their start point (1 m cells).</summary>
-        private static readonly HashSet<(int, int)> Kept = new HashSet<(int, int)>();
+        /// <summary>Every strip found this landing, by its start point (1 m cells). A slime that stands on one is jumped off it.</summary>
+        private static readonly Dictionary<(int, int), FoundStrip> Known = new Dictionary<(int, int), FoundStrip>();
         private static int _keptLanding = -1;
         private static int _keptCount;
         private static float _keptNarrowest = float.MaxValue;
@@ -194,21 +197,58 @@ namespace GoodForBusiness.Slimes
             return f;
         }
 
-        /// <summary>Logs the kept strips of a route once per strip per landing, as a count and the narrowest width.</summary>
-        public static void NoteKept(IReadOnlyList<FoundStrip> strips, int droppedDeadEnds)
+        /// <summary>
+        /// Registers the strips of a route. A new strip gets the next id and one log line with its lengths (always, not only with debug
+        /// logging), so a play log gives the bridge lengths of the moon. The registered strip object replaces the scanned one.
+        /// </summary>
+        public static void NoteKept(List<FoundStrip> strips, int droppedDeadEnds, float bodyRadius)
         {
-            if (_keptLanding != SlimeLaunch.LandingId) { _keptLanding = SlimeLaunch.LandingId; Kept.Clear(); _keptCount = 0; _keptNarrowest = float.MaxValue; }
+            if (_keptLanding != SlimeLaunch.LandingId) { _keptLanding = SlimeLaunch.LandingId; Known.Clear(); _keptCount = 0; _keptNarrowest = float.MaxValue; }
             bool added = false;
-            foreach (var s in strips)
+            for (int i = 0; i < strips.Count; i++)
             {
-                var st = s.Strip.Start;
-                if (!Kept.Add((Mathf.RoundToInt(st.x), Mathf.RoundToInt(st.z)))) continue;
+                var s = strips[i];
+                if (Known.TryGetValue(s.Cell, out var old)) { s.Id = old.Id; Known[s.Cell] = s; continue; }
+                s.Id = Known.Count + 1;
+                Known[s.Cell] = s;
                 _keptCount++;
                 _keptNarrowest = Mathf.Min(_keptNarrowest, s.Strip.Narrowest);
                 added = true;
+                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeJump.BridgeFoundLine(s.Kind, s.Id, BridgeJump.Deck(s.Strip), BridgeJump.Span(s.Strip, bodyRadius), s.Strip.Narrowest));
             }
             if (added && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
                 GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeStrip.KeptLine(_keptCount, _keptNarrowest, droppedDeadEnds));
+        }
+
+        /// <summary>A strip found this landing that the point stands on, or null.</summary>
+        public static FoundStrip? On(Vector3 pos)
+        {
+            if (_keptLanding != SlimeLaunch.LandingId) return null;
+            float agent = AgentRadius();
+            foreach (var f in Known.Values)
+                if (BridgeJump.OnStrip((pos.x, pos.z), f.Strip, agent) && Mathf.Abs(pos.y - NearestY(f.Strip, pos)) < 2.5f) return f;
+            return null;
+        }
+
+        private static float NearestY(Strip s, Vector3 pos)
+        {
+            float best = float.MaxValue, y = pos.y;
+            foreach (var c in s.Centre)
+            {
+                float dx = c.x - pos.x, dz = c.z - pos.z, d = dx * dx + dz * dz;
+                if (d < best) { best = d; y = c.y; }
+            }
+            return y;
+        }
+
+        /// <summary>True when a point (flat) lies on any known strip. Hop goals use it to keep off decks.</summary>
+        public static bool IsOnAny(Vector3 p)
+        {
+            if (_keptLanding != SlimeLaunch.LandingId) return false;
+            float agent = AgentRadius();
+            foreach (var f in Known.Values)
+                if (BridgeJump.OnStrip((p.x, p.z), f.Strip, agent)) return true;
+            return false;
         }
     }
 }
