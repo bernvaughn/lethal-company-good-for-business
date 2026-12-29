@@ -26,7 +26,7 @@ namespace GoodForBusiness.Slimes
         }
 
         private bool OnLadderTrip() =>
-            _mode == Mode.Out || _mode == Mode.ToDoor || _mode == Mode.Returning || InFacility || Errand != null || JobBusy || (Porter != null && Porter.Active);
+            _mode == Mode.Out || _mode == Mode.ToDoor || _mode == Mode.Returning || InFacility || JobBusy || (Porter != null && Porter.Active);
 
         private static (float x, float y, float z) T3(Vector3 v) => (v.x, v.y, v.z);
 

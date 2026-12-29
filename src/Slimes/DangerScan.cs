@@ -107,6 +107,13 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
+        /// <summary>The turret zones only. Do not change the list.</summary>
+        public static IReadOnlyList<DangerZone> TurretZones()
+        {
+            Refresh();
+            return TurretOnly;
+        }
+
         /// <summary>The turret zones without the one of <paramref name="skip"/>. Do not change the list.</summary>
         public static IReadOnlyList<DangerZone> TurretZonesExcept(Turret? skip)
         {

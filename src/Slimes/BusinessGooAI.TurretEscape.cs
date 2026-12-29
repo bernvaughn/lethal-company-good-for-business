@@ -34,6 +34,50 @@ namespace GoodForBusiness.Slimes
         /// <summary>The turret a too-big Porter goes to eat now, or null. That turret does not send it away.</summary>
         private Turret? HuntedTurret() => Kind == SlimeType.Porter && IsTooBig ? _porter?.HuntTurret : null;
 
+        // The ordinary escape owns unsafe ticks. On safe ticks stage the last leg on the rear of the turret.
+        internal bool ReadyForTurret(StartOfRound round, Turret turret, bool settled,
+            ref Vector3? waitSpot, ref float nextSpot, out string side)
+        {
+            var pos = transform.position;
+            var here = Flat2(pos);
+            var zones = DangerScan.TurretZones();
+            var target = DangerScan.TurretTargeting(this);
+            bool targeted = target.HasValue && target.Value.Turret == turret;
+            bool Covered(DangerZone z, (float x, float z) p) => DangerScan.Covered(z, new Vector3(p.x, pos.y, p.z), round);
+            side = "outside its arc";
+            foreach (var z in zones)
+            {
+                if (!DangerScan.IsZoneOf(z, turret)) continue;
+                side = PorterTurretWait.Side(z, here);
+                bool safe = DangerZones.Safe(zones, here, BodyRadius, Covered);
+                bool ready = PorterTurretWait.CanApproach(settled, targeted, safe);
+                if (ready && PorterTurretWait.CanWalkIn(z, here, BodyRadius)) return true;
+                if (Time.time >= nextSpot)
+                {
+                    nextSpot = Time.time + 0.5f;
+                    var points = new List<(float x, float z)>();
+                    foreach (float radius in new[] { BodyRadius + 2f, 8f, 12f, z.Range + BodyRadius + 4f })
+                        foreach (var ground in RingGround(round, radius, turret.transform.position))
+                            points.Add(Flat2(ground));
+                    if (PorterTurretWait.PickSpot(z, here, points, zones, BodyRadius, Covered, out var spot))
+                    {
+                        if (!waitSpot.HasValue || MonsterDistance(Flat2(waitSpot.Value), spot) > 1f)
+                            _porter?.LogWait(PorterTurretWait.Side(z, spot), MonsterDistance(z.Pos, spot));
+                        waitSpot = new Vector3(spot.x, pos.y, spot.z);
+                    }
+                    else waitSpot = null;
+                }
+                if (waitSpot.HasValue && MonsterDistance(here, Flat2(waitSpot.Value)) > 0.5f
+                    && DangerZones.Safe(zones, Flat2(waitSpot.Value), BodyRadius, Covered))
+                    return false;
+                waitSpot = pos;
+                // Keep the cone active until a safe approach opens.
+                return false;
+            }
+            waitSpot = pos;
+            return settled && !targeted;
+        }
+
         private void EndTurretEscape(float now)
         {
             _te.Active = false;
@@ -53,11 +97,19 @@ namespace GoodForBusiness.Slimes
             if (!TurretEscapeAllowed(round)) { _te.Active = false; return false; }
             var hunted = HuntedTurret();
             var risk = hunted != null ? null : Kind == SlimeType.Scavenger ? Scav?.RiskTurret : (Kind == SlimeType.Porter || Kind == SlimeType.Forager) ? _porter?.RiskTurret : null;
-            var skip = hunted ?? risk;
-            var zones = DangerScan.TurretZonesExcept(skip);
             var targeting = DangerScan.TurretTargeting(this);
-            if (targeting.HasValue && PorterTrapHunt.Exempt(true, skip != null, targeting.Value.Turret == skip)) targeting = null;
-            if (hit && hunted != null && DangerScan.TurretHitting(this, transform.position, out var h) && PorterTrapHunt.Exempt(true, true, h.Turret == skip)) hit = false;
+            if (hit && Kind == SlimeType.Porter && _porter?.TrapTurret != null
+                && DangerScan.TurretHitting(this, transform.position, out var h) && h.Turret == _porter.TrapTurret)
+            {
+                float escape = FindDangerSpot(round, "Turret", h.Origin, 0f, false, DangerScan.TurretZones(), out var spot)
+                    ? MonsterDistance(Flat2(transform.position), spot) : float.PositiveInfinity;
+                if (_porter.ShotAtTurret(escape)) hit = false;
+                else hunted = null;
+            }
+            // A hit cancels the item exemption until the escape has completed a full safe second.
+            var skip = hunted ?? (hit || _te.Active ? null : risk);
+            var zones = DangerScan.TurretZonesExcept(skip);
+            if (targeting.HasValue && skip != null && targeting.Value.Turret == skip) targeting = null;
             if (zones.Count == 0 && !targeting.HasValue && !hit)
             {
                 if (_te.Active) EndTurretEscape(now);
@@ -98,7 +150,7 @@ namespace GoodForBusiness.Slimes
                 _te.NextMove = now + 0.75f;
                 string reason = hit ? "hit" : aimed ? "targeted" : "in its fire";
                 var from = targeting.HasValue ? targeting.Value.Origin : zones.Count > 0 ? new Vector3(zones[0].Pos.x, pos.y, zones[0].Pos.z) : pos;
-                MoveOffDanger(round, "Turret", from, 0f, false, reason, zones);
+                MoveOffDanger(round, "Turret", from, 0f, false, reason, DangerScan.TurretZones());
             }
             return true;
         }

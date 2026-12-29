@@ -12,7 +12,6 @@ namespace GoodForBusiness.Slimes
         internal IReadOnlyList<string> EndLeftoverJobs(StartOfRound round, string reason)
         {
             var ended = new List<string>();
-            if (Errand != null) { Errand.Abort(reason); ended.Add("errand"); }
             if (Porter != null && Porter.Active) { Porter.End(reason); ended.Add("Porter run"); }
             if (Scav != null && Scav.Active) { Scav.OnRecall(round, reason); ended.Add("Scavenger trip"); }
             if (Casino != null && Casino.Active) { Casino.OnRecall(round, reason); ended.Add("Casino visit"); }

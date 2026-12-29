@@ -249,7 +249,6 @@ namespace GoodForBusiness.Slimes
 
         public override void OnNetworkDespawn()
         {
-            if (IsServer && Errand != null) Errand.Abort("slime despawned");
             if (IsServer) Porter?.End("slime despawned");
             GooSpawner.Live.Remove(this);
             SlimeBounceLocal.Targets.Remove(this);
@@ -342,7 +341,6 @@ namespace GoodForBusiness.Slimes
         {
             if (Captured)
             {
-                if (IsServer && Errand != null) Errand.Abort("slime captured");
                 if (IsServer && Porter != null && Porter.CarriedCount > 0) Porter.End("slime captured");
                 return; // the captor moves this slime
             }
@@ -505,7 +503,7 @@ namespace GoodForBusiness.Slimes
         /// or on a Distraction hop. Idle wandering (ship spots, moon spots, the too-big roam) keeps the idle rhythm.
         /// </summary>
         private bool IsTravelPace() =>
-            _medicPlayer != null || _dTarget != null || _fleeUntil > 0f || Errand != null || (Porter != null && Porter.Active) || (Scav != null && Scav.Active)
+            _medicPlayer != null || _dTarget != null || _fleeUntil > 0f || (Porter != null && Porter.Active) || (Scav != null && Scav.Active)
             || _mode == Mode.Returning || _mode == Mode.ToDoor || _mode == Mode.ToDeck
             || (Kind == SlimeType.Rescue && _rGoal.HasValue)
             || (Kind == SlimeType.Scout && _leg != ScoutLeg.None);
@@ -535,19 +533,9 @@ namespace GoodForBusiness.Slimes
             else TryNextHop(round);
         }
 
-        /// <summary>Host only. The Equipment Slime errand to Self Sorting Storage, or null.</summary>
-        internal StorageErrand? Errand;
-
         internal bool Hopping => (_hopper != null && _hopper.IsHopping) || (_travelJump && Time.time < _travelUntil);
         internal float ProbeHeight => TargetProbe;
         internal bool AboardNow(StartOfRound round) => IsAboard(round);
-
-        /// <summary>Host only. Starts hopping toward the errand goal now.</summary>
-        internal void BeginErrand(StorageErrand errand)
-        {
-            Errand = errand;
-            SetGoal3(errand.Goal, false);
-        }
 
         private void PickDestination(StartOfRound round)
         {
@@ -555,11 +543,6 @@ namespace GoodForBusiness.Slimes
             if (_mode == Mode.ToDeck)
             {
                 SetGoal3(InsideDoorPoint(round), false);
-                return;
-            }
-            if (Errand != null)
-            {
-                SetGoal3(Errand.Goal, false);
                 return;
             }
             if (FleaComeTick()) return;
@@ -757,7 +740,7 @@ namespace GoodForBusiness.Slimes
                 if (_ladderStall.Due && OnLadderTrip())
                 {
                     // Five refusals in a row at one place never lead to a sixth identical try. A too big slime never jumps: it goes to the fallback.
-                    bool onJob = Errand != null || JobBusy || (Porter != null && Porter.Active);
+                    bool onJob = JobBusy || (Porter != null && Porter.Active);
                     if (!IsTooBig && TryLadderJump(round, pos, _ladderGoal, true)) return;
                     if (IsTooBig && onJob && LadderFailed(round, new Climb { Foot = (pos.x, pos.y, pos.z), Top = (_ladderGoal.x, _ladderGoal.y, _ladderGoal.z) }, LadderRefusal.NoLanding, true)) return;
                 }
@@ -1676,7 +1659,6 @@ namespace GoodForBusiness.Slimes
             if (IsFloating) return "floating";
             if (Captured) return "captured";
             if (InFacility) return "in the facility";
-            if (Errand != null) return "on an errand";
             if (_sync != null && SlimeLaunch.IsLaunching(_sync)) return "already launching";
             if (Hopping) return "hopping";
             return "";
@@ -2234,7 +2216,7 @@ namespace GoodForBusiness.Slimes
         internal void BeginSpitShow(float seconds) { EmitNoise(SlimeNoise.Spit); _showUntil = Math.Max(_showUntil, Celebration.Until(Time.time, seconds)); }
 
         /// <summary>True while the slime is on a trip that an emote must not stop. A future hauling kind adds its state here.</summary>
-        internal bool OnTrip => Errand != null || (Porter != null && Porter.Active) || IsAway || InFacility || _mode == Mode.ToDoor || _mode == Mode.Inside
+        internal bool OnTrip => (Porter != null && Porter.Active) || IsAway || InFacility || _mode == Mode.ToDoor || _mode == Mode.Inside
             || (Kind == SlimeType.Scout && _leg != ScoutLeg.None)
             || _medicPlayer != null || (Kind == SlimeType.Rescue && _rTarget >= 0);
 
@@ -2883,11 +2865,6 @@ namespace GoodForBusiness.Slimes
                 _fleeUntil = 0f;
                 _sync?.ClearEmotion(SlimeEmotion.Scared);
             }
-            if (Errand != null)
-            {
-                Errand.Tick();
-                if (Errand != null) return; // no wander roll while it runs, so the slime keeps to the errand
-            }
             if (IsAway) return;
             var round = StartOfRound.Instance;
             if (round == null || round.currentLevel == null) return;
@@ -3253,7 +3230,6 @@ namespace GoodForBusiness.Slimes
             if (!IsServer) return;
             Scav?.OnDeath();
             Casino?.OnDeath();
-            Errand?.Abort("slime died");
             Porter?.End("slime died");
             var kind = _sync != null ? _sync.SlimeKind : SlimeType.Equipment;
             if (_lastCause == "unknown")

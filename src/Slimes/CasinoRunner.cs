@@ -115,7 +115,7 @@ namespace GoodForBusiness.Slimes
                 if (_phase == CasinoVisitPhase.Idle)
                 {
                     // Out of the ship, free and not busy. A launch and the other jobs come first.
-                    if (Time.time < _retryAt || _goo.AboardNow(round) || _goo.InFacility || _goo.Errand != null || _goo.Hopping) return false;
+                    if (Time.time < _retryAt || _goo.AboardNow(round) || _goo.InFacility || _goo.Hopping) return false;
                 }
                 return Act(round, CasinoVisit.Decide(i), inside, pos);
             }

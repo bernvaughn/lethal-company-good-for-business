@@ -23,7 +23,7 @@ namespace GoodForBusiness.Logic
         private static string F(float v) => v.ToString("0.###", CultureInfo.InvariantCulture);
         private static float P(string s) => float.Parse(s, CultureInfo.InvariantCulture);
 
-        public static string Write(ProbeFixtureData d, Func<int, int, string[]>? hitNotes = null)
+        public static string Write(ProbeFixtureData d, Func<int, int, string[]?>? hitNotes = null)
         {
             var sb = new StringBuilder();
             sb.Append("probe ").Append(d.Half).Append(' ').Append(F(d.Cell)).Append(' ').Append(F(d.OriginX)).Append(' ').Append(F(d.OriginZ))

@@ -41,7 +41,6 @@ namespace GoodForBusiness.Tests
         [InlineData("in the ship (1.5 m from the ship)")]
         [InlineData("Scavenger's (body)")]
         [InlineData("slime")]
-        [InlineData("egg")]
         [InlineData("never carried (Hive)")]
         [InlineData("Forager's (loose item)")]
         public void EachReasonIsNamed(string why)
@@ -58,7 +57,6 @@ namespace GoodForBusiness.Tests
                 case "in the ship (1.5 m from the ship)": f.InShipRoom = true; f.ShipMeters = 1.5f; break;
                 case "Scavenger's (body)": f.IsBody = true; break;
                 case "slime": f.IsSlime = true; break;
-                case "egg": f.IsEgg = true; break;
                 case "never carried (Hive)": f.Name = "Hive"; break;
                 case "Forager's (loose item)": f.HasBeenHeld = false; break;
             }
@@ -96,7 +94,16 @@ namespace GoodForBusiness.Tests
             f = Ok(); f.InFactory = true; Assert.False(PorterRules.MayCarry(f));
             f = Ok(); f.IsBody = true; Assert.False(PorterRules.MayCarry(f));
             f = Ok(); f.IsSlime = true; Assert.False(PorterRules.MayCarry(f));
-            f = Ok(); f.IsEgg = true; Assert.False(PorterRules.MayCarry(f));
+        }
+
+        [Fact]
+        public void PlayerDroppedEggGoesToThePorterOnlyOutsideTheFacility()
+        {
+            var egg = Ok(); egg.Name = "Slime Egg"; egg.IsEgg = true;
+            Assert.True(PorterRules.MayCarry(egg));
+            Assert.Equal("Porter pile: Slime Egg - in the pile", PorterRules.PileLine(egg.Name, PorterRules.LeftOutWhy(egg)));
+            egg.InFactory = true;
+            Assert.Equal("in the facility", PorterRules.LeftOutWhy(egg));
         }
 
         [Theory]

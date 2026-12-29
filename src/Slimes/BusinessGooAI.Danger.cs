@@ -165,10 +165,10 @@ namespace GoodForBusiness.Slimes
         // ---- Ring spots ----
 
         /// <summary>Walkable ground at rings around the slime, off the ship hull, wide enough for the body.</summary>
-        private List<Vector3> RingGround(StartOfRound round, float ring)
+        private List<Vector3> RingGround(StartOfRound round, float ring, Vector3? center = null)
         {
             var list = new List<Vector3>();
-            var here = transform.position;
+            var here = center ?? transform.position;
             for (int k = 0; k < 16; k++)
             {
                 float a = k * Mathf.PI * 2f / 16f;
@@ -189,6 +189,13 @@ namespace GoodForBusiness.Slimes
         /// </summary>
         private bool MoveOffDanger(StartOfRound round, string danger, Vector3 from, float extraRange, bool cover, string? reason, IReadOnlyList<DangerZone>? only = null)
         {
+            return FindDangerSpot(round, danger, from, extraRange, cover, only, out var spot)
+                && GoToDangerSpot(spot, danger, from, Flat2(transform.position), reason);
+        }
+
+        private bool FindDangerSpot(StartOfRound round, string danger, Vector3 from, float extraRange, bool cover,
+            IReadOnlyList<DangerZone>? only, out (float x, float z) spot)
+        {
             var zones = new List<DangerZone>(only ?? DangerScan.Zones(Kind));
             bool turrets = zones.Exists(z => z.Forward.HasValue);
             var byPos = new Dictionary<(float, float), Vector3>();
@@ -198,24 +205,26 @@ namespace GoodForBusiness.Slimes
             float body = BodyRadius;
             var here = Flat2(transform.position);
             float baseRing = IsTooBig ? 8f : DistractRoute.HopRing;
-            foreach (float ring in new[] { baseRing, baseRing * 1.8f, baseRing * 2.8f, 32f })
+            // A full sweep reaches 32 m plus the body. Even the outer ring needs clearance.
+            float outerRing = turrets ? TurretCone.FireMeters + TurretCone.MarginMeters + body + 1f : 32f;
+            foreach (float ring in new[] { baseRing, baseRing * 1.8f, baseRing * 2.8f, outerRing })
             {
                 var ground = RingGround(round, ring);
                 var cands = new List<(float x, float z)>();
                 foreach (var g in ground) { cands.Add((g.x, g.z)); byPos[(g.x, g.z)] = g; }
-                (float x, float z) spot;
                 if (turrets)
                 {
                     // A turret's fire passes through walls up close, so cover counts only far out. The leg should only leave the cone.
                     if (!TurretCone.PickEscape(here, cands, zones, body, covered, out spot)) continue;
-                    return GoToDangerSpot(spot, danger, from, here, reason);
+                    return true;
                 }
                 var safe = DangerZones.SafeSpots(cands, zones, body);
                 if (safe.Count == 0) continue;
                 var hidden = cover ? safe.FindAll(c => Physics.Linecast(from + Vector3.up * 1f, byPos[c] + Vector3.up * 0.5f, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) : new List<(float x, float z)>();
                 if (!DangerZones.PickNearestSafe(here, hidden.Count > 0 ? hidden : safe, zones, body, out spot)) continue;
-                return GoToDangerSpot(spot, danger, from, here, reason);
+                return true;
             }
+            spot = default;
             return false;
         }
 
@@ -245,7 +254,7 @@ namespace GoodForBusiness.Slimes
             _nextIdleDanger = Time.time + 1f;
             if (!IsServer || isEnemyDead || Captured || IsAway || IsFloating || InFacility || IsAboard(round) || ShipRecall.Active) return false;
             if (IsTooBig && AtDeck(round)) return false;
-            if (_dTarget != null || Errand != null || _hold.Active || _jf.Active || _gh.Active || (_hopper != null && _hopper.IsHopping)) return false;
+            if (_dTarget != null || _hold.Active || _jf.Active || _gh.Active || (_hopper != null && _hopper.IsHopping)) return false;
             if ((Porter != null && Porter.Active) || (Scav != null && Scav.Active)) return false;
             if (_plan.Mode != TravelMode.Resting) return false;
             // The turret escape owns turret zones.

@@ -25,6 +25,15 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void ForagerLeavesAPlayerDroppedEggForThePorter()
+        {
+            var egg = Loose("Slime Egg"); egg.IsEgg = true;
+            Assert.Null(ForageRules.LeftOutWhy(egg, None));
+            egg.HasBeenHeld = true;
+            Assert.Equal("Porter's (a player held it)", ForageRules.LeftOutWhy(egg, None));
+        }
+
+        [Fact]
         public void EachExclusionHasItsReason()
         {
             void Check(System.Func<PorterItemFacts, PorterItemFacts> make, string reason)
@@ -42,7 +51,6 @@ namespace GoodForBusiness.Tests
             Check(f => { f.IsBody = true; return f; }, "Scavenger's (body)");
             Check(f => { f.IsDeadSlime = true; return f; }, "Scavenger's (body)");
             Check(f => { f.IsSlime = true; return f; }, "slime");
-            Check(f => { f.IsEgg = true; return f; }, "egg");
             Check(f => { f.HasBeenHeld = true; return f; }, "Porter's (a player held it)");
             Check(f => { f.FromDropship = true; return f; }, "Porter's (from the dropship)");
             Check(f => { f.PorterDropped = true; return f; }, "Porter's (a Porter's cargo)");

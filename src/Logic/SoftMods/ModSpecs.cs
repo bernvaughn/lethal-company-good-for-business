@@ -38,13 +38,6 @@ namespace GoodForBusiness.Logic.SoftMods
             "Slimes do not join a player's emote.",
             new TypeSpec("EmoteControllerPlayer", "TooManyEmotes", false, F("allPlayerEmoteControllers"), FP("isPerformingEmote")));
 
-        public static readonly ModSpec SelfSortingStorage = new ModSpec("zigzag.SelfSortingStorage", "Self Sorting Storage", "storing items in the storage unit",
-            "Carried items drop on the floor.",
-            new TypeSpec("SelfSortingStorage.Cupboard.SmartCupboard", "SelfSortingStorage", false, F("memory"), F("placePositions"), F("triggerScript"), F("placedItems"),
-                M("SpawnItem"), M("SetSizeClientRpc"), M("PlayDropSFXClientRpc"), M("UpdateNetworkQuantityClientRpc", true), M("UpdateDisplayedQuantityClientRpc", true), F("quantitiesTexts", true)),
-            new TypeSpec("SelfSortingStorage.Cupboard.SmartMemory", "SelfSortingStorage", false, F("ItemList"), F("IgnoreSpaces"), F("Size"), M("StoreData"), M("IsFull")),
-            new TypeSpec("SelfSortingStorage.Plugin", "SelfSortingStorage", true));
-
         public static readonly ModSpec InteractiveTerminal = new ModSpec("WhiteSpike.InteractiveTerminalAPI", "Interactive Terminal API", "the interactive slime list",
             "The plain terminal page is used.");
 
@@ -91,7 +84,7 @@ namespace GoodForBusiness.Logic.SoftMods
 
         public static readonly IReadOnlyList<ModSpec> All = new[]
         {
-            Gorilla, Raptor, FairAi, HungToDry, TooManyEmotes, SelfSortingStorage, InteractiveTerminal, LethalLevelLoader, DawnLib,
+            Gorilla, Raptor, FairAi, HungToDry, TooManyEmotes, InteractiveTerminal, LethalLevelLoader, DawnLib,
             LethalCasino, CasinoPlus, SellBodies, FarmAndCook, RandomDelivery, ShoppingCart,
         };
     }

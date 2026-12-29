@@ -71,7 +71,6 @@ namespace GoodForBusiness.Slimes
                 if (pos < 0) return false;
                 var picked = pool.Items[pos];
                 var item = _items![picked.Index];
-                if (TryStartStorage(goo, item, round, cfg, pool.Items.Count, mode)) return true;
                 DropOnFloor(goo, item, round, cfg, pool.Items.Count, mode);
                 return true;
             }
@@ -80,63 +79,6 @@ namespace GoodForBusiness.Slimes
                 GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Equipment Slime drop failed: {e.Message}");
                 return false;
             }
-        }
-
-        private static StorageInput Input(BusinessGooAI goo, StartOfRound round, Configuration.PluginConfig cfg, GrabbableObject? prefab, float elapsed, out object? unit)
-        {
-            unit = null;
-            bool on = cfg.UseSelfSortingStorage.Value;
-            bool loaded = Compat.SelfSortingStorage.Usable;
-            bool found = loaded && Compat.SelfSortingStorage.TryFindUnit(out unit);
-            bool aboard = round.shipInnerRoomBounds != null && goo.AboardNow(round);
-            string? refuse = null;
-            int slot = -1;
-            if (found && prefab != null && !Compat.SelfSortingStorage.TryCheck(unit!, prefab, out slot, out refuse))
-                found = false;
-            return new StorageInput(on, loaded, found, aboard, goo.IsTooBig, refuse, slot, elapsed);
-        }
-
-        /// <summary>Re-runs the storage rules for a running errand. True when the item may still go in.</summary>
-        internal static bool Recheck(BusinessGooAI goo, object unit, GrabbableObject item, float elapsed, out string reason, out int slot)
-        {
-            var round = StartOfRound.Instance;
-            slot = -1;
-            reason = "no round";
-            if (round == null) return false;
-            var cfg = GoodForBusinessPlugin.ModConfig;
-            bool found = unit is UnityEngine.Object o && o != null;
-            string? refuse = null;
-            if (found && !Compat.SelfSortingStorage.TryCheck(unit, item, out slot, out refuse)) found = false;
-            var input = new StorageInput(cfg.UseSelfSortingStorage.Value, Compat.SelfSortingStorage.Usable, found,
-                goo.AboardNow(round), goo.IsTooBig, refuse, slot, elapsed);
-            return StorageRules.Decide(input, out reason) == StorageChoice.Storage;
-        }
-
-        private static bool TryStartStorage(BusinessGooAI goo, Item item, StartOfRound round, Configuration.PluginConfig cfg, int poolCount, SelectionMode mode)
-        {
-            var prefab = item.spawnPrefab.GetComponent<GrabbableObject>();
-            var input = Input(goo, round, cfg, prefab, 0f, out var unit);
-            if (StorageRules.Decide(input, out var reason) != StorageChoice.Storage)
-            {
-                if (!StorageRules.IsSilent(input)) LogFallback(cfg, reason);
-                return false;
-            }
-            float radius = BodyRadius(goo);
-            if (!ShipClearance.FindClearSpot(Compat.SelfSortingStorage.FrontPoint(unit!), radius, goo.ProbeHeight, goo.transform, null, 0f, out var goal))
-            {
-                LogFallback(cfg, "storage not reachable");
-                return false;
-            }
-            goo.BeginErrand(new StorageErrand(goo, item, unit!, goal, poolCount, mode));
-            if (cfg.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime is taking {item.itemName} to the storage at {goal}.");
-            return true;
-        }
-
-        internal static void LogFallback(Configuration.PluginConfig cfg, string reason)
-        {
-            if (cfg.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime: storage skipped ({reason}), item dropped beside the slime.");
         }
 
         /// <summary>The floor path: the item lands beside the slime.</summary>

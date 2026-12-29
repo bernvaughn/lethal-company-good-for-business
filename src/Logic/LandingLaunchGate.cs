@@ -7,7 +7,7 @@ namespace GoodForBusiness.Logic
     {
         public bool TooBig, Alive, Captured, Away, InFacility, OnShip;
         public bool AlreadyLaunched, Launching, OnRoof, Hopping, Recall;
-        public bool PorterActive, JobBusy, Errand;
+        public bool PorterActive, JobBusy;
         public bool Floating, AtDeck;
     }
 
@@ -34,7 +34,7 @@ namespace GoodForBusiness.Logic
             if (f.Launching) { reason = "in flight"; return LaunchGateStep.Wait; }
             if (f.Hopping) { reason = "hopping"; return LaunchGateStep.Wait; }
             if (!f.Floating && !f.AtDeck) { reason = "not on the deck"; return LaunchGateStep.Wait; }
-            endJob = f.PorterActive ? "Porter run" : f.JobBusy ? "job" : f.Errand ? "errand" : null;
+            endJob = f.PorterActive ? "Porter run" : f.JobBusy ? "job" : null;
             return LaunchGateStep.Ready;
         }
     }

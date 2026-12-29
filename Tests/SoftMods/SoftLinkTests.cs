@@ -8,6 +8,41 @@ public class SoftLinkTests
     public static IEnumerable<object[]> Specs() => ModSpecs.All.Select(s => new object[] { s.Guid });
     private static ModSpec Spec(string guid) => ModSpecs.All.Single(s => s.Guid == guid);
 
+    [Theory]
+    [InlineData(0, SoftLogLevel.Warning)]
+    [InlineData(2, SoftLogLevel.Info)]
+    public void Probe_reports_version_and_count(int count, SoftLogLevel expected)
+    {
+        var spec = ModSpecs.SellBodies;
+        var env = EmitFakes.Installed(spec, "4.5.6");
+        env.Link(spec).Check("body items", () => count);
+        var line = env.Lines.Last();
+        Assert.Equal(expected, line.Level);
+        Assert.Contains(spec.Name + " 4.5.6", line.Text);
+        Assert.Contains(count + " body items", line.Text);
+    }
+
+    [Fact]
+    public void A_throwing_probe_warns_and_keeps_the_link_ready()
+    {
+        var spec = ModSpecs.SellBodies;
+        var env = EmitFakes.Installed(spec, "4.5.6");
+        var link = env.Link(spec);
+        link.Check("bodies", () => throw new InvalidOperationException("no items"));
+        Assert.True(link.Ready);
+        Assert.Equal(1, env.Warnings);
+        Assert.Contains("no items", env.Lines.Last().Text);
+    }
+
+    [Fact]
+    public void Absent_link_skips_its_probe()
+    {
+        var env = new FakeEnvironment();
+        env.Link(ModSpecs.SellBodies).Check("bodies", () => throw new InvalidOperationException());
+        Assert.Equal(0, env.Warnings);
+        Assert.Single(env.Lines);
+    }
+
     [Theory, MemberData(nameof(Specs))]
     public void Absent_logs_one_info_line_and_looks_nothing_up(string guid)
     {

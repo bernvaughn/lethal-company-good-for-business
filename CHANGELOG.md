@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fix: A too-big Porter waits outside a delivered turret’s fire until it settles. If hit, it finishes eating or escapes and retries. Grown Porters avoid turret fire even on item runs.
+- Fix: Porters bring Slime Eggs from player drops and dropship deliveries to the ship floor. Foragers collect untouched surface eggs. All carriers leave eggs inside the facility. On Experimentation, build `23b8887` logged `pile empty: Slime Egg (egg)` after a player dropped a bought egg (2026-12-29). Unproven until a play test.
+
+- Removed the Self Sorting Storage link. Owner decision (2026-12-29): "I think we should just drop the smart storage integration. I like the slimes dropping the items on the ship." The Equipment Slime always drops its item beside it on the ship floor; a too-big one outside keeps its rule. The soft dependency, the `UseSelfSortingStorage` setting, the 20 s storage trip and the start-up self-check line are gone. An old `UseSelfSortingStorage` line stays in the config file as an orphan and is ignored. Players can store the item by hand. Not play tested.
+
 - Removed the Prospector Slime, its settings, facility trips and sold-item returns. Saves drop each Prospector and log it once. ID 7 stays retired. With all 12 kinds enabled, F11 spawns 24 slimes.
 
 - Fix: grown Casino Slimes now accept lucky feeds even at full size. The host logs each roll. EnableTestHotkeys logs the prompt decision once per look.

@@ -11,6 +11,7 @@ namespace GoodForBusiness.Logic
         public bool Covered;
         /// <summary>A too-big Porter, and an eatable (delivered) turret lies near the item, and this run did not give up on it.</summary>
         public bool CanHunt;
+        public bool GrownPorter;
         /// <summary>The Porter or Forager that holds the risk slot for this item, or 0.</summary>
         public int RiskOwner;
         public bool RiskOwnerLive;
@@ -37,6 +38,7 @@ namespace GoodForBusiness.Logic
         public static TurretItemVerdict Decide(TurretItemFacts f, float now)
         {
             if (!f.Covered) return new TurretItemVerdict { Action = TurretItemAction.Take, Reason = "" };
+            if (f.GrownPorter) return new TurretItemVerdict { Action = TurretItemAction.Wait, Reason = "turret fire, waits for a clear pickup" };
             if (f.CanHunt) return new TurretItemVerdict { Action = TurretItemAction.Hunt, Reason = "turret fire, eats the turret first" };
             if (f.RiskOwner == f.Self && f.Self != 0) return new TurretItemVerdict { Action = TurretItemAction.Risk, Reason = "turret fire, takes the risk", Holder = f.Self };
             if (f.RiskOwner != 0 && f.RiskOwnerLive)

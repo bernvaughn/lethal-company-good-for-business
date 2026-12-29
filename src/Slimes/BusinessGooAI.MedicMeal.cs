@@ -16,7 +16,7 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>No job, no flight, no recall: the slime has nothing else to do.</summary>
         internal bool HurtIdle()
-            => _fleeUntil <= 0f && !_jf.Active && Errand == null && !JobBusy && !(Porter != null && Porter.Active)
+            => _fleeUntil <= 0f && !_jf.Active && !JobBusy && !(Porter != null && Porter.Active)
                && !ShipRecall.Active && !_gh.Active && _dTarget == null && !_holdHost && !OnTrip;
 
         /// <summary>Host only. The Medic holds still while it is eaten, so the eater can reach it.</summary>

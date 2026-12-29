@@ -117,7 +117,7 @@ namespace GoodForBusiness.Slimes
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool can = cfg.SlimesWander.Value && round.shipHasLanded && !round.hangarDoorsClosed && !ShipRecall.Active
-                && !InFacility && !IsAway && Errand == null && !TooBigCompany(round) && round.elevatorTransform != null;
+                && !InFacility && !IsAway && !TooBigCompany(round) && round.elevatorTransform != null;
             if (!can) { EndDistraction("the ship is not open and landed"); return false; }
             var ignored = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value);
             var never = SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value));
@@ -363,7 +363,7 @@ namespace GoodForBusiness.Slimes
                 bool covered = false;
                 foreach (var g in GooSpawner.Live)
                 {
-                    if (g == null || g.Kind != SlimeType.Distraction || g.isEnemyDead || g.InFacility || g.IsAway || g.Errand != null) continue;
+                    if (g == null || g.Kind != SlimeType.Distraction || g.isEnemyDead || g.InFacility || g.IsAway) continue;
                     float d = Vector3.Distance(g.transform.position, e.transform.position);
                     best = Mathf.Min(best, d);
                     if (!DistractStart.OutOfReach(d, g.DistractReach())) covered = true;

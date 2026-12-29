@@ -11,6 +11,19 @@ namespace GoodForBusiness.Tests
 
         private static int Pick(params TrapFacts[] t) => PorterTrapHunt.Pick(new List<TrapFacts>(t), PorterTrapHunt.ReachMeters);
 
+        [Fact]
+        public void ReserveOnlySettlingTurretsAndHuntAlreadySettledTurrets()
+        {
+            var turret = T(true);
+            turret.Settling = true;
+            var mine = T(false);
+            mine.Settling = true;
+            Assert.Equal(-1, PorterTrapHunt.Pick(new[] { mine }, 10f, includeWaiting: true));
+            Assert.Equal(1, PorterTrapHunt.Pick(new[] { mine, turret }, 10f, includeWaiting: true));
+            turret.Settling = false;
+            Assert.Equal(0, Pick(turret));
+        }
+
         [Fact] public void Empty_None() => Assert.Equal(-1, Pick());
         [Fact] public void TurretBeforeNearerMine() => Assert.Equal(1, Pick(T(false, slime: 1f), T(true, slime: 9f)));
         [Fact] public void NearestOfTwoTurrets() => Assert.Equal(1, Pick(T(true, slime: 8f), T(true, slime: 3f)));

@@ -18,6 +18,25 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void ADeliveredTurretTakesPriorityOverAnExistingRiskSlot()
+        {
+            var f = F();
+            f.RiskOwner = f.Self;
+            f.CanHunt = true;
+            Assert.Equal(TurretItemAction.Hunt, TurretItemRules.Decide(f, 100f).Action);
+        }
+
+        [Fact]
+        public void GrownPorterWaitsUntilTheItemIsClear()
+        {
+            var f = F();
+            f.GrownPorter = true;
+            Assert.Equal(TurretItemAction.Wait, TurretItemRules.Decide(f, 100f).Action);
+            f.Covered = false;
+            Assert.Equal(TurretItemAction.Take, TurretItemRules.Decide(f, 101f).Action);
+        }
+
+        [Fact]
         public void FirstPorterTakesTheRisk() => Assert.Equal(TurretItemAction.Risk, TurretItemRules.Decide(F(), 100f).Action);
 
         [Fact]

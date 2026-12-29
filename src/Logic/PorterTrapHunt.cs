@@ -20,13 +20,13 @@ namespace GoodForBusiness.Logic
         public const float GiveUpSeconds = 15f;
 
         /// <summary>The trap to go for, or -1. Turrets come first, then landmines. The nearest to the slime wins within a kind.</summary>
-        public static int Pick(IReadOnlyList<TrapFacts> traps, float reach)
+        public static int Pick(IReadOnlyList<TrapFacts> traps, float reach, bool includeWaiting = false)
         {
             int best = -1;
             for (int i = 0; i < traps.Count; i++)
             {
                 var t = traps[i];
-                if (t.Gone || t.GivenUp || t.Settling || t.PileMeters > reach) continue;
+                if (t.Gone || t.GivenUp || (t.Settling && !(includeWaiting && t.IsTurret)) || t.PileMeters > reach) continue;
                 if (best < 0) { best = i; continue; }
                 var b = traps[best];
                 if (t.IsTurret != b.IsTurret) { if (t.IsTurret) best = i; continue; }

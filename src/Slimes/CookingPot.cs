@@ -110,7 +110,7 @@ namespace GoodForBusiness.Slimes
             int idx = -1;
             if (recipes != null)
                 idx = CookingRules.Match(recipes, _held.ConvertAll(h => h.Ids));
-            else if (CookingRules.FallbackMatches(_held.Count))
+            else if (FarmAndCook.UseFallback && CookingRules.FallbackMatches(_held.Count))
                 idx = 0;
             if (CookingRules.Outcome(idx, false, 1) == CookingRules.CookResult.Dish)
             {

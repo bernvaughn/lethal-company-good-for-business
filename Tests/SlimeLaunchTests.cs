@@ -196,8 +196,6 @@ namespace GoodForBusiness.Tests
             Assert.Equal(DoorLaunchStep.Skip, DoorLaunch.Decide(i, out var r)); Assert.NotNull(r);
             i = Ready(); i.Aboard = false;
             Assert.Equal(DoorLaunchStep.Skip, DoorLaunch.Decide(i, out r)); Assert.Equal("not aboard", r);
-            i = Ready(); i.Errand = true;
-            Assert.Equal(DoorLaunchStep.Skip, DoorLaunch.Decide(i, out r)); Assert.Equal("on an errand", r);
             i = Ready(); i.PorterActive = true;
             Assert.Equal(DoorLaunchStep.Skip, DoorLaunch.Decide(i, out r)); Assert.NotNull(r);
         }

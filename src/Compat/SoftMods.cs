@@ -1,4 +1,7 @@
 using System;
+using System.Collections;
+using System.Reflection;
+using GoodForBusiness.Logic;
 using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Bootstrap;
@@ -51,6 +54,79 @@ namespace GoodForBusiness.Compat
             if (log == null) return;
             if (level == SoftLogLevel.Warning) log.LogWarning("[GoodForBusiness] " + text);
             else log.LogInfo("[GoodForBusiness] " + text);
+        }
+
+        private static bool _checked;
+
+        // StartOfRound.Start is the first lobby with item prefabs and levels. No players need to be trapped or emoting.
+        public static void SelfCheck(StartOfRound round)
+        {
+            if (_checked) return;
+            _checked = true;
+            var items = round.allItemsList?.itemsList ?? new List<Item>();
+
+            For(ModSpecs.FarmAndCook).Check("Crockpot recipes", () => FarmAndCook.Recipes?.Count ?? 0,
+                () => $"{items.Count(i => i != null && FarmAndCook.IdsOf(i).Length > 0)} ingredient items");
+            For(ModSpecs.HungToDry).Check("rescue API methods", () => HungToDryApi.Available ? Bound(ModSpecs.HungToDry) : 0);
+            For(ModSpecs.LethalCasino).Check("casino game types", () => LethalCasinoGames.GameTypes,
+                () => $"{(StaticValue(ModSpecs.LethalCasino, "Prefabs") as IDictionary)?.Count ?? 0} prefabs");
+            For(ModSpecs.CasinoPlus).Check("game groups in Plugin.Instance.State", LethalCasinoPlusGames.ReadableGames);
+            For(ModSpecs.SellBodies).Check("body items", () => Prefabs(items, ModSpecs.SellBodies));
+            For(ModSpecs.RandomDelivery).Check("trap lists (DeliveryTracker._traps)", () =>
+                StaticValue(ModSpecs.RandomDelivery, "_traps") is IEnumerable ? 1 : 0);
+            For(ModSpecs.ShoppingCart).Check("cart prefabs", () => ShoppingCart.Usable
+                ? Prefabs(items.Where(i => i != null && string.Equals(i.itemName, PorterRules.CartName, StringComparison.OrdinalIgnoreCase)), ModSpecs.ShoppingCart) : 0);
+            For(ModSpecs.Gorilla).Check("gorilla enemy prefabs", () => Enemies(round, ModSpecs.Gorilla));
+            For(ModSpecs.Raptor).Check("raptor enemy prefabs", () => Enemies(round, ModSpecs.Raptor));
+            For(ModSpecs.InteractiveTerminal).Check("registered slime lists", () => InteractiveTerminalBridge.AppRegistered ? 1 : 0);
+            For(ModSpecs.FairAi).Check("quicksand hooks", () => FairAiQuicksand.Patched ? 1 : 0);
+            For(ModSpecs.TooManyEmotes).Check("player emote controllers", () =>
+                (StaticValue(ModSpecs.TooManyEmotes, "allPlayerEmoteControllers") as IDictionary)?.Count ?? 0);
+            For(ModSpecs.LethalLevelLoader).Check("extended items", () =>
+                (StaticValue(ModSpecs.LethalLevelLoader, "ExtendedItems") as ICollection)?.Count ?? 0);
+            For(ModSpecs.DawnLib).Check("items with Dawn info", () =>
+            {
+                var get = For(ModSpecs.DawnLib).Member("Dawn.ItemExtensions", "GetDawnInfo") as MethodInfo;
+                return items.Count(i => i != null && get?.Invoke(null, new object[] { i }) != null);
+            });
+        }
+
+        private static object? StaticValue(ModSpec spec, string name)
+        {
+            var member = For(spec).Member(spec.Types[0].FullName, name);
+            if (member is PropertyInfo p) return p.GetValue(null);
+            return (member as FieldInfo)?.GetValue(null);
+        }
+
+        private static int Bound(ModSpec spec)
+            => spec.Types.Sum(t => t.Members.Count(m => For(spec).Member(t.FullName, m.Name) != null));
+
+        private static int Prefabs(IEnumerable<Item> items, ModSpec spec)
+        {
+            var type = For(spec).TypeOf(spec.Types[0].FullName);
+            return type == null ? 0 : items.Count(i => i != null && i.spawnPrefab != null && i.spawnPrefab.GetComponent(type) != null);
+        }
+
+        private static int Enemies(StartOfRound round, ModSpec spec)
+        {
+            var type = For(spec).TypeOf(spec.Types[0].FullName);
+            var found = new HashSet<EnemyType>();
+            if (type == null || round.levels == null) return 0;
+            foreach (var level in round.levels)
+            {
+                if (level == null) continue;
+                foreach (var list in new[] { level.Enemies, level.OutsideEnemies, level.DaytimeEnemies })
+                {
+                    if (list == null) continue;
+                    foreach (var spawn in list)
+                    {
+                        var enemy = spawn?.enemyType;
+                        if (enemy != null && enemy.enemyPrefab != null && enemy.enemyPrefab.GetComponent(type) != null)
+                            found.Add(enemy);
+                    }
+                }
+            }
+            return found.Count;
         }
 
         /// <summary>Plugin Awake: resolve every optional mod now, so each one logs its one line at start.</summary>

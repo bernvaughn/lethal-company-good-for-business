@@ -10,6 +10,8 @@ namespace GoodForBusiness.Logic
     /// so an item that sits in two groups (a sample that is scrap, seeds that are store equipment) cannot fall between them.
     /// Order: made by a slime (Forager); a Sell Bodies body, a Dead Slime or a player body (Scavenger);
     /// held by a player before, from the dropship or a Porter's cargo (Porter); anything else (Forager).
+    /// A Porter takes a loose Slime Egg a player held or the dropship brought. A Forager takes an untouched surface egg.
+    /// No carrier takes an egg inside the facility.
     /// </summary>
     public static class LooseItemCarrier
     {
@@ -29,7 +31,6 @@ namespace GoodForBusiness.Logic
             if (f.OnCompanyCounter) return "on the Company counter";
             if (f.InFactory && !fresh) return "in the facility";
             if (f.IsSlime) return "slime";
-            if (f.IsEgg && !fresh) return "egg";
             if (PorterRules.IsNeverCarried(f.Name)) return "never carried (" + f.Name + ")";
             return null;
         }

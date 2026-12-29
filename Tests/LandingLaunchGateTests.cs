@@ -23,10 +23,6 @@ namespace GoodForBusiness.Tests
             f.JobBusy = true;
             Assert.Equal(LaunchGateStep.Ready, LandingLaunchGate.Decide(f, out _, out var end));
             Assert.Equal("job", end);
-            f = Orbiting();
-            f.Errand = true;
-            Assert.Equal(LaunchGateStep.Ready, LandingLaunchGate.Decide(f, out _, out end));
-            Assert.Equal("errand", end);
         }
 
         [Fact]

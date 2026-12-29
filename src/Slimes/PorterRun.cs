@@ -77,11 +77,16 @@ namespace GoodForBusiness.Slimes
         private NetworkObject? _hunt;
         private Turret? _huntTurret;
         private float _huntSince;
+        private bool _waiting;
+        private bool _finishNow;
+        private float _nextSpot;
+        private Vector3? _waitSpot;
         private bool _freePending;
         private readonly HashSet<NetworkObject> _huntGivenUp = new HashSet<NetworkObject>();
 
         /// <summary>The turret this Porter goes to eat now, or null. That one turret does not send it away.</summary>
-        internal Turret? HuntTurret => _phase == Phase.ToTrap && _hunt != null ? _huntTurret : null;
+        internal Turret? HuntTurret => _waiting ? null : TrapTurret;
+        internal Turret? TrapTurret => _phase == Phase.ToTrap && _hunt != null && _hunt.IsSpawned ? _huntTurret : null;
 
         /// <summary>
         /// The turret that covers the item this run goes to take at its own risk, or null. That turret's zone does not send the slime away.
@@ -93,6 +98,7 @@ namespace GoodForBusiness.Slimes
             {
                 if (_phase != Phase.ToPile || _pile.Count == 0 || _pile[0] == null) return null;
                 if (!RiskSlots.TryGetValue(_pile[0], out var slot) || slot.owner != Me) return null;
+                if (!Forager && (!_goo.IsTooBig || EatableTurretNear(_pile[0].transform.position))) return null;
                 return DangerScan.TurretCovering(_pile[0].transform.position);
             }
         }
@@ -248,7 +254,7 @@ namespace GoodForBusiness.Slimes
             }
             float now = Time.time;
             _lastTickTime = now;
-            _clock.Tick(now, _goo.JobFleeActive || _phase == Phase.Spitting); // a hold, a flee, a hop or a detour does not count
+            _clock.Tick(now, _goo.JobFleeActive || _phase == Phase.Spitting || (_phase == Phase.ToTrap && _waiting)); // a hold, a flee, a hop or a detour does not count
             _samples.Add((now, _goo.transform.position));
             while (_samples.Count > 1 && now - _samples[0].t > 12f) _samples.RemoveAt(0);
             if (ShipRecall.Active || !open)
@@ -266,7 +272,7 @@ namespace GoodForBusiness.Slimes
             if (_phase == Phase.ToDropship && DropshipOpenPatch.Claim.FleeTick(_goo.GetInstanceID(), _goo.JobFleeActive, now)) { FailDropship("fled for more than 20 s"); return false; }
             if (_phase == Phase.ToDropship && TryOpenNow(round)) return _phase != Phase.Idle;
             if (_goo.Hopping) return true;
-            if (_goo.TripGaveUp)
+            if (_goo.TripGaveUp && !(_phase == Phase.ToTrap && _waiting))
             {
                 if (_phase == Phase.ToDropship) { FailDropship("gave up the trip"); return false; }
                 if (_carried.Count == 0 && !_pushing && _phase != Phase.ToCart) { End("gave up"); return false; }
@@ -402,6 +408,9 @@ namespace GoodForBusiness.Slimes
         {
             _hunt = null;
             _huntTurret = null;
+            _waiting = false;
+            _finishNow = false;
+            _waitSpot = null;
             if (!_goo.IsTooBig || !RandomDelivery.Loaded) return;
             ScanTraps(true);
             var traps = RandomDelivery.Traps(DropshipOpenPatch.Delivered);
@@ -430,12 +439,17 @@ namespace GoodForBusiness.Slimes
                 });
                 turrets.Add(tu);
             }
-            int i = PorterTrapHunt.Pick(facts, PorterTrapHunt.ReachMeters);
+            int i = PorterTrapHunt.Pick(facts, PorterTrapHunt.ReachMeters, includeWaiting: true);
             if (i < 0) return;
             _hunt = traps[i];
             _huntTurret = turrets[i];
-            _huntSince = Time.time;
             _phase = Phase.ToTrap;
+            if (_huntTurret != null)
+            {
+                RetryTurret();
+                return;
+            }
+            _huntSince = Time.time;
             Log(PorterTrapHunt.GoLine(_hunt.name, facts[i].SlimeMeters));
         }
 
@@ -500,7 +514,9 @@ namespace GoodForBusiness.Slimes
             if (_phase == Phase.ToPile && _hunt == null && !force)
             {
                 foreach (var s in sights)
-                    if (s.Listed && s.Spawned && s.PileMeters <= PorterTrapHunt.ReachMeters && Watch.WhyNot(s, true, _watchObjs.TryGetValue(s.Id, out var no2) && _huntGivenUp.Contains(no2), Time.time, PorterTrapHunt.ReachMeters) == null)
+                    if (s.Listed && s.Spawned && s.PileMeters <= PorterTrapHunt.ReachMeters
+                        && _watchObjs.TryGetValue(s.Id, out var trap) && !_huntGivenUp.Contains(trap)
+                        && (s.IsTurret || Watch.Settled(s.Id, Time.time)))
                     {
                         StartHunt();
                         break;
@@ -529,6 +545,29 @@ namespace GoodForBusiness.Slimes
             var here = _goo.transform.position;
             var pos = _hunt.transform.position;
             float d = Flat(here, pos);
+            if (_huntTurret != null)
+            {
+                bool settled = Watch.Settled(TrapId(_hunt), Time.time);
+                if (!settled && !_waiting) RetryTurret();
+                if (_waiting)
+                {
+                    if (Time.time - _huntSince >= 20f)
+                    {
+                        _huntGivenUp.Add(_hunt);
+                        Log("stops waiting for the turret after 20 s.");
+                        NextAfterTrap();
+                        return;
+                    }
+                    if (!_goo.ReadyForTurret(round, _huntTurret, settled, ref _waitSpot, ref _nextSpot, out string side))
+                    {
+                        if (_waitSpot.HasValue) SetGoal(_waitSpot.Value, false);
+                        return;
+                    }
+                    _waiting = false;
+                    _huntSince = Time.time;
+                    Log($"stops waiting: the turret is out of the dropship. Approaches {side}, {d:0.0} m away.");
+                }
+            }
             if (d <= PorterRules.LoadMeters + EquipmentDrop.BodyRadius(_goo))
             {
                 bool turret = _huntTurret != null;
@@ -545,6 +584,30 @@ namespace GoodForBusiness.Slimes
                 return;
             }
             SetGoal(pos, false);
+        }
+
+        internal void LogWait(string side, float meters) => Log($"waits {side}, {meters:0.0} m away.");
+
+        private void RetryTurret()
+        {
+            _waiting = true;
+            _finishNow = false;
+            _waitSpot = null;
+            _nextSpot = 0f;
+            _huntSince = Time.time;
+        }
+
+        internal bool ShotAtTurret(float escapeMeters)
+        {
+            if (_huntTurret == null || _hunt == null || !_hunt.IsSpawned) return false;
+            var pos = _hunt.transform.position;
+            float eat = Mathf.Max(0f, Flat(_goo.transform.position, pos) - PorterRules.LoadMeters - EquipmentDrop.BodyRadius(_goo));
+            _finishNow = PorterTurretWait.Finish(Watch.Settled(TrapId(_hunt), Time.time), !_waiting, eat, escapeMeters);
+            Log($"turret shot: {eat:0.0} m to eat, {escapeMeters:0.0} m to escape. "
+                + (_finishNow ? "Finishes the approach." : "Moves off and waits to retry."));
+            if (_finishNow) SetGoal(pos, false);
+            else RetryTurret();
+            return _finishNow;
         }
 
         /// <summary>Items left out for turret fire go free at once when no active turret covers them now.</summary>
@@ -813,7 +876,6 @@ namespace GoodForBusiness.Slimes
             if (_phase != Phase.ToDropship) blocker = "phase is " + _phase;
             else if (_goo.Hopping || _leapPending) blocker = "mid-hop or mid-leap";
             else if (_goo.JobFleeActive) blocker = "a flee";
-            else if (_goo.Errand != null) blocker = "an errand";
             else if (Time.time - _lastTickTime > 1.5f) blocker = "the Porter tick did not run (a hold or another action took the interval)";
             else if (!DropshipOpen.InReach(gap)) blocker = "gap over reach";
             else blocker = "unknown";
@@ -990,14 +1052,15 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>The one verdict for an item in turret fire. The start test and the pick test both use it.</summary>
-        private TurretItemVerdict TurretVerdict(GrabbableObject g, bool allowHunt = true)
+        private TurretItemVerdict TurretVerdict(GrabbableObject g)
         {
             var pos = g.transform.position;
             var f = new TurretItemFacts { Self = Me, LastRiskAt = -1f };
             f.Covered = DangerScan.ActiveTurretCovers(pos);
             if (f.Covered)
             {
-                f.CanHunt = allowHunt && EatableTurretNear(pos);
+                f.GrownPorter = !Forager && !_goo.IsTooBig;
+                f.CanHunt = EatableTurretNear(pos);
                 if (RiskSlots.TryGetValue(g, out var slot))
                 {
                     f.RiskOwner = slot.owner;
@@ -1043,15 +1106,24 @@ namespace GoodForBusiness.Slimes
             if (_phase == Phase.ToShip && Returning)
                 return _goo.TryCarrierJump(round, _goo.CarrierJumpHome(round), CarrierLeg.CarryHome,
                     $"{_carried.Count} items", load: _carried.Count, routeBlocked: stuck);
-            if (_phase == Phase.ToTrap && _hunt != null && _hunt.IsSpawned)
-                return _goo.TryCarrierJump(round, _hunt.transform.position, CarrierLeg.Trap,
+            if (_phase == Phase.ToTrap && !_waiting && !_finishNow && _hunt != null && _hunt.IsSpawned)
+            {
+                var aim = _hunt.transform.position;
+                if (_huntTurret != null)
+                {
+                    var towardSlime = _goo.transform.position - aim;
+                    towardSlime.y = 0f;
+                    aim += towardSlime.normalized * EquipmentDrop.BodyRadius(_goo);
+                }
+                return _goo.TryCarrierJump(round, aim, CarrierLeg.Trap,
                     _huntTurret != null ? "Turret" : "Landmine", routeBlocked: stuck);
+            }
             if (_phase != Phase.ToPile || _pile.Count == 0 || _cart != null) return false;
             var item = _pile[0];
             if (item == null || item.isHeld || item.isHeldByEnemy || !item.NetworkObject.IsSpawned || InShipNow(item)) return false;
             return _goo.TryCarrierJump(round, item.transform.position, CarrierLeg.Fetch,
                 item.itemProperties != null ? item.itemProperties.itemName : item.name,
-                Claimed.HolderOf(item) == Me, TurretVerdict(item, false).Action != TurretItemAction.Take, routeBlocked: stuck);
+                Claimed.HolderOf(item) == Me, TurretVerdict(item).Action != TurretItemAction.Take, routeBlocked: stuck);
         }
 
         private void TickPile(StartOfRound round)
@@ -1114,7 +1186,7 @@ namespace GoodForBusiness.Slimes
             {
                 var g = _pile[i];
                 if (g == null) continue;
-                var v = TurretVerdict(g, false);
+                var v = TurretVerdict(g);
                 if (v.Action != TurretItemAction.Wait && v.Action != TurretItemAction.Hunt) continue;
                 TurretDeferred[g] = Time.time + PorterRules.TurretDeferSeconds;
                 Claimed.Release(Me, g);
@@ -1418,7 +1490,17 @@ namespace GoodForBusiness.Slimes
         /// Host only. A monster hit this slime. It drops what it carries and picks it up again on its next try.
         /// Nothing else makes a run drop its load, except a recall, a shut door or a time-out.
         /// </summary>
-        public void OnHit(string attacker) => LetGo("hit by " + attacker, n => PorterRules.HitLine(attacker, n));
+        public void OnHit(string attacker)
+        {
+            if (!Forager && _phase != Phase.Idle)
+            {
+                string state = _phase == Phase.ToTrap ? (_waiting ? "waiting for the turret" :
+                    _huntTurret != null ? "approaching the turret" : "approaching a landmine") :
+                    CarriedCount > 0 ? $"carrying {CarriedCount} item(s)" : $"on the {_phase} leg";
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Porter Slime: hit by {attacker} while {state}.");
+            }
+            LetGo("hit by " + attacker, n => PorterRules.HitLine(attacker, n));
+        }
 
         /// <summary>Host only. A Forager that runs from a monster drops its load where it stands. The items go back on its pile.</summary>
         public void OnFlee()

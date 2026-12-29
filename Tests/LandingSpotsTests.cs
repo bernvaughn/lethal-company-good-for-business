@@ -64,7 +64,7 @@ namespace GoodForBusiness.Tests
             var flights = Enumerable.Repeat(3f, 34).ToArray();
             float budget = DescentLaunch.Budget(18f, 0f);
             var delays = DescentLaunch.Schedule(flights, 1f, budget, out float gap);
-            Assert.All(delays, d => Assert.True(d + 3f <= 15f + 1e-3f));
+            Assert.All(delays, d => Assert.True(d + 3f <= 13f + 1e-3f));
             Assert.True(gap < 1f); // shrunk to fit
             Assert.Equal(0f, delays[0]);
             for (int i = 1; i < delays.Length; i++) Assert.True(delays[i] > delays[i - 1]);
@@ -79,16 +79,16 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void ZeroGapIsAllowedWhenTheBudgetIsTight()
+        public void TightBudgetKeepsDistinctDepartures()
         {
             var delays = DescentLaunch.Schedule(new[] { 3f, 3f, 3f }, 0.3f, 2f, out float gap);
-            Assert.Equal(0f, gap);
-            Assert.All(delays, d => Assert.Equal(0f, d));
+            Assert.Equal(DescentLaunch.MinGap, gap);
+            Assert.Equal(new[] { 0f, gap, 2f * gap }, delays);
         }
 
         [Fact]
         public void BudgetShrinksAsTheDescentRuns() =>
-            Assert.Equal(10f, DescentLaunch.Budget(18f, 5f), 3);
+            Assert.Equal(8f, DescentLaunch.Budget(18f, 5f), 3);
     }
 
     public class UnderMapTests

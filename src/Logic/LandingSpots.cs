@@ -94,7 +94,7 @@ namespace GoodForBusiness.Logic
     {
         public const float MinGap = 0.25f;
         /// <summary>The last slime lands this long before the expected touchdown.</summary>
-        public const float LandedBeforeSeconds = 3f;
+        public const float LandedBeforeSeconds = 5f;
 
         /// <summary>Seconds left to launch and land everyone, from the descent start.</summary>
         public static float Budget(float expectedDescent, float sinceDescentStart) =>
@@ -102,7 +102,7 @@ namespace GoodForBusiness.Logic
 
         /// <summary>
         /// A delay per slime, in launch order. The gap is the setting (at least <see cref="MinGap"/>), shrunk so that the last
-        /// delay plus its flight fits in the budget. A gap of zero is allowed when the budget is tight.
+        /// delay plus its flight fits in the budget. Keep distinct departures even if the budget has already expired.
         /// </summary>
         public static float[] Schedule(IReadOnlyList<float> flightSeconds, float gapSetting, float budget, out float gap)
         {
@@ -114,7 +114,7 @@ namespace GoodForBusiness.Logic
             foreach (float f in flightSeconds) longest = Math.Max(longest, f);
             float want = float.IsNaN(gapSetting) ? MinGap : Math.Max(MinGap, gapSetting);
             float room = Math.Max(0f, budget - longest);
-            gap = Math.Min(want, room / (n - 1));
+            gap = Math.Max(MinGap, Math.Min(want, room / (n - 1)));
             for (int i = 0; i < n; i++) delays[i] = i * gap;
             return delays;
         }

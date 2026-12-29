@@ -1,23 +1,23 @@
-using System.Globalization;
+using System;
 
 namespace GoodForBusiness.Logic
 {
-    /// <summary>When the landing launch waits for the ground probe, and the log line for that wait.</summary>
     public static class LandingProbeWait
     {
-        /// <summary>The launch no longer waits when the budget falls to this.</summary>
-        public const float MinBudgetSeconds = 3f;
+        // The budget already excludes the touchdown margin. Leave one frame and time to plan.
+        public static float Reserve(int count) =>
+            LaunchPath.MaxSeconds + Math.Max(0, count - 1) * DescentLaunch.MinGap + 0.1f;
 
-        public static bool ShouldWait(bool probeBuilding, bool hasGround, float budgetSeconds, bool landed)
-            => (probeBuilding || !hasGround) && budgetSeconds > MinBudgetSeconds && !landed;
+        public static bool ShouldWait(bool navMeshAtFoot, bool probeBuilding, bool hasGround, float budgetSeconds, int count, bool landed) =>
+            !navMeshAtFoot && !landed && (probeBuilding || !hasGround) && budgetSeconds > Reserve(count);
 
-        public static string Line(float waitedSeconds, float sinceDescentSeconds, bool probeDone, bool hasGround)
+        public static bool Late(float planSeconds) => planSeconds > 3f;
+
+        public static string Line(float planSeconds, float waited, string reason, float? startDelay,
+            int jobs, int frames, double workMs, double longestMs, string columns)
         {
-            var c = CultureInfo.InvariantCulture;
-            string end = !probeDone ? "probe still building, launched to keep the touchdown budget"
-                : hasGround ? "probe done"
-                : "no ground near the ramp foot";
-            return string.Format(c, "Landing launch waited {0:0.0} s for the ground probe (plan at {1:0.0} s after descent start, {2})", waitedSeconds, sinceDescentSeconds, end);
+            string start = startDelay.HasValue ? FormattableString.Invariant($"{startDelay:0.00} s") : "idle";
+            return FormattableString.Invariant($"Landing launch: plan at {planSeconds:0.00} s after descent start, waited {waited:0.00} s ({reason}), probe start {start}, {jobs} jobs, {frames} frames, work {workMs:0} ms, longest slice {longestMs:0.0} ms, column write {columns}");
         }
     }
 }

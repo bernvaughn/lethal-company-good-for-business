@@ -17,10 +17,12 @@ namespace GoodForBusiness.Compat
     internal static class FarmAndCook
     {
         public const string Guid = "MelanieMelicious.FarmAndCook";
-        private static bool _resolved, _idsBroken, _recipesBroken;
+        private static bool _resolved, _idsBroken;
         private static Type? _ingredientType;
         private static FieldInfo? _idsField;
-        private static List<RecipeDef>? _recipes;
+        public const string CraftCoreGuid = "MelanieMelicious.CraftCore";
+        private const string PluginType = "MelanieMeliciousCooked.Plugin";
+        private static readonly LiveRecipes Reader = new LiveRecipes(ReadRecipes, Decode, LogRecipes);
         private static List<Item[]>? _products;
 
         private static readonly string[] FallbackDishNames = { "Vegetable Soup", "Meat Stew", "Fish Sticks" };
@@ -39,23 +41,15 @@ namespace GoodForBusiness.Compat
             }
         }
 
-        /// <summary>The Crockpot recipes, or null when they cannot be read (the 3-ingredient rule applies then).</summary>
-        public static IReadOnlyList<RecipeDef>? Recipes
-        {
-            get
-            {
-                if (!Available || _recipesBroken) return null;
-                if (_recipes == null) ReadRecipes();
-                return _recipesBroken ? null : _recipes;
-            }
-        }
+        /// <summary>Empty while waiting for registration. Only failed reads permit a random dish.</summary>
+        public static IReadOnlyList<RecipeDef>? Recipes => Available ? Reader.Get() : null;
+        public static bool UseFallback => Available && Reader.UseFallback;
+        public static void OnLanding() => Reader.NewLanding();
 
-        /// <summary>Forget the cached recipes, for a new lobby (custom recipes are added at round start).</summary>
         public static void Reset()
         {
-            _recipes = null;
+            Reader.Reset();
             _products = null;
-            _recipesBroken = false;
         }
 
         public static Item[] Products(int recipeIndex)
@@ -91,7 +85,7 @@ namespace GoodForBusiness.Compat
             var ids = IdsOf(item);
             if (ids.Length == 0) return false;
             var recipes = Recipes;
-            return recipes != null ? CookingRules.IsCookingIngredient(ids, recipes) : CookingRules.IsFallbackIngredient(ids);
+            return recipes != null ? CookingRules.IsCookingIngredient(ids, recipes) : UseFallback && CookingRules.IsFallbackIngredient(ids);
         }
 
         /// <summary>Find an item by name in the game's item list.</summary>
@@ -125,7 +119,7 @@ namespace GoodForBusiness.Compat
             items = new List<Item>();
             var recipes = Recipes;
             var all = StartOfRound.Instance != null && StartOfRound.Instance.allItemsList != null ? StartOfRound.Instance.allItemsList.itemsList : null;
-            if (recipes == null || all == null) return null;
+            if (recipes == null || recipes.Count == 0 || all == null) return null;
             var dishes = new HashSet<Item>(FallbackDishes());
             // Oven and grill dishes are not raw either.
             foreach (var i in OtherStationProducts()) dishes.Add(i);
@@ -144,11 +138,9 @@ namespace GoodForBusiness.Compat
             var list = new List<Item>();
             try
             {
-                var plugin = Reflect.FindType("MelanieMeliciousCooked", "MelanieMeliciousCooked.Plugin");
-                if (plugin == null) return list;
                 foreach (var name in new[] { "oven", "grill" })
                 {
-                    var f = plugin.GetField(name, Reflect.All);
+                    var f = Link.Member(PluginType, name) as FieldInfo;
                     if (!(f?.GetValue(null) is IEnumerable recipes)) continue;
                     foreach (var r in recipes)
                         if (Reflect.Get(r, "product") is IEnumerable products)
@@ -178,8 +170,8 @@ namespace GoodForBusiness.Compat
             _resolved = true;
             try
             {
-                _ingredientType = Reflect.FindType("MelanieMeliciousCraft", "MelMelCraft.Ingredient");
-                _idsField = _ingredientType?.GetField("ingredient", Reflect.All);
+                _ingredientType = Link.TypeOf("MelMelCraft.Ingredient");
+                _idsField = Link.Member("MelMelCraft.Ingredient", "ingredient") as FieldInfo;
                 if (_ingredientType == null || _idsField == null)
                     BreakIds("MelMelCraft.Ingredient.ingredient not found");
             }
@@ -189,46 +181,72 @@ namespace GoodForBusiness.Compat
             }
         }
 
-        private static void ReadRecipes()
+        private static IEnumerable? ReadRecipes()
         {
+            var field = Link.Member(PluginType, "crockpot") as FieldInfo;
+            if (field == null) throw new MissingFieldException(PluginType, "crockpot");
+            var value = field.GetValue(null);
+            if (value == null) return null;
+            return value as IEnumerable ?? throw new InvalidCastException("expected a recipe list, got " + value.GetType());
+        }
+
+        private static IReadOnlyList<RecipeDef> Decode(IEnumerable raw)
+        {
+            var defs = new List<RecipeDef>();
+            var products = new List<Item[]>();
+            foreach (var r in raw)
+            {
+                var needs = new List<int[]>();
+                if (Reflect.Get(r, "ingredients") is IEnumerable ing)
+                    foreach (var pair in ing)
+                        needs.Add(((IEnumerable)pair).Cast<object>().Select(Convert.ToInt32).ToArray());
+                var tools = Reflect.Get(r, "tools") as IEnumerable;
+                bool needsTools = tools != null && tools.Cast<object>().Any();
+                var prod = (Reflect.Get(r, "product") as IEnumerable)?.Cast<Item>().Where(i => i != null).ToArray() ?? new Item[0];
+                defs.Add(new RecipeDef(
+                    needs.ToArray(),
+                    Convert.ToInt32(Reflect.Get(r, "min")),
+                    Convert.ToInt32(Reflect.Get(r, "max")),
+                    needsTools,
+                    prod.Length,
+                    Convert.ToInt32(Reflect.Get(r, "quantity")),
+                    Convert.ToInt32(Reflect.Get(r, "minValue")),
+                    Convert.ToSingle(Reflect.Get(r, "maxValue")),
+                    prod.Length > 0 ? prod[0].itemName : ""));
+                products.Add(prod);
+            }
+            _products = products;
+            return defs;
+        }
+
+        private static void LogRecipes(SoftLogLevel level, string message)
+        {
+            string text = $"[GoodForBusiness] Farming and Cooking {Link.Version} {PluginType}.crockpot {message}";
+            if (level == SoftLogLevel.Info)
+            {
+                GoodForBusinessPlugin.Log.LogInfo(text);
+                return;
+            }
+
+            // Keep the original warning even if another diagnostic field changed.
             try
             {
-                var plugin = Reflect.FindType("MelanieMeliciousCooked", "MelanieMeliciousCooked.Plugin");
-                var field = plugin?.GetField("crockpot", Reflect.All);
-                if (!(field?.GetValue(null) is IEnumerable raw)) { BreakRecipes("Plugin.crockpot not found"); return; }
-                var defs = new List<RecipeDef>();
-                var products = new List<Item[]>();
-                foreach (var r in raw)
+                var plugin = Link.TypeOf(PluginType);
+                if (plugin != null)
                 {
-                    var needs = new List<int[]>();
-                    if (Reflect.Get(r, "ingredients") is IEnumerable ing)
-                        foreach (var pair in ing)
-                            needs.Add(((IEnumerable)pair).Cast<object>().Select(Convert.ToInt32).ToArray());
-                    var tools = Reflect.Get(r, "tools") as IEnumerable;
-                    bool needsTools = tools != null && tools.Cast<object>().Any();
-                    var prod = (Reflect.Get(r, "product") as IEnumerable)?.Cast<Item>().Where(i => i != null).ToArray() ?? new Item[0];
-                    defs.Add(new RecipeDef(
-                        needs.ToArray(),
-                        Convert.ToInt32(Reflect.Get(r, "min")),
-                        Convert.ToInt32(Reflect.Get(r, "max")),
-                        needsTools,
-                        prod.Length,
-                        Convert.ToInt32(Reflect.Get(r, "quantity")),
-                        Convert.ToInt32(Reflect.Get(r, "minValue")),
-                        Convert.ToSingle(Reflect.Get(r, "maxValue")),
-                        prod.Length > 0 ? prod[0].itemName : ""));
-                    products.Add(prod);
+                    var asm = plugin.Assembly;
+                    int copies = AppDomain.CurrentDomain.GetAssemblies().Count(a => a.GetName().Name == asm.GetName().Name);
+                    text += $" Assembly {asm.Location} ({copies} loaded), instance set {plugin.GetField("instance", Reflect.All)?.GetValue(null) != null}.";
+                    foreach (var name in new[] { "grinder", "blender", "seeder", "oven", "grill" })
+                    {
+                        var list = plugin.GetField(name, Reflect.All)?.GetValue(null) as ICollection;
+                        text += $" {name}={list?.Count.ToString() ?? "unknown"}";
+                    }
+                    text += ". If all are empty, check for an earlier error in Farming and Cooking's Awake.";
                 }
-                if (defs.Count == 0) { BreakRecipes("the Crockpot recipe list is empty"); return; }
-                _recipes = defs;
-                _products = products;
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Read {defs.Count} Crockpot recipe(s) from Farming and Cooking.");
             }
-            catch (Exception e)
-            {
-                BreakRecipes("reading failed: " + e.Message);
-            }
+            catch (Exception e) { text += " Station diagnostics failed: " + e.Message; }
+            GoodForBusinessPlugin.Log.LogWarning(text);
         }
 
         private static void BreakIds(string why)
@@ -236,13 +254,6 @@ namespace GoodForBusiness.Compat
             if (_idsBroken) return;
             _idsBroken = true;
             Link.Fail(why + ". The Cooking Slime feeds like other slimes");
-        }
-
-        private static void BreakRecipes(string why)
-        {
-            if (_recipesBroken) return;
-            _recipesBroken = true;
-            GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Farming and Cooking " + Link.Version + " recipes cannot be read, so any 3 ingredients make a random dish: " + why);
         }
     }
 }

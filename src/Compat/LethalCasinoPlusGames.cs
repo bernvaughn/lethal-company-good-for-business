@@ -90,7 +90,7 @@ namespace GoodForBusiness.Compat
             _looked = true;
             try
             {
-                _plugin = Reflect.FindTypeAnywhere(PluginType);
+                _plugin = Link.TypeOf(PluginType);
                 if (_plugin == null) { CasinoWatch.Missing("Casino Plus", "type " + PluginType); return false; }
                 _instance = _plugin.GetField("Instance", Reflect.All);
                 _state = _plugin.GetField("State", Reflect.All);
@@ -105,6 +105,18 @@ namespace GoodForBusiness.Compat
                 _plugin = null;
             }
             return _plugin != null;
+        }
+
+        internal static int ReadableGames()
+        {
+            if (!Resolve()) return 0;
+            var instance = _instance!.GetValue(null);
+            var snapshot = instance != null ? _state!.GetValue(instance) : null;
+            if (snapshot == null) return 0;
+            int count = 0;
+            foreach (var name in new[] { "Tables", "Crash", "Wheel", "Arcades", "DeathRoulette", "Pusher" })
+                if (Reflect.Get(snapshot, name) != null) count++;
+            return count;
         }
 
         private static Transform? Machine(int id)
