@@ -90,7 +90,7 @@ namespace GoodForBusiness.Logic
                 "It brings back the fallen: the body and the items a dead crewmate held. For a death inside it waits at the main entrance and reaches in for {ReachSeconds} seconds."),
             new SlimeLoreEntry(SlimeType.Casino, "CASINO SLIME", "casino",
                 "A deep-red jelly with white bands round it, like a poker chip. Grows with {CasinoCost}. Needs Lethal Casino.",
-                "It loves a loser. Feed it an item worth 0, such as a busted casino item, or a key, and it takes a random amount of food instead. The tip reads \"I'm feeling lucky!\". A store tool is still refused.",
+                "Lucky feeds start when grown, even at top size. Hold [E] to feed it a key or scrap worth 0 for a random amount of food. It refuses store tools.",
                 "Lucky chips. Each time the ship lands at the Company, it spits out a bag of the casino's own chips, worth a random amount. The chips sell, or play at the casino like chips from the ATM."),
             new SlimeLoreEntry(SlimeType.Distraction, "DISTRACTION SLIME", "distraction",
                 "Hazard orange with a bright cyan band, and loud on purpose. Grows with {DistractionCost}.",

@@ -127,6 +127,54 @@ namespace GoodForBusiness.Tests
             Assert.Equal("Slime won't eat this", FeedRules.TipFor(FeedVerdict.NeverEat, 0, false, 1, false, false, true));
         }
 
+        [Theory]
+        [InlineData(SlimeType.Casino, true, false, false, true, 0, "I'm feeling lucky! (feed): Hold [E]")]
+        [InlineData(SlimeType.Casino, true, true, false, true, 0, "I'm feeling lucky! (feed): Hold [E]")]
+        [InlineData(SlimeType.Casino, true, false, true, false, 0, "I'm feeling lucky! (feed): Hold [E]")]
+        [InlineData(SlimeType.Casino, true, true, true, false, 0, "I'm feeling lucky! (feed): Hold [E]")]
+        [InlineData(SlimeType.Casino, true, false, false, false, 0, "Slime won't eat this")]
+        [InlineData(SlimeType.Casino, true, true, false, false, 0, "Fully grown")]
+        [InlineData(SlimeType.Casino, true, true, true, false, 25, "Fully grown")]
+        [InlineData(SlimeType.Casino, false, false, true, false, 0, "Eat worthless item: Hold [E]")]
+        [InlineData(SlimeType.Medic, true, false, true, false, 0, "Eat worthless item: Hold [E]")]
+        [InlineData(SlimeType.Medic, true, true, true, false, 0, "Fully grown")]
+        public void HeldItemTip(SlimeType kind, bool grown, bool full, bool scrap, bool key, int value, string expected)
+        {
+            bool lucky = CasinoRules.IsLucky(kind, grown, scrap, value, key);
+            var verdict = FeedRules.Check(full, false, false, null, false,
+                storeTool: FeedRules.IsStoreTool(scrap, key), lucky: lucky);
+            bool hold = FeedRules.NeedsHold(true, verdict, value);
+            string tip = FeedRules.TipFor(verdict, value, false, 1, lucky: lucky);
+            Assert.Equal(expected, FeedRules.WithHold(tip, hold));
+            if (expected == CasinoRules.LuckyTip) Assert.True(hold);
+        }
+
+        [Fact]
+        public void FullCasinoStillRespectsKeyRefusal()
+        {
+            var verdict = FeedRules.Check(true, false, false, "Key", false, neverEat: true, lucky: true);
+            Assert.Equal(FeedVerdict.NeverEat, verdict);
+            Assert.Equal("Slime won't eat this", FeedRules.TipFor(verdict, 0, false, 1, lucky: true));
+        }
+
+        [Fact]
+        public void LuckyLookExplainsThePrompt()
+        {
+            Assert.Equal("shown", CasinoRules.LuckyReason(SlimeType.Casino, true, FeedVerdict.Ok, true));
+            Assert.Contains("baby", CasinoRules.LuckyReason(SlimeType.Casino, false, FeedVerdict.Ok, false));
+            Assert.Contains("other kind", CasinoRules.LuckyReason(SlimeType.Medic, true, FeedVerdict.Ok, false));
+            Assert.Contains("NeverEat", CasinoRules.LuckyReason(SlimeType.Casino, true, FeedVerdict.NeverEat, false));
+            Assert.Contains("StoreTool", CasinoRules.LuckyReason(SlimeType.Casino, true, FeedVerdict.StoreTool, false));
+            Assert.Contains("worth 0", CasinoRules.LuckyReason(SlimeType.Casino, true, FeedVerdict.Ok, false));
+        }
+
+        [Fact]
+        public void LuckyFeedStartsWhenGrown()
+        {
+            Assert.Contains("when grown", CasinoRules.LuckyScan);
+            Assert.Contains("when grown", SlimeLore.ForKind(SlimeType.Casino)!.Text());
+        }
+
         [Fact]
         public void ChipMeshIsAClosedDisc()
         {

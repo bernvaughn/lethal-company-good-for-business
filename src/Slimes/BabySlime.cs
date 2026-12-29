@@ -52,6 +52,7 @@ namespace GoodForBusiness.Slimes
         private BeeLoverAbility? _bee;
         private AudioSource? _audio;
         private bool _iconTried;
+        private int? _loggedFeedItem;
         private float _scale = 1f;
         private bool _dying;
         private float _deathStart;
@@ -110,7 +111,7 @@ namespace GoodForBusiness.Slimes
             var held = local.currentlyHeldObjectServer;
             if (HoldingItem(held))
             {
-                if (_sync.CookAccepts(held) || HeldItems.CheckFeed(held, _sync.IsFull, _sync.SlimeKind) == FeedVerdict.Ok) _sync.FeedServerRpc(held.NetworkObject);
+                if (_sync.CookAccepts(held) || _sync.CheckFeed(held, out _) == FeedVerdict.Ok) _sync.FeedServerRpc(held.NetworkObject);
                 return;
             }
             if (BiteVerdictFor(local) == BiteVerdict.Ok) _sync.BiteServerRpc();
@@ -506,7 +507,7 @@ namespace GoodForBusiness.Slimes
             bool grown = _sync.Grown.Value;
             var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
             var heldNow = local != null ? local.currentlyHeldObjectServer : null;
-            var verdict = HeldItems.CheckFeed(heldNow, _sync.IsFull, _sync.SlimeKind);
+            var verdict = _sync.CheckFeed(heldNow, out bool lucky);
             // A grown Cooking Slime takes an ingredient even at its top size, and refuses it while it cooks.
             bool cookOffer = _sync.CookAccepts(heldNow, true);
             bool cookBusy = cookOffer && _sync.CookBusy.Value;
@@ -558,8 +559,7 @@ namespace GoodForBusiness.Slimes
                     int growValue = heals ? SlimeHealth.FeedSplit((int)Mathf.Floor(goo!.Health.Value + 0.001f), goo.MaxHealth.Value, fedValue).rest : fedValue;
                     bool tooBigNext = SizeStages.BecomesTooBig(CreatureStage, grown, _sync.Fed.Value,
                         growValue, _sync.Cost.Value, SizeConfig.Costs, SizeConfig.DoorLimit);
-                    bool lucky = HeldItems.IsLucky(heldNow, _sync.SlimeKind, grown);
-                    _trigger.hoverTip = FeedRules.TipFor(FeedVerdict.Ok, feedValue, food, mult, tooBigNext, heals, lucky);
+                    _trigger.hoverTip = FeedRules.TipFor(verdict, feedValue, food, mult, tooBigNext, heals, lucky);
                     _trigger.disabledHoverTip = FeedRules.TipFor(verdict, feedValue, food, mult, false, heals, lucky);
                     if (cookOffer) { _trigger.hoverTip = CookingRules.CookTip; _trigger.disabledHoverTip = CookingRules.BusyTip; }
                     if (babyInHand) _trigger.hoverTip = _trigger.disabledHoverTip = "";
@@ -569,6 +569,10 @@ namespace GoodForBusiness.Slimes
                     _trigger.holdInteraction = worthless;
                     if (worthless) _trigger.timeToHold = 0.8f;
                 }
+                if (GoodForBusinessPlugin.ModConfig.EnableTestHotkeys.Value && local != null && local.hoveringOverTrigger == _trigger)
+                    LogLuckyLook(heldNow);
+                else
+                    _loggedFeedItem = null;
                 if (!_iconTried && _trigger.hoverIcon == null)
                 {
                     _iconTried = true;
@@ -592,6 +596,7 @@ namespace GoodForBusiness.Slimes
                 _scan.subText = plainScan
                     ? Growth.ScanText(_sync.SlimeKind, _sync.Fed.Value, _sync.Cost.Value, grown)
                     : SizeStages.ScanText(_sync.Fed.Value, CreatureStage, _sync.Cost.Value, SizeConfig.Costs, SizeConfig.DoorLimit);
+                if (_sync.SlimeKind == SlimeType.Casino) _scan.subText += "\n" + CasinoRules.LuckyScan;
                 if (_item == null && grown && _sync.SlimeKind == SlimeType.Cooking)
                 {
                     var line = CookingRules.ScanLine(_sync.CookHeld.Value, _sync.CookTarget.Value, _sync.CookBusy.Value, _sync.CookNoRecipe.Value);
@@ -603,6 +608,19 @@ namespace GoodForBusiness.Slimes
             _scale = Mathf.MoveTowards(_scale, target, Mathf.Max(1f, target - 1f) * factor * Time.deltaTime);
             LogSizeChange(target);
             ApplyScale();
+        }
+
+        private void LogLuckyLook(GrabbableObject? item)
+        {
+            int id = item != null ? item.GetInstanceID() : 0;
+            if (_loggedFeedItem == id || _sync == null || _trigger == null) return;
+            _loggedFeedItem = id;
+            var props = item != null ? item.itemProperties : null;
+            bool shown = _trigger.interactable && _trigger.hoverTip == CasinoRules.LuckyTip;
+            string reason = _lastOtherPrompt ? "hidden (other interaction)" : _lastBabyInHand ? "hidden (holding baby)"
+                : CasinoRules.LuckyReason(_sync.SlimeKind, _sync.Grown.Value, _lastVerdict, shown);
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Lucky tip check: kind={_sync.SlimeKind} grown={_sync.Grown.Value} full={_sync.IsFull} " +
+                $"item={props?.itemName ?? "none"} scrap={props != null && props.isScrap} value={HeldItems.FeedValue(item)} key={item is KeyItem} -> {reason}");
         }
 
         /// <summary>Grow the look and the colliders. The item root keeps its scale, because vanilla restores it.</summary>

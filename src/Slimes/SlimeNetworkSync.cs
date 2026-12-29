@@ -588,6 +588,13 @@ namespace GoodForBusiness.Slimes
             return FarmAndCook.IsIngredient(item);
         }
 
+        /// <summary>Use the same lucky exception for the local prompt, interaction and host validation.</summary>
+        internal FeedVerdict CheckFeed(GrabbableObject? item, out bool lucky)
+        {
+            lucky = HeldItems.IsLucky(item, SlimeKind, Grown.Value);
+            return HeldItems.CheckFeed(item, IsFull, SlimeKind, lucky: lucky);
+        }
+
         /// <summary>A player asks to feed the item in their hand.</summary>
         [ServerRpc(RequireOwnership = false)]
         public void FeedServerRpc(NetworkObjectReference itemRef, ServerRpcParams rpcParams = default)
@@ -625,7 +632,7 @@ namespace GoodForBusiness.Slimes
                 return;
             }
 
-            var feedVerdict = HeldItems.CheckFeed(item, IsFull, SlimeKind);
+            var feedVerdict = CheckFeed(item, out bool lucky);
             if (feedVerdict != FeedVerdict.Ok)
             {
                 LogRefused(act, "verdict " + feedVerdict, dist, limit);
@@ -638,15 +645,14 @@ namespace GoodForBusiness.Slimes
             int value = FoodRules.FedAmount(HeldItems.FeedValue(item), food, mult);
             string note = FeedRules.FedNote(value, FoodRules.BonusApplies(food, mult), mult);
             string itemLabel = item.itemProperties != null ? item.itemProperties.itemName : "item";
-            if (HeldItems.IsLucky(item, SlimeKind, Grown.Value))
+            if (lucky)
             {
                 // Loves a loser: the host rolls the amount. It is not changed by the food bonus.
                 int stage = Goo != null ? Goo.SizeStage.Value : 0;
                 var range = CasinoRules.RangeFor(CasinoRules.ParseRanges(GoodForBusinessPlugin.ModConfig.CasinoWorthlessFeedRangePerSizeStage.Value, CasinoRules.DefaultFeedRanges), stage);
                 value = CasinoRules.Roll(range, UnityEngine.Random.value);
                 note = " (lucky)";
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Casino Slime lucky feed {itemLabel} -> {value} (stage {stage}, range {range.Min}-{range.Max}).");
+                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Casino Slime lucky feed {itemLabel} -> {value} (stage {stage}, range {range.Min}-{range.Max}).");
             }
             string source = $" by {itemLabel} (slot {HeldSlots.Label(HeldSlots.Find(sender.ItemSlots, sender.ItemOnlySlot, item))})";
             bool grewNow = ApplyFed(value, note, true, source);
@@ -1019,7 +1025,7 @@ namespace GoodForBusiness.Slimes
             if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) { Skip("no sender"); return; }
             if (sender.currentlyHeldObjectServer != item) { Skip("item not held"); return; }
             if (!InReach(sender, out float dist, out float limit)) { LogRefused("Refuse", "out of reach", dist, limit); return; }
-            var verdict = HeldItems.CheckFeed(item, IsFull, SlimeKind);
+            var verdict = CheckFeed(item, out _);
             bool cook = CookAccepts(item, true);
             if (cook) verdict = CookBusy.Value ? FeedVerdict.AlreadyGrown : FeedVerdict.Ok;
             bool babyInHand = item is BabySlimeItem;

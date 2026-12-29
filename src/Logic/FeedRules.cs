@@ -17,9 +17,10 @@ namespace GoodForBusiness.Logic
             string? itemName,
             bool allowSlimedBeehive,
             bool neverEat = false,
-            bool storeTool = false)
+            bool storeTool = false,
+            bool lucky = false)
         {
-            if (slimeGrown) return FeedVerdict.AlreadyGrown;
+            if (slimeGrown && !lucky) return FeedVerdict.AlreadyGrown;
             if (isEgg) return FeedVerdict.Egg;
             if (isBody) return FeedVerdict.Body;
             if (neverEat) return FeedVerdict.NeverEat;

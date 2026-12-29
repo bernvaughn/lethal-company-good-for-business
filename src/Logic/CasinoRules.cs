@@ -14,6 +14,16 @@ namespace GoodForBusiness.Logic
         public const string LuckyChipName = "Lucky Chip";
         public const string KeyEntry = "key";
         public const string LuckyTip = "I'm feeling lucky! (feed): Hold [E]";
+        public const string LuckyScan = "Lucky feeds start when grown";
+
+        public static string LuckyReason(SlimeType kind, bool grown, FeedVerdict verdict, bool shown)
+        {
+            if (shown) return "shown";
+            if (kind != SlimeType.Casino) return "hidden (other kind)";
+            if (!grown) return "hidden (baby)";
+            if (verdict != FeedVerdict.Ok) return $"hidden ({verdict})";
+            return "hidden (needs a key or scrap worth 0)";
+        }
 
         private static int Clamp(int v) => v < 0 ? 0 : v > ValueCap ? ValueCap : v;
 
