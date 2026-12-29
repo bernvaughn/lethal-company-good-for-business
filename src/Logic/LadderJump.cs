@@ -13,7 +13,6 @@ namespace GoodForBusiness.Logic
     {
         public (float x, float y, float z) Foot, Top;
         public bool Link;
-        public float Rise => Top.y - Foot.y;
     }
 
     /// <summary>
@@ -170,19 +169,6 @@ namespace GoodForBusiness.Logic
             if (Math.Sqrt(dx * dx + dz * dz) > reach) return LadderRefusal.TooFar;
             if (Math.Abs(top.y - foot.y) > maxRise) return LadderRefusal.TooHigh;
             return LadderRefusal.None;
-        }
-
-        /// <summary>The link end first, then 8 points on rings of 1.5 m and 3 m round it (all within the landing radius).</summary>
-        public static List<(float x, float z)> LandingRing((float x, float y, float z) top, float radius)
-        {
-            var list = new List<(float x, float z)> { (top.x, top.z) };
-            foreach (float ring in new[] { radius * 0.5f, radius })
-                for (int k = 0; k < 8; k += ring < radius ? 2 : 1)
-                {
-                    double a = k * Math.PI / 4;
-                    list.Add((top.x + (float)Math.Cos(a) * ring, top.z + (float)Math.Sin(a) * ring));
-                }
-            return list;
         }
 
         /// <summary>Points along the arc, as in the ship floor jump: a lerp plus the arc height. The game checks each.</summary>

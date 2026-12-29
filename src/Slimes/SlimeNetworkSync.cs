@@ -76,7 +76,7 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>
         /// Personal size factor, always 0.5 to 1.5. The wander story reads it through SlimeSize.Bravery.
-        /// The too-big story reads it through SlimeSize.ClampForDoor.
+        /// The too-big story reads it as well.
         /// </summary>
         public float PersonalSize => SlimeSize.Sanitize(SizeFactor.Value);
 

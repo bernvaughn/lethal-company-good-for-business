@@ -91,15 +91,6 @@ namespace GoodForBusiness.Tests
             Assert.Equal(0, CasinoReaction.ChimeLevel(CasinoReact.Loss));
         }
 
-        [Fact]
-        public void ResultBeatsWatchButWatchDoesNotBeatResult()
-        {
-            Assert.True(CasinoReaction.Overrides(CasinoReact.Loss, CasinoReact.Watch));
-            Assert.False(CasinoReaction.Overrides(CasinoReact.Watch, CasinoReact.Loss));
-            Assert.True(CasinoReaction.Overrides(CasinoReact.Watch, CasinoReact.None));
-            Assert.False(CasinoReaction.Overrides(CasinoReact.None, CasinoReact.None));
-        }
-
         [Theory]
         [InlineData(5f, 5f, 10f, true)]
         [InlineData(5f, 3f, 10f, false)]

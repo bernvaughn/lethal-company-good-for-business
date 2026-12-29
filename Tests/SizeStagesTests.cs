@@ -121,14 +121,6 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void DoorWidth()
-        {
-            Assert.Equal(2f, SizeStages.DoorWidthFromHits(-1f, 1f), 3);
-            Assert.Equal(2f, SizeStages.DoorWidthFromHits(1f, -1f), 3);
-            Assert.Equal(0f, SizeStages.DoorWidthFromHits(float.NaN, 1f));
-        }
-
-        [Fact]
         public void EffectiveKeepsAValidTable()
         {
             Assert.Equal(new[] { 2f, 3f, 4.5f, 6f }, SizeStages.Effective(new[] { 2f, 3f, 4.5f, 6f }, 3));

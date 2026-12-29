@@ -37,9 +37,6 @@ namespace GoodForBusiness.Logic
 
         public static bool GiveUp(float startedAt, float now) => now - startedAt >= GiveUpSeconds;
 
-        /// <summary>True when the turret-fire rule does not apply: a too-big Porter goes for this very turret.</summary>
-        public static bool Exempt(bool tooBig, bool huntingTurret, bool sameTurret) => tooBig && huntingTurret && sameTurret;
-
         private static string M(float m) => m.ToString("0.0", CultureInfo.InvariantCulture);
 
         public static string GoLine(string trap, float meters) => $"goes to eat a trap ({trap}), {M(meters)} m away.";

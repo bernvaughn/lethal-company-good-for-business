@@ -109,9 +109,6 @@ namespace GoodForBusiness.Logic
             return (gate.x + dir.x * s, gate.y + dir.y * s, gate.z + dir.z * s);
         }
 
-        /// <summary>The seconds after the launch when a slime from inside is at its gate.</summary>
-        public static float GateTime(Lane lane) => lane.Delay + ToDoorSeconds;
-
         private static (float x, float y, float z) Normalize((float x, float y, float z) a)
         {
             float len = (float)Math.Sqrt(a.x * a.x + a.y * a.y + a.z * a.z);

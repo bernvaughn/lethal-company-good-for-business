@@ -21,7 +21,7 @@ namespace GoodForBusiness.Tests
         public void ItemAMonsterDroppedIsForage()
         {
             var f = Loose("Flask");
-            Assert.True(ForageRules.IsForageItem(f, None));
+            Assert.Null(ForageRules.LeftOutWhy(f, None));
         }
 
         [Fact]

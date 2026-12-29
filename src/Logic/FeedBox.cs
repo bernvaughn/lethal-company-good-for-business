@@ -28,7 +28,6 @@ namespace GoodForBusiness.Logic
         public static (float x, float y, float z) Center => (0f, (BodyHeight(1f) + Pad) / 2f, 0f);
 
         public static float HalfWidth(float scale) => Size.x / 2f * scale;
-        public static float HalfHeight(float scale) => Size.y / 2f * scale;
         public static float CenterY(float scale) => Center.y * scale;
     }
 }

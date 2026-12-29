@@ -6,8 +6,10 @@ namespace GoodForBusiness.Tests
     public class InteractReachTests
     {
         // Feed box: encloses the body dome (see FeedBox), scaled by the body scale.
+        private static float HalfHeight(float scale) => FeedBox.Size.y / 2f * scale;
+
         private static float Dist(float scale, float ex, float ey, float ez)
-            => InteractReach.BoxDistance(ex, ey - FeedBox.CenterY(scale), ez, FeedBox.HalfWidth(scale), FeedBox.HalfHeight(scale), FeedBox.HalfWidth(scale));
+            => InteractReach.BoxDistance(ex, ey - FeedBox.CenterY(scale), ez, FeedBox.HalfWidth(scale), HalfHeight(scale), FeedBox.HalfWidth(scale));
 
         [Fact] public void Inside_IsZero() => Assert.Equal(0f, InteractReach.BoxDistance(0.1f, 0.1f, 0f, 1f, 1f, 1f));
         [Fact] public void Face_Distance() => Assert.Equal(2f, InteractReach.BoxDistance(3f, 0f, 0f, 1f, 1f, 1f), 3);

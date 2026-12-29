@@ -108,17 +108,6 @@ namespace GoodForBusiness.Logic
             return (AttackPhase.Idle, false);
         }
 
-        /// <summary>The dog bites at most one slime per lunge: the first one in bite reach.</summary>
-        public static int PickDogBite(IReadOnlyList<float> distances, bool alreadyBitThisLunge)
-        {
-            if (alreadyBitThisLunge) return -1;
-            int best = -1;
-            float bestD = DogBiteReach;
-            for (int i = 0; i < distances.Count; i++)
-                if (distances[i] <= bestD) { best = i; bestD = distances[i]; }
-            return best;
-        }
-
         public static string LogLine(string monster, string slimeKind, int stage, NoticeReason reason, AttackStyle style, int damage)
             => $"[GoodForBusiness] Monster attack: {monster} ({style}) on {slimeKind} slime, size stage {stage}, noticed by {(reason == NoticeReason.Noise ? "noise" : "sight")}, {damage} damage.";
     }

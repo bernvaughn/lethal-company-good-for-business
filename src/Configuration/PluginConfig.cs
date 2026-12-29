@@ -408,143 +408,6 @@ namespace GoodForBusiness.Configuration
                     + (def.RequiredModGuid != null ? $" Needs the mod {def.RequiredModName}. Without it this kind is off." : "");
                 KindEnabled[def.Kind] = config.Bind(SlimeKindTable.Section, def.ConfigKey, true, text);
             }
-            MigrateOldEnableKeys(config);
-        }
-
-        /// <summary>One time, best effort: move the old [Medic Slime] RegrowPerDay value to [Grown Slime] RegrowPerDay.</summary>
-        private void RetireOldDangerKeys(ConfigFile config)
-        {
-            try
-            {
-                var prop = typeof(ConfigFile).GetProperty("OrphanedEntries", Compat.Reflect.All);
-                var orphans = prop?.GetValue(config) as Dictionary<ConfigDefinition, string>;
-                if (orphans == null) return;
-                bool any = false;
-                foreach (var key in ConfigRules.RetiredDangerKeys)
-                    any |= orphans.Remove(new ConfigDefinition("Danger", key));
-                bool distract = false;
-                foreach (var key in ConfigRules.RetiredDistractionKeys)
-                    distract |= orphans.Remove(new ConfigDefinition("Distraction Slime", key));
-                if (distract)
-                    GoodForBusinessPlugin.Log?.LogInfo("[GoodForBusiness] Retired the old [Distraction Slime] Distracts setting. Its value is not used. See NeverDistracts.");
-                if (!any && !distract) return;
-                if (!any) { config.Save(); return; }
-                GoodForBusinessPlugin.Log?.LogInfo("[GoodForBusiness] Retired the old [Danger] MonstersThatAttackSlimes and HungToDrySpidersAttackSlimes settings. Their values are not used. See MonstersThatIgnoreSlimes.");
-                config.Save();
-            }
-            catch (System.Exception e)
-            {
-                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not drop the retired Danger settings. They are ignored. " + e.Message);
-            }
-        }
-
-        private void MigrateRescueRange(ConfigFile config)
-        {
-            try
-            {
-                var moved = ConfigRules.MigratedOldDefault(RescueRangeMeters.Value, RescueRules.OldRescueRange, RescueRules.DefaultRescueRange);
-                if (moved == null) return;
-                RescueRangeMeters.Value = moved.Value;
-                GoodForBusinessPlugin.Log?.LogInfo("[GoodForBusiness] Moved [Rescue Slime] RescueRangeMeters to the new default 80");
-                config.Save();
-            }
-            catch (System.Exception e)
-            {
-                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not move RescueRangeMeters to the new default. " + e.Message);
-            }
-        }
-
-        private void MigrateHurtVolume(ConfigFile config)
-        {
-            try
-            {
-                var moved = ConfigRules.MigratedOldDefault(HurtSoundVolume.Value, HurtNote.OldVolumeDefault, HurtNote.VolumeDefault);
-                if (moved == null) return;
-                HurtSoundVolume.Value = moved.Value;
-                GoodForBusinessPlugin.Log?.LogInfo("[GoodForBusiness] Moved [Visuals] HurtSoundVolume to the new default 0.8");
-                config.Save();
-            }
-            catch (System.Exception e)
-            {
-                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not move HurtSoundVolume to the new default. " + e.Message);
-            }
-        }
-
-        private void MigrateDangerDefaults(ConfigFile config)
-        {
-            try
-            {
-                var any = false;
-                any |= MigrateList(MonstersThatIgnoreSlimes, SlimeCombat.DefaultIgnored, SlimeCombat.PreviousIgnored);
-                any |= MigrateList(HarmlessCreatures, SlimeCombat.DefaultHarmless, SlimeCombat.PreviousHarmless);
-                any |= MigrateList(MonstersThatIgnoreTooBigSlimes, SlimeCombat.DefaultIgnoredTooBig, SlimeCombat.PreviousIgnoredTooBig);
-                any |= MigrateList(MonstersToAlwaysKeepClearOf, SlimeCombat.DefaultAlwaysKeepClear, SlimeCombat.PreviousAlwaysKeepClear);
-                if (any) config.Save();
-            }
-            catch (System.Exception e)
-            {
-                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not move the [Danger] name lists to the new defaults. " + e.Message);
-            }
-        }
-
-        private static bool MigrateList(ConfigEntry<string> entry, string newDefault, string[] previous)
-        {
-            var moved = ConfigRules.MigratedNameList(entry.Value, newDefault, previous);
-            if (moved == null) return false;
-            var added = System.Linq.Enumerable.Except(SlimeCombat.ParseNames(moved), SlimeCombat.ParseNames(entry.Value));
-            entry.Value = moved;
-            GoodForBusinessPlugin.Log?.LogInfo($"[GoodForBusiness] Moved [Danger] {entry.Definition.Key} to the new default (added {string.Join(", ", added)}).");
-            return true;
-        }
-
-        private void MigrateOldRegrow(ConfigFile config)
-        {
-            try
-            {
-                var prop = typeof(ConfigFile).GetProperty("OrphanedEntries", Compat.Reflect.All);
-                var orphans = prop?.GetValue(config) as Dictionary<ConfigDefinition, string>;
-                if (orphans == null) return;
-                var old = new ConfigDefinition("Medic Slime", "RegrowPerDay");
-                if (!orphans.TryGetValue(old, out var raw)) return;
-                var moved = ConfigRules.MigratedRegrow(raw, GrownSlimeRegrowPerDay.Value, (float)GrownSlimeRegrowPerDay.DefaultValue);
-                orphans.Remove(old);
-                if (moved.HasValue)
-                {
-                    GrownSlimeRegrowPerDay.Value = moved.Value;
-                    GoodForBusinessPlugin.Log?.LogInfo($"[GoodForBusiness] Moved [Medic Slime] RegrowPerDay ({raw}) to [Grown Slime] RegrowPerDay.");
-                }
-                config.Save();
-            }
-            catch (System.Exception e)
-            {
-                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not move the old RegrowPerDay setting. The default is used. " + e.Message);
-            }
-        }
-
-        /// <summary>One time, best effort: move the old [&lt;Kind&gt; Slime] Enable values to [Slime Kinds].</summary>
-        private void MigrateOldEnableKeys(ConfigFile config)
-        {
-            try
-            {
-                var prop = typeof(ConfigFile).GetProperty("OrphanedEntries", Compat.Reflect.All);
-                var orphans = prop?.GetValue(config) as Dictionary<ConfigDefinition, string>;
-                if (orphans == null) return;
-                bool moved = false;
-                foreach (var def in SlimeKindTable.All)
-                {
-                    var old = new ConfigDefinition(def.Name.Replace("BeeLover", "Bee Lover") + " Slime", "Enable");
-                    if (!orphans.TryGetValue(old, out var raw)) continue;
-                    if (bool.TryParse(raw, out var value)) KindEnabled[def.Kind].Value = value;
-                    orphans.Remove(old);
-                    moved = true;
-                    GoodForBusinessPlugin.Log?.LogInfo($"[GoodForBusiness] Moved [{old.Section}] Enable ({raw}) to [{SlimeKindTable.Section}] {def.ConfigKey}.");
-                }
-                if (moved) config.Save();
-            }
-            catch (System.Exception e)
-            {
-                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] Could not move the old Enable settings to [Slime Kinds]. Defaults are used. " + e.Message);
-            }
         }
 
         public PluginConfig(ConfigFile config)
@@ -975,8 +838,6 @@ namespace GoodForBusiness.Configuration
                 "Grown slimes leave the ship and wander near it on a moon.");
             WanderRangePerSizeStage = config.Bind("Wander", "WanderRangePerSizeStage", WanderTable.DefaultRange,
                 "How far a grown slime may wander from its launch landing spot or the ramp, in metres per size stage. Applies only to an idle slime or one roaming for a job spot; never to a slime travelling to the facility, on a trip or going home.");
-            var migratedRange = WanderTable.MigrateRange(WanderRangePerSizeStage.Value);
-            if (migratedRange != WanderRangePerSizeStage.Value) WanderRangePerSizeStage.Value = migratedRange;
             TooBigRoamMetersPerSizeStage = config.Bind("Wander", "TooBigRoamMetersPerSizeStage", TooBigRoam.DefaultRange,
                 "How far from the ship ramp a slime too big for the ship roams while landed, in metres, one entry per size stage. Only the too-big stages are used. A braver slime goes a little farther.");
             LaunchOnLanding = config.Bind("Wander", "LaunchOnLanding", true,
@@ -1132,11 +993,6 @@ namespace GoodForBusiness.Configuration
             HookStageBonus(ScoutSpeedMultiplierPerSizeStage, StageBonus.DefaultScoutSpeedMultipliers, StageBonus.ScoutSpeedMin, float.MaxValue, false);
             HookStageBonus(ForagerCarryCountPerSizeStage, ForageRules.DefaultCarryCounts, 1f, ForageRules.MaxCarry, false);
             HookStageBonus(PorterCarryCountPerSizeStage, PorterRules.DefaultCarryCounts, 1f, PorterRules.MaxCarry, false);
-            MigrateOldRegrow(config);
-            MigrateDangerDefaults(config);
-            MigrateHurtVolume(config);
-            MigrateRescueRange(config);
-            RetireOldDangerKeys(config);
             OnHealthChanged(GrownSlimeHealthPerSizeStage);
             GrownSlimeHealthPerSizeStage.SettingChanged += (_, __) => OnHealthChanged(GrownSlimeHealthPerSizeStage);
             OnStageCostsChanged(StageGrowthCosts);

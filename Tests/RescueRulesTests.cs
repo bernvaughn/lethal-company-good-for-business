@@ -55,12 +55,6 @@ namespace GoodForBusiness.Tests
             Assert.False(RescueRules.ShowsTried(RescueSkip.Goes)); Assert.False(RescueRules.ShowsTried(RescueSkip.Carried)); Assert.False(RescueRules.ShowsTried(RescueSkip.NotNearest));
         }
 
-        [Fact] public void OldRangeOf40MovesTo80AndAnEditedOneStays()
-        {
-            Assert.Equal(80f, ConfigRules.MigratedOldDefault(40f, RescueRules.OldRescueRange, RescueRules.DefaultRescueRange));
-            Assert.Null(ConfigRules.MigratedOldDefault(55f, RescueRules.OldRescueRange, RescueRules.DefaultRescueRange));
-        }
-
         [Fact] public void NoCandidatesIsMinusOne() => Assert.Equal(-1, Pick());
 
         [Fact] public void PicksTheNearest() => Assert.Equal(1, Pick(Hung(1, 30), Hung(2, 10), Hung(3, 20)));

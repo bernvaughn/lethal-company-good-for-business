@@ -49,6 +49,8 @@ namespace GoodForBusiness.Tests
             Assert.Equal("away", SlimeRoster.PlaceWord(SlimePlace.Away));
         }
 
+        private const int MaxLine = 50; // each roster line stays under this many characters
+
         [Fact]
         public void EveryKindHasAShortLine()
         {
@@ -56,7 +58,7 @@ namespace GoodForBusiness.Tests
             foreach (var place in new[] { SlimePlace.Ship, SlimePlace.Facility, SlimePlace.Outside, SlimePlace.Deck, SlimePlace.Away })
             {
                 var r = TooBig(); r.Kind = d.Kind; r.Place = place; r.Fed = 123456; r.FedGoal = 123456;
-                foreach (var line in SlimeRoster.RowLines(r)) Assert.True(line.Length < SlimeRoster.MaxLine, line);
+                foreach (var line in SlimeRoster.RowLines(r)) Assert.True(line.Length < MaxLine, line);
             }
         }
 
@@ -89,7 +91,7 @@ namespace GoodForBusiness.Tests
         [InlineData("slimes", false)]
         [InlineData("slimes lists", false)]
         [InlineData("", false)]
-        public void RosterCommand(string typed, bool expected) => Assert.Equal(expected, SlimeLore.IsRosterCommand(typed));
+        public void RosterCommand(string typed, bool expected) => Assert.Equal(expected, SlimeRoster.ParsePage(typed) != null);
 
         [Fact]
         public void LoreListHasTheMenuEntry() => Assert.Contains("> SLIMES LIST", SlimeLore.ListText(SlimeLore.All, _ => true));

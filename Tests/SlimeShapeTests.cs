@@ -7,13 +7,6 @@ namespace GoodForBusiness.Tests
     public class SlimeShapeTests
     {
         [Fact]
-        public void FlattenClampsLowVertices()
-        {
-            Assert.Equal(-0.3f, SlimeShape.FlattenY(-0.5f, -0.3f));
-            Assert.Equal(0.1f, SlimeShape.FlattenY(0.1f, -0.3f));
-        }
-
-        [Fact]
         public void EyesAreRoundOvals()
         {
             foreach (float cx in new[] { 0.26f, 0.74f })

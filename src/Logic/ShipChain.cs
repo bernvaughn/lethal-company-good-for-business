@@ -42,14 +42,6 @@ namespace GoodForBusiness.Logic
             return s;
         }
 
-        /// <summary>The depths of the existing links, then of the slimes that were too late. The first depths do not change.</summary>
-        public static float[] AppendStragglers(IReadOnlyList<float> existing, IReadOnlyList<float> stragglers)
-        {
-            var all = new List<float>(existing);
-            all.AddRange(stragglers);
-            return Depths(all);
-        }
-
         /// <summary>How far down the lowest point of the last link hangs under the hull bottom.</summary>
         public static float Reach(float bottomDepth, float bottomRadius) => PivotGap + bottomDepth + bottomRadius;
 
@@ -83,25 +75,5 @@ namespace GoodForBusiness.Logic
             return (l.x / theta * horiz, -drop, l.z / theta * horiz);
         }
 
-        /// <summary>
-        /// How long a join flight takes, in seconds. It is at least the time to fly the distance and at least the time the link
-        /// before it still needs plus a spacing, so the links arrive in the order they started. Clamped to 2..8 s.
-        /// </summary>
-        public static float JoinDuration(float distance, float flySpeed, float previousArrivesIn)
-        {
-            float d = Math.Max(distance / Math.Max(0.1f, flySpeed), previousArrivesIn + ArrivalSpacingSeconds);
-            return Math.Max(2f, Math.Min(8f, d));
-        }
-
-        /// <summary>
-        /// True when the lowest link must drop (landing) or must not join yet (take-off): its lowest point is within
-        /// <paramref name="clearance"/> of the ground. <paramref name="groundDistance"/> is below zero when there is no ground.
-        /// </summary>
-        public static bool ShouldDrop(float reach, float groundDistance, float clearance)
-            => groundDistance >= 0f && groundDistance - reach <= clearance;
-
-
-        /// <summary>The server time the link at <paramref name="indexFromBottom"/> (0 = the lowest) lets go.</summary>
-        public static float ReleaseTime(int indexFromBottom, float start) => start + indexFromBottom * ReleaseIntervalSeconds;
     }
 }

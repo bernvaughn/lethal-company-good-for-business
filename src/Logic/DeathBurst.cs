@@ -23,7 +23,6 @@ namespace GoodForBusiness.Logic
         public const int MaxLive = 200;
         /// <summary>A player hit this soon after a blast near the slime counts as an explosive death.</summary>
         public const float BlastWindowSeconds = 0.5f;
-        public const float ShrinkSeconds = 1.5f;
         public const float PuffSeconds = 0.2f;
         public const float PuffScale = 1.15f;
 

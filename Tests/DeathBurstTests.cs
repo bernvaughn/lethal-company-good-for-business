@@ -68,7 +68,7 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void ShrinkIsVisibleAndEndsAtZero()
         {
-            float s = DeathBurst.ShrinkSeconds;
+            const float s = 1.5f; // seconds a burst blob takes to shrink
             Assert.True(DeathBurst.ShrinkFactor(0f, s) >= 1f);
             Assert.True(DeathBurst.ShrinkFactor(0.2f, s) > 1f);
             Assert.True(DeathBurst.ShrinkFactor(0.8f, s) > 0.5f);

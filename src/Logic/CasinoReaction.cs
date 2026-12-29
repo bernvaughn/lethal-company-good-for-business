@@ -101,10 +101,6 @@ namespace GoodForBusiness.Logic
             }
         }
 
-        /// <summary>A result beats a watch. A bigger result beats a smaller one of the same kind.</summary>
-        public static bool Overrides(CasinoReact incoming, CasinoReact current)
-            => incoming != CasinoReact.None && (current == CasinoReact.None || current == CasinoReact.Watch || incoming != CasinoReact.Watch);
-
         /// <summary>A random delay of 0 to 0.4 s for one slime. The roll is 0..1.</summary>
         public static float Delay(double roll)
         {

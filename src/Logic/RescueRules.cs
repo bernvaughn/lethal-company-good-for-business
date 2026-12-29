@@ -35,8 +35,6 @@ namespace GoodForBusiness.Logic
     public static class RescueRules
     {
         public const float DefaultRescueRange = 80f;
-        /// <summary>The range a grown slime had before. A config that still holds it moves to <see cref="DefaultRescueRange"/>.</summary>
-        public const float OldRescueRange = 40f;
         public const float DefaultRescueRangeTooBig = 150f;
         public const float DefaultRescueSeconds = 8f;
         public const float DefaultEatRange = 4f;

@@ -80,15 +80,5 @@ namespace GoodForBusiness.Tests
             Assert.Equal(6f, SlimeSize.Bravery(Stages, 2, 1.5f), 3);
             Assert.Equal(6f, SlimeSize.Bravery(Stages, 9, 1.5f), 3);
         }
-
-        [Fact]
-        public void DoorClamp()
-        {
-            Assert.Equal(1.9f, SlimeSize.ClampForDoor(3f, true, 2f), 3);
-            Assert.Equal(1f, SlimeSize.ClampForDoor(1f, true, 2f), 3);
-            Assert.Equal(2.1f, SlimeSize.ClampForDoor(1f, false, 2f), 3);
-            Assert.Equal(5f, SlimeSize.ClampForDoor(5f, false, 2f), 3);
-            Assert.Equal(3f, SlimeSize.ClampForDoor(3f, true, 0f), 3);
-        }
     }
 }

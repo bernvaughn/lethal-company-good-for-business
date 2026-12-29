@@ -52,13 +52,6 @@ namespace GoodForBusiness.Tests
             Assert.True(SlimeCombat.Attacks("Hoarding bug", SlimeType.Equipment, none));
         }
 
-        [Fact]
-        public void RetiredKeysAreNamed()
-        {
-            Assert.Contains("MonstersThatAttackSlimes", ConfigRules.RetiredDangerKeys);
-            Assert.Contains("HungToDrySpidersAttackSlimes", ConfigRules.RetiredDangerKeys);
-        }
-
         [Fact] public void SmallSlimeFlees() =>
             Assert.Equal(HitReaction.Flee, SlimeCombat.React(1, SlimeType.Equipment, true, S()));
 
@@ -262,12 +255,10 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void TurretIsOnTheDefaultKeepClearListAndMigrates()
+        public void TurretIsOnTheDefaultKeepClearList()
         {
             Assert.Contains("Turret", SlimeCombat.ParseNames(SlimeCombat.DefaultAlwaysKeepClear));
             Assert.True(Keeps("Turret", SlimeType.Porter));
-            foreach (var prev in SlimeCombat.PreviousAlwaysKeepClear)
-                Assert.Equal(SlimeCombat.DefaultAlwaysKeepClear, ConfigRules.MigratedNameList(prev, SlimeCombat.DefaultAlwaysKeepClear, SlimeCombat.PreviousAlwaysKeepClear));
         }
 
         [Fact]

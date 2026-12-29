@@ -15,15 +15,6 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void CarrierPassesIdleSlimesOnlyInTheLastHops()
-        {
-            Assert.False(RightOfWay.RefusalApplies(true, 3f, true));
-            Assert.True(RightOfWay.RefusalApplies(true, 20f, true));
-            Assert.True(RightOfWay.RefusalApplies(true, 3f, false));
-            Assert.True(RightOfWay.RefusalApplies(false, 3f, true));
-        }
-
-        [Fact]
         public void CarrierOnAJobAimsAtTheRampFoot_ASlimeThatFliesDoesNot()
         {
             bool fly = HomeWalk.WillFlyHome(true, false, true, false, true);

@@ -42,10 +42,14 @@ namespace GoodForBusiness.Tests
             }
         }
 
+        private const int MaxWords = 120;
+
+        private static int WordCount(string text) => text.Split(new[] { ' ', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries).Length;
+
         [Fact] public void FilledEntry_IsAtMost120Words()
         {
             foreach (var e in SlimeLore.All)
-                Assert.True(SlimeLore.WordCount(e.Text()) <= SlimeLore.MaxWords, e.Title + " has " + SlimeLore.WordCount(e.Text()) + " words");
+                Assert.True(WordCount(e.Text()) <= MaxWords, e.Title + " has " + WordCount(e.Text()) + " words");
         }
 
         [Fact] public void Fill_UsesLiveValue_ElseDefault()

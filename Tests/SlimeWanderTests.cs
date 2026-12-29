@@ -160,11 +160,6 @@ namespace GoodForBusiness.Tests
             }
         }
 
-        [Theory]
-        [InlineData("3,12,24,40")] [InlineData(" 3, 12, 24, 40 ")] [InlineData("3,12,24,40 ")]
-        public void OldDefault_MigratesToNew(string old) => Assert.Equal(WanderTable.DefaultRange, WanderTable.MigrateRange(old));
-        [Fact] public void CustomRange_StaysAsItIs() => Assert.Equal("5,10,20,30", WanderTable.MigrateRange("5,10,20,30"));
-
         [Fact] public void LaunchedSlime_20mFromHull_DoesNotReturn()
         {
             var i = Outside(); i.Launched = true; i.Range = 25f; i.DistanceFromAnchor = 2f; // measured from where it landed

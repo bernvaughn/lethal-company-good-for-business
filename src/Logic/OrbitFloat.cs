@@ -233,20 +233,8 @@ namespace GoodForBusiness.Logic
             return u * u * (3f - 2f * u);
         }
 
-        /// <summary>A smooth glide from one point to another over <paramref name="duration"/> seconds.</summary>
-        public static (float x, float y, float z) Glide((float x, float y, float z) from, (float x, float y, float z) to, float t, float duration)
-        {
-            float u = duration <= 0f ? 1f : Math.Max(0f, Math.Min(1f, t / duration));
-            u = u * u * (3f - 2f * u);
-            return (from.x + (to.x - from.x) * u, from.y + (to.y - from.y) * u, from.z + (to.z - from.z) * u);
-        }
-
         /// <summary>Metres per second of a lift from far away (a slime flying back from the ground).</summary>
         public const float FlySpeed = 8f;
-
-        /// <summary>How long a lift takes: at least <see cref="LiftSeconds"/>, longer when it starts far from the ship.</summary>
-        public static float LiftDuration(float distanceFromShip)
-            => Math.Min(14f, Math.Max(LiftSeconds, distanceFromShip / FlySpeed));
 
         /// <summary>Extra height on a long flight, so the slime flies back in a visible arc. Zero at both ends and for a short lift.</summary>
         public static float ArcHeight(float distanceFromShip, float t, float duration)

@@ -148,29 +148,6 @@ public class SoftLinkTests
     }
 
     [Fact]
-    public void Without_the_gorilla_mod_a_monster_called_gorilla_is_not_a_gorilla()
-    {
-        var env = new FakeEnvironment();
-        var link = env.Link(ModSpecs.Gorilla);
-        Assert.False(link.IsInstance(ModSpecs.GorillaType, new Gorilla()));
-        Assert.False(link.IsInstance(ModSpecs.GorillaType, null));
-        Assert.Empty(env.Lookups);
-        Assert.Equal(0, env.Warnings);
-    }
-
-    [Fact]
-    public void With_the_gorilla_mod_its_own_type_is_a_gorilla_and_another_type_is_not()
-    {
-        var env = EmitFakes.Installed(ModSpecs.Gorilla);
-        var link = env.Link(ModSpecs.Gorilla);
-        var real = Activator.CreateInstance(env.Types[ModSpecs.GorillaType])!;
-        Assert.True(link.IsInstance(ModSpecs.GorillaType, real));
-        Assert.False(link.IsInstance(ModSpecs.GorillaType, new Gorilla()));
-    }
-
-    private sealed class Gorilla { }
-
-    [Fact]
     public void A_full_start_with_no_optional_mod_logs_one_info_line_per_mod_and_nothing_else()
     {
         var env = new FakeEnvironment();

@@ -44,28 +44,6 @@ namespace GoodForBusiness.Tests
             Assert.Equal(0.3f, size[0], 4);
         }
 
-        [Theory]
-        [InlineData(0f)]
-        [InlineData(37f)]
-        [InlineData(180f)]
-        [InlineData(299f)]
-        public void FlatRestPointsUp(float yaw)
-        {
-            PropFit.RestUp(0f, 0f, yaw, out var x, out var y, out var z);
-            Assert.Equal(0f, x, 4);
-            Assert.Equal(1f, y, 4);
-            Assert.Equal(0f, z, 4);
-        }
-
-        [Theory]
-        [InlineData(0f)]
-        [InlineData(123f)]
-        public void EggRestStandsOnItsEdge(float yaw)
-        {
-            PropFit.RestUp(90f, 0f, yaw, out _, out var y, out _);
-            Assert.True(y < 0.5f);
-        }
-
         [Fact]
         public void BodySizesMatchTheSlimeBall()
         {

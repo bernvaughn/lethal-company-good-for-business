@@ -16,7 +16,6 @@ namespace GoodForBusiness.Logic
         public static bool IsAway(BeeTripPhase phase) => phase != BeeTripPhase.Home;
         public static bool Hidden(BeeTripPhase phase) => phase == BeeTripPhase.Away;
         public static bool PromptOn(BeeTripPhase phase) => phase == BeeTripPhase.Home;
-        public static bool ScanOn(BeeTripPhase phase) => phase == BeeTripPhase.Home;
         public static bool CollidersOn(BeeTripPhase phase) => phase == BeeTripPhase.Home;
 
         /// <summary>The trip must end now: the ship is leaving, or it is not on the ground.</summary>

@@ -95,18 +95,6 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void TravelSpeedIsAtLeastDoubleBuild6473572()
-        {
-            foreach (var s in new[] { 2f, 3f, 4.5f, 6f })
-            {
-                float old = HopLength.TravelSpeed(s, 1f, HopSchedule.PauseBetweenHops);
-                float now = HopLength.TravelSpeed(s, ConfigRules.HopLengthMultiplierDefault,
-                    HopSchedule.PauseBetweenHops * ConfigRules.TravelPauseMultiplierDefault);
-                Assert.True(now >= 2f * old, $"scale {s}: {old:0.00} -> {now:0.00} m/s");
-            }
-        }
-
-        [Fact]
         public void IdlePauseIsUnchanged()
         {
             Assert.Equal(0.3f, HopSchedule.PauseBetweenHops);

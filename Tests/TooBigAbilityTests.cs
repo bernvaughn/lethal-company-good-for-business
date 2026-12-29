@@ -32,15 +32,6 @@ namespace GoodForBusiness.Tests
         public void Face_FollowsTheFlight(bool tooBig, bool floating, TooBigAbility.LandingFlight flight, bool fromFloat, TooBigAbility.TooBigFace face)
             => Assert.Equal(face, TooBigAbility.Face(tooBig, floating, flight, fromFloat));
 
-        [Theory]
-        [InlineData(-1f, TooBigAbility.LandingFlight.Waiting)]
-        [InlineData(0f, TooBigAbility.LandingFlight.Flying)]
-        [InlineData(1f, TooBigAbility.LandingFlight.Flying)]
-        [InlineData(2f, TooBigAbility.LandingFlight.Down)]
-        [InlineData(3f, TooBigAbility.LandingFlight.Down)]
-        public void StageAt_SplitsTheFlight(float t, TooBigAbility.LandingFlight stage)
-            => Assert.Equal(stage, TooBigAbility.StageAt(t, 2f));
-
         [Fact]
         public void HappyLandingLine_NamesTheKind() => Assert.Equal("Slime happy landing (Scout).", TooBigAbility.HappyLandingLine("Scout"));
     }

@@ -10,7 +10,6 @@ namespace GoodForBusiness.Logic
     {
         public SlimeCommandResult(SlimeType? kind) { Kind = kind; }
         public SlimeType? Kind { get; }
-        public bool IsList => Kind == null;
     }
 
     /// <summary>

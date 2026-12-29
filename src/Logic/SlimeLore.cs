@@ -35,8 +35,6 @@ namespace GoodForBusiness.Logic
     public static class SlimeLore
     {
         public const string ListKeyword = "slimes";
-        public const int MaxWords = 120;
-
         /// <summary>Every <c>{Key}</c> a row may use, with its default text.</summary>
         public static readonly IReadOnlyDictionary<string, string> Defaults = new Dictionary<string, string>
         {
@@ -125,9 +123,6 @@ namespace GoodForBusiness.Logic
                 return Defaults.TryGetValue(key, out var d) ? d : m.Value;
             });
 
-        /// <summary>True when the typed line is the roster command. Case and extra spaces do not matter.</summary>
-        public static bool IsRosterCommand(string? typed) => SlimeRoster.ParsePage(typed) != null;
-
         public static string LockedText(SlimeLoreEntry entry)
             => entry.Title + "\n\nNo data on this slime yet. Scan one, baby or grown.\n\n";
 
@@ -140,8 +135,6 @@ namespace GoodForBusiness.Logic
                 sb.Append("> ").Append(SlimeCommand.For(e).ToUpperInvariant()).Append(isScanned(e) ? "" : "  [no data]").Append('\n');
             return sb.Append('\n').ToString();
         }
-
-        public static int WordCount(string text) => text.Split(new[] { ' ', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries).Length;
 
         /// <summary>The saved scans: kind names, comma separated.</summary>
         public static string WriteScans(IEnumerable<SlimeType> kinds) => string.Join(",", kinds.Distinct().Select(k => k.ToString()));

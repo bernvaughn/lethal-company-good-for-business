@@ -134,9 +134,6 @@ namespace GoodForBusiness.Logic.SoftMods
         /// <summary>The resolved member of a type, or null when the link is not Ready or the member is optional and missing.</summary>
         public MemberInfo? Member(string typeFullName, string name) => Ready && _members.TryGetValue(typeFullName + "." + name, out var m) ? m : null;
 
-        /// <summary>True when the link is Ready and the object is an instance of the type. Never looks at the object's name.</summary>
-        public bool IsInstance(string typeFullName, object? o) => o != null && TypeOf(typeFullName) is Type t && t.IsInstanceOfType(o);
-
         /// <summary>Diagnostics must never turn off a working link or stop the other probes.</summary>
         public void Check(string noun, Func<int> read, Func<string>? detail = null)
         {

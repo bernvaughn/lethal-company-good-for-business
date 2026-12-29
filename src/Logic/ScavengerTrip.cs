@@ -248,9 +248,6 @@ namespace GoodForBusiness.Logic
 
         public void Remove(int player) => _entries.RemoveAll(e => e.Player == player);
 
-        /// <summary>Drops every entry for which <paramref name="alive"/> is true. A revived crewmate needs no trip.</summary>
-        public void DropAlive(Func<int, bool> alive) => _entries.RemoveAll(e => alive(e.Player));
-
         public void Clear() => _entries.Clear();
     }
 

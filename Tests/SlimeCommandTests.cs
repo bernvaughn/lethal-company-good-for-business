@@ -33,7 +33,7 @@ namespace GoodForBusiness.Tests
         {
             var r = SlimeCommand.Parse(typed);
             Assert.NotNull(r);
-            Assert.True(r!.Value.IsList);
+            Assert.Null(r!.Value.Kind);
         }
 
         [Fact] public void SpacedKindAndSubmittedPageLine()

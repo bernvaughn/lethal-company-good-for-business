@@ -113,13 +113,5 @@ namespace GoodForBusiness.Logic
 
         /// <summary>A returning slime flies into the ship once it is this close to the hull.</summary>
         public static bool ShouldFlyIn(float hullDistance, float launchMax) => hullDistance <= launchMax;
-
-        /// <summary>The spots that stay clear of the grown hull box. A spot picker uses this as its filter.</summary>
-        public static List<(float x, float z)> Filter(IEnumerable<(float x, float z)> spots, (float x, float z) min, (float x, float z) max, float margin)
-        {
-            var list = new List<(float x, float z)>();
-            foreach (var s in spots) if (!Inside(s, min, max, margin)) list.Add(s);
-            return list;
-        }
     }
 }

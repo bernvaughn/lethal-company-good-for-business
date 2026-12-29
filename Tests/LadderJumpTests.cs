@@ -23,7 +23,7 @@ namespace GoodForBusiness.Tests
         {
             Assert.True(LadderJump.FindClimb(Route((0, 0, 0), (5, 0, 0), (5, 6, 1), (9, 6, 1)), LadderJump.StepLimit, out var c));
             Assert.Equal(5f, c.Foot.x);
-            Assert.Equal(6f, c.Rise);
+            Assert.Equal(6f, c.Top.y - c.Foot.y);
         }
 
         [Fact]
@@ -47,7 +47,7 @@ namespace GoodForBusiness.Tests
         public void DropIsFound()
         {
             Assert.True(LadderJump.FindClimb(Route((0, 8, 0), (3, 8, 0), (3, 1, 0)), LadderJump.StepLimit, out var c));
-            Assert.Equal(-7f, c.Rise);
+            Assert.Equal(-7f, c.Top.y - c.Foot.y);
         }
 
         [Theory]
@@ -82,15 +82,6 @@ namespace GoodForBusiness.Tests
                 new ColliderFacts { LargestExtent = 40f, IsShip = true }, new ColliderFacts { LargestExtent = 40f, IsTrigger = true },
             })
                 Assert.False(LadderJump.ArcBlocks(f, 10f));
-        }
-
-        [Fact]
-        public void LandingRingStartsAtTheEndAndStaysWithinThreeMeters()
-        {
-            var ring = LadderJump.LandingRing((10f, 5f, 20f), 3f);
-            Assert.Equal((10f, 20f), ring[0]);
-            Assert.True(ring.Count >= 9);
-            Assert.All(ring, p => Assert.True(Math.Sqrt((p.x - 10f) * (p.x - 10f) + (p.z - 20f) * (p.z - 20f)) <= 3.001f));
         }
 
         [Fact]

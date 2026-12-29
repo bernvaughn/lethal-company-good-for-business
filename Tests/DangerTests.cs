@@ -167,9 +167,6 @@ namespace GoodForBusiness.Tests
             Assert.True(PorterRules.Deferred(25f, 10f));
             Assert.False(PorterRules.Deferred(25f, 25f));
         }
-
-        [Fact]
-        public void LineNamesTheItem() => Assert.Equal("Porter leaves Shovel in a turret's fire; takes it later.", PorterRules.TurretLine("Shovel"));
     }
 
     public class GorillaAlreadyLineTests

@@ -9,6 +9,8 @@ namespace GoodForBusiness.Tests
     {
         private static readonly (float, float, float) Door = (0.5f, 1.4f, 1.1f);
 
+        private static bool IsNeutral(BodyPoseResult r) => r.X == 1f && r.Y == 1f && r.Z == 1f && r.Lift == 1f && r.PosXZ == 1f;
+
         private static float Stretch(float t) => 1f + 0.2f * (float)Math.Sin(t * 6f);
 
         private static BodyPoseResult At(BodyEffect e, float t, bool on)
@@ -25,7 +27,7 @@ namespace GoodForBusiness.Tests
                 var on = At(e, t, true);
                 Assert.True(on.X > 0f && on.Y > 0f && on.Z > 0f);
                 var cut = At(e, t, false);
-                Assert.True(cut.IsNeutral, $"{e} at {t}: not neutral after the cut");
+                Assert.True(IsNeutral(cut), $"{e} at {t}: not neutral after the cut");
             }
         }
 
@@ -42,7 +44,7 @@ namespace GoodForBusiness.Tests
 
         [Theory, MemberData(nameof(Effects))]
         public void NoSquishSettingKeepsEveryEffectNeutral(BodyEffect e)
-            => Assert.True(BodyPose.Resolve(e, false, 1.4f, Door).IsNeutral);
+            => Assert.True(IsNeutral(BodyPose.Resolve(e, false, 1.4f, Door)));
 
         [Fact]
         public void DoorFadeEndsNeutralAtOne()
@@ -51,7 +53,7 @@ namespace GoodForBusiness.Tests
             Assert.Equal(p.X, BodyPose.WithFade(p, 1f).X);
             var gone = BodyPose.WithFade(p, 0f);
             Assert.Equal(0f, gone.Y);
-            Assert.True(BodyPose.WithFade(BodyPoseResult.Neutral, 1f).IsNeutral);
+            Assert.True(IsNeutral(BodyPose.WithFade(BodyPoseResult.Neutral, 1f)));
         }
 
         [Theory]
@@ -76,8 +78,8 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void BounceEffectResolvesAndIsNeutralWithoutSquish()
         {
-            Assert.False(BodyPose.Resolve(BodyEffect.Bounce, true, 0.7f, Door).IsNeutral);
-            Assert.True(BodyPose.Resolve(BodyEffect.Bounce, false, 0.7f, Door).IsNeutral);
+            Assert.False(IsNeutral(BodyPose.Resolve(BodyEffect.Bounce, true, 0.7f, Door)));
+            Assert.True(IsNeutral(BodyPose.Resolve(BodyEffect.Bounce, false, 0.7f, Door)));
         }
     }
 }

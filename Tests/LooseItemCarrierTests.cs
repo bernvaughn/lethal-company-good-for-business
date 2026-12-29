@@ -48,8 +48,8 @@ namespace GoodForBusiness.Tests
             Assert.Equal(expected, LooseItemCarrier.For(f));
             Assert.NotEqual(ItemCarrier.None, LooseItemCarrier.For(f));
             // The three carriers' own tests agree: exactly one accepts it.
-            bool forager = ForageRules.IsForageItem(f, NoNever);
-            bool porter = PorterRules.MayCarry(f);
+            bool forager = ForageRules.LeftOutWhy(f, NoNever) == null;
+            bool porter = PorterRules.LeftOutWhy(f) == null;
             bool scav = LooseItemCarrier.IsScavengerKind(f);
             Assert.Equal(1, (forager ? 1 : 0) + (porter ? 1 : 0) + (scav ? 1 : 0));
             Assert.Equal(expected == ItemCarrier.Forager, forager);

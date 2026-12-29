@@ -6,12 +6,6 @@ namespace GoodForBusiness.Logic
     /// <summary>Pure rules for the baby slime look and for which eggs hatch. No game types.</summary>
     public static class SlimeShape
     {
-        /// <summary>Clamp a vertex height so the bottom of the sphere is flat.</summary>
-        public static float FlattenY(float y, float floorY)
-        {
-            return y < floorY ? floorY : y;
-        }
-
         /// <summary>True when the pixel at (u, v) is part of the happy carved face. Face space is 0..1, v up.</summary>
         public static bool IsFaceFeature(float u, float v)
         {

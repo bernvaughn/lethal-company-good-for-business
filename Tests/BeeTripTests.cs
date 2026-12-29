@@ -13,7 +13,6 @@ namespace GoodForBusiness.Tests
         public void PhaseFlags(BeeTripPhase phase, bool on, bool hidden)
         {
             Assert.Equal(on, BeeTrip.PromptOn(phase));
-            Assert.Equal(on, BeeTrip.ScanOn(phase));
             Assert.Equal(on, BeeTrip.CollidersOn(phase));
             Assert.Equal(hidden, BeeTrip.Hidden(phase));
             Assert.Equal(!on, BeeTrip.IsAway(phase));
