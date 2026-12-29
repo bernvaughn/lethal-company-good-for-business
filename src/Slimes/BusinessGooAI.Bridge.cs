@@ -69,7 +69,7 @@ namespace GoodForBusiness.Slimes
             var strip = s.Strip;
             if (_bridgeBlocked.Contains(s.Cell)) return BridgeUnreachable(s, "");
             float span = BridgeJump.Span(strip, r);
-            float reach = JumpReach;
+            float reach = BridgeReach;
             var launch = BridgeJump.LaunchPoint(strip, r);
             var launchV = new Vector3(launch.x, launch.y, launch.z);
             bool near = Flat(pos, launchV) <= 2f * maxHop + BridgeJump.AtLaunchRadius + r;
@@ -88,20 +88,23 @@ namespace GoodForBusiness.Slimes
                 hopGoal = launchV;
                 return BridgeStepResult.Clamp;
             }
-            return CrossBridge(round, pos, s);
+            return CrossBridge(round, pos, s, reach);
         }
 
         /// <summary>What the slime does when it cannot cross, for the log line.</summary>
         private string BridgeInstead() => _mode == Mode.Returning ? "it waits for the take-off flight home" : "it picks another goal on its own side";
 
-        private BridgeStepResult CrossBridge(StartOfRound round, Vector3 pos, FoundStrip s)
+        private float BridgeReach => BridgeJump.Reach(IsTooBig ? SuperJumpSize.TooBig : SuperJumpSize.Grown,
+            JumpReach, GoodForBusinessPlugin.ModConfig.SuperJumpBridgeMaxMeters.Value);
+
+        private BridgeStepResult CrossBridge(StartOfRound round, Vector3 pos, FoundStrip s, float reach)
         {
             var key = s.Cell;
             if (!_bridgeRetry.Ready(key, Time.time)) { _plan.Rest(Mathf.Max(0.5f, BridgeRetry.RetrySeconds * 0.5f)); return BridgeStepResult.Handled; }
             float r = BodyRadius;
             var c = BridgeJump.LandingCentre(s.Strip, r);
             var ring = BridgeJump.LandingRing(s.Strip, r);
-            bool ok = TrySuperJump(round, new Vector3(c.x, c.y, c.z), "crossing a bridge", true, false, ring);
+            bool ok = TrySuperJump(round, new Vector3(c.x, c.y, c.z), "crossing a bridge", true, false, ring, maxMeters: reach);
             if (ok)
             {
                 var landed = _launchTo ?? new Vector3(c.x, c.y, c.z);
@@ -152,7 +155,7 @@ namespace GoodForBusiness.Slimes
             var c = end == BridgeEnd.Launch ? BridgeJump.LaunchPoint(s.Strip, r) : BridgeJump.LandingCentre(s.Strip, r);
             var ring = end == BridgeEnd.Launch ? BridgeJump.LaunchRing(s.Strip, r) : BridgeJump.LandingRing(s.Strip, r);
             if (LogBridgeOnce(s, 2)) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeJump.OffBridgeLine(Kind.ToString(), s.Kind, s.Id, end));
-            if (TrySuperJump(round, new Vector3(c.x, c.y, c.z), "off a bridge", true, false, ring, null, true)) return;
+            if (TrySuperJump(round, new Vector3(c.x, c.y, c.z), "off a bridge", true, false, ring, forced: true, maxMeters: BridgeReach)) return;
             if (_offBridgeRetry.Failed(key, Time.time) && LogBridgeOnce(s, 3))
                 GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeJump.NoArcLine(Kind.ToString(), s.Kind, s.Id, "cannot jump off: " + _superJumpWhy, "it stays until take-off"));
             _plan.Rest(BridgeRetry.RetrySeconds);

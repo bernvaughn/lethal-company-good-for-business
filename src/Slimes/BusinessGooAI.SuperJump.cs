@@ -128,7 +128,8 @@ namespace GoodForBusiness.Slimes
         /// False means the slime walks as before; the reason is logged with debug logging on.
         /// </summary>
         internal bool TrySuperJump(StartOfRound round, Vector3 destination, string reason, bool routeBlocked = false, bool beeTrip = false,
-            IReadOnlyList<(float x, float z)>? candidates = null, List<(float x, float z, float r)>? extraDiscs = null, bool forced = false)
+            IReadOnlyList<(float x, float z)>? candidates = null, List<(float x, float z, float r)>? extraDiscs = null, bool forced = false,
+            float? maxMeters = null)
         {
             _superJumpWhy = "";
             if (!IsServer || !SuperJumpOn) return false;
@@ -151,7 +152,7 @@ namespace GoodForBusiness.Slimes
                 RouteBlocked = routeBlocked,
                 StuckSeconds = _stuck.StuckSeconds(Time.time),
                 MinMeters = cfg.SuperJumpMinMeters.Value,
-                MaxMeters = IsTooBig ? cfg.SuperJumpMaxMetersTooBig.Value : cfg.SuperJumpMaxMeters.Value,
+                MaxMeters = maxMeters ?? (IsTooBig ? cfg.SuperJumpMaxMetersTooBig.Value : cfg.SuperJumpMaxMeters.Value),
                 Forced = forced,
             };
             var go = SuperJumpRules.Decide(input);
