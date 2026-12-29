@@ -814,7 +814,7 @@ namespace GoodForBusiness.Slimes
         {
             if (GrowSkipReason() != TestHotkeys.GrowSkip.None) return false;
             int need = Goo != null && Grown.Value
-                ? (int)System.Math.Min(int.MaxValue, SizeStages.NextThreshold(Goo.SizeStage.Value, Cost.Value, SizeConfig.Costs) - Fed.Value)
+                ? (int)System.Math.Min(int.MaxValue, SizeStages.NextThreshold(Goo.SizeStage.Value, Cost.Value, SizeConfig.CostsFor(SlimeKind)) - Fed.Value)
                 : TestHotkeys.FeedToGrow(Fed.Value, Cost.Value);
             bool grewNow = ApplyFed(System.Math.Max(1, need), "", false);
             FedClientRpc(-1, default, grewNow, 0, "test");

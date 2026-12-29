@@ -10,7 +10,7 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void ParseCostsDefaultsAndSkipsBad()
         {
-            Assert.Equal(new[] { 300, 500, 800 }, Extra);
+            Assert.Equal(new[] { 200, 200, 400 }, Extra);
             Assert.Equal(new[] { 5, 7 }, SizeStages.ParseCosts("5, x, 0, 7, -2"));
             Assert.Equal(Extra, SizeStages.ParseCosts("junk"));
             Assert.Equal(Extra, SizeStages.ParseCosts(null));
@@ -32,46 +32,46 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void ThresholdAndStageRoundTrip()
         {
-            Assert.Equal(300, SizeStages.Threshold(0, 300, Extra));
-            Assert.Equal(600, SizeStages.Threshold(1, 300, Extra));
-            Assert.Equal(1100, SizeStages.Threshold(2, 300, Extra));
-            Assert.Equal(1900, SizeStages.Threshold(3, 300, Extra));
-            Assert.Equal(1900, SizeStages.Threshold(9, 300, Extra));
+            Assert.Equal(100, SizeStages.Threshold(0, 100, Extra));
+            Assert.Equal(300, SizeStages.Threshold(1, 100, Extra));
+            Assert.Equal(500, SizeStages.Threshold(2, 100, Extra));
+            Assert.Equal(900, SizeStages.Threshold(3, 100, Extra));
+            Assert.Equal(900, SizeStages.Threshold(9, 100, Extra));
             for (int s = 0; s <= 3; s++)
             {
-                int fed = (int)SizeStages.Threshold(s, 300, Extra);
-                Assert.Equal(s, SizeStages.StageFor(fed, 300, Extra));
-                if (s > 0) Assert.Equal(s - 1, SizeStages.StageFor(fed - 1, 300, Extra));
+                int fed = (int)SizeStages.Threshold(s, 100, Extra);
+                Assert.Equal(s, SizeStages.StageFor(fed, 100, Extra));
+                if (s > 0) Assert.Equal(s - 1, SizeStages.StageFor(fed - 1, 100, Extra));
             }
-            Assert.Equal(3, SizeStages.StageFor(int.MaxValue, 300, Extra));
-            Assert.Equal(0, SizeStages.StageFor(0, 300, Extra));
+            Assert.Equal(3, SizeStages.StageFor(int.MaxValue, 100, Extra));
+            Assert.Equal(0, SizeStages.StageFor(0, 100, Extra));
         }
 
         [Fact]
         public void BecomesTooBig_AtLimitTwo()
         {
-            Assert.True(SizeStages.BecomesTooBig(1, true, 700, 400, 300, Extra, 2));
-            Assert.False(SizeStages.BecomesTooBig(0, true, 350, 300, 300, Extra, 2));
-            Assert.False(SizeStages.BecomesTooBig(2, true, 1200, 50, 300, Extra, 2));
-            Assert.True(SizeStages.BecomesTooBig(0, false, 100, 1200, 300, Extra, 2));
-            Assert.False(SizeStages.BecomesTooBig(0, false, 100, 50, 300, Extra, 2));
-            Assert.False(SizeStages.BecomesTooBig(1, true, 700, 0, 300, Extra, 2));
+            Assert.True(SizeStages.BecomesTooBig(1, true, 300, 400, 100, Extra, 2));
+            Assert.False(SizeStages.BecomesTooBig(0, true, 150, 100, 100, Extra, 2));
+            Assert.False(SizeStages.BecomesTooBig(2, true, 600, 50, 100, Extra, 2));
+            Assert.True(SizeStages.BecomesTooBig(0, false, 50, 1200, 100, Extra, 2));
+            Assert.False(SizeStages.BecomesTooBig(0, false, 10, 50, 100, Extra, 2));
+            Assert.False(SizeStages.BecomesTooBig(1, true, 300, 0, 100, Extra, 2));
         }
 
         [Fact]
         public void BecomesTooBig_NeverWithoutLimit()
         {
-            Assert.False(SizeStages.BecomesTooBig(1, true, 700, 5000, 300, Extra, -1));
-            Assert.False(SizeStages.BecomesTooBig(1, true, 700, 5000, 300, Extra, 9));
+            Assert.False(SizeStages.BecomesTooBig(1, true, 300, 5000, 100, Extra, -1));
+            Assert.False(SizeStages.BecomesTooBig(1, true, 300, 5000, 100, Extra, 9));
         }
 
         [Fact]
         public void ScanText_WarnsOneStageBeforeLimit()
         {
-            Assert.EndsWith("next size: too big for the ship", SizeStages.ScanText(700, 1, 300, Extra, 2));
-            Assert.DoesNotContain("too big", SizeStages.ScanText(350, 0, 300, Extra, 2));
-            Assert.DoesNotContain("too big", SizeStages.ScanText(1200, 2, 300, Extra, 2));
-            Assert.DoesNotContain("too big", SizeStages.ScanText(700, 1, 300, Extra, -1));
+            Assert.EndsWith("next size: too big for the ship", SizeStages.ScanText(300, 1, 100, Extra, 2));
+            Assert.DoesNotContain("too big", SizeStages.ScanText(150, 0, 100, Extra, 2));
+            Assert.DoesNotContain("too big", SizeStages.ScanText(600, 2, 100, Extra, 2));
+            Assert.DoesNotContain("too big", SizeStages.ScanText(300, 1, 100, Extra, -1));
         }
 
         [Fact]
@@ -80,10 +80,10 @@ namespace GoodForBusiness.Tests
             Assert.Equal(3, SizeStages.MaxStage(Extra));
             Assert.True(SizeStages.IsMaxStage(3, Extra));
             Assert.False(SizeStages.IsMaxStage(2, Extra));
-            Assert.Equal(600, SizeStages.NextThreshold(0, 300, Extra));
-            Assert.Equal(1900, SizeStages.NextThreshold(3, 300, Extra));
-            Assert.Equal("fully grown", SizeStages.ScanText(2000, 3, 300, Extra));
-            Assert.Equal("size 1 of 4, fed 350 / 600", SizeStages.ScanText(350, 0, 300, Extra));
+            Assert.Equal(300, SizeStages.NextThreshold(0, 100, Extra));
+            Assert.Equal(900, SizeStages.NextThreshold(3, 100, Extra));
+            Assert.Equal("fully grown", SizeStages.ScanText(1000, 3, 100, Extra));
+            Assert.Equal("size 1 of 4, fed 150 / 300", SizeStages.ScanText(150, 0, 100, Extra));
         }
 
         [Fact]
@@ -102,9 +102,9 @@ namespace GoodForBusiness.Tests
             int limit = SizeStages.DefaultDoorLimit;
             int max = SizeStages.MaxStage(Extra);
             Assert.True(limit >= 1 && limit <= max);
-            int fed = (int)SizeStages.Threshold(limit, 300, Extra);
-            Assert.True(SizeStages.IsTooBig(SizeStages.StageFor(fed, 300, Extra), limit, max));
-            Assert.False(SizeStages.IsTooBig(SizeStages.StageFor(fed - 1, 300, Extra), limit, max));
+            int fed = (int)SizeStages.Threshold(limit, 100, Extra);
+            Assert.True(SizeStages.IsTooBig(SizeStages.StageFor(fed, 100, Extra), limit, max));
+            Assert.False(SizeStages.IsTooBig(SizeStages.StageFor(fed - 1, 100, Extra), limit, max));
             // The default stage table has an entry for every stage, strictly growing.
             var scales = SizeStages.ParseScales(SizeStages.DefaultScales);
             Assert.Equal(max + 1, scales.Length);

@@ -40,9 +40,9 @@ namespace GoodForBusiness.Logic
         /// <summary>Every <c>{Key}</c> a row may use, with its default text.</summary>
         public static readonly IReadOnlyDictionary<string, string> Defaults = new Dictionary<string, string>
         {
-            ["EquipmentCost"] = "300", ["BeeLoverCost"] = "400", ["LanternCost"] = "300", ["ScoutCost"] = "300",
-            ["MedicCost"] = "300", ["MedicHurt"] = "50", ["SlimeBiteHeal"] = "3",
-            ["RescueCost"] = "300", ["PorterCost"] = "300", ["ScavengerCost"] = "300", ["CasinoCost"] = "300", ["DistractionCost"] = "300", ["CookingCost"] = "300", ["NoticeMeters"] = "40", ["ForagerCost"] = "300", ["ForageRangeMeters"] = "60", ["ForageRangeMetersTooBig"] = "120",
+            ["EquipmentCost"] = "100", ["BeeLoverCost"] = "100", ["LanternCost"] = "100", ["ScoutCost"] = "100",
+            ["MedicCost"] = "100", ["MedicHurt"] = "50", ["SlimeBiteHeal"] = "3",
+            ["RescueCost"] = "100", ["PorterCost"] = "100", ["ScavengerCost"] = "100", ["CasinoCost"] = "100", ["DistractionCost"] = "100", ["CookingCost"] = "100", ["NoticeMeters"] = "40", ["ForagerCost"] = "100", ["ForageRangeMeters"] = "60", ["ForageRangeMetersTooBig"] = "120",
             ["DoorLimitStage"] = "2", ["TripSeconds"] = "60", ["BeehiveValue"] = "175",
             ["GrownLightMeters"] = "30", ["SearchlightMeters"] = "60", ["ScoutWaitSeconds"] = "30",
             ["BiteHeal"] = "20", ["BananaCalmSeconds"] = "90", ["BananaPeaceMeters"] = "30",

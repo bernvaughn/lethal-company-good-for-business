@@ -11,7 +11,7 @@ namespace GoodForBusiness.Logic
     /// </summary>
     public static class SizeStages
     {
-        public const string DefaultCosts = "300,500,800";
+        public const string DefaultCosts = "200,200,400";
         public const string DefaultScales = "2,3,4.5,6";
         public const int DefaultDoorLimit = 2;
 

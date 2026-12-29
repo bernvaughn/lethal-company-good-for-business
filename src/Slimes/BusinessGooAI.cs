@@ -126,7 +126,7 @@ namespace GoodForBusiness.Slimes
         internal int SetStageFromFed()
         {
             if (!IsServer || _sync == null || !_sync.Grown.Value) return 0;
-            int want = SizeStages.StageFor(_sync.Fed.Value, _sync.Cost.Value, SizeConfig.Costs);
+            int want = SizeStages.StageFor(_sync.Fed.Value, _sync.Cost.Value, SizeConfig.CostsFor(_sync.SlimeKind));
             int now = SizeStage.Value;
             if (want <= now) return 0;
             SizeStage.Value = want;
