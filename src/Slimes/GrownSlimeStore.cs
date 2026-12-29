@@ -84,6 +84,7 @@ namespace GoodForBusiness.Slimes
                 foreach (var record in read.Records)
                 {
                     if (KindConverter.TryConvertRecord(record, index++)) changed = true;
+                    if (RefreshStage(record)) changed = true;
                     var ok = false;
                     try { ok = Spawner != null && Spawner(record); }
                     catch (Exception e)
@@ -100,6 +101,18 @@ namespace GoodForBusiness.Slimes
             {
                 GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Could not load grown slimes: {e.Message}");
             }
+        }
+
+        /// <summary>Gives a loaded slime the stage its fed total earns under the current costs. Returns true when it changed.</summary>
+        private static bool RefreshStage(GrownSlimeRecord record)
+        {
+            if (!SlimeKinds.TryParse(record.Kind, out var kind)) return false;
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            int stage = SizeStages.StageFor(record.Fed, cfg.GrowthCostFor(kind), SizeConfig.CostsFor(kind));
+            if (stage == record.SizeStage) return false;
+            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] A {record.Kind} slime changed from size stage {record.SizeStage + 1} to {stage + 1} to match its fed total of {record.Fed}.");
+            record.SizeStage = stage;
+            return true;
         }
 
         public static void Clear(bool deleteKey)

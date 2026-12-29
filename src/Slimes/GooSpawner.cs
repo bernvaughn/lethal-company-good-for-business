@@ -172,7 +172,7 @@ namespace GoodForBusiness.Slimes
                 X = local.x, Y = local.y, Z = local.z,
                 Fed = baby.Fed.Value,
                 LifetimeFed = baby.LifetimeFed,
-                SizeStage = SizeStages.StageFor(baby.Fed.Value, baby.Cost.Value, SizeConfig.Costs),
+                SizeStage = SizeStages.StageFor(baby.Fed.Value, baby.Cost.Value, SizeConfig.CostsFor(baby.SlimeKind)),
                 SizeFactor = baby.PersonalSize,
             };
             var bounds = round.shipInnerRoomBounds;
