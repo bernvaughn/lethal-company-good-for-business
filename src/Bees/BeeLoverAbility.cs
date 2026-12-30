@@ -275,12 +275,13 @@ namespace GoodForBusiness.Bees
             return true;
         }
 
-        /// <summary>Every peer. The crew is told when the slime leaves and when it is back. The sound plays with it.</summary>
+        /// <summary>Every peer. The sound always plays. The crew gets a tip when the slime leaves and when it is back only if the local ShowTripTips is on.</summary>
         [ClientRpc]
         private void TripClientRpc(bool leaving, int spat, bool spit)
         {
             PlaySound(spit);
-            ModTips.Show(BeeTrip.TipHeader, leaving ? BeeTrip.LeaveTip : BeeTrip.ReturnTip(spat));
+            var text = BeeTrip.TipFor(leaving, spat, GoodForBusinessPlugin.ModConfig?.BeeLoverShowTripTips.Value ?? false);
+            if (text != null) ModTips.Show(BeeTrip.TipHeader, text);
         }
 
         /// <summary>Hides the body only in the Away phase. Colliders (scan node, feed prompt, body) are off in every phase but Home.</summary>

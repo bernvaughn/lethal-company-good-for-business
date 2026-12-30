@@ -18,6 +18,22 @@ namespace GoodForBusiness.Tests
             Assert.Equal(!on, BeeTrip.IsAway(phase));
         }
 
+        [Theory]
+        [InlineData(true, 0)]
+        [InlineData(false, 0)]
+        [InlineData(false, 1)]
+        public void TipFor_Off_ShowsNothing(bool leaving, int spat) => Assert.Null(BeeTrip.TipFor(leaving, spat, false));
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(1)]
+        [InlineData(3)]
+        public void TipFor_On_ShowsBothTips(int spat)
+        {
+            Assert.Equal(BeeTrip.LeaveTip, BeeTrip.TipFor(true, spat, true));
+            Assert.Equal(BeeTrip.ReturnTip(spat), BeeTrip.TipFor(false, spat, true));
+        }
+
         [Fact] public void AwayPoint_FollowsHiveDirection()
         {
             var p = BeeTrip.AwayPoint((10f, 2f, 5f), (0f, 4f), (1f, 0f));

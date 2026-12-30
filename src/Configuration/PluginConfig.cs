@@ -40,6 +40,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> BeeLoverSlimeStageGrowthCosts { get; }
         public ConfigEntry<int> SlimedBeehiveValue { get; }
         public ConfigEntry<float> BeeLoverTripSeconds { get; }
+        public ConfigEntry<bool> BeeLoverShowTripTips { get; }
 
         // Medic slime
         public ConfigEntry<int> MedicSlimeWeight { get; }
@@ -517,6 +518,8 @@ namespace GoodForBusiness.Configuration
             BeeLoverTripSeconds = config.Bind("Bee Lover Slime", "TripSeconds", 60f,
                 new ConfigDescription("Seconds a grown Bee Lover slime is away when it takes a bee hive. Must be at least 1.",
                     new AcceptableValueRange<float>(ConfigRules.TripSecondsMin, ConfigRules.TripSecondsMax)));
+            BeeLoverShowTripTips = config.Bind("Bee Lover Slime", "ShowTripTips", false,
+                "A HUD tip shows on each player's own screen when the Bee Lover Slime leaves for a hive and when it comes back. false shows neither tip. The sounds, the Slimed Beehive and the dance are not changed.");
 
             // Medic slime
             MedicSlimeWeight = config.Bind("Medic Slime", "Weight", 10,
