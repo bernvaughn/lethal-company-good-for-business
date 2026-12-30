@@ -92,8 +92,8 @@ namespace GoodForBusiness.Slimes
                 var free = RoomFor(want, aboard);
                 if ((free - want).sqrMagnitude > 0.01f)
                 {
-                    if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                        GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime placed at a free point ({Kind}): {Flat(want, free):0.0} m from the shared one.");
+                    if (ModLog.DebugOn)
+                        ModLog.Debug($"Slime placed at a free point ({Kind}): {Flat(want, free):0.0} m from the shared one.");
                     elevatorLocal = ship.InverseTransformPoint(free);
                 }
             }
@@ -148,7 +148,7 @@ namespace GoodForBusiness.Slimes
             }
             ChainClear(); // the orbit stops only now, when the slime really leaves it
             ShipChainHost.Forget(this);
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LandingLaunchLines.Late(Kind.ToString(), reason));
+            ModLog.Debug(LandingLaunchLines.Late(Kind.ToString(), reason));
             _launchedLanding = id;
             _wasFloating = false;
             if (!got) { LandingLaunchHost.PlaceOnRoof(round, id, this); return true; }
@@ -264,7 +264,7 @@ namespace GoodForBusiness.Slimes
             if (Time.time - _overlapSince < 8f) return;
             var free = RoomFor(pos, false);
             if (Flat(free, pos) < 0.3f) return;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slimes overlapped for {Time.time - _overlapSince:0} s ({Kind}): moved {Flat(free, pos):0.0} m to a free point.");
+            ModLog.Debug($"Slimes overlapped for {Time.time - _overlapSince:0} s ({Kind}): moved {Flat(free, pos):0.0} m to a free point.");
             _overlapSince = Time.time;
             _stuck.Reset();
             MoveTo(free, "pile separation");
@@ -297,7 +297,7 @@ namespace GoodForBusiness.Slimes
                 if (!ProbedGround.Sample(foot, 20f, out ground)) ground = foot;
             }
             var free = RoomFor(ground, false);
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime under the map: {Kind} at ({pos.x:0.0}, {pos.y:0.0}, {pos.z:0.0}), moved to ({free.x:0.0}, {free.y:0.0}, {free.z:0.0}).");
+            ModLog.DebugEvery($"Slime under the map: {Kind} at ({pos.x:0.0}, {pos.y:0.0}, {pos.z:0.0}), moved to ({free.x:0.0}, {free.y:0.0}, {free.z:0.0}).");
             _stuck.Reset();
             _launchAnchor = null;
             _hopper?.CancelForCapture();

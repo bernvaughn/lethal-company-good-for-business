@@ -63,7 +63,7 @@ namespace GoodForBusiness.Slimes
                             hud.ClearControlTips();
                         }
                     }
-                    catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] TAB slot hand reset failed: {e.Message}"); }
+                    catch (System.Exception e) { ModLog.WarnEvery($"TAB slot hand reset failed: {e.Message}"); }
                     holder.activatingItem = false;
                 }
             }
@@ -77,7 +77,7 @@ namespace GoodForBusiness.Slimes
                         GhostSlots.SetGrabAnimation(holder, item);
                         item.DiscardItemOnClient();
                     }
-                    catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] TAB slot discard failed: {e.Message}"); }
+                    catch (System.Exception e) { ModLog.WarnEvery($"TAB slot discard failed: {e.Message}"); }
                 }
                 holder.currentlyHeldObjectServer = null;
             }

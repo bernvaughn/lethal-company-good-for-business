@@ -53,7 +53,7 @@ namespace GoodForBusiness.Slimes
                 if (_noFloorNoneLogged != SlimeLaunch.LandingId)
                 {
                     _noFloorNoneLogged = SlimeLaunch.LandingId;
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime self-rescue ({Kind}): refused NoFloor {NoFloorWatch.Refusals} times at ship-local ({local.x:0.0}, {local.y:0.0}, {local.z:0.0}), no ground found within 25 m.");
+                    ModLog.Debug($"Slime self-rescue ({Kind}): refused NoFloor {NoFloorWatch.Refusals} times at ship-local ({local.x:0.0}, {local.y:0.0}, {local.z:0.0}), no ground found within 25 m.");
                 }
                 _noFloor.Reset();
                 return;
@@ -62,7 +62,7 @@ namespace GoodForBusiness.Slimes
             float d = Flat(best, pos);
             _noFloor.Reset();
             if (MoveTo(best, "no floor where it landed"))
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime self-rescue ({Kind}): refused NoFloor {NoFloorWatch.Refusals} times at ship-local ({local.x:0.0}, {local.y:0.0}, {local.z:0.0}), moved {d:0.0} m to ({to.x:0.0}, {to.y:0.0}, {to.z:0.0}).");
+                ModLog.Debug($"Slime self-rescue ({Kind}): refused NoFloor {NoFloorWatch.Refusals} times at ship-local ({local.x:0.0}, {local.y:0.0}, {local.z:0.0}), moved {d:0.0} m to ({to.x:0.0}, {to.y:0.0}, {to.z:0.0}).");
         }
     }
 }

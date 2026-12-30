@@ -33,7 +33,7 @@ namespace GoodForBusiness.Compat
                 if (_traps == null || !typeof(IEnumerable).IsAssignableFrom(_traps.FieldType) || !_traps.IsStatic)
                 {
                     _traps = null;
-                    ModLog.Info("RandomDelivery trap list not found. Traps are found by a Turret or Landmine near a delivered item.");
+                    ModLog.Debug("RandomDelivery trap list not found. Traps are found by a Turret or Landmine near a delivered item.");
                 }
             }
             catch (Exception e)

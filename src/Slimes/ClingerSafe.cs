@@ -14,8 +14,7 @@ namespace GoodForBusiness.Slimes
 
         public static void Warn(string where, Exception e)
         {
-            if (WarnOnce.First(where))
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Clinger code failed in {where}: {e}");
+            ModLog.WarnOnce(where, $"Clinger code failed in {where}: {e}");
         }
     }
 }

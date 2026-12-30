@@ -23,12 +23,11 @@ namespace GoodForBusiness.Bees
             if (Prefab != null) return;
             var manager = NetworkManager.Singleton;
             if (manager == null) return;
-            var log = GoodForBusinessPlugin.Log;
 
             var donorPrefab = DonorClone.FindDonor(manager, DonorNames, out var donorItem);
             if (donorPrefab == null || donorItem == null)
             {
-                log.LogError("[GoodForBusiness] No vanilla scrap prefab found to clone. The Slimed Beehive is not registered.");
+                ModLog.Error("No vanilla scrap prefab found to clone. The Slimed Beehive is not registered.");
                 return;
             }
 
@@ -54,7 +53,7 @@ namespace GoodForBusiness.Bees
             // An item, not scrap: the game saves it with the ship items but no moon ever spawns it.
             Items.RegisterItem(item);
             Prefab = prefab;
-            log.LogInfo($"[GoodForBusiness] Registered the Slimed Beehive, cloned from '{donorItem.itemName}'.");
+            ModLog.Debug($"Registered the Slimed Beehive, cloned from '{donorItem.itemName}'.");
         }
 
         private static void Convert(GameObject prefab, Item item)

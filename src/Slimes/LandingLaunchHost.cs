@@ -63,7 +63,7 @@ namespace GoodForBusiness.Slimes
         {
             ScheduleRoof();
             if (_waitOrbit.Add(g.NetworkObjectId))
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime waits in its orbit (too big, {g.Kind}): no usable launch spot yet; the search is final for this try.");
+                ModLog.Debug($"Slime waits in its orbit (too big, {g.Kind}): no usable launch spot yet; the search is final for this try.");
         }
 
         /// <summary>Host only. Present too-big slimes the plan missed, launched at once while the ship is still coming down.</summary>
@@ -80,7 +80,7 @@ namespace GoodForBusiness.Slimes
                 if (!LateRetry.TryNow(g.NetworkObjectId, Time.realtimeSinceStartup, Time.frameCount))
                 {
                     if (LateRetry.ShouldLogGiveUp(g.NetworkObjectId))
-                        GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Late landing launch gave up (too big, {g.Kind}) after {MaxLateTries} tries: the slime waits for take-off.");
+                        ModLog.Debug($"Late landing launch gave up (too big, {g.Kind}) after {MaxLateTries} tries: the slime waits for take-off.");
                     continue;
                 }
                 string why = _missed.TryGetValue(g.NetworkObjectId, out var w) ? w : "not present at planning";
@@ -98,7 +98,7 @@ namespace GoodForBusiness.Slimes
                 if (g == null || !g.IsSpawned) continue;
                 if (g.LaunchGate(round, id, out _) == LaunchGateStep.Ready) left.Add(_missed.TryGetValue(g.NetworkObjectId, out var why) ? why : "not present at planning");
             }
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LandingLaunchLines.End(_present, _planned, _late, _roofCount, left.Count, LandingLaunchLines.Reasons(left)));
+            ModLog.Debug(LandingLaunchLines.End(_present, _planned, _late, _roofCount, left.Count, LandingLaunchLines.Reasons(left)));
         }
 
         public static void Tick(StartOfRound round)
@@ -179,7 +179,7 @@ namespace GoodForBusiness.Slimes
             {
                 _doneFor = id;
                 LogTiming("no ready slimes");
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LandingLaunchLines.Plan(_present, 0, 0, waiting.Count, LandingLaunchLines.Reasons(waiting)));
+                ModLog.Debug(LandingLaunchLines.Plan(_present, 0, 0, waiting.Count, LandingLaunchLines.Reasons(waiting)));
                 return;
             }
             ProbedGround.Ensure(round);
@@ -209,9 +209,8 @@ namespace GoodForBusiness.Slimes
         {
             float elapsed = SinceDescent + planning;
             float waited = _probeWaitSince < 0f ? 0f : Time.time - _probeWaitSince;
-            string line = "[GoodForBusiness] " + ProbedGround.TimingLine(elapsed, waited, reason);
-            if (LandingProbeWait.Late(elapsed)) GoodForBusinessPlugin.Log.LogWarning(line);
-            else GoodForBusinessPlugin.Log.LogInfo(line);
+            string line = ProbedGround.TimingLine(elapsed, waited, reason);
+            ModLog.Debug(line);
         }
 
         private static int _sumLogged;
@@ -233,7 +232,7 @@ namespace GoodForBusiness.Slimes
                 if (g != null && g.IsSpawned && (g.IsOnRoof || WaitsForSpot(g))) roof++;
             string how = door == null ? "none" : door.Guess ? "guessed" : "found";
             var c = door != null ? door.Center : Vector3.zero;
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LandingLaunchLines.Gordion(ProbedGround.LastGroundNodes, ShipWalkMap.LastGroundNodes,
+            ModLog.Debug(LandingLaunchLines.Gordion(ProbedGround.LastGroundNodes, ShipWalkMap.LastGroundNodes,
                 _sumFor == id ? _sumPlaced : 0, _sumFor == id ? _sumTotal : 0, _sumFor == id ? _sumLoose : 0, _sumFor == id ? _roofCount : 0, roof, how, c.x, c.y, c.z));
         }
 
@@ -268,7 +267,7 @@ namespace GoodForBusiness.Slimes
 
             // Dangers that exist now: no landing spot lies within the keep-clear distance of a hive, a listed monster or a turret's front.
             var dangers = new List<DangerZone>(DangerScan.Zones(SlimeType.Equipment));
-            if (dangers.Count > 0) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + DangerZones.LandingLine(dangers.Count, DangerZones.Names(dangers)));
+            if (dangers.Count > 0) ModLog.Debug(DangerZones.LandingLine(dangers.Count, DangerZones.Names(dangers)));
 
             bool Valid((float x, float z) c, float r)
             {
@@ -322,7 +321,7 @@ namespace GoodForBusiness.Slimes
                     {
                         list[roof[k]].KeepOrbitWaiting(id);
                         _waitOrbit.Add(list[roof[k]].NetworkObjectId);
-                        GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime waits in its orbit (too big, {list[roof[k]].Kind}): no landing spot within {wideMax:0} m yet.");
+                        ModLog.Debug($"Slime waits in its orbit (too big, {list[roof[k]].Kind}): no landing spot within {wideMax:0} m yet.");
                     }
                 }
                 else
@@ -333,10 +332,10 @@ namespace GoodForBusiness.Slimes
                     for (int k = 0; k < roof.Count; k++)
                     {
                         list[roof[k]].WaitAboveRoof(round, id, layout[k]);
-                        GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime waits above the roof (too big, {list[roof[k]].Kind}): no landing spot within {wideMax:0} m.");
+                        ModLog.Debug($"Slime waits above the roof (too big, {list[roof[k]].Kind}): no landing spot within {wideMax:0} m.");
                     }
                 }
-                if (RoofTally.ShouldWarn(roof.Count)) GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] {tally.Warning(roof.Count)}");
+                if (RoofTally.ShouldWarn(roof.Count)) ModLog.Debug(tally.Warning(roof.Count));
             }
 
             // Order: the spot nearest the door first; fallback spots last.
@@ -371,8 +370,8 @@ namespace GoodForBusiness.Slimes
             float expected = TooBigLaunchTiming.ExpectedDescent(SlimeLaunch.LastDescentSeconds);
             float since = Time.time - SlimeLaunch.LandingStartTime + planning;
             string src = ShipHullBox.Source == HullSource.Measured ? "measured" : ShipHullBox.Source == HullSource.LastGood ? "last good" : "default";
-            GoodForBusinessPlugin.Log.LogInfo(
-                $"[GoodForBusiness] {LandingLaunchLines.Plan(_present, go, roof.Count, waiting.Count, LandingLaunchLines.Reasons(waiting))}, hull box {hmax.x - hmin.x:0.0} x {hmax.z - hmin.z:0.0} m ({src}), strict pass: sectors {plan.SectorsUsed}/{plan.Sectors}, searched to {plan.BandSearched:0} m, reached {plan.BandReached:0} m (limit {wideMax:0} m){(two.LoosePass != null ? $", probe-only pass: sectors {two.LoosePass.SectorsUsed}/{two.LoosePass.Sectors}, searched to {two.LoosePass.BandSearched:0} m, reached {two.LoosePass.BandReached:0} m" : "")}, spacing {plan.SpacingUsed:0.0} m, {looseCount} on probe-only spots, spots refused: {tally.Format()}, planned in {planMs:0} ms, gap {gap:0.00} s, last lands {expected - since - lastLands:0.0} s before expected touchdown.");
+            ModLog.Debug(
+                $"{LandingLaunchLines.Plan(_present, go, roof.Count, waiting.Count, LandingLaunchLines.Reasons(waiting))}, hull box {hmax.x - hmin.x:0.0} x {hmax.z - hmin.z:0.0} m ({src}), strict pass: sectors {plan.SectorsUsed}/{plan.Sectors}, searched to {plan.BandSearched:0} m, reached {plan.BandReached:0} m (limit {wideMax:0} m){(two.LoosePass != null ? $", probe-only pass: sectors {two.LoosePass.SectorsUsed}/{two.LoosePass.Sectors}, searched to {two.LoosePass.BandSearched:0} m, reached {two.LoosePass.BandReached:0} m" : "")}, spacing {plan.SpacingUsed:0.0} m, {looseCount} on probe-only spots, spots refused: {tally.Format()}, planned in {planMs:0} ms, gap {gap:0.00} s, last lands {expected - since - lastLands:0.0} s before expected touchdown.");
         }
 
 
@@ -382,7 +381,7 @@ namespace GoodForBusiness.Slimes
             if (!_roofGaveUpLogged)
             {
                 _roofGaveUpLogged = true;
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Landing spot retry gave up after {MaxRoofRetries} tries: the slimes that wait stay above the roof until take-off.");
+                ModLog.Debug($"Landing spot retry gave up after {MaxRoofRetries} tries: the slimes that wait stay above the roof until take-off.");
             }
             if (!round.shipHasLanded) return;
             var orbiters = new List<BusinessGooAI>();
@@ -459,11 +458,11 @@ namespace GoodForBusiness.Slimes
                 _waitOrbit.Remove(wait[i].NetworkObjectId);
                 wait[i].LaunchFromRoof(round, spot);
                 moved++;
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime leaves its wait (too big, {wait[i].Kind}): spot at ({two.Spots[i]!.Value.x:0}, {two.Spots[i]!.Value.z:0}), {ShipHull.Distance(two.Spots[i]!.Value, hmin, hmax):0} m from the hull{(two.Loose[i] ? ", probe-only" : "")} (retry {_roofRetries}).");
+                ModLog.Debug($"Slime leaves its wait (too big, {wait[i].Kind}): spot at ({two.Spots[i]!.Value.x:0}, {two.Spots[i]!.Value.z:0}), {ShipHull.Distance(two.Spots[i]!.Value, hmin, hmax):0} m from the hull{(two.Loose[i] ? ", probe-only" : "")} (retry {_roofRetries}).");
             }
             if (still.Count == 0) _roofUsed = false;
-            if (still.Count > 0 && cfg.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Retry {_roofRetries}: {still.Count} slimes still wait; strict pass searched to {two.Strict.BandSearched:0} m; spots refused: {tally.Format()}.");
+            if (still.Count > 0 && ModLog.DebugOn)
+                ModLog.Debug($"Retry {_roofRetries}: {still.Count} slimes still wait; strict pass searched to {two.Strict.BandSearched:0} m; spots refused: {tally.Format()}.");
             // At touchdown, roof slots replace the waiting orbits until a later retry or take-off.
             if (round.shipHasLanded && still.Count > 0)
             {
@@ -485,7 +484,7 @@ namespace GoodForBusiness.Slimes
             var layout = RoofLayout(round, radii, hmin, hmax);
             for (int i = 0; i < all.Count; i++) { _waitOrbit.Remove(all[i].NetworkObjectId); all[i].WaitAboveRoof(round, id, layout[i]); }
             _roofCount += orbiters.Count;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {orbiters.Count} slimes still have no spot at touchdown and wait above the roof; {all.Count} above the roof now.");
+            ModLog.Debug($"{orbiters.Count} slimes still have no spot at touchdown and wait above the roof; {all.Count} above the roof now.");
         }
 
         /// <summary>Host only. Lays out the roof ring for these radii: ship-local, relative to the orbit centre.</summary>
@@ -511,7 +510,7 @@ namespace GoodForBusiness.Slimes
             var layout = RoofLayout(round, radii, hmin, hmax);
             for (int i = 0; i < all.Count; i++) all[i].WaitAboveRoof(round, id, layout[i]);
             _roofCount++;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime waits above the roof (too big, {late.Kind}): no ground it can hop from; {all.Count} above the roof now.");
+            ModLog.Debug($"Slime waits above the roof (too big, {late.Kind}): no ground it can hop from; {all.Count} above the roof now.");
         }
 
         /// <summary>Host only. At take-off (and in the ship phase) the slimes above the roof let go, and the chain takes them.</summary>

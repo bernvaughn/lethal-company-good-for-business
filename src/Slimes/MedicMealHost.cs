@@ -165,7 +165,7 @@ namespace GoodForBusiness.Slimes
             if (verdict == SlimeBiteVerdict.TooSmall)
             {
                 if (Refused.Add(medic.NetworkObjectId))
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {MedicMeal.RefusalLine(kind, medicBefore, medic.FullHealthNow)}");
+                    ModLog.Debug(MedicMeal.RefusalLine(kind, medicBefore, medic.FullHealthNow));
                 Drop(eater);
                 return;
             }
@@ -178,7 +178,7 @@ namespace GoodForBusiness.Slimes
             eater.Celebrate(DanceReason.AteFromMedic);
             eater.Sync?.MedicMealClientRpc(medic.NetworkObject, ranged);
             Release(eater); // the next tick hands the Medic to the most hurt slime
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {MedicMeal.LogLine(kind, eater.enemyHP - eaterBefore, eater.enemyHP, eater.FullHealthNow, medic.enemyHP, medic.FullHealthNow)}");
+            ModLog.Debug(MedicMeal.LogLine(kind, eater.enemyHP - eaterBefore, eater.enemyHP, eater.FullHealthNow, medic.enemyHP, medic.FullHealthNow));
         }
     }
 }

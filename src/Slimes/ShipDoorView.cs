@@ -21,7 +21,7 @@ namespace GoodForBusiness.Slimes
                 if (!_warned)
                 {
                     _warned = true;
-                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] The ship door animator has no 'Closed' parameter. A shot slime passes the closed door.");
+                    ModLog.Debug("The ship door animator has no 'Closed' parameter. A shot slime passes the closed door.");
                 }
                 return false;
             }

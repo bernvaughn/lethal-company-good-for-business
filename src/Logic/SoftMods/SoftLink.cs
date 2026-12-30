@@ -8,7 +8,7 @@ namespace GoodForBusiness.Logic.SoftMods
     public enum LinkState { Unresolved, Absent, Ready, Broken }
 
     /// <summary>
-    /// The one way this mod talks to an optional mod. Absent: the plugin is not loaded, nothing is looked up, one Info line.
+    /// The one way this mod talks to an optional mod. Absent: the plugin is not loaded, nothing is looked up, one Debug line.
     /// Ready: every required type and member was found. Broken: one was not (a changed version) or a call threw; one Warning, then off for good.
     /// </summary>
     public sealed class SoftLink
@@ -48,7 +48,7 @@ namespace GoodForBusiness.Logic.SoftMods
             State = LinkState.Absent;
             if (!_env.TryGetPlugin(Spec.Guid, out var version))
             {
-                _log(SoftLogLevel.Info, $"{Spec.Name} not installed; {Spec.Feature} off.");
+                _log(SoftLogLevel.Debug, $"{Spec.Name} not installed; {Spec.Feature} off.");
                 return;
             }
             Version = version ?? "";
@@ -73,7 +73,7 @@ namespace GoodForBusiness.Logic.SoftMods
                 var type = _env.FindType(ts.FullName, ts.Assembly);
                 if (type == null)
                 {
-                    if (ts.Optional) { _log(SoftLogLevel.Info, $"{Spec.Name} {Version}: optional type {ts.FullName} not found."); continue; }
+                    if (ts.Optional) { _log(SoftLogLevel.Debug, $"{Spec.Name} {Version}: optional type {ts.FullName} not found."); continue; }
                     return ts.FullName;
                 }
                 _types[ts.FullName] = type;
@@ -81,7 +81,7 @@ namespace GoodForBusiness.Logic.SoftMods
                 {
                     var found = Find(type, ms);
                     if (found != null) { _members[ts.FullName + "." + ms.Name] = found; continue; }
-                    if (ms.Optional) { _log(SoftLogLevel.Info, $"{Spec.Name} {Version}: optional {ts.FullName}.{ms.Name} not found."); continue; }
+                    if (ms.Optional) { _log(SoftLogLevel.Debug, $"{Spec.Name} {Version}: optional {ts.FullName}.{ms.Name} not found."); continue; }
                     return ts.FullName + "." + ms.Name;
                 }
             }
@@ -144,7 +144,7 @@ namespace GoodForBusiness.Logic.SoftMods
             {
                 int count = Ready ? read() : 0;
                 string extra = Ready && detail != null ? " " + detail() + "." : "";
-                _log(count > 0 ? SoftLogLevel.Info : SoftLogLevel.Warning,
+                _log(count > 0 ? SoftLogLevel.Debug : SoftLogLevel.Warning,
                     $"{prefix} read {count} {noun}." + extra + (count > 0 ? "" : $" Check {Spec.Feature}."));
             }
             catch (Exception e)

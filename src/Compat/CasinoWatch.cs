@@ -91,7 +91,7 @@ namespace GoodForBusiness.Compat
                 if (!IsHost) return;
                 if (e.Kind == CasinoEventKind.Result && Members.IsBroken(e.Game)) { /* watched, not reacted to */ }
                 else if (ModLog.DebugOn && Seen.Add(e.Game + "/" + e.Kind))
-                    ModLog.Info($"Casino event {e.Game} {e.Kind} bet {e.Bet} payout {e.Payout} at {e.X:0.0},{e.Y:0.0},{e.Z:0.0}.");
+                    ModLog.Debug($"Casino event {e.Game} {e.Kind} bet {e.Bet} payout {e.Payout} at {e.X:0.0},{e.Y:0.0},{e.Z:0.0}.");
                 var pos = new Vector3(e.X, e.Y, e.Z);
                 if (e.Kind == CasinoEventKind.Start || e.Kind == CasinoEventKind.Running)
                 {
@@ -102,12 +102,12 @@ namespace GoodForBusiness.Compat
                 }
                 if (e.Kind == CasinoEventKind.Result && Members.IsBroken(e.Game)) { Active.Remove(key); return; }
                 try { OnEvent?.Invoke(e); }
-                catch (Exception ex) { ModLog.Warn($"Casino event handler failed: {ex.Message}"); }
+                catch (Exception ex) { ModLog.WarnEvery($"Casino event handler failed: {ex.Message}"); }
                 if (e.Kind == CasinoEventKind.Result || e.Kind == CasinoEventKind.End) Active.Remove(key);
             }
             catch (Exception ex)
             {
-                ModLog.Warn($"Casino event failed: {ex.Message}");
+                ModLog.WarnEvery($"Casino event failed: {ex.Message}");
             }
         }
 
@@ -126,7 +126,7 @@ namespace GoodForBusiness.Compat
             }
             catch (Exception ex)
             {
-                ModLog.Warn($"Casino tick failed: {ex.Message}");
+                ModLog.WarnEvery($"Casino tick failed: {ex.Message}");
             }
         }
 
@@ -196,7 +196,7 @@ namespace GoodForBusiness.Compat
                 if (text != _interiorText)
                 {
                     _interiorText = text;
-                    ModLog.Info("Casino interior: " + text + ".");
+                    ModLog.Debug("Casino interior: " + text + ".");
                 }
             }
             catch (Exception ex)
@@ -346,7 +346,7 @@ namespace GoodForBusiness.Compat
             // Once per landing, or again only when the door moved by more than 1 m.
             if (_doorLogged == line) return;
             _doorLogged = line;
-            ModLog.Info(line);
+            ModLog.Debug(line);
         }
 
         private static CasinoDoor? GuessDoor(Vector3 toward)

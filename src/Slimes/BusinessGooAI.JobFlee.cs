@@ -80,7 +80,7 @@ namespace GoodForBusiness.Slimes
             if (who == null || distance >= turnBack) return;
             if (IsKeepClear(who, new ThreatSets(GoodForBusinessPlugin.ModConfig))) return; // gone around, never "ignored"
             if (!_ignored.Add(who.GetInstanceID())) return;
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + JobCourage.IgnoreLine(MonsterName(who), Kind.ToString(), distance));
+            ModLog.Debug(JobCourage.IgnoreLine(MonsterName(who), Kind.ToString(), distance));
         }
 
         /// <summary>Starts a flee that keeps the job. Gives the trip up after RetryMax flees. Check <see cref="JobFleeActive"/> afterwards.</summary>
@@ -106,7 +106,7 @@ namespace GoodForBusiness.Slimes
             _jf.OutOfReachSince = -1f;
             _jf.NextMove = 0f;
             if (_hold.Active) ClearTripHold(false);
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + JobCourage.FleeLine(MonsterName(from), kind, hit ? "hit" : "targeted"));
+            ModLog.DebugEvery(JobCourage.FleeLine(MonsterName(from), kind, hit ? "hit" : "targeted"));
         }
 
         /// <summary>Returns true while the flee owns the tick. It goes back to the job when the monster let go.</summary>
@@ -127,7 +127,7 @@ namespace GoodForBusiness.Slimes
             if (JobCourage.Resume(targeted, outSecs, now - _jf.Since))
             {
                 _jf.Active = false;
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + JobCourage.ResumeLine(Kind.ToString(), JobName()));
+                ModLog.Debug(JobCourage.ResumeLine(Kind.ToString(), JobName()));
                 _sync?.ClearEmotion(SlimeEmotion.Scared);
                 // The run clocks and door timers must not count the flee.
                 _cooldownUntil = 0f;
@@ -185,7 +185,7 @@ namespace GoodForBusiness.Slimes
             _mode = Mode.Idle;
             _nextRoll = Mathf.Max(_nextRoll, _fleeUntil);
             _sync?.SetEmotion(SlimeEmotion.Scared);
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + JobCourage.FleeLine(MonsterName(attacker), Kind.ToString(), "hit"));
+            ModLog.Debug(JobCourage.FleeLine(MonsterName(attacker), Kind.ToString(), "hit"));
             if (IsAboard(round) && !IsTooBig) { Flee(attacker.transform.position); return; } // aboard: run inside the ship, as before
             float ring = Mathf.Max(cfg.FleeMeters.Value, DistractRoute.HopRing) + 1f;
             var cands = HopCandidates(round, ring);

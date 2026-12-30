@@ -85,7 +85,7 @@ namespace GoodForBusiness.Slimes
                 if (victim is CentipedeAI flea) flea.StopClingingServerRpc(false);
                 else if (victim is FlowerSnakeEnemy snake) snake.StopClingingServerRpc((int)player.playerClientId);
             }
-            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Could not pull off the {ClingerMeal.Label(kind)}: {e.Message}"); }
+            catch (Exception e) { ModLog.WarnEvery($"Could not pull off the {ClingerMeal.Label(kind)}: {e.Message}"); }
             slime.EatSpiderClientRpc(victim.NetworkObject);
             slime.HoldHappy(EatShow.MonsterSeconds + 0.5f);
             slime.StartCoroutine(Finish(slime, victim, player, kind, trigger));

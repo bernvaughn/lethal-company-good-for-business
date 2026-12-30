@@ -162,11 +162,11 @@ namespace GoodForBusiness.Slimes
                 : LanternDim.Factor(place, dark, cfg.LanternShipLightFactor.Value, cfg.LanternDaylightFactor.Value);
             f = LanternDim.Quantise(f);
             if (!Mathf.Approximately(f, _sync.LightFactor.Value)) _sync.LightFactor.Value = f;
-            if (cfg.DebugLogging.Value && (place != _loggedPlace || Mathf.Abs(f - _loggedFactor) >= 0.05f))
+            if (ModLog.DebugOn && (place != _loggedPlace || Mathf.Abs(f - _loggedFactor) >= 0.05f))
             {
                 _loggedPlace = place;
                 _loggedFactor = f;
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Lantern light: {(giant ? "Giant" : place.ToString())}, factor {f:0.##}, size stage {stage}");
+                ModLog.Debug($"Lantern light: {(giant ? "Giant" : place.ToString())}, factor {f:0.##}, size stage {stage}");
             }
         }
 

@@ -41,10 +41,10 @@ namespace GoodForBusiness.Egg
             bool changed = (_filter != null && mesh != null && _filter.sharedMesh != mesh)
                 || (_renderer != null && mat != null && _renderer.sharedMaterial != mat);
             if (!changed) return;
-            if (!_loggedReset && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+            if (!_loggedReset && ModLog.DebugOn)
             {
                 _loggedReset = true;
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Something changed the slime egg look. Resetting it.");
+                ModLog.Debug("Something changed the slime egg look. Resetting it.");
             }
             ApplyFixedLook();
         }
@@ -67,8 +67,8 @@ namespace GoodForBusiness.Egg
         public override void OnNetworkSpawn()
         {
             base.OnNetworkSpawn();
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime egg spawned at {transform.position} (server: {IsServer}).");
+            if (ModLog.DebugOn)
+                ModLog.Debug($"Slime egg spawned at {transform.position} (server: {IsServer}).");
             if (!IsServer) return;
             if (_dropOnSpawn)
                 StartCoroutine(DespawnNextFrame());
@@ -105,7 +105,7 @@ namespace GoodForBusiness.Egg
             var kind = EggKinds.FromSave(saveData);
             if (RemovedKinds.IsRemoved(saveData))
             {
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {RemovedKinds.LogLine(RemovedKinds.NameOf(saveData))}");
+                ModLog.Info(RemovedKinds.LogLine(RemovedKinds.NameOf(saveData)));
                 // Earlier removals let the egg pick again. Drop saved Prospector eggs after spawn.
                 if (saveData == RemovedKinds.ProspectorId)
                 {
@@ -116,7 +116,7 @@ namespace GoodForBusiness.Egg
             }
             if (kind == SlimeType.None)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Egg save data {saveData} is not a slime kind. Picking a new one.");
+                ModLog.Warn($"Egg save data {saveData} is not a slime kind. Picking a new one.");
                 return;
             }
             KindConverter.TryConvertEgg(ref kind, saveData, transform.position);
@@ -134,8 +134,8 @@ namespace GoodForBusiness.Egg
         private void ApplySavedKind()
         {
             _kind.Value = (int)_savedKind;
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime egg kind loaded from save: {_savedKind} (save data {(int)_savedKind}).");
+            if (ModLog.DebugOn)
+                ModLog.Debug($"Slime egg kind loaded from save: {_savedKind} (save data {(int)_savedKind}).");
         }
 
         private void PickKind()
@@ -143,8 +143,8 @@ namespace GoodForBusiness.Egg
             var cfg = GoodForBusinessPlugin.ModConfig;
             var kind = EggKinds.Pick(cfg.EggKindTable(), Random.Range(0, 1000000));
             _kind.Value = (int)kind;
-            if (cfg.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime egg kind: {kind}.");
+            if (ModLog.DebugOn)
+                ModLog.Debug($"Slime egg kind: {kind}.");
         }
     }
 }

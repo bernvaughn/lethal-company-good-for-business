@@ -12,5 +12,5 @@ namespace GoodForBusiness.Logic.SoftMods
         Type? FindType(string fullName, string? assembly);
     }
 
-    public enum SoftLogLevel { Info, Warning }
+    public enum SoftLogLevel { Info, Warning, Debug }
 }

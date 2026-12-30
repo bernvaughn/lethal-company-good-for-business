@@ -54,7 +54,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>A saved item of a removed kind. Log it and despawn it on the host (after the spawn finishes).</summary>
         private void DropRemovedKind(int saveData)
         {
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {RemovedKinds.LogLine(RemovedKinds.NameOf(saveData & 0xF))}");
+            ModLog.Info(RemovedKinds.LogLine(RemovedKinds.NameOf(saveData & 0xF)));
             _dropOnSpawn = true;
             if (IsSpawned) StartCoroutine(DespawnNextFrame());
         }
@@ -100,10 +100,10 @@ namespace GoodForBusiness.Slimes
             var sync = Sync;
             if (sync == null) return;
             if (!BabySlimeSave.TryUnpack(saveData, out var kind, out var fed, out var grown, out var size))
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Baby slime save data {saveData} is not valid. Using an Equipment slime.");
+                ModLog.Warn($"Baby slime save data {saveData} is not valid. Using an Equipment slime.");
             KindConverter.TryConvertBaby(ref kind, ref fed, grown, saveData, transform.position);
             sync.SetPendingSave(kind, fed, grown, size);
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Baby slime loaded from save: {kind}, fed {fed}, grown {grown}, size factor {size:0.00}.");
+            ModLog.Debug($"Baby slime loaded from save: {kind}, fed {fed}, grown {grown}, size factor {size:0.00}.");
         }
 
         /// <summary>Runs on every peer after a hatch. Marks the slime as landed in the ship, as a loaded ship item is.</summary>

@@ -23,12 +23,11 @@ namespace GoodForBusiness.Slimes
             if (Prefab != null) return;
             var manager = NetworkManager.Singleton;
             if (manager == null) return;
-            var log = GoodForBusinessPlugin.Log;
 
             var donorPrefab = DonorClone.FindDonor(manager, BabySlimeRegistration.DonorNames, out var donorItem);
             if (donorPrefab == null || donorItem == null)
             {
-                log.LogError("[GoodForBusiness] No vanilla item found to clone. The Dead Slime is not registered.");
+                ModLog.Error("No vanilla item found to clone. The Dead Slime is not registered.");
                 return;
             }
 
@@ -58,7 +57,7 @@ namespace GoodForBusiness.Slimes
             // Registered as an item with no moon rarity: the game saves it with the ship items but no moon spawns it.
             Items.RegisterItem(item);
             Prefab = prefab;
-            log.LogInfo($"[GoodForBusiness] Registered the Dead Slime, cloned from '{donorItem.itemName}'.");
+            ModLog.Debug($"Registered the Dead Slime, cloned from '{donorItem.itemName}'.");
         }
 
         private static void Convert(GameObject prefab, Item item)

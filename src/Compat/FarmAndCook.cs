@@ -223,7 +223,7 @@ namespace GoodForBusiness.Compat
             string text = $"Farming and Cooking {Link.Version} {PluginType}.crockpot {message}";
             if (level == SoftLogLevel.Info)
             {
-                ModLog.Info(text);
+                ModLog.Debug(text);
                 return;
             }
 

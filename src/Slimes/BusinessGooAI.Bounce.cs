@@ -57,7 +57,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Bounce effect failed: {e.Message}");
+                ModLog.WarnEvery($"Bounce effect failed: {e.Message}");
             }
         }
     }

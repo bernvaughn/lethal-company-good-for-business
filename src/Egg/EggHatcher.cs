@@ -102,14 +102,14 @@ namespace GoodForBusiness.Egg
                 index++;
                 return hit.point;
             }
-            GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] No free floor spot for a held egg. Hatching at the holder.");
+            ModLog.Debug("No free floor spot for a held egg. Hatching at the holder.");
             return holderPos;
         }
 
         private static SlimeNetworkSync? Hatch(StartOfRound round, GameObject prefab, SlimeEggItem egg, SlimeType kind, Vector3 spot)
         {
             float factor = SpawnBaby(round, prefab, kind, spot, true, out var sync);
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Egg hatched into a {kind} baby slime (size factor {factor:0.00}) at {spot}.");
+            ModLog.Debug($"Egg hatched into a {kind} baby slime (size factor {factor:0.00}) at {spot}.");
             egg.HatchClientRpc();
             if (egg.NetworkObject.IsSpawned)
                 egg.NetworkObject.Despawn();
@@ -182,7 +182,7 @@ namespace GoodForBusiness.Egg
                 if (inShipRoom && !ShipClearance.InShip(hit.point)) continue;
                 return hit.point;
             }
-            GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] No free floor spot in front of the player. Spawning at the player.");
+            ModLog.Debug("No free floor spot in front of the player. Spawning at the player.");
             if (Physics.Raycast(feet + Vector3.up * 0.5f, Vector3.down, out var under, 3f, mask, QueryTriggerInteraction.Ignore))
                 return under.point;
             return feet;

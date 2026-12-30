@@ -10,7 +10,7 @@ namespace GoodForBusiness.Slimes
         private static readonly FrameCost Cost = new FrameCost();
         private static int _frame = -1, _depth;
 
-        private static bool On => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
+        private static bool On => ModLog.DebugOn;
 
         /// <summary>Starts a timer. Dispose it (a using) to add the time to the system.</summary>
         public static Scope Time(string system)
@@ -41,7 +41,7 @@ namespace GoodForBusiness.Slimes
             int f = UnityEngine.Time.frameCount;
             if (f == _frame) return;
             foreach (var line in Cost.EndFrame(UnityEngine.Time.realtimeSinceStartup, _frame))
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
+                ModLog.Debug(line);
             _frame = f;
         }
     }

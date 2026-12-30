@@ -113,13 +113,13 @@ namespace GoodForBusiness.Slimes
             if (job == null) return;
             if (job.Error != null)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Walk map problem: {job.Error.Message}");
+                ModLog.WarnEvery($"Walk map problem: {job.Error.Message}");
                 _graph = null;
                 HasRoute = false;
                 NoRouteWhy = "build failed";
                 return;
             }
-            if (Log && _logHead.Length > 0) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {_logHead} {job.Summary()}.{_logTail}");
+            if (Log && _logHead.Length > 0) ModLog.Debug($"{_logHead} {job.Summary()}.{_logTail}");
         }
 
         private static void Clear()
@@ -141,7 +141,7 @@ namespace GoodForBusiness.Slimes
             _exit = null;
         }
 
-        private static bool Log => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
+        private static bool Log => ModLog.DebugOn;
 
         private static bool IsDoorPanel(Collider c) => _doorPanels != null && c.transform.IsChildOf(_doorPanels);
 
@@ -196,7 +196,7 @@ namespace GoodForBusiness.Slimes
                 var box = WalkMapBounds.Clamp((lo.x, lo.z), (hi.x, hi.z), hmin, hmax, cfg.WalkMapMaxMeters.Value, out clamped);
                 lo.x = box.lo.x; lo.z = box.lo.z; hi.x = box.hi.x; hi.z = box.hi.z;
                 if (clamped)
-                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Walk map reach cut to {cfg.WalkMapMaxMeters.Value:0} m past the ship hull box (the ship's colliders reached {box.hi.x - box.lo.x:0} x {box.hi.z - box.lo.z:0} m after the cut).");
+                    ModLog.Warn($"Walk map reach cut to {cfg.WalkMapMaxMeters.Value:0} m past the ship hull box (the ship's colliders reached {box.hi.x - box.lo.x:0} x {box.hi.z - box.lo.z:0} m after the cut).");
             }
 
             if (withGround)
@@ -238,7 +238,7 @@ namespace GoodForBusiness.Slimes
                 if ((c + 1) % 64 == 0) yield return null;
             }
             if (limits.Hit)
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Walk map hit its cap of {cfg.WalkMapMaxNodes.Value} nodes: ground farthest from the ship was left out (WalkMapMaxNodes).");
+                ModLog.Warn($"Walk map hit its cap of {cfg.WalkMapMaxNodes.Value} nodes: ground farthest from the ship was left out (WalkMapMaxNodes).");
 
             // Each pair of nodes gets one edge ray, however many graphs ask for it.
             var edgeCache = new Dictionary<(long, long), bool>();
@@ -372,7 +372,7 @@ namespace GoodForBusiness.Slimes
             var path = target >= 0 ? _graph.FindPath(start, target) : null;
             if (path == null && ex.Found)
             {
-                if (target >= 0 && Log) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Shot route: no walk to the ship exit point, using the walk-map crossing.");
+                if (target >= 0 && Log) ModLog.DebugEvery("Shot route: no walk to the ship exit point, using the walk-map crossing.");
                 path = _graph.FindPath(start, ex.ExitNode);
             }
             if (path == null) { why = "the walk map has no way from the slime to the exit"; return ShotRouteState.NoPath; }
@@ -421,7 +421,7 @@ namespace GoodForBusiness.Slimes
             string head = $"Walk map built ({(withGround ? "landed" : "orbit")}): {list.Count} nodes ({ship} ship, {ground} ground), {g.DeckCount()} deck(s), dropped {_stats.Thin} thin, {_stats.Roof} roof, {_stats.CutOff} cut off{(capped ? ", capped" : "")},";
             _logHead = head;
             _logTail = "";
-            if (start >= 0 && Log) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Walk map seed: ship-local ({g[start].X:0.0}, {g[start].Y:0.0}, {g[start].Z:0.0}) from inside door ({seedAt.x:0.0}, {seedAt.y:0.0}, {seedAt.z:0.0}).");
+            if (start >= 0 && Log) ModLog.Debug($"Walk map seed: ship-local ({g[start].X:0.0}, {g[start].Y:0.0}, {g[start].Z:0.0}) from inside door ({seedAt.x:0.0}, {seedAt.y:0.0}, {seedAt.z:0.0}).");
             Thin = false;
             if (withGround)
             {
@@ -430,7 +430,7 @@ namespace GoodForBusiness.Slimes
                 if (why0 != null)
                 {
                     Thin = true;
-                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Walk map thin: {ship} of {_stats.RawShip} ship nodes kept, {ground} ground nodes vs {area} from the ground probe in the same area ({why0}).");
+                    ModLog.Debug($"Walk map thin: {ship} of {_stats.RawShip} ship nodes kept, {ground} ground nodes vs {area} from the ground probe in the same area ({why0}).");
                 }
             }
             if (!withGround) { NoRouteWhy = "in orbit"; return; }
@@ -477,7 +477,7 @@ namespace GoodForBusiness.Slimes
                         firstLink = $" First link node ship-local ({g[pi].X:0.0}, {g[pi].Y:0.0}, {g[pi].Z:0.0}), probe ground there {(ProbedGround.Sample(wl, 2f, out var pg) ? shipT.InverseTransformPoint(pg).y.ToString("0.0") : "none")}.";
                         break;
                     }
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Route out of the ship is {len:0.0} m (over 25 m): {links} link nodes (floor that is not ground) on the way, from ship-local ({first.X:0.0}, {first.Y:0.0}, {first.Z:0.0}) to ({last.X:0.0}, {last.Y:0.0}, {last.Z:0.0}).{firstLink}");
+                ModLog.Debug($"Route out of the ship is {len:0.0} m (over 25 m): {links} link nodes (floor that is not ground) on the way, from ship-local ({first.X:0.0}, {first.Y:0.0}, {first.Z:0.0}) to ({last.X:0.0}, {last.Y:0.0}, {last.Z:0.0}).{firstLink}");
             }
             _logTail = $" Route out: {path.Count} nodes, {len:0.0} m, last ship floor ship-local ({s.X:0.0}, {s.Y:0.0}, {s.Z:0.0}), ground ship-local ({last.X:0.0}, {last.Y:0.0}, {last.Z:0.0}).{bridge}";
         }

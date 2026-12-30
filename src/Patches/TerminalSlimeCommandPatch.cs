@@ -62,7 +62,7 @@ namespace GoodForBusiness.Patches
             }
             catch (System.Exception e)
             {
-                ModLog.Warn("Could not read the slime command: " + e.Message);
+                ModLog.WarnEvery("Could not read the slime command: " + e.Message);
                 return true;
             }
         }
@@ -78,7 +78,7 @@ namespace GoodForBusiness.Patches
             }
             catch (System.Exception e)
             {
-                ModLog.Warn("Could not read the slime command: " + e.Message);
+                ModLog.WarnEvery("Could not read the slime command: " + e.Message);
             }
         }
     }
@@ -96,7 +96,7 @@ namespace GoodForBusiness.Patches
             try { __instance.StartCoroutine(Run(__instance)); }
             catch (System.Exception e)
             {
-                ModLog.Warn("Could not start the terminal command check: " + e.Message);
+                ModLog.WarnEvery("Could not start the terminal command check: " + e.Message);
             }
         }
 
@@ -106,7 +106,7 @@ namespace GoodForBusiness.Patches
             try { Check(terminal); }
             catch (System.Exception e)
             {
-                ModLog.Warn("Terminal command check failed: " + e.Message);
+                ModLog.WarnEvery("Terminal command check failed: " + e.Message);
             }
         }
 
@@ -150,7 +150,7 @@ namespace GoodForBusiness.Patches
                 terminal.textAdded = oldAdded;
                 terminal.currentNode = oldNode;
             }
-            ModLog.Info("Terminal commands checked: " + good + " of " + cases.Count + " open their slime entries.");
+            ModLog.Debug("Terminal commands checked: " + good + " of " + cases.Count + " open their slime entries.");
         }
 
         private static string Describe(TerminalNode? node)

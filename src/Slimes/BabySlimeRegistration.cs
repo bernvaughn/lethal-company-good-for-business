@@ -27,12 +27,11 @@ namespace GoodForBusiness.Slimes
             if (Prefab != null) return;
             var manager = NetworkManager.Singleton;
             if (manager == null) return;
-            var log = GoodForBusinessPlugin.Log;
 
             var donorPrefab = DonorClone.FindDonor(manager, DonorNames, out var donorItem);
             if (donorPrefab == null || donorItem == null)
             {
-                log.LogError("[GoodForBusiness] No vanilla item found to clone. The baby slime is not registered.");
+                ModLog.Error("No vanilla item found to clone. The baby slime is not registered.");
                 return;
             }
 
@@ -74,7 +73,7 @@ namespace GoodForBusiness.Slimes
                 if (r != null) DonorMaterial = r.sharedMaterial;
             }
             Prefab = prefab;
-            log.LogInfo($"[GoodForBusiness] Registered the baby slime item, cloned from '{donorItem.itemName}'.");
+            ModLog.Debug($"Registered the baby slime item, cloned from '{donorItem.itemName}'.");
         }
 
         private static void Convert(GameObject prefab, Item item)

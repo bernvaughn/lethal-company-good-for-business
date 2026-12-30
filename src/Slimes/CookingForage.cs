@@ -40,11 +40,11 @@ namespace GoodForBusiness.Slimes
             var pool = FarmAndCook.ForagePool(out var items);
             if (pool == null || pool.Count == 0)
             {
-                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] The Cooking Slime found nothing to forage (no ingredient items, or the recipes cannot be read).");
+                ModLog.Warn("The Cooking Slime found nothing to forage (no ingredient items, or the recipes cannot be read).");
                 yield break;
             }
             var round = StartOfRound.Instance;
-            bool debug = GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
+            bool debug = ModLog.DebugOn;
             for (int i = 0; i < count; i++)
             {
                 if (goo == null || goo.isEnemyDead || !goo.IsSpawned || round == null || round.shipIsLeaving) yield break;
@@ -56,7 +56,7 @@ namespace GoodForBusiness.Slimes
                 int value = Mathf.Max(1, (int)(Random.Range(item.minValue, item.maxValue) * mult));
                 SlimeSpit.Spawn(goo, item, value, "Cooking Slime", round, debug);
                 if (debug)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Cooking Slime foraged {item.itemName} (type {entry.Type}).");
+                    ModLog.Debug($"Cooking Slime foraged {item.itemName} (type {entry.Type}).");
                 yield return new WaitForSeconds(Gap);
             }
         }

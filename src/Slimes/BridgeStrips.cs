@@ -113,8 +113,8 @@ namespace GoodForBusiness.Slimes
         /// <summary>Logs the bridge scan of this walk map build once, then forgets it. Called when the ship leaves and when a new map is due.</summary>
         public static void FlushSummary()
         {
-            if (_scans > 0 && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Bridge scan: {_scans} route(s), {_probed} place(s) probed, {_cached} read from the cache, {_keptCount} strip(s) kept, narrowest unkept {(_narrowestUnkept < float.MaxValue ? _narrowestUnkept.ToString("0.0") + " m" : "none")}.");
+            if (_scans > 0 && ModLog.DebugOn)
+                ModLog.Debug($"Bridge scan: {_scans} route(s), {_probed} place(s) probed, {_cached} read from the cache, {_keptCount} strip(s) kept, narrowest unkept {(_narrowestUnkept < float.MaxValue ? _narrowestUnkept.ToString("0.0") + " m" : "none")}.");
             _scans = 0;
         }
 
@@ -122,9 +122,9 @@ namespace GoodForBusiness.Slimes
         public static void NoteScan(string? note)
         {
             CheckCache();
-            if (note == null || _noteLogged || !GoodForBusinessPlugin.ModConfig.DebugLogging.Value) return;
+            if (note == null || _noteLogged || !ModLog.DebugOn) return;
             _noteLogged = true;
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + note);
+            ModLog.Debug(note);
         }
 
         private static StripSample Sample(StartOfRound round, Vector3 p, Vector3 right)
@@ -214,10 +214,10 @@ namespace GoodForBusiness.Slimes
                 _keptCount++;
                 _keptNarrowest = Mathf.Min(_keptNarrowest, s.Strip.Narrowest);
                 added = true;
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeJump.BridgeFoundLine(s.Kind, s.Id, BridgeJump.Deck(s.Strip), BridgeJump.Span(s.Strip, bodyRadius), s.Strip.Narrowest));
+                ModLog.Debug(BridgeJump.BridgeFoundLine(s.Kind, s.Id, BridgeJump.Deck(s.Strip), BridgeJump.Span(s.Strip, bodyRadius), s.Strip.Narrowest));
             }
-            if (added && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeStrip.KeptLine(_keptCount, _keptNarrowest, droppedDeadEnds));
+            if (added && ModLog.DebugOn)
+                ModLog.Debug(BridgeStrip.KeptLine(_keptCount, _keptNarrowest, droppedDeadEnds));
         }
 
         /// <summary>A strip found this landing that the point stands on, or null.</summary>

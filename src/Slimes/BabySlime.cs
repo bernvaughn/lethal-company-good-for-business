@@ -200,7 +200,7 @@ namespace GoodForBusiness.Slimes
 
         private static void RefuseLog(string line)
         {
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
+            if (ModLog.DebugOn) ModLog.Debug(line);
         }
 
         /// <summary>The local player pressed interact while looking at this slime. Ask the host to show the refusal.</summary>
@@ -339,7 +339,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Eat sound failed: {e.Message}");
+                ModLog.WarnEvery($"Eat sound failed: {e.Message}");
             }
         }
 
@@ -437,8 +437,8 @@ namespace GoodForBusiness.Slimes
             else
             {
                 _deathSeconds = Mathf.Max(0.1f, seconds);
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime shrink starts ({_deathSeconds:0.0} s), pivot scale {(_pivot != null ? _pivot.localScale.x : -1f):0.00}.");
+                if (ModLog.DebugOn)
+                    ModLog.Debug($"Slime shrink starts ({_deathSeconds:0.0} s), pivot scale {(_pivot != null ? _pivot.localScale.x : -1f):0.00}.");
             }
             if (_feedCol != null) _feedCol.enabled = false;
             if (_scan != null) foreach (var c in _scan.GetComponents<Collider>()) c.enabled = false;
@@ -468,8 +468,8 @@ namespace GoodForBusiness.Slimes
             if (!_burstMode && !_shrinkLogged && t >= _deathSeconds)
             {
                 _shrinkLogged = true;
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime shrink ends, pivot scale {_pivot.localScale.x:0.00}.");
+                if (ModLog.DebugOn)
+                    ModLog.Debug($"Slime shrink ends, pivot scale {_pivot.localScale.x:0.00}.");
             }
         }
 
@@ -486,7 +486,7 @@ namespace GoodForBusiness.Slimes
                 if (_sync != null)
                     GooBurst.Spawn(origin, _sync.SlimeKind, plan, _burstExplosive, _burstDir, ShipClearance.InShip(transform.position), BabySlimeRegistration.DonorMaterial);
             }
-            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Slime pop failed: " + e.Message); }
+            catch (System.Exception e) { ModLog.WarnEvery("Slime pop failed: " + e.Message); }
         }
 
         private void UpdateFeedState()
@@ -616,7 +616,7 @@ namespace GoodForBusiness.Slimes
             bool shown = _trigger.interactable && _trigger.hoverTip == CasinoRules.LuckyTip;
             string reason = _lastOtherPrompt ? "hidden (other interaction)" : _lastBabyInHand ? "hidden (holding baby)"
                 : CasinoRules.LuckyReason(_sync.SlimeKind, _sync.Grown.Value, _lastVerdict, shown);
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Lucky tip check: kind={_sync.SlimeKind} grown={_sync.Grown.Value} full={_sync.IsFull} " +
+            ModLog.DebugEvery($"Lucky tip check: kind={_sync.SlimeKind} grown={_sync.Grown.Value} full={_sync.IsFull} " +
                 $"item={props?.itemName ?? "none"} scrap={props != null && props.isScrap} value={HeldItems.FeedValue(item)} key={item is KeyItem} -> {reason}");
         }
 
@@ -643,10 +643,10 @@ namespace GoodForBusiness.Slimes
         {
             if (Mathf.Abs(target - _loggedSizeTarget) < 0.001f) return;
             _loggedSizeTarget = target;
-            if (!GoodForBusinessPlugin.ModConfig.DebugLogging.Value) return;
+            if (!ModLog.DebugOn) return;
             bool baby = _item != null || !_sync!.Grown.Value;
             float setting = baby ? GoodForBusinessPlugin.ModConfig.BabySize.Value : SizeConfig.StageScale(CreatureStage);
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + SlimeBody.SizeLine(_sync!.SlimeKind + (baby ? " baby" : ""), CreatureStage, setting, _sync.PersonalSize, SlimeBody.Radius(target)));
+            ModLog.Debug(SlimeBody.SizeLine(_sync!.SlimeKind + (baby ? " baby" : ""), CreatureStage, setting, _sync.PersonalSize, SlimeBody.Radius(target)));
         }
 
         private float _loggedBoxScale = -1f;
@@ -654,7 +654,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Debug log: the prompt box in world units, once per settled size.</summary>
         private void LogFeedBox()
         {
-            if (_trigger == null || !GoodForBusinessPlugin.ModConfig.DebugLogging.Value) return;
+            if (_trigger == null || !ModLog.DebugOn) return;
             if (Mathf.Abs(_scale - TargetScale()) >= 0.01f || Mathf.Abs(_scale - _loggedBoxScale) <= 0.01f) return;
             var box = _trigger.GetComponent<BoxCollider>();
             if (box == null) return;
@@ -663,7 +663,7 @@ namespace GoodForBusiness.Slimes
             var ls = t.lossyScale;
             var size = Vector3.Scale(box.size, ls);
             var centre = t.TransformPoint(box.center);
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Feed box " + (_sync != null ? _sync.SlimeKind.ToString() : "baby") + " " + Form
+            ModLog.Debug("Feed box " + (_sync != null ? _sync.SlimeKind.ToString() : "baby") + " " + Form
                 + " stage " + CreatureStage + " scale " + _scale.ToString("0.00") + ": size " + size.ToString("F2")
                 + " centre " + centre.ToString("F2") + " body radius " + FeedBox.BodyRadius(_scale * RootScaleFix() * (_item != null ? transform.lossyScale.x : 1f)).ToString("F2") + " m");
         }
@@ -680,12 +680,12 @@ namespace GoodForBusiness.Slimes
 
         private void DebugLog(StartOfRound round)
         {
-            if (_item == null || !GoodForBusinessPlugin.ModConfig.DebugLogging.Value || Time.time < _nextDebugLog) return;
+            if (_item == null || !ModLog.DebugOn || Time.time < _nextDebugLog) return;
             _nextDebugLog = Time.time + 10f;
             var bounds = round.shipInnerRoomBounds;
             string inside = bounds != null ? bounds.bounds.Contains(transform.position).ToString() : "n/a";
-            GoodForBusinessPlugin.Log.LogInfo(
-                $"[GoodForBusiness] Baby {_sync!.SlimeKind} world {transform.position} local {transform.localPosition} parent '{(transform.parent != null ? transform.parent.name : "none")}' " +
+            ModLog.Debug(
+                $"Baby {_sync!.SlimeKind} world {transform.position} local {transform.localPosition} parent '{(transform.parent != null ? transform.parent.name : "none")}' " +
                 $"rootScale {transform.lossyScale} pivotScale {(_pivot != null ? _pivot.lossyScale.ToString() : "n/a")} bodyScale {(_body != null ? _body.lossyScale.ToString() : "n/a")} " +
                 $"inShipRoom {_item.isInShipRoom} insideShipBounds {inside} held {_item.isHeld} server {_sync.IsServer}");
         }
@@ -842,10 +842,10 @@ namespace GoodForBusiness.Slimes
             var net = Unity.Netcode.NetworkManager.Singleton;
             bool want = goo.TumbleSettled && round != null && round.elevatorTransform != null && net != null
                 && OrbitTumble.Wanted(cfg.OrbitTumble.Value, cfg.OrbitTumbleSpeed.Value, true);
-            if (want && !_tumbleWanted && cfg.DebugLogging.Value)
+            if (want && !_tumbleWanted && ModLog.DebugOn)
             {
                 var spec0 = OrbitTumble.For(goo.NetworkObjectId);
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Orbit tumble: {goo.Kind} slime starts, one turn in {OrbitTumble.TurnSeconds(spec0, cfg.OrbitTumbleSpeed.Value):0.0} s.");
+                ModLog.Debug($"Orbit tumble: {goo.Kind} slime starts, one turn in {OrbitTumble.TurnSeconds(spec0, cfg.OrbitTumbleSpeed.Value):0.0} s.");
             }
             _tumbleWanted = want;
             _tumbleWeight = OrbitTumble.Step(_tumbleWeight, want, Time.deltaTime);
@@ -898,8 +898,8 @@ namespace GoodForBusiness.Slimes
             if (react == CasinoReact.Watch) _casinoLeanUntil = Time.time + seconds;
             else if (react != CasinoReact.None) _casinoLeanUntil = -1f;
             if (CasinoReaction.IsWin(react)) StartDance(seconds);
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value && react != CasinoReact.Watch && react != CasinoReact.None)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime casino reaction {react} ({seconds:0.0} s) at {transform.position}.");
+            if (ModLog.DebugOn && react != CasinoReact.Watch && react != CasinoReact.None)
+                ModLog.Debug($"Slime casino reaction {react} ({seconds:0.0} s) at {transform.position}.");
         }
 
         private float _danceStart, _danceUntil, _danceLen = SlimeDance.Seconds;
@@ -912,8 +912,8 @@ namespace GoodForBusiness.Slimes
             _danceStart = Time.time + EatShow.DanceStartDelay(_eat, Time.time);
             _danceUntil = _danceStart + seconds;
             _danceLen = seconds;
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime dance visual starts ({seconds:0} s) at {transform.position}.");
+            if (ModLog.DebugOn)
+                ModLog.Debug($"Slime dance visual starts ({seconds:0} s) at {transform.position}.");
         }
 
         private bool _emoteSeen;
@@ -929,8 +929,8 @@ namespace GoodForBusiness.Slimes
                 _emoteSeen = on;
                 if (on) { _emoteStart = Time.time; _emoteStop = -1f; }
                 else _emoteStop = Time.time;
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime emote dance visual {(on ? "starts" : "stops")} at {transform.position}.");
+                if (ModLog.DebugOn)
+                    ModLog.Debug($"Slime emote dance visual {(on ? "starts" : "stops")} at {transform.position}.");
             }
             if (_emoteStart < 0f) return 0f;
             return SlimeDance.OpenEnvelope(Time.time - _emoteStart, on ? (float?)null : Time.time - _emoteStop);

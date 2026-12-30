@@ -207,17 +207,17 @@ namespace GoodForBusiness.Slimes
                 int after = SlimeRegrow.Step(before, max, perDay, frac, ref _hpCarry);
                 enemyHP = after;
                 PublishHealth();
-                if (after != before && cfg.DebugLogging.Value && now >= _nextRegrowLog)
+                if (after != before && ModLog.DebugOn && now >= _nextRegrowLog)
                 {
                     _nextRegrowLog = now + 60f;
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {Kind} slime regrows, health {before} -> {after} / {max}.");
+                    ModLog.Debug($"{Kind} slime regrows, health {before} -> {after} / {max}.");
                 }
             }
             catch (Exception e)
             {
                 _regrowHasBase = false;
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Slime regrow failed: " + e.Message);
+                if (ModLog.DebugOn)
+                    ModLog.WarnEvery("Slime regrow failed: " + e.Message);
             }
         }
 
@@ -274,7 +274,7 @@ namespace GoodForBusiness.Slimes
             try { base.Start(); }
             catch (Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Goo start problem: {e.Message}");
+                ModLog.WarnEvery($"Goo start problem: {e.Message}");
             }
             // The hopper is the only mover. The agent stays off, so nothing snaps the slime to a nav mesh.
             if (agent != null) agent.enabled = false;
@@ -386,7 +386,7 @@ namespace GoodForBusiness.Slimes
             {
                 _aiTimer = 0f;
                 try { using (FrameWatch.Time("AI interval")) DoAIInterval(); }
-                catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Goo update problem: {e.Message}"); }
+                catch (Exception e) { ModLog.WarnEvery($"Goo update problem: {e.Message}"); }
             }
             HeadHomeTick(round);
             FlyHomeTick(round);
@@ -412,12 +412,12 @@ namespace GoodForBusiness.Slimes
         /// <summary>With DebugLogging on, one line with where this slime is and whether it is aboard.</summary>
         private void LogWhere(string moment)
         {
-            if (!GoodForBusinessPlugin.ModConfig.DebugLogging.Value) return;
+            if (!ModLog.DebugOn) return;
             var round = StartOfRound.Instance;
             var local = round != null && round.elevatorTransform != null
                 ? round.elevatorTransform.InverseTransformPoint(transform.position) : transform.position;
-            GoodForBusinessPlugin.Log.LogInfo(
-                $"[GoodForBusiness] Slime {moment}: world {transform.position}, ship-local {local}, aboard {(round != null && IsAboard(round))}, " +
+            ModLog.Debug(
+                $"Slime {moment}: world {transform.position}, ship-local {local}, aboard {(round != null && IsAboard(round))}, " +
                 $"parent {(transform.parent != null ? transform.parent.name : "none")}, mode {_mode}, inFacility {InFacility}.");
         }
 
@@ -458,7 +458,7 @@ namespace GoodForBusiness.Slimes
             if (!ShipDoorGate.OutsideDoorway(round, transform.position)) return;
             var ship = round.elevatorTransform;
             var to = InsideDoorPoint(round);
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {DoorGate.ReturnLine(P(ship.InverseTransformPoint(transform.position)), P(ship.InverseTransformPoint(to)))} ({Kind})");
+            ModLog.Debug($"{DoorGate.ReturnLine(P(ship.InverseTransformPoint(transform.position)), P(ship.InverseTransformPoint(to)))} ({Kind})");
             _stuck.Reset();
             Teleport(ship.InverseTransformPoint(to), false);
         }
@@ -486,7 +486,7 @@ namespace GoodForBusiness.Slimes
             bool now = IsAboard(round);
             bool? before = _lastAboard;
             _lastAboard = now;
-            if (before.HasValue && before.Value != now && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+            if (before.HasValue && before.Value != now && ModLog.DebugOn)
                 LogWhere(now ? "crossed the ship door inward" : "crossed the ship door outward");
         }
 
@@ -1045,8 +1045,8 @@ namespace GoodForBusiness.Slimes
             if (best == null) return;
             var slime = best.GetComponent<BusinessGooAI>();
             if (slime != null && slime.RescueNear(slime.transform.position, "moved aside for a carrying slime", true))
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime moved aside for a carrying {Kind}.");
+                if (ModLog.DebugOn)
+                    ModLog.DebugEvery($"Slime moved aside for a carrying {Kind}.");
         }
 
         /// <summary>The slime flies in along an arc when it gets home. A slime on a job walks the ramp instead.</summary>
@@ -1363,7 +1363,7 @@ namespace GoodForBusiness.Slimes
             BeginLaunch(round, spot, usedFallback, false, null, 0f, true, spotChecked: true);
             _lastLeaveLaunch = Time.time;
             _leaveStall.Reset();
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Slime leaves by launch (" + (why == LeaveReason.NoWalkRoute ? "no walk route" : "stuck leaving, " + detail) + "): " + Kind);
+            ModLog.Debug("Slime leaves by launch (" + (why == LeaveReason.NoWalkRoute ? "no walk route" : "stuck leaving, " + detail) + "): " + Kind);
             return null;
         }
 
@@ -1496,7 +1496,7 @@ namespace GoodForBusiness.Slimes
                 item.hasHitGround = false;
                 item.reachedFloorTarget = false;
             }
-            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Porter fall failed: " + e.Message); }
+            catch (Exception e) { ModLog.WarnEvery("Porter fall failed: " + e.Message); }
         }
 
         /// <summary>Host only. The last hop refusal and the object that caused it, for the stuck line.</summary>
@@ -1510,7 +1510,7 @@ namespace GoodForBusiness.Slimes
         private void ReleaseFromBody(GrabbableObject item)
         {
             item.parentObject = null;
-            try { item.DiscardItemFromEnemy(); } catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Porter release failed: " + e.Message); }
+            try { item.DiscardItemFromEnemy(); } catch (Exception e) { ModLog.WarnEvery("Porter release failed: " + e.Message); }
             item.isHeldByEnemy = false;
             item.EnablePhysics(true);
         }
@@ -1586,18 +1586,18 @@ namespace GoodForBusiness.Slimes
             if (!IsServer || !IsSpawned || _sync == null) return false;
             if (!Celebration.CanStart(_sync.HostEmotion))
             {
-                if (DebugOn) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {Growth.KindName(Kind)} dance skipped ({reason}): scared or hurt.");
+                if (DebugOn) ModLog.Debug($"{Growth.KindName(Kind)} dance skipped ({reason}): scared or hurt.");
                 return false;
             }
             BeginSpitShow(seconds);
             EmitNoise(SlimeNoise.Dance);
             _sync.HoldHappy(seconds);
             DanceClientRpc(seconds, (int)reason);
-            if (DebugOn) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {Celebration.LogLine(Growth.KindName(Kind), reason, seconds)}");
+            if (DebugOn) ModLog.Debug(Celebration.LogLine(Growth.KindName(Kind), reason, seconds));
             return true;
         }
 
-        private bool DebugOn => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
+        private bool DebugOn => ModLog.DebugOn;
 
         // ---- Rescue (host) ----
 
@@ -1721,13 +1721,13 @@ namespace GoodForBusiness.Slimes
 
         private void LogBlocked(StartOfRound round, HopRefusal why)
         {
-            if (!GoodForBusinessPlugin.ModConfig.DebugLogging.Value || !_stuck.LogDue(Time.time)) return;
+            if (!ModLog.DebugOn || !_stuck.LogDue(Time.time)) return;
             var local = round.elevatorTransform != null ? round.elevatorTransform.InverseTransformPoint(transform.position) : transform.position;
             string blocker = _hopper != null && _hopper.LastBlocker.Length > 0 ? $", blocker {_hopper.LastBlocker}" : "";
             if (why == HopRefusal.PathBlocked && _lastNarrow > 0f)
                 blocker += $", opening {_lastNarrow:0.00} m (needs {GoodForBusinessPlugin.ModConfig.SqueezeMinOpening.Value * 2f * (_hopper != null ? _hopper.Radius : 0f):0.00} m)";
-            GoodForBusinessPlugin.Log.LogInfo(
-                $"[GoodForBusiness] Slime cannot hop: ship-local {local}, size stage {SizeStage.Value}, mode {_mode}, refused by {(why == HopRefusal.None ? "no hop allowed now" : why.ToString())}{blocker}. {_hopInfo}.");
+            ModLog.Debug(
+                $"Slime cannot hop: ship-local {local}, size stage {SizeStage.Value}, mode {_mode}, refused by {(why == HopRefusal.None ? "no hop allowed now" : why.ToString())}{blocker}. {_hopInfo}.");
         }
 
         /// <summary>Host only. Moves the slime to a world point: a short scripted arc when near, else a jump.</summary>
@@ -1741,8 +1741,8 @@ namespace GoodForBusiness.Slimes
             if ((to - from).magnitude < UnstickSteps.MinMove) return false; // never report or play a move that goes nowhere
             if (ShipDoorGate.Blocks(round, transform.position, world, DoorCross.Nudge)) return false; // a nudge never crosses a shut door
             NoteMove(transform.position, world, DoorCross.Nudge);
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime moved ({reason}): ship-local {from} -> {to}{logSuffix}.");
+            if (ModLog.DebugOn)
+                ModLog.DebugEvery($"Slime moved ({reason}): ship-local {from} -> {to}{logSuffix}.");
             _nextOpeningCheck = 0f;
             _stuck.Reset();
             _noFloor.Reset();
@@ -1788,8 +1788,8 @@ namespace GoodForBusiness.Slimes
             });
             if (used == null || !MoveTo(spot, reason))
             {
-                if (!_noSpotLogged && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime could not be moved ({reason}): no spot found near {near}. It tries again after its next hop.");
+                if (!_noSpotLogged && ModLog.DebugOn)
+                    ModLog.DebugEvery($"Slime could not be moved ({reason}): no spot found near {near}. It tries again after its next hop.");
                 _noSpotLogged = true;
                 return false;
             }
@@ -2031,7 +2031,7 @@ namespace GoodForBusiness.Slimes
                 _toDeckSince = Time.time;
                 _plan.Rest(0.1f);
                 SetGoal3(InsideDoorPoint(round), false);
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                if (ModLog.DebugOn)
                     LogWhere("too big for the ship, going to the door to squeeze out");
                 return true;
             }
@@ -2176,7 +2176,7 @@ namespace GoodForBusiness.Slimes
             _flight = TooBigAbility.LandingFlight.Down;
             UpdateFace();
             Celebrate(DanceReason.LandedOnMoon, TooBigAbility.LandingCheerSeconds);
-            if (DebugOn) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + TooBigAbility.HappyLandingLine(Kind.ToString()));
+            if (DebugOn) ModLog.Debug(TooBigAbility.HappyLandingLine(Kind.ToString()));
         }
 
         /// <summary>It never hurts a player.</summary>
@@ -2211,8 +2211,8 @@ namespace GoodForBusiness.Slimes
                 if (playerWhoHit == null && _pendingAttacker != null) { NoteMonsterHit(_pendingAttacker); _hitNote = new HitNote { Name = _lastCause, Pos = _pendingAttacker.transform.position, Enemy = _pendingAttacker, At = Time.time }; }
                 RecordBlast(playerWhoHit);
                 _porter?.OnHit(_lastCause);
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime hit ({(_sync != null ? _sync.SlimeKind : SlimeType.Equipment)} slime, size stage {SizeStage.Value}) by {_lastCause}: {force} damage, {enemyHP} health left.");
+                if (ModLog.DebugOn)
+                    ModLog.Debug($"Slime hit ({(_sync != null ? _sync.SlimeKind : SlimeType.Equipment)} slime, size stage {SizeStage.Value}) by {_lastCause}: {force} damage, {enemyHP} health left.");
             }
             GoodForBusinessAPI.RaiseHurt(gameObject, force);
             if (IsServer && _sync != null) _sync.SetEmotion(SlimeEmotion.Hurt, SlimeEmotions.HurtSeconds);
@@ -2415,13 +2415,13 @@ namespace GoodForBusiness.Slimes
             if (DeadSlimeRules.LeavesItem(true, value))
             {
                 try { item = SpawnDeadSlime(kind, value, explosive && burst ? DeathBurst.Plan(true, bodyScale, 0, DeathBurst.MaxLive).ItemThrowMeters : 0f, dir); }
-                catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Could not spawn the Dead Slime: {e.Message}"); }
+                catch (Exception e) { ModLog.WarnEvery($"Could not spawn the Dead Slime: {e.Message}"); }
             }
             string itemText = item != null ? $"Dead Slime worth {value}" : "no item";
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime died: {kind}, cause {_lastCause}, total fed {lifetime}, item value {value} ({itemText}). Burst: {(burst ? "on" : "off (shrink)")}, explosive {explosive}, {DeathBurst.Plan(explosive, bodyScale, 0, DeathBurst.MaxLive).Blobs} blobs, spread {DeathBurst.Plan(explosive, bodyScale, 0, DeathBurst.MaxLive).Spread:0.0} m, throw {(explosive && burst ? DeathBurst.Plan(true, bodyScale, 0, DeathBurst.MaxLive).ItemThrowMeters : 0f):0.0} m.");
+            if (ModLog.DebugOn)
+                ModLog.Debug($"Slime died: {kind}, cause {_lastCause}, total fed {lifetime}, item value {value} ({itemText}). Burst: {(burst ? "on" : "off (shrink)")}, explosive {explosive}, {DeathBurst.Plan(explosive, bodyScale, 0, DeathBurst.MaxLive).Blobs} blobs, spread {DeathBurst.Plan(explosive, bodyScale, 0, DeathBurst.MaxLive).Spread:0.0} m, throw {(explosive && burst ? DeathBurst.Plan(true, bodyScale, 0, DeathBurst.MaxLive).ItemThrowMeters : 0f):0.0} m.");
             else
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] A {Growth.KindName(kind)} slime died ({itemText}).");
+                ModLog.Info($"A {Growth.KindName(kind)} slime died ({itemText}).");
             DeathDoneClientRpc(item != null ? new NetworkObjectReference(item.NetworkObject) : default, item != null, (int)kind);
             if (burst) yield return new WaitForSeconds(0.3f); // let clients finish the pop first
             if (NetworkObject.IsSpawned) NetworkObject.Despawn();

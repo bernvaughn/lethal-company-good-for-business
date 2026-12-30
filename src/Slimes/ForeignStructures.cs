@@ -43,7 +43,7 @@ namespace GoodForBusiness.Slimes
             _builtId = id; _builtLanded = landed;
             Boxes.Clear();
             try { Build(round); }
-            catch (System.Exception ex) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Could not scan for other mods' structures ({ex.GetType().Name}: {ex.Message})."); }
+            catch (System.Exception ex) { ModLog.WarnEvery($"Could not scan for other mods' structures ({ex.GetType().Name}: {ex.Message})."); }
         }
 
         private static void Build(StartOfRound round)
@@ -56,7 +56,7 @@ namespace GoodForBusiness.Slimes
                 var fp = CasinoWatch.SolidBounds ?? cb.Value;
                 Boxes.Add(fp.center.x, fp.center.z, fp.extents.x, fp.extents.z);
                 names.Append($"casino ({fp.center.x:0}, {fp.center.z:0}) {fp.size.x:0} x {fp.size.z:0}; ");
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Keep-out: casino footprint at ({fp.center.x:0}, {fp.center.z:0}), {fp.size.x:0} x {fp.size.z:0} m ({(CasinoWatch.SolidBounds.HasValue ? "solid colliders" : "trigger and hall box")}), no landing spots inside.");
+                ModLog.Debug($"Keep-out: casino footprint at ({fp.center.x:0}, {fp.center.z:0}), {fp.size.x:0} x {fp.size.z:0} m ({(CasinoWatch.SolidBounds.HasValue ? "solid colliders" : "trigger and hall box")}), no landing spots inside.");
                 CasinoWatch.Door(); // finds the door and logs its one line; Blocks reads it from there
             }
             var ship = round.elevatorTransform;
@@ -83,10 +83,10 @@ namespace GoodForBusiness.Slimes
                 if (cb.HasValue && cb.Value.Intersects(b)) continue; // the casino box covers it
                 Boxes.Add(b.center.x, b.center.z, b.extents.x, b.extents.z);
                 names.Append($"{kv.Key.name} ({b.center.x:0}, {b.center.z:0}) {b.size.x:0} x {b.size.z:0}; ");
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Keep-out: footprint of {kv.Key.name} at ({b.center.x:0}, {b.center.z:0}), {b.size.x:0} x {b.size.z:0} m, no landing spots inside.");
+                ModLog.Debug($"Keep-out: footprint of {kv.Key.name} at ({b.center.x:0}, {b.center.z:0}), {b.size.x:0} x {b.size.z:0} m, no landing spots inside.");
             }
             if (Boxes.Count > 0)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Other mods' structures near the ship: {Boxes.Count} ({names.ToString().TrimEnd(' ', ';')})");
+                ModLog.Debug($"Other mods' structures near the ship: {Boxes.Count} ({names.ToString().TrimEnd(' ', ';')})");
         }
     }
 }

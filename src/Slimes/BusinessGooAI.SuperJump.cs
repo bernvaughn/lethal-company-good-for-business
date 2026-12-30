@@ -62,7 +62,7 @@ namespace GoodForBusiness.Slimes
                 return;
             }
             if (DebugOn)
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + SuperJumpLog.Line(Kind.ToString(), SizeStage.Value, reason, (from.x, from.y, from.z), (to.x, to.y, to.z), Flat(from, to), duration));
+                ModLog.Debug(SuperJumpLog.Line(Kind.ToString(), SizeStage.Value, reason, (from.x, from.y, from.z), (to.x, to.y, to.z), Flat(from, to), duration));
             float hz = SuperJumpBoing.BaseHz(SizeStage.Value, MaxSizeStage());
             SuperJumpClientRpc(from, to, duration, peak, delay, local, route, via1, via2, windUp, hz);
         }
@@ -106,7 +106,7 @@ namespace GoodForBusiness.Slimes
         {
             if (!DebugOn || Time.time - _lastRefusalLogAt < 5f) return;
             _lastRefusalLogAt = Time.time;
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + SuperJumpLog.RefusedLine(Kind.ToString(), reason, tally));
+            ModLog.Debug(SuperJumpLog.RefusedLine(Kind.ToString(), reason, tally));
         }
 
         /// <summary>The walk length along the path corners, or the straight distance when there is no path.</summary>
@@ -246,7 +246,7 @@ namespace GoodForBusiness.Slimes
             {
                 bool wide = pick.Tried > HelperJump.BesideCount;
                 string line = SuperJumpLog.RescueSpotLine(T3(landing), Flat(dest, landing), pick.Waived, wide);
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
+                ModLog.DebugEvery(line);
             }
             SuperJumpCooldown.GateAllow(SuperJumpStarts, Time.time); // the start takes a slot
             float flat = Flat(pos, landing);

@@ -56,7 +56,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (Exception ex)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Casino reaction failed: {ex.Message}");
+                ModLog.WarnEvery($"Casino reaction failed: {ex.Message}");
             }
         }
 
@@ -79,7 +79,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (Exception ex)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Casino watch failed: {ex.Message}");
+                ModLog.WarnEvery($"Casino watch failed: {ex.Message}");
             }
         }
     }

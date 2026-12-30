@@ -32,7 +32,7 @@ namespace GoodForBusiness.Slimes
                 {
                     // The bag is made at the casino entrance, where a player can pick it up. The runner spits it once the slime has stopped there.
                     goo.CasinoChipPending = true;
-                    if (cfg.DebugLogging.Value) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Casino Slime: the chips bag waits until it has stopped at the casino entrance.");
+                    if (ModLog.DebugOn) ModLog.DebugEvery("Casino Slime: the chips bag waits until it has stopped at the casino entrance.");
                     continue;
                 }
                 // The chips come once the slime has landed, never during its launch flight.
@@ -40,7 +40,7 @@ namespace GoodForBusiness.Slimes
                 void Attempt()
                 {
                     try { if (!Spit(slime, round, cfg)) PendingSpits.Add(slime, Attempt, true, 1f); } // no ground spot yet: try again in a second
-                    catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Casino Slime chip failed: {e.Message}"); }
+                    catch (Exception e) { ModLog.WarnEvery($"Casino Slime chip failed: {e.Message}"); }
                 }
                 PendingSpits.Add(slime, Attempt, true);
             }
@@ -58,7 +58,7 @@ namespace GoodForBusiness.Slimes
             void Attempt()
             {
                 try { if (!Spit(slime, round, cfg, landing)) PendingSpits.Add(slime, Attempt, true, 1f); }
-                catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Casino Slime chip failed: {e.Message}"); }
+                catch (Exception e) { ModLog.WarnEvery($"Casino Slime chip failed: {e.Message}"); }
             }
             Attempt();
         }
@@ -78,13 +78,13 @@ namespace GoodForBusiness.Slimes
                 if (!_warned)
                 {
                     _warned = true;
-                    GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] The Lethal Casino Chips item was not found. Casino Slimes spit the Lucky Chip instead.");
+                    ModLog.Warn("The Lethal Casino Chips item was not found. Casino Slimes spit the Lucky Chip instead.");
                 }
                 prefab = LuckyChipRegistration.Prefab;
             }
             if (prefab == null)
             {
-                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] No chip to spit out: no Lethal Casino Chips and no Lucky Chip.");
+                ModLog.WarnEvery("No chip to spit out: no Lethal Casino Chips and no Lucky Chip.");
                 return true;
             }
             Vector3 landing;
@@ -98,8 +98,8 @@ namespace GoodForBusiness.Slimes
                 LethalCasino.MarkChip(grab);
                 goo.Sync.CasinoChipClientRpc(grab.NetworkObject);
             }, mark: false);
-            if (cfg.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Casino Slime spat a {(isCasino ? "casino Chips bag" : "Lucky Chip")} worth {value} (stage {stage}, range {range.Min}-{range.Max}) to {landing}.");
+            if (ModLog.DebugOn)
+                ModLog.Debug($"Casino Slime spat a {(isCasino ? "casino Chips bag" : "Lucky Chip")} worth {value} (stage {stage}, range {range.Min}-{range.Max}) to {landing}.");
             return true;
         }
     }

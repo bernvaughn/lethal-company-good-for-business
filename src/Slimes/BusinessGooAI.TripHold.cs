@@ -117,7 +117,7 @@ namespace GoodForBusiness.Slimes
             };
             var step = TripRetry.Decide(input, out var why);
             if (first && step != TripHoldStep.GiveUp)
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + TripRetry.WaitLine(kind, _hold.Monster, monster, 1, max));
+                ModLog.Debug(TripRetry.WaitLine(kind, _hold.Monster, monster, 1, max));
             switch (step)
             {
                 case TripHoldStep.GiveUp:
@@ -135,7 +135,7 @@ namespace GoodForBusiness.Slimes
                 case TripHoldStep.WaitAgain:
                     _hold.Retries++;
                     _hold.WaitStart = Time.time;
-                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + TripRetry.WaitLine(kind, _hold.Monster, monster, _hold.Retries + 1, max));
+                    ModLog.Debug(TripRetry.WaitLine(kind, _hold.Monster, monster, _hold.Retries + 1, max));
                     return true;
                 default:
                     Retry(kind, step == TripHoldStep.RetryOtherDoor);
@@ -189,7 +189,7 @@ namespace GoodForBusiness.Slimes
                 _tripDoorSwap = !_tripDoorSwap;
                 goal = TripOutDoor();
             }
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + TripRetry.RetryLine(kind, otherDoor ? ((Kind == SlimeType.Scout) != (_tripDoorSwap && _hasFire) ? "fire exit" : "main entrance") : ""));
+            ModLog.Debug(TripRetry.RetryLine(kind, otherDoor ? ((Kind == SlimeType.Scout) != (_tripDoorSwap && _hasFire) ? "fire exit" : "main entrance") : ""));
             ClearTripHold(false);
             _sync?.ClearEmotion(SlimeEmotion.Scared);
             // The monster turn-back set a cooldown, and the door timers must not count the wait.
@@ -211,7 +211,7 @@ namespace GoodForBusiness.Slimes
 
         private void GiveUpTrip(StartOfRound round, string kind, TripGiveUp why, int retries)
         {
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + TripRetry.GiveUpLine(kind, why, retries));
+            ModLog.Debug(TripRetry.GiveUpLine(kind, why, retries));
             ClearTripHold(false);
             _sync?.ClearEmotion(SlimeEmotion.Scared);
             if (_tallyOpen) { _tallyOpen = false; JobCourage.Tally.Abandon(kind, why.Text()); }

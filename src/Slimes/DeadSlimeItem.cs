@@ -31,7 +31,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>A saved item of a removed kind. Log it and despawn it on the host (after the spawn finishes).</summary>
         private void DropRemovedKind(int saveData)
         {
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {RemovedKinds.LogLine(RemovedKinds.NameOf(saveData & 0xF))}");
+            ModLog.Info(RemovedKinds.LogLine(RemovedKinds.NameOf(saveData & 0xF)));
             _dropOnSpawn = true;
             if (IsSpawned) StartCoroutine(DespawnNextFrame());
         }

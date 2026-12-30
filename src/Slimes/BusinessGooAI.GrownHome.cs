@@ -74,7 +74,7 @@ namespace GoodForBusiness.Slimes
             _gh.NextDist = 0f;
             _gh.Dist = DoorDistance(pos);
             _gh.Watch.Seed(Time.time, _gh.Dist);
-            if (first) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + GrownHome.GoingHomeLine(Kind.ToString(), GrownHome.Label(id)));
+            if (first) ModLog.Debug(GrownHome.GoingHomeLine(Kind.ToString(), GrownHome.Label(id)));
             return true;
         }
 
@@ -151,7 +151,7 @@ namespace GoodForBusiness.Slimes
                 NoProgressSeconds = _gh.Watch.NoProgressSeconds(Time.time),
             });
             string via = GrownHome.Label(_gh.Door);
-            if (stall) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + GrownHome.StallLine(Kind.ToString(), step, via));
+            if (stall) ModLog.Debug(GrownHome.StallLine(Kind.ToString(), step, via));
             switch (step)
             {
                 case GrownHomeStep.Exit:
@@ -230,7 +230,7 @@ namespace GoodForBusiness.Slimes
             string via = _gh.Door >= 0 ? GrownHome.Label(_gh.Door) : "entrance";
             float secs = Mathf.Max(GrownHome.TeleportSeconds, _gh.Watch.NoProgressSeconds(Time.time));
             string line = GrownHome.TeleportLine(Kind.ToString(), secs, why, meters, via);
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
+            ModLog.Debug(line);
             _gh = new GrownHomeState();
             TeleportToShipIfOutside("grown inside: " + why);
         }

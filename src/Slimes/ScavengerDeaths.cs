@@ -98,7 +98,7 @@ namespace GoodForBusiness.Slimes
                 var pick = Assign(round, death);
                 string result = pick.reason;
                 if (moved) result = $"The body is now {(death.Inside ? "inside" : "outside")} by {death.Source}. {result}";
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + ScavengerDeathRules.Line(i, moved ? originalSide : death.Inside,
+                ModLog.Debug(ScavengerDeathRules.Line(i, moved ? originalSide : death.Inside,
                     moved ? originalSource : death.Source, death.GameFlag, death.Wrapped, death.Hung, death.Items.Count,
                     result));
                 death.Reported = true;
@@ -159,7 +159,7 @@ namespace GoodForBusiness.Slimes
         {
             if (rec.LastReason == reason) return;
             rec.LastReason = reason;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Scavenger: crewmate {rec.Player}, {reason}.");
+            ModLog.Debug($"Scavenger: crewmate {rec.Player}, {reason}.");
         }
 
         /// <summary>Keep outside deaths queued when a grown slime looks for an inside body.</summary>

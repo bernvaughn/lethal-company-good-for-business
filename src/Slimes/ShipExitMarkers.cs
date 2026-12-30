@@ -15,12 +15,12 @@ namespace GoodForBusiness.Slimes
                 var f = round.elevatorTransform.InverseTransformDirection(player.forward);
                 float yaw = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;
                 var ax = GoodForBusiness.Logic.DoorPointExit.SnapDir(f.x, f.z);
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Player ship-local ({l.x:0.00}, {l.y:0.00}, {l.z:0.00}), facing ({f.x:0.00}, {f.z:0.00}) yaw {yaw:0} deg, nearest axis ({ax.x:0}, {ax.z:0}).");
+                ModLog.Debug($"Player ship-local ({l.x:0.00}, {l.y:0.00}, {l.z:0.00}), facing ({f.x:0.00}, {f.z:0.00}) yaw {yaw:0} deg, nearest axis ({ax.x:0}, {ax.z:0}).");
             }
             var exit = ShipExit.Get(round);
             if (exit == null)
             {
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Ship exit markers: no ship exit is known yet.");
+                ModLog.Debug("Ship exit markers: no ship exit is known yet.");
                 return;
             }
             if (_root != null) Object.Destroy(_root);
@@ -42,7 +42,7 @@ namespace GoodForBusiness.Slimes
             lr.positionCount = 5;
             lr.SetPositions(new[] { a, b, b - exit.Normal * 0.3f + side, b, b - exit.Normal * 0.3f - side });
             Object.Destroy(_root, seconds);
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship exit markers ({exit.Source}{(exit.Fallback ? ", fallback" : "")}) for {seconds:0} s: {exit.Describe()}.");
+            ModLog.Debug($"Ship exit markers ({exit.Source}{(exit.Fallback ? ", fallback" : "")}) for {seconds:0} s: {exit.Describe()}.");
         }
 
         private static void Sphere(string name, Vector3 local, Color colour, float size)

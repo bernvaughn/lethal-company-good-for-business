@@ -33,7 +33,7 @@ namespace GoodForBusiness.Slimes
             bool nav = deck || NavLength(transform.position, point, out meters);
             string path = nav ? $"{meters:0} m (nav)" : $"{Flat(transform.position, point):0} m (straight)";
             string refusal = string.IsNullOrEmpty(_superJumpWhy) ? "unavailable" : _superJumpWhy;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime walks: jump refused ({refusal}), route {path}.");
+            ModLog.DebugEvery($"Rescue Slime walks: jump refused ({refusal}), route {path}.");
             return null;
         }
 
@@ -50,7 +50,7 @@ namespace GoodForBusiness.Slimes
             if (!TryFindLaunchSpot(round, min, max, true, out var spot, out bool usedFallback)) return "no ground it can hop from";
             BeginLaunch(round, spot, usedFallback, false, spotChecked: true);
             _lastLeaveLaunch = Time.time;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {Kind} Slime leaves the deck by launch (too big).");
+            ModLog.Debug($"{Kind} Slime leaves the deck by launch (too big).");
             return null;
         }
     }

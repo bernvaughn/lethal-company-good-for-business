@@ -26,7 +26,7 @@ namespace GoodForBusiness.Slimes
                 ended.Add("trip");
             }
             if (ended.Count > 0)
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LandingLaunchLines.Leftover(Kind.ToString(), SizeText(), ended, reason));
+                ModLog.Debug(LandingLaunchLines.Leftover(Kind.ToString(), SizeText(), ended, reason));
             return ended;
         }
     }

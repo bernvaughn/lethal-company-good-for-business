@@ -156,7 +156,7 @@ namespace GoodForBusiness.Slimes
                 }
                 catch (Exception e)
                 {
-                    if (WarnOnce.First("turret-target")) GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] FairAI turret target read problem: {e.Message}");
+                    ModLog.WarnOnce("turret-target", $"FairAI turret target read problem: {e.Message}");
                     return null;
                 }
             }

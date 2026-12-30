@@ -119,8 +119,8 @@ namespace GoodForBusiness.Slimes
         public bool Returning { get; private set; }
         public int CarriedCount => _carried.Count + (_pushing ? 1 : 0);
 
-        private static bool DebugOn => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
-        private void Log(string text) { if (DebugOn) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + Label + " Slime: " + text); }
+        private static bool DebugOn => ModLog.DebugOn;
+        private void Log(string text) { if (DebugOn) ModLog.Debug(Label + " Slime: " + text); }
 
         private static float Flat(Vector3 a, Vector3 b) { a.y = 0f; b.y = 0f; return (a - b).magnitude; }
 
@@ -387,7 +387,7 @@ namespace GoodForBusiness.Slimes
             {
                 foreach (var cut in _pile.GetRange(take, _pile.Count - take))
                     if (DropshipOpenPatch.Delivered.Contains(cut) && cut != null)
-                        GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + PorterRules.PileLine(cut.itemProperties != null ? cut.itemProperties.itemName : cut.name, "waits: carry limit " + take));
+                        ModLog.Debug(PorterRules.PileLine(cut.itemProperties != null ? cut.itemProperties.itemName : cut.name, "waits: carry limit " + take));
                 _pile.RemoveRange(take, _pile.Count - take);
             }
             ClaimPile();
@@ -1090,7 +1090,7 @@ namespace GoodForBusiness.Slimes
             int id = g.GetInstanceID();
             if (_skipLogged.TryGetValue(id, out var last) && last == reason) return;
             _skipLogged[id] = reason;
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + Label + " Slime: " + TurretItemRules.SkipLine(name, reason, holder));
+            ModLog.Debug(Label + " Slime: " + TurretItemRules.SkipLine(name, reason, holder));
         }
 
         private int Limit() => Forager
@@ -1437,9 +1437,9 @@ namespace GoodForBusiness.Slimes
                     bool aboard = g.isInElevator;
                     var spot = new Vector3(g.transform.position.x, floor.y, g.transform.position.z);
                     goo.PorterFallClientRpc(g.NetworkObject, parent != null ? parent.InverseTransformPoint(spot) : spot, aboard);
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Porter Slime: {g.itemProperties.itemName} was still in the air after its drop; sent it to the ground.");
+                    ModLog.Debug($"Porter Slime: {g.itemProperties.itemName} was still in the air after its drop; sent it to the ground.");
                 }
-                catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Porter air check failed: " + e.Message); }
+                catch (Exception e) { ModLog.WarnEvery("Porter air check failed: " + e.Message); }
             }
             if (done != null) foreach (var d in done) _airWatch.Remove(d);
         }
@@ -1472,7 +1472,7 @@ namespace GoodForBusiness.Slimes
                     Log($"dropped {g.itemProperties.itemName} ({reason}){(aboard ? " inside the ship" : "")}.");
                 }
             }
-            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Porter drop failed: " + e.Message); }
+            catch (Exception e) { ModLog.WarnEvery("Porter drop failed: " + e.Message); }
             finally
             {
                 foreach (var g in _carried)
@@ -1497,7 +1497,7 @@ namespace GoodForBusiness.Slimes
                 string state = _phase == Phase.ToTrap ? (_waiting ? "waiting for the turret" :
                     _huntTurret != null ? "approaching the turret" : "approaching a landmine") :
                     CarriedCount > 0 ? $"carrying {CarriedCount} item(s)" : $"on the {_phase} leg";
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Porter Slime: hit by {attacker} while {state}.");
+                ModLog.Debug($"Porter Slime: hit by {attacker} while {state}.");
             }
             LetGo("hit by " + attacker, n => PorterRules.HitLine(attacker, n));
         }
@@ -1575,7 +1575,7 @@ namespace GoodForBusiness.Slimes
             _backoffUntil = Time.time + wait;
             _backoffKeys.Clear();
             foreach (var k in _runKeys) _backoffKeys.Add(k);
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + Label + " Slime: " + RunBackoff.BackoffLine(wait, _emptyStreak, _backoffKeys.Count));
+            ModLog.Debug(Label + " Slime: " + RunBackoff.BackoffLine(wait, _emptyStreak, _backoffKeys.Count));
         }
 
         /// <summary>The run cannot get out of the ship. It ends with the reason instead of running out its time.</summary>

@@ -1,18 +1,56 @@
+using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using GoodForBusiness.Logic;
+
 namespace GoodForBusiness
 {
     /// <summary>One place for the mod's log lines. Adds the "[GoodForBusiness] " prefix once.</summary>
     internal static class ModLog
     {
         private const string Prefix = "[GoodForBusiness] ";
+        private static readonly Stopwatch Clock = Stopwatch.StartNew();
+        private static readonly LogRate Rate = new LogRate();
 
         /// <summary>True when [General] DebugLogging is on. Use it to skip costly text building.</summary>
         public static bool DebugOn => GoodForBusinessPlugin.ModConfig != null && GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
 
-        public static void Info(string text) => GoodForBusinessPlugin.Log?.LogInfo(Prefix + text);
-        public static void Warn(string text) => GoodForBusinessPlugin.Log?.LogWarning(Prefix + text);
-        public static void Error(string text) => GoodForBusinessPlugin.Log?.LogError(Prefix + text);
+        public static void Info(string text) => Write(LogLevelKind.Info, text);
+        public static void Warn(string text) => Write(LogLevelKind.Warn, text);
+        public static void Error(string text) => Write(LogLevelKind.Error, text);
+        public static void Debug(string text) => Write(LogLevelKind.Debug, text);
 
-        /// <summary>Writes at Info level only when DebugLogging is on.</summary>
-        public static void Debug(string text) { if (DebugOn) Info(text); }
+        public static void WarnOnce(string key, string text)
+        {
+            if (Logic.WarnOnce.First(key)) Warn(text);
+        }
+
+        // Retry paths can run every frame. Use a monotonic clock even when the game is paused.
+        public static void WarnEvery(string text, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
+            => Write(LogLevelKind.Warn, text, file + ":" + line, 10);
+
+        public static void DebugEvery(string text, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
+            => Write(LogLevelKind.Debug, text, file + ":" + line, 1);
+
+        private static void Write(LogLevelKind level, string text, string? key = null, double seconds = 0)
+        {
+            var log = GoodForBusinessPlugin.Log;
+            if (log == null || !LogGate.Writes(level, DebugOn)) return;
+            if (key != null)
+            {
+                lock (Rate)
+                {
+                    if (!Rate.Allow(key, Clock.Elapsed.TotalSeconds, seconds, out var suffix)) return;
+                    text += suffix;
+                }
+            }
+
+            switch (level)
+            {
+                case LogLevelKind.Error: log.LogError(Prefix + text); break;
+                case LogLevelKind.Warn: log.LogWarning(Prefix + text); break;
+                // Play-test detail must be visible with BepInEx's normal Info filter.
+                default: log.LogInfo(Prefix + text); break;
+            }
+        }
     }
 }

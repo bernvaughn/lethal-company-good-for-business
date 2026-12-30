@@ -76,7 +76,7 @@ namespace GoodForBusiness.Slimes
                 if (ok && Time.time - cur.LastMove > StuckSeconds)
                 {
                     GaveUp.Add((fleaId, g!.NetworkObjectId));
-                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Slime gave up the way to a Snare Flea: no progress");
+                    ModLog.Debug("Slime gave up the way to a Snare Flea: no progress");
                     ok = false;
                 }
                 if (ok) return;
@@ -106,14 +106,14 @@ namespace GoodForBusiness.Slimes
             string name = player.playerUsername ?? "?";
             if (pick < 0)
             {
-                if (NoneLogged.Add(fleaId)) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + ClingerMeal.NoComerLogLine(name, range));
+                if (NoneLogged.Add(fleaId)) ModLog.Debug(ClingerMeal.NoComerLogLine(name, range));
                 return;
             }
             var slime = slimes[pick];
             NoneLogged.Remove(fleaId);
             Active[fleaId] = new Come { Slime = slime, LastPos = slime.transform.position, LastMove = Time.time };
             slime.FleaTarget = player;
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + ClingerMeal.ComeLogLine(name, slime.Kind.ToString(), cands[pick].Distance));
+            ModLog.Debug(ClingerMeal.ComeLogLine(name, slime.Kind.ToString(), cands[pick].Distance));
             slime.Sync?.FleaCall();
         }
 

@@ -56,8 +56,8 @@ namespace GoodForBusiness.Slimes
         public bool Waiting => _hold;
         public Vector3 Goal => _goal;
 
-        private static bool Debug => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
-        private static void Log(string m) { if (Debug) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Casino Slime: " + m); }
+        private static bool Debug => ModLog.DebugOn;
+        private static void Log(string m) { if (Debug) ModLog.Debug("Casino Slime: " + m); }
 
         private static bool OnCompany(StartOfRound round)
             => round.currentLevel != null && round.currentLevel.sceneName == SlimeWander.CompanySceneName;
@@ -121,7 +121,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Casino visit problem: {e.Message}");
+                ModLog.WarnEvery($"Casino visit problem: {e.Message}");
                 Finish(true, "error");
                 return false;
             }

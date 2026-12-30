@@ -70,7 +70,7 @@ namespace GoodForBusiness.Slimes
 
         private static void Note(SlimeType from, KindState why, SlimeType to, string form)
         {
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {KindConversion.LogLine(from, why, to, form)}");
+            ModLog.Info(KindConversion.LogLine(from, why, to, form));
             Counts[from] = (Counts.TryGetValue(from, out var n) ? n : 0) + 1;
         }
 
@@ -108,7 +108,7 @@ namespace GoodForBusiness.Slimes
             var text = KindConversion.Notice(Counts);
             Counts.Clear();
             if (text == null) return;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {text}.");
+            ModLog.Info($"{text}.");
             var host = GoodForBusinessPlugin.Instance;
             if (host != null) host.StartCoroutine(ShowTip(text));
         }

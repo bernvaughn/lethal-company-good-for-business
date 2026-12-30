@@ -70,7 +70,7 @@ namespace GoodForBusiness.Compat
                 Field(slots, Slots, "gamblingPlayer", true);
                 Field(slots, Slots, "resultOutcome", false);
                 Field(wh, Wheel, "minimumItemValue", false);
-                ModLog.Info("Casino Slimes can read the Lethal Casino games.");
+                ModLog.Debug("Casino Slimes can read the Lethal Casino games.");
             }
             catch (Exception e)
             {

@@ -45,7 +45,7 @@ namespace GoodForBusiness.Slimes
                 else if (!SpitGate.Ready(round.shipHasLanded, SlimeLaunch.IsLaunching(e.Goo.Sync), e.Goo.IsOrbiting, e.Goo.Hopping)) continue;
                 Queue.RemoveAt(i);
                 try { e.Run(); }
-                catch (Exception ex) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Landing spit failed ({e.Goo.Kind}): {ex.Message}"); }
+                catch (Exception ex) { ModLog.WarnEvery($"Landing spit failed ({e.Goo.Kind}): {ex.Message}"); }
             }
         }
     }

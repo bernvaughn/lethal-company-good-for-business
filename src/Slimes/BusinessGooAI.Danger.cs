@@ -99,7 +99,7 @@ namespace GoodForBusiness.Slimes
                     return new HitNote { Name = HitSource.Name(null, type.Name), Pos = here, At = Time.time };
                 }
             }
-            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Hit source lookup problem: {e.Message}"); }
+            catch (Exception e) { ModLog.WarnEvery($"Hit source lookup problem: {e.Message}"); }
             if (DangerScan.TryTurretAt(here, out var tp)) return new HitNote { Name = "Turret", Pos = tp, At = Time.time };
             var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
             if (list != null)
@@ -235,7 +235,7 @@ namespace GoodForBusiness.Slimes
             if (key != _movedOffKey)
             {
                 _movedOffKey = key;
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + DangerZones.MoveOffLine(Kind.ToString(), danger, d, reason));
+                ModLog.DebugEvery(DangerZones.MoveOffLine(Kind.ToString(), danger, d, reason));
             }
             return true;
         }

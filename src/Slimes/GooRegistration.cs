@@ -125,7 +125,7 @@ namespace GoodForBusiness.Slimes
             Type = type;
             GrownSlimeStore.Spawner = GooSpawner.Spawn;
             GooSpawner.Hook();
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Registered the enemy type '{GooNames.EnemyName}'.");
+            ModLog.Debug($"Registered the enemy type '{GooNames.EnemyName}'.");
         }
     }
 }

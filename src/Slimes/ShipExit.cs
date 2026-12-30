@@ -50,7 +50,7 @@ namespace GoodForBusiness.Slimes
             if (_res != null && !(_res.Fallback && ShipWalkMap.Exit(round) is ExitCrossingResult w && w != _walkSeen)) return _res;
             _computing = true;
             try { _res = Compute(round, ship) ?? _res; }
-            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Ship exit problem: {e.Message}"); }
+            catch (System.Exception e) { ModLog.WarnEvery($"Ship exit problem: {e.Message}"); }
             finally { _computing = false; }
             return _res;
         }
@@ -103,8 +103,13 @@ namespace GoodForBusiness.Slimes
             public Vector3 Normal;  // ship-local, flat, not yet turned outward
         }
 
+        private static float _nextProbeLog;
+
         private static ShipExitResult? Compute(StartOfRound round, Transform ship)
         {
+            // A missing exit can force another search every frame. Keep the whole candidate list together.
+            bool log = ModLog.DebugOn && Time.realtimeSinceStartup >= _nextProbeLog;
+            if (log) _nextProbeLog = Time.realtimeSinceStartup + 1f;
             var door = Object.FindObjectOfType<HangarShipDoor>();
             _panels = door != null && door.shipDoorsAnimator != null ? door.shipDoorsAnimator.transform : null;
             bool hasRoom = round.shipInnerRoomBounds != null;
@@ -133,7 +138,7 @@ namespace GoodForBusiness.Slimes
                 axisFrom = "door object forward";
             }
             else { exitAxis = Vector3.right; axisFrom = "none"; }
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship exit axis ({axisFrom}): ({exitAxis.x:0}, {exitAxis.z:0}); door point {(pointLocal.HasValue ? Fmt(pointLocal.Value) : "none")}, room centre {Fmt(roomLocal)}, extents {Fmt(roomExt)}.");
+            if (log) ModLog.Debug($"Ship exit axis ({axisFrom}): ({exitAxis.x:0}, {exitAxis.z:0}); door point {(pointLocal.HasValue ? Fmt(pointLocal.Value) : "none")}, room centre {Fmt(roomLocal)}, extents {Fmt(roomExt)}.");
 
             if (doorLocal.HasValue)
             {
@@ -148,7 +153,7 @@ namespace GoodForBusiness.Slimes
                     (o, dx, dz) => ShipDoorProbe.NearestSolid(round, ship.TransformPoint(new Vector3(o.X, o.Y, o.Z)), ship.TransformDirection(new Vector3(dx, 0f, dz)).normalized, _panels, out float d) ? d : (float?)null,
                     p => AnySolidAt(round, ship.TransformPoint(new Vector3(p.X, p.Y, p.Z)), 0.2f),
                     p => FloorAt(round, ship, new Vector3(p.X, p.Y, p.Z), pt.y - 0.5f));
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship exit door-point march: {(found.Found ? $"found threshold ({found.Threshold.X:0.00}, {found.Threshold.Y:0.00}, {found.Threshold.Z:0.00}) width {found.Width:0.00} m" : found.Reason)}.");
+                if (log) ModLog.Debug($"Ship exit door-point march: {(found.Found ? $"found threshold ({found.Threshold.X:0.00}, {found.Threshold.Y:0.00}, {found.Threshold.Z:0.00}) width {found.Width:0.00} m" : found.Reason)}.");
                 var at = found.Found ? new Vector3(found.Threshold.X, found.Threshold.Y, found.Threshold.Z) : pt - exitAxis * 1f;
                 raws.Add(new Raw { Source = "outside door point", Point = at, Normal = exitAxis });
             }
@@ -208,8 +213,11 @@ namespace GoodForBusiness.Slimes
             }
 
             int pick = ExitPick.Choose(list, out var warning);
-            foreach (var c in list)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship exit candidate ({c.Source}): threshold ({c.Threshold.X:0.00}, {c.Threshold.Y:0.00}, {c.Threshold.Z:0.00}), normal ({c.NormalX:0.00}, {c.NormalZ:0.00}), width {c.Width:0.00} m - {(c.Broke ?? "pass")}; jambs at 1 m: {c.Detail ?? "none"}");
+            if (log)
+            {
+                foreach (var c in list)
+                    ModLog.Debug($"Ship exit candidate ({c.Source}): threshold ({c.Threshold.X:0.00}, {c.Threshold.Y:0.00}, {c.Threshold.Z:0.00}), normal ({c.NormalX:0.00}, {c.NormalZ:0.00}), width {c.Width:0.00} m - {(c.Broke ?? "pass")}; jambs at 1 m: {c.Detail ?? "none"}");
+            }
             ShipExitResult res;
             if (pick >= 0)
             {
@@ -223,7 +231,7 @@ namespace GoodForBusiness.Slimes
             {
                 if (!pointLocal.HasValue)
                 {
-                    GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] No ship exit candidate passed and there is no outside door point; no ship exit.");
+                    if (log) ModLog.Debug("No ship exit candidate passed and there is no outside door point; no ship exit.");
                     return null;
                 }
                 // Never the door object or the ship origin: the outside door point, the snapped axis and a default width.
@@ -257,10 +265,10 @@ namespace GoodForBusiness.Slimes
             res.PanelWidth = panelLat;
             res.PanelTop = panelTopY;
             res.GateDoorway = DoorGate.GateDoorway(res.Doorway, res.PanelWidth, res.PanelTop);
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship door gate: exit width {res.Width:0.00} m, door panel width {res.PanelWidth:0.00} m, gate width {res.GateDoorway.HalfWidth * 2f:0.00} m, gate top y {res.GateDoorway.Top:0.00}.");
+            if (ModLog.DebugOn) ModLog.Debug($"Ship door gate: exit width {res.Width:0.00} m, door panel width {res.PanelWidth:0.00} m, gate width {res.GateDoorway.HalfWidth * 2f:0.00} m, gate top y {res.GateDoorway.Top:0.00}.");
             _walkSeen = walk;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship exit chosen ({res.Source}{(res.Fallback ? ", fallback" : "")}): {res.Describe()}.");
-            if (warning != null) GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] {warning}");
+            if (ModLog.DebugOn) ModLog.Debug($"Ship exit chosen ({res.Source}{(res.Fallback ? ", fallback" : "")}): {res.Describe()}.");
+            if (warning != null) ModLog.Debug(warning);
             return res;
         }
 

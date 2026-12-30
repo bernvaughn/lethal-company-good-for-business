@@ -17,7 +17,7 @@ namespace GoodForBusiness.Slimes
             LastNoiseKind = kind;
             LastNoiseAt = Time.time;
             try { MonsterAttacks.FeedDogs(this, kind); }
-            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Slime noise problem: {e.Message}"); }
+            catch (System.Exception e) { ModLog.WarnEvery($"Slime noise problem: {e.Message}"); }
         }
 
         /// <summary>Host to all peers. Plays the visible and audible part of a monster's attack on a slime, and a short flinch.</summary>
@@ -41,7 +41,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Monster attack show failed: {e.Message}");
+                ModLog.WarnEvery($"Monster attack show failed: {e.Message}");
             }
         }
     }

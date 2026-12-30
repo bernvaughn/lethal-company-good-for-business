@@ -51,7 +51,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Could not save grown slimes: {e.Message}");
+                ModLog.Warn($"Could not save grown slimes: {e.Message}");
             }
         }
 
@@ -75,9 +75,9 @@ namespace GoodForBusiness.Slimes
                 if (!ES3.KeyExists(Key, file)) return;
                 var read = GrownSlimeSave.Read(ES3.Load<string>(Key, file, ""));
                 if (read.Warning != null)
-                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] {read.Warning}");
+                    ModLog.Warn(read.Warning);
                 foreach (var name in read.Removed)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {RemovedKinds.LogLine(name)}");
+                    ModLog.Info(RemovedKinds.LogLine(name));
                 var spawned = 0;
                 var changed = false;
                 var index = 0;
@@ -89,17 +89,17 @@ namespace GoodForBusiness.Slimes
                     try { ok = Spawner != null && Spawner(record); }
                     catch (Exception e)
                     {
-                        GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Could not spawn a grown slime: {e.Message}");
+                        ModLog.Warn($"Could not spawn a grown slime: {e.Message}");
                     }
                     if (ok) spawned++;
                     else _unspawned.Add(record);
                 }
                 if (changed) Save();
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Loaded {read.Records.Length} grown slime(s) ({spawned} spawned).");
+                ModLog.Info($"Loaded {read.Records.Length} grown slime(s) ({spawned} spawned).");
             }
             catch (Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Could not load grown slimes: {e.Message}");
+                ModLog.Warn($"Could not load grown slimes: {e.Message}");
             }
         }
 
@@ -110,7 +110,7 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             int stage = SizeStages.StageFor(record.Fed, cfg.GrowthCostFor(kind), SizeConfig.CostsFor(kind));
             if (stage == record.SizeStage) return false;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] A {record.Kind} slime changed from size stage {record.SizeStage + 1} to {stage + 1} to match its fed total of {record.Fed}.");
+            ModLog.Debug($"A {record.Kind} slime changed from size stage {record.SizeStage + 1} to {stage + 1} to match its fed total of {record.Fed}.");
             record.SizeStage = stage;
             return true;
         }
@@ -128,7 +128,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Could not clear grown slimes: {e.Message}");
+                ModLog.Warn($"Could not clear grown slimes: {e.Message}");
             }
         }
     }

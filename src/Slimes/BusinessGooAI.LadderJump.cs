@@ -162,8 +162,8 @@ namespace GoodForBusiness.Slimes
             var ship = round.elevatorTransform;
             float rise = landing.y - pos.y;
             string Pt(Vector3 v) { var l = ship.InverseTransformPoint(v); return $"({l.x:0.0}, {l.y:0.0}, {l.z:0.0})"; }
-            if (forced) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LadderJump.StallLine(Kind.ToString(), _ladderStall.LastKind, _ladderStall.Count, Pt(pos), "jumping"));
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LadderJump.JumpLine(Kind.ToString(), Pt(pos), Pt(landing), rise, Flat(pos, landing)));
+            if (forced) ModLog.Debug(LadderJump.StallLine(Kind.ToString(), _ladderStall.LastKind, _ladderStall.Count, Pt(pos), "jumping"));
+            ModLog.Debug(LadderJump.JumpLine(Kind.ToString(), Pt(pos), Pt(landing), rise, Flat(pos, landing)));
             _ladderTries.Reset();
             _ladderStall.Reset();
             _stuck.NoteHop();
@@ -238,12 +238,12 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (GrownHomeInside) { GrownHomeStalled(at); return true; } // another route to the door, never a teleport
             if (!OnLadderTrip()) return false;
-            void LogStall(string what) { if (forced) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + stall + what); }
+            void LogStall(string what) { if (forced) ModLog.DebugEvery(stall + what); }
             if (_mode == Mode.Returning)
             {
                 LogStall("going home");
                 _ladderGaveUpLanding = SlimeLaunch.LandingId;
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + refusedLine("home (stays home this landing)"));
+                ModLog.Debug(refusedLine("home (stays home this landing)"));
                 // Walk home when outside: the ship recall teleport is the last resort, from the trip timer.
                 if (InFacility) TeleportToShipIfOutside("no way past a refused hop");
                 return true;
@@ -253,13 +253,13 @@ namespace GoodForBusiness.Slimes
             {
                 string other = Kind == SlimeType.Scout ? "main entrance" : "fire exit";
                 LogStall("trying " + other);
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + refusedLine(other));
+                ModLog.DebugEvery(refusedLine(other));
                 Retry("ladder", true);
                 return true;
             }
             LogStall("going home");
             _ladderGaveUpLanding = SlimeLaunch.LandingId;
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + refusedLine("home (stays home this landing)"));
+            ModLog.Debug(refusedLine("home (stays home this landing)"));
             if (InFacility) { TeleportToShipIfOutside("no way up the ladder"); return true; }
             _mode = Mode.Returning;
             var g = HomeGoal(round);

@@ -109,6 +109,6 @@ namespace GoodForBusiness.Logic
         }
 
         public static string LogLine(string monster, string slimeKind, int stage, NoticeReason reason, AttackStyle style, int damage)
-            => $"[GoodForBusiness] Monster attack: {monster} ({style}) on {slimeKind} slime, size stage {stage}, noticed by {(reason == NoticeReason.Noise ? "noise" : "sight")}, {damage} damage.";
+            => $"Monster attack: {monster} ({style}) on {slimeKind} slime, size stage {stage}, noticed by {(reason == NoticeReason.Noise ? "noise" : "sight")}, {damage} damage.";
     }
 }

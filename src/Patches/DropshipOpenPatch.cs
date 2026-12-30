@@ -85,7 +85,7 @@ namespace GoodForBusiness.Patches
                     Say("dropship announced (stays " + StaySeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s)");
                     GoodForBusiness.Slimes.PorterRun.DispatchDropship(__instance);
                 }
-                catch (Exception e) { ModLog.Warn("Dropship announce failed: " + e.Message); }
+                catch (Exception e) { ModLog.WarnEvery("Dropship announce failed: " + e.Message); }
             }
         }
 
@@ -108,7 +108,7 @@ namespace GoodForBusiness.Patches
                     Claim.Reset();
                     _landedAt = -1f;
                 }
-                catch (Exception e) { ModLog.Warn("Dropship leave watch failed: " + e.Message); }
+                catch (Exception e) { ModLog.WarnEvery("Dropship leave watch failed: " + e.Message); }
             }
         }
 
@@ -144,13 +144,13 @@ namespace GoodForBusiness.Patches
             {
                 Tally.NoteOpened(OpenedByPorter);
                 if (!OpenedByPorter && Claim.Owner.HasValue && ModLog.DebugOn)
-                    ModLog.Info("Porter Slime: a player opened the dropship first.");
+                    ModLog.Debug("Porter Slime: a player opened the dropship first.");
                 Claim.Reset();
                 _landedAt = -1f;
                 var props = StartOfRound.Instance != null ? StartOfRound.Instance.propsContainer : null;
                 _before = props != null ? props.childCount : 0;
             }
-            catch (Exception e) { ModLog.Warn("Dropship watch failed: " + e.Message); }
+            catch (Exception e) { ModLog.WarnEvery("Dropship watch failed: " + e.Message); }
         }
 
         /// <summary>A new delivery clears an old give-up on every live Porter and shows the Porter in the jobs line.</summary>
@@ -206,16 +206,16 @@ namespace GoodForBusiness.Patches
                 if (added > 0) ValueBoughtEggs(fresh);
                 if (added > 0)
                 {
-                    ModLog.Info($"Dropship opened: {added} delivered item(s) noted for Porter Slimes.");
+                    ModLog.Debug($"Dropship opened: {added} delivered item(s) noted for Porter Slimes.");
                     foreach (var g in fresh)
                     {
                         string name = g.itemProperties != null ? g.itemProperties.itemName : g.name;
                         string? why = g.NetworkObject == null || !g.NetworkObject.IsSpawned ? "not spawned" : GoodForBusiness.Logic.PorterRules.LeftOutWhy(GoodForBusiness.Slimes.PorterRun.Facts(g, true));
-                        ModLog.Info(GoodForBusiness.Logic.PorterRules.PileLine(name, why));
+                        ModLog.Debug(GoodForBusiness.Logic.PorterRules.PileLine(name, why));
                     }
                 }
             }
-            catch (Exception e) { ModLog.Warn("Dropship watch failed: " + e.Message); }
+            catch (Exception e) { ModLog.WarnEvery("Dropship watch failed: " + e.Message); }
         }
     }
 }

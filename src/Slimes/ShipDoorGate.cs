@@ -36,8 +36,8 @@ namespace GoodForBusiness.Slimes
             var a = Local(round, fromWorld);
             var b = Local(round, toWorld);
             if (!DoorGate.Crosses(a, b, way)) return false;
-            if (log && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {DoorGate.RefusalLine(cause, a, b)}");
+            if (log && ModLog.DebugOn)
+                ModLog.DebugEvery(DoorGate.RefusalLine(cause, a, b));
             return true;
         }
 
@@ -56,11 +56,11 @@ namespace GoodForBusiness.Slimes
         /// <summary>Logs a doorway crossing with its cause, when the path crossed the plane. Any door state.</summary>
         public static void Note(StartOfRound? round, Vector3 fromWorld, Vector3 toWorld, DoorCross cause)
         {
-            if (round == null || !GoodForBusinessPlugin.ModConfig.DebugLogging.Value || !TryWay(round, out var way)) return;
+            if (round == null || !ModLog.DebugOn || !TryWay(round, out var way)) return;
             var a = Local(round, fromWorld);
             var b = Local(round, toWorld);
             if (!DoorGate.Crosses(a, b, way)) return;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {DoorGate.Line(cause, DoorGate.Outward(a, way), a, b)}");
+            ModLog.DebugEvery(DoorGate.Line(cause, DoorGate.Outward(a, way), a, b));
         }
     }
 }

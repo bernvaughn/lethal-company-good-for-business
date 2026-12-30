@@ -126,8 +126,8 @@ namespace GoodForBusiness.Bees
                 int free = 0;
                 foreach (var h in hives) if (h.IsFree) free++;
                 HasWork = all != null || free > 0;
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value && all != null)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Bee Lover (too big) starts a trip: {all.Count} free hive(s) found.");
+                if (ModLog.DebugOn && all != null)
+                    ModLog.Debug($"Bee Lover (too big) starts a trip: {all.Count} free hive(s) found.");
                 if (all == null) return;
                 _trip = StartCoroutine(Trip(all));
                 return;
@@ -224,8 +224,8 @@ namespace GoodForBusiness.Bees
             for (int i = 0; i < toSpit; i++)
                 if (SpawnBeehive(i, toSpit)) spat++;
             if (spat > 0) _goo.AbilityUsedToday = true;
-            if (tooBig && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Bee Lover (too big) trip ends: {hiveIds.Count} hive(s) claimed, {free.Count} still free, {spat} Slimed Beehive(s) spat.");
+            if (tooBig && ModLog.DebugOn)
+                ModLog.Debug($"Bee Lover (too big) trip ends: {hiveIds.Count} hive(s) claimed, {free.Count} still free, {spat} Slimed Beehive(s) spat.");
             HasWork = true;
             _goo.IsAway = false;
             _trip = null;

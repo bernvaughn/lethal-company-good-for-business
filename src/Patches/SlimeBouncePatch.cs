@@ -12,7 +12,7 @@ namespace GoodForBusiness.Patches
         private static void Postfix(PlayerControllerB __instance)
         {
             try { SlimeBounceLocal.Tick(__instance); }
-            catch (System.Exception e) { ModLog.Warn($"Slime bounce check failed: {e.Message}"); }
+            catch (System.Exception e) { ModLog.WarnEvery($"Slime bounce check failed: {e.Message}"); }
         }
     }
 
@@ -23,7 +23,7 @@ namespace GoodForBusiness.Patches
         private static void Prefix(PlayerControllerB __instance)
         {
             try { SlimeBounceLocal.BeforeHitGround(__instance); }
-            catch (System.Exception e) { ModLog.Warn($"Slime bounce landing failed: {e.Message}"); }
+            catch (System.Exception e) { ModLog.WarnEvery($"Slime bounce landing failed: {e.Message}"); }
         }
     }
 

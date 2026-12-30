@@ -101,14 +101,14 @@ namespace GoodForBusiness.Slimes
             var src = HullBoxRules.Choose(any, (lo.x, lo.z), (hi.x, hi.z), _hasLast, _lastMin, _lastMax, def.min, def.max, out var min, out var max);
             Source = src;
             if (src != HullSource.Measured && any)
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Ship hull box rejected: measured {hi.x - lo.x:0.0} x {hi.z - lo.z:0.0} m, limit {HullBoxRules.MaxSide:0} m. Using the {(src == HullSource.LastGood ? "last good box" : "built-in default")} ({max.x - min.x:0.0} x {max.z - min.z:0.0} m).");
+                ModLog.WarnEvery($"Ship hull box rejected: measured {hi.x - lo.x:0.0} x {hi.z - lo.z:0.0} m, limit {HullBoxRules.MaxSide:0} m. Using the {(src == HullSource.LastGood ? "last good box" : "built-in default")} ({max.x - min.x:0.0} x {max.z - min.z:0.0} m).");
             if (src == HullSource.Measured) { _hasLast = true; _lastMin = min; _lastMax = max; }
             _min = min; _max = max;
             _top = src == HullSource.Measured ? hi.y : (any ? Mathf.Min(hi.y, lo.y + 30f) : (round.shipInnerRoomBounds != null ? ship.InverseTransformPoint(round.shipInnerRoomBounds.bounds.max).y : 6f));
             _bottom = src == HullSource.Measured ? lo.y : (any ? lo.y : _top - 8f);
             _ok = true;
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship hull box: {max.x - min.x:0.0} x {max.z - min.z:0.0} m, x {min.x:0.0} to {max.x:0.0}, z {min.z:0.0} to {max.z:0.0} ({src}, landing {id})");
+            if (ModLog.DebugOn)
+                ModLog.Debug($"Ship hull box: {max.x - min.x:0.0} x {max.z - min.z:0.0} m, x {min.x:0.0} to {max.x:0.0}, z {min.z:0.0} to {max.z:0.0} ({src}, landing {id})");
         }
 
         /// <summary>Flat distance in metres from the hull to a world point. 0 inside. Falls back to the ship centre.</summary>

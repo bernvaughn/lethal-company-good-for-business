@@ -31,14 +31,13 @@ namespace GoodForBusiness.Egg
         {
             if (_registered) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
-            var log = GoodForBusinessPlugin.Log;
             var manager = NetworkManager.Singleton;
             if (manager == null) return;
 
             var donorPrefab = DonorClone.FindDonor(manager, DonorNames, out var donorItem);
             if (donorPrefab == null || donorItem == null)
             {
-                log.LogError("[GoodForBusiness] No vanilla scrap prefab found to clone. The slime egg is not registered.");
+                ModLog.Error("No vanilla scrap prefab found to clone. The slime egg is not registered.");
                 return;
             }
             _registered = true;
@@ -79,25 +78,25 @@ namespace GoodForBusiness.Egg
                     customRarities[pair.Key] = pair.Value;
             }
             foreach (var w in warnings)
-                log.LogWarning("[GoodForBusiness] " + w);
+                ModLog.Warn(w);
 
-            log.LogInfo("[GoodForBusiness] " + cfg.KindStatusLine());
+            ModLog.Debug(cfg.KindStatusLine());
             if (EggKinds.Hatchable(cfg.EggKindTable()).Count == 0)
             {
-                log.LogWarning("[GoodForBusiness] Every slime kind is off in [Slime Kinds]. Slime eggs do not spawn.");
+                ModLog.Warn("Every slime kind is off in [Slime Kinds]. Slime eggs do not spawn.");
                 return;
             }
 
             Items.RegisterScrap(item, levelRarities, customRarities);
-            RegisterStore(item, cfg, log);
-            log.LogInfo($"[GoodForBusiness] Registered Slime Egg as scrap, cloned from '{donorItem.itemName}' (rarity {cfg.EggRarity.Value}, {customRarities.Count + levelRarities.Count - 1} overrides).");
+            RegisterStore(item, cfg);
+            ModLog.Debug($"Registered Slime Egg as scrap, cloned from '{donorItem.itemName}' (rarity {cfg.EggRarity.Value}, {customRarities.Count + levelRarities.Count - 1} overrides).");
         }
 
         /// <summary>True once the egg is in the store.</summary>
         internal static bool ShopRegistered { get; private set; }
 
         /// <summary>The same Item goes in the store, so a bought egg is the same egg. Needs a restart to change.</summary>
-        private static void RegisterStore(Item item, Configuration.PluginConfig cfg, BepInEx.Logging.ManualLogSource log)
+        private static void RegisterStore(Item item, Configuration.PluginConfig cfg)
         {
             int kinds = EggKinds.Hatchable(cfg.EggKindTable()).Count;
             if (!SlimeEggStore.Listed(cfg.EggSoldInStore.Value, kinds)) return;
@@ -110,7 +109,7 @@ namespace GoodForBusiness.Egg
             UnityEngine.Object.DontDestroyOnLoad(info);
             Items.RegisterShopItem(item, null, null, info, price);
             ShopRegistered = true;
-            log.LogInfo($"[GoodForBusiness] Slime Egg in the store at {price} credits.");
+            ModLog.Debug($"Slime Egg in the store at {price} credits.");
         }
 
         private static bool IsSingleVanillaMoon(Levels.LevelTypes type)

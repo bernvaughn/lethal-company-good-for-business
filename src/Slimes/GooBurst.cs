@@ -106,7 +106,7 @@ namespace GoodForBusiness.Slimes
                 var extra = BabySlime.FindEatClip();
                 if (extra != null) src.PlayOneShot(extra, volume * 0.5f);
             }
-            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Splat sound failed: " + e.Message); }
+            catch (System.Exception e) { ModLog.WarnEvery("Splat sound failed: " + e.Message); }
         }
 
         private static AudioClip Make(string name, bool big)

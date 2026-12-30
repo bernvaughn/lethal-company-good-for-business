@@ -32,7 +32,7 @@ namespace GoodForBusiness.Patches
             }
             catch (System.Exception e)
             {
-                ModLog.Warn($"Refuse press failed: {e.Message}");
+                ModLog.WarnEvery($"Refuse press failed: {e.Message}");
             }
         }
 

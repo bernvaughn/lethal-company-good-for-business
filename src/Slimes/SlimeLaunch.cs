@@ -67,13 +67,13 @@ namespace GoodForBusiness.Slimes
             {
                 LandingId++;
                 LandingStartTime = Time.time;
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {LandingLog.Line(LandingId, round.currentLevel != null ? round.currentLevel.PlanetName : null)}");
+                ModLog.Debug(LandingLog.Line(LandingId, round.currentLevel != null ? round.currentLevel.PlanetName : null));
             }
             if ((edge & ShipEdge.LandingEnd) != 0 && LandingStartTime >= 0f)
             {
                 LastDescentSeconds = Time.time - LandingStartTime;
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship descent took {LastDescentSeconds:0.0} s");
+                if (ModLog.DebugOn)
+                    ModLog.Debug($"Ship descent took {LastDescentSeconds:0.0} s");
             }
             if ((edge & ShipEdge.DoorOpen) != 0) DoorOpenId++;
             LandedShipPose.Update(round, edge);

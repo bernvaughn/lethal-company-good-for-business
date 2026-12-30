@@ -63,7 +63,6 @@ namespace GoodForBusiness.Slimes
             else
             {
                 int n = 0, found = 0;
-                var log = GoodForBusinessPlugin.Log;
                 // Snapshot: a grow can replace a baby with a creature and change the registry.
                 foreach (var sync in SlimeNetworkSync.All.ToArray())
                 {
@@ -71,14 +70,14 @@ namespace GoodForBusiness.Slimes
                     found++;
                     var reason = sync.GrowSkipReason();
                     if (reason == TestHotkeys.GrowSkip.None && sync.GrowOneStage()) n++;
-                    else log.LogInfo($"[GoodForBusiness] Test hotkey: skipped {sync.SlimeKind} at {sync.transform.position}: {TestHotkeys.SkipText(reason)}.");
+                    else ModLog.Debug($"Test hotkey: skipped {sync.SlimeKind} at {sync.transform.position}: {TestHotkeys.SkipText(reason)}.");
                 }
-                log.LogInfo("[GoodForBusiness] " + TestHotkeys.FoundLog(found, n));
+                ModLog.Debug(TestHotkeys.FoundLog(found, n));
                 if (n == 0)
-                    log.LogInfo($"[GoodForBusiness] Test hotkey: registry has {SlimeNetworkSync.All.Count}, FindObjectsOfType has {FindObjectsOfType<SlimeNetworkSync>().Length}.");
+                    ModLog.Debug($"Test hotkey: registry has {SlimeNetworkSync.All.Count}, FindObjectsOfType has {FindObjectsOfType<SlimeNetworkSync>().Length}.");
                 msg = TestHotkeys.GrowMessage(n);
             }
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + msg);
+            ModLog.Debug(msg);
             Tip(msg);
         }
 
@@ -87,7 +86,6 @@ namespace GoodForBusiness.Slimes
         private System.Collections.IEnumerator SpawnAllKinds(PlayerControllerB player)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
-            var log = GoodForBusinessPlugin.Log;
             var stages = TestHotkeys.AllKindsStages(SizeConfig.DoorLimit, SizeConfig.MaxStage);
             bool hasGrown = stages.Length > 1 || !SizeConfig.IsTooBig(stages[0]);
             bool hasTooBig = SizeConfig.IsTooBig(stages[stages.Length - 1]);
@@ -96,7 +94,7 @@ namespace GoodForBusiness.Slimes
             {
                 if (!enabled)
                 {
-                    log.LogInfo("[GoodForBusiness] " + TestHotkeys.AllKindsSkipLog(kind));
+                    ModLog.Debug(TestHotkeys.AllKindsSkipLog(kind));
                     continue;
                 }
                 kinds++;
@@ -108,7 +106,7 @@ namespace GoodForBusiness.Slimes
                     var manager = NetworkManager.Singleton;
                     if (round == null || round.elevatorTransform == null || manager == null || !manager.IsServer || player == null)
                     {
-                        log.LogWarning("[GoodForBusiness] Test hotkey: stopped, the ship or the host role is gone.");
+                        ModLog.Debug("Test hotkey: stopped, the ship or the host role is gone.");
                         yield break;
                     }
                     var local = round.elevatorTransform.InverseTransformPoint(player.transform.position);
@@ -129,14 +127,14 @@ namespace GoodForBusiness.Slimes
                     else
                     {
                         failed++;
-                        log.LogWarning($"[GoodForBusiness] Test hotkey: could not spawn {kind} at stage {stage}{(err != null ? ": " + err : "")}.");
+                        ModLog.Debug($"Test hotkey: could not spawn {kind} at stage {stage}{(err != null ? ": " + err : "")}.");
                     }
                     if (++calls % PerFrame == 0) yield return null;
                 }
-                log.LogInfo("[GoodForBusiness] " + TestHotkeys.AllKindsKindLog(kind, made, failed));
+                ModLog.Debug(TestHotkeys.AllKindsKindLog(kind, made, failed));
             }
             string msg = kinds == 0 ? TestHotkeys.NoKindMessage : TestHotkeys.AllKindsMessage(spawned, kinds, hasGrown, hasTooBig);
-            log.LogInfo("[GoodForBusiness] " + msg);
+            ModLog.Debug(msg);
             Tip(msg);
         }
 

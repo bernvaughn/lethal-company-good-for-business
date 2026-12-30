@@ -52,7 +52,7 @@ namespace GoodForBusiness.Slimes
 
         public static void BeginLanding()
         {
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value && GoodForBusinessPlugin.ModConfig.LaunchOnLanding.Value)
+            if (ModLog.DebugOn && GoodForBusinessPlugin.ModConfig.LaunchOnLanding.Value)
                 _writer.DeferUntilPlan();
             _started = null;
             _columnTime = null;
@@ -65,7 +65,7 @@ namespace GoodForBusiness.Slimes
         public static string TimingLine(float elapsed, float waited, string reason)
         {
             float? delay = _started - (LandedShipPose.DescentStarted ? LandedShipPose.DescentStartTime : SlimeLaunch.LandingStartTime);
-            string columns = !GoodForBusinessPlugin.ModConfig.DebugLogging.Value ? "off"
+            string columns = !ModLog.DebugOn ? "off"
                 : _columnTime ?? (_job != null ? "pending" : "idle");
             return LandingProbeWait.Line(elapsed, waited, reason, delay, _jobs, _frames, _work, _longest, columns);
         }
@@ -79,7 +79,7 @@ namespace GoodForBusiness.Slimes
             var point = ShipPoint(round);
             if (NavMesh.SamplePosition(point, out _, 6f, NavMesh.AllAreas)) return false;
             _activeId = id;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ground probe active: no nav mesh within 6 m of {point}, landed {round.shipHasLanded}.");
+            ModLog.Debug($"Ground probe active: no nav mesh within 6 m of {point}, landed {round.shipHasLanded}.");
             return true;
         }
 
@@ -140,19 +140,19 @@ namespace GoodForBusiness.Slimes
                 _lastFailureFrame = Time.frameCount;
                 _retryAt = Time.realtimeSinceStartup + 1f;
                 if (_builds == MaxBuildsPerPhase)
-                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Ground probe gave up after {_builds} builds ({(_jobLanded ? "landed" : "descent")}).");
+                    ModLog.Warn($"Ground probe gave up after {_builds} builds ({(_jobLanded ? "landed" : "descent")}).");
             }
             if (job.Error != null)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Ground probe problem (job {_jobs}, {job.Summary()}): {job.Error.Message}");
+                ModLog.WarnEvery($"Ground probe problem (job {_jobs}, {job.Summary()}): {job.Error.Message}");
                 _builtId = _jobId; _builtLanded = _jobLanded; _builtOk = false;
                 return;
             }
             var cfg = GoodForBusinessPlugin.ModConfig;
             if (!_builtOk && !_jobLanded)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ground probe failed (descent): {_logStats}, {job.Summary()}.");
-            else if (cfg.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ground probe used ({(_jobLanded ? "landed" : "descent")}): {_logStats}, {job.Summary()}.");
+                ModLog.Debug($"Ground probe failed (descent): {_logStats}, {job.Summary()}.");
+            else if (ModLog.DebugOn)
+                ModLog.Debug($"Ground probe used ({(_jobLanded ? "landed" : "descent")}): {_logStats}, {job.Summary()}.");
         }
 
         private static string _logStats = "";
@@ -236,13 +236,13 @@ namespace GoodForBusiness.Slimes
             bool haveHull = ShipHullBox.TryGet(round, out hmin, out hmax);
             if (landed)
             {
-                if (deskPoints.Count > 0) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Keep-out: sell counter and wall hatch, {deskPoints.Count} points, {DeskKeepMeters:0} m round each (first at ({deskPoints[0].x:0}, {deskPoints[0].z:0})).");
-                if (haveHull) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Keep-out: ship hull box {hmax.x - hmin.x:0.0} x {hmax.z - hmin.z:0.0} m, plus 0.5 m (the ship's door path and ramp are kept clear in the spot check).");
+                if (deskPoints.Count > 0) ModLog.Debug($"Keep-out: sell counter and wall hatch, {deskPoints.Count} points, {DeskKeepMeters:0} m round each (first at ({deskPoints[0].x:0}, {deskPoints[0].z:0})).");
+                if (haveHull) ModLog.Debug($"Keep-out: ship hull box {hmax.x - hmin.x:0.0} x {hmax.z - hmin.z:0.0} m, plus 0.5 m (the ship's door path and ramp are kept clear in the spot check).");
             }
 
             int newLayerWins = 0;
             float refFloor = float.NaN;
-            bool record = cfg.DebugLogging.Value;
+            bool record = ModLog.DebugOn;
             var notes = new Dictionary<int, string[]>();
             ProbeHit[]? lastAlts = null;
             ProbeCell SampleCell(int ix, int iz)
@@ -371,7 +371,7 @@ namespace GoodForBusiness.Slimes
             top.Sort((a, b) => b.Value.CompareTo(a.Value));
             var names = new List<string>();
             for (int i = 0; i < top.Count && i < 3; i++) names.Add($"{LayerMask.LayerToName(top[i].Key)} {top[i].Value}");
-            if (landed) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ground probe floor rule: {newLayerWins} columns now stand on a walkable layer the old mask missed; surfaces still above the floor on other layers: {(names.Count == 0 ? "none" : string.Join(", ", names))}.");
+            if (landed) ModLog.Debug($"Ground probe floor rule: {newLayerWins} columns now stand on a walkable layer the old mask missed; surfaces still above the floor on other layers: {(names.Count == 0 ? "none" : string.Join(", ", names))}.");
             LastGroundNodes = s.Ground;
             if (record)
             {
@@ -403,9 +403,9 @@ namespace GoodForBusiness.Slimes
                 string time = task.IsFaulted ? "failed" : $"{task.Result:0.0} ms";
                 if (id == SlimeLaunch.LandingId) _columnTime = time;
                 if (task.IsFaulted)
-                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Ground probe column write failed for {path}: {task.Exception?.GetBaseException().Message}");
+                    ModLog.Warn($"Ground probe column write failed for {path}: {task.Exception?.GetBaseException().Message}");
                 else
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Landing {id} ground probe column write {time} to {path}.");
+                    ModLog.Debug($"Landing {id} ground probe column write {time} to {path}.");
             }
         }
 

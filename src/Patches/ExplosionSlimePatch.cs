@@ -52,7 +52,7 @@ namespace GoodForBusiness.Patches
                 if (round != null && Physics.Linecast(Position, goo.transform.position + Vector3.up * 0.4f,
                         round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) continue;
                 if (ModLog.DebugOn)
-                    ModLog.Info($"Explosion hurt slime ({goo.Kind}, stage {goo.SizeStage.Value}): cause {cause}, {damage} damage, distance {dist:0.#} m.");
+                    ModLog.Debug($"Explosion hurt slime ({goo.Kind}, stage {goo.SizeStage.Value}): cause {cause}, {damage} damage, distance {dist:0.#} m.");
                 goo.ExplosionHit(damage, cause, Position, Source == ExplosionSource.OldBirdMissile ? SourceEnemy : null);
             }
         }
@@ -87,7 +87,7 @@ namespace GoodForBusiness.Patches
                 ExplosionScope.Source = ExplosionScope.Context;
                 ExplosionScope.SourceEnemy = ExplosionScope.ContextEnemy;
             }
-            catch (Exception e) { ModLog.Warn("Explosion scope failed: " + e.Message); }
+            catch (Exception e) { ModLog.WarnEvery("Explosion scope failed: " + e.Message); }
         }
 
         [HarmonyFinalizer]
@@ -97,7 +97,7 @@ namespace GoodForBusiness.Patches
             {
                 if (ExplosionScope.Active) ExplosionScope.Apply();
             }
-            catch (Exception e) { ModLog.Warn("Explosion slime hit failed: " + e.Message); }
+            catch (Exception e) { ModLog.WarnEvery("Explosion slime hit failed: " + e.Message); }
             finally { ExplosionScope.Close(); }
             return __exception;
         }

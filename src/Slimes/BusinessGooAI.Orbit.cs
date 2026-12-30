@@ -222,8 +222,8 @@ namespace GoodForBusiness.Slimes
             var deck = ShipDeck.Local(round, exitNow != null ? ship.TransformPoint(exitNow.Threshold).y : ship.position.y);
             pts.Add((deck.x, deck.y, deck.z));
             _clear = round.shipInnerRoomBounds != null ? OrbitFloat.ClearRadius(pts, (_centre.x, _centre.y, _centre.z), HullMargin) : FallbackClear;
-            if (IsHost && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Orbit float: ship clear radius {_clear:0.0} m around ship-local {_centre} (hull margin {HullMargin} m).");
+            if (IsHost && ModLog.DebugOn)
+                ModLog.Debug($"Orbit float: ship clear radius {_clear:0.0} m around ship-local {_centre} (hull margin {HullMargin} m).");
         }
 
         /// <summary>Ship-local clear radius around the ring centre.</summary>
@@ -299,8 +299,8 @@ namespace GoodForBusiness.Slimes
                 want[i].SetOrbitSlot(slots[i], from, want[i].DriftYaw(round, from, _centre), now);
                 maxD = Mathf.Max(maxD, slots[i].Distance);
             }
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Orbit float: {want.Count} too-big slime(s) laid out, ship clear radius {_clear:0.0} m, outermost ring {maxD:0.0} m, lift {OrbitFloat.LiftSeconds:0} s.");
+            if (ModLog.DebugOn)
+                ModLog.Debug($"Orbit float: {want.Count} too-big slime(s) laid out, ship clear radius {_clear:0.0} m, outermost ring {maxD:0.0} m, lift {OrbitFloat.LiftSeconds:0} s.");
         }
 
         /// <summary>
@@ -339,7 +339,7 @@ namespace GoodForBusiness.Slimes
             float spread = GoodForBusinessPlugin.ModConfig.OrbitHeightSpreadMeters.Value;
             var cfg = GoodForBusinessPlugin.ModConfig;
             float bandMin = cfg.OrbitMinMeters.Value, bandMax = Mathf.Max(cfg.OrbitMaxMeters.Value, bandMin + ConfigRules.OrbitBandMinWidth);
-            bool debug = cfg.DebugLogging.Value;
+            bool debug = ModLog.DebugOn;
             if (existing.Count == 0)
             {
                 // Load, or the first joiners: lay the whole crowd out at once in the band.
@@ -354,9 +354,9 @@ namespace GoodForBusiness.Slimes
                     var from = g.transform.localPosition;
                     g.SetShellOrbit(band.Orbits[i], from, g.DriftYaw(round, from, _centre), 0f, now);
                     existing.Add((band.Orbits[i], g.OrbitRadius));
-                    if (debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: {g.Kind} joins the orbits, shell {band.Orbits[i].Rho:0.0} m.");
+                    if (debug) ModLog.Debug($"Ship chain: {g.Kind} joins the orbits, shell {band.Orbits[i].Rho:0.0} m.");
                 }
-                if (debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {band.Summary}");
+                if (debug) ModLog.Debug(band.Summary);
                 return;
             }
             foreach (var g in joiners)
@@ -366,13 +366,13 @@ namespace GoodForBusiness.Slimes
                 var from = g.transform.localPosition;
                 g.SetShellOrbit(o, from, g.DriftYaw(round, from, _centre), 0f, now);
                 existing.Add((o, g.OrbitRadius));
-                if (debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: {g.Kind} joins the orbits, shell {o.Rho:0.0} m.");
+                if (debug) ModLog.Debug($"Ship chain: {g.Kind} joins the orbits, shell {o.Rho:0.0} m.");
             }
             if (debug)
             {
                 var all = new List<ShellOrbit>();
                 foreach (var e in existing) all.Add(e.orbit);
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {OrbitShells.Summarise(all, bandMax)}");
+                ModLog.Debug(OrbitShells.Summarise(all, bandMax));
             }
         }
     }

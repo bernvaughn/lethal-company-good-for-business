@@ -108,7 +108,7 @@ namespace GoodForBusiness.Slimes
             if (ok)
             {
                 var landed = _launchTo ?? new Vector3(c.x, c.y, c.z);
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeJump.CrossLine(Kind.ToString(), SizeStage.Value, s.Kind, s.Id, Flat(pos, landed), (landed.x, landed.y, landed.z)));
+                ModLog.Debug(BridgeJump.CrossLine(Kind.ToString(), SizeStage.Value, s.Kind, s.Id, Flat(pos, landed), (landed.x, landed.y, landed.z)));
                 return BridgeStepResult.Handled;
             }
             string why = _superJumpWhy;
@@ -133,7 +133,7 @@ namespace GoodForBusiness.Slimes
         /// </summary>
         private BridgeStepResult BridgeUnreachable(FoundStrip s, string line)
         {
-            if (line.Length > 0 && LogBridgeOnce(s, 1)) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
+            if (line.Length > 0 && LogBridgeOnce(s, 1)) ModLog.Debug(line);
             if (_mode == Mode.Out || _mode == Mode.ToDoor)
             {
                 _mode = Mode.Idle;
@@ -154,10 +154,10 @@ namespace GoodForBusiness.Slimes
             var end = BridgeJump.NearerEnd((pos.x, pos.z), s.Strip);
             var c = end == BridgeEnd.Launch ? BridgeJump.LaunchPoint(s.Strip, r) : BridgeJump.LandingCentre(s.Strip, r);
             var ring = end == BridgeEnd.Launch ? BridgeJump.LaunchRing(s.Strip, r) : BridgeJump.LandingRing(s.Strip, r);
-            if (LogBridgeOnce(s, 2)) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeJump.OffBridgeLine(Kind.ToString(), s.Kind, s.Id, end));
+            if (LogBridgeOnce(s, 2)) ModLog.Debug(BridgeJump.OffBridgeLine(Kind.ToString(), s.Kind, s.Id, end));
             if (TrySuperJump(round, new Vector3(c.x, c.y, c.z), "off a bridge", true, false, ring, forced: true, maxMeters: BridgeReach)) return;
             if (_offBridgeRetry.Failed(key, Time.time) && LogBridgeOnce(s, 3))
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BridgeJump.NoArcLine(Kind.ToString(), s.Kind, s.Id, "cannot jump off: " + _superJumpWhy, "it stays until take-off"));
+                ModLog.Debug(BridgeJump.NoArcLine(Kind.ToString(), s.Kind, s.Id, "cannot jump off: " + _superJumpWhy, "it stays until take-off"));
             _plan.Rest(BridgeRetry.RetrySeconds);
         }
 

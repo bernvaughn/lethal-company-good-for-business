@@ -38,7 +38,7 @@ namespace GoodForBusiness.Slimes
 
         public bool Busy => _queue.Count > 0;
 
-        private static void Log(string text) { if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + text); }
+        private static void Log(string text) { if (ModLog.DebugOn) ModLog.Debug(text); }
 
         private bool _forced;
 

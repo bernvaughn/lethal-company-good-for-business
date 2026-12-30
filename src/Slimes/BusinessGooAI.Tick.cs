@@ -39,7 +39,7 @@ namespace GoodForBusiness.Slimes
             {
                 _nextScan = Time.time + SlimeCombat.ScanSeconds;
                 try { SlimeDangers.Scan(this); }
-                catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Goo danger scan problem: {e.Message}"); }
+                catch (Exception e) { ModLog.WarnEvery($"Goo danger scan problem: {e.Message}"); }
                 if (isEnemyDead) return true;
             }
             if (TickTurretEscape(StartOfRound.Instance)) return true;
@@ -203,7 +203,7 @@ namespace GoodForBusiness.Slimes
                 {
                     _nextRoll = Time.time + (ShipWalkMap.Building ? 1f : UnityEngine.Random.Range(20f, 40f)); // the map is still building: look again soon
                     rollDue = false;
-                    if (tick.Cfg.DebugLogging.Value && !LaunchEnabled) LogWhere($"has no route out of the ship ({ShipWalkMap.NoRouteWhy})");
+                    if (ModLog.DebugOn && !LaunchEnabled) LogWhere($"has no route out of the ship ({ShipWalkMap.NoRouteWhy})");
                 }
             }
             var wanderIn = new WanderInput

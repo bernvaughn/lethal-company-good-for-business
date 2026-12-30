@@ -22,7 +22,7 @@ namespace GoodForBusiness
 
         private static void LogError(Exception e)
         {
-            try { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] API problem: {e}"); }
+            try { ModLog.WarnEvery($"API problem: {e}"); }
             catch { /* the log may not exist yet */ }
         }
 

@@ -223,7 +223,7 @@ namespace GoodForBusiness.Configuration
             string mark = id + "|" + entry.Value;
             if (!bad) { _warnedCosts.RemoveWhere(x => x.StartsWith(id + "|")); return; }
             if (!_warnedCosts.Add(mark)) return;
-            GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] " + GrowthCostRules.WarningText(entry.Definition.Section, entry.Definition.Key, fallback, reason));
+            ModLog.Warn(GrowthCostRules.WarningText(entry.Definition.Section, entry.Definition.Key, fallback, reason));
         }
 
         // Grown slime
@@ -1034,7 +1034,7 @@ namespace GoodForBusiness.Configuration
                 return;
             }
             if (StageBonus.IsShort(v, defaultText))
-                Debug.LogWarning($"[GoodForBusiness] {entry.Definition.Section}.{entry.Definition.Key} has fewer entries than size stages. The missing stages use the default values.");
+                ModLog.Warn($"{entry.Definition.Section}.{entry.Definition.Key} has fewer entries than size stages. The missing stages use the default values.");
         }
 
         private void HookStageBonus(ConfigEntry<string> entry, string defaultText, float min, float max, bool allowEmpty)
@@ -1072,7 +1072,7 @@ namespace GoodForBusiness.Configuration
             int stages = SizeStages.MaxStage(SizeStages.ParseCosts(GoodForBusinessPlugin.ModConfig?.StageGrowthCosts?.Value)) + 1;
             var parsed = SizeStages.ParseScales(entry.Value);
             if (!SizeStages.IsIncreasing(entry.Value) || parsed.Length < stages)
-                GoodForBusinessPlugin.Log?.LogWarning("[GoodForBusiness] SizePerSizeStage must have one rising entry per size stage (" + stages
+                ModLog.Warn("SizePerSizeStage must have one rising entry per size stage (" + stages
                     + "). It is lifted to: " + string.Join(",", System.Linq.Enumerable.Select(SizeStages.Effective(parsed, stages - 1), f => f.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))));
         }
 
@@ -1094,7 +1094,7 @@ namespace GoodForBusiness.Configuration
 
         private static void LogValidationError<T>(ConfigEntry<T> entry, object defaultValue, string reason)
         {
-            Debug.LogError($"[GoodForBusiness] Config validation failed for {entry.Definition.Section}.{entry.Definition.Key}: {reason}. Resetting to default: {defaultValue}");
+            ModLog.Error($"Config validation failed for {entry.Definition.Section}.{entry.Definition.Key}: {reason}. Resetting to default: {defaultValue}");
         }
     }
 }

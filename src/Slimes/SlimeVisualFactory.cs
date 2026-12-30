@@ -50,7 +50,7 @@ namespace GoodForBusiness.Slimes
             {
                 if (_seeThroughLogged) return;
                 _seeThroughLogged = true;
-                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] See-through slime body stays solid: " + e.Message);
+                ModLog.WarnEvery("See-through slime body stays solid: " + e.Message);
             }
         }
 

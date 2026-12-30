@@ -144,7 +144,7 @@ namespace GoodForBusiness.Slimes
             var centre = b.center;
             spot = FloorAt(centre, ignoreRoot, out float cy, out _) ? new Vector3(centre.x, cy + lift, centre.z) : centre;
             claims?.Claim(spot.x, spot.z, radius);
-            GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] No clear spot found near {near}. Using the middle of the ship.");
+            if (ModLog.DebugOn) ModLog.DebugEvery($"No clear spot found near {near}. Using the middle of the ship.");
             return true;
         }
     }

@@ -48,7 +48,7 @@ namespace GoodForBusiness.Slimes
             {
                 var s = Live(c, key);
                 if (s != null) v[key] = s;
-                else GoodForBusinessPlugin.Log.LogDebug("[GoodForBusiness] Lore number " + key + " has no config entry. The default shows.");
+                else ModLog.WarnEvery("Lore number " + key + " has no config entry. The default shows.");
             }
             return v;
         }

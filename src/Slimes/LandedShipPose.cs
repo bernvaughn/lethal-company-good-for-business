@@ -67,7 +67,7 @@ namespace GoodForBusiness.Slimes
 
         private static void Debug(string text)
         {
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + text);
+            if (ModLog.DebugOn) ModLog.Debug(text);
         }
     }
 }

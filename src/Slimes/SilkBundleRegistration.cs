@@ -24,12 +24,11 @@ namespace GoodForBusiness.Slimes
             if (Prefab != null) return;
             var manager = NetworkManager.Singleton;
             if (manager == null) return;
-            var log = GoodForBusinessPlugin.Log;
 
             var donorPrefab = DonorClone.FindDonor(manager, BabySlimeRegistration.DonorNames, out var donorItem);
             if (donorPrefab == null || donorItem == null)
             {
-                log.LogError("[GoodForBusiness] No vanilla item found to clone. The Silk Bundle is not registered.");
+                ModLog.Error("No vanilla item found to clone. The Silk Bundle is not registered.");
                 return;
             }
 
@@ -60,7 +59,7 @@ namespace GoodForBusiness.Slimes
             Items.RegisterItem(item);
             Prefab = prefab;
             Item = item;
-            log.LogInfo($"[GoodForBusiness] Registered the Silk Bundle, cloned from '{donorItem.itemName}'.");
+            ModLog.Debug($"Registered the Silk Bundle, cloned from '{donorItem.itemName}'.");
         }
 
         private static void Convert(GameObject prefab, Item item)

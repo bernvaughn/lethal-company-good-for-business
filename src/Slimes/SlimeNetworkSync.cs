@@ -255,7 +255,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Release problem: {e.Message}");
+                ModLog.WarnEvery($"Release problem: {e.Message}");
                 if (IsCaptured) Captor.Value = default;
             }
         }
@@ -281,6 +281,7 @@ namespace GoodForBusiness.Slimes
             if (InShipBounds(transform.position)) { ForceRelease(); return; }
             var kind = SlimeKind;
             Captor.Value = default;
+            ModLog.Info($"Slime left behind: {Growth.KindName(kind)}.");
             LeftBehindClientRpc((int)kind);
             var goo = GetComponent<BusinessGooAI>();
             if (goo != null) goo.RemoveLeftBehind();
@@ -459,10 +460,10 @@ namespace GoodForBusiness.Slimes
             if (EmoteDancing.Value == dance) return;
             EmoteDancing.Value = dance;
             if (dance) _emoteWho = who != null ? who.playerUsername : "";
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+            if (ModLog.DebugOn)
             {
                 string via = who != null && Compat.TooManyEmotes.IsEmoting(who) ? "TooManyEmotes" : "vanilla";
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {SlimeKind} slime emote dance {(dance ? "starts" : "stops")} (player {_emoteWho}, {via}).");
+                ModLog.Debug($"{SlimeKind} slime emote dance {(dance ? "starts" : "stops")} (player {_emoteWho}, {via}).");
             }
         }
 
@@ -490,12 +491,12 @@ namespace GoodForBusiness.Slimes
             if (scared != _bugScared)
             {
                 _bugScared = scared;
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                if (ModLog.DebugOn)
                 {
                     string why = !scared ? "no longer scared of hoarding bugs"
                         : item.isHeldByEnemy ? "carried by a hoarding bug"
                         : $"hoarding bug near ({dist:F1} m)";
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Baby {SlimeKind} scared: {why}".Replace("scared: no longer scared of", "no longer scared of"));
+                    ModLog.Debug($"Baby {SlimeKind} scared: {why}".Replace("scared: no longer scared of", "no longer scared of"));
                 }
             }
         }
@@ -548,8 +549,8 @@ namespace GoodForBusiness.Slimes
         /// <summary>Debug log for a refused feed or bite: the reason and the distance.</summary>
         private static void LogRefused(string action, string reason, float distance, float limit)
         {
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo(InteractReach.RefusalText(action, reason, distance, limit));
+            if (ModLog.DebugOn)
+                ModLog.DebugEvery(InteractReach.RefusalText(action, reason, distance, limit));
         }
 
         /// <summary>Host only. A grown baby item becomes a creature where it is. A held one leaves the hand first.</summary>
@@ -568,7 +569,7 @@ namespace GoodForBusiness.Slimes
             string next = _growRetry.GaveUp
                 ? "giving up until the save is loaded again"
                 : $"next try in {GrowRetry.RetryDelaySeconds:0} s";
-            GoodForBusinessPlugin.Log.LogError($"[GoodForBusiness] A {Growth.KindName(SlimeKind)} could not grow into a creature (failure {_growRetry.Failures} of {GrowRetry.MaxFailures}): {error}. The baby stays as it was; {next}.");
+            ModLog.Error($"A {Growth.KindName(SlimeKind)} could not grow into a creature (failure {_growRetry.Failures} of {GrowRetry.MaxFailures}): {error}. The baby stays as it was; {next}.");
         }
 
         private readonly GrowRetry _growRetry = new GrowRetry();
@@ -666,7 +667,7 @@ namespace GoodForBusiness.Slimes
                 var range = CasinoRules.RangeFor(CasinoRules.ParseRanges(GoodForBusinessPlugin.ModConfig.CasinoWorthlessFeedRangePerSizeStage.Value, CasinoRules.DefaultFeedRanges), stage);
                 value = CasinoRules.Roll(range, UnityEngine.Random.value);
                 note = " (lucky)";
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Casino Slime lucky feed {itemLabel} -> {value} (stage {stage}, range {range.Min}-{range.Max}).");
+                ModLog.Debug($"Casino Slime lucky feed {itemLabel} -> {value} (stage {stage}, range {range.Min}-{range.Max}).");
             }
             string source = $" by {itemLabel} (slot {HeldSlots.Label(HeldSlots.Find(sender.ItemSlots, sender.ItemOnlySlot, item))})";
             bool grewNow = ApplyFed(value, note, true, source);
@@ -711,7 +712,7 @@ namespace GoodForBusiness.Slimes
         internal void FinishClingerMeal(int food, Clinger kind, string note, string logLine)
         {
             bool grewNow = ApplyFed(food, note, true, " by a clinging " + ClingerMeal.Label(kind));
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {logLine}");
+            ModLog.Debug(logLine);
             FedClingerClientRpc(grewNow, food, ClingerMeal.Label(kind));
         }
 
@@ -720,7 +721,7 @@ namespace GoodForBusiness.Slimes
         private void FedClingerClientRpc(bool grewNow, int amount, string creature)
         {
             try { GetComponent<BabySlime>()?.NoteClingerFed(grewNow); }
-            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Clinger meal show failed: {e.Message}"); }
+            catch (System.Exception e) { ModLog.WarnEvery($"Clinger meal show failed: {e.Message}"); }
             FedEvent?.Invoke(grewNow);
             GoodForBusinessAPI.RaiseFed(gameObject, creature, amount);
             if (grewNow) GoodForBusinessAPI.RaiseGrew(gameObject, Goo != null ? 1 + Goo.SizeStage.Value : 1);
@@ -752,8 +753,8 @@ namespace GoodForBusiness.Slimes
             _nextBite = Time.time + 0.5f;
             goo!.SetHealth(hpBefore - step);
             int heal = cfg.MedicBiteHeal.Value;
-            if (cfg.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Medic bite heals {heal}, slime health {hpBefore} -> {goo.enemyHP} / {goo.FullHealthNow}.");
+            if (ModLog.DebugOn)
+                ModLog.Debug($"Medic bite heals {heal}, slime health {hpBefore} -> {goo.enemyHP} / {goo.FullHealthNow}.");
             BitClientRpc((int)sender.playerClientId, heal);
             Goo?.Celebrate(DanceReason.MedicBite);
         }
@@ -801,7 +802,7 @@ namespace GoodForBusiness.Slimes
             bool grewNow = !Grown.Value && Growth.IsGrown(Fed.Value, Cost.Value);
             if (grewNow) Grown.Value = true;
             int gained = Goo != null ? Goo.SetStageFromFed() : 0;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime fed {value}{source}{note}{(healed > 0 ? $", healed {healed}" : "")}, now {Fed.Value} / {Cost.Value}{(grewNow ? " (grown)" : "")}{(gained > 0 ? $" (size stage {Goo!.SizeStage.Value})" : "")}.");
+            ModLog.Debug($"Slime fed {value}{source}{note}{(healed > 0 ? $", healed {healed}" : "")}, now {Fed.Value} / {Cost.Value}{(grewNow ? " (grown)" : "")}{(gained > 0 ? $" (size stage {Goo!.SizeStage.Value})" : "")}.");
             return grewNow || gained > 0 || healed > 0;
         }
 
@@ -835,7 +836,7 @@ namespace GoodForBusiness.Slimes
                 item = itemObj.GetComponent<GrabbableObject>();
             // The show copies the item while it is still in the hand. It never changes feed state.
             try { GetComponent<BabySlime>()?.ShowEat(item, grewNow); }
-            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Eat show failed: {e.Message}"); }
+            catch (System.Exception e) { ModLog.WarnEvery($"Eat show failed: {e.Message}"); }
             if (item != null) HeldItems.RemoveFromHolder(round!.allPlayerScripts[playerIndex], item);
             FedEvent?.Invoke(grewNow);
             GoodForBusinessAPI.RaiseFed(gameObject, itemName, amount);
@@ -847,7 +848,7 @@ namespace GoodForBusiness.Slimes
         public void MedicMealClientRpc(NetworkObjectReference medic, bool ranged)
         {
             try { GetComponent<BabySlime>()?.ShowEat(null, false); }
-            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Medic meal show failed: {e.Message}"); }
+            catch (System.Exception e) { ModLog.WarnEvery($"Medic meal show failed: {e.Message}"); }
             if (ranged && medic.TryGet(out var obj)) MedicGooStrand.Show(obj.transform, transform);
         }
 
@@ -888,7 +889,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Spit cargo failed: {e.Message}");
+                ModLog.WarnEvery($"Spit cargo failed: {e.Message}");
             }
         }
 
@@ -903,7 +904,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Spit body failed: {e.Message}");
+                ModLog.WarnEvery($"Spit body failed: {e.Message}");
             }
         }
 
@@ -926,7 +927,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Carry item failed: {e.Message}");
+                ModLog.WarnEvery($"Carry item failed: {e.Message}");
             }
         }
 
@@ -941,7 +942,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Carry body failed: {e.Message}");
+                ModLog.WarnEvery($"Carry body failed: {e.Message}");
             }
         }
 
@@ -950,7 +951,7 @@ namespace GoodForBusiness.Slimes
         public void TendrilClientRpc(Vector3 worldTarget, bool on)
         {
             try { ScavengerTendril.Show(transform, worldTarget, on); }
-            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Tendril failed: {e.Message}"); }
+            catch (System.Exception e) { ModLog.WarnEvery($"Tendril failed: {e.Message}"); }
         }
 
         /// <summary>Runs on every peer. Makes a casino chip bag vanish at value 0, as one bought at the ATM does.</summary>
@@ -969,7 +970,7 @@ namespace GoodForBusiness.Slimes
             if (!enemyRef.TryGet(out var obj)) return;
             PlaySpitSound();
             try { GetComponent<BabySlime>()?.ShowMonsterEat(obj.gameObject); }
-            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Monster eat show failed: {e.Message}"); }
+            catch (System.Exception e) { ModLog.WarnEvery($"Monster eat show failed: {e.Message}"); }
             StartCoroutine(PullIn(obj.gameObject));
         }
 
@@ -1025,8 +1026,8 @@ namespace GoodForBusiness.Slimes
         public void RefuseServerRpc(NetworkObjectReference itemRef, ServerRpcParams rpcParams = default)
         {
             var round = StartOfRound.Instance;
-            bool dbg = GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
-            void Skip(string why) { if (dbg) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Refuse rejected on host: {why}"); }
+            bool dbg = ModLog.DebugOn;
+            void Skip(string why) { if (dbg) ModLog.Debug($"Refuse rejected on host: {why}"); }
             if (round == null) { Skip("no round"); return; }
             if (IsCaptured) { Skip("captured"); return; }
             if (Time.time < _nextRefuse) { Skip("cooldown"); return; }
@@ -1048,10 +1049,10 @@ namespace GoodForBusiness.Slimes
             string name = item.itemProperties != null ? item.itemProperties.itemName : item.name;
             if (reason != RefuseIgnore.None)
             {
-                if (dbg) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Refuse rejected on host: " + RefusePress.IgnoredLine(SlimeKind.ToString(), slime != null ? slime.Form : SlimeForm.Grown, name, reason));
+                if (dbg) ModLog.Debug("Refuse rejected on host: " + RefusePress.IgnoredLine(SlimeKind.ToString(), slime != null ? slime.Form : SlimeForm.Grown, name, reason));
                 return;
             }
-            if (dbg) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + RefusePress.ShownLine(SlimeKind.ToString(), slime != null ? slime.Form : SlimeForm.Grown, name, verdict));
+            if (dbg) ModLog.Debug(RefusePress.ShownLine(SlimeKind.ToString(), slime != null ? slime.Form : SlimeForm.Grown, name, verdict));
             _nextRefuse = Time.time + 1f;
             RefusedClientRpc();
         }
@@ -1061,7 +1062,7 @@ namespace GoodForBusiness.Slimes
         public void RefusedClientRpc()
         {
             try { GetComponent<BabySlime>()?.ShowRefuse(); }
-            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Refuse show failed: {e.Message}"); }
+            catch (System.Exception e) { ModLog.WarnEvery($"Refuse show failed: {e.Message}"); }
         }
 
         /// <summary>The short two-note "no" clip, in 3D from the slime. A local sound only.</summary>
@@ -1081,7 +1082,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] No-recipe sound failed: {e.Message}");
+                ModLog.WarnEvery($"No-recipe sound failed: {e.Message}");
             }
         }
 
@@ -1147,7 +1148,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Casino reaction show failed: {e.Message}");
+                ModLog.WarnEvery($"Casino reaction show failed: {e.Message}");
             }
         }
 
@@ -1195,7 +1196,7 @@ namespace GoodForBusiness.Slimes
         private void FleaCallClientRpc()
         {
             try { PlaySpitSound(); }
-            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Flea call sound failed: {e.Message}"); }
+            catch (System.Exception e) { ModLog.WarnEvery($"Flea call sound failed: {e.Message}"); }
         }
 
         private void PlaySpitSound()
@@ -1213,12 +1214,12 @@ namespace GoodForBusiness.Slimes
                 _spitAudio.PlayOneShot(_bloop, SpitBloop.Volume);
                 var jiggle = FindJiggleClip();
                 if (jiggle != null) _spitAudio.PlayOneShot(jiggle, 0.6f);
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime spit sound at {transform.position}.");
+                if (ModLog.DebugOn)
+                    ModLog.Debug($"Equipment Slime spit sound at {transform.position}.");
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Spit sound failed: {e.Message}");
+                ModLog.WarnEvery($"Spit sound failed: {e.Message}");
             }
         }
 
@@ -1277,7 +1278,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Spit fall to the ground failed: {e.Message}");
+                ModLog.WarnEvery($"Spit fall to the ground failed: {e.Message}");
                 return false;
             }
         }
@@ -1335,7 +1336,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Spit drop sound failed: {e.Message}");
+                ModLog.WarnEvery($"Spit drop sound failed: {e.Message}");
             }
             if (dancer != null)
             {

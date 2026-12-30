@@ -41,7 +41,7 @@ namespace GoodForBusiness.Slimes
         public IReadOnlyList<HeldIngredient> Held => _held;
         public bool Cooking => _cooking;
 
-        private bool Debug => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
+        private bool Debug => ModLog.DebugOn;
 
         private void Awake()
         {
@@ -66,7 +66,7 @@ namespace GoodForBusiness.Slimes
                 var item = rec.Name != null ? FarmAndCook.FindItem(rec.Name) : null;
                 if (item == null)
                 {
-                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] A Cooking Slime held '{rec.Name}', which no longer exists. Dropped it.");
+                    ModLog.WarnEvery($"A Cooking Slime held '{rec.Name}', which no longer exists. Dropped it.");
                     continue;
                 }
                 _held.Add(new HeldIngredient(item.itemName, rec.Value, FarmAndCook.IdsOf(item)));
@@ -114,7 +114,7 @@ namespace GoodForBusiness.Slimes
             if (CookingRules.Outcome(idx, false, 1) == CookingRules.CookResult.Dish)
             {
                 if (Debug)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Cooking Slime matched {(recipes != null ? recipes[idx].Name : "a random dish")} with {_held.Count} items.");
+                    ModLog.Debug($"Cooking Slime matched {(recipes != null ? recipes[idx].Name : "a random dish")} with {_held.Count} items.");
                 _cooking = true;
                 Publish();
                 StartCoroutine(Cook(recipes != null ? idx : -1));
@@ -152,7 +152,7 @@ namespace GoodForBusiness.Slimes
                 foreach (var h in _held) sum += Mathf.Max(0, h.Value);
                 if (CookingRules.Outcome(recipeIndex, recipeIndex < 0, products.Length) == CookingRules.CookResult.NoRecipe)
                 {
-                    GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Cooking Slime found no dish to make. It gives the ingredients back.");
+                    ModLog.Debug("Cooking Slime found no dish to make. It gives the ingredients back.");
                     noDish = true;
                 }
                 else
@@ -163,13 +163,13 @@ namespace GoodForBusiness.Slimes
                         int value = CookingRules.DishValue(sum, minValue, maxValue, quantity, UnityEngine.Random.value);
                         SlimeSpit.Spawn(_goo, dish, value, "Cooking Slime", round, Debug);
                         if (Debug)
-                            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Cooking Slime made {dish.itemName} worth {value}.");
+                            ModLog.Debug($"Cooking Slime made {dish.itemName} worth {value}.");
                     }
                 }
             }
             catch (Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Cooking Slime could not make a dish: {e.Message}");
+                ModLog.WarnEvery($"Cooking Slime could not make a dish: {e.Message}");
             }
             if (noDish)
             {
@@ -196,7 +196,7 @@ namespace GoodForBusiness.Slimes
                 _sync.CookRefusedClientRpc();
                 _sync.SetEmotion(SlimeEmotion.Sad, show.SadSeconds);
             }
-            if (Debug) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Cooking Slime found no recipe: sad face, no-recipe sound.");
+            if (Debug) ModLog.Debug("Cooking Slime found no recipe: sad face, no-recipe sound.");
             float until = Time.time + show.SadSeconds;
             Publish();
             foreach (var h in _held.ToArray())
@@ -209,7 +209,7 @@ namespace GoodForBusiness.Slimes
             _held.Clear();
             _cooking = false;
             Publish();
-            if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Cooking Slime gave back {n} ingredients.");
+            if (Debug) ModLog.Debug($"Cooking Slime gave back {n} ingredients.");
             GrownSlimeStore.Save();
             float wait = until - Time.time;
             if (wait > 0f) yield return new WaitForSeconds(wait);

@@ -46,7 +46,7 @@ namespace GoodForBusiness.Slimes
         private static readonly ChaseTracker Chases = new ChaseTracker();
         private static float _chaseWatchAt;
 
-        private bool DistractDebug => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
+        private bool DistractDebug => ModLog.DebugOn;
 
         /// <summary>Host only. True while this slime leads a monster.</summary>
         internal bool DistractActive => _dTarget != null;
@@ -68,7 +68,7 @@ namespace GoodForBusiness.Slimes
         private string DrawLine(EnemyAI m, string verb)
         {
             string chase = IsChasing(m) && m.targetPlayer != null ? $", chasing {m.targetPlayer.playerUsername}" : IsChasing(m) ? ", chasing a player" : "";
-            return $"[GoodForBusiness] Distraction Slime ({SizeText()}, stage {SizeStage.Value}) {verb} {NameOf(m)}, {DistractRoute.Dist(Flat2(transform.position), Flat2(m.transform.position)):0} m away{chase}.";
+            return $"Distraction Slime ({SizeText()}, stage {SizeStage.Value}) {verb} {NameOf(m)}, {DistractRoute.Dist(Flat2(transform.position), Flat2(m.transform.position)):0} m away{chase}.";
         }
 
         private string SizeText() => IsTooBig ? "too big" : "grown";
@@ -81,14 +81,14 @@ namespace GoodForBusiness.Slimes
             if (!GoodForBusinessPlugin.ModConfig.DanceWhileDistracting.Value || _sync == null) return;
             var line = _dance.Start(Time.time, NameOf(monster), DistractRoute.Dist(Flat2(transform.position), Flat2(monster.transform.position)));
             _sync.DistractDancing.Value = true;
-            if (line != null) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
+            if (line != null) ModLog.Debug(line);
         }
 
         private void DanceEnd(string why)
         {
             var line = _dance.End(Time.time, why);
             if (_sync != null && _sync.IsServer && _sync.DistractDancing.Value) _sync.DistractDancing.Value = false;
-            if (line != null) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
+            if (line != null) ModLog.Debug(line);
         }
 
         private void EndDistraction(string why)
@@ -96,7 +96,7 @@ namespace GoodForBusiness.Slimes
             DanceEnd(why);
             if (_dTarget != null && Compat.JpogRaptor.IsRaptor(_dTarget)) Compat.JpogRaptor.Release(_dTarget);
             if (_dTarget == null) return;
-            if (DistractDebug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Distraction Slime releases {NameOf(_dTarget)}: {why}.");
+            if (DistractDebug) ModLog.Debug($"Distraction Slime releases {NameOf(_dTarget)}: {why}.");
             _dTarget = null;
             if (_mode == Mode.Out) _plan.Rest(1f);
         }
@@ -149,7 +149,7 @@ namespace GoodForBusiness.Slimes
                 _dNextRepick = Time.time + 1f;
                 _mode = Mode.Out;
                 _plan.Rest(0f);
-                if (DistractDebug) GoodForBusinessPlugin.Log.LogInfo(DrawLine(_dTarget, "draws"));
+                if (DistractDebug) ModLog.Debug(DrawLine(_dTarget, "draws"));
                 DanceStart(_dTarget);
                 NoteGorillaDraw();
                 BeginOutcome();
@@ -161,11 +161,11 @@ namespace GoodForBusiness.Slimes
                 var other = PickDrawn(round, ignored, never);
                 if (other != null && other != _dTarget && DistractRoute.ShouldSwitch(IsChasing(_dTarget), IsChasing(other)))
                 {
-                    if (DistractDebug) GoodForBusinessPlugin.Log.LogInfo(DrawLine(_dTarget, "releases"));
+                    if (DistractDebug) ModLog.Debug(DrawLine(_dTarget, "releases"));
                     if (Compat.JpogRaptor.IsRaptor(_dTarget)) Compat.JpogRaptor.Release(_dTarget);
                     _dTarget = other;
                     _dNextLure = 0f;
-                    if (DistractDebug) GoodForBusinessPlugin.Log.LogInfo(DrawLine(_dTarget, "draws"));
+                    if (DistractDebug) ModLog.Debug(DrawLine(_dTarget, "draws"));
                     DanceStart(_dTarget);
                     NoteGorillaDraw();
                     BeginOutcome();
@@ -195,7 +195,7 @@ namespace GoodForBusiness.Slimes
             if (!_outcomeLured && _outcomeBlock != null && Time.time >= _dNextLure && Compat.LethalGorilla.IsGorilla(_dTarget) && !Compat.LethalGorilla.TargetsSlime(_dTarget, this) && !_gateShutLogged)
             {
                 _gateShutLogged = true;
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + GorillaDraw.NotSettable(NameOf(_dTarget), "lure gate shut: " + _outcomeBlock));
+                ModLog.Debug(GorillaDraw.NotSettable(NameOf(_dTarget), "lure gate shut: " + _outcomeBlock));
             }
             if (_mode != Mode.Out && !_holdHost) _mode = Mode.Out;
             return true;
@@ -232,7 +232,7 @@ namespace GoodForBusiness.Slimes
             if (ring.Count == 0)
             {
                 _dApproachSpot = null;
-                if (Time.time >= _dApproachLogAt) { _dApproachLogAt = Time.time + 10f; GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Distraction Slime has no safe spot at {meters:0} m from {NameOf(m)}; it stays."); }
+                if (Time.time >= _dApproachLogAt) { _dApproachLogAt = Time.time + 10f; ModLog.Debug($"Distraction Slime has no safe spot at {meters:0} m from {NameOf(m)}; it stays."); }
                 return;
             }
             var spot = new Vector3(ring[0].x, mpos.y, ring[0].z);
@@ -241,7 +241,7 @@ namespace GoodForBusiness.Slimes
             if (GoFast(round, spot, HelperJump.Reason("distract", NameOf(m)), Ring) is string stuck && Time.time >= _dApproachLogAt)
             {
                 _dApproachLogAt = Time.time + 10f;
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Distraction Slime cannot set off: {stuck}.");
+                ModLog.Debug($"Distraction Slime cannot set off: {stuck}.");
             }
         }
         private bool _gateShutLogged;
@@ -255,7 +255,7 @@ namespace GoodForBusiness.Slimes
             _gorillaLogged.Clear();
             _gateShutLogged = false;
             if (_dTarget == null || !Compat.LethalGorilla.IsGorilla(_dTarget)) return;
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + GorillaDraw.Draws(NameOf(_dTarget), 1 + Compat.LethalGorilla.Pack(_dTarget).Count));
+            ModLog.Debug(GorillaDraw.Draws(NameOf(_dTarget), 1 + Compat.LethalGorilla.Pack(_dTarget).Count));
         }
 
         /// <summary>Host only, at the lure gate. The drawn gorilla and each pack member that passes the same rules take the slime as target.</summary>
@@ -286,14 +286,14 @@ namespace GoodForBusiness.Slimes
                     if (!seen)
                     {
                         _gorillaLogged.Add(IdOf(g));
-                        GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + (took ? GorillaDraw.Takes(NameOf(g)) : GorillaDraw.NotSettable(NameOf(g), why ?? "unknown")));
+                        ModLog.Debug((took ? GorillaDraw.Takes(NameOf(g)) : GorillaDraw.NotSettable(NameOf(g), why ?? "unknown")));
                     }
                 }
                 else if (!seen)
                 {
                     // The gorilla already targets the slime: say so once, so the line is never missing.
                     _gorillaLogged.Add(IdOf(g));
-                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + GorillaDraw.Already(NameOf(g)));
+                    ModLog.Debug(GorillaDraw.Already(NameOf(g)));
                 }
                 Compat.LethalGorilla.KeepTarget(g, this);
             }
@@ -306,7 +306,7 @@ namespace GoodForBusiness.Slimes
             bool took = Compat.JpogRaptor.TakeTarget(r, transform, out var why);
             if (r == _dTarget) _outcomeBlock = took ? null : why ?? "unknown";
             if (!took && why != null && CannotRedirectLogged.Add(NameOf(r)))
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Distraction Slime cannot redirect '{NameOf(r)}': {why}.");
+                ModLog.Debug($"Distraction Slime cannot redirect '{NameOf(r)}': {why}.");
         }
 
         /// <summary>Host only. A draw started: check what the monster did after CheckSeconds.</summary>
@@ -340,7 +340,7 @@ namespace GoodForBusiness.Slimes
             float delta = Vector3.Distance(transform.position, m.transform.position) - _outcomeSlimeDist;
             string? player = m.targetPlayer != null ? m.targetPlayer.playerUsername : null;
             var v = DrawOutcome.Judge(kind, _outcomeBlock, replaced, player, delta, kindWhy);
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + (v.Takes ? DistractStart.Takes(NameOf(m), state) : DistractStart.Keeps(NameOf(m), player, v.Reason ?? "unknown", state)));
+            ModLog.Debug((v.Takes ? DistractStart.Takes(NameOf(m), state) : DistractStart.Keeps(NameOf(m), player, v.Reason ?? "unknown", state)));
         }
 
         /// <summary>
@@ -369,7 +369,7 @@ namespace GoodForBusiness.Slimes
                     if (!DistractStart.OutOfReach(d, g.DistractReach())) covered = true;
                 }
                 if (float.IsPositiveInfinity(best) || covered) continue;
-                if (Chases.TryMarkTooFar(id)) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + DistractStart.TooFar(best));
+                if (Chases.TryMarkTooFar(id)) ModLog.Debug(DistractStart.TooFar(best));
             }
         }
 
@@ -406,7 +406,7 @@ namespace GoodForBusiness.Slimes
                     var e = enemies[idx];
                     if (e == null || !SkipLogged.Add(e.NetworkObject != null ? e.NetworkObject.NetworkObjectId : (ulong)e.GetInstanceID())) continue;
                     string reason = why == DistractSkip.OtherSide ? "inside or outside the facility, not the slime's side" : why == DistractSkip.NoThreat ? "no chase and not near a player" : $"beyond {notice:0} m";
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Distraction Slime skips {NameOf(e)}, {DistractRoute.Dist3(here, transform.position.y, ms[idx].Pos, ms[idx].Y):0} m away: {reason}.");
+                    ModLog.Debug($"Distraction Slime skips {NameOf(e)}, {DistractRoute.Dist3(here, transform.position.y, ms[idx].Pos, ms[idx].Y):0} m away: {reason}.");
                 }
             return i < 0 ? null : enemies[i];
         }
@@ -439,7 +439,7 @@ namespace GoodForBusiness.Slimes
                 var from = move == DistractMove.Safe || move == DistractMove.LeastBad ? spot : Flat2(anchor);
                 float crew = DistractRoute.CrewDistance(from, players, Flat2(doorPos));
                 string mon = monster.HasValue && players.Count > 0 ? $", monster {DistractRoute.CrewDistance(monster.Value, players, null):0} m from the nearest player" : "";
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Distraction Slime hop: {move.Text()}, {crew:0} m from the crew{mon}.");
+                ModLog.DebugEvery($"Distraction Slime hop: {move.Text()}, {crew:0} m from the crew{mon}.");
             }
         }
 
@@ -476,7 +476,7 @@ namespace GoodForBusiness.Slimes
                     giant.investigatePosition = pos;
                 }
             }
-            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Lure problem: {e.Message}"); }
+            catch (System.Exception e) { ModLog.WarnEvery($"Lure problem: {e.Message}"); }
         }
 
         private void PlaySiren()
@@ -519,7 +519,7 @@ namespace GoodForBusiness.Slimes
             _holdMonster = monster;
             _holdEnd = Time.time + secs;
             _plan.Rest(secs + 0.5f);
-            if (DistractDebug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Too-big Distraction Slime is held by {name} for {secs:0.0} s.");
+            if (DistractDebug) ModLog.Debug($"Too-big Distraction Slime is held by {name} for {secs:0.0} s.");
             HoldClientRpc(new NetworkObjectReference(monster.NetworkObject), secs);
             return true;
         }
@@ -564,14 +564,14 @@ namespace GoodForBusiness.Slimes
         private static void ReportCannotRedirect(string name, string why)
         {
             if (CannotRedirectLogged.Add(name))
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Distraction Slime cannot redirect '{name}': {why}. It may still go to the noise.");
+                ModLog.Debug($"Distraction Slime cannot redirect '{name}': {why}. It may still go to the noise.");
         }
 
         private void LateUpdate()
         {
             OrbitDrive();
             try { RedirectDrive(); }
-            catch (System.Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Redirect problem: {e.Message}"); }
+            catch (System.Exception e) { ModLog.WarnEvery($"Redirect problem: {e.Message}"); }
             if (_holdPoint == null) return;
             if (Time.time >= _holdEnd || _holdMonster == null || _holdMonster.isEnemyDead) { _holdPoint = null; return; }
             transform.position = _holdPoint.position;
@@ -606,14 +606,14 @@ namespace GoodForBusiness.Slimes
             else if (NavMesh.SamplePosition(from, out hit, 6f, NavMesh.AllAreas)) spot = hit.position;
             _noGrabUntil = Time.time + DistractRoute.GraceSeconds;
             _sync?.SetEmotion(SlimeEmotion.Hurt, SlimeEmotions.HurtSeconds);
-            if (DistractDebug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Distraction Slime is let go by {who ?? "a monster"} at {spot}.");
+            if (DistractDebug) ModLog.Debug($"Distraction Slime is let go by {who ?? "a monster"} at {spot}.");
             PlaceAfterRelease(spot);
         }
 
         /// <summary>Host only. No attach point on this monster: the slime is knocked a few metres away instead.</summary>
         private void KnockBack(EnemyAI monster)
         {
-            if (DistractDebug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Too-big Distraction Slime is knocked away by {NameOf(monster)}.");
+            if (DistractDebug) ModLog.Debug($"Too-big Distraction Slime is knocked away by {NameOf(monster)}.");
             DropNear(transform.position, monster.transform.position, NameOf(monster));
         }
 

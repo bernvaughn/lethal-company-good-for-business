@@ -56,11 +56,11 @@ namespace GoodForBusiness.Slimes
                 var pool = ItemPool.Build(BuildCandidates(), cfg.AllowedItems.Value, cfg.BlockedItems.Value);
                 foreach (var name in ItemPool.WarnableUnmatched(pool.Unmatched))
                     if (WarnedNames.Add(name))
-                        GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Config item name '{name}' matches no store item.");
+                        ModLog.Warn($"Config item name '{name}' matches no store item.");
                 if (pool.Items.Count == 0)
                 {
                     if (!warnedEmpty)
-                        GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] The Equipment Slime item pool is empty. Nothing dropped.");
+                        ModLog.Warn("The Equipment Slime item pool is empty. Nothing dropped.");
                     warnedEmpty = true;
                     return false;
                 }
@@ -76,7 +76,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Equipment Slime drop failed: {e.Message}");
+                ModLog.WarnEvery($"Equipment Slime drop failed: {e.Message}");
                 return false;
             }
         }
@@ -86,7 +86,7 @@ namespace GoodForBusiness.Slimes
         {
             if (MadeItemSpit.TrySpit(goo, item, 0, "Equipment Slime", round))
             {
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime spat out {item.itemName} (pool {poolCount}, {mode}).");
+                ModLog.Debug($"Equipment Slime spat out {item.itemName} (pool {poolCount}, {mode}).");
                 return;
             }
             var origin = goo.transform.position;
@@ -95,9 +95,9 @@ namespace GoodForBusiness.Slimes
             float radius = BodyRadius(goo);
             var landing = FindSpot(origin, body, radius, aboard, round, out int index);
             SpitAt(goo, item, landing, aboard, round);
-            if (cfg.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime at {origin}, body radius {radius:0.00}, aboard {aboard}, item lands at {landing} ({(index >= 0 ? "candidate " + index : "fallback")}).");
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Equipment Slime spat out {item.itemName} (pool {poolCount}, {mode}).");
+            if (ModLog.DebugOn)
+                ModLog.Debug($"Equipment Slime at {origin}, body radius {radius:0.00}, aboard {aboard}, item lands at {landing} ({(index >= 0 ? "candidate " + index : "fallback")}).");
+            ModLog.Debug($"Equipment Slime spat out {item.itemName} (pool {poolCount}, {mode}).");
         }
 
         /// <summary>Spawns the item and sends the spit arc, the sound and the happy dance. Returns the item.</summary>

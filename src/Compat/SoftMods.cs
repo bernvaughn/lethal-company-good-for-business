@@ -50,7 +50,8 @@ namespace GoodForBusiness.Compat
         private static void Log(SoftLogLevel level, string text)
         {
             if (level == SoftLogLevel.Warning) ModLog.Warn(text);
-            else ModLog.Info(text);
+            else if (level == SoftLogLevel.Info) ModLog.Info(text);
+            else ModLog.Debug(text);
         }
 
         private static bool _checked;

@@ -10,7 +10,7 @@ public class SoftLinkTests
 
     [Theory]
     [InlineData(0, SoftLogLevel.Warning)]
-    [InlineData(2, SoftLogLevel.Info)]
+    [InlineData(2, SoftLogLevel.Debug)]
     public void Probe_reports_version_and_count(int count, SoftLogLevel expected)
     {
         var spec = ModSpecs.SellBodies;
@@ -44,7 +44,7 @@ public class SoftLinkTests
     }
 
     [Theory, MemberData(nameof(Specs))]
-    public void Absent_logs_one_info_line_and_looks_nothing_up(string guid)
+    public void Absent_logs_one_debug_line_and_looks_nothing_up(string guid)
     {
         var spec = Spec(guid);
         var env = new FakeEnvironment();
@@ -67,6 +67,7 @@ public class SoftLinkTests
         Assert.True(link.Ready);
         Assert.Equal(0, env.Warnings);
         Assert.Single(env.Lines);
+        Assert.Equal(SoftLogLevel.Info, env.Lines[0].Level);
         Assert.Contains("4.5.6", env.Lines[0].Text);
         foreach (var ts in spec.Types) Assert.NotNull(link.TypeOf(ts.FullName));
     }
@@ -148,12 +149,12 @@ public class SoftLinkTests
     }
 
     [Fact]
-    public void A_full_start_with_no_optional_mod_logs_one_info_line_per_mod_and_nothing_else()
+    public void A_full_start_with_no_optional_mod_logs_one_debug_line_per_mod_and_nothing_else()
     {
         var env = new FakeEnvironment();
         foreach (var s in ModSpecs.All) env.Link(s).Resolve();
         Assert.Equal(ModSpecs.All.Count, env.Lines.Count);
-        Assert.All(env.Lines, l => Assert.Equal(SoftLogLevel.Info, l.Level));
+        Assert.All(env.Lines, l => Assert.Equal(SoftLogLevel.Debug, l.Level));
         Assert.Empty(env.Lookups);
     }
 

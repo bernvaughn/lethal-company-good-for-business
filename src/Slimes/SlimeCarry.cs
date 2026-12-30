@@ -79,7 +79,7 @@ namespace GoodForBusiness.Slimes
             {
                 item.isInElevator = aboard;
                 item.isInShipRoom = aboard;
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] SetItemInElevator failed: {e.Message}");
+                ModLog.WarnEvery($"SetItemInElevator failed: {e.Message}");
             }
         }
 

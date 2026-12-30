@@ -109,7 +109,7 @@ namespace GoodForBusiness.Slimes
                 TickDogs();
                 TickOthers();
             }
-            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Monster attack tick problem: {e.Message}"); }
+            catch (Exception e) { ModLog.WarnEvery($"Monster attack tick problem: {e.Message}"); }
         }
 
         private static void TickDogs()
@@ -170,8 +170,8 @@ namespace GoodForBusiness.Slimes
             int stage = goo.SizeStage.Value;
             var kind = goo.Kind;
             goo.TakeHit(dmg, monster);
-            if (cfg.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo(MonsterAttack.LogLine(NameOf(monster), kind.ToString(), stage, reason, style, dmg));
+            if (ModLog.DebugOn)
+                ModLog.Debug(MonsterAttack.LogLine(NameOf(monster), kind.ToString(), stage, reason, style, dmg));
         }
 
         private static void TickOthers()
@@ -244,7 +244,7 @@ namespace GoodForBusiness.Slimes
                 }
                 if (next == AttackPhase.Recover && s.Style != AttackStyle.GiantGrab && monster.agent != null) monster.agent.isStopped = false;
             }
-            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Monster attack step problem: {e.Message}"); }
+            catch (Exception e) { ModLog.WarnEvery($"Monster attack step problem: {e.Message}"); }
         }
 
         private static void Release(EnemyAI monster)
@@ -278,7 +278,7 @@ namespace GoodForBusiness.Slimes
                 var clip = BiteClip(monster, style);
                 if (clip != null && monster.creatureSFX != null) monster.creatureSFX.PlayOneShot(clip);
                 else if (NoClipLogged.Add(NameOf(monster)))
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] No bite sound found for {NameOf(monster)}.");
+                    ModLog.Debug($"No bite sound found for {NameOf(monster)}.");
                 return;
             }
             if (phase == AttackPhase.Windup && style == AttackStyle.SpiderStrike && monster.creatureAnimator != null)

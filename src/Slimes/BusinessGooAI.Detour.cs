@@ -139,7 +139,7 @@ namespace GoodForBusiness.Slimes
                     string line = threats[who].KeepClear
                         ? MonsterDetour.KeepClearLine(Kind.ToString(), threats[who].Name, dist, extra)
                         : MonsterDetour.GoAroundLine(Kind.ToString(), threats[who].Name, dist, extra);
-                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + line);
+                    ModLog.Debug(line);
                 }
             }
             return v;

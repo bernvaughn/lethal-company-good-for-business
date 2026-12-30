@@ -91,8 +91,8 @@ namespace GoodForBusiness.Slimes
             if (!BuildingProbe.Blocked(ground, BuildingTestRadius, transform, out var hit) || hit == null) { _noClearLogged = false; return; }
             if (!NearestClearSpot(pos, out var spot))
             {
-                if (!_noClearLogged && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime overlaps {hit.name} but no clear spot is near ({Kind}).");
+                if (!_noClearLogged && ModLog.DebugOn)
+                    ModLog.Debug($"Slime overlaps {hit.name} but no clear spot is near ({Kind}).");
                 _noClearLogged = true;
                 return;
             }
@@ -100,7 +100,8 @@ namespace GoodForBusiness.Slimes
             float d = Flat(pos, spot);
             float hopMax = HopLength.Range(SizeConfig.StageScale(SizeStage.Value), GoodForBusinessPlugin.ModConfig.HopLengthMultiplier.Value).max;
             var how = BuildingClearance.MoveFor(d, hopMax, BodyRadius);
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BuildingClearance.MovedLine(hit.name, LayerMask.LayerToName(hit.gameObject.layer), d, Porter != null ? Porter.CarriedCount : 0) + $" ({Kind}, {how.ToString().ToLowerInvariant()})");
+            if (ModLog.DebugOn)
+                ModLog.DebugEvery(BuildingClearance.MovedLine(hit.name, LayerMask.LayerToName(hit.gameObject.layer), d, Porter != null ? Porter.CarriedCount : 0) + $" ({Kind}, {how.ToString().ToLowerInvariant()})");
             _stuck.Reset();
             var ship = round.elevatorTransform;
             if (how == ClearMove.Hop && _hopper != null

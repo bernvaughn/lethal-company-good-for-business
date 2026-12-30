@@ -72,12 +72,12 @@ namespace GoodForBusiness.Patches
                 {
                     Last[__instance] = goo;
                     if (ModLog.DebugOn)
-                        ModLog.Info($"Old Bird targets slime ({goo.Kind}, stage {goo.SizeStage.Value}) at {dist:0.#} m.");
+                        ModLog.Debug($"Old Bird targets slime ({goo.Kind}, stage {goo.SizeStage.Value}) at {dist:0.#} m.");
                 }
             }
             catch (Exception e)
             {
-                ModLog.Warn("Old Bird slime check failed: " + e.Message);
+                ModLog.WarnEvery("Old Bird slime check failed: " + e.Message);
             }
         }
     }

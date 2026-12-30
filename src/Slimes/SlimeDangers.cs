@@ -30,8 +30,8 @@ namespace GoodForBusiness.Slimes
             {
                 if (monster == null || monster == goo || monster.isEnemyDead || monster is BusinessGooAI) continue;
                 var name = monster.enemyType != null ? monster.enemyType.enemyName : null;
-                if (cfg.DebugLogging.Value && name != null && Seen.Add(name))
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Monster seen: '{name}'");
+                if (ModLog.DebugOn && name != null && Seen.Add(name))
+                    ModLog.Debug($"Monster seen: '{name}'");
                 if (eater && TryEatSpider(goo, monster, name, ignored, ignoredTooBig, tooBig, pos)) continue;
                 bool lured = never != null && DistractRoute.Draws(name, ignored, never);
                 bool attacks = SlimeCombat.Attacks(name, goo.Kind, tooBig, ignored, ignoredTooBig, harmless);

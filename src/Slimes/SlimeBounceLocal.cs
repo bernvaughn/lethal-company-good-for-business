@@ -113,9 +113,9 @@ namespace GoodForBusiness.Slimes
             if (deferLaunch) { _pendingSpeed = speed; _pendingUntil = Time.time + 0.2f; }
             else Launch(p, speed);
             try { goo.BounceServerRpc(SlimeBounce.Strength(fall)); }
-            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Bounce message failed: {e.Message}"); }
-            if (cfg.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + SlimeBounce.LogLine(p.playerUsername,
+            catch (Exception e) { ModLog.WarnEvery($"Bounce message failed: {e.Message}"); }
+            if (ModLog.DebugOn)
+                ModLog.Debug(SlimeBounce.LogLine(p.playerUsername,
                     goo.Sync != null ? SlimeKinds.Name(goo.Sync.SlimeKind) : "Equipment", stage, fall, speed));
         }
 

@@ -60,8 +60,8 @@ namespace GoodForBusiness.Slimes
             _wasFiring = firing;
             bool sucking = round.suckingPlayersOutOfShip;
             bool fear = SlimeEmotions.FiredScared(firing, sucking, Time.time - _firingStart);
-            if (fear && !FiredFearActive && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Fired: slimes scared");
+            if (fear && !FiredFearActive && ModLog.DebugOn)
+                ModLog.Debug("Fired: slimes scared");
             FiredFearActive = fear || Active.Count > 0;
             if (sucking && !_wasSucking) Begin(round);
             _wasSucking = sucking;
@@ -95,8 +95,8 @@ namespace GoodForBusiness.Slimes
             foreach (var e in Active) maxRadius = Mathf.Max(maxRadius, e.Radius);
             for (int i = 0; i < Active.Count; i++)
                 Active[i].Lane = EjectionPath.Plan(i, Active.Count, Active[i].Seed, maxRadius, !Active[i].Inside);
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ejecting {Active.Count} slimes ({baby} baby, {grown} grown, {tooBig} too-big), stagger {EjectionPath.Step(Active.Count) * Active.Count:0.0}s, cone {EjectionPath.ConeDegrees:0} deg");
+            if (ModLog.DebugOn)
+                ModLog.Debug($"Ejecting {Active.Count} slimes ({baby} baby, {grown} grown, {tooBig} too-big), stagger {EjectionPath.Step(Active.Count) * Active.Count:0.0}s, cone {EjectionPath.ConeDegrees:0} deg");
         }
 
         private void LateUpdate()

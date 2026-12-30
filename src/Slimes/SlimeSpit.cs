@@ -15,7 +15,7 @@ namespace GoodForBusiness.Slimes
             var landing = EquipmentDrop.FindSpot(origin, body, radius, aboard, round, out int index);
             EquipmentDrop.SpitAt(goo, item, landing, aboard, round, value, happy);
             if (debug)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {who} at {origin}, body radius {radius:0.00}, aboard {aboard}, item lands at {landing} ({(index >= 0 ? "candidate " + index : "fallback")}).");
+                ModLog.Debug($"{who} at {origin}, body radius {radius:0.00}, aboard {aboard}, item lands at {landing} ({(index >= 0 ? "candidate " + index : "fallback")}).");
         }
     }
 }

@@ -60,16 +60,16 @@ namespace GoodForBusiness.Slimes
                 if (_restLanding != id) _noRestLogged = false;
                 _restLanding = id;
                 _restSpotLocal = null;
-                if (!_noRestLogged && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Too-big slime has no rest spot ({Kind}): {tally.Describe()}. It stays where it is.");
+                if (!_noRestLogged && ModLog.DebugOn)
+                    ModLog.Debug($"Too-big slime has no rest spot ({Kind}): {tally.Describe()}. It stays where it is.");
                 _noRestLogged = true;
                 return false;
             }
             _restLanding = id;
             _noRestLogged = false;
             _restSpotLocal = ship.InverseTransformPoint(spot);
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Too-big slime rest spot ({Kind}): ship-local ({_restSpotLocal.Value.x:0.0}, {_restSpotLocal.Value.z:0.0}), {ShipHullBox.Distance(round, spot):0.0} m from the hull, body {r:0.0} m.");
+            if (ModLog.DebugOn)
+                ModLog.Debug($"Too-big slime rest spot ({Kind}): ship-local ({_restSpotLocal.Value.x:0.0}, {_restSpotLocal.Value.z:0.0}), {ShipHullBox.Distance(round, spot):0.0} m from the hull, body {r:0.0} m.");
             world = spot;
             return true;
         }

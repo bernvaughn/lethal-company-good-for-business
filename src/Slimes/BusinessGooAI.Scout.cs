@@ -278,15 +278,15 @@ namespace GoodForBusiness.Slimes
             float length = ScentTrail.Length(route);
             int motes = ScentTrail.SpawnDistances(length, spacing).Count;
             _trail.HostStart(corners, _doorOut.Value, lifetime, spacing);
-            if (cfg.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Scent trail starts from {tries[pick].Label}{how}: route {length:0} m, {corners.Length} corners, {motes} motes, mote life {lifetime:0} s, spacing {spacing:0.#} m.");
+            if (ModLog.DebugOn)
+                ModLog.Debug($"Scent trail starts from {tries[pick].Label}{how}: route {length:0} m, {corners.Length} corners, {motes} motes, mote life {lifetime:0} s, spacing {spacing:0.#} m.");
         }
 
         private readonly TrailMissLog _trailMisses = new TrailMissLog();
 
         private void TrailMissOnce(string key, TrailMiss miss, string detail)
         {
-            if (_trailMisses.ShouldLog(key)) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + TrailStart.MissLine(miss, detail));
+            if (_trailMisses.ShouldLog(key)) ModLog.Debug(TrailStart.MissLine(miss, detail));
         }
     }
 }

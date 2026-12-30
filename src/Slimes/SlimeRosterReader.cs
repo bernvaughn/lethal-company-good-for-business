@@ -22,7 +22,7 @@ namespace GoodForBusiness.Slimes
                 }
                 catch (System.Exception e)
                 {
-                    GoodForBusinessPlugin.Log.LogDebug("[GoodForBusiness] Roster skipped a slime: " + e.Message);
+                    ModLog.DebugEvery("Roster skipped a slime: " + e.Message);
                 }
             }
             var order = SlimeKindTable.All.Select((d, i) => (d.Kind, i)).ToDictionary(x => x.Kind, x => x.i);

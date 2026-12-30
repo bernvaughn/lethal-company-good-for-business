@@ -20,8 +20,8 @@ namespace GoodForBusiness.Slimes
             var list = SlimeCombat.ParseNames(cfg.RescueEatsMonsters.Value);
             if (!RescueRules.ShouldEat(name, list, dist, cfg.RescueEatRangeMeters.Value, attacking, goo.DigestUntil, Time.time)) return false;
             goo.DigestUntil = Time.time + RescueRules.EatShowSeconds + cfg.RescueDigestSeconds.Value;
-            if (cfg.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime ate '{name}' at {dist:0.0} m ({(attacking ? "it attacked" : "in range")}). Digesting for {cfg.RescueDigestSeconds.Value:0} s.");
+            if (ModLog.DebugOn)
+                ModLog.Debug($"Rescue Slime ate '{name}' at {dist:0.0} m ({(attacking ? "it attacked" : "in range")}). Digesting for {cfg.RescueDigestSeconds.Value:0} s.");
             goo.Sync.EatSpiderClientRpc(monster.NetworkObject);
             goo.Sync.HoldHappy(EatShow.MonsterSeconds + 0.5f);
             goo.StartCoroutine(Finish(monster));
@@ -35,7 +35,7 @@ namespace GoodForBusiness.Slimes
             try { monster.KillEnemyServerRpc(true); }
             catch (Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] The spider would not die by its own call ({e.Message}). Despawning it.");
+                ModLog.WarnEvery($"The spider would not die by its own call ({e.Message}). Despawning it.");
                 try { RoundManager.Instance.DespawnEnemyOnServer(monster.NetworkObject); } catch (Exception) { /* gone already */ }
             }
         }
@@ -50,7 +50,7 @@ namespace GoodForBusiness.Slimes
             var item = SilkBundleRegistration.Item;
             if (round == null || item == null || item.spawnPrefab == null)
             {
-                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] The Silk Bundle is not registered, so the Rescue Slime has nothing to spit.");
+                ModLog.WarnEvery("The Silk Bundle is not registered, so the Rescue Slime has nothing to spit.");
                 return;
             }
             try
@@ -59,12 +59,12 @@ namespace GoodForBusiness.Slimes
                 if (MadeItemSpit.TrySpit(goo, item, value, "Rescue Slime", round)) return;
                 var landing = EquipmentDrop.FindSpotFor(goo, round, out bool aboard);
                 EquipmentDrop.SpitAt(goo, item, landing, aboard, round, value);
-                if (cfg.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime spat a Silk Bundle worth {value} to {landing}.");
+                if (ModLog.DebugOn)
+                    ModLog.Debug($"Rescue Slime spat a Silk Bundle worth {value} to {landing}.");
             }
             catch (Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Silk Bundle spit failed: {e.Message}");
+                ModLog.WarnEvery($"Silk Bundle spit failed: {e.Message}");
             }
         }
     }

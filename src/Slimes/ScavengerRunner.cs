@@ -69,8 +69,8 @@ namespace GoodForBusiness.Slimes
         public bool Waiting => _phase == ScavPhase.Reach;
         public Vector3 Goal => _goal;
 
-        private static bool Debug => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
-        private static void Log(string m) { if (Debug) GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] Scavenger Slime: " + m); }
+        private static bool Debug => ModLog.DebugOn;
+        private static void Log(string m) { if (Debug) ModLog.Debug("Scavenger Slime: " + m); }
 
         internal bool TryJump(StartOfRound round, bool stuck)
         {
@@ -188,7 +188,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Scavenger trip problem: {e.Message}");
+                ModLog.WarnEvery($"Scavenger trip problem: {e.Message}");
                 Finish(true, "error");
                 return false;
             }

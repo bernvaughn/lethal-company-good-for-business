@@ -75,8 +75,8 @@ namespace GoodForBusiness.Slimes
         {
             if (_skipLoggedKey == key) return;
             _skipLoggedKey = key;
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime launch skipped ({kindOfLaunch}, {Kind}): {reason}");
+            if (ModLog.DebugOn)
+                ModLog.Debug($"Slime launch skipped ({kindOfLaunch}, {Kind}): {reason}");
         }
 
         /// <summary>Host only. True while a door-size launch is still due, so the walk route and the jobs wait for it.</summary>
@@ -231,8 +231,9 @@ namespace GoodForBusiness.Slimes
                 if (!SearchBudget.Charge(LaunchSearchBudget.BodyClearCost)) return false;
                 if (!LandingSpotClear(result, BodyRadius, out var hit))
                 {
-                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + BodyClear.RefusedLine(Kind.ToString(), hit != null ? hit.name : "?", hit != null ? LayerMask.LayerToName(hit.gameObject.layer) : "?")
-                        + (fallback ? ", fallback spot" : "") + ", waiting for a free spot");
+                    if (ModLog.DebugOn)
+                        ModLog.DebugEvery(BodyClear.RefusedLine(Kind.ToString(), hit != null ? hit.name : "?", hit != null ? LayerMask.LayerToName(hit.gameObject.layer) : "?")
+                            + (fallback ? ", fallback spot" : "") + ", waiting for a free spot");
                     return false;
                 }
             }
@@ -371,8 +372,8 @@ namespace GoodForBusiness.Slimes
 
         private void LogFallback(string why)
         {
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime launch spot fallback ({Kind}): {why}");
+            if (ModLog.DebugOn)
+                ModLog.DebugEvery($"Slime launch spot fallback ({Kind}): {why}");
         }
 
         private void TryAddSpot(StartOfRound round, Vector3 candidate, float minD, float maxD,
@@ -453,17 +454,17 @@ namespace GoodForBusiness.Slimes
                 restFor = DoorRoute.Total(DoorRoute.Durations((from.x, from.y, from.z), (via1.x, via1.y, via1.z), duration));
             }
             _plan.Rest(delay + windUp + restFor + 1f);
-            if (inward && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime flies home ({Kind}): from {ShipHullBox.Distance(round, from):0.0} m from the hull");
+            if (inward && ModLog.DebugOn)
+                ModLog.Debug($"Slime flies home ({Kind}): from {ShipHullBox.Distance(round, from):0.0} m from the hull");
             if (!inward && LaunchLog.ShouldLog(_loggedLanding, SlimeLaunch.LandingId))
             {
                 _loggedLanding = SlimeLaunch.LandingId;
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+                if (ModLog.DebugOn)
                 {
                     float away = Flat(to, LandingCenter(round));
                     float hull = ShipHullBox.DistanceLanded(round, to);
-                    GoodForBusinessPlugin.Log.LogInfo(
-                        $"[GoodForBusiness] Slime launched from the ship ({(inward ? "home" : IsTooBig ? "too big" : "door")}, {Kind}): to ({to.x:0.0}, {to.z:0.0}), {away:0.0} m from the landing spot, {hull:0.0} m from the hull{(fallback ? ", fallback" : "")}");
+                    ModLog.Debug(
+                        $"Slime launched from the ship ({(inward ? "home" : IsTooBig ? "too big" : "door")}, {Kind}): to ({to.x:0.0}, {to.z:0.0}), {away:0.0} m from the landing spot, {hull:0.0} m from the hull{(fallback ? ", fallback" : "")}");
                 }
             }
             SendLaunch(from, to, duration, peak, delay, false, doorRoute, via1, via2, windUp, reason ?? (inward ? "home" : IsTooBig ? "off the ship" : "out of the door"));
@@ -493,8 +494,8 @@ namespace GoodForBusiness.Slimes
             _launchTo = to;
             _mode = Mode.Idle;
             _plan.Rest(delay + duration + 1f);
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime flies home (take-off, {Kind}): from {distance:0.0} m");
+            if (ModLog.DebugOn)
+                ModLog.Debug($"Slime flies home (take-off, {Kind}): from {distance:0.0} m");
             SendLaunch(from, to, duration, peak, delay, true, false, default, default, 0f, "take-off");
         }
 
@@ -859,7 +860,7 @@ namespace GoodForBusiness.Slimes
             if (!SearchBudget.CanBegin(Time.frameCount) || !_hullRetry.TryNow(0, Time.realtimeSinceStartup, Time.frameCount)) return;
             if (!TryFindLaunchSpot(round, min, max, false, out var spot, out _))
             {
-                if (_hullRetry.ShouldLogGiveUp(0)) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Under-hull launch gave up ({Kind}) after three tries.");
+                if (_hullRetry.ShouldLogGiveUp(0)) ModLog.Debug($"Under-hull launch gave up ({Kind}) after three tries.");
                 return;
             }
             BeginLaunch(round, spot, false, false, spotChecked: true);
@@ -868,7 +869,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Logs the reason a slime turns for home. One line per turn-back.</summary>
         private void LogTurnBack(ReturnReason reason, WanderInput i, EnemyAI? monster)
         {
-            if (!GoodForBusinessPlugin.ModConfig.DebugLogging.Value) return;
+            if (!ModLog.DebugOn) return;
             string detail = reason switch
             {
                 ReturnReason.Range => $"{i.DistanceFromAnchor:0.0} m from {(i.Launched ? "its landing spot" : "the ramp")}, range {i.Range:0.0} m",
@@ -880,7 +881,7 @@ namespace GoodForBusiness.Slimes
                 _ => "unknown",
             };
             var p = transform.position;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime turns back ({reason}, {Kind}): {detail}, goal {i.Goal.ToString().ToLowerInvariant()}. at ({p.x:0.0}, {p.z:0.0}), {(Door != null ? "door known" : "no door")}");
+            ModLog.Debug($"Slime turns back ({reason}, {Kind}): {detail}, goal {i.Goal.ToString().ToLowerInvariant()}. at ({p.x:0.0}, {p.z:0.0}), {(Door != null ? "door known" : "no door")}");
         }
 
         /// <summary>Host only. At the head-home time a free door-size slime outside turns for home.</summary>
@@ -892,8 +893,8 @@ namespace GoodForBusiness.Slimes
             if (JobBusy) return;
             if (!HeadHomeNow()) return;
             LogWhere("heading home");
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime turns back (Time, {Kind}): head-home time");
+            if (ModLog.DebugOn)
+                ModLog.Debug($"Slime turns back (Time, {Kind}): head-home time");
             _mode = Mode.Returning;
             var d = HomeGoal(round);
             _plan.SetGoal((d.x, d.z), true);
@@ -929,8 +930,8 @@ namespace GoodForBusiness.Slimes
                 if (plan[i].Fly) { goos[i].BeginTakeOffFlight(round, dist[i], plan[i].Delay, plan[i].Duration); flying++; }
                 else { goos[i].TeleportToShipIfOutside(plan[i].Reason ?? "no time to fly"); teleported++; }
             }
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Take-off fly-home: {flying} flying, {teleported} teleported, stagger {TakeOffFlight.Step(goos.Count):0.00} s");
+            if (ModLog.DebugOn)
+                ModLog.Debug($"Take-off fly-home: {flying} flying, {teleported} teleported, stagger {TakeOffFlight.Step(goos.Count):0.00} s");
         }
     }
 }

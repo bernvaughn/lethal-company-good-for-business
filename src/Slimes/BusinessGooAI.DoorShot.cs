@@ -24,7 +24,7 @@ namespace GoodForBusiness.Slimes
             string? why = TryPlanShot(round, out var plan, out ShotEnd end, out var target, out var doorCentre, out string measure);
             var deckLocal = ship.InverseTransformPoint(DeckWorld(round));
             NoteMove(transform.position, DeckWorld(round), DoorCross.DoorShot);
-            bool debug = GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
+            bool debug = ModLog.DebugOn;
             _mode = Mode.Idle;
             _plan.Rest(DoorShot.Total);
             string endName = end.ToString().ToLowerInvariant();
@@ -34,7 +34,7 @@ namespace GoodForBusiness.Slimes
                 _squeezeUntil = Time.time + DoorSqueeze.FadeTotalSeconds + 0.1f;
                 _squeezeLog = "faded out of the ship door (no clear shot)";
                 if (debug)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Too-big slime shot out of the ship ({Kind}): from {ship.InverseTransformPoint(transform.position)} to {target} [{endName}], 0 segments, 0 doorways passed, doorway {doorCentre} ({measure}), fallback: yes ({why})");
+                    ModLog.Debug($"Too-big slime shot out of the ship ({Kind}): from {ship.InverseTransformPoint(transform.position)} to {target} [{endName}], 0 segments, 0 doorways passed, doorway {doorCentre} ({measure}), fallback: yes ({why})");
                 DoorFadeClientRpc(ship.InverseTransformPoint(transform.position), deckLocal);
                 PopClientRpc(DoorSqueeze.FadeOutSeconds);
                 return;
@@ -54,7 +54,7 @@ namespace GoodForBusiness.Slimes
                 _launchedLanding = id; // marks the landing as launched, so LaunchTick does not fly it a second time
             }
             if (debug)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Too-big slime shot out of the ship ({Kind}): from {pts[0]} to {pts[pts.Length - 1]} [{endName}], {plan.Segments} segments, {plan.DoorwaysPassed} doorways passed, doorway {doorCentre} ({measure}), first hop peak {plan.FirstPeak:0.0}, fallback: no");
+                ModLog.Debug($"Too-big slime shot out of the ship ({Kind}): from {pts[0]} to {pts[pts.Length - 1]} [{endName}], {plan.Segments} segments, {plan.DoorwaysPassed} doorways passed, doorway {doorCentre} ({measure}), first hop peak {plan.FirstPeak:0.0}, fallback: no");
             DoorShotClientRpc(pts, plan.DoorIndex, new Vector3(squeezed.lateral, squeezed.height, squeezed.depth), true, plan.LastPeak, strain, plan.FirstPeak);
         }
 

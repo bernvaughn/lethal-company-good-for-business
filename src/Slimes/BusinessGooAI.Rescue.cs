@@ -107,7 +107,7 @@ namespace GoodForBusiness.Slimes
             }
             RescueWatch.Note(this, goes, sb.ToString());
             if (RescueWatch.Changed(this, key.ToString()))
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime ({(IsTooBig ? "too big" : "grown")}) {sb}");
+                ModLog.Debug($"Rescue Slime ({(IsTooBig ? "too big" : "grown")}) {sb}");
             // Shows it tried: looks at the cocoon with a sad face, now and then, while idle.
             if (!goes && tried >= 0 && !_rActive && Time.time - _rTriedAt >= 10f && _sync != null)
             {
@@ -274,14 +274,14 @@ namespace GoodForBusiness.Slimes
                         if (changed && InFacility) _plan.Rest(1f);
                         else if (goal.HasValue && WalkOrLaunch(round, goal.Value, reason, rescue: !InFacility, changedLeg: changed) is string stuck)
                         {
-                            if (Time.time >= _rStuckLogAt) { _rStuckLogAt = Time.time + 10f; GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime cannot set off: {stuck}."); }
+                            if (Time.time >= _rStuckLogAt) { _rStuckLogAt = Time.time + 10f; ModLog.Debug($"Rescue Slime cannot set off: {stuck}."); }
                         }
                     }
                     return true;
                 case RescueAction.LaunchOut:
                     if (goal.HasValue && WalkOrLaunch(round, goal.Value, reason, rescue: true) is string noLaunch)
                     {
-                        if (Time.time >= _rStuckLogAt) { _rStuckLogAt = Time.time + 10f; GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime cannot leave the ship: {noLaunch}."); }
+                        if (Time.time >= _rStuckLogAt) { _rStuckLogAt = Time.time + 10f; ModLog.Debug($"Rescue Slime cannot leave the ship: {noLaunch}."); }
                         return false;
                     }
                     return true;
@@ -296,7 +296,7 @@ namespace GoodForBusiness.Slimes
                         bool still = target != null && HungToDryApi.IsWrapped(target);
                         bool sent = still && HungToDryApi.CutDown(target!);
                         if (DebugOn)
-                            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Rescue Slime cut down {(target != null ? target.playerUsername : "nobody")} after {cfg.RescueSeconds.Value:0} s, {(_rInsideTarget ? "inside" : "outside")}: {(sent ? "sent" : "already free or refused")}.");
+                            ModLog.Debug($"Rescue Slime cut down {(target != null ? target.playerUsername : "nobody")} after {cfg.RescueSeconds.Value:0} s, {(_rInsideTarget ? "inside" : "outside")}: {(sent ? "sent" : "already free or refused")}.");
                         if (sent) Celebrate(DanceReason.Rescued);
                         _rHoldUntil = Time.time + SlimeDance.Seconds + 0.5f;
                         _rNextPick = Time.time + 2f;

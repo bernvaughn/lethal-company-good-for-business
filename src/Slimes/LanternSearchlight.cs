@@ -193,8 +193,8 @@ namespace GoodForBusiness.Slimes
             if (picked != _loggedId)
             {
                 _loggedId = picked;
-                if (cfg.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + (picked == 0UL ? LanternSearchlightRules.NothingLog : LanternSearchlightRules.LockLog(name, meters)));
+                if (ModLog.DebugOn)
+                    ModLog.Debug((picked == 0UL ? LanternSearchlightRules.NothingLog : LanternSearchlightRules.LockLog(name, meters)));
             }
         }
     }

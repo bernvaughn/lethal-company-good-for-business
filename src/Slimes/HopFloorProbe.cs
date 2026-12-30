@@ -45,11 +45,11 @@ namespace GoodForBusiness.Slimes
             var r = HopFloor.Check(p.y, start, ring, step, HopFloor.MinRing, out _);
             if (r == HopFloorFail.Ok) return true;
             why = r == HopFloorFail.NoStartFloor ? "no floor under the spot" : "no floor to hop onto";
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
+            if (ModLog.DebugOn)
             {
                 if (_loggedLanding != SlimeLaunch.LandingId) { Logged.Clear(); _loggedLanding = SlimeLaunch.LandingId; }
                 if (Logged.Add((Mathf.RoundToInt(p.x), Mathf.RoundToInt(p.y), Mathf.RoundToInt(p.z))))
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Launch spot refused ({kind}): no hop floor at ({p.x:0.0}, {p.y:0.0}, {p.z:0.0}): {why}");
+                    ModLog.DebugEvery($"Launch spot refused ({kind}): no hop floor at ({p.x:0.0}, {p.y:0.0}, {p.z:0.0}): {why}");
             }
             return false;
         }

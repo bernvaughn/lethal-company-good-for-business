@@ -49,8 +49,8 @@ namespace GoodForBusiness.Slimes
                 return;
             }
             if (RescueNear(pos, "cleared an opening", true)) { SetOpeningHold(0f); return; }
-            if (!_noOpeningSpotLogged && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime in an opening has no free spot ({Kind}){suffix}. It holds pass size.");
+            if (!_noOpeningSpotLogged && ModLog.DebugOn)
+                ModLog.Debug($"Slime in an opening has no free spot ({Kind}){suffix}. It holds pass size.");
             _noOpeningSpotLogged = true;
             SetOpeningHold(width);
         }
@@ -63,8 +63,8 @@ namespace GoodForBusiness.Slimes
             if (_keepRoomBuild != ShipWalkMap.BuildId)
             {
                 _keepRoomBuild = ShipWalkMap.BuildId;
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime keeps to its room: inner door {door:0.00} m, body {2f * BodyRadius:0.00} m.");
+                if (ModLog.DebugOn)
+                    ModLog.Debug($"Slime keeps to its room: inner door {door:0.00} m, body {2f * BodyRadius:0.00} m.");
             }
             return spot;
         }

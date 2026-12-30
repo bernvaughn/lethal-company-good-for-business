@@ -21,7 +21,7 @@ namespace GoodForBusiness.Patches
             }
             catch (System.Exception e)
             {
-                ModLog.Warn($"Bug grab alarm failed: {e.Message}");
+                ModLog.WarnEvery($"Bug grab alarm failed: {e.Message}");
             }
         }
     }

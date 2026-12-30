@@ -62,11 +62,11 @@ namespace GoodForBusiness.Slimes
                 float weight = props != null ? props.weight : 1f;
                 player.carryWeight = HeldSlots.WeightAfter(player.carryWeight, weight);
                 string name = props != null ? props.itemName : "item";
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Cleared a ghost {name} from slot {HeldSlots.Label(slot)}");
+                ModLog.WarnEvery($"Cleared a ghost {name} from slot {HeldSlots.Label(slot)}");
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Ghost slot cleanup failed: {e.Message}");
+                ModLog.WarnEvery($"Ghost slot cleanup failed: {e.Message}");
             }
         }
     }

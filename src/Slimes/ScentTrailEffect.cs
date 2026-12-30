@@ -98,8 +98,8 @@ namespace GoodForBusiness.Slimes
             if (DebugEnabled) Log(ScentTrailSync.Received(serial, route.Length, _length));
         }
 
-        private static bool DebugEnabled => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
-        private void Log(string line) => GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime {NetworkObjectId} {line}");
+        private static bool DebugEnabled => ModLog.DebugOn;
+        private void Log(string line) => ModLog.Debug($"Slime {NetworkObjectId} {line}");
 
         public override void OnNetworkDespawn()
         {

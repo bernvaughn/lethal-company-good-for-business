@@ -70,7 +70,7 @@ namespace GoodForBusiness.Patches
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Could not add the slime lore keywords: " + e.Message);
+                ModLog.WarnEvery("Could not add the slime lore keywords: " + e.Message);
             }
         }
     }
@@ -100,7 +100,7 @@ namespace GoodForBusiness.Patches
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Could not read the slimes list command: " + e.Message);
+                ModLog.WarnEvery("Could not read the slimes list command: " + e.Message);
             }
         }
     }
@@ -134,7 +134,7 @@ namespace GoodForBusiness.Patches
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Could not fill a slime lore page: " + e.Message);
+                ModLog.WarnEvery("Could not fill a slime lore page: " + e.Message);
             }
         }
     }
@@ -160,7 +160,7 @@ namespace GoodForBusiness.Patches
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Could not load the slime lore scans: " + e.Message);
+                ModLog.WarnEvery("Could not load the slime lore scans: " + e.Message);
             }
         }
     }
@@ -181,7 +181,7 @@ namespace GoodForBusiness.Patches
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Could not save the slime lore scans: " + e.Message);
+                ModLog.WarnEvery("Could not save the slime lore scans: " + e.Message);
             }
         }
     }
@@ -199,7 +199,7 @@ namespace GoodForBusiness.Patches
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Could not clear the slime lore scans: " + e.Message);
+                ModLog.WarnEvery("Could not clear the slime lore scans: " + e.Message);
             }
         }
     }

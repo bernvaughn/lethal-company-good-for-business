@@ -53,8 +53,8 @@ namespace GoodForBusiness.Slimes
                 hd.SetIntensity(Lumen, LightUnit.Lumen);
                 _lights.Add(hd);
             }
-            if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] " + LanternSearchlightRules.DoorLog(points.Count));
+            if (ModLog.DebugOn)
+                ModLog.Debug(LanternSearchlightRules.DoorLog(points.Count));
         }
 
         private void SetFactor(float f)

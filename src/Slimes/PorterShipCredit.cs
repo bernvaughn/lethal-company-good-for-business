@@ -30,7 +30,7 @@ namespace GoodForBusiness.Slimes
                 }
                 g.OnBroughtToShip();
             }
-            catch (Exception e) { GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Porter ship credit failed: " + e.Message); }
+            catch (Exception e) { ModLog.WarnEvery("Porter ship credit failed: " + e.Message); }
         }
     }
 }

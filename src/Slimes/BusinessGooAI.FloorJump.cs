@@ -76,8 +76,8 @@ namespace GoodForBusiness.Slimes
             if (!_floorJumpBlockedGoal.HasValue || Flat(_floorJumpBlockedGoal.Value, target) > 1.5f)
             {
                 _floorJumpBlockedGoal = target;
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime keeps its floor: no clear landing, size stage {SizeStage.Value}, {_lastJumpRefusal}.");
+                if (ModLog.DebugOn)
+                    ModLog.DebugEvery($"Slime keeps its floor: no clear landing, size stage {SizeStage.Value}, {_lastJumpRefusal}.");
             }
             _stall.Reset();
             if (_mode != Mode.Out && _mode != Mode.ToDoor && _mode != Mode.Returning
@@ -130,15 +130,15 @@ namespace GoodForBusiness.Slimes
             }
             int pick = FloorJump.Pick(spots, (pos.x, pos.y, pos.z), (_floorDest.x, _floorDest.z), r,
                 stuck ? float.MaxValue : FloorJump.Reach(r), players, slimes, Body, Arc, tally, stuck, squeezeFactor);
-            bool log = GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
+            bool log = ModLog.DebugOn;
             var local = ship.InverseTransformPoint(pos);
             if (pick < 0)
             {
                 _gate.Fail((target.x, target.z), Time.time, tally.Top);
                 string why = blocker != null ? $", blocker {blocker.name} layer {LayerMask.LayerToName(blocker.gameObject.layer)}" : "";
                 _lastJumpRefusal = $"top reason {tally.Top}, {spots.Count} spots, {tally}{(behindDoor > 0 ? $", {behindDoor} spots across a shut door" : "")}";
-                var line = $"[GoodForBusiness] Slime floor jump refused ({tally.Top}): kind {Kind}, size stage {SizeStage.Value}, from {local}, {spots.Count} spots, tally {tally}, reason {reason}{why}.";
-                if (log && line != _lastJumpLine) GoodForBusinessPlugin.Log.LogInfo(line);
+                var line = $"Slime floor jump refused ({tally.Top}): kind {Kind}, size stage {SizeStage.Value}, from {local}, {spots.Count} spots, tally {tally}, reason {reason}{why}.";
+                if (log && line != _lastJumpLine) ModLog.Debug(line);
                 _lastJumpLine = line;
                 return false;
             }
@@ -150,7 +150,7 @@ namespace GoodForBusiness.Slimes
             bool unchecked_ = stuck && !Arc(spot);
             float rise = to.y - pos.y;
             if (log)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime floor jump: kind {Kind}, size stage {SizeStage.Value}, ship-local {local} -> {ship.InverseTransformPoint(to)}, reason {(stuck ? "stuck" : "route")}{(unchecked_ ? ", arc unchecked" : "")}.");
+                ModLog.Debug($"Slime floor jump: kind {Kind}, size stage {SizeStage.Value}, ship-local {local} -> {ship.InverseTransformPoint(to)}, reason {(stuck ? "stuck" : "route")}{(unchecked_ ? ", arc unchecked" : "")}.");
             _stuck.NoteHop();
             _plan.HopStarted();
             _stall.Reset();
@@ -184,14 +184,14 @@ namespace GoodForBusiness.Slimes
             if (pick < 0)
             {
                 if (!_lastResortLogged)
-                    GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Slime last-resort jump: no clear open spot, kind {Kind}, size stage {SizeStage.Value}. It keeps trying.");
+                    ModLog.Debug($"Slime last-resort jump: no clear open spot, kind {Kind}, size stage {SizeStage.Value}. It keeps trying.");
                 _lastResortLogged = true;
                 return false;
             }
             var spot = spots[pick];
             var to = new Vector3(spot.X, spot.Y, spot.Z);
             var local = ship.InverseTransformPoint(pos);
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime last-resort jump ({(down ? "drop" : "leap")}): kind {Kind}, size stage {SizeStage.Value}, ship-local {local} -> {ship.InverseTransformPoint(to)}, reason {FloorReason()}, after {_gate.Count} counted refusals over {_gate.Seconds(Time.time):0} s.");
+            ModLog.Debug($"Slime last-resort jump ({(down ? "drop" : "leap")}): kind {Kind}, size stage {SizeStage.Value}, ship-local {local} -> {ship.InverseTransformPoint(to)}, reason {FloorReason()}, after {_gate.Count} counted refusals over {_gate.Seconds(Time.time):0} s.");
             _gate.Reset();
             _lastResortLogged = false;
             _stuck.NoteHop();

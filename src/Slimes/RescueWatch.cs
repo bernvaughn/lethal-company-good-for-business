@@ -32,7 +32,7 @@ namespace GoodForBusiness.Slimes
             try { if (Chainloader.PluginInfos.TryGetValue(HungToDry.Guid, out var info)) version = info.Metadata.Version.ToString(); } catch { }
             string apiVersion = "unknown";
             try { apiVersion = api?.GetField("ApiVersion", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?.GetRawConstantValue()?.ToString() ?? "unknown"; } catch { }
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Hung to Dry version {version}, API version {apiVersion}.");
+            ModLog.Info($"Hung to Dry version {version}, API version {apiVersion}.");
         }
 
         /// <summary>A Rescue Slime tells why it does or does not go. The slime has no reasons to give when nobody is wrapped.</summary>
@@ -67,9 +67,9 @@ namespace GoodForBusiness.Slimes
             }
             foreach (var kv in now)
                 if (!_wrapState.TryGetValue(kv.Key, out var old) || Flags(old) != Flags(kv.Value))
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Hung to Dry reports {(old == null ? "a wrapped player" : "a change")}: {kv.Value}");
+                    ModLog.Debug($"Hung to Dry reports {(old == null ? "a wrapped player" : "a change")}: {kv.Value}");
             foreach (var kv in _wrapState)
-                if (!now.ContainsKey(kv.Key)) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Hung to Dry reports the player is no longer wrapped: {kv.Value.Split(':')[0]}");
+                if (!now.ContainsKey(kv.Key)) ModLog.Debug($"Hung to Dry reports the player is no longer wrapped: {kv.Value.Split(':')[0]}");
             _wrapState.Clear();
             foreach (var kv in now) _wrapState[kv.Key] = kv.Value;
 
@@ -88,7 +88,7 @@ namespace GoodForBusiness.Slimes
             string summary = sb.Length == 0 ? "no Rescue Slime is running the rescue (none exists, or all are away, at home or stopped)" : sb.ToString();
             if (summary == _lastSummary) return;
             _lastSummary = summary;
-            GoodForBusinessPlugin.Log.LogInfo("[GoodForBusiness] No Rescue Slime goes to a wrapped player: " + summary);
+            ModLog.Debug("No Rescue Slime goes to a wrapped player: " + summary);
         }
 
         private static readonly Dictionary<int, string> _wrapState = new Dictionary<int, string>();

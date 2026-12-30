@@ -19,7 +19,7 @@ namespace GoodForBusiness.Slimes
         private void ClearMedicCall(string? why)
         {
             if (_medicPlayer == null) return;
-            if (why != null && DebugOn) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Medic Slime ({SizeText()}) done: {why}.");
+            if (why != null && DebugOn) ModLog.Debug($"Medic Slime ({SizeText()}) done: {why}.");
             MedicClaims.Release(GetInstanceID(), _medicPlayer);
             _medicPlayer = null;
             _medicBesideSince = -1f;
@@ -76,7 +76,7 @@ namespace GoodForBusiness.Slimes
                 if (pick < 0 || !MedicClaims.TryClaim(me, idx[pick])) return false;
                 _medicPlayer = idx[pick];
                 _medicBesideSince = -1f;
-                if (DebugOn) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Medic Slime ({SizeText()}) goes to {_medicPlayer.playerUsername} ({_medicPlayer.health} health, {list[pick].Straight:0} m).");
+                if (DebugOn) ModLog.Debug($"Medic Slime ({SizeText()}) goes to {_medicPlayer.playerUsername} ({_medicPlayer.health} health, {list[pick].Straight:0} m).");
             }
             var target = _medicPlayer;
             if (target == null) return false;
@@ -112,7 +112,7 @@ namespace GoodForBusiness.Slimes
                     if (_mode != Mode.Out) { _mode = Mode.Out; _plan.Rest(1f); return true; }
                     if (dist > cfg.SuperJumpMinMeters.Value && GoFast(round, pos, HelperJump.Reason("heal", target.playerUsername)) is string stuck)
                     {
-                        if (Time.time >= _medicStuckLogAt) { _medicStuckLogAt = Time.time + 10f; GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Medic Slime cannot set off: {stuck}."); }
+                        if (Time.time >= _medicStuckLogAt) { _medicStuckLogAt = Time.time + 10f; ModLog.Debug($"Medic Slime cannot set off: {stuck}."); }
                     }
                     return true;
             }

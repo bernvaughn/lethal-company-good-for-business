@@ -270,7 +270,7 @@ namespace GoodForBusiness.Slimes
         public static bool Enabled => GoodForBusinessPlugin.ModConfig.TooBigChain.Value && GoodForBusinessPlugin.ModConfig.TooBigFloatInOrbit.Value;
         public static bool Busy => _phase != Phase.None;
         private static bool IsHost => NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
-        private static bool Debug => GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
+        private static bool Debug => ModLog.DebugOn;
 
         public static void Reset()
         {
@@ -349,7 +349,7 @@ namespace GoodForBusiness.Slimes
             Waiting.Clear();
             Chain.Clear();
             _phase = Phase.None;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: the descent began while the chain held {held} slime(s); {toOrbit} went straight to their orbits, the rest were there already.");
+            ModLog.Debug($"Ship chain: the descent began while the chain held {held} slime(s); {toOrbit} went straight to their orbits, the rest were there already.");
         }
 
         /// <summary>Logs a refused teleport of a too-big slime, once per recall.</summary>
@@ -357,7 +357,7 @@ namespace GoodForBusiness.Slimes
         {
             if (_refusalGen == ShipRecall.Generation && ShipRecall.Active) return;
             _refusalGen = ShipRecall.Generation;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime teleport refused (too big, {why}): {g.Kind}, chain state {g.ChainState.Value}, held {Holds(g)}, on shell {g.OnShell}, radius {g.OrbitRadius:0.0} m.");
+            ModLog.DebugEvery($"Slime teleport refused (too big, {why}): {g.Kind}, chain state {g.ChainState.Value}, held {Holds(g)}, on shell {g.OnShell}, radius {g.OrbitRadius:0.0} m.");
         }
 
         private static void ApplyFold(BusinessGooAI g) => g.ChainSetFold(_foldStart, _foldDir);
@@ -398,7 +398,7 @@ namespace GoodForBusiness.Slimes
                 Waiting.Add(g);
             }
             MakeLayout(round, Radii(Waiting));
-            if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: take-off began, {Waiting.Count} slime(s) waiting, {_layout!.Strands} strand(s).");
+            if (Debug) ModLog.Debug($"Ship chain: take-off began, {Waiting.Count} slime(s) waiting, {_layout!.Strands} strand(s).");
         }
 
         /// <summary>
@@ -413,7 +413,7 @@ namespace GoodForBusiness.Slimes
             if (SlimeEjection.IsEjecting(g.Sync) || SlimeLaunch.IsLaunching(g.Sync)) return false;
             g.ChainWait(g.transform.position);
             Waiting.Add(g);
-            if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: {g.Kind} adopted at take-off (it was not in the chain).");
+            if (Debug) ModLog.Debug($"Ship chain: {g.Kind} adopted at take-off (it was not in the chain).");
             if (_finished) { LinkStragglers(round, Now); }
             return true;
         }
@@ -427,7 +427,7 @@ namespace GoodForBusiness.Slimes
             if (_foldDir == 0f) SetFold(now, 1f);
             _finished = true;
             _finishedAt = Time.time;
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: take-off, {Chain.Count} slime(s) in the chain.");
+            ModLog.Debug($"Ship chain: take-off, {Chain.Count} slime(s) in the chain.");
         }
 
         private static (float x, float z) Flat(Vector3 v) => (v.x, v.z);
@@ -444,7 +444,7 @@ namespace GoodForBusiness.Slimes
             var from = new List<(float x, float z)>();
             foreach (var g in list) from.Add(Flat(ship.InverseTransformPoint(g.transform.position)));
             var slots = _layout!.AddBatch(radii, from);
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: take-off layout, {Chain.Count + list.Count} slime(s), {_layout.Summary()}, hull {_hull}.");
+            ModLog.Debug($"Ship chain: take-off layout, {Chain.Count + list.Count} slime(s), {_layout.Summary()}, hull {_hull}.");
             float timeLeft = ChainStrands.JoinBudgetSeconds - (now - _began);
             for (int i = 0; i < list.Count; i++)
             {
@@ -459,12 +459,12 @@ namespace GoodForBusiness.Slimes
                 if (flight.Arrives)
                 {
                     g.ChainJoin(slot, now, flight.Seconds);
-                    if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: {g.Kind} joins strand {slot.Strand} (side {slot.Side}, ring {slot.Ring}) at depth {slot.Depth:0.0} m, {dist:0.0} m away, flight {flight.Seconds:0.0} s, ground {_ground:0.0} m.");
+                    if (Debug) ModLog.Debug($"Ship chain: {g.Kind} joins strand {slot.Strand} (side {slot.Side}, ring {slot.Ring}) at depth {slot.Depth:0.0} m, {dist:0.0} m away, flight {flight.Seconds:0.0} s, ground {_ground:0.0} m.");
                 }
                 else
                 {
                     g.ChainLink(slot);
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: {g.Kind} could not reach the chain in time ({dist:0.0} m, {timeLeft:0.0} s left), teleported to its place on strand {slot.Strand}.");
+                    ModLog.Debug($"Ship chain: {g.Kind} could not reach the chain in time ({dist:0.0} m, {timeLeft:0.0} s left), teleported to its place on strand {slot.Strand}.");
                 }
             }
         }
@@ -475,7 +475,7 @@ namespace GoodForBusiness.Slimes
             {
                 if (g.ChainState.Value != BusinessGooAI.ChainJoining) continue;
                 g.ChainLink();
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: {g.Kind} could not reach the chain in time, teleported to its place.");
+                ModLog.Debug($"Ship chain: {g.Kind} could not reach the chain in time, teleported to its place.");
             }
             _began = Math.Min(_began, now - ChainStrands.JoinBudgetSeconds); // no time left: a late slime is teleported
             PlaceWaiting(round, now);
@@ -576,7 +576,7 @@ namespace GoodForBusiness.Slimes
                 float bandMin = cfg.OrbitMinMeters.Value, bandMax = Math.Max(cfg.OrbitMaxMeters.Value, bandMin + ConfigRules.OrbitBandMinWidth);
                 var band = OrbitShells.AssignBand(Radii(Chain), clear, bandMin, bandMax, cfg.OrbitHeightSpreadMeters.Value, seed);
                 var orbits = band.Orbits;
-                if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {band.Summary}");
+                if (Debug) ModLog.Debug(band.Summary);
                 for (int i = 0; i < Chain.Count; i++) Shells[Chain[i].NetworkObjectId] = orbits[i];
                 // The deepest link leaves first. Ring mates (slimes of one shell) leave one after the other.
                 var centre = OrbitFloatHost.Centre(round);
@@ -593,8 +593,8 @@ namespace GoodForBusiness.Slimes
                 }
                 var offs = OrbitShells.ReleaseSchedule(relOrbits, relFrom, ShipChain.ReleaseIntervalSeconds);
                 for (int k = 0; k < rel.Count; k++) ReleaseOffsets[Chain[rel[k]].NetworkObjectId] = offs[k];
-                if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: the release takes {offs.Max():0} s (ring mates leave one after the other).");
-                if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: releasing {Chain.Count} slime(s) to orbits, outermost shell {band.BandMax:0.0} m.");
+                if (Debug) ModLog.Debug($"Ship chain: the release takes {offs.Max():0} s (ring mates leave one after the other).");
+                if (Debug) ModLog.Debug($"Ship chain: releasing {Chain.Count} slime(s) to orbits, outermost shell {band.BandMax:0.0} m.");
             }
             _phase = Phase.Release;
             _releaseBegan = now;
@@ -623,7 +623,7 @@ namespace GoodForBusiness.Slimes
                     int link = Chain.Count;
                     g.ChainRelease(o, from, dir, now);
                     Releasing.Add(new Released { G = g, Shell = o, At = now, Link = link });
-                    if (Debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship chain: {g.Kind} joins the orbits, shell {o.Rho:0.0} m, from link {link}.");
+                    if (Debug) ModLog.Debug($"Ship chain: {g.Kind} joins the orbits, shell {o.Rho:0.0} m, from link {link}.");
                 }
                 else g.ChainClear();
             }
@@ -642,7 +642,7 @@ namespace GoodForBusiness.Slimes
                 var start = new Vector3(safe.x, safe.y, safe.z);
                 var dir = start - c;
                 if (dir.sqrMagnitude < 0.01f) dir = Vector3.down;
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Ship chain: {g.Kind} had not joined its orbit {ReleaseWatchSeconds:0} s after release; chain state {g.ChainState.Value}, orbit distance {g.OrbitDistance.Value:0.0}, orbit speed {g.OrbitSpeed.Value:0.00}, floating {g.IsFloating}, away {g.IsAway}, in facility {g.InFacility}, parent {(g.transform.parent != null ? g.transform.parent.name : "none")}. Moved to its orbit.");
+                ModLog.Debug($"Ship chain: {g.Kind} had not joined its orbit {ReleaseWatchSeconds:0} s after release; chain state {g.ChainState.Value}, orbit distance {g.OrbitDistance.Value:0.0}, orbit speed {g.OrbitSpeed.Value:0.00}, floating {g.IsFloating}, away {g.IsAway}, in facility {g.InFacility}, parent {(g.transform.parent != null ? g.transform.parent.name : "none")}. Moved to its orbit.");
                 g.ChainRelease(r.Shell, start, dir, now);
             }
             if (Chain.Count == 0 && Releasing.Count == 0) _phase = Phase.None;

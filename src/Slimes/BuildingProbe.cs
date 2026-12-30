@@ -37,7 +37,7 @@ namespace GoodForBusiness.Slimes
         {
             if (n < Buffer.Length || _fullLogged) return;
             _fullLogged = true;
-            GoodForBusinessPlugin.Log.LogWarning("[GoodForBusiness] Body probe buffer is full (" + Buffer.Length + " colliders): a blocking collider may be missed.");
+            ModLog.Warn("Body probe buffer is full (" + Buffer.Length + " colliders): a blocking collider may be missed.");
         }
 
         /// <summary>

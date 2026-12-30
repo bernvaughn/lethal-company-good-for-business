@@ -49,8 +49,8 @@ namespace GoodForBusiness.Slimes
                 _enemyGroup = round.ship3DAudio.outputAudioMixerGroup;
                 from = "ship3DAudio";
             }
-            if (_enemyGroup != null && GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Hurt sound mixer group: {_enemyGroup.name} (from {from})");
+            if (_enemyGroup != null && ModLog.DebugOn)
+                ModLog.Debug($"Hurt sound mixer group: {_enemyGroup.name} (from {from})");
             return _enemyGroup;
         }
 
@@ -89,7 +89,7 @@ namespace GoodForBusiness.Slimes
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Hurt sound failed: {e.Message}");
+                ModLog.WarnEvery($"Hurt sound failed: {e.Message}");
             }
         }
     }

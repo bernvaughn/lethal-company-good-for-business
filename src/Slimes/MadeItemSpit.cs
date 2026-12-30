@@ -18,7 +18,7 @@ namespace GoodForBusiness.Slimes
         public static bool TrySpit(BusinessGooAI goo, Item item, int value, string who, StartOfRound round, bool happy = true)
         {
             if (!goo.IsTooBig || round == null || round.elevatorTransform == null) return false;
-            bool debug = GoodForBusinessPlugin.ModConfig.DebugLogging.Value;
+            bool debug = ModLog.DebugOn;
             try
             {
                 bool aboard = round.shipInnerRoomBounds != null && ShipClearance.InShip(goo.transform.position);
@@ -33,7 +33,7 @@ namespace GoodForBusiness.Slimes
                 var place = MadeItemPlace.Choose(true, aboard, round.shipHasLanded, round.shipIsLeaving, hasDoor, flat, radius, out string why);
                 if (place != MadeItemPlaceKind.ShipFloor)
                 {
-                    if (debug) GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {who} leaves {item.itemName} beside it: {why}.");
+                    if (debug) ModLog.Debug($"{who} leaves {item.itemName} beside it: {why}.");
                     return false;
                 }
                 if (_usedLanding != SlimeLaunch.LandingId) { Used.Clear(); _usedLanding = SlimeLaunch.LandingId; }
@@ -52,12 +52,12 @@ namespace GoodForBusiness.Slimes
                 Used.Add(spot);
                 FinishedCargo.Add(grab);
                 var local = round.elevatorTransform.InverseTransformPoint(spot);
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] {CargoSpit.LandLine(who, item.itemName, local.x, local.y, local.z, "over the hull")}.");
+                ModLog.Debug($"{CargoSpit.LandLine(who, item.itemName, local.x, local.y, local.z, "over the hull")}.");
                 return true;
             }
             catch (System.Exception e)
             {
-                GoodForBusinessPlugin.Log.LogWarning($"[GoodForBusiness] Spit to the ship failed ({e.Message}); the item lands beside the slime.");
+                ModLog.WarnEvery($"Spit to the ship failed ({e.Message}); the item lands beside the slime.");
                 return false;
             }
         }

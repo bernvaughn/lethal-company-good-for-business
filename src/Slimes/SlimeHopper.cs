@@ -463,8 +463,8 @@ namespace GoodForBusiness.Slimes
                 LastSqueeze = (_foundOpening, body);
                 OpeningClaims.Shared.TryClaim(GetInstanceID(), _foundBlockPoint.x, _foundBlockPoint.z, Time.time, DoorSqueeze.TotalSeconds + 0.2f);
                 var sc = DoorSqueeze.DrawnScale(body, _foundOpening, DoorSqueeze.Margin, GoodForBusinessPlugin.ModConfig.SqueezeMinDrawnWidth.Value, GoodForBusinessPlugin.ModConfig.SqueezeMaxDrawnHeight.Value);
-                if (GoodForBusinessPlugin.ModConfig.DebugLogging.Value)
-                    GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Slime squeezes through ({(_sync != null ? _sync.SlimeKind.ToString() : "slime")}): opening {_foundOpening:0.00} m, body {body:0.00} m.");
+                if (ModLog.DebugOn)
+                    ModLog.Debug($"Slime squeezes through ({(_sync != null ? _sync.SlimeKind.ToString() : "slime")}): opening {_foundOpening:0.00} m, body {body:0.00} m.");
                 SqueezeHopClientRpc(from, to, new Vector3(sc.lateral, sc.height, sc.depth));
                 return;
             }
@@ -784,11 +784,11 @@ namespace GoodForBusiness.Slimes
         private void Refuse(HopRefusal why, (float x, float z) c, float expected, float floor, HopRules rules)
         {
             _tally.Add(why);
-            if (!rules.Leg || _candidateLogs >= 12 || !GoodForBusinessPlugin.ModConfig.DebugLogging.Value) return;
+            if (!rules.Leg || _candidateLogs >= 12 || !ModLog.DebugOn) return;
             _candidateLogs++;
             var p = transform.position;
             _blockers.TryGetValue(why, out var by);
-            GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Hop candidate refused ({why}): from ({p.x:0.00}, {p.y:0.00}, {p.z:0.00}) to ({c.x:0.00}, {c.z:0.00}), expected floor {expected:0.00}, floor found {floor:0.00}, step limit {Mathf.Max(rules.MaxRise, FloorTolerance):0.00}{(by != null ? ", blocker " + by : "")}.");
+            ModLog.Debug($"Hop candidate refused ({why}): from ({p.x:0.00}, {p.y:0.00}, {p.z:0.00}) to ({c.x:0.00}, {c.z:0.00}), expected floor {expected:0.00}, floor found {floor:0.00}, step limit {Mathf.Max(rules.MaxRise, FloorTolerance):0.00}{(by != null ? ", blocker " + by : "")}.");
         }
 
         private bool IsMine(Collider col) => col.transform.IsChildOf(transform);

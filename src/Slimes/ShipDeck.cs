@@ -29,12 +29,12 @@ namespace GoodForBusiness.Slimes
             if (TrySearch(round, exit, out var hit))
             {
                 _local = ship.InverseTransformPoint(hit);
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] Ship deck spot found at ship-local {_local} (outside walkway).");
+                ModLog.Debug($"Ship deck spot found at ship-local {_local} (outside walkway).");
             }
             else
             {
                 _local = new Vector3(exit.Outside.x, exit.Outside.y, exit.Outside.z);
-                GoodForBusinessPlugin.Log.LogInfo($"[GoodForBusiness] No ship collider found outside the exit. Deck is the outside exit point, ship-local {_local}.");
+                ModLog.Debug($"No ship collider found outside the exit. Deck is the outside exit point, ship-local {_local}.");
             }
             _has = true;
             return _local;
