@@ -15,6 +15,8 @@ namespace GoodForBusiness.Logic
         public const int MaxCarry = PorterRules.MaxCarry;
         /// <summary>Seconds an item must lie still before it counts as at rest.</summary>
         public const float SettleSeconds = 2f;
+        /// <summary>Item names the Forager never takes unless the owner changes the list.</summary>
+        public const string DefaultNeverTakes = "Beer";
 
         /// <summary>Why an item is not a forage item, or null when it is. The first reason that applies wins.</summary>
         public static string? LeftOutWhy(PorterItemFacts f, ISet<string>? never)
@@ -23,11 +25,31 @@ namespace GoodForBusiness.Logic
             if (not != null) return not;
             var owner = LooseItemCarrier.For(f, out string why);
             if (owner != ItemCarrier.Forager) return LooseItemCarrier.OtherCarrierWhy(owner, why);
-            if (never != null && never.Contains((f.Name ?? "").Trim())) return "on NeverForages";
+            var notLoot = NotLootWhy(f, never);
+            if (notLoot != null) return notLoot;
             if (!f.InRange) return "out of range";
             if (!f.AtRest) return "not at rest";
             return null;
         }
+
+        /// <summary>The facts for rule 3 other than the roof hold. The host casts the roof ray only then.</summary>
+        public static bool NeedsRoofCheck(PorterItemFacts f) => !f.MadeBySlime && !f.IsScrap && !f.HasBeenHeld && !f.FromDropship && !f.PorterDropped;
+
+        /// <summary>Why an item is not loose loot, or null. Order: casino, set-up, untouched non-scrap under a roof, NeverTakes.</summary>
+        public static string? NotLootWhy(PorterItemFacts f, ISet<string>? never)
+        {
+            if (f.InCasino) return "inside the casino";
+            if (f.SetPiece != null) return "part of " + f.SetPiece;
+            if (f.UnderRoof && NeedsRoofCheck(f)) return "not loose loot (never held, not scrap, under a roof)";
+            if (never != null && never.Contains((f.Name ?? "").Trim())) return "on NeverTakes";
+            return null;
+        }
+
+        /// <summary>True for a reason that <see cref="NotLootWhy"/> gives.</summary>
+        public static bool IsNotLootReason(string? why)
+            => why != null && (why == "inside the casino" || why.StartsWith("part of ") || why.StartsWith("not loose loot") || why == "on NeverTakes");
+
+        public static string SkipLine(string item, string reason) => "skips " + item + ": " + reason + ".";
 
         /// <summary>The search range for a size.</summary>
         public static float RangeFor(bool tooBig, float range, float rangeTooBig) => tooBig ? rangeTooBig : range;

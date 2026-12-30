@@ -142,7 +142,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> ForageRangeMeters { get; }
         public ConfigEntry<float> ForageRangeMetersTooBig { get; }
         public ConfigEntry<string> ForagerCarryCountPerSizeStage { get; }
-        public ConfigEntry<string> NeverForages { get; }
+        public ConfigEntry<string> NeverTakes { get; }
 
         // Distraction slime
         public ConfigEntry<int> DistractionSlimeWeight { get; }
@@ -680,8 +680,8 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("The same range for a too-big Forager Slime.", new AcceptableValueRange<float>(5f, 400f)));
             ForagerCarryCountPerSizeStage = config.Bind("Forager Slime", "CarryCountPerSizeStage", ForageRules.DefaultCarryCounts,
                 new ConfigDescription("How many items a Forager Slime carries in one trip, one number per size stage. Only the too-big slime (the last stage) carries more than one."));
-            NeverForages = config.Bind("Forager Slime", "NeverForages", "",
-                "Comma-separated item names a Forager Slime never gathers. Case and spaces at the ends do not matter. The name must match exactly.");
+            NeverTakes = config.Bind("Forager Slime", "NeverTakes", ForageRules.DefaultNeverTakes,
+                "Comma-separated item names a Forager Slime never takes. The default is Beer, the mugs on the Lethal Casino bar. Case and spaces at the ends do not matter. The name must match exactly.");
             // Porter slime
             PorterSlimeWeight = config.Bind("Porter Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
