@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix: a shovel, stop sign or knife now hits too-big slimes, and door-size slimes no longer need a close stand. Owner play test (2026-12-30, build 4b4d316): no giant could be hit. Cause: the hit box stayed 0.96 x 0.8 x 0.96 m at every size, while the body grows to about 2.4 m radius. Now the hit box follows the body (the same dome box as the feed prompt, times the body scale). No collider was blocking the swing, and none was added; players still walk through slimes as before. Slimes that float (orbit, roof ring, chain) stay unhittable by design. Not play-tested.
+
 - Change: the Bee Lover Slime no longer shows HUD tips when it leaves and comes back (owner request, 2026-12-30, build 4b4d316). New `[Bee Lover Slime] ShowTripTips` (default false) turns both back on. The sounds, the Slimed Beehive and the dance are unchanged. Not play-tested.
 - Change: `[Baby Slime] HoardingBugNestChance` defaults to 35 (was 10). Owner request after the nest baby play test (2026-12-30). A config file that already holds a value keeps it.
 
