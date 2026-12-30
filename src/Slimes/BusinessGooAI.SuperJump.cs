@@ -328,6 +328,14 @@ namespace GoodForBusiness.Slimes
             return new DoorTarget(DoorLanding.Key(id), DoorLanding.Label(id), point.Value, n.x, n.y, 1.0f);
         }
 
+        /// <summary>The door target of any entrance by id, for a trip that goes in there.</summary>
+        internal DoorTarget ScavDoorTarget(int id, Vector3 outside)
+        {
+            Vector3? fwd = id == 0 ? _doorOutFwd : _hasFire && id == _fireId ? _fireOutFwd : null;
+            var n = OutwardNormal(outside, fwd);
+            return new DoorTarget(DoorLanding.Key(id), DoorLanding.Label(id), outside, n.x, n.y, 1.0f);
+        }
+
         /// <summary>The flat direction away from the building. Checks the sign of the game's forward against the ground.</summary>
         private Vector2 OutwardNormal(Vector3 door, Vector3? forward)
         {

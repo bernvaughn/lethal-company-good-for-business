@@ -23,6 +23,14 @@ namespace GoodForBusiness.Tests
             Assert.False(d.ShouldLookup(true, 1f + DoorLookup.RetrySeconds - 0.1f));
             Assert.True(d.ShouldLookup(true, 1f + DoorLookup.RetrySeconds));
         }
+        [Fact] public void MainDoorWithoutEntranceList_CountsAsMissAndRetries()
+        {
+            var d = new DoorLookup();
+            Assert.True(d.ShouldLookup(true, 1f));
+            d.Report(false, 1f); // the host reports a miss when the entrance list is empty
+            Assert.False(d.HasResult);
+            Assert.True(d.ShouldLookup(true, 1f + DoorLookup.RetrySeconds));
+        }
         [Fact] public void NewLanding_LooksUpAgain()
         {
             var d = new DoorLookup();

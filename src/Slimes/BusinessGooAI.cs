@@ -1141,6 +1141,34 @@ namespace GoodForBusiness.Slimes
             return _entrances;
         }
 
+        /// <summary>The farthest super jump this slime can make, or 0 when jumping is off.</summary>
+        internal float ScavJumpMeters => !SuperJumpOn ? 0f : IsTooBig ? GoodForBusinessPlugin.ModConfig.SuperJumpMaxMetersTooBig.Value : GoodForBusinessPlugin.ModConfig.SuperJumpMaxMeters.Value;
+
+        /// <summary>How many entrances can be reached from the ramp, by walking or by a super jump. Names the nearest when none can.</summary>
+        internal (int count, int reachable, string? nearest, string? why) ScavEntranceAccess(StartOfRound round)
+        {
+            var ents = ScavEntrances(round);
+            var from = ScavRamp() ?? transform.position;
+            float jumpMax = ScavJumpMeters;
+            int reachable = 0;
+            string? nearest = null, why = null;
+            float nearestD = float.MaxValue;
+            foreach (var e in ents)
+            {
+                float flat = Flat(from, e.outside);
+                var leg = ScavengerTrip.OutsideLeg(NavLength(from, e.outside, out float l) ? l : (float?)null, flat, SuperJumpOn, jumpMax);
+                if (leg.meters.HasValue) { reachable++; continue; }
+                if (flat < nearestD)
+                {
+                    nearestD = flat;
+                    nearest = DoorLanding.Label(e.id);
+                    why = $"no walking route and {flat.ToString("0", System.Globalization.CultureInfo.InvariantCulture)} m is " +
+                        (SuperJumpOn ? $"beyond the {jumpMax.ToString("0", System.Globalization.CultureInfo.InvariantCulture)} m super jump" : "out of reach (super jump is off)");
+                }
+            }
+            return (ents.Count, reachable, nearest, why);
+        }
+
         /// <summary>Goes in by an entrance: lands on its inside point.</summary>
         internal void ScavEnter(StartOfRound round, Vector3 inside)
         {
@@ -1191,7 +1219,10 @@ namespace GoodForBusiness.Slimes
         /// </summary>
         private static void RefreshDoors(StartOfRound round, bool wanted)
         {
-            bool landed = wanted && round.shipHasLanded && !round.inShipPhase && RoundManager.Instance != null;
+            bool shipLanded = round.shipHasLanded && !round.inShipPhase && RoundManager.Instance != null;
+            // A caller that does not want the doors must not wipe the cache the others share.
+            if (!wanted && shipLanded) return;
+            bool landed = wanted && shipLanded;
             if (!DoorCache.ShouldLookup(landed, Time.time))
             {
                 if (!landed) { _doorOut = null; _doorIn = null; _fireOut = null; _fireIn = null; _hasFire = false; _entrances.Clear(); ResetDoorState(); }
@@ -1234,7 +1265,8 @@ namespace GoodForBusiness.Slimes
                         if (e != null && e.entranceId == fire && e.isEntranceToBuilding && e.entrancePoint != null) _fireOutFwd = e.entrancePoint.forward;
                 }
             }
-            DoorCache.Report(_doorOut.HasValue && _doorIn.HasValue, Time.time);
+            // An empty entrance list is a miss, so it is looked up again.
+            DoorCache.Report(_doorOut.HasValue && _doorIn.HasValue && _entrances.Count > 0, Time.time);
         }
 
         private bool PlayerNearby(float range)

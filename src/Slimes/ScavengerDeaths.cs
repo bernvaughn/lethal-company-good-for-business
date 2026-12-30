@@ -27,6 +27,9 @@ namespace GoodForBusiness.Slimes
         public string? LastReason;
         public float RetryReachAt;
         public float RetryEntryAt;
+        public float ReportedAt;
+        public int Tries;
+        public DeathTrip LastTrip;
         public List<GrabbableObject> Items = new List<GrabbableObject>();
     }
 
@@ -90,21 +93,42 @@ namespace GoodForBusiness.Slimes
                     Queue.Add(i, rec.Time);
                 }
                 var death = Records[i];
-                if (death.Reported || Time.time - death.Time < SettleSeconds) continue;
+                if (death.Reported)
+                {
+                    Retry(round, i, death);
+                    continue;
+                }
+                if (Time.time - death.Time < SettleSeconds) continue;
                 // Give the ragdoll time to spawn before reporting that nothing can be taken.
                 bool originalSide = death.Inside;
                 string originalSource = death.Source;
                 bool moved = Recheck(death);
-                var pick = Assign(round, death);
+                var pick = Assign(round, death, true);
                 string result = pick.reason;
                 if (moved) result = $"The body is now {(death.Inside ? "inside" : "outside")} by {death.Source}. {result}";
                 ModLog.Debug(ScavengerDeathRules.Line(i, moved ? originalSide : death.Inside,
                     moved ? originalSource : death.Source, death.GameFlag, death.Wrapped, death.Hung, death.Items.Count,
                     result));
                 death.Reported = true;
+                death.ReportedAt = Time.time;
                 death.LastReason = pick.reason;
+                death.LastTrip = pick.trip;
                 if (death.BodyProblem != null && !death.CanFetchItems) Queue.Remove(i);
             }
+        }
+
+        /// <summary>No trip could start at the death. Look again every few seconds for a while: a Scavenger may come free or land.</summary>
+        private static void Retry(StartOfRound round, int player, DeathRecord death)
+        {
+            if (death.LastTrip != DeathTrip.None || !ScavengerDeathRetry.Due(death.ReportedAt, death.Tries, Time.time)) return;
+            if (Queue.Next(p => p == player) < 0) return; // a trip took it, or the body cannot be fetched
+            death.Tries++;
+            Recheck(death);
+            var pick = Assign(round, death, true);
+            death.LastTrip = pick.trip;
+            death.LastReason = pick.reason;
+            ModLog.Debug($"Scavenger: crewmate {player} retry {death.Tries}/{ScavengerDeathRetry.MaxRetries}: " +
+                (pick.trip == DeathTrip.None ? "no trip. " : "a trip can start. ") + pick.reason + ".");
         }
 
         public static Vector3 BodyPos(DeadBodyInfo body)
@@ -133,26 +157,46 @@ namespace GoodForBusiness.Slimes
             return wasInside != rec.Inside;
         }
 
-        private static (DeathTrip trip, string reason) Assign(StartOfRound round, DeathRecord rec)
+        private static (DeathTrip trip, string reason) Assign(StartOfRound round, DeathRecord rec, bool log = false)
         {
-            bool big = false, door = false, grown = false, entrances = false;
+            var inp = new ScavengerDeathRules.DeathInputs
+            {
+                Inside = rec.Inside,
+                Problem = rec.BodyProblem,
+                Items = rec.BodyProblem == null || rec.CanFetchItems ? rec.Items.Count : 0,
+                EntersFacility = GoodForBusinessPlugin.ModConfig.ScavengerEntersFacility.Value,
+            };
+            bool access = false;
             foreach (var goo in GooSpawner.Live)
             {
                 if (goo == null || goo.Kind != SlimeType.Scavenger || goo.isEnemyDead || goo.Captured ||
                     goo.ScavInFacility || goo.JobFleeActive || goo.JobBusy) continue;
+                bool waiting = goo.IsOnRoof || LandingLaunchHost.WaitsForSpot(goo) || goo.IsFloating;
                 if (goo.IsTooBig)
                 {
-                    big = true;
-                    door |= rec.Inside && Time.time >= rec.RetryReachAt && goo.ScavMainDoor(round).HasValue;
+                    if (waiting) { inp.BigWaiting = true; continue; }
+                    inp.FreeBig = true;
+                    inp.MainDoorReachable |= rec.Inside && Time.time >= rec.RetryReachAt && goo.ScavMainDoor(round).HasValue;
                 }
-                else if (rec.Inside)
+                else if (rec.Inside && !waiting)
                 {
-                    grown = true;
-                    entrances |= goo.ScavEntrances(round).Count > 0;
+                    inp.FreeGrown = true;
+                    if (!access)
+                    {
+                        access = true;
+                        (inp.EntranceCount, inp.ReachableEntrances, inp.NearestEntrance, inp.NearestWhy) = goo.ScavEntranceAccess(round);
+                    }
                 }
             }
-            return ScavengerDeathRules.Pick(rec.Inside, rec.BodyProblem, rec.BodyProblem == null || rec.CanFetchItems ? rec.Items.Count : 0, big, door, grown,
-                GoodForBusinessPlugin.ModConfig.ScavengerEntersFacility.Value, entrances);
+            if (!access && rec.Inside)
+                foreach (var goo in GooSpawner.Live)
+                    if (goo != null && goo.Kind == SlimeType.Scavenger && !goo.isEnemyDead && !goo.ScavInFacility)
+                    {
+                        (inp.EntranceCount, inp.ReachableEntrances, inp.NearestEntrance, inp.NearestWhy) = goo.ScavEntranceAccess(round);
+                        break;
+                    }
+            if (log) ModLog.Debug(ScavengerDeathRules.InputsLine(rec.Player, inp));
+            return ScavengerDeathRules.Pick(inp);
         }
 
         public static void Explain(DeathRecord rec, string reason)

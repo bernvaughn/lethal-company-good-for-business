@@ -219,6 +219,17 @@ namespace GoodForBusiness.Logic
             return best;
         }
 
+        /// <summary>
+        /// The outside leg to an entrance. A walking route wins. Without one, a super jump in range counts, as the Scout does.
+        /// Null meters when neither works.
+        /// </summary>
+        public static (float? meters, bool jump) OutsideLeg(float? walk, float flatMeters, bool jumpOn, float jumpMaxMeters)
+        {
+            if (walk.HasValue) return (walk, false);
+            if (jumpOn && flatMeters <= jumpMaxMeters) return (flatMeters, true);
+            return (null, false);
+        }
+
         /// <summary>A grown Scavenger goes in only when nothing waits outside, the setting is on and a body lies inside.</summary>
         public static bool GoesInside(bool grown, bool tooBig, bool entersFacility, bool somethingOutside, bool doorsFound, bool landed, bool recall, bool hasInsideCandidate) =>
             grown && !tooBig && entersFacility && !somethingOutside && doorsFound && landed && !recall && hasInsideCandidate;
