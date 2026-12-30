@@ -74,6 +74,15 @@ namespace GoodForBusiness.Slimes
         /// <summary>Set by a grown slime. Its AI decides when and where to hop, so the idle schedule stays off.</summary>
         public bool Driven;
 
+        /// <summary>The host knows whether another hop is due, even during a long pause.</summary>
+        public readonly NetworkVariable<bool> OnTrip = new NetworkVariable<bool>(
+            false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        internal void SetOnTrip(bool onTrip)
+        {
+            if (IsServer && IsSpawned && OnTrip.Value != onTrip) OnTrip.Value = onTrip;
+        }
+
         /// <summary>Host written. Above 0 while the slime rests in an opening with no free spot: it holds the squeeze pose so a player can pass. The value is the opening width (m).</summary>
         public readonly NetworkVariable<float> OpeningHoldWidth = new NetworkVariable<float>(
             0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
@@ -141,7 +150,7 @@ namespace GoodForBusiness.Slimes
         public float PhaseProgress => _takeOffT < 1f ? _takeOffT : Mathf.Clamp01(_arcT);
         public float SecondsSinceLanding => Time.time - _landedAt;
 
-        /// <summary>Flat world direction of the current hop. Zero when none.</summary>
+        /// <summary>Flat world direction of the current or last hop. Zero before the first hop.</summary>
         public Vector3 HopDirection
         {
             get
@@ -255,13 +264,14 @@ namespace GoodForBusiness.Slimes
             bool can = CanHop(round);
             if (_arcRunning) return; // arc in flight; LateUpdate lands or cancels it on every peer
             var ev = _schedule.Tick(Time.deltaTime, can, Settings(), _rng);
-            if (ev != HopEvent.StartHop) return;
-            if (TryFindTarget(round, (float)(_rng.NextDouble() * Math.PI * 2.0), null, HopRules.Default(false), out var from, out var to, out float k))
+            if (ev == HopEvent.StartHop)
             {
-                StartHop(round, from, to, k);
+                if (TryFindTarget(round, (float)(_rng.NextDouble() * Math.PI * 2.0), null, HopRules.Default(false), out var from, out var to, out float k))
+                    StartHop(round, from, to, k);
+                else
+                    _schedule.NoTarget();
             }
-            else
-                _schedule.NoTarget();
+            SetOnTrip(_schedule.IsHopping);
         }
 
         [ClientRpc]

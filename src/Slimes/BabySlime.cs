@@ -725,20 +725,24 @@ namespace GoodForBusiness.Slimes
 
             if (SlimeEjection.IsEjecting(_sync)) return; // the tumble owns the pose
             bool hopping = _hopper != null && _hopper.IsHopping;
-            var target = PlayerEmotes.NearestPlayer(round, transform.position)?.transform.position;
-            if (Time.time < _casinoFaceUntil) target = _casinoPoint; // facing a casino game
             bool lungeAtMonster = _pose.Active && _eat.Kind == EatKind.Monster && _monster != null;
-            if (lungeAtMonster) { target = _monster!.position; hopping = false; }
-            if (hopping || target.HasValue)
+            var facing = SlimeFacing.Choose(hopping, _hopper != null && _hopper.OnTrip.Value,
+                _hopper != null ? _hopper.SecondsSinceLanding : SlimeFacing.SettleSeconds,
+                lungeAtMonster, Time.time < _casinoFaceUntil);
+            if (lungeAtMonster) hopping = false;
+            var pos = transform.position;
+            var flat = facing switch
             {
-                // While hopping the slime faces where it goes. While it eats a monster it faces the monster.
-                var flat = hopping ? _hopper!.HopDirection : target!.Value - transform.position;
-                flat.y = 0f;
-                if (flat.sqrMagnitude > 0.01f)
-                {
-                    var want = Quaternion.LookRotation(flat, Vector3.up);
-                    _pivot.rotation = Quaternion.Slerp(_pivot.rotation, want, 4f * Time.deltaTime);
-                }
+                FaceTarget.Monster => _monster!.position - pos,
+                FaceTarget.Hop => _hopper!.HopDirection,
+                FaceTarget.Casino => _casinoPoint - pos,
+                _ => (PlayerEmotes.NearestPlayer(round, pos)?.transform.position ?? pos) - pos,
+            };
+            flat.y = 0f;
+            if (flat.sqrMagnitude > 0.01f)
+            {
+                var want = Quaternion.LookRotation(flat, Vector3.up);
+                _pivot.rotation = Quaternion.Slerp(_pivot.rotation, want, 4f * Time.deltaTime);
             }
 
             if (_pose.Lunge > 0f)

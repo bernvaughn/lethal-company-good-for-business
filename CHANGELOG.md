@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix: Slimes keep facing their travel direction between hops. They look at players after bobbing in place for 0.5 s. The host sends the trip flag only when it changes. All players need the same build. Awaiting a play test.
+
 - New: a short tip when an egg hatches a slime whose kind is new to the crew (no other living slime of that kind, any size, anywhere, in orbit too; dead slimes and eggs do not count). One tip per kind per batch. Several new kinds show one after another, 6 s apart, at most 3 tips; the third lists the rest. The host decides and every player sees the same tip. `[Slime Egg] AnnounceNewKind` (default true) turns it off. The F9 test hatch counts; F8 and spawn-all are spawns and show no tip. Debug logging gives one line per hatch.
 
 - Fixed a host freeze during descent while the take-off chain was still releasing slimes. The host settles the chain before planning. It caps landing searches at 200 query units each and 400 per frame across the group. Door launches share this limit. A slime keeps its fallback for the landing. Slimes without usable ground wait for timed retries. Debug logs name the systems that together exceed 50 ms in a frame.

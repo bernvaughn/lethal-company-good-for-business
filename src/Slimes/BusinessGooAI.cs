@@ -352,7 +352,13 @@ namespace GoodForBusiness.Slimes
 
         public override void Update()
         {
-            if (IsServer && IsSpawned) PublishGiantState();
+            if (IsServer && IsSpawned)
+            {
+                PublishGiantState();
+                // A goal or a longer job can span several hops and rests.
+                _hopper?.SetOnTrip(!Captured && (_plan.Mode != TravelMode.Resting || OnTrip || IsTravelPace()
+                    || FleaTarget != null || MedicTarget != null || _jf.Active || _gh.Active));
+            }
             if (Captured)
             {
                 if (IsServer && Porter != null && Porter.CarriedCount > 0) Porter.End("slime captured");
