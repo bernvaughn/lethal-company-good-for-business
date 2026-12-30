@@ -12,10 +12,14 @@ namespace GoodForBusiness.Logic
     /// </summary>
     public static class SlimeFace
     {
-        public const float EyeFactor = 0.22f, OpenMouthFactor = 0.15f;
+        public const float EyeBrightnessDefault = 0.45f, EyeBrightnessMin = 0.1f, EyeBrightnessMax = 0.8f;
+        public const float EyeDepthDefault = 1f, EyeDepthMin = 0f, EyeDepthMax = 2f;
+        private const float MouthShare = 0.32f / EyeBrightnessDefault;
+        private const float MinEyeValue = 0.25f;
+        private const float ShadowDarken = 0.30f, RimDarken = 0.45f, LipBlend = 0.85f;
         public const float DepthDeep = 1.4f;
         public const int BlurRadius = 3;
-        public const float NormalStrength = 5f;
+        public const float NormalStrength = 9f;
 
         /// <summary>The kind's main body colour: the colour of most of the face area. A stripe or band is not it.</summary>
         public static (float R, float G, float B) MainBodyColor(SlimeType kind, bool classic = false)
@@ -42,25 +46,48 @@ namespace GoodForBusiness.Logic
             }
         }
 
-        /// <summary>Eye or mouth base colour: a deep, slightly more saturated shade of the main body colour.</summary>
-        public static (float R, float G, float B) EyeBase(SlimeType kind, SlimeEmotion emotion, bool deep, bool classic = false)
-            => Shade(SlimeShape.EmotionTint(MainBodyColor(kind, classic), emotion), deep ? OpenMouthFactor : EyeFactor);
+        public static float ClampBrightness(float value)
+            => float.IsFinite(value) ? Math.Clamp(value, EyeBrightnessMin, EyeBrightnessMax) : EyeBrightnessDefault;
 
-        /// <summary>Keeps the hue, scales brightness by factor and adds a little saturation. Always a clear step darker than the input.</summary>
+        public static float ClampDepth(float value)
+            => float.IsFinite(value) ? Math.Clamp(value, EyeDepthMin, EyeDepthMax) : EyeDepthDefault;
+
+        // Use these accents for both looks, even where the face sits on a coloured layer such as Medic sponge.
+        public static (float R, float G, float B)? EyeAccent(SlimeType kind) => kind switch
+        {
+            SlimeType.Rescue => (0.27f, 0.51f, 0.71f),    // steel blue
+            SlimeType.Lantern => (1f, 0.6f, 0.15f),      // amber
+            SlimeType.Medic => (0.85f, 0.2f, 0.45f),     // raspberry
+            SlimeType.Scavenger => (0.33f, 0.45f, 0.18f), // moss
+            _ => null
+        };
+
+        public static (float R, float G, float B) EyeBase(SlimeType kind, SlimeEmotion emotion, bool deep,
+            bool classic = false, float brightness = EyeBrightnessDefault)
+        {
+            var body = MainBodyColor(kind, classic);
+            if (EyeAccent(kind) is { } accent)
+            {
+                ToHsv(accent, out float hue, out float saturation, out _);
+                body = FromHsv(hue, saturation, Value(body));
+            }
+            return Shade(SlimeShape.EmotionTint(body, emotion), deep ? brightness * MouthShare : brightness);
+        }
+
+        /// <summary>Scale the floor with the setting so low brightness values still have an effect.</summary>
         public static (float R, float G, float B) Shade((float R, float G, float B) c, float factor)
         {
             ToHsv(c, out float h, out float s, out float v);
-            float nv = Math.Min(v * factor, v - 0.08f);
-            nv = Math.Max(nv, 0.02f);
-            float ns = Math.Min(1f, s * 1.15f + 0.05f);
-            return FromHsv(h, ns, nv);
+            float floor = MinEyeValue * factor / EyeBrightnessDefault;
+            float nv = Math.Max(0.02f, Math.Min(Math.Max(v * factor, floor), v - 0.08f));
+            return FromHsv(h, Math.Min(1f, s * 1.6f + 0.2f), nv);
         }
 
         /// <summary>A lighter shade for the lower lip of a hole.</summary>
         public static (float R, float G, float B) Lighten((float R, float G, float B) c)
         {
             ToHsv(c, out float h, out float s, out float v);
-            return FromHsv(h, s * 0.85f, Math.Min(1f, v * 1.25f + 0.08f));
+            return FromHsv(h, s * 0.8f, Math.Min(1f, v * 1.3f + 0.12f));
         }
 
         public static float Value((float R, float G, float B) c) => Math.Max(c.R, Math.Max(c.G, c.B));
@@ -102,11 +129,11 @@ namespace GoodForBusiness.Logic
         /// darker on the upper rim and lighter on the lower lip. Coverage blends the two. No highlight dot.
         /// </summary>
         public static (float R, float G, float B) RecessTexel((float R, float G, float B) body, (float R, float G, float B) eyeBase,
-            float coverage, float shadow, float rim, float lip)
+            float coverage, float shadow, float rim, float lip, float depth = EyeDepthDefault)
         {
-            var inside = Lerp(eyeBase, Scale(eyeBase, 0.55f), shadow);
-            var outside = Lerp(Scale(body, 0.6f), body, 1f - rim);
-            outside = Lerp(outside, Lighten(body), 0.6f * lip);
+            var inside = Scale(eyeBase, 1f - ShadowDarken * depth * shadow);
+            var outside = Scale(body, 1f - RimDarken * depth * rim);
+            if (lip > 0f) outside = Lerp(outside, Lighten(body), Math.Min(1f, LipBlend * depth) * lip);
             return Lerp(outside, inside, coverage);
         }
 
@@ -127,7 +154,7 @@ namespace GoodForBusiness.Logic
         public sealed class Relief
         {
             public int Width, Height;
-            /// <summary>0..1 inside a feature: 1 in the top third, fading to 0 at the bottom edge.</summary>
+            /// <summary>0..1 inside a feature: 1 at the top, fading to 0 halfway down.</summary>
             public float[] Shadow = Array.Empty<float>();
             /// <summary>1 on a texel just above a feature (its upper edge).</summary>
             public float[] Rim = Array.Empty<float>();
@@ -136,7 +163,7 @@ namespace GoodForBusiness.Logic
             /// <summary>Height of the surface: 0 on the body, negative inside a feature. Blurred.</summary>
             public float[] HeightMap = Array.Empty<float>();
 
-            private const int ScanCap = 128, EdgeTexels = 2;
+            private const int ScanCap = 128, EdgeTexels = 3;
 
             public static Relief Build(float[] coverage, int w, int h, bool[]? deep = null)
             {
@@ -150,15 +177,16 @@ namespace GoodForBusiness.Logic
                             int up = 0, down = 0;
                             while (up < ScanCap && y + 1 + up < h && coverage[(y + 1 + up) * w + x] >= 0.5f) up++;
                             while (down < ScanCap && y - 1 - down >= 0 && coverage[(y - 1 - down) * w + x] >= 0.5f) down++;
-                            float t = up / (float)(up + down + 1);
-                            r.Shadow[i] = t <= 1f / 3f ? 1f : 1f - SmoothStep((t - 1f / 3f) / (2f / 3f));
+                            float t = up / (float)Math.Max(1, up + down);
+                            r.Shadow[i] = 1f - SmoothStep(2f * t);
                         }
                         else
                         {
                             for (int k = 1; k <= EdgeTexels; k++)
                             {
-                                if (y - k >= 0 && coverage[(y - k) * w + x] >= 0.5f) r.Rim[i] = 1f;
-                                if (y + k < h && coverage[(y + k) * w + x] >= 0.5f) r.Lip[i] = 1f;
+                                float weight = 1f - 0.65f * (k - 1) / (EdgeTexels - 1);
+                                if (y - k >= 0 && coverage[(y - k) * w + x] >= 0.5f) r.Rim[i] = Math.Max(r.Rim[i], weight);
+                                if (y + k < h && coverage[(y + k) * w + x] >= 0.5f) r.Lip[i] = Math.Max(r.Lip[i], weight);
                             }
                         }
                     }
