@@ -16,7 +16,7 @@ namespace GoodForBusiness.Logic
         /// <summary>Seconds an item must lie still before it counts as at rest.</summary>
         public const float SettleSeconds = 2f;
         /// <summary>Item names the Forager never takes unless the owner changes the list.</summary>
-        public const string DefaultNeverTakes = "Beer";
+        public const string DefaultNeverTakes = "Beer, Chips";
 
         /// <summary>Why an item is not a forage item, or null when it is. The first reason that applies wins.</summary>
         public static string? LeftOutWhy(PorterItemFacts f, ISet<string>? never)

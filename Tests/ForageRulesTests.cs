@@ -125,10 +125,22 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void ChipsBagOutsideTheCasinoIsTaken()
+        public void ChipsBagIsSkippedByTheDefaultList()
         {
-            var f = Loose("Chips"); f.IsScrap = true; f.MadeBySlime = true;
-            Assert.Null(ForageRules.LeftOutWhy(f, SlimeCombat.ParseNames("Beer")));
+            var never = SlimeCombat.ParseNames(ForageRules.DefaultNeverTakes);
+            var f = Loose("Chips"); f.IsScrap = true;
+            Assert.Equal("on NeverTakes", ForageRules.LeftOutWhy(f, never));
+            f.MadeBySlime = true;
+            Assert.Equal("on NeverTakes", ForageRules.LeftOutWhy(f, never));
+        }
+
+        [Fact]
+        public void ScrapPrizeInsideTheCasinoIsSkipped()
+        {
+            var f = Loose("Gold bar"); f.IsScrap = true; f.InCasino = true;
+            Assert.Equal("inside the casino", ForageRules.LeftOutWhy(f, SlimeCombat.ParseNames(ForageRules.DefaultNeverTakes)));
+            f.MadeBySlime = true;
+            Assert.Equal("inside the casino", ForageRules.LeftOutWhy(f, None));
         }
 
         [Fact]

@@ -401,7 +401,7 @@ It gathers the loose items on the surface that belong to neither the Porter (ite
 | `ForageRangeMeters` | 60 | How far from the ship a grown Forager looks (5 to 300). |
 | `ForageRangeMetersTooBig` | 120 | The same for a too-big Forager (5 to 400). |
 | `CarryCountPerSizeStage` | 1,1,3,6 | Items per trip, per size stage. Only the too-big slime carries more than one. |
-| `NeverTakes` | `Beer` | Comma-separated item names it never takes (exact name, case ignored). Default: the mugs on the Lethal Casino bar. |
+| `NeverTakes` | `Beer, Chips` | Comma-separated item names it never takes (exact name, case ignored). Default: the mugs on the Lethal Casino bar and the casino chip bags. |
 
 With `[General] DebugLogging` on, the log shows `Forager Slime: <n> forage item(s) in range` once per landing (with the reasons any were left), `takes <item>, <d> m from the ship`, `brought <item> to the ship` and `dropped <item> (<reason>)`. The Forager takes only loose loot. It never takes an item inside the Lethal Casino, the beer mugs on its bar (found by their item type) or an item on `NeverTakes`. It also skips an untouched item that is not scrap and lies under a roof. It never lands a super jump inside the casino. Debug logging gives `skips <item>: <reason>.` once per item per landing. The Porter and the Casino Slime's chips are unchanged.
 
