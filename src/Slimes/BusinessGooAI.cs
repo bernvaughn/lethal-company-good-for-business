@@ -680,7 +680,7 @@ namespace GoodForBusiness.Slimes
             var pos = transform.position;
             bool aboard = IsAboard(round);
             bool onGround = ShipWalkMap.OnMap(pos, out var floorKind) && floorKind == FloorKind.Ground;
-            var place = HopLocation.Of(InFacility, aboard, onGround);
+            var place = HopLocation.Of(InFacility, aboard, onGround, CasinoIndoors(pos));
             bool outside = place != HopPlace.Ship;
             float maxHop = HopLength.Range(SizeConfig.StageScale(SizeStage.Value), GoodForBusinessPlugin.ModConfig.HopLengthMultiplier.Value).max;
             if (TrySuperJumpTravel(round, pos)) return;
@@ -775,6 +775,8 @@ namespace GoodForBusiness.Slimes
                     && CasinoStall.RepickInstead(CasinoWatch.Inside(pos), CasinoWatch.Inside(_ladderGoal)))
                 {
                     // A stall inside the casino picks another spot. It never makes a long flat jump.
+                    // The second stall with no hop between uses the indoor last resort (at most once per 30 s).
+                    if (CasinoLastResort(round, pos)) return;
                     _ladderStall.Reset();
                     Casino.OnStalled(pos);
                     return;
@@ -1868,7 +1870,7 @@ namespace GoodForBusiness.Slimes
             if (InFacility && why == HopRefusal.NoFloor) LogFacilityFloor(transform.position);
             if (!_stuck.LogDue(Time.time)) return;
             bool ground = ShipWalkMap.OnMap(transform.position, out var floor) && floor == FloorKind.Ground;
-            var place = HopLocation.Line(HopLocation.Of(InFacility, IsAboard(round), ground), InFacility ? InteriorName() : "");
+            var place = HopLocation.Line(HopLocation.Of(InFacility, IsAboard(round), ground, CasinoIndoors(transform.position)), InFacility ? InteriorName() : "");
             var local = round.elevatorTransform != null ? round.elevatorTransform.InverseTransformPoint(transform.position) : transform.position;
             string blocker = _hopper != null && _hopper.LastBlocker.Length > 0 ? $", blocker {_hopper.LastBlocker}" : "";
             if (why == HopRefusal.PathBlocked && _lastNarrow > 0f)
