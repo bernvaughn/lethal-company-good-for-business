@@ -254,6 +254,7 @@ namespace GoodForBusiness.Slimes
                 case WanderAction.KeepWandering:
                     break; // the travel plan picks the next spot when its rest ends
                 case WanderAction.Return:
+                    if (InFacility) { BeginIndoorHome(round, turnReason.ToString()); break; }
                     if (_mode != Mode.Returning || _plan.Mode == TravelMode.Resting)
                     {
                         if (_mode != Mode.Returning) LogTurnBack(turnReason, wanderIn, monsterWho);

@@ -193,6 +193,12 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             var pos = transform.position;
             if (_sync == null || !_sync.Grown.Value || _hopper == null || _hopper.IsHopping || SlimeLaunch.IsLaunching(_sync) || isEnemyDead || Captured || IsFloating || (IsAway && !beeTrip) || round.elevatorTransform == null) return false;
+            if (FacilitySide.Crosses(InFacility, GooSpawner.InFacilityAt(destination)))
+            {
+                _superJumpWhy = "CrossesFacility";
+                RefuseSuperJump(_superJumpWhy);
+                return false;
+            }
             float straight = Flat(pos, destination);
             if (straight < 2f * TargetRadius + 1f)
             {
@@ -345,6 +351,12 @@ namespace GoodForBusiness.Slimes
                 bool wide = pick.Tried > HelperJump.BesideCount;
                 string line = SuperJumpLog.RescueSpotLine(T3(landing), Flat(dest, landing), pick.Waived, wide);
                 ModLog.DebugEvery(line);
+            }
+            if (FacilitySide.Crosses(InFacility, GooSpawner.InFacilityAt(landing)))
+            {
+                _superJumpWhy = "CrossesFacility";
+                RefuseSuperJump(_superJumpWhy);
+                return false;
             }
             SuperJumpCooldown.GateAllow(SuperJumpStarts, Time.time); // the start takes a slot
             float flat = Flat(pos, landing);

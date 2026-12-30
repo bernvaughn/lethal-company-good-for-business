@@ -170,7 +170,8 @@ namespace GoodForBusiness.Slimes
                     Flee(NearestMonster(turnBack + 1f) is EnemyAI m ? m.transform.position : transform.position);
                     return true;
                 case ScoutAction.TeleportHome:
-                    TeleportToShipIfOutside();
+                    if (InFacility && !ShipRecall.Active) BeginIndoorHome(round, "trip ended");
+                    else TeleportToShipIfOutside();
                     return true;
             }
             return false;

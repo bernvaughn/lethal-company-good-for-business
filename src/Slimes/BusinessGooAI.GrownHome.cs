@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using GoodForBusiness.Logic;
 using UnityEngine;
+using UnityEngine.AI;
 
 namespace GoodForBusiness.Slimes
 {
@@ -14,6 +15,7 @@ namespace GoodForBusiness.Slimes
         private sealed class GrownHomeState
         {
             public bool Active;
+            public string? ReturnReason;
             /// <summary>The slime left by the door. The normal walk or flight home runs the rest.</summary>
             public bool Outdoor;
             public int Door = -1;
@@ -36,12 +38,18 @@ namespace GoodForBusiness.Slimes
         private bool GrownHomeInside => _gh.Active && !_gh.Outdoor;
 
         /// <summary>Host only. A door-size slime that grew inside the facility starts its trip out.</summary>
-        private void BeginGrownHome(StartOfRound round)
+        private void BeginGrownHome(StartOfRound round) => BeginIndoorHome(round, null);
+
+        private void BeginIndoorHome(StartOfRound round, string? reason)
         {
             if (!IsServer || IsTooBig) return;
-            _gh = new GrownHomeState { Active = true, Since = Time.time };
+            if (GrownHomeInside) return;
+            _gh = new GrownHomeState { Active = true, Since = Time.time, ReturnReason = reason };
+            _mode = Mode.Inside;
+            _goal3 = null;
+            _ladderGoal = transform.position;
             _gh.Watch.Seed(Time.time, 1e9f);
-            ClearTripHold(true);
+            ClearTripHold(false);
             RefreshDoors(round, true);
             PickGrownDoor(-1);
             _plan.Rest(0.1f);
@@ -74,7 +82,9 @@ namespace GoodForBusiness.Slimes
             _gh.NextDist = 0f;
             _gh.Dist = DoorDistance(pos);
             _gh.Watch.Seed(Time.time, _gh.Dist);
-            if (first) ModLog.Debug(GrownHome.GoingHomeLine(Kind.ToString(), GrownHome.Label(id)));
+            if (first) ModLog.Debug(_gh.ReturnReason == null
+                ? GrownHome.GoingHomeLine(Kind.ToString(), GrownHome.Label(id))
+                : $"Slime inside, going home ({Kind}): via {GrownHome.Label(id)} ({_gh.ReturnReason})");
             return true;
         }
 
@@ -161,7 +171,12 @@ namespace GoodForBusiness.Slimes
                     break;
                 }
                 case GrownHomeStep.Teleport:
-                    GrownHomeTeleport("no way past a refused hop", Flat(pos, door.inside));
+                    if (_gh.ReturnReason == null) GrownHomeTeleport("no way past a refused hop", Flat(pos, door.inside));
+                    else
+                    {
+                        _gh.Watch.Seed(Time.time, _gh.Dist);
+                        IndoorStalled(round);
+                    }
                     return true;
                 case GrownHomeStep.Climb:
                     if (TryLadderJump(round, pos, door.inside, false)) return true;
@@ -187,11 +202,54 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. A stalled hop on the inside leg asks for another route.</summary>
         private void GrownHomeStalled(Vector3 pos)
         {
+            if (InFacility && IndoorStalled(StartOfRound.Instance)) return;
             _gh.StallDue = true;
             _gh.StallSpot = pos;
             _ladderStall.Reset();
             _ladderTries.Reset();
             _plan.Rest(0.1f);
+        }
+
+        private int _indoorFailures;
+        private float _lastIndoorMove = float.NegativeInfinity;
+
+        // Count whole failed routes, not individual hop candidates or frames in a backoff.
+        private bool IndoorStalled(StartOfRound round)
+        {
+            if (!IndoorLastResort.Due(++_indoorFailures, Time.time, _lastIndoorMove)) return false;
+            var pos = transform.position;
+            var corners = NavCorners3(pos, _ladderGoal, out _);
+            Vector3? target = null;
+            string via = "route point";
+            if (corners != null)
+            {
+                foreach (var corner in corners)
+                {
+                    if (!NavMesh.SamplePosition(corner, out var hit, 1.5f, NavMesh.AllAreas)) continue;
+                    if (!IndoorLastResort.CanUseCorner(Vector3.Distance(pos, hit.position), GooSpawner.InFacilityAt(hit.position))) continue;
+                    target = hit.position;
+                    break;
+                }
+            }
+            if (!target.HasValue)
+            {
+                RefreshDoors(round, true);
+                target = TripInDoor();
+                int id = target.HasValue && target == _fireIn && _hasFire ? _fireId : 0;
+                if (!target.HasValue && NearestInsideDoor(pos, out id) < float.MaxValue && TryEntrance(id, out var door))
+                    target = door.inside;
+                if (!target.HasValue) return false;
+                via = GrownHome.Label(id);
+            }
+            ModLog.Debug(IndoorLastResort.Line(Kind.ToString(), via, target.Value.ToString("F1"), _indoorFailures));
+            _lastIndoorMove = Time.time;
+            _indoorFailures = 0;
+            _ladderStall.Reset();
+            _ladderTries.Reset();
+            _stallBackoffUntil = 0f;
+            _gh.Waypoint = null;
+            Teleport(round.elevatorTransform.InverseTransformPoint(target.Value), true);
+            return true;
         }
 
         private void GrownHomeWaypoint(Vector3 pos, Vector3 door)
