@@ -128,10 +128,9 @@ namespace GoodForBusiness.Tests
         {
             var chase = new DistractMonster { Name = "ForestGiant", Alive = true, Outside = true, Pos = (70f, 0f), Chasing = true, Speed = 10f };
             var calm = chase; calm.Chasing = false;
-            var ig = SlimeCombat.ParseNames(SlimeCombat.DefaultIgnored);
             var none = SlimeCombat.ParseNames("");
             var players = new[] { (65f, 0f) };
-            int Pick(DistractMonster m, float reach) => DistractRoute.PickTarget(new[] { m }, players, null, (0f, 0f), 0f, true, 40f, ig, none, null, reach);
+            int Pick(DistractMonster m, float reach) => DistractRoute.PickTarget(new[] { m }, players, null, (0f, 0f), 0f, true, 40f, none, null, reach);
             Assert.Equal(-1, Pick(chase, 0f));
             Assert.Equal(0, Pick(chase, 80f));
             Assert.Equal(-1, Pick(calm, 80f));

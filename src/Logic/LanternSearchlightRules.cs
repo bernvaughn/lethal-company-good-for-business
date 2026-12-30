@@ -45,9 +45,9 @@ namespace GoodForBusiness.Logic
 
         /// <summary>
         /// Index of the eligible monster nearest the ship, or -1. Skipped: dead, inside, beyond reach, harmless,
-        /// on the slime ignore list or on the searchlight ignore list. A tie goes to the lower id.
+        /// on the searchlight ignore list. A tie goes to the lower id.
         /// </summary>
-        public static int Pick(IReadOnlyList<SearchCandidate> c, int count, float reach, ISet<string> ignored, ISet<string> harmless, ISet<string> extra)
+        public static int Pick(IReadOnlyList<SearchCandidate> c, int count, float reach, ISet<string> notHostile, ISet<string> extra)
         {
             int best = -1;
             for (int i = 0; i < count && i < c.Count; i++)
@@ -57,7 +57,7 @@ namespace GoodForBusiness.Logic
                 if (!string.IsNullOrEmpty(m.Name))
                 {
                     var n = m.Name!.Trim();
-                    if (SlimeCombat.IsHarmless(n, harmless) || ignored.Contains(n) || extra.Contains(n)) continue;
+                    if (SlimeCombat.IsNotHostile(n, notHostile) || extra.Contains(n)) continue;
                 }
                 if (best < 0 || m.ShipMeters < c[best].ShipMeters || (m.ShipMeters == c[best].ShipMeters && m.Id < c[best].Id)) best = i;
             }

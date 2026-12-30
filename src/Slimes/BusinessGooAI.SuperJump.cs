@@ -143,7 +143,7 @@ namespace GoodForBusiness.Slimes
                 return false;
             }
             float monster = NearestMonster(out var who);
-            bool attacked = who != null && monster <= MonsterAttack.ProfileFor(who.enemyType != null ? who.enemyType.enemyName : null).Reach + 3f;
+            bool attacked = who != null && IsThreat(who, new ThreatSets(GoodForBusinessPlugin.ModConfig)) && monster <= SlimeCombat.Reach(who.enemyType != null ? who.enemyType.enemyName : null) + 3f;
             var input = new SuperJumpInput
             {
                 Enabled = true,

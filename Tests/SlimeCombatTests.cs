@@ -9,13 +9,15 @@ namespace GoodForBusiness.Tests
         private static CombatSettings S(int min = 2, int dmg = 1, string kinds = "Equipment,BeeLover") =>
             new CombatSettings { FightBackMinStage = min, FightBackDamage = dmg, FightBackKinds = SlimeCombat.ParseKinds(kinds) };
 
-        private static readonly System.Collections.Generic.ISet<string> Def = SlimeCombat.ParseNames(SlimeCombat.DefaultIgnored);
+        private static readonly System.Collections.Generic.ISet<string> Def = SlimeCombat.ParseNames(SlimeCombat.DefaultNotHostile);
+        private static readonly System.Collections.Generic.ISet<string> None = SlimeCombat.ParseNames("");
+        private static readonly SlimeType[] Kinds = (SlimeType[])System.Enum.GetValues(typeof(SlimeType));
 
         [Fact]
-        public void DefaultIgnoreListHasTheEightNames()
+        public void DefaultListHasTheFourNames()
         {
-            Assert.Equal(9, Def.Count); Assert.Contains("Tulip Snake", Def);
-            foreach (var n in new[] { "Flowerman", "Girl", "Masked", "Manticoil", "Docile Locust Bees", "Hoarding bug", "Blob", "Puffer" })
+            Assert.Equal(4, Def.Count);
+            foreach (var n in new[] { "Manticoil", "Docile Locust Bees", "Tulip Snake", "Jumping Spider" })
             {
                 Assert.Contains(n, Def);
                 Assert.False(SlimeCombat.Attacks(n, SlimeType.Equipment, Def));
@@ -24,13 +26,13 @@ namespace GoodForBusiness.Tests
 
         [Theory]
         [InlineData("Raptor")] [InlineData("T-rex")] [InlineData("MouthDog")] [InlineData("Bunker Spider")] [InlineData("Orb Weaver")] [InlineData("Some Modded Thing")]
-        public void OtherMonstersAttack(string name) => Assert.True(SlimeCombat.Attacks(name, SlimeType.Equipment, Def));
+        public void OtherMonstersMayAttack(string name) => Assert.True(SlimeCombat.Attacks(name, SlimeType.Equipment, Def));
 
         [Fact]
         public void MatchingIgnoresCaseAndSpaces()
         {
-            Assert.False(SlimeCombat.Attacks("flowerman", SlimeType.Equipment, Def));
-            Assert.False(SlimeCombat.Attacks(" Hoarding bug ", SlimeType.Equipment, Def));
+            Assert.False(SlimeCombat.Attacks("jumping spider", SlimeType.Equipment, Def));
+            Assert.False(SlimeCombat.Attacks(" Tulip Snake ", SlimeType.Equipment, Def));
             Assert.False(SlimeCombat.Attacks("Hoarding bug", SlimeType.Equipment, SlimeCombat.ParseNames(" hoarding BUG , ")));
         }
 
@@ -45,11 +47,10 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void NeverGooOrNull()
         {
-            var none = SlimeCombat.ParseNames("");
-            Assert.False(SlimeCombat.Attacks(GooNames.EnemyName, SlimeType.Equipment, none));
-            Assert.False(SlimeCombat.Attacks(null, SlimeType.Equipment, none));
-            Assert.False(SlimeCombat.Attacks("", SlimeType.Equipment, none));
-            Assert.True(SlimeCombat.Attacks("Hoarding bug", SlimeType.Equipment, none));
+            Assert.False(SlimeCombat.Attacks(GooNames.EnemyName, SlimeType.Equipment, None));
+            Assert.False(SlimeCombat.Attacks(null, SlimeType.Equipment, None));
+            Assert.False(SlimeCombat.Attacks("", SlimeType.Equipment, None));
+            Assert.True(SlimeCombat.Attacks("Hoarding bug", SlimeType.Equipment, None));
         }
 
         [Fact] public void SmallSlimeFlees() =>
@@ -97,146 +98,62 @@ namespace GoodForBusiness.Tests
             Assert.False(SlimeCombat.CanAttack(null, list));
         }
 
-        private static readonly System.Collections.Generic.ISet<string> Big = SlimeCombat.ParseNames(SlimeCombat.DefaultIgnoredTooBig);
-
-        [Fact] public void DefaultTooBigListHasTenNames() { Assert.Equal(11, Big.Count); Assert.DoesNotContain("Puffer", Big); Assert.Contains("Red Locust Bees", Big); }
-
         [Theory]
-        [InlineData("Raptor")] [InlineData("Bunker Spider")] [InlineData("Centipede")] [InlineData("Baboon hawk")]
-        [InlineData("Old Tarantula")] [InlineData("Orb Weaver")] [InlineData("Ogre-faced Spider")] [InlineData("Trapdoor Spider")]
-        [InlineData("Tarantula Wolf Spider")] [InlineData("Jumping Spider")]
-        public void ListedMonsterAttacksGrownButNotTooBig(string name)
-        {
-            Assert.True(SlimeCombat.Attacks(name, SlimeType.Equipment, false, Def, Big));
-            Assert.False(SlimeCombat.Attacks(name, SlimeType.Equipment, true, Def, Big));
-        }
-
-        [Theory]
-        [InlineData("MouthDog")] [InlineData("ForestGiant")] [InlineData("T-rex")] [InlineData("Crawler")] [InlineData("Stegosaurus")] [InlineData("Some Modded Thing")]
-        public void OtherMonstersAttackBothSizes(string name)
-        {
-            Assert.True(SlimeCombat.Attacks(name, SlimeType.Equipment, false, Def, Big));
-            Assert.True(SlimeCombat.Attacks(name, SlimeType.Equipment, true, Def, Big));
-        }
-
-        [Fact]
-        public void TooBigListMatchesCaseAndSpaces()
-        {
-            Assert.False(SlimeCombat.Attacks(" raptor ", SlimeType.Equipment, true, Def, Big));
-            Assert.False(SlimeCombat.Attacks("Dog", SlimeType.Equipment, true, Def, SlimeCombat.ParseNames(" DOG , ")));
-        }
-
-        [Fact]
-        public void ShrinkingBelowTheLimitMakesItAttackableAgain()
-        {
-            Assert.False(SlimeCombat.Attacks("Raptor", SlimeType.Equipment, true, Def, Big));
-            Assert.True(SlimeCombat.Attacks("Raptor", SlimeType.Equipment, false, Def, Big));
-        }
-
-        [Fact]
-        public void IgnoreListStillWinsAtBothSizes()
-        {
-            Assert.False(SlimeCombat.Attacks("Flowerman", SlimeType.Equipment, false, Def, Big));
-            Assert.False(SlimeCombat.Attacks("Flowerman", SlimeType.Equipment, true, Def, Big));
-            Assert.False(SlimeCombat.Attacks("Red Locust Bees", SlimeType.BeeLover, false, Def, Big));
-            Assert.False(SlimeCombat.Attacks("Red Locust Bees", SlimeType.Equipment, true, Def, Big));
-            Assert.True(SlimeCombat.Attacks("Red Locust Bees", SlimeType.Equipment, false, Def, Big));
-        }
-
-        [Fact]
-        public void PufferIgnoresEverySlimeAndScaresNone()
-        {
-            foreach (SlimeType k in System.Enum.GetValues(typeof(SlimeType)))
-                foreach (var big in new[] { false, true })
-                {
-                    Assert.False(SlimeCombat.Attacks("Puffer", k, big, Def, Big));
-                    Assert.False(SlimeCombat.Threatens("Puffer", k, big, Def, Big, SlimeCombat.ParseNames("")));
-                }
-        }
-
-        [Fact]
-        public void LeavesTooBigAloneOnlyWhenTooBig()
-        {
-            Assert.False(SlimeCombat.LeavesTooBigAlone("Raptor", false, Big));
-            Assert.True(SlimeCombat.LeavesTooBigAlone("Raptor", true, Big));
-            Assert.False(SlimeCombat.LeavesTooBigAlone("MouthDog", true, Big));
-            Assert.False(SlimeCombat.LeavesTooBigAlone(null, true, Big));
-        }
-
-        private static readonly System.Collections.Generic.ISet<string> Harm = SlimeCombat.ParseNames(SlimeCombat.DefaultHarmless);
-        private static readonly System.Collections.Generic.ISet<string> TooBigList = SlimeCombat.ParseNames(SlimeCombat.DefaultIgnoredTooBig);
-        private static readonly SlimeType[] Kinds = (SlimeType[])System.Enum.GetValues(typeof(SlimeType));
-
-        [Theory]
-        [InlineData("Manticoil")] [InlineData("Docile Locust Bees")] [InlineData(" manticoil ")]
-        public void HarmlessCreatureNeverThreatensAnyKindOrSize(string name)
+        [InlineData("Manticoil")] [InlineData("Docile Locust Bees")] [InlineData(" manticoil ")] [InlineData("Jumping Spider")] [InlineData("Tulip Snake")]
+        public void ListedCreatureNeverThreatensNorHurts(string name)
         {
             foreach (var k in Kinds)
-                foreach (var big in new[] { false, true })
-                {
-                    Assert.False(SlimeCombat.Threatens(name, k, big, Def, TooBigList, Harm));
-                    // Even with empty ignore lists the harmless list wins.
-                    Assert.False(SlimeCombat.Threatens(name, k, big, SlimeCombat.ParseNames(""), SlimeCombat.ParseNames(""), Harm));
-                }
-        }
-
-        [Theory]
-        [InlineData("Flowerman")] [InlineData("Girl")] [InlineData("Masked")] [InlineData("Hoarding bug")] [InlineData("Blob")]
-        public void MonsterOnIgnoreListDoesNotThreaten(string name)
-            => Assert.False(SlimeCombat.Threatens(name, SlimeType.Scout, false, Def, TooBigList, Harm));
-
-        [Fact]
-        public void TooBigIgnoreListOnlySparesTooBigSlimes()
-        {
-            Assert.False(SlimeCombat.Threatens("Raptor", SlimeType.Scout, true, Def, TooBigList, Harm));
-            Assert.False(SlimeCombat.Threatens("Bunker Spider", SlimeType.Scout, true, Def, TooBigList, Harm));
-            Assert.True(SlimeCombat.Threatens("Raptor", SlimeType.Scout, false, Def, TooBigList, Harm));
-            Assert.True(SlimeCombat.Threatens("Red Locust Bees", SlimeType.Scout, false, Def, TooBigList, Harm));
-            Assert.False(SlimeCombat.Threatens("Red Locust Bees", SlimeType.Scout, true, Def, TooBigList, Harm));
-            Assert.False(SlimeCombat.Attacks("Red Locust Bees", SlimeType.Scout, true, Def, TooBigList));
-            Assert.True(SlimeCombat.Attacks("Red Locust Bees", SlimeType.Scout, false, Def, TooBigList));
-            foreach (var big in new[] { false, true })
             {
-                Assert.False(SlimeCombat.Threatens("Tulip Snake", SlimeType.Scout, big, Def, TooBigList, Harm));
-                Assert.False(SlimeCombat.Attacks("Tulip Snake", SlimeType.Scout, big, Def, TooBigList));
+                Assert.False(SlimeCombat.Threatens(name, k, Def, true));
+                Assert.False(SlimeCombat.CanHurt(name, k, Def, true));
             }
-            Assert.Contains("Tulip Snake", Harm);
-            Assert.True(SlimeCombat.Threatens("Trapdoor Spider", SlimeType.Scout, false, Def, TooBigList, Harm));
         }
 
         [Fact]
-        public void StegosaurusAlwaysThreatensEvenOnBothIgnoreLists()
+        public void MonsterWithoutAnAttackDoesNotThreatenOrHurt()
         {
-            var both = SlimeCombat.ParseNames("Stegosaurus");
-            foreach (var big in new[] { false, true })
-                Assert.True(SlimeCombat.Threatens("Stegosaurus", SlimeType.Scout, big, both, both, Harm));
-            Assert.True(SlimeCombat.Threatens("Stegosaurus", SlimeType.Scout, false, Def, TooBigList, Harm));
+            foreach (var k in Kinds)
+            {
+                Assert.False(SlimeCombat.Threatens("Hoarding bug", k, Def, false));
+                Assert.False(SlimeCombat.CanHurt("Hoarding bug", k, Def, false));
+                Assert.True(SlimeCombat.Threatens("Raptor", k, Def, true));
+                Assert.True(SlimeCombat.CanHurt("Raptor", k, Def, true));
+            }
         }
 
         [Fact]
-        public void HarmlessBeatsStegosaurus()
-            => Assert.False(SlimeCombat.Threatens("Stegosaurus", SlimeType.Scout, false, Def, TooBigList, SlimeCombat.ParseNames("Stegosaurus")));
+        public void BeesSpareBeeLoverEvenWithAnAttack()
+        {
+            Assert.False(SlimeCombat.CanHurt("Red Locust Bees", SlimeType.BeeLover, Def, true));
+            Assert.True(SlimeCombat.CanHurt("Red Locust Bees", SlimeType.Scout, Def, true));
+        }
+
+        [Fact]
+        public void StegosaurusIsAlwaysFearedUnlessListed()
+        {
+            Assert.True(SlimeCombat.Threatens("Stegosaurus", SlimeType.Scout, Def, false));
+            Assert.False(SlimeCombat.Threatens("Stegosaurus", SlimeType.Scout, SlimeCombat.ParseNames("Stegosaurus"), true));
+        }
 
         [Fact]
         public void NoNameOrASlimeNeverThreatens()
         {
-            Assert.False(SlimeCombat.Threatens(null, SlimeType.Scout, false, Def, TooBigList, Harm));
-            Assert.False(SlimeCombat.Threatens("", SlimeType.Scout, false, Def, TooBigList, Harm));
-            Assert.False(SlimeCombat.Threatens(GooNames.EnemyName, SlimeType.Scout, false, Def, TooBigList, Harm));
+            Assert.False(SlimeCombat.Threatens(null, SlimeType.Scout, Def, true));
+            Assert.False(SlimeCombat.Threatens("", SlimeType.Scout, Def, true));
+            Assert.False(SlimeCombat.Threatens(GooNames.EnemyName, SlimeType.Scout, Def, true));
         }
 
         [Fact]
-        public void HarmlessNamesAreTrimmedAndCaseInsensitive()
+        public void NamesAreTrimmedAndCaseInsensitive()
         {
             var h = SlimeCombat.ParseNames(" some BIRD , ");
-            Assert.True(SlimeCombat.IsHarmless("Some Bird", h));
-            Assert.True(SlimeCombat.IsHarmless(" some bird ", h));
-            Assert.False(SlimeCombat.Attacks("Some Bird", SlimeType.Scout, false, SlimeCombat.ParseNames(""), SlimeCombat.ParseNames(""), h));
+            Assert.True(SlimeCombat.IsNotHostile("Some Bird", h));
+            Assert.True(SlimeCombat.IsNotHostile(" some bird ", h));
+            Assert.False(SlimeCombat.Attacks("Some Bird", SlimeType.Scout, h));
         }
-    
-        private static bool Keeps(string name, SlimeType kind, string ignored = "", string harmless = "")
-            => SlimeCombat.KeepsClearOf(name, kind, SlimeCombat.ParseNames(SlimeCombat.DefaultAlwaysKeepClear),
-                SlimeCombat.ParseNames(ignored), SlimeCombat.ParseNames(harmless));
+
+        private static bool Keeps(string name, SlimeType kind, string notHostile = "")
+            => SlimeCombat.KeepsClearOf(name, kind, SlimeCombat.ParseNames(SlimeCombat.DefaultAlwaysKeepClear), SlimeCombat.ParseNames(notHostile));
 
         [Fact]
         public void KeepsClearOf_ListedName_AnySize()
@@ -247,11 +164,10 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void KeepsClearOf_IgnoreListsWin()
+        public void KeepsClearOf_NotHostileListWins()
         {
-            Assert.False(Keeps("Stegosaurus", SlimeType.Porter, ignored: "Stegosaurus"));
+            Assert.False(Keeps("Stegosaurus", SlimeType.Porter, notHostile: "Stegosaurus"));
             Assert.True(Keeps("Red Locust Bees", SlimeType.Porter));
-            Assert.False(Keeps("Stegosaurus", SlimeType.Porter, harmless: "Stegosaurus"));
         }
 
         [Fact]

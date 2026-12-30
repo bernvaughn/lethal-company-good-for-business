@@ -32,15 +32,12 @@ namespace GoodForBusiness.Slimes
 
         bool IVisibleThreat.IsThreatDead() => ThreatDead();
 
-        /// <summary>True when an Old Bird must drop this slime: dead, floating, captured, in the facility, or on an ignore list.</summary>
+        /// <summary>True when an Old Bird must drop this slime: dead, floating, captured, in the facility, or the Old Bird is on the not-hostile list.</summary>
         internal bool ThreatDead()
         {
             if (isEnemyDead || IsFloating || Captured || InFacility) return true;
             var cfg = GoodForBusinessPlugin.ModConfig;
-            return !OldBirdAim.Eligible(OldBirdAim.EnemyName, Kind, IsTooBig,
-                SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value),
-                SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value))
-                || SlimeCombat.IsHarmless(OldBirdAim.EnemyName, SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value));
+            return SlimeCombat.IsNotHostile("RadMech", SlimeCombat.ParseNames(cfg.CreaturesNotHostileToPlayers.Value));
         }
     }
 }
