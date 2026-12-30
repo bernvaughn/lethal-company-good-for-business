@@ -16,6 +16,7 @@ namespace GoodForBusiness.Slimes
         {
             public BeamLine Line = null!;
             public Transform? Target;
+            public Transform? Head;
             public Collider? Body;
             public string Name = "";
             public float Level;
@@ -28,6 +29,10 @@ namespace GoodForBusiness.Slimes
 
         private static readonly Color[] Colors = BuildColors();
         private readonly BusinessGooAI _goo;
+        private BabySlime? _visual;
+        private Transform? _body;
+        private Transform? _beacon;
+        private float _top;
         private readonly Dictionary<ulong, Slot> _slots = new Dictionary<ulong, Slot>();
         private readonly List<ulong> _gone = new List<ulong>();
         private readonly List<(ulong id, float meters)> _turrets = new List<(ulong id, float meters)>(4);
@@ -105,15 +110,34 @@ namespace GoodForBusiness.Slimes
             return nm != null ? (float)nm.ServerTime.Time : Time.time;
         }
 
+        // Follow the animated body in world space. Parenting the line to a squashed dome
+        // would also stretch and rotate its segments. The body can be rebuilt mid-beam.
+        private Vector3 BeamOrigin()
+        {
+            if (_visual == null) _visual = _goo.GetComponent<BabySlime>();
+            var renderer = _visual != null ? _visual.BodyRenderer : null;
+            if (renderer == null) return _goo.transform.position + Vector3.up * 0.6f;
+            if (_body != renderer.transform)
+            {
+                _body = renderer.transform;
+                _beacon = _body.Find("Decor/Decor_BeaconDome");
+                var mesh = _body.GetComponent<MeshFilter>();
+                _top = mesh != null && mesh.sharedMesh != null ? mesh.sharedMesh.bounds.max.y : 1f;
+            }
+            return _beacon != null ? _beacon.position : renderer.transform.TransformPoint(Vector3.up * _top);
+        }
+
         private void Start(ulong id)
         {
             if (!Resolve(NetworkManager.Singleton, id, out var t)) return;
-            var origin = _goo.transform.Find("DistractBeacon");
-            var line = origin != null
-                ? new BeamLine(origin, Vector3.zero, "DistractBeamPivot", "DistractBeamSegment", Segments, true)
-                : new BeamLine(_goo.transform, new Vector3(0f, 0.6f, 0f), "DistractBeamPivot", "DistractBeamSegment", Segments, true);
-            string name = t.GetComponent<Turret>() != null ? "Turret" : (t.GetComponent<EnemyAI>()?.enemyType?.enemyName ?? t.name);
-            var s = new Slot { Line = line, Target = t, Body = t.GetComponentInChildren<Collider>(), Name = name, Level = 1f, On = true };
+            var line = new BeamLine(_goo.transform, Vector3.zero, "DistractBeamPivot", "DistractBeamSegment", Segments, true);
+            var turret = t.GetComponentInChildren<Turret>();
+            Transform? head = null;
+            var end = DistractBeamRules.EndPoint(turret != null, turret != null && turret.aimPoint != null, turret != null && turret.centerPoint != null);
+            if (end == DistractBeamRules.BeamEnd.Aim) head = turret!.aimPoint;
+            else if (end == DistractBeamRules.BeamEnd.Centre) head = turret!.centerPoint;
+            string name = turret != null ? $"Turret #{id}" : (t.GetComponent<EnemyAI>()?.enemyType?.enemyName ?? t.name);
+            var s = new Slot { Line = line, Target = t, Head = head, Body = t.GetComponentInChildren<Collider>(), Name = name, Level = 1f, On = true };
             s.End = Centre(s);
             _slots[id] = s;
             if (ModLog.DebugOn) ModLog.Debug(DistractBeamRules.StartLog(name));
@@ -122,13 +146,15 @@ namespace GoodForBusiness.Slimes
         private static Vector3 Centre(Slot s)
         {
             if (s.Target == null) return s.End;
+            if (s.Head != null) return s.Head.position;
             return s.Body != null ? s.Body.bounds.center : s.Target.position + Vector3.up;
         }
 
         private void Draw(Slot s, float width, float pulse, float scale)
         {
             var pivot = s.Line.Pivot;
-            Vector3 origin = pivot.position;
+            Vector3 origin = BeamOrigin();
+            pivot.position = origin;
             if (s.Target != null) s.End = Centre(s);
             Vector3 to = s.End - origin;
             float dist = to.magnitude;
@@ -140,6 +166,7 @@ namespace GoodForBusiness.Slimes
                 var round = StartOfRound.Instance;
                 int mask = round != null ? round.collidersAndRoomMaskAndDefault : Physics.DefaultRaycastLayers;
                 bool hit = Physics.Raycast(origin, to / dist, out var h, dist, mask, QueryTriggerInteraction.Ignore);
+                if (hit && s.Target != null && h.transform.IsChildOf(s.Target)) hit = false;
                 s.Cut = DistractBeamRules.Length(dist, hit, hit ? h.distance : 0f);
             }
             float length = s.On && s.Cut >= 0f ? Mathf.Min(s.Cut, dist) : dist;

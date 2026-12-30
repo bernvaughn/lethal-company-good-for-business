@@ -15,6 +15,29 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void MovingPlayersDoNotPullAGuardOffAHeldTurretButAMonsterCan()
+        {
+            var guard = T(1, 20, 0);
+            guard.Held = true;
+            var player = P((0, 0, "Bo"));
+            Assert.Equal(1UL, ThreatPick.Choose((0, 0), player, new[] { guard, T(2, 5, 0) }, guard, 30f).Threat.Id);
+            var monster = T(3, 2, 0, ThreatKind.Monster);
+            Assert.Equal(3UL, ThreatPick.Choose((0, 0), player, new[] { guard, monster }, guard, 30f).Threat.Id);
+        }
+
+        [Fact]
+        public void WithoutPlayersKeepsGuardOrHelpsNearestWaitingJob()
+        {
+            var first = T(1, 20, 0);
+            var second = T(2, 5, 0);
+            first.Wanted = second.Wanted = true;
+            var threats = new[] { first, second, T(3, 1, 0) };
+            Assert.Equal(1UL, ThreatPick.Choose((0, 0), P(), threats, first, 30f).Threat.Id);
+            Assert.Equal(2UL, ThreatPick.Choose((0, 0), P(), threats, null, 30f).Threat.Id);
+            Assert.Equal(3UL, ThreatPick.Choose((0, 0), P((0, 0, "Bo")), threats, null, 30f).Threat.Id);
+        }
+
+        [Fact]
         public void PicksThreatClosestToClosestPlayer()
         {
             var players = P((0, 0, "near"), (100, 0, "far"));

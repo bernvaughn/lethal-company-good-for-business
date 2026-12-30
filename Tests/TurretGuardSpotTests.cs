@@ -5,6 +5,17 @@ namespace GoodForBusiness.Tests
 {
     public class TurretGuardSpotTests
     {
+        [Theory]
+        [InlineData(20f)]
+        [InlineData(8f)]
+        public void GuardsAtHalfRangeEvenWhenStartingAtTheEdge(float range)
+        {
+            var facing = (0f, 1f);
+            Assert.True(TurretGuardSpot.Pick((0f, 0f), facing, facing, 45f, TurretState.Firing, (0f, -range), range, 1f, out var spot, out _));
+            Assert.Equal(range / 2f, System.MathF.Sqrt(spot.x * spot.x + spot.z * spot.z), 2);
+            Assert.False(TurretCone.Targeted((0f, 0f), facing, facing, 45f, spot, 1f, false));
+        }
+
         [Fact]
         public void SpotIsInsideRangeAndOutsideFire()
         {

@@ -11,6 +11,8 @@ namespace GoodForBusiness.Logic
     {
         public ThreatKind Kind;
         public ulong Id;
+        public bool Wanted;
+        public bool Held;
         public string Name;
         public (float x, float z) Pos;
     }
@@ -45,7 +47,23 @@ namespace GoodForBusiness.Logic
             IReadOnlyList<DistractThreat> threats, DistractThreat? current, float sinceSeconds)
         {
             var none = new ThreatChoice { Reason = players.Count == 0 ? "no player on its side" : "no threat" };
-            if (players.Count == 0 || threats.Count == 0) return none;
+            if (players.Count == 0)
+            {
+                float nearest = float.PositiveInfinity;
+                var choice = none;
+                foreach (var t in threats)
+                {
+                    if (t.Kind != ThreatKind.Turret) continue;
+                    if (current.HasValue && current.Value.Kind == t.Kind && current.Value.Id == t.Id)
+                        return new ThreatChoice { Found = true, Threat = t, Reason = "continues guarding" };
+                    if (!t.Wanted) continue;
+                    float distance = Dist(slime, t.Pos);
+                    if (distance >= nearest) continue;
+                    nearest = distance;
+                    choice = new ThreatChoice { Found = true, Threat = t, Reason = "a job slime waits on it" };
+                }
+                return choice;
+            }
             int pi = 0;
             float pd = float.PositiveInfinity;
             for (int i = 0; i < players.Count; i++)
@@ -72,7 +90,8 @@ namespace GoodForBusiness.Logic
                 if (ci >= 0)
                 {
                     float cd = Dist(player.pos, threats[ci].Pos);
-                    if (sinceSeconds < StickySeconds || cd - bd < SwitchMarginMeters)
+                    if ((pick.Kind == ThreatKind.Turret && threats[ci].Held)
+                        || sinceSeconds < StickySeconds || cd - bd < SwitchMarginMeters)
                     {
                         pick = threats[ci]; bd = cd; reason = "keeps its threat";
                     }
@@ -82,7 +101,9 @@ namespace GoodForBusiness.Logic
             return new ThreatChoice { Found = true, Threat = pick, Player = player.pos, PlayerName = player.name, DistanceToPlayer = bd, Reason = reason };
         }
 
-        public static string Line(ThreatChoice c) => string.Format(CultureInfo.InvariantCulture,
+        public static string Line(ThreatChoice c) => c.PlayerName == null
+            ? $"Distraction Slime target: Turret #{c.Threat.Id} ({c.Reason})."
+            : string.Format(CultureInfo.InvariantCulture,
             "Distraction Slime target: player {0}, {1}, {2:0} m from them ({3}).", c.PlayerName, c.Threat.Kind == ThreatKind.Turret ? "Turret #" + c.Threat.Id : c.Threat.Name, c.DistanceToPlayer, c.Reason);
 
         private static float Dist((float x, float z) a, (float x, float z) b)

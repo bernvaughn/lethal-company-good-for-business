@@ -9,6 +9,20 @@ namespace GoodForBusiness.Tests
         private static readonly (float x, float z) Origin = (0f, 0f);
         private static readonly (float x, float z) North = (0f, 1f);
 
+        [Theory]
+        [InlineData(true, true, false, 0, 31, true)]
+        [InlineData(true, true, true, 0, 5, false)]
+        [InlineData(false, true, false, 0, 5, false)]
+        [InlineData(true, false, false, 0, 5, false)]
+        [InlineData(true, true, false, 0, 40, false)]
+        [InlineData(true, true, false, 0, 85, false)]
+        [InlineData(true, true, false, 0, -10, false)]
+        public void JobFireNeedsALiveTurretAndAPointInItsSweep(bool spawned, bool enabled, bool held, int x, int z, bool expected)
+        {
+            var zone = TurretCone.JobZone((0f, 0f), (0f, 1f), 45f, false);
+            Assert.Equal(expected, TurretCone.Active(spawned, enabled, held) && DangerZones.Inside(zone, (x, z), 0f));
+        }
+
         [Fact]
         public void ViewHalfAngleCoversSweepAndRayOffset() => Assert.Equal(70f, TurretCone.ViewHalfAngle(45f), 3);
 

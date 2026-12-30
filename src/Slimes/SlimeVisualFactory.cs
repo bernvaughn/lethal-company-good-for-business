@@ -14,7 +14,7 @@ namespace GoodForBusiness.Slimes
 
         private static Mesh? _mesh;
         private static float _faceU = 0.5f;
-        private static readonly Dictionary<(SlimeType, SlimeEmotion, bool, EyeStyle, bool), Material> Materials = new Dictionary<(SlimeType, SlimeEmotion, bool, EyeStyle, bool), Material>();
+        private static readonly Dictionary<(SlimeType, SlimeEmotion, bool, EyeStyle, bool, float, float), Material> Materials = new Dictionary<(SlimeType, SlimeEmotion, bool, EyeStyle, bool, float, float), Material>();
 
         private static bool Classic => GoodForBusinessPlugin.ModConfig.ClassicLooks.Value;
 
@@ -240,15 +240,24 @@ namespace GoodForBusiness.Slimes
             else open = false;
             bool classic = Classic;
             var style = GoodForBusinessPlugin.ModConfig.EyeStyle.Value;
-            if (Materials.TryGetValue((kind, emotion, open, style, classic), out var cached) && cached != null) return cached;
+            bool recess = style == EyeStyle.Recess;
+            float brightness = recess ? SlimeFace.ClampBrightness(GoodForBusinessPlugin.ModConfig.EyeBrightness.Value) : 0f;
+            float depth = recess ? SlimeFace.ClampDepth(GoodForBusinessPlugin.ModConfig.EyeDepth.Value) : 0f;
+            var key = (kind, emotion, open, style, classic, brightness, depth);
+            if (Materials.TryGetValue(key, out var cached) && cached != null) return cached;
             GetMesh(); // sets the face U
             var shader = Shader.Find("HDRP/Lit");
             Material mat = shader != null ? new Material(shader) : (donor != null ? new Material(donor) : new Material(Shader.Find("Standard")));
-            bool recess = style == EyeStyle.Recess;
             var coverage = MakeCoverage(emotion, open, recess);
-            SlimeFace.Relief? relief = null;
-            var tex = recess ? MakeRecessTexture(kind, emotion, open, coverage, classic, out relief) : MakeTexture(kind, emotion, coverage, classic);
-            if (recess && relief != null) SetNormalMap(mat, MakeNormalTexture(kind, emotion, relief));
+            Texture2D tex;
+            Color32[]? faceGlow = null;
+            if (recess)
+            {
+                if (kind == SlimeType.Lantern) faceGlow = new Color32[TexW * TexH];
+                tex = MakeRecessTexture(kind, emotion, open, coverage, classic, brightness, depth, faceGlow, out var relief);
+                if (depth > 0f) SetNormalMap(mat, MakeNormalTexture(kind, emotion, relief, depth));
+            }
+            else tex = MakeTexture(kind, emotion, coverage, classic);
             foreach (var n in new[] { "_BaseColorMap", "_MainTex" })
                 if (mat.HasProperty(n)) mat.SetTexture(n, tex);
             foreach (var n in new[] { "_BaseColor", "_Color" })
@@ -267,9 +276,8 @@ namespace GoodForBusiness.Slimes
             if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
             if (kind == SlimeType.Lantern)
             {
-                // The body is the light source: emit its own texture, so the face stays dark.
                 if (mat.HasProperty("_EmissiveColorMap"))
-                    mat.SetTexture("_EmissiveColorMap", MakeGlowEmissiveTexture(kind, emotion, coverage, classic));
+                    mat.SetTexture("_EmissiveColorMap", MakeGlowEmissiveTexture(kind, emotion, coverage, classic, faceGlow));
                 if (mat.HasProperty("_UseEmissiveIntensity")) mat.SetFloat("_UseEmissiveIntensity", 0f);
                 if (mat.HasProperty("_EmissiveColor")) mat.SetColor("_EmissiveColor", LanternFull());
                 mat.EnableKeyword("_EMISSIVE_COLOR_MAP");
@@ -277,7 +285,7 @@ namespace GoodForBusiness.Slimes
             }
             if (SlimeShape.IsSeeThrough(kind, classic)) MakeSeeThrough(mat);
             mat.name = "GoodForBusiness_Slime_" + kind + "_" + emotion + (open ? "_open" : "") + (classic ? "_classic" : "");
-            Materials[(kind, emotion, open, style, classic)] = mat;
+            Materials[key] = mat;
             return mat;
         }
 
@@ -335,7 +343,8 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Albedo with the face as a recess: a deep shade of the body colour, shadowed at the top, with a light lower lip and a dark upper rim.</summary>
-        private static Texture2D MakeRecessTexture(SlimeType kind, SlimeEmotion emotion, bool open, float[] coverage, bool classic, out SlimeFace.Relief relief)
+        private static Texture2D MakeRecessTexture(SlimeType kind, SlimeEmotion emotion, bool open, float[] coverage, bool classic,
+            float brightness, float depth, Color32[]? faceGlow, out SlimeFace.Relief relief)
         {
             var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
             {
@@ -350,8 +359,8 @@ namespace GoodForBusiness.Slimes
                     for (int x = 0; x < TexW; x++)
                         if (coverage[y * TexW + x] > 0f) deep[y * TexW + x] = SlimeFace.IsDeepTexel(FaceU(x), FaceV(y), true);
             relief = SlimeFace.Relief.Build(coverage, TexW, TexH, deep);
-            var eye = SlimeFace.EyeBase(kind, emotion, false, classic);
-            var mouth = SlimeFace.EyeBase(kind, emotion, true, classic);
+            var eye = SlimeFace.EyeBase(kind, emotion, false, classic, brightness);
+            var mouth = SlimeFace.EyeBase(kind, emotion, true, classic, brightness);
             var px = new Color32[TexW * TexH];
             for (int y = 0; y < TexH; y++)
             {
@@ -362,7 +371,14 @@ namespace GoodForBusiness.Slimes
                     float u = (x + 0.5f) / TexW;
                     var body = SlimeShape.BodyColor(kind, v, u, emotion, classic);
                     float a = coverage[i];
-                    var rgb = SlimeFace.ToBytes(SlimeFace.RecessTexel(body, deep[i] ? mouth : eye, a, relief.Shadow[i], relief.Rim[i], relief.Lip[i]));
+                    var feature = deep[i] ? mouth : eye;
+                    var rgb = SlimeFace.ToBytes(SlimeFace.RecessTexel(body, feature, a, relief.Shadow[i], relief.Rim[i], relief.Lip[i], depth));
+                    if (faceGlow != null && a > 0f)
+                    {
+                        var glow = LanternDim.FaceEmissive(feature, SlimeFace.Value(body), a);
+                        // The emissive texture stores sRGB. Encode the linear glow before Unity samples it.
+                        faceGlow[i] = new Color(glow.R, glow.G, glow.B).gamma;
+                    }
                     px[i] = new Color32(rgb.R, rgb.G, rgb.B, (byte)(SlimeShape.Opacity(kind, u, v, a, classic) * 255));
                 }
             }
@@ -382,7 +398,7 @@ namespace GoodForBusiness.Slimes
         private static float FaceV(int y) => ((y + 0.5f) / TexH - FaceV0) / (FaceV1 - FaceV0);
 
         /// <summary>Tangent-space normal map (linear) that slopes inward round each eye and the mouth.</summary>
-        private static Texture2D MakeNormalTexture(SlimeType kind, SlimeEmotion emotion, SlimeFace.Relief relief)
+        private static Texture2D MakeNormalTexture(SlimeType kind, SlimeEmotion emotion, SlimeFace.Relief relief, float depth)
         {
             var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true, true)
             {
@@ -395,7 +411,7 @@ namespace GoodForBusiness.Slimes
             for (int y = 0; y < TexH; y++)
                 for (int x = 0; x < TexW; x++)
                 {
-                    var e = SlimeFace.EncodeNormal(SlimeFace.NormalAt(relief.HeightMap, x, y, TexW, TexH, SlimeFace.NormalStrength));
+                    var e = SlimeFace.EncodeNormal(SlimeFace.NormalAt(relief.HeightMap, x, y, TexW, TexH, SlimeFace.NormalStrength * depth));
                     px[y * TexW + x] = new Color32(e.R, e.G, e.B, e.A);
                 }
             tex.SetPixels32(px);
@@ -427,8 +443,8 @@ namespace GoodForBusiness.Slimes
             return new Color(e.R, e.G, e.B);
         }
 
-        /// <summary>Glow emissive map (Lantern): the body colour, black on the face and a margin around it, so no mip level lights the face.</summary>
-        private static Texture2D MakeGlowEmissiveTexture(SlimeType kind, SlimeEmotion emotion, float[] coverage, bool classic)
+        /// <summary>Glow emissive map (Lantern): keep a dark margin between body glow and the optional recess glow.</summary>
+        private static Texture2D MakeGlowEmissiveTexture(SlimeType kind, SlimeEmotion emotion, float[] coverage, bool classic, Color32[]? faceGlow)
         {
             var mask = LanternDim.EmissiveFaceMask(coverage, TexW, TexH, 6);
             var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
@@ -438,15 +454,17 @@ namespace GoodForBusiness.Slimes
                 filterMode = FilterMode.Trilinear,
                 name = "GoodForBusiness_SlimeEmissive_" + kind + "_" + emotion
             };
-            var px = new Color32[TexW * TexH];
+            var px = faceGlow ?? new Color32[TexW * TexH];
             for (int y = 0; y < TexH; y++)
             {
                 float v = (y + 0.5f) / TexH;
                 for (int x = 0; x < TexW; x++)
                 {
+                    int i = y * TexW + x;
+                    if (faceGlow != null && coverage[i] > 0f) continue;
                     var c = SlimeShape.BodyColor(kind, v, (x + 0.5f) / TexW, emotion, classic);
-                    float m = mask[y * TexW + x];
-                    px[y * TexW + x] = new Color32((byte)(c.R * 255 * m), (byte)(c.G * 255 * m), (byte)(c.B * 255 * m), 255);
+                    float m = mask[i];
+                    px[i] = new Color32((byte)(c.R * 255 * m), (byte)(c.G * 255 * m), (byte)(c.B * 255 * m), 255);
                 }
             }
             tex.SetPixels32(px);

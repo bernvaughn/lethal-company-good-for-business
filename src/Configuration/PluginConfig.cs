@@ -263,6 +263,8 @@ namespace GoodForBusiness.Configuration
         // Visuals
         public ConfigEntry<bool> ClassicLooks { get; }
         public ConfigEntry<EyeStyle> EyeStyle { get; }
+        public ConfigEntry<float> EyeBrightness { get; }
+        public ConfigEntry<float> EyeDepth { get; }
         public ConfigEntry<bool> SlimeSquish { get; }
         public ConfigEntry<float> SqueezeMinDrawnWidth { get; }
         public ConfigEntry<float> SqueezeMaxDrawnHeight { get; }
@@ -572,7 +574,7 @@ namespace GoodForBusiness.Configuration
             LanternDaylightFactor = config.Bind("Lantern Slime", "DaylightFactor", 0.1f,
                 new ConfigDescription("Factor on the Lantern's light outside in daylight. It rises to 1 as the day goes dark (and with fog, storm or eclipse), and is 1 at night. Inside the facility the light is always full.", new AcceptableValueRange<float>(0f, 1f)));
             LanternGlowStrength = config.Bind("Lantern Slime", "GlowStrength", Logic.LanternDim.DefaultGlowStrength,
-                new ConfigDescription("Strength of the Lantern's body glow. 0 turns it off. At most 1, so the body never turns white and the face stays dark.", new AcceptableValueRange<float>(0f, Logic.LanternDim.MaxGlowStrength)));
+                new ConfigDescription("Strength of the Lantern's body glow. 0 turns it off. At most 1, so the body keeps its colour. Recessed eyes glow faintly.", new AcceptableValueRange<float>(0f, Logic.LanternDim.MaxGlowStrength)));
             LanternLightMultiplierPerSizeStage = config.Bind("Lantern Slime", "LightMultiplierPerSizeStage", StageBonus.DefaultLanternMultipliers,
                 new ConfigDescription("Comma-separated multiplier per size stage, the first entry for the first grown size. It scales the grown lumen and range. Each entry must be 0 or more. A short list uses the default for the missing stages.", null));
             GiantBeacon = config.Bind("Lantern Slime", "GiantBeacon", true,
@@ -798,6 +800,12 @@ namespace GoodForBusiness.Configuration
 
             // Visuals
             EyeStyle = config.Bind("Visuals", "EyeStyle", Logic.EyeStyle.Recess, "Recess paints the eyes and mouth as dents in the body: a deep shade of the body colour with an inner shadow, a light lower lip and a normal map. Flat paints near-black shapes. Applies to slimes made after the change. Visual only.");
+            EyeBrightness = config.Bind("Visuals", "EyeBrightness", SlimeFace.EyeBrightnessDefault,
+                new ConfigDescription("Eye brightness as a share of body brightness. Only for EyeStyle Recess. Applies to slime textures made after the change. Visual only.",
+                    new AcceptableValueRange<float>(SlimeFace.EyeBrightnessMin, SlimeFace.EyeBrightnessMax)));
+            EyeDepth = config.Bind("Visuals", "EyeDepth", SlimeFace.EyeDepthDefault,
+                new ConfigDescription("Scales the inner shadow, rim, lip and normal map. 0 gives a flat coloured eye. Only for EyeStyle Recess. Applies to slime textures made after the change. Visual only.",
+                    new AcceptableValueRange<float>(SlimeFace.EyeDepthMin, SlimeFace.EyeDepthMax)));
             DeathBurst = config.Bind("Visuals", "DeathBurst", true, "A dying slime swells and bursts into goo. False plays the old shrink. Visual only.");
             ClassicLooks = config.Bind("Visuals", "ClassicLooks", false, "True shows the slime looks from before the owner's picks, for all kinds: the old colours, bands and shapes. Visual only. Takes effect on slimes built after the change.");
             SlimeSquish = config.Bind("Visuals", "SlimeSquish", true, "Slimes squash and stretch when they bob and hop. Visual only.");

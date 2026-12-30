@@ -66,24 +66,26 @@ namespace GoodForBusiness.Logic
                 }
             }
             Grid(b, 0, 2, segs + 1);
-            for (int cap = 0; cap < 2; cap++)
-            {
-                float y = cap == 0 ? -1f : 1f;
-                int centre = b.Add(0f, y, 0f, 0f, y, 0f);
-                int first = b.Count;
-                for (int i = 0; i <= segs; i++)
-                {
-                    double ph = 2.0 * Math.PI * i / segs;
-                    b.Add((float)Math.Sin(ph), y, (float)Math.Cos(ph), 0f, y, 0f);
-                }
-                for (int i = 0; i < segs; i++)
-                {
-                    // The top faces up, the bottom faces down.
-                    if (cap == 1) b.Tri(centre, first + i + 1, first + i);
-                    else b.Tri(centre, first + i, first + i + 1);
-                }
-            }
+            Cap(b, 0, segs, 0f, -1f, 0f, 0f, -1f, 0f, reverse: true);
+            Cap(b, segs + 1, segs, 0f, 1f, 0f, 0f, 1f, 0f, reverse: false);
             return b.ToData();
+        }
+
+        // Copy the rim so the flat end has its own normals and meets the wall exactly.
+        private static void Cap(Builder b, int rim, int segments, float x, float y, float z, float nx, float ny, float nz, bool reverse)
+        {
+            int centre = b.Add(x, y, z, nx, ny, nz);
+            int first = b.Count;
+            for (int i = 0; i <= segments; i++)
+            {
+                int p = 3 * (rim + i);
+                b.Add(b.P[p], b.P[p + 1], b.P[p + 2], nx, ny, nz);
+            }
+            for (int i = first; i < first + segments; i++)
+            {
+                if (reverse) b.Tri(centre, i + 1, i);
+                else b.Tri(centre, i, i + 1);
+            }
         }
 
         /// <summary>Unit cube: half size 1, flat faces.</summary>
@@ -112,9 +114,9 @@ namespace GoodForBusiness.Logic
                 float ux = p1.Item1 - p0.Item1, uy = p1.Item2 - p0.Item2, uz = p1.Item3 - p0.Item3;
                 float vx = p2.Item1 - p0.Item1, vy = p2.Item2 - p0.Item2, vz = p2.Item3 - p0.Item3;
                 float cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
-                // Unity front faces are clockwise from outside, so the cross product points inward (left-handed).
-                bool flip = cx * f.nx + cy * f.ny + cz * f.nz > 0f;
-                if (flip) { b.Tri(s, s + 1, s + 2); b.Tri(s + 1, s + 3, s + 2); }
+                // Keep the grid order when the cross product points along the outward normal.
+                bool outward = cx * f.nx + cy * f.ny + cz * f.nz > 0f;
+                if (outward) { b.Tri(s, s + 1, s + 2); b.Tri(s + 1, s + 3, s + 2); }
                 else { b.Tri(s, s + 2, s + 1); b.Tri(s + 1, s + 2, s + 3); }
             }
             return b.ToData();
@@ -140,17 +142,25 @@ namespace GoodForBusiness.Logic
                     b.Add(r * ca, minor * st, r * sa, ct * ca, st, ct * sa);
                 }
             }
-            // Rows run along the arc, columns round the tube. Choose the winding by the sign of the first face against its normal.
-            int cols = tubeSegs + 1;
-            for (int i = 0; i < segs; i++)
-                for (int j = 0; j < tubeSegs; j++)
+            Grid(b, 0, segs + 1, tubeSegs + 1);
+            if (arcDeg < 360f)
+            {
+                // The tube rim winds along the arc tangent (-sin a, 0, cos a).
+                for (int end = 0; end < 2; end++)
                 {
-                    int a = i * cols + j, c = a + cols;
-                    b.Tri(a, a + 1, c);
-                    b.Tri(a + 1, c + 1, c);
+                    int row = end * segs;
+                    float a = start + arc * row / segs;
+                    float ca = (float)Math.Cos(a), sa = (float)Math.Sin(a);
+                    float direction = end == 0 ? -1f : 1f;
+                    Cap(b, row * (tubeSegs + 1), tubeSegs, major * ca, 0f, major * sa,
+                        -direction * sa, 0f, direction * ca, reverse: end == 0);
                 }
+            }
             return b.ToData();
         }
+
+        private const float WideRadius = 1f / 3f; // The body has unit radius.
+        private const int WideSegments = 24;
 
         /// <summary>The unit mesh for a shape. Torus parts use <see cref="Torus"/> with their own radii.</summary>
         public static SlimeMeshData ForPart(DecorPart p)
@@ -158,9 +168,14 @@ namespace GoodForBusiness.Logic
             switch (p.Shape)
             {
                 case DecorShape.Sphere: return Sphere();
-                case DecorShape.Cylinder: return Cylinder();
+                case DecorShape.Cylinder:
+                    return Cylinder(Math.Max(p.Scale.X, p.Scale.Z) > WideRadius ? WideSegments : 12);
                 case DecorShape.Cube: return Cube();
-                default: return Torus(p.TorusMajor, p.TorusMinor, p.TorusArcDeg, startDeg: p.TorusStartDeg);
+                default:
+                    int segments = 16;
+                    if (p.Extent > WideRadius)
+                        segments = Math.Max(segments, (int)Math.Ceiling(WideSegments * p.TorusArcDeg / 360f));
+                    return Torus(p.TorusMajor, p.TorusMinor, p.TorusArcDeg, segments, startDeg: p.TorusStartDeg);
             }
         }
 

@@ -5,6 +5,21 @@ namespace GoodForBusiness.Tests
 {
     public class LanternDimTests
     {
+        [Theory]
+        [InlineData(1f)]
+        [InlineData(0.5f)]
+        [InlineData(0f)]
+        public void FaceEmissive_KeepsEyeHueAtTenPercentOfCoveredBodyGlow(float coverage)
+        {
+            var eye = SlimeFace.EyeBase(Core.SlimeType.Lantern, SlimeEmotion.Happy, false);
+            var glow = LanternDim.FaceEmissive(eye, 0.9f, coverage);
+            Assert.Equal(0.09f * coverage, SlimeFace.Value(glow), 5);
+            if (coverage == 0f) return;
+            SlimeFace.ToHsv(eye, out float hue, out _, out _);
+            SlimeFace.ToHsv(glow, out float glowHue, out _, out _);
+            Assert.Equal(hue, glowHue, 3);
+        }
+
         // 18 hours from 6:00. Hour h is (h - 6) / 18.
         private static float At(float hour) => (hour - 6f) / 18f;
         private static float Dark(float hour, SkyWeather w = SkyWeather.Clear, bool clock = true) => LanternDim.Darkness(At(hour), 18, clock, w);

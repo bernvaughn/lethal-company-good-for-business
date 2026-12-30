@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Numerics;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using Xunit;
@@ -226,6 +227,103 @@ namespace GoodForBusiness.Tests
             var shapes = new[] { ("sphere", DecorMesh.Sphere()), ("cylinder", DecorMesh.Cylinder()), ("cube", DecorMesh.Cube()), ("torus", DecorMesh.Torus(1f, 0.2f, 360f)) };
             foreach (var (name, m) in shapes)
                 Assert.True(Math.Sign(DecorMesh.SignedVolume6(m)) == Math.Sign(bodyVolume), name + " winding differs from the body: " + DecorMesh.SignedVolume6(m));
+            // A 12-sided prism of height two has volume 6. Reversing both caps still gives a positive volume.
+            Assert.Equal(6f, DecorMesh.SignedVolume6(DecorMesh.Cylinder()) / 6f, 4);
+        }
+
+        private static IEnumerable<(Vector3 Centre, Vector3 Face)> Faces(SlimeMeshData mesh, string name)
+        {
+            var indices = mesh.Triangles;
+            for (int i = 0; i < indices.Length; i += 3)
+            {
+                var a = new Vector3(mesh.Positions.AsSpan(3 * indices[i], 3));
+                var b = new Vector3(mesh.Positions.AsSpan(3 * indices[i + 1], 3));
+                var c = new Vector3(mesh.Positions.AsSpan(3 * indices[i + 2], 3));
+                var face = Vector3.Cross(b - a, c - a);
+                if (face.LengthSquared() < 1e-16f) continue; // Collapsed triangles at sphere poles.
+                for (int j = i; j < i + 3; j++)
+                {
+                    var normal = new Vector3(mesh.Normals.AsSpan(3 * indices[j], 3));
+                    Assert.True(Vector3.Dot(face, normal) > 0, $"{name} triangle {i / 3}, vertex {indices[j]}");
+                }
+                yield return ((a + b + c) / 3, face);
+            }
+        }
+
+        [Fact]
+        public void SolidFacesPointAwayFromTheOrigin()
+        {
+            foreach (var mesh in new[] { DecorMesh.Cube(), DecorMesh.Sphere(), DecorMesh.Cylinder(12), DecorMesh.Cylinder(24) })
+                foreach (var (centre, face) in Faces(mesh, "solid"))
+                    Assert.True(Vector3.Dot(centre, face) > 0);
+        }
+
+        [Theory]
+        [InlineData(12)]
+        [InlineData(24)]
+        public void CylinderCapsFaceUpAndDown(int segments)
+        {
+            int top = 0, bottom = 0;
+            foreach (var (centre, face) in Faces(DecorMesh.Cylinder(segments), "cylinder"))
+            {
+                if (centre.Y == 1f) { Assert.True(face.Y > 0); top++; }
+                if (centre.Y == -1f) { Assert.True(face.Y < 0); bottom++; }
+            }
+            Assert.Equal(segments, top);
+            Assert.Equal(segments, bottom);
+        }
+
+        [Theory]
+        [InlineData(1f, 0.2f, 360f, 16, 6, 0f)]
+        [InlineData(1f, 0.05f, 90f, 8, 4, 90f)]
+        [InlineData(1.08f, 0.04f, 180f, 16, 6, -180f)]
+        public void RingFacesPointAwayFromTheTubeAndCapsFaceAlongTheArc(float major, float minor, float arc, int segments, int sides, float start)
+        {
+            var mesh = DecorMesh.Torus(major, minor, arc, segments, sides, start);
+            int ends = arc < 360 ? 2 : 0;
+            Assert.Equal((segments + 1) * (sides + 1) + ends * (sides + 2), mesh.VertexCount);
+            Assert.Equal((2 * segments + ends) * sides, mesh.Triangles.Length / 3);
+            int index = 0;
+            foreach (var (centre, face) in Faces(mesh, "ring"))
+            {
+                if (index < 2 * segments * sides)
+                {
+                    var radial = Vector3.Normalize(new Vector3(centre.X, 0, centre.Z));
+                    Assert.True(Vector3.Dot(face, centre - major * radial) > 0);
+                }
+                else
+                {
+                    bool first = index < (2 * segments + 1) * sides;
+                    double angle = (first ? start : start + arc) * Math.PI / 180;
+                    var tangent = new Vector3(-(float)Math.Sin(angle), 0, (float)Math.Cos(angle));
+                    Assert.True(Vector3.Dot(Vector3.Normalize(face), first ? -tangent : tangent) > 0.999f);
+                }
+                index++;
+            }
+            Assert.Equal(mesh.Triangles.Length / 3, index);
+        }
+
+        [Fact]
+        public void BakedFacesAgreeWithAllThreeNormalsForEveryKind()
+        {
+            foreach (var kind in Kinds)
+                Assert.NotEmpty(Faces(DecorMesh.Bake(SlimeDecor.For(kind)), kind.ToString()).ToArray());
+        }
+
+        [Theory]
+        [InlineData(SlimeType.Casino, "TopHatCrown", 96)]
+        [InlineData(SlimeType.Casino, "TopHatBand", 96)]
+        [InlineData(SlimeType.Casino, "TopHatBrim", 96)]
+        [InlineData(SlimeType.Equipment, "Visor", 48)]
+        [InlineData(SlimeType.Lantern, "CageCap", 48)]
+        [InlineData(SlimeType.Distraction, "BeaconBase", 48)]
+        [InlineData(SlimeType.Lantern, "CageRingLow", 288)]
+        [InlineData(SlimeType.Cooking, "PotHandleL", 192)]
+        [InlineData(SlimeType.Forager, "BasketHandle", 204)]
+        public void OnlyWideRoundPartsNeedMoreSegments(SlimeType kind, string name, int triangles)
+        {
+            var part = SlimeDecor.For(kind).Single(p => p.Name == name);
+            Assert.Equal(triangles, DecorMesh.ForPart(part).Triangles.Length / 3);
         }
 
         [Fact]

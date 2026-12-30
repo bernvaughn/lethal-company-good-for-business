@@ -3,6 +3,7 @@ using System.Linq;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using Xunit;
+using static GoodForBusiness.Logic.SlimeShape;
 
 namespace GoodForBusiness.Tests
 {
@@ -128,25 +129,114 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void CasinoHasEightWhiteDiamondsLow()
+        public void CasinoJacketWrapsTheLowestFifthOfTheVisibleBody()
         {
-            int diamonds = 0; bool prev = false;
-            for (int i = 0; i < 4000; i++)
+            Assert.InRange(TuxTopV, 0.46f, 0.48f);
+            for (int x = 0; x < 1024; x++)
             {
-                bool on = SlimeShape.DiamondPip(i / 4000f, 0.43f);
-                if (on && !prev) diamonds++;
-                prev = on;
+                float u = (x + 0.5f) / 1024;
+                Assert.Equal(TuxPart.None, TuxAt(u, TuxTopV));
+                if (FrontDistance(u) < 0.06f) continue;
+                for (float v = LowV0; v < TuxTopV; v += 1f / 512)
+                    Assert.Equal(TuxPart.Jacket, TuxAt(u, v));
             }
-            if (SlimeShape.DiamondPip(0f, 0.43f) && SlimeShape.DiamondPip(0.9999f, 0.43f)) diamonds--; // the front one wraps round the seam
-            Assert.Equal(8, diamonds);
-            Assert.True(SlimeShape.DiamondPip(0f, 0.43f));
-            Assert.False(SlimeShape.DiamondPip(0.0625f, 0.43f), "between two");
-            Assert.False(SlimeShape.DiamondPip(0f, 0.6f));
-            // A diamond is pointed: narrower away from its middle row.
-            Assert.True(SlimeShape.DiamondPip(0.015f, 0.43f));
-            Assert.False(SlimeShape.DiamondPip(0.015f, 0.455f));
-            for (float v = 0f; v <= 1f; v += 0.01f)
-                if (!SlimeShape.DiamondPip(0.125f, v)) Assert.Equal((0.62f, 0.06f, 0.1f), Col(SlimeType.Casino, v, 0.0625f));
+        }
+
+        [Fact]
+        public void CasinoShirtNarrowsBetweenTwoLapelsOnlyAtTheFront()
+        {
+            Assert.InRange(2 * ShirtHalfU, 0.6f * 0.11f * FaceWidth, 1.6f * 0.11f * FaceWidth);
+            for (int y = 0; y < 512; y++)
+            {
+                float v = (y + 0.5f) / 512;
+                float width = ShirtHalfU * (v - ShirtPointV) / (TuxTopV - ShirtPointV);
+                for (int x = 0; x < 1024; x++)
+                {
+                    float u = (x + 0.5f) / 1024;
+                    var part = TuxAt(u, v);
+                    if (part == TuxPart.Shirt || part == TuxPart.Stud)
+                    {
+                        Assert.InRange(v, ShirtPointV, TuxTopV);
+                        Assert.True(FrontDistance(u) < width);
+                    }
+                }
+                if (v < 0.405f || v >= 0.43f) continue;
+                foreach (float side in new[] { -1f, 1f })
+                {
+                    Assert.Equal(TuxPart.Shirt, TuxAt(side * (width - 0.0005f), v));
+                    Assert.Equal(TuxPart.Lapel, TuxAt(side * (width + 0.001f), v));
+                }
+            }
+        }
+
+        [Fact]
+        public void CasinoBowAndTwoStudsShowAgainstTheShirt()
+        {
+            Assert.Equal(TuxPart.BowTie, TuxAt(0f, 0.45f));
+            Assert.Equal(TuxPart.BowEdge, TuxAt(0f, 0.459f));
+            Assert.Equal(TuxPart.BowEdge, TuxAt(0f, 0.441f));
+            foreach (float side in new[] { -1f, 1f })
+            {
+                Assert.Equal(TuxPart.BowTie, TuxAt(side * 0.025f, 0.46f));
+                Assert.Equal(TuxPart.BowEdge, TuxAt(side * 0.03f, 0.45f));
+            }
+            foreach (float v in new[] { 0.412f, 0.425f })
+            {
+                Assert.Equal(TuxPart.Stud, TuxAt(0f, v));
+                Assert.Equal(SlimeDecor.Rgb(DecorColor.Gold), Col(SlimeType.Casino, v, 0f));
+                Assert.Equal((0.96f, 0.95f, 0.92f), Col(SlimeType.Casino, v, 0.004f));
+            }
+        }
+
+        [Fact]
+        public void CasinoLeavesEveryEyeAndMouthTexelRed()
+        {
+            const float height = FaceV1 - FaceV0;
+            foreach (var emotion in Enum.GetValues<SlimeEmotion>())
+            foreach (bool open in new[] { false, true })
+            for (int y = 0; y < 512; y++)
+            for (int x = -154; x < 154; x++)
+            {
+                float u = (x + 0.5f) / 1024, v = (y + 0.5f) / 512;
+                float coverage = FaceCoverage(u / FaceWidth + 0.5f, (v - FaceV0) / height,
+                    0.5f / 1024 / FaceWidth, 0.5f / 512 / height, emotion, open);
+                if (coverage > 0f)
+                    Assert.Equal((0.62f, 0.06f, 0.1f), Col(SlimeType.Casino, v, u < 0f ? u + 1f : u));
+            }
+        }
+
+        [Fact]
+        public void CasinoHasSevenWhiteDiamondsAboveTheJacketClearOfTheFace()
+        {
+            int diamonds = 0;
+            for (int x = 0; x < 1024; x++)
+            {
+                float u = (x + 0.5f) / 1024;
+                if (DiamondPip(u, PipRowV) && !DiamondPip(u - 1f / 1024, PipRowV)) diamonds++;
+                for (int y = 0; y < 512; y++)
+                {
+                    float v = (y + 0.5f) / 512;
+                    if (!DiamondPip(u, v)) continue;
+                    Assert.InRange(v, TuxTopV, TuxTopV + 0.09f);
+                    Assert.True(FrontDistance(u) >= EyeHalfU);
+                    Assert.Equal((0.96f, 0.95f, 0.92f), Col(SlimeType.Casino, v, u));
+                }
+            }
+            Assert.Equal(7, diamonds);
+            Assert.True(DiamondPip(0.522f, PipRowV));
+            Assert.True(DiamondPip(0.5f, PipRowV - 0.03f));
+            Assert.False(DiamondPip(0.522f, PipRowV - 0.03f));
+        }
+
+        [Theory]
+        [InlineData(0.5f, 0.43f)]
+        [InlineData(0f, 0.45f)]
+        [InlineData(0.004f, 0.425f)]
+        [InlineData(0f, 0.412f)]
+        [InlineData(0.5f, PipRowV)]
+        public void DeadCasinoKeepsTheTintedTuxAndDiamonds(float u, float v)
+        {
+            Assert.Equal(DeadTint(Col(SlimeType.Casino, v, u)), BodyColor(SlimeType.Casino, v, u, SlimeEmotion.Dead));
         }
 
         [Fact]
@@ -197,7 +287,8 @@ namespace GoodForBusiness.Tests
             // Rescue keeps its diagonal silk stripe and the Forager its weave, as the table says. Porter straps have their own face test above.
             foreach (var k in Kinds.Where(k => k != SlimeType.Rescue && k != SlimeType.Forager && k != SlimeType.Porter))
             {
-                var baseColor = Col(k, SlimeShape.EyeV0 + 0.01f, 0.5f);
+                // Sample at the front. A Casino diamond sits on the back at this height.
+                var baseColor = Col(k, SlimeShape.EyeV0 + 0.01f, 0f);
                 for (float v = SlimeShape.EyeV0; v <= SlimeShape.EyeV1; v += 0.005f)
                     for (float du = -SlimeShape.EyeHalfU; du <= SlimeShape.EyeHalfU; du += 0.01f)
                         Assert.True(baseColor.Equals(Col(k, v, du < 0f ? 1f + du : du)), k + " has a band at v " + v + " u " + du);
@@ -219,6 +310,9 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void ClassicLooksAreTheOldLooks()
         {
+            Assert.Equal((0.96f, 0.95f, 0.92f), BodyColor(SlimeType.Casino, 0.25f, 0f, classic: true));
+            Assert.Equal((0.62f, 0.06f, 0.1f), BodyColor(SlimeType.Casino, 0.43f, 0f, classic: true));
+            Assert.Equal((0.62f, 0.06f, 0.1f), BodyColor(SlimeType.Casino, 0.6f, 0f, classic: true));
             Assert.Equal((0.2f, 0.95f, 1f), SlimeShape.BodyColor(SlimeType.Distraction, 0.33f, 0.3f, classic: true));
             Assert.Equal((0.78f, 0.82f, 0.72f), SlimeShape.BodyColor(SlimeType.Scavenger, 0.5f, 0.3f, classic: true));
             Assert.Equal((0.36f, 0.48f, 0.2f), SlimeShape.BodyColor(SlimeType.Forager, 0.5f, 0.3f, classic: true));

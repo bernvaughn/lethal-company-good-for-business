@@ -206,7 +206,7 @@ namespace GoodForBusiness.Logic
                     if (ZipperLine(u, v)) return ((int)Math.Floor(v * 70f)) % 2 == 0 ? (0.93f, 0.92f, 0.85f) : (0.62f, 0.62f, 0.56f);
                     return ScavengerBand(v) ? (0.3f, 0.36f, 0.3f) : (0.5f, 0.57f, 0.46f);
                 case SlimeType.Casino:
-                    return DiamondPip(u, v) ? (0.96f, 0.95f, 0.92f) : (0.62f, 0.06f, 0.1f);
+                    return CasinoColor(u, v);
                 case SlimeType.Distraction:
                     return HazardBand(v) ? (HazardBlack(u, v) ? (0.07f, 0.07f, 0.07f) : (1f, 0.85f, 0.1f)) : (1f, 0.45f, 0.05f);
                 case SlimeType.Forager:
@@ -310,13 +310,60 @@ namespace GoodForBusiness.Logic
         /// <summary>The pale zipper: a thin line at the front, from the top of the head down to the brow.</summary>
         public static bool ZipperLine(float u, float v) => FrontDistance(u) < 0.006f && v >= 0.79f;
 
-        /// <summary>One of eight white diamonds in a row low on the Casino body. The first is at the front.</summary>
+        public const float TuxTopV = 0.47f, ShirtPointV = 0.395f, ShirtHalfU = 0.02f;
+        public const float PipRowV = 0.51f;
+        public enum TuxPart { None, Jacket, Lapel, Shirt, BowTie, BowEdge, Stud }
+
+        private static (float R, float G, float B) CasinoColor(float u, float v)
+        {
+            var white = (0.96f, 0.95f, 0.92f);
+            if (DiamondPip(u, v)) return white;
+            switch (TuxAt(u, v))
+            {
+                case TuxPart.Jacket:
+                case TuxPart.BowTie: return SlimeDecor.Rgb(DecorColor.Black);
+                case TuxPart.Lapel: return (0.17f, 0.17f, 0.19f);
+                case TuxPart.Shirt: return white;
+                case TuxPart.BowEdge:
+                case TuxPart.Stud: return SlimeDecor.Rgb(DecorColor.Gold);
+                default: return (0.62f, 0.06f, 0.1f);
+            }
+        }
+
+        /// <summary>The shirt and bow straddle the front seam. The jacket wraps all the way round.</summary>
+        public static TuxPart TuxAt(float u, float v)
+        {
+            if (v >= TuxTopV) return TuxPart.None;
+            float du = FrontDistance(u);
+            if (v < ShirtPointV || du > 0.031f) return TuxPart.Jacket;
+
+            // The wings flare out from a small central knot.
+            float dv = Math.Abs(v - 0.45f);
+            float bowHeight = 0.004f + 0.011f * du / 0.028f;
+            if (du < 0.005f) bowHeight = 0.007f;
+            if (du <= 0.028f && dv <= bowHeight) return TuxPart.BowTie;
+            if (dv <= bowHeight + 0.004f) return TuxPart.BowEdge;
+
+            float shirt = ShirtHalfU * (v - ShirtPointV) / (TuxTopV - ShirtPointV);
+            if (du >= shirt + 0.007f) return TuxPart.Jacket;
+            if (du >= shirt) return TuxPart.Lapel;
+            if (InEllipse(du, v, 0f, 0.425f, 0.0035f, 0.006f)
+                || InEllipse(du, v, 0f, 0.412f, 0.0035f, 0.006f)) return TuxPart.Stud;
+            return TuxPart.Shirt;
+        }
+
+        /// <summary>Leave out whole diamonds where the row above the jacket meets the face.</summary>
         public static bool DiamondPip(float u, float v)
         {
-            float du = u * 8f - (float)Math.Round(u * 8f); // in cells, -0.5..0.5
-            du /= 8f;
-            float dv = v - 0.43f;
-            return Math.Abs(du) / 0.022f + Math.Abs(dv) / 0.03f <= 1f;
+            const float spacing = 0.105f;
+            const float halfU = 0.024f, halfV = 0.033f;
+            float dv = Math.Abs(v - PipRowV);
+            if (dv > halfV) return false;
+            // Space three on either side of the back diamond, up to the edge of the face.
+            float offset = 0.5f - FrontDistance(u);
+            float centre = (float)Math.Round(offset / spacing) * spacing;
+            return 0.5f - centre - halfU >= EyeHalfU
+                && Math.Abs(offset - centre) / halfU + dv / halfV <= 1f;
         }
 
         /// <summary>The Distraction low band, where yellow and black stripes run.</summary>
