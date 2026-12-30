@@ -263,6 +263,8 @@ namespace GoodForBusiness.Slimes
         public override void OnNetworkDespawn()
         {
             if (IsServer) Porter?.End("slime despawned");
+            foreach (var renderers in _packed.Values) RestoreCargo(renderers);
+            _packed.Clear();
             GooSpawner.Live.Remove(this);
             _beams?.Off();
             SlimeBounceLocal.Targets.Remove(this);
@@ -1483,6 +1485,40 @@ namespace GoodForBusiness.Slimes
             return t;
         }
 
+        // Each peer sees the same grab, drop, fall and spit messages. Only the backpack hides its load.
+        private readonly Dictionary<GrabbableObject, List<Renderer>> _packed = new Dictionary<GrabbableObject, List<Renderer>>();
+        internal bool HasPackedCargo => _packed.Count > 0;
+
+        private void Pack(GrabbableObject item)
+        {
+            if (Kind != SlimeType.Porter || _packed.ContainsKey(item)) return;
+            var view = GetComponentInChildren<SlimeDecorView>();
+            if (view == null || !view.HasPocket) return;
+            var hidden = new List<Renderer>();
+            foreach (var renderer in item.GetComponentsInChildren<Renderer>(true))
+            {
+                if (renderer.forceRenderingOff) continue;
+                renderer.forceRenderingOff = true;
+                hidden.Add(renderer);
+            }
+            _packed.Add(item, hidden);
+            view.SetLoaded(true);
+        }
+
+        private static void RestoreCargo(List<Renderer> hidden)
+        {
+            foreach (var renderer in hidden)
+                if (renderer != null) renderer.forceRenderingOff = false;
+        }
+
+        internal void Unpack(GrabbableObject item)
+        {
+            if (!_packed.TryGetValue(item, out var hidden)) return;
+            RestoreCargo(hidden);
+            _packed.Remove(item);
+            if (!HasPackedCargo) GetComponentInChildren<SlimeDecorView>()?.SetLoaded(false);
+        }
+
         /// <summary>Every peer. The item rides in the body, the way a Hoarding Bug carries one.</summary>
         [ClientRpc]
         internal void PorterGrabClientRpc(NetworkObjectReference itemRef, int slot, int count)
@@ -1495,6 +1531,7 @@ namespace GoodForBusiness.Slimes
             item.GrabItemFromEnemy(this);
             item.isHeldByEnemy = true;
             item.EnablePhysics(false);
+            Pack(item);
         }
 
         /// <summary>Every peer. The item leaves the body and lands at a spot. With credit, the ship counts it.</summary>
@@ -1551,6 +1588,7 @@ namespace GoodForBusiness.Slimes
 
         private void ReleaseFromBody(GrabbableObject item)
         {
+            Unpack(item);
             item.parentObject = null;
             try { item.DiscardItemFromEnemy(); } catch (Exception e) { ModLog.WarnEvery("Porter release failed: " + e.Message); }
             item.isHeldByEnemy = false;

@@ -8,12 +8,12 @@ namespace GoodForBusiness.Logic
     public enum DecorShape { Sphere, Cylinder, Cube, Torus }
 
     /// <summary>Where a part lives. Hat parts sit above the brow and hide from a player who holds the baby. Steam moves. The Beacon dome flashes.</summary>
-    public enum DecorGroup { Hat, Side, Steam, Beacon }
+    public enum DecorGroup { Hat, Side, Steam, Beacon, Pocket }
 
     public enum DecorColor
     {
         Navy, NavyDark, Gold, Black, WingPale, Iron, RedHelmet, RedDark, WhiteStripe, LampYellow, Cherry, StemGreen, Cream, Brown,
-        ScoutTan, ScoutBand, ChefWhite, PurpleDark, SteamPale, BeaconBase, BeaconCyan, Berry, Leaf, BasketTan, TagString,
+        ScoutTan, ScoutBand, ChefWhite, PurpleDark, SteamPale, BeaconBase, BeaconCyan, Berry, Leaf, BasketTan, TagString, Canvas, Flap, Bedroll, Leather,
     }
 
     public struct Vec3
@@ -93,6 +93,10 @@ namespace GoodForBusiness.Logic
                 case DecorColor.Berry: return (0.62f, 0.1f, 0.35f);
                 case DecorColor.Leaf: return (0.14f, 0.45f, 0.12f);
                 case DecorColor.BasketTan: return (0.55f, 0.38f, 0.18f);
+                case DecorColor.Canvas: return (0.45f, 0.51f, 0.29f);
+                case DecorColor.Flap: return (0.25f, 0.29f, 0.15f);
+                case DecorColor.Bedroll: return (0.78f, 0.48f, 0.23f);
+                case DecorColor.Leather: return (0.23f, 0.13f, 0.06f);
                 default: return (0.45f, 0.35f, 0.2f); // TagString
             }
         }
@@ -152,6 +156,37 @@ namespace GoodForBusiness.Logic
             }
         }
 
+        // Radius one. Each leg starts on the dome and meets the horizontal grip at y 1.24.
+        public static readonly IReadOnlyList<DecorPart> ClassicHandle = new[]
+        {
+            Cyl("HandleL", DecorColor.Brown, DecorGroup.Hat, -0.28f, 1.10f, 0f, 0.05f, 0.14f),
+            Cyl("HandleR", DecorColor.Brown, DecorGroup.Hat, 0.28f, 1.10f, 0f, 0.05f, 0.14f),
+            Cyl("HandleTop", DecorColor.Brown, DecorGroup.Hat, 0f, 1.24f, 0f, 0.05f, 0.33f, ez: 90f),
+        };
+
+        private const float PocketBack = 0.91f;
+
+        /// <summary>Stretch the pocket and flap together, keeping the back seam against the body.</summary>
+        public static (float Width, float Depth, float OffsetZ) PocketFit(bool loaded)
+            => loaded ? (1.24f, 2f, -PocketBack) : (1f, 1f, 0f);
+
+        private static void AddPocket(List<DecorPart> parts)
+        {
+            // A padded rectangle with rounded seams. All pieces bake in body space, including the flap.
+            const DecorGroup group = DecorGroup.Pocket;
+            const DecorColor cloth = DecorColor.Canvas;
+            const float y = -0.21f, w = 0.27f, h = 0.05f, r = 0.07f, z = PocketBack + r;
+            parts.Add(Box("Pocket", cloth, group, 0f, y, z, w, h, r));
+            foreach (int side in new[] { -1, 1 })
+            {
+                parts.Add(Cyl("PocketEdge" + side, cloth, group, 0f, y + side * h, z, r, w, ez: 90f));
+                parts.Add(Cyl("PocketSide" + side, cloth, group, side * w, y, z, r, h));
+                foreach (int end in new[] { -1, 1 })
+                    parts.Add(Ball("PocketCorner" + side + "_" + end, cloth, group, side * w, y + end * h, z, r, r, r));
+            }
+            parts.Add(Box("Flap", DecorColor.Flap, group, 0f, y + h, z + r, 0.31f, 0.012f, 0.009f));
+        }
+
         public const int SteamPuffCount = 3;
 
         private static IReadOnlyList<DecorPart> Make(SlimeType kind)
@@ -198,16 +233,14 @@ namespace GoodForBusiness.Logic
                     l.Add(Cyl("HelmetLamp", DecorColor.LampYellow, Hat, 0f, 0.93f, 0.77f, 0.09f, 0.05f, 85f));
                     break;
                 case SlimeType.Porter:
-                    // The top handle as it was: three bars inside the see-through body.
-                    l.Add(Cyl("HandleL", DecorColor.Brown, Side, -0.22f, 0.5f, 0f, 0.07f, 0.24f, 0f, 0f, 20f));
-                    l.Add(Cyl("HandleR", DecorColor.Brown, Side, 0.22f, 0.5f, 0f, 0.07f, 0.24f, 0f, 0f, -20f));
-                    l.Add(Cyl("HandleTop", DecorColor.Brown, Side, 0f, 0.62f, 0f, 0.07f, 0.4f, 0f, 0f, 90f));
-                    l.Add(Cyl("TagString", DecorColor.TagString, Side, 0.97f, 0.12f, 0.2f, 0.008f, 0.1f));
-                    l.Add(Box("LuggageTag", DecorColor.Cream, Side, 1.0f, -0.05f, 0.2f, 0.02f, 0.08f, 0.055f));
+                    l.Add(Cyl("Bedroll", DecorColor.Bedroll, Hat, 0f, 1.16f, 0f, 0.18f, 0.79f, ez: 90f));
+                    foreach (int side in new[] { -1, 1 })
+                        l.Add(Cyl(side < 0 ? "TieL" : "TieR", DecorColor.Leather, Hat, side * 0.48f, 1.16f, 0f, 0.19f, 0.032f, ez: 90f));
+                    AddPocket(l);
                     break;
                 case SlimeType.Scavenger:
                     l.Add(Box("ZipperPull", DecorColor.Cream, Side, 0f, 0.82f, 0.6f, 0.028f, 0.05f, 0.012f, -53f));
-                    l.Add(Cyl("TagString", DecorColor.TagString, Side, -0.97f, 0.12f, 0.2f, 0.008f, 0.1f));
+                    l.Add(Cyl("TagString", DecorColor.TagString, Side, -0.98f, 0.12f, 0.2f, 0.008f, 0.1f));
                     l.Add(Box("ToeTag", DecorColor.Cream, Side, -1.0f, -0.05f, 0.2f, 0.02f, 0.08f, 0.055f));
                     break;
                 case SlimeType.Casino:
@@ -256,7 +289,7 @@ namespace GoodForBusiness.Logic
         public static bool BeaconLit(float time, bool distracting) => distracting && ((int)Math.Floor(time * BeaconHz * 2f) & 1) == 0;
 
         /// <summary>True when a part group hides while a player holds the baby: it blocks the view above the head.</summary>
-        public static bool HidesWhenHeld(DecorGroup g) => g != DecorGroup.Side;
+        public static bool HidesWhenHeld(DecorGroup g) => g != DecorGroup.Side && g != DecorGroup.Pocket;
 
         /// <summary>Small parts cast no shadow.</summary>
         public const float ShadowMinExtent = 0.15f;

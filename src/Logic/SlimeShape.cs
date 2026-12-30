@@ -201,8 +201,7 @@ namespace GoodForBusiness.Logic
                         return s >= 0 ? SprinkleColor(s) : (1f, 0.93f, 0.95f);
                     }
                 case SlimeType.Porter:
-                    if (PorterBuckle(u, v)) return PorterBuckleHole(u, v) ? (0.35f, 0.25f, 0.08f) : (0.85f, 0.65f, 0.2f);
-                    return PorterBand(v) ? (0.36f, 0.22f, 0.1f) : (0.8f, 0.64f, 0.42f);
+                    return ShoulderStrap(u, v) ? (0.29f, 0.33f, 0.19f) : PorterCanvas;
                 case SlimeType.Scavenger:
                     if (ZipperLine(u, v)) return ((int)Math.Floor(v * 70f)) % 2 == 0 ? (0.93f, 0.92f, 0.85f) : (0.62f, 0.62f, 0.56f);
                     return ScavengerBand(v) ? (0.3f, 0.36f, 0.3f) : (0.5f, 0.57f, 0.46f);
@@ -293,13 +292,17 @@ namespace GoodForBusiness.Logic
 
         public static (float R, float G, float B) SprinkleColor(int index) => SprinkleColors[((index % SprinkleCount) + SprinkleCount) % SprinkleCount];
 
-        /// <summary>Porter level strap, low on the body.</summary>
-        public static bool PorterBand(float v) => v >= 0.41f && v < 0.45f;
+        internal static readonly (float R, float G, float B) PorterCanvas = (0.54f, 0.60f, 0.36f);
 
-        /// <summary>The brass buckle at the front of the Porter strap.</summary>
-        public static bool PorterBuckle(float u, float v) => FrontDistance(u) < 0.025f && v >= 0.40f && v < 0.46f;
-
-        private static bool PorterBuckleHole(float u, float v) => FrontDistance(u) < 0.011f && v >= 0.42f && v < 0.44f;
+        /// <summary>Two straps bow out beside the face. Widen them in UV space as the dome narrows.</summary>
+        public static bool ShoulderStrap(float u, float v)
+        {
+            if (v < 0.35f) return false;
+            float latitude = (v - 0.5f) * (float)Math.PI;
+            float ring = (float)Math.Cos(latitude);
+            float centre = 0.126f + 0.031f * ring * ring;
+            return Math.Abs(FrontDistance(u) - centre) * Math.Max(0.55f, ring) < 0.017f;
+        }
 
         /// <summary>Scavenger darker band low on the body bag.</summary>
         public static bool ScavengerBand(float v) => v >= 0.41f && v < 0.46f;
@@ -413,15 +416,11 @@ namespace GoodForBusiness.Logic
 
         /// <summary>True when a kind has texels below full opacity. Only those bodies need the see-through material.</summary>
         public static bool IsSeeThrough(SlimeType kind, bool classic = false)
-            => kind == SlimeType.Porter || classic && (kind == SlimeType.Scavenger || kind == SlimeType.Forager);
+            => classic && (kind == SlimeType.Porter || kind == SlimeType.Scavenger || kind == SlimeType.Forager);
 
-        /// <summary>Texel opacity. A Porter body is see-through, so the carried items show. The band, buckle and face stay solid. Other kinds are solid.</summary>
+        /// <summary>Only classic bodies can show their contents.</summary>
         public static float Opacity(SlimeType kind, float u, float v, float faceCoverage, bool classic = false)
-        {
-            if (classic) return ClassicOpacity(kind, u, v, faceCoverage);
-            if (kind != SlimeType.Porter) return 1f;
-            return faceCoverage > 0f || PorterBand(v) || PorterBuckle(u, v) ? 1f : PorterBodyAlpha;
-        }
+            => classic ? ClassicOpacity(kind, u, v, faceCoverage) : 1f;
 
         /// <summary>The opacity before the owner's picks.</summary>
         public static float ClassicOpacity(SlimeType kind, float u, float v, float faceCoverage)

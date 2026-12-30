@@ -18,18 +18,26 @@ namespace GoodForBusiness.Slimes
         private static Mesh? _sphere;
 
         /// <summary>Adds the kind's shapes under <paramref name="body"/> and the view that drives them. Does nothing for a kind with no shapes.</summary>
-        public static SlimeDecorView? Build(Transform body, SlimeType kind, bool dead)
+        public static SlimeDecorView? Build(Transform body, SlimeType kind, bool dead, bool classic)
         {
-            var parts = SlimeDecor.For(kind);
+            if (classic && kind != SlimeType.Porter) return null;
+            var parts = classic ? SlimeDecor.ClassicHandle : SlimeDecor.For(kind);
             if (parts.Count == 0) return null;
             var view = body.gameObject.AddComponent<SlimeDecorView>();
             var root = new GameObject("Decor").transform;
             root.SetParent(body, false);
+            Transform? pocket = null;
+            if (parts.Any(p => p.Group == DecorGroup.Pocket))
+            {
+                pocket = new GameObject("Pocket").transform;
+                pocket.SetParent(root, false);
+                view.SetPocket(pocket);
+            }
             foreach (var bucket in parts.Where(p => p.Group != DecorGroup.Steam && p.Group != DecorGroup.Beacon).GroupBy(p => (p.Group, p.Color)))
             {
                 var list = bucket.ToList();
                 var go = new GameObject("Decor_" + bucket.Key.Group + "_" + bucket.Key.Color);
-                go.transform.SetParent(root, false);
+                go.transform.SetParent(bucket.Key.Group == DecorGroup.Pocket ? pocket : root, false);
                 go.AddComponent<MeshFilter>().sharedMesh = MeshFor(kind, bucket.Key.Group, bucket.Key.Color, list);
                 var r = go.AddComponent<MeshRenderer>();
                 Setup(r, list.Max(p => p.Extent));

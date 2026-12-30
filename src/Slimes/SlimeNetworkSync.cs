@@ -897,6 +897,7 @@ namespace GoodForBusiness.Slimes
                 if (!itemRef.TryGet(out var obj)) return;
                 var item = obj.GetComponent<GrabbableObject>();
                 if (item == null) return;
+                if (Goo != null) Goo.Unpack(item);
                 item.parentObject = null;
                 try { item.DiscardItemFromEnemy(); } catch (System.Exception) { /* a Scavenger hold never called GrabItemFromEnemy */ }
                 item.isHeldByEnemy = false;

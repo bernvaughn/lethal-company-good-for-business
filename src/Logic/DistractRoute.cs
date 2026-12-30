@@ -265,7 +265,7 @@ namespace GoodForBusiness.Logic
         /// <summary>
         /// True when the slime may draw the monster to itself: it is at least safeMeters from every player and the ship,
         /// and the monster's straight line to it passes no player within safeMeters. Otherwise the slime stays quiet,
-        /// so a siren never pulls a monster toward the crew.
+        /// so a call never pulls a monster toward the crew.
         /// </summary>
         public static bool CanLure((float x, float z) slime, (float x, float z)? monster, IReadOnlyList<(float x, float z)> players, (float x, float z)? ship, float safeMeters)
         {

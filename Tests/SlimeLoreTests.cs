@@ -7,6 +7,15 @@ namespace GoodForBusiness.Tests
 {
     public class SlimeLoreTests
     {
+        [Fact] public void PorterDescribesThePackAndKeepsTheClassicHandle()
+        {
+            var entry = SlimeLore.ForKind(SlimeType.Porter)!;
+            Assert.Contains("backpack", entry.Text());
+            Assert.Contains("pocket", entry.Text());
+            Assert.Contains("handle", entry.Text(SlimeLore.Defaults, classic: true));
+            Assert.Contains("packs your scrap", HatchNotice.Body(SlimeType.Porter));
+        }
+
         [Fact]
         public void CasinoMentionsTheTuxInLoreAndOnHatching()
         {

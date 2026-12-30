@@ -76,15 +76,21 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void Pulse_StaysInRangeAndRepeatsWithTheSiren()
+        public void Pulse_FollowsTheCallThenBreathesUntilTheNextOne()
         {
-            for (float t = 0f; t < 3f; t += 0.01f)
+            float previous = DistractBeamRules.Pulse(0f);
+            for (int i = 1; i <= 1200; i++)
             {
-                float p = DistractBeamRules.Pulse(t);
-                Assert.InRange(p, 0.4f - 0.0001f, 1.0001f);
+                float p = DistractBeamRules.Pulse(i / 100f);
+                Assert.InRange(p, 0.3999f, 1.0001f);
+                Assert.InRange(p - previous, -0.05f, 0.05f);
+                previous = p;
             }
             Assert.Equal(1f, DistractBeamRules.Pulse(0f), 4);
-            Assert.Equal(1f, DistractBeamRules.Pulse(DistractSiren.CycleSeconds), 3);
+            Assert.Equal(0.4f, DistractBeamRules.Pulse(DistractCall.Seconds / 2), 4);
+            Assert.Equal(1f, DistractBeamRules.Pulse(DistractCall.Seconds), 4);
+            Assert.Equal(0.4f, DistractBeamRules.Pulse((DistractCall.Seconds + DistractCall.RepeatSeconds) / 2), 4);
+            Assert.Equal(1f, DistractBeamRules.Pulse(DistractCall.RepeatSeconds), 4);
         }
 
         [Fact]
