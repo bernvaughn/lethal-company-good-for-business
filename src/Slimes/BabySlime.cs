@@ -717,6 +717,16 @@ namespace GoodForBusiness.Slimes
                 {
                     _body.localPosition = _bodyBase;
                     _body.localScale = _bodyScaleBase;
+                    // A held baby that watches a game nods too, only smaller.
+                    bool heldWatching = Time.time < _casinoLeanUntil && _sync != null && _sync.Emotion.Value == (int)SlimeEmotion.Watching;
+                    float hw = TickNod(heldWatching);
+                    if (hw > 0f && GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
+                    {
+                        float depth = CasinoAnticipation.Depth(CasinoAnticipation.NodHz(_casinoStep, Time.time - _casinoWatchStart));
+                        float sy = CasinoAnticipation.HeightScale(CasinoAnticipation.Nod(_nodPhase) * hw * CasinoAnticipation.BabyScale, depth);
+                        float sxz = 1f / Mathf.Sqrt(Mathf.Max(0.1f, sy));
+                        _body.localScale = new Vector3(_bodyScaleBase.x * sxz, _bodyScaleBase.y * sy, _bodyScaleBase.z * sxz);
+                    }
                 }
                 return;
             }
@@ -1023,6 +1033,18 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
+        private float _nodPhase, _nodWeight;
+
+        /// <summary>Moves the nod phase on by the current speed and the fade weight toward 1 (watching) or 0. Returns the weight.</summary>
+        private float TickNod(bool watching)
+        {
+            float dt = Time.deltaTime;
+            _nodWeight = Mathf.MoveTowards(_nodWeight, watching ? 1f : 0f, dt / CasinoAnticipation.BlendSeconds);
+            if (_nodWeight > 0f)
+                _nodPhase += CasinoAnticipation.NodHz(_casinoStep, Time.time - _casinoWatchStart) * dt;
+            return _nodWeight;
+        }
+
         private void ApplySquash(bool hopping, bool resting)
         {
             if (ApplyFlightPose()) return;
@@ -1045,13 +1067,18 @@ namespace GoodForBusiness.Slimes
                 || (Time.time >= _danceStart && Time.time < _danceUntil && _sync != null && _sync.Emotion.Value == (int)SlimeEmotion.Happy);
             bool watching = !dancing && !hopping && Time.time < _casinoLeanUntil && _sync != null
                 && _sync.Emotion.Value == (int)SlimeEmotion.Watching;
-            if (watching)
+            float nodW = TickNod(watching);
+            if (!dancing && !hopping && nodW > 0f)
             {
-                float wt = Time.time - _casinoWatchStart;
+                // The nod-squish: squash down and tip toward the table, then spring up. It fades in and out, so it never snaps.
+                float hz = CasinoAnticipation.NodHz(_casinoStep, Time.time - _casinoWatchStart);
+                float depth = CasinoAnticipation.Depth(hz);
+                float nod = CasinoAnticipation.Nod(_nodPhase) * nodW;
                 _wiggled = true;
-                SetBodyRot(Quaternion.Euler(CasinoAnticipation.TiltDegrees, 0f, 0f) * _bodyRotBase * Quaternion.Euler(0f, CasinoAnticipation.GlanceDegrees(wt), 0f));
+                SetBodyRot(Quaternion.Euler(CasinoAnticipation.Tilt(nod, depth), 0f, 0f) * _bodyRotBase
+                    * Quaternion.Euler(0f, CasinoAnticipation.GlanceDegrees(Time.time - _casinoWatchStart) * nodW, 0f));
                 if (GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
-                    ApplyPose(BodyPose.Resolve(BodyEffect.Bob, true, 1f + CasinoAnticipation.Bob(wt, _casinoStep), NoDoor));
+                    ApplyPose(BodyPose.Resolve(BodyEffect.Bob, true, CasinoAnticipation.HeightScale(nod, depth), NoDoor));
                 else ApplyPose(BodyPoseResult.Neutral);
                 return;
             }
