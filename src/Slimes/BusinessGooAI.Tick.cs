@@ -54,6 +54,7 @@ namespace GoodForBusiness.Slimes
             if (round == null || round.currentLevel == null) return true;
             if (_hopper != null && _hopper.IsHopping) return true;
             if (TickIdleDanger(round)) return true;
+            if (FleaInsideTick()) return true;
             if (FleaComeTick()) return true;
             return false;
         }

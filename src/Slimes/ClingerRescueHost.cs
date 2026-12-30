@@ -54,7 +54,11 @@ namespace GoodForBusiness.Slimes
                 InReachSeconds.TryGetValue(id, out float t);
                 t += dt;
                 InReachSeconds[id] = t;
-                if (ClingerMeal.RescueDue(t, setting) && ClingerFeed.TryEat(best, player, Clinger.SnareFlea, "auto")) InReachSeconds.Remove(id);
+                if (ClingerMeal.RescueDue(t, setting) && ClingerFeed.TryEat(best, player, Clinger.SnareFlea, "auto"))
+                {
+                    InReachSeconds.Remove(id);
+                    FleaComeHost.NoteEaten(id, best);
+                }
             }
             Gone.Clear();
             foreach (var k in InReachSeconds.Keys) if (!seen.Contains(k)) Gone.Add(k);
