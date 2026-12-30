@@ -11,6 +11,15 @@ namespace GoodForBusiness.Logic
     {
         /// <summary>The Distraction band colour of the slime's beacon light.</summary>
         public static readonly (float r, float g, float b) Cyan = (0.2f, 0.95f, 1f);
+        public enum BeamEnd { Aim, Centre, Body }
+
+        public static BeamEnd EndPoint(bool turret, bool hasAim, bool hasCentre)
+        {
+            if (turret && hasAim) return BeamEnd.Aim;
+            if (turret && hasCentre) return BeamEnd.Centre;
+            return BeamEnd.Body;
+        }
+
         public const float FadeSeconds = 0.3f;
         public const int MaxTurrets = 4;
         public const float BaseWidth = 0.04f;

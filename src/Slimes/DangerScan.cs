@@ -17,7 +17,6 @@ namespace GoodForBusiness.Slimes
         private static float _at = -10f;
         private static readonly List<DangerZone> All = new List<DangerZone>();
         private static readonly List<DangerZone> NoBees = new List<DangerZone>();
-        private static readonly List<(Vector3 pos, Vector3 fwd)> Fire = new List<(Vector3, Vector3)>();
 
         /// <summary>One active turret and its state, as read from the game.</summary>
         public struct TurretInfo
@@ -51,9 +50,16 @@ namespace GoodForBusiness.Slimes
 
         private static void Refresh()
         {
-            if (Time.time - _at < 0.5f && Time.time >= _at) return;
+            if (Time.time - _at < 0.5f && Time.time >= _at)
+            {
+                // A switch or despawn invalidates all views, including the cached escape zones.
+                bool valid = true;
+                foreach (var turret in JobTurrets)
+                    if (!IsActive(turret)) { valid = false; break; }
+                if (valid) return;
+            }
             _at = Time.time;
-            All.Clear(); NoBees.Clear(); Fire.Clear(); Turrets.Clear(); TurretOnly.Clear(); JobZones.Clear(); JobTurrets.Clear();
+            All.Clear(); NoBees.Clear(); Turrets.Clear(); TurretOnly.Clear(); JobZones.Clear(); JobTurrets.Clear();
             var cfg = GoodForBusinessPlugin.ModConfig;
             if (cfg == null) return;
             var keep = SlimeCombat.ParseNames(cfg.MonstersToAlwaysKeepClearOf.Value);
@@ -77,11 +83,10 @@ namespace GoodForBusiness.Slimes
                 }
             foreach (var t in UnityEngine.Object.FindObjectsOfType<Turret>())
             {
-                if (t == null || !t.turretActive) continue;
+                if (!IsActive(t)) continue;
                 var aim = t.aimPoint != null ? t.aimPoint : t.transform;
                 var facingT = t.forwardFacingPos != null ? t.forwardFacingPos : aim;
                 var origin = t.centerPoint != null ? t.centerPoint.position : t.transform.position;
-                Fire.Add((origin, aim.forward));
                 var state = (TurretState)Mathf.Clamp((int)t.turretMode, 0, 3);
                 var facing = (facingT.forward.x, facingT.forward.z);
                 var info = new TurretInfo
@@ -209,13 +214,7 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>The name of an active turret whose fire covers the point (within the real fire range), or null.</summary>
         public static string? FiringTurretCovering(Vector3 p)
-        {
-            Refresh();
-            foreach (var (pos, fwd) in Fire)
-                if (DangerZones.Covers((pos.x, pos.z), (fwd.x, fwd.z), DangerZones.TurretRange, DangerZones.TurretHalfAngleDeg + 5f, (p.x, p.z)))
-                    return SlimeCombat.TurretName;
-            return null;
-        }
+            => TurretCovering(p) != null ? SlimeCombat.TurretName : null;
 
         /// <summary>The active turret whose fire covers the point, or null.</summary>
         public static Turret? TurretCovering(Vector3 p)
@@ -242,7 +241,8 @@ namespace GoodForBusiness.Slimes
         public static bool ActiveTurretCovers(Vector3 p) => TurretFireAt(p) != null;
 
         /// <summary>True when the turret is still in the world and active.</summary>
-        public static bool IsActive(Turret? t) => t != null && t.turretActive;
+        public static bool IsActive(Turret? t) => t != null && t.NetworkObject != null
+            && TurretCone.Active(t.IsSpawned, t.turretActive, TurretAuraHold.IsHeld(t));
 
         /// <summary>The position of the nearest active turret that covers the point, for a hit source.</summary>
         public static bool TryTurretAt(Vector3 p, out Vector3 turretPos)
@@ -250,8 +250,10 @@ namespace GoodForBusiness.Slimes
             Refresh();
             turretPos = default;
             float best = float.PositiveInfinity;
-            foreach (var (pos, fwd) in Fire)
+            foreach (var info in Turrets)
             {
+                var pos = info.Origin;
+                var fwd = info.AimForward;
                 if (!DangerZones.Covers((pos.x, pos.z), (fwd.x, fwd.z), DangerZones.TurretRange, DangerZones.TurretHalfAngleDeg + 5f, (p.x, p.z))) continue;
                 float d = (pos - p).sqrMagnitude;
                 if (d < best) { best = d; turretPos = pos; }
@@ -259,6 +261,6 @@ namespace GoodForBusiness.Slimes
             return best < float.PositiveInfinity;
         }
 
-        public static void Reset() { _at = -10f; All.Clear(); NoBees.Clear(); Fire.Clear(); Turrets.Clear(); TurretOnly.Clear(); JobZones.Clear(); JobTurrets.Clear(); }
+        public static void Reset() { _at = -10f; All.Clear(); NoBees.Clear(); Turrets.Clear(); TurretOnly.Clear(); JobZones.Clear(); JobTurrets.Clear(); }
     }
 }

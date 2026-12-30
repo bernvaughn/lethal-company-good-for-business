@@ -172,12 +172,16 @@ namespace GoodForBusiness.Slimes
             bool monsterNear = monster < turnBack;
             bool open = round.shipHasLanded && !round.hangarDoorsClosed && !round.inShipPhase && !round.shipIsLeaving;
             bool aboard = !_goo.IsTooBig && _goo.AboardNow(round);
+            if (_holdWatch != null && Time.time >= _nextHoldCheck)
+            {
+                _nextHoldCheck = Time.time + 1f;
+                CheckHold();
+            }
             if (_phase == Phase.Idle)
             {
                 if (!cfg.SlimesWander.Value || ShipRecall.Active || !open || Time.time < _nextScan) return false;
                 _nextScan = Time.time + ScanSeconds;
                 BuildPile(company);
-                CheckHold();
                 var input = new PorterStartInput
                 {
                     Open = open, WanderOn = true, Recall = false,
@@ -403,7 +407,7 @@ namespace GoodForBusiness.Slimes
             foreach (var t in traps)
             {
                 var tu = t != null ? t.GetComponentInChildren<Turret>() : null;
-                bool bad = t == null || !t.IsSpawned;
+                bool bad = t == null || !t.IsSpawned || (tu != null && !DangerScan.IsActive(tu));
                 float pile = float.MaxValue;
                 if (!bad)
                 {
@@ -524,7 +528,14 @@ namespace GoodForBusiness.Slimes
 
         private void TickTrap(StartOfRound round)
         {
-            if (_hunt == null || !_hunt.IsSpawned) { NextAfterTrap(); return; }
+            if (_hunt == null || !_hunt.IsSpawned) { CheckHold(); NextAfterTrap(); return; }
+            if (_huntTurret != null && !DangerScan.IsActive(_huntTurret))
+            {
+                CheckHold();
+                _freePending = true;
+                NextAfterTrap();
+                return;
+            }
             var here = _goo.transform.position;
             var pos = _hunt.transform.position;
             float d = Flat(here, pos);
@@ -537,13 +548,6 @@ namespace GoodForBusiness.Slimes
                     // No clock here: the Porter waits for as long as the turret is active.
                     NoteHold(_huntTurret);
                     CheckHold();
-                    if (!DangerScan.IsActive(_huntTurret))
-                    {
-                        _huntGivenUp.Add(_hunt);
-                        _freePending = true;
-                        NextAfterTrap();
-                        return;
-                    }
                     bool ready = _goo.ReadyForTurret(round, _huntTurret, settled, ref _waitSpot, ref _nextSpot, out string side);
                     if (PorterTurretWait.WaitStep(settled, ready, true) != TurretWaitStep.Approach)
                     {
@@ -566,7 +570,8 @@ namespace GoodForBusiness.Slimes
             if (PorterTrapHunt.GiveUp(_huntSince, Time.time))
             {
                 _huntGivenUp.Add(_hunt);
-                Log(PorterTrapHunt.GiveUpLine(_hunt.name, d));
+                string name = _huntTurret != null ? $"Turret #{TurretAuraDriver.IdOf(_huntTurret)}" : _hunt.name;
+                Log(PorterTrapHunt.GiveUpLine(name, d));
                 NextAfterTrap();
                 return;
             }
@@ -606,7 +611,7 @@ namespace GoodForBusiness.Slimes
             foreach (var kv in TurretDeferred)
                 if (kv.Key == null || !DangerScan.ActiveTurretCovers(kv.Key.transform.position)) free.Add(kv.Key);
             foreach (var k in free) TurretDeferred.Remove(k);
-            Log(PorterTrapHunt.FreedLine(free.Count));
+            if (free.Count > 0) Log(PorterTrapHunt.FreedLine(free.Count));
             if (_phase == Phase.ToPile)
             {
                 _nextRefill = 0f;
@@ -616,8 +621,9 @@ namespace GoodForBusiness.Slimes
 
         private void EatTrap(NetworkObject t)
         {
-            var name = t.name;
-            if (t.GetComponentInChildren<Turret>() != null) TurretRiskSlots.RaiseTurretEaten();
+            var turret = t.GetComponentInChildren<Turret>();
+            var name = turret != null ? $"Turret #{TurretAuraDriver.IdOf(turret)}" : t.name;
+            if (turret != null) TurretRiskSlots.RaiseTurretEaten(TurretAuraDriver.IdOf(turret));
             t.Despawn(true);
             _traps.Remove(t);
             _goo.PorterBangClientRpc();
@@ -1054,10 +1060,11 @@ namespace GoodForBusiness.Slimes
         private TurretItemVerdict TurretVerdict(GrabbableObject g)
         {
             var pos = g.transform.position;
-            var f = new TurretItemFacts { Covered = DangerScan.TurretFireAt(pos, 0f) != null };
+            var turret = DangerScan.TurretFireAt(pos);
+            var f = new TurretItemFacts { Covered = turret != null };
             if (f.Covered) f.CanHunt = EatableTurretNear(pos);
             var verdict = TurretItemRules.Decide(f);
-            if (verdict.Action != TurretItemAction.Take) NoteHold(DangerScan.TurretFireAt(pos, 0f));
+            if (verdict.Action != TurretItemAction.Take) NoteHold(turret);
             return verdict;
         }
 
@@ -1072,7 +1079,9 @@ namespace GoodForBusiness.Slimes
         /// <summary>A release frees the deferred items, so the pile refills now.</summary>
         private void CheckHold()
         {
-            if (_holdWatch != null && _holdWatch.Check(_goo.transform.position) && _phase != Phase.Idle) _freePending = true;
+            if (_holdWatch == null || !_holdWatch.Check(_goo.transform.position)) return;
+            _nextScan = 0f;
+            _freePending = true;
         }
 
         /// <summary>A too-big Porter, and a delivered turret within hunt reach of the item that this run did not give up on.</summary>
@@ -1082,7 +1091,7 @@ namespace GoodForBusiness.Slimes
             foreach (var t in RandomDelivery.Traps(DropshipOpenPatch.Delivered))
             {
                 if (t == null || !t.IsSpawned || _huntGivenUp.Contains(t)) continue;
-                if (t.GetComponentInChildren<Turret>() == null) continue;
+                if (!DangerScan.IsActive(t.GetComponentInChildren<Turret>())) continue;
                 if (Flat(pos, t.transform.position) <= PorterTrapHunt.ReachMeters) return true;
             }
             return false;
@@ -1138,7 +1147,6 @@ namespace GoodForBusiness.Slimes
                 _pile.Remove(gone!);
             }
             DeferTurretItems();
-            if (Time.time >= _nextHoldCheck) { _nextHoldCheck = Time.time + 1f; CheckHold(); }
             bool cartMode = _cart != null;
             if (!cartMode && _carried.Count + _pile.Count < Limit() && Time.time >= _nextRefill) Refill(round);
             if (cartMode && (_cart!.isHeld || _cart.isHeldByEnemy)) { _cart = null; cartMode = false; }
@@ -1237,6 +1245,8 @@ namespace GoodForBusiness.Slimes
             foreach (var t in _traps)
             {
                 if (t == null || !t.IsSpawned) continue;
+                var turret = t.GetComponentInChildren<Turret>();
+                if (turret != null && !DangerScan.IsActive(turret)) continue;
                 float d = Flat(here, t.transform.position);
                 if (d < best) { best = d; nearest = t; }
             }

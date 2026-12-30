@@ -6,15 +6,15 @@ namespace GoodForBusiness.Logic
     /// <summary>Finds a spot near a turret that is inside the aura and outside the turret's line of fire. No game types.</summary>
     public static class TurretGuardSpot
     {
-        /// <summary>Distances from the turret to try, as a fraction of the usable range.</summary>
-        private static readonly float[] Rings = { 0.4f, 0.6f, 0.8f, 0.95f };
+        /// <summary>Distances from the turret to try, as a fraction of the aura range.</summary>
+        private static readonly float[] Rings = { 0.5f, 0.4f, 0.6f, 0.3f, 0.7f };
         private const int Steps = 24;
         /// <summary>A spot nearer than this to the turret is too close to its body.</summary>
         public const float MinMeters = 2.5f;
 
         /// <summary>
         /// The candidate points: rings around the turret, inside range minus the body radius, and not targeted.
-        /// Behind the turret comes first, then beside it. Within each group, the nearest to the slime comes first.
+        /// Behind the turret comes first, then beside it. Prefer half range, then a short approach.
         /// Returns false with a reason when no point passes.
         /// </summary>
         public static bool Pick((float x, float z) turret, (float x, float z) facing, (float x, float z) fireDir, float rotationRange,
@@ -30,7 +30,7 @@ namespace GoodForBusiness.Logic
             var fn = fl < 1e-4f ? (x: 0f, z: 1f) : (x: facing.x / fl, z: facing.z / fl);
             foreach (float ring in Rings)
             {
-                float r = Math.Max(MinMeters, usable * ring);
+                float r = Math.Max(MinMeters, Math.Min(usable, range * ring));
                 for (int k = 0; k < Steps; k++)
                 {
                     float a = k * (float)(Math.PI * 2.0 / Steps);
@@ -42,7 +42,7 @@ namespace GoodForBusiness.Logic
                     float cos = (dx * fn.x + dz * fn.z) / r; // -1 behind, 0 beside, 1 in front
                     float group = cos < -0.5f ? 0f : 1f;
                     float sx = p.x - slime.x, sz = p.z - slime.z;
-                    float score = group * 10000f + (float)Math.Sqrt(sx * sx + sz * sz);
+                    float score = group * 10000f + Math.Abs(ring - 0.5f) * 100f + (float)Math.Sqrt(sx * sx + sz * sz);
                     if (score < bestScore) { bestScore = score; spot = p; found = true; }
                 }
             }

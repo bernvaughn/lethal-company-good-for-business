@@ -40,6 +40,11 @@ namespace GoodForBusiness.Logic
             return inFacility ? Math.Max(0f, doorRange) : 0f;
         }
 
+        public const float HoldMarginMeters = 3f;
+
+        public static bool InReach(float distance, float range, bool held)
+            => range > 0f && distance <= range + (held ? HoldMarginMeters : 0f);
+
         public static string HoldLine(ulong turret, float distance, float range) =>
             string.Format(CultureInfo.InvariantCulture, "Distraction Slime holds Turret #{0}: {1:0.0} m (range {2:0.#}).", turret, distance, range);
 
@@ -65,7 +70,8 @@ namespace GoodForBusiness.Logic
             var events = new List<HoldEvent>();
             var best = new Dictionary<ulong, AuraContact>();
             foreach (var c in contacts)
-                if (!best.TryGetValue(c.Turret, out var b) || c.Distance < b.Distance) best[c.Turret] = c;
+                if (TurretAura.InReach(c.Distance, c.Range, IsHeld(c.Turret))
+                    && (!best.TryGetValue(c.Turret, out var b) || c.Distance < b.Distance)) best[c.Turret] = c;
             foreach (var kv in best)
             {
                 if (_held.TryGetValue(kv.Key, out var e)) { e.ReleaseAt = -1f; e.Slime = kv.Value.Slime; continue; }

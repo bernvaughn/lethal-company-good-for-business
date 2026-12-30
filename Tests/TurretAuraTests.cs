@@ -15,6 +15,19 @@ namespace GoodForBusiness.Tests
         [Fact] public void SettingOff_NoAura() => Assert.Equal(0f, TurretAura.RangeFor(false, true, false, 20f, 8f));
 
         [Fact]
+        public void MarginOnlyExtendsAnExistingHold()
+        {
+            var book = new HoldBook();
+            Assert.Empty(book.Update(0f, new[] { C(421, d: 21f) }, 3f));
+            Assert.Single(book.Update(1f, new[] { C(421, d: 19.9f) }, 3f));
+            Assert.Empty(book.Update(2f, new[] { C(421, d: 21f) }, 3f));
+            Assert.Empty(book.Update(6f, new[] { C(421, d: 23f) }, 3f));
+            Assert.Empty(book.Update(7f, new[] { C(421, d: 23.1f) }, 3f));
+            Assert.Empty(book.Update(9.9f, new[] { C(421, d: 24f) }, 3f));
+            Assert.Equal(HoldEventKind.Release, Assert.Single(book.Update(10f, new[] { C(421, d: 24f) }, 3f)).Kind);
+        }
+
+        [Fact]
         public void SeveralTurretsInRange_AllHeld()
         {
             var book = new HoldBook();
