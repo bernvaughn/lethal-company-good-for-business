@@ -128,11 +128,52 @@ namespace GoodForBusiness.Tests
             Assert.Equal(LadderFallback.Home, LadderJump.FallbackChoice(false, false));
         }
 
+        private static readonly (float x, float y, float z) Top = (-2.2f, -211.1f, 67.3f);
+
+        [Fact]
+        public void RepeatBlocksTheFourthJump()
+        {
+            var r = new LadderRepeat();
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.False(r.Blocked(Top, i * 25f, 1));
+                r.Note(Top, i * 25f, 1);
+            }
+            Assert.True(r.Blocked(Top, 75f, 1));
+        }
+
+        [Fact]
+        public void RepeatTwoJumpsAreFine_FarTargetsAndSlowJumpsAreNot_Counted()
+        {
+            var r = new LadderRepeat();
+            r.Note(Top, 0f, 1);
+            r.Note(Top, 10f, 1);
+            Assert.False(r.Blocked(Top, 20f, 1));
+            var r2 = new LadderRepeat();
+            for (int i = 0; i < 3; i++) r2.Note((Top.x + 1.5f, Top.y, Top.z), i, 1);
+            Assert.False(r2.Blocked(Top, 5f, 1));
+            var r3 = new LadderRepeat();
+            for (int i = 0; i < 3; i++) r3.Note(Top, i * 70f, 1);
+            Assert.False(r3.Blocked(Top, 3 * 70f, 1));
+        }
+
+        [Fact]
+        public void RepeatStaysCappedUntilANewLanding()
+        {
+            var r = new LadderRepeat();
+            for (int i = 0; i < 3; i++) r.Note(Top, i, 1);
+            Assert.True(r.Blocked(Top, 10f, 1));
+            Assert.True(r.Blocked(Top, 1000f, 1));
+            Assert.False(r.Blocked(Top, 1001f, 2));
+        }
+
         [Fact]
         public void LogLinesMatchTheSpec()
         {
-            Assert.Equal("Slime ladder jump (Scout): from (1.0, 0.0, 2.0) to (1.0, 9.0, 4.0), rise 9.0 m, 2.2 m",
-                LadderJump.JumpLine("Scout", "(1.0, 0.0, 2.0)", "(1.0, 9.0, 4.0)", 9f, 2.2f));
+            Assert.Equal("Slime ladder jump (Scout): from (1.0, 0.0, 2.0) to (1.0, 9.0, 4.0), rise 9.0 m, 2.2 m, for wander node",
+                LadderJump.JumpLine("Scout", "(1.0, 0.0, 2.0)", "(1.0, 9.0, 4.0)", 9f, 2.2f, "wander node"));
+            Assert.Equal("Slime ladder jump repeat (Lantern): to (1.0, 2.0, 3.0), 3 jumps in 120 s, for wander node; the target is unreachable this landing",
+                LadderJump.RepeatLine("Lantern", "(1.0, 2.0, 3.0)", "wander node"));
             Assert.Equal("Slime ladder jump refused (Scout): Arc, trying main entrance", LadderJump.RefusedLine("Scout", LadderRefusal.Arc, "main entrance"));
         }
 
