@@ -315,7 +315,7 @@ namespace GoodForBusiness.Slimes
             ScanBodies(list, objs);
             var ship = round.elevatorTransform.position;
             var me = _goo.transform.position;
-            float range = cfg.ScavengerHaulRangeMeters.Value;
+            float range = ScavengerTrip.RangeFor(_goo.IsTooBig, cfg.ScavengerHaulRangeMeters.Value, cfg.ScavengerHaulRangeMetersTooBig.Value);
             int pick = ScavengerTrip.PickBody(list, ship.x, ship.y, ship.z, range, me.x, me.y, me.z);
             LogLeft(list, objs, ship, range, pick);
             if (pick < 0) return false;

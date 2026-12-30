@@ -42,11 +42,11 @@ namespace GoodForBusiness.Logic
         {
             ["EquipmentCost"] = "100", ["BeeLoverCost"] = "100", ["LanternCost"] = "100", ["ScoutCost"] = "100",
             ["MedicCost"] = "100", ["MedicHurt"] = "50", ["SlimeBiteHeal"] = "3",
-            ["RescueCost"] = "100", ["PorterCost"] = "100", ["ScavengerCost"] = "100", ["CasinoCost"] = "100", ["DistractionCost"] = "100", ["CookingCost"] = "100", ["NoticeMeters"] = "40", ["ForagerCost"] = "100", ["ForageRangeMeters"] = "60", ["ForageRangeMetersTooBig"] = "120",
+            ["RescueCost"] = "100", ["PorterCost"] = "100", ["ScavengerCost"] = "100", ["CasinoCost"] = "100", ["DistractionCost"] = "100", ["CookingCost"] = "100", ["NoticeMeters"] = "40", ["ForagerCost"] = "100", ["ForageRangeMeters"] = "350", ["ForageRangeMetersTooBig"] = "500",
             ["DoorLimitStage"] = "2", ["TripSeconds"] = "60", ["BeehiveValue"] = "175",
             ["GrownLightMeters"] = "30", ["SearchlightMeters"] = "60", ["ScoutWaitSeconds"] = "30",
             ["BiteHeal"] = "20", ["BananaCalmSeconds"] = "90", ["BananaPeaceMeters"] = "30",
-            ["RescueSeconds"] = "8", ["DigestSeconds"] = "120", ["HaulRangeMeters"] = "60", ["FacilityHaulMeters"] = "120",
+            ["RescueSeconds"] = "8", ["DigestSeconds"] = "120", ["HaulRangeMeters"] = "350", ["HaulRangeMetersTooBig"] = "500", ["FacilityHaulMeters"] = "120",
             ["ReachSeconds"] = "20", ["PickupMeters"] = "8",
         };
 
@@ -90,7 +90,7 @@ namespace GoodForBusiness.Logic
             new SlimeLoreEntry(SlimeType.Scavenger, "SCAVENGER SLIME", "scavenger",
                 "A grey-green body bag with a zipper and a toe tag on a string. Grows with {ScavengerCost}. Needs Sell Bodies.",
                 "While the ship is landed, it hauls dead monster bodies and Dead Slimes within {HaulRangeMeters} m to the floor by the door. With none outside, it goes into the facility for one, up to {FacilityHaulMeters} m from the door. The body can be sold. It turns back for live monsters.",
-                "It brings back the fallen: the body and the items a dead crewmate held. For a death inside it waits at the main entrance and reaches in for {ReachSeconds} seconds.",
+                "It hauls bodies within {HaulRangeMetersTooBig} m, and brings back the fallen: the body and the items a dead crewmate held. For a death inside it waits at the main entrance and reaches in for {ReachSeconds} seconds.",
                 "It hauls back the fallen."),
             new SlimeLoreEntry(SlimeType.Casino, "CASINO SLIME", "casino",
                 "A deep-red high roller in a little black tux and bow tie. White diamonds sit above the jacket. A gold band circles its black top hat. Grows with {CasinoCost}. Needs Lethal Casino.",

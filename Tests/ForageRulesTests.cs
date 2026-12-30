@@ -219,6 +219,8 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void RangeFollowsSize()
         {
+            Assert.Equal(350f, ForageRules.DefaultRangeMeters);
+            Assert.Equal(500f, ForageRules.DefaultRangeMetersTooBig);
             Assert.Equal(60f, ForageRules.RangeFor(false, 60f, 120f));
             Assert.Equal(120f, ForageRules.RangeFor(true, 60f, 120f));
         }
