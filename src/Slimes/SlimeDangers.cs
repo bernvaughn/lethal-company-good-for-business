@@ -1,14 +1,12 @@
 using System.Collections.Generic;
 using GoodForBusiness.Core;
+using GoodForBusiness.Patches;
 using GoodForBusiness.Logic;
 using UnityEngine;
 
 namespace GoodForBusiness.Slimes
 {
-    /// <summary>
-    /// Host only. Lets listed monsters attack a slime they meet. The slime never draws a monster:
-    /// we only steer a monster that is already close, and only when it has no player target.
-    /// </summary>
+    /// <summary>Host-side rescue, decoy holds and fear. Contact damage comes from the enemy itself.</summary>
     public static class SlimeDangers
     {
         private static readonly HashSet<string> Seen = new HashSet<string>();
@@ -18,13 +16,11 @@ namespace GoodForBusiness.Slimes
             var round = RoundManager.Instance;
             if (round == null || round.SpawnedEnemies == null) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
-            var ignored = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value);
-            var ignoredTooBig = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value);
             bool tooBig = goo.IsTooBig;
             var pos = goo.transform.position;
             bool eater = goo.Kind == Core.SlimeType.Rescue && goo.IsTooBig && !RescueRules.IsDigesting(goo.DigestUntil, Time.time);
-            var harmless = SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value);
-            var never = goo.Kind == SlimeType.Distraction ? SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value)) : null;
+            var notHostile = SlimeCombat.ParseNames(cfg.CreaturesNotHostileToPlayers.Value);
+            var never = goo.Kind == SlimeType.Distraction ? BusinessGooAI.NeverDrawn(cfg) : null;
 
             foreach (var monster in round.SpawnedEnemies.ToArray())
             {
@@ -32,9 +28,9 @@ namespace GoodForBusiness.Slimes
                 var name = monster.enemyType != null ? monster.enemyType.enemyName : null;
                 if (ModLog.DebugOn && name != null && Seen.Add(name))
                     ModLog.Debug($"Monster seen: '{name}'");
-                if (eater && TryEatSpider(goo, monster, name, ignored, ignoredTooBig, tooBig, pos)) continue;
-                bool lured = never != null && DistractRoute.Draws(name, ignored, never);
-                bool attacks = SlimeCombat.Attacks(name, goo.Kind, tooBig, ignored, ignoredTooBig, harmless);
+                if (eater && TryEatSpider(goo, monster, name, notHostile, pos)) continue;
+                bool lured = never != null && DistractRoute.Draws(name, never);
+                bool attacks = SlimeCombat.CanHurt(name, goo.Kind, notHostile, NativeHits.CanAttack(monster));
                 if (!lured && !attacks) continue;
 
                 var flat = monster.transform.position - pos;
@@ -47,29 +43,21 @@ namespace GoodForBusiness.Slimes
                 // A too-big Distraction Slime is held, never hurt, by the monsters it distracts.
                 if (lured && goo.IsTooBig)
                 {
-                    if (DistractRoute.HoldsTooBig(name, ignoredTooBig) && dist <= SlimeCombat.Reach(name) && CanSee(monster, pos)) goo.BeginHold(monster);
+                    if (dist <= SlimeCombat.Reach(name) && CanSee(monster, pos)) goo.BeginHold(monster);
                     continue;
                 }
-                if (!attacks) continue;
-                if (monster is MouthDogAI) continue; // the dog hears the slime's noise and lunges by itself
-                // The monster must notice the slime first. Only an idle monster that is not busy with a player takes it as a target.
-                var profile = MonsterAttack.ProfileFor(name);
-                bool sees = CanSee(monster, pos);
-                var reason = MonsterAttack.Notice(profile, dist, sees, goo.LastNoiseKind, Time.time - goo.LastNoiseAt);
-                if (reason == NoticeReason.None) continue;
-                if (!goo.DistractActive && !MonsterAttacks.IsBusy(monster)) goo.ShowScared();
-                MonsterAttacks.Offer(monster, goo, reason);
+                if (attacks && !goo.DistractActive && CanSee(monster, pos)) goo.ShowScared();
             }
         }
 
         /// <summary>A too-big Rescue Slime eats a listed spider that attacks it or comes close. An eaten spider deals no hit.</summary>
-        private static bool TryEatSpider(BusinessGooAI goo, EnemyAI monster, string? name, ISet<string> ignored, ISet<string> ignoredTooBig, bool tooBig, Vector3 pos)
+        private static bool TryEatSpider(BusinessGooAI goo, EnemyAI monster, string? name, ISet<string> notHostile, Vector3 pos)
         {
             if (RescueRules.IsDigesting(goo.DigestUntil, Time.time)) return false;
             var flat = monster.transform.position - pos;
             flat.y = 0f;
             float dist = flat.magnitude;
-            bool attacking = SlimeCombat.Attacks(name, goo.Kind, tooBig, ignored, ignoredTooBig) && dist <= SlimeCombat.Reach(name);
+            bool attacking = NativeHits.CanAttack(monster) && SlimeCombat.Attacks(name, goo.Kind, notHostile) && dist <= SlimeCombat.Reach(name);
             if (!attacking && !CanSee(monster, pos)) return false;
             return RescueEater.TryEat(goo, monster, name, dist, attacking);
         }

@@ -122,7 +122,7 @@ namespace GoodForBusiness.Slimes
             bool braveJob = tick.Cfg.BraveOnJobs.Value && OnJobNow(round, tick.HomeNow);
             if (braveJob)
             {
-                var target = MonsterAttacks.TargetOf(this) ?? RecentHitter();
+                var target = CurrentAttacker;
                 bool hit = Time.time - LastMonsterHitAt < JobCourage.HitRecentSeconds;
                 if (_jf.Active || JobCourage.Stance(true, true, target != null, hit) == ThreatStance.Flee)
                 {

@@ -54,8 +54,7 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             if (cfg == null) return;
             var keep = SlimeCombat.ParseNames(cfg.MonstersToAlwaysKeepClearOf.Value);
-            var ignored = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value);
-            var harmless = SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value);
+            var notHostile = SlimeCombat.ParseNames(cfg.CreaturesNotHostileToPlayers.Value);
             float r = Mathf.Max(cfg.KeepClearMeters.Value, cfg.AlwaysKeepClearMeters.Value);
             var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
             if (list != null)
@@ -63,10 +62,10 @@ namespace GoodForBusiness.Slimes
                 {
                     if (e == null || e.isEnemyDead || e is BusinessGooAI) continue;
                     var name = e.enemyType != null ? e.enemyType.enemyName : null;
-                    if (!SlimeCombat.KeepsClearOf(name, SlimeType.Equipment, keep, ignored, harmless)) continue;
+                    if (!SlimeCombat.KeepsClearOf(name, SlimeType.Equipment, keep, notHostile)) continue;
                     Add(new DangerZone { Name = name!.Trim(), Pos = (e.transform.position.x, e.transform.position.z), Range = r }, name.EndsWith("Bees", System.StringComparison.OrdinalIgnoreCase));
                 }
-            if (keep.Contains(SlimeCombat.RedLocustBees) && !ignored.Contains(SlimeCombat.RedLocustBees) && !harmless.Contains(SlimeCombat.RedLocustBees))
+            if (keep.Contains(SlimeCombat.RedLocustBees) && !notHostile.Contains(SlimeCombat.RedLocustBees))
                 foreach (var bees in UnityEngine.Object.FindObjectsOfType<RedLocustBees>())
                 {
                     if (bees == null || bees.hive == null) continue;
@@ -87,7 +86,7 @@ namespace GoodForBusiness.Slimes
                     Turret = t, Origin = origin, Aim = aim.position, AimForward = aim.forward, Facing = facing,
                     RotationRange = t.rotationRange, State = state,
                 };
-                if (keep.Contains(SlimeCombat.TurretName) && !ignored.Contains(SlimeCombat.TurretName))
+                if (keep.Contains(SlimeCombat.TurretName) && !notHostile.Contains(SlimeCombat.TurretName))
                 {
                     info.Zone = TurretCone.Zone((origin.x, origin.z), facing, t.rotationRange, state);
                     info.HasZone = true;

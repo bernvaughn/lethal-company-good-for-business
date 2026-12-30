@@ -320,6 +320,17 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void OutsideLeg_WalkWinsThenJumpInRangeThenNone()
+        {
+            Assert.Equal((40f, false), ScavengerTrip.OutsideLeg(40f, 30f, true, 350f));
+            Assert.Equal((61f, true), ScavengerTrip.OutsideLeg(null, 61f, true, 350f));
+            Assert.Null(ScavengerTrip.OutsideLeg(null, 400f, true, 350f).meters);
+            Assert.Null(ScavengerTrip.OutsideLeg(null, 61f, false, 350f).meters);
+            var legs = new List<(float?, float?)> { (ScavengerTrip.OutsideLeg(null, 61f, true, 350f).meters, 20f) };
+            Assert.Equal(0, ScavengerTrip.PickEntrance(legs));
+        }
+
+        [Fact]
         public void PickEntrance_NeedsBothLegsAndPicksShortest()
         {
             var legs = new List<(float?, float?)> { (10f, 80f), (null, 5f), (30f, 30f), (5f, null) };

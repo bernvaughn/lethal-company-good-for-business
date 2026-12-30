@@ -107,18 +107,17 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void PickTargetNeedsAChaseOrANearPlayer()
         {
-            var ig = SlimeCombat.ParseNames(SlimeCombat.DefaultIgnored);
             var nv = SlimeCombat.ParseNames("");
             var far = new DistractMonster { Name = "MouthDog", Alive = true, Outside = true, Pos = (30f, 0f), Speed = 3f };
             var players = new[] { (0f, 0f) };
             var skips = new System.Collections.Generic.List<(int index, DistractSkip why)>();
-            Assert.Equal(-1, DistractRoute.PickTarget(new[] { far }, players, null, (30f, 0f), 0f, true, 40f, ig, nv, skips));
+            Assert.Equal(-1, DistractRoute.PickTarget(new[] { far }, players, null, (30f, 0f), 0f, true, 40f, nv, skips));
             Assert.Equal(DistractSkip.NoThreat, skips[0].why);
             far.Chasing = true;
-            Assert.Equal(0, DistractRoute.PickTarget(new[] { far }, players, null, (30f, 0f), 0f, true, 40f, ig, nv));
+            Assert.Equal(0, DistractRoute.PickTarget(new[] { far }, players, null, (30f, 0f), 0f, true, 40f, nv));
             far.Chasing = false;
             far.Speed = 6f; // 36 m start distance
-            Assert.Equal(0, DistractRoute.PickTarget(new[] { far }, players, null, (30f, 0f), 0f, true, 40f, ig, nv));
+            Assert.Equal(0, DistractRoute.PickTarget(new[] { far }, players, null, (30f, 0f), 0f, true, 40f, nv));
         }
     }
 }

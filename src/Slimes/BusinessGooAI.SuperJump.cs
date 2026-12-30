@@ -149,7 +149,7 @@ namespace GoodForBusiness.Slimes
                 return false;
             }
             float monster = NearestMonster(out var who);
-            bool attacked = who != null && monster <= MonsterAttack.ProfileFor(who.enemyType != null ? who.enemyType.enemyName : null).Reach + 3f;
+            bool attacked = who != null && IsThreat(who, new ThreatSets(GoodForBusinessPlugin.ModConfig)) && monster <= SlimeCombat.Reach(who.enemyType != null ? who.enemyType.enemyName : null) + 3f;
             var input = new SuperJumpInput
             {
                 Enabled = true,
@@ -343,6 +343,14 @@ namespace GoodForBusiness.Slimes
             var fwd = fire ? _fireOutFwd : _doorOutFwd;
             var n = OutwardNormal(point.Value, fwd);
             return new DoorTarget(DoorLanding.Key(id), DoorLanding.Label(id), point.Value, n.x, n.y, 1.0f);
+        }
+
+        /// <summary>The door target of any entrance by id, for a trip that goes in there.</summary>
+        internal DoorTarget ScavDoorTarget(int id, Vector3 outside)
+        {
+            Vector3? fwd = id == 0 ? _doorOutFwd : _hasFire && id == _fireId ? _fireOutFwd : null;
+            var n = OutwardNormal(outside, fwd);
+            return new DoorTarget(DoorLanding.Key(id), DoorLanding.Label(id), outside, n.x, n.y, 1.0f);
         }
 
         /// <summary>The flat direction away from the building. Checks the sign of the game's forward against the ground.</summary>

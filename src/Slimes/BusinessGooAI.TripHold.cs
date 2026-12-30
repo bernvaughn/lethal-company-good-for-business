@@ -102,7 +102,7 @@ namespace GoodForBusiness.Slimes
             var input = new TripHoldInput
             {
                 Hurt = _lastHurtAt >= _hold.Since,
-                Chased = brave ? MonsterAttacks.TargetOf(this) != null : _fleeUntil > Time.time || Time.time - _chasedAt < ChasedWindowSeconds || AnyChasing(),
+                Chased = brave ? CurrentAttacker != null : _fleeUntil > Time.time || Time.time - _chasedAt < ChasedWindowSeconds || AnyChasing(),
                 HeadHomeTime = LaunchEnabled && !InFacility && HeadHomeNow(),
                 RecallActive = ShipRecall.Active,
                 MonsterDistance = monster,
