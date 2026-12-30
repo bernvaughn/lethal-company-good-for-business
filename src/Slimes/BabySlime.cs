@@ -748,7 +748,7 @@ namespace GoodForBusiness.Slimes
             if (_pose.Lunge > 0f)
                 _pivot.position += _pivot.forward * (_pose.Lunge * 0.5f * SlimeVisualFactory.Diameter * _scale);
             if (Time.time < _casinoLeanUntil)
-                _pivot.position += _pivot.forward * (CasinoLeanMeters * _scale);
+                _pivot.position += _pivot.forward * (CasinoAnticipation.LeanMeters * _scale);
 
             bool resting = (_item == null || _item.hasHitGround) && !hopping;
             if (_body != null) ApplySquash(hopping, resting);
@@ -887,31 +887,38 @@ namespace GoodForBusiness.Slimes
             _pivot.position = transform.position + Vector3.up * (0.1f - _bodyBase.y * _scale);
         }
 
-        private const float CasinoLeanMeters = 0.15f;
         private Vector3 _casinoPoint;
-        private float _casinoFaceUntil = -1f, _casinoLeanUntil = -1f;
+        private float _casinoFaceUntil = -1f, _casinoLeanUntil = -1f, _casinoWatchStart = -1f;
+        private int _casinoStep;
 
         /// <summary>
         /// Every peer. A casino reaction: face the game, lean in while it runs, dance on a win. The face is the host's NetworkVariable.
         /// A held baby shows the face and plays the chime only, because Update returns early for it.
         /// </summary>
-        internal void ShowCasino(CasinoReact react, float seconds, Vector3 point)
+        internal void ShowCasino(CasinoReact react, float seconds, Vector3 point, int step = 0)
         {
+            _casinoStep = step;
             _casinoPoint = point;
             _casinoFaceUntil = Time.time + Mathf.Max(seconds, react == CasinoReact.None ? seconds : 6f);
-            if (react == CasinoReact.Watch) _casinoLeanUntil = Time.time + seconds;
+            if (react == CasinoReact.Watch)
+            {
+                if (Time.time >= _casinoLeanUntil) _casinoWatchStart = Time.time;
+                _casinoLeanUntil = Time.time + seconds;
+            }
             else if (react != CasinoReact.None) _casinoLeanUntil = -1f;
-            if (CasinoReaction.IsWin(react)) StartDance(seconds);
+            if (CasinoReaction.IsWin(react)) StartDance(seconds, react == CasinoReact.Jackpot ? 3 : react == CasinoReact.BigWin ? 2 : 1);
             if (ModLog.DebugOn && react != CasinoReact.Watch && react != CasinoReact.None)
                 ModLog.Debug($"Slime casino reaction {react} ({seconds:0.0} s) at {transform.position}.");
         }
 
         private float _danceStart, _danceUntil, _danceLen = SlimeDance.Seconds;
         private bool _wiggled;
+        private int _danceLevel;
 
         /// <summary>Start the happy dance for this long. Debug logs the start.</summary>
-        internal void StartDance(float seconds)
+        internal void StartDance(float seconds, int casinoLevel = 0)
         {
+            _danceLevel = casinoLevel;
             // A grow dance follows the eat show.
             _danceStart = Time.time + EatShow.DanceStartDelay(_eat, Time.time);
             _danceUntil = _danceStart + seconds;
@@ -1032,6 +1039,18 @@ namespace GoodForBusiness.Slimes
                 && _sync.Emotion.Value != (int)SlimeEmotion.Scared && _sync.Emotion.Value != (int)SlimeEmotion.Hurt;
             bool dancing = emoteDance || distractDance
                 || (Time.time >= _danceStart && Time.time < _danceUntil && _sync != null && _sync.Emotion.Value == (int)SlimeEmotion.Happy);
+            bool watching = !dancing && !hopping && Time.time < _casinoLeanUntil && _sync != null
+                && _sync.Emotion.Value == (int)SlimeEmotion.Watching;
+            if (watching)
+            {
+                float wt = Time.time - _casinoWatchStart;
+                _wiggled = true;
+                SetBodyRot(Quaternion.Euler(CasinoAnticipation.TiltDegrees, 0f, 0f) * _bodyRotBase * Quaternion.Euler(0f, CasinoAnticipation.GlanceDegrees(wt), 0f));
+                if (GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
+                    ApplyPose(BodyPose.Resolve(BodyEffect.Bob, true, 1f + CasinoAnticipation.Bob(wt, _casinoStep), NoDoor));
+                else ApplyPose(BodyPoseResult.Neutral);
+                return;
+            }
             if (_wiggled && !dancing)
             {
                 if (_pivot != null) SetBodyRot(_bodyRotBase);
@@ -1041,6 +1060,16 @@ namespace GoodForBusiness.Slimes
             {
                 float t = distractDance ? Time.time - _distractStart : emoteDance ? Time.time - _emoteStart : Time.time - _danceStart;
                 _wiggled = true; // _bodyRotBase is the built rotation, so a head shake in progress is never captured
+                bool casinoDance = !distractDance && !emoteDance && _danceLevel > 0;
+                if (casinoDance)
+                {
+                    SetBodyRot(_bodyRotBase * Quaternion.Euler(0f, CasinoDance.SpinDegrees(t, _danceLen, _danceLevel), 0f));
+                    float sq = CasinoDance.Squash(t, _danceLen, _danceLevel);
+                    if (GoodForBusinessPlugin.ModConfig.SlimeSquish.Value) ApplyPose(BodyPose.Resolve(BodyEffect.Dance, true, 1f - 0.2f * sq, NoDoor));
+                    else ApplyPose(BodyPoseResult.Neutral);
+                    if (_body != null) _body.localPosition += Vector3.up * (CasinoDance.HopLift(t, _danceLen, _danceLevel) / Mathf.Max(0.01f, _scale));
+                    return;
+                }
                 SetBodyRot(_bodyRotBase * Quaternion.Euler(0f, distractDance ? SlimeDance.WiggleShowOff(t, distractEnv) : emoteDance ? SlimeDance.WiggleOpen(t, emoteEnv) : SlimeDance.WiggleDegrees(t, _danceLen), 0f));
                 if (GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
                 {

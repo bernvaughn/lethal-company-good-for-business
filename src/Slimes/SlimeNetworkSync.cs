@@ -1093,20 +1093,22 @@ namespace GoodForBusiness.Slimes
         /// Host only. A casino game event reaches this slime. The face is set here and goes out with the NetworkVariable. The dance, the lean
         /// and the chime go out by one RPC, so every player sees the same reaction. Delay is the small random wait of this slime.
         /// </summary>
-        internal void HostCasinoReact(CasinoReact react, Vector3 point, float delay)
+        internal void HostCasinoReact(CasinoReact react, Vector3 point, float delay, int step = 0)
         {
             if (!IsServer || !IsSpawned || react == CasinoReact.None) return;
-            if (delay > 0.01f) StartCoroutine(CasinoLater(react, point, delay));
-            else ApplyCasino(react, point);
+            if (delay > 0.01f) StartCoroutine(CasinoLater(react, point, delay, step));
+            else ApplyCasino(react, point, step);
         }
 
-        private System.Collections.IEnumerator CasinoLater(CasinoReact react, Vector3 point, float delay)
+        private System.Collections.IEnumerator CasinoLater(CasinoReact react, Vector3 point, float delay, int step)
         {
             yield return new WaitForSeconds(delay);
-            if (this != null && IsSpawned) ApplyCasino(react, point);
+            if (this != null && IsSpawned) ApplyCasino(react, point, step);
         }
 
-        private void ApplyCasino(CasinoReact react, Vector3 point)
+        private float _lastWatchLog = -100f;
+
+        private void ApplyCasino(CasinoReact react, Vector3 point, int step)
         {
             float seconds = CasinoReaction.Seconds(react);
             if (react == CasinoReact.Watch) seconds = 1.2f; // refreshed while the game runs
@@ -1122,26 +1124,31 @@ namespace GoodForBusiness.Slimes
             }
             else _emotions.Set(SlimeEmotion.Watching, Time.time, seconds);
             PublishEmotion();
-            CasinoReactClientRpc((int)react, seconds, point);
-            // A grown slime tells the API about its jackpot dance.
-            if (react == CasinoReact.Jackpot) Goo?.Celebrate(DanceReason.CasinoJackpot);
+            // A grown slime tells the API about its jackpot dance. It goes first: its dance RPC would overwrite the casino dance style.
+            if (react == CasinoReact.Jackpot) Goo?.Celebrate(DanceReason.CasinoJackpot, CasinoReaction.JackpotSeconds);
+            if (react == CasinoReact.Watch)
+            {
+                if (Time.time - _lastWatchLog > 5f && ModLog.DebugOn) ModLog.Debug($"Casino Slime starts to watch a game at {point}.");
+                _lastWatchLog = Time.time;
+            }
+            CasinoReactClientRpc((int)react, seconds, point, step);
         }
 
         /// <summary>Host only. Face a point for a while, with no reaction. A visiting slime faces its game.</summary>
         internal void HostCasinoFace(Vector3 point, float seconds)
         {
             if (!IsServer || !IsSpawned) return;
-            CasinoReactClientRpc((int)CasinoReact.None, seconds, point);
+            CasinoReactClientRpc((int)CasinoReact.None, seconds, point, 0);
         }
 
         /// <summary>Runs on every peer. The dance or lean, the chime and the facing of one casino reaction.</summary>
         [ClientRpc]
-        internal void CasinoReactClientRpc(int react, float seconds, Vector3 point)
+        internal void CasinoReactClientRpc(int react, float seconds, Vector3 point, int step)
         {
             try
             {
                 var r = (CasinoReact)react;
-                GetComponent<BabySlime>()?.ShowCasino(r, seconds, point);
+                GetComponent<BabySlime>()?.ShowCasino(r, seconds, point, step);
                 int level = CasinoReaction.ChimeLevel(r);
                 if (level > 0) PlayCasinoChime(level);
             }

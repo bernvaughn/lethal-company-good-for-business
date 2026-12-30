@@ -39,7 +39,9 @@ namespace GoodForBusiness.Logic
                 case SlimeEmotion.Scared:
                     return InEllipse(u, v, 0.25f, 0.64f, 0.12f, 0.12f) || InEllipse(u, v, 0.75f, 0.64f, 0.12f, 0.12f);
                 case SlimeEmotion.Watching:
-                    return InEllipse(u, v, 0.25f, 0.65f, 0.15f, 0.2f) || InEllipse(u, v, 0.75f, 0.65f, 0.15f, 0.2f);
+                    // Wide eyes with a small highlight left uncovered in the upper part: they look alive and follow the play.
+                    return (InEllipse(u, v, 0.25f, 0.65f, 0.15f, 0.2f) && !InEllipse(u, v, 0.27f, 0.72f, 0.035f, 0.045f))
+                        || (InEllipse(u, v, 0.75f, 0.65f, 0.15f, 0.2f) && !InEllipse(u, v, 0.77f, 0.72f, 0.035f, 0.045f));
                 case SlimeEmotion.Dead:
                     return InStroke(u, v, 0.15f, 0.37f, x => 0.62f, 0.02f)
                         || InStroke(u, v, 0.63f, 0.85f, x => 0.62f, 0.02f);
@@ -68,7 +70,7 @@ namespace GoodForBusiness.Logic
                         return dsq <= 0.055f * 0.055f && dsq >= 0.03f * 0.03f;
                     }
                 case SlimeEmotion.Watching:
-                    return InStroke(u, v, 0.45f, 0.55f, x => 0.57f, 0.015f);
+                    return InEllipse(u, v, 0.5f, 0.54f, 0.035f, 0.05f); // a small open "ooh"
                 case SlimeEmotion.Dead:
                     return InStroke(u, v, 0.45f, 0.55f, x => 0.55f, 0.015f);
                 case SlimeEmotion.Hurt:
