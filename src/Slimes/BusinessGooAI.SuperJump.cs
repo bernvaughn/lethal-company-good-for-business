@@ -186,7 +186,7 @@ namespace GoodForBusiness.Slimes
         /// </summary>
         internal bool TrySuperJump(StartOfRound round, Vector3 destination, string reason, bool routeBlocked = false, bool beeTrip = false,
             IReadOnlyList<(float x, float z)>? candidates = null, List<(float x, float z, float r)>? extraDiscs = null, bool forced = false,
-            float? maxMeters = null, bool rescue = false)
+            float? maxMeters = null, bool rescue = false, bool urgent = false)
         {
             _superJumpWhy = "";
             if (!IsServer || !SuperJumpOn) return false;
@@ -361,7 +361,7 @@ namespace GoodForBusiness.Slimes
             SuperJumpCooldown.GateAllow(SuperJumpStarts, Time.time); // the start takes a slot
             float flat = Flat(pos, landing);
             float duration = SuperJumpArc.Duration(flat);
-            var charge = ChargeFor(round, flat, rescue || forced, input.MaxMeters);
+            var charge = ChargeFor(round, flat, rescue || forced || urgent, input.MaxMeters);
             float windUp = charge.Seconds;
             _superJumpReadyAt = Time.time + windUp + duration + SuperJumpCooldown.Wait(cfg.SuperJumpCooldownSeconds.Value, (float)_rng.NextDouble());
             _launchInward = false;

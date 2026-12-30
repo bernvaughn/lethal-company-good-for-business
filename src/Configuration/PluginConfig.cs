@@ -737,8 +737,8 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription(PerKindStagesText, null));
             DistractionJumpReachMeters = config.Bind("Distraction Slime", "JumpReachMeters", 80f,
                 new ConfigDescription("How far a grown slime responds to a chase when super jumps are on.", new AcceptableValueRange<float>(1f, 300f)));
-            DistractionJumpReachMetersTooBig = config.Bind("Distraction Slime", "JumpReachMetersTooBig", 150f,
-                new ConfigDescription("Chase range for a too-big slime.", new AcceptableValueRange<float>(1f, 300f)));
+            DistractionJumpReachMetersTooBig = config.Bind("Distraction Slime", "JumpReachMetersTooBig", 500f,
+                new ConfigDescription("Range to a threat on a player for a too-big slime (never beyond SuperJumpMaxMetersTooBig).", new AcceptableValueRange<float>(1f, 500f)));
             DistractionNoticeMeters = config.Bind("Distraction Slime", "NoticeMeters", 40f,
                 new ConfigDescription("The reach of a Distraction Slime, slime to monster in 3D. While the ship is landed, a slime draws an eligible monster when the monster chases a player or comes near one (12 m, or 6 s of its own walking), and it is within this reach of the slime. A chase that starts out of reach logs 'too far to help'. The monster is let go beyond 1.5 times this.", new AcceptableValueRange<float>(5f, 150f)));
             DanceWhileDistracting = config.Bind("Distraction Slime", "DanceWhileDistracting", true,

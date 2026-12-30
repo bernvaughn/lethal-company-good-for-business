@@ -269,6 +269,9 @@ namespace GoodForBusiness.Slimes
         public static bool IsActive(Turret? t) => t != null && t.NetworkObject != null
             && TurretCone.Active(t.IsSpawned, t.turretActive, TurretAuraHold.IsHeld(t));
 
+        /// <summary>True when the turret is in the world, whether it fires, is switched off or is held. A Porter may eat it then.</summary>
+        public static bool IsTrapPresent(Turret? t) => t != null && t.NetworkObject != null && t.IsSpawned;
+
         /// <summary>The position of the nearest active turret that covers the point, for a hit source.</summary>
         public static bool TryTurretAt(Vector3 p, out Vector3 turretPos)
         {
