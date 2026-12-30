@@ -40,5 +40,15 @@ namespace GoodForBusiness.Logic
             if (groundEdge > 0f) limit = Math.Min(limit, groundEdge);
             return limit;
         }
+
+        /// <summary>What set the limit that <see cref="LimitOf"/> gives: "setting", "super jump" or "ground edge".</summary>
+        public static string LimitCause(float wide, bool superJump, float jumpLimit, float groundEdge)
+        {
+            float limit = wide;
+            string cause = "setting";
+            if (superJump && jumpLimit < limit) { limit = jumpLimit; cause = "super jump"; }
+            if (groundEdge > 0f && groundEdge < limit) cause = "ground edge";
+            return cause;
+        }
     }
 }

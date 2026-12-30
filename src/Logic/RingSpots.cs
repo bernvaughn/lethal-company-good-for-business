@@ -15,6 +15,9 @@ namespace GoodForBusiness.Logic
         public const float CramGap = 0.2f;
         public const int CramSteps = 4;
 
+        /// <summary>Why a search ended: every slime has a spot, the search reached its limit, or the caller's stop cut it short.</summary>
+        public enum SearchEnd { AllPlaced, Limit, Budget }
+
         public sealed class Result
         {
             public (float x, float z)?[] Spots = Array.Empty<(float x, float z)?>();
@@ -29,6 +32,13 @@ namespace GoodForBusiness.Logic
             public float BandCompleted;
             /// <summary>The smallest spacing between slimes that a placed slime needed.</summary>
             public float SpacingUsed;
+            /// <summary>Bands added: the first one and each widening.</summary>
+            public int Rings;
+            /// <summary>Calls to the spot check (a point is tried again for each slime radius that reaches it).</summary>
+            public int PointsTried;
+            /// <summary>The real distance from the hull of the farthest spot placed (0 when none).</summary>
+            public float FarthestPlaced;
+            public SearchEnd End;
         }
 
         /// <summary>The sector (0 is centred on the lane direction) of a point round the hull centre.</summary>
@@ -83,9 +93,12 @@ namespace GoodForBusiness.Logic
             var taken = new List<(float x, float z, float r)>(claimed ?? new List<(float x, float z, float r)>());
             var usedSectors = new HashSet<int>();
             int cursor = 0, left = n;
+            bool cut = false;
+            bool Stopped() { if (stop?.Invoke() != true) return false; cut = true; return true; }
 
             void AddBand(float lo, float hi, float st)
             {
+                res.Rings++;
                 foreach (var c in LandingRing.Candidates(hullMin, hullMax, lo, hi, st))
                 {
                     float d = ShipHull.Distance(c, hullMin, hullMax);
@@ -116,12 +129,14 @@ namespace GoodForBusiness.Logic
                                 if (dx * dx + dz * dz < need * need) { clear = false; break; }
                             }
                             if (!clear) continue;
-                            if (stop?.Invoke() == true) return;
+                            if (Stopped()) return;
+                            res.PointsTried++;
                             if (!isValid((c.x, c.z), r)) { failedAt[c.id] = r; continue; }
                             res.Spots[s] = (c.x, c.z);
                             taken.Add((c.x, c.z, r));
                             usedSectors.Add(sec);
                             res.BandReached = Math.Max(res.BandReached, band);
+                            res.FarthestPlaced = Math.Max(res.FarthestPlaced, c.d);
                             res.SpacingUsed = Math.Min(res.SpacingUsed, gap);
                             cursor = (cursor + k + 1) % sectors;
                             left--;
@@ -135,26 +150,27 @@ namespace GoodForBusiness.Logic
             float prev = minGap, bandMax = Math.Min(firstMax, maxGap);
             AddBand(prev, bandMax, step);
             Round(bandMax, margin);
-            if (stop?.Invoke() != true) res.BandCompleted = bandMax;
+            if (!Stopped()) res.BandCompleted = bandMax;
             if (startBand > bandMax)
             {
                 // A retry: the bands already searched are skipped, so their ground is not probed again. Only bands beyond them are added.
                 bandMax = Math.Min(maxGap, startBand);
             }
-            while (left > 0 && bandMax < maxGap && stop?.Invoke() != true)
+            while (left > 0 && bandMax < maxGap && !Stopped())
             {
                 prev = bandMax;
                 bandMax = Math.Min(maxGap, bandMax + widenStep);
                 AddBand(prev + 0.01f, bandMax, step * 1.5f);
                 Round(bandMax, margin);
-                if (stop?.Invoke() != true) res.BandCompleted = bandMax;
+                if (!Stopped()) res.BandCompleted = bandMax;
             }
-            for (int i = 1; i <= CramSteps && left > 0 && cramGap < margin && stop?.Invoke() != true; i++)
+            for (int i = 1; i <= CramSteps && left > 0 && cramGap < margin && !Stopped(); i++)
                 Round(bandMax, margin + (cramGap - margin) * i / CramSteps);
 
             res.BandSearched = bandMax;
             res.SectorsUsed = usedSectors.Count;
             res.Leftover = left;
+            res.End = left == 0 ? SearchEnd.AllPlaced : cut ? SearchEnd.Budget : SearchEnd.Limit;
             return res;
         }
 
@@ -167,6 +183,9 @@ namespace GoodForBusiness.Logic
             /// <summary>The probe-only pass, or null when the strict pass placed every slime.</summary>
             public Result? LoosePass;
             public int LooseCount;
+            /// <summary>How the two passes ended together: Budget when either was cut short, else Limit or AllPlaced.</summary>
+            public SearchEnd End;
+            public int Left;
         }
 
         /// <summary>
@@ -188,7 +207,13 @@ namespace GoodForBusiness.Logic
                 if (strict.Spots[i].HasValue) claims2.Add((strict.Spots[i]!.Value.x, strict.Spots[i]!.Value.z, radii[i]));
                 else left.Add(i);
             }
-            if (left.Count == 0 || stop?.Invoke() == true) return res;
+            res.Left = left.Count;
+            res.End = strict.End;
+            if (left.Count == 0 || stop?.Invoke() == true)
+            {
+                if (left.Count > 0) res.End = SearchEnd.Budget;
+                return res;
+            }
             var rr = new float[left.Count];
             for (int k = 0; k < rr.Length; k++) rr[k] = radii[left[k]];
             var aims2 = new (float x, float z)?[left.Count];
@@ -197,6 +222,8 @@ namespace GoodForBusiness.Logic
             res.LoosePass = second;
             for (int k = 0; k < left.Count; k++)
                 if (second.Spots[k].HasValue) { res.Spots[left[k]] = second.Spots[k]; res.Loose[left[k]] = true; res.LooseCount++; }
+            res.Left = second.Leftover;
+            res.End = second.End;
             return res;
         }
     }

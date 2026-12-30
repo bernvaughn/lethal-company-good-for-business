@@ -25,10 +25,11 @@ namespace GoodForBusiness.Slimes
         private const float LateRetrySeconds = 1f;
         private static readonly LaunchRetry LateRetry = new LaunchRetry(LateRetrySeconds, MaxLateTries);
         private static LandingFrontier? _frontier;
-        private static int _cacheFor;
-        private static readonly Dictionary<(float, float), (bool ok, Vector3 p)> _cacheStrict = new Dictionary<(float, float), (bool ok, Vector3 p)>();
-        private static readonly Dictionary<(float, float), (bool ok, Vector3 p)> _cacheProbeOnly = new Dictionary<(float, float), (bool ok, Vector3 p)>();
-        private static readonly Dictionary<(float, float, float), bool> _bodyBlocked = new Dictionary<(float, float, float), bool>();
+        private static RoofTally _planTally = new RoofTally();
+        // The plan runs over several frames: slices of the same search, then maybe a re-plan after a short wait.
+        private static int _slices, _replans;
+        private static float _replanAt;
+        private static double _sliceSumMs, _sliceMaxMs;
         private static int _roofRetryFrame = -1;
         private static float _roofRetryAt;
         private static int _sumFor, _sumPlaced, _sumTotal, _sumLoose;
@@ -51,14 +52,12 @@ namespace GoodForBusiness.Slimes
         {
             _doneFor = 0; _roofUsed = false; _roofRetryAt = 0f; _roofRetries = 0; PendingSpits.Reset(); CasinoChips.ResetLucky();
             _backstopFor = 0; _endLoggedFor = 0; _probeWaitSince = -1f; _sweepAt = 0f; _present = _planned = _roofCount = _late = 0; _missed.Clear(); _waitOrbit.Clear();
-            _frontier = null; ClearCaches(0);
+            _frontier = null; LandingSpotCheck.Clear(0); ResetSlices();
         }
 
-        /// <summary>The probe results of one landing stay for all its retries, so a retry pays only for new ground. Keys are ship-local.</summary>
-        private static void ClearCaches(int id)
+        private static void ResetSlices()
         {
-            _cacheFor = id;
-            _cacheStrict.Clear(); _cacheProbeOnly.Clear(); _bodyBlocked.Clear();
+            _slices = _replans = 0; _replanAt = 0f; _sliceSumMs = _sliceMaxMs = 0; _planTally = new RoofTally();
         }
 
         /// <summary>Metres from the hull to the farthest outside AI node: the edge of the ground a slime can reach. 0 when the level has none.</summary>
@@ -74,18 +73,6 @@ namespace GoodForBusiness.Slimes
                 far = Mathf.Max(far, ShipHull.Distance((l.x, l.z), hmin, hmax));
             }
             return far > 0f ? far + 10f : 0f;
-        }
-
-        /// <summary>True when the body at this spot is refused (blocked, or the budget ran out). A finished check is kept for the landing.</summary>
-        private static bool BodyRefused(BusinessGooAI lead, (float x, float z) c, Vector3 p, float r, LaunchSearchBudget queries, RoofTally tally)
-        {
-            var key = (c.x, c.z, r);
-            if (_bodyBlocked.TryGetValue(key, out bool blocked)) return blocked;
-            if (!queries.Charge(LaunchSearchBudget.BodyClearCost)) return true;
-            blocked = lead.BodyBlockedAtRadius(p, r, out var by);
-            if (blocked) tally.AddSolid(by);
-            _bodyBlocked[key] = blocked;
-            return blocked;
         }
 
         private static void ScheduleRoof()
@@ -183,7 +170,8 @@ namespace GoodForBusiness.Slimes
                 LateRetry.Clear();
                 _roofRetries = 0;
                 _frontier = null;
-                ClearCaches(id);
+                LandingSpotCheck.Clear(id);
+                ResetSlices();
                 _roofRetryFrame = Time.frameCount;
                 _sweepAt = 0f;
                 _sweepFrame = -2;
@@ -196,6 +184,7 @@ namespace GoodForBusiness.Slimes
                     if (g.IsTooBig) g.EndLeftoverJobs(round, "leftover at landing start");
                 }
             }
+            if (_replanAt > 0f && !round.shipHasLanded && Time.realtimeSinceStartup < _replanAt) return; // waiting to plan again
             var ready = new List<BusinessGooAI>();
             var waiting = new List<string>();
             _missed.Clear();
@@ -231,9 +220,11 @@ namespace GoodForBusiness.Slimes
             string reason = mesh ? "nav mesh at ramp" : round.shipHasLanded ? "touchdown" :
                 ProbedGround.Building || !ground ? "touchdown budget" : "probe ready";
             if (!BusinessGooAI.SearchBudget.Begin(Time.frameCount, ready.Count)) return;
-            _doneFor = id;
-            Run(round, id, ready, budget, waiting, started);
-            LogTiming(reason, (float)(SliceTime.NowMs() - started) / 1000f);
+            if (Run(round, id, ready, budget, waiting, started))
+            {
+                _doneFor = id;
+                LogTiming(reason, (float)(SliceTime.NowMs() - started) / 1000f);
+            }
         }
 
         private static float SinceDescent => Time.time - (LandedShipPose.DescentStarted ? LandedShipPose.DescentStartTime : SlimeLaunch.LandingStartTime);
@@ -269,7 +260,8 @@ namespace GoodForBusiness.Slimes
                 _sumFor == id ? _sumPlaced : 0, _sumFor == id ? _sumTotal : 0, _sumFor == id ? _sumLoose : 0, _sumFor == id ? _roofCount : 0, roof, how, c.x, c.y, c.z));
         }
 
-        private static void Run(StartOfRound round, int id, List<BusinessGooAI> list, float budget, List<string> waiting, double started)
+        /// <summary>One slice of the plan. True when the slimes were launched; false when the search goes on in a later frame.</summary>
+        private static bool Run(StartOfRound round, int id, List<BusinessGooAI> list, float budget, List<string> waiting, double started)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
             var ship = round.elevatorTransform;
@@ -289,38 +281,19 @@ namespace GoodForBusiness.Slimes
             foreach (var g in list) scale = Mathf.Max(scale, g.HopScale);
             ForeignStructures.Ensure(round);
             var claimed = BusinessGooAI.OutsideDiscs(round, null, list);
-            if (_cacheFor != id) ClearCaches(id);
-            var cache = _cacheStrict;
-            var cacheLoose = _cacheProbeOnly;
-            var tally = new RoofTally();
-            bool probeOnly = false;
+            LandingSpotCheck.EnsureFor(id);
+            var tally = _planTally;
             var queries = BusinessGooAI.SearchBudget;
             queries.Charge(3); // origin, probe activation and structure scan
             bool haveOrigin = NavMesh.SamplePosition(LandedShipPose.ToWorld(round, ship.InverseTransformPoint(GroundOrigin(round, lead))), out var o, 6f, NavMesh.AllAreas);
-            var path = new NavMeshPath();
 
             // Dangers that exist now: no landing spot lies within the keep-clear distance of a hive, a listed monster or a turret's front.
             var dangers = new List<DangerZone>(DangerScan.Zones(SlimeType.Equipment));
-            if (dangers.Count > 0) ModLog.Debug(DangerZones.LandingLine(dangers.Count, DangerZones.Names(dangers)));
-
-            bool Valid((float x, float z) c, float r)
-            {
-                var cch = probeOnly ? cacheLoose : cache;
-                if (!cch.TryGetValue(c, out var hit))
-                {
-                    hit = Probe(round, c, groundY, haveOrigin, o.position, path, scale, tally, probeOnly);
-                    if (!queries.Exhausted) cch[c] = hit; // a result the budget cut short is not kept
-                }
-                if (!hit.ok) return false;
-                if (ForeignStructures.Blocks(hit.p, r)) { tally.Add(SpotRefusal.Structure); return false; }
-                if (dangers.Count > 0 && !DangerZones.Safe(dangers, (hit.p.x, hit.p.z), r)) return false;
-                if (ShipHull.Distance(c, hmin, hmax) < r + 2f) { tally.Add(SpotRefusal.Hull); return false; } // clear of the ship's landing path
-                if (DoorLane.Blocks(c, (lf.x, lf.z), (lane.x, lane.y), r)) { tally.Add(SpotRefusal.DoorLane); return false; }
-                return !BodyRefused(lead, c, hit.p, r, queries, tally);
-            }
+            if (dangers.Count > 0 && _slices == 0 && _replans == 0) ModLog.Debug(DangerZones.LandingLine(dangers.Count, DangerZones.Names(dangers)));
+            var check = new LandingSpotCheck(round, lead, groundY, haveOrigin, o.position, scale, hmin, hmax, (lf.x, lf.z), (lane.x, lane.y), dangers, tally);
 
             float firstMax = System.Math.Max(minD, cfg.TooBigLandingMeters.Value);
-            float wideMax = SearchLimit(round, cfg, firstMax, hmin, hmax);
+            float wideMax = SearchLimit(round, cfg, firstMax, hmin, hmax, out string limitCause);
             _frontier = new LandingFrontier(wideMax);
             var claimedLocal = new List<(float x, float z, float r)>(claimed.Count);
             foreach (var cl in claimed)
@@ -328,20 +301,38 @@ namespace GoodForBusiness.Slimes
                 var cw = LandedShipPose.ToLocal(round, new Vector3(cl.x, 0f, cl.z));
                 claimedLocal.Add((cw.x, cw.z, cl.r));
             }
-            float t0 = Time.realtimeSinceStartup;
-            var two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => { probeOnly = false; return Valid(c, r); },
-                (c, r) => { probeOnly = true; return Valid(c, r); }, minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap, stop: () => queries.Exhausted, aims: AimsOf(round, list));
-            probeOnly = false;
+            var two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => check.Valid(c, r, false),
+                (c, r) => check.Valid(c, r, true), minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap,
+                stop: () => queries.Exhausted || SliceTime.NowMs() - started > LandingPlanSlices.SliceMs, aims: AimsOf(round, list));
             var plan = two.Strict;
             _frontier.Advance(plan.BandCompleted);
-            float planMs = (Time.realtimeSinceStartup - t0) * 1000f;
+            double sliceMs = SliceTime.NowMs() - started;
+            _slices++;
+            _sliceSumMs += sliceMs;
+            _sliceMaxMs = System.Math.Max(_sliceMaxMs, sliceMs);
+            float secondsLeft = round.shipHasLanded ? (two.End == RingSpots.SearchEnd.Budget ? 1e6f : 0f) : budget - (float)sliceMs / 1000f;
+            var next = LandingPlanSlices.Next(two.End, two.Left, _slices, _replans, secondsLeft, LandingProbeWait.Reserve(n));
+            if (next.Action != PlanAction.Launch)
+            {
+                ModLog.Debug($"Landing plan slice {_slices}: {two.Left} of {n} slimes without a spot, {plan.Rings} rings, {check.Points} points, searched to {plan.BandCompleted:0} m, {sliceMs:0} ms; {(next.Action == PlanAction.Replan ? $"limit reached, plans again in {LandingPlanSlices.ReplanDelay:0} s" : "goes on next frame")}.");
+                if (next.Action == PlanAction.Replan)
+                {
+                    _replans++;
+                    _slices = 0;
+                    _replanAt = Time.realtimeSinceStartup + LandingPlanSlices.ReplanDelay;
+                    LandingSpotCheck.ForgetNoGround();
+                }
+                return false;
+            }
+            int slicesUsed = _slices, replansUsed = _replans;
+            _replanAt = 0f;
 
             var spots = new Vector3[n];
             var skip = new bool[n];
             var roof = new List<int>();
             for (int i = 0; i < n; i++)
             {
-                if (two.Spots[i].HasValue) spots[i] = (two.Loose[i] ? cacheLoose : cache)[two.Spots[i]!.Value].p;
+                if (two.Spots[i].HasValue) spots[i] = check.GroundOf(two.Spots[i]!.Value);
                 else { skip[i] = true; roof.Add(i); }
             }
             int looseCount = two.LooseCount;
@@ -405,16 +396,24 @@ namespace GoodForBusiness.Slimes
             float since = Time.time - SlimeLaunch.LandingStartTime + planning;
             string src = ShipHullBox.Source == HullSource.Measured ? "measured" : ShipHullBox.Source == HullSource.LastGood ? "last good" : "default";
             ModLog.Debug(
-                $"{LandingLaunchLines.Plan(_present, go, roof.Count, waiting.Count, LandingLaunchLines.Reasons(waiting))}, hull box {hmax.x - hmin.x:0.0} x {hmax.z - hmin.z:0.0} m ({src}), strict pass: sectors {plan.SectorsUsed}/{plan.Sectors}, searched to {plan.BandCompleted:0} m, reached {plan.BandReached:0} m (limit {wideMax:0} m){(two.LoosePass != null ? $", probe-only pass: sectors {two.LoosePass.SectorsUsed}/{two.LoosePass.Sectors}, searched to {two.LoosePass.BandSearched:0} m, reached {two.LoosePass.BandReached:0} m" : "")}, spacing {plan.SpacingUsed:0.0} m, {looseCount} on probe-only spots, spots refused: {tally.Format()}, planned in {planMs:0} ms, gap {gap:0.00} s, last lands {expected - since - lastLands:0.0} s before expected touchdown.");
+                $"{LandingLaunchLines.Plan(_present, go, roof.Count, waiting.Count, LandingLaunchLines.Reasons(waiting))}, hull box {hmax.x - hmin.x:0.0} x {hmax.z - hmin.z:0.0} m ({src}), strict pass: sectors {plan.SectorsUsed}/{plan.Sectors}, rings {plan.Rings}, points {check.Points}, searched to {plan.BandCompleted:0} m, farthest spot {plan.FarthestPlaced:0} m (limit {wideMax:0} m, {limitCause}), ended: {next.Reason} ({slicesUsed} slices, {replansUsed} re-plans){(two.LoosePass != null ? $", probe-only pass: sectors {two.LoosePass.SectorsUsed}/{two.LoosePass.Sectors}, rings {two.LoosePass.Rings}, searched to {two.LoosePass.BandSearched:0} m, farthest spot {two.LoosePass.FarthestPlaced:0} m" : "")}, spacing {plan.SpacingUsed:0.0} m, {looseCount} on probe-only spots, spots refused: {tally.Format()}, planned in {_sliceSumMs:0} ms (longest slice {_sliceMaxMs:0} ms), gap {gap:0.00} s, last lands {expected - since - lastLands:0.0} s before expected touchdown.");
+            return true;
         }
 
 
         /// <summary>The farthest the landing search goes: the wide launch limit, the too-big jump limit when super jump is on, the edge of the ground.</summary>
-        private static float SearchLimit(StartOfRound round, GoodForBusiness.Configuration.PluginConfig cfg, float firstMax, (float x, float z) hmin, (float x, float z) hmax)
+        private static float SearchLimit(StartOfRound round, GoodForBusiness.Configuration.PluginConfig cfg, float firstMax, (float x, float z) hmin, (float x, float z) hmax) =>
+            SearchLimit(round, cfg, firstMax, hmin, hmax, out _);
+
+        private static float SearchLimit(StartOfRound round, GoodForBusiness.Configuration.PluginConfig cfg, float firstMax, (float x, float z) hmin, (float x, float z) hmax, out string cause)
         {
             float wide = System.Math.Max(firstMax, ConfigRules.WideLaunchMeters(cfg.TooBigLaunchMaxMeters.Value, firstMax));
-            return System.Math.Max(firstMax, LandingFrontier.LimitOf(wide, cfg.SuperJumpEnabled.Value, cfg.SuperJumpMaxMetersTooBig.Value, GroundEdge(round, hmin, hmax)));
+            float edge = GroundEdge(round, hmin, hmax);
+            cause = LandingFrontier.LimitCause(wide, cfg.SuperJumpEnabled.Value, cfg.SuperJumpMaxMetersTooBig.Value, edge);
+            return System.Math.Max(firstMax, LandingFrontier.LimitOf(wide, cfg.SuperJumpEnabled.Value, cfg.SuperJumpMaxMetersTooBig.Value, edge));
         }
+
+        private static string EndName(RingSpots.SearchEnd end) => end == RingSpots.SearchEnd.AllPlaced ? "all placed" : end == RingSpots.SearchEnd.Limit ? "limit" : "budget or time";
 
         /// <summary>Host only. Slimes above the roof, or waiting in their orbit, look for a spot again with the same rule as the first plan.</summary>
         private static void RetryRoof(StartOfRound round)
@@ -440,7 +439,7 @@ namespace GoodForBusiness.Slimes
             float groundY = LandedShipPose.ToWorld(round, lf).y;
             float minD = cfg.LaunchMinMeters.Value, firstMax = System.Math.Max(minD, cfg.TooBigLandingMeters.Value);
             int landing = SlimeLaunch.LandingId;
-            if (_cacheFor != landing) ClearCaches(landing);
+            LandingSpotCheck.EnsureFor(landing);
             float wideMax = SearchLimit(round, cfg, firstMax, hmin, hmax);
             if (_frontier == null) _frontier = new LandingFrontier(wideMax);
             var frontier = _frontier;
@@ -457,34 +456,23 @@ namespace GoodForBusiness.Slimes
             var queries = BusinessGooAI.SearchBudget;
             queries.Charge(3); // origin, probe activation and structure scan
             bool haveOrigin = NavMesh.SamplePosition(LandedShipPose.ToWorld(round, ship.InverseTransformPoint(GroundOrigin(round, lead))), out var o, 6f, NavMesh.AllAreas);
-            var path = new NavMeshPath();
             var tally = new RoofTally();
             var radii = new float[wait.Count];
             for (int i = 0; i < radii.Length; i++) radii[i] = wait[i].LaunchRadius;
-            var cache = _cacheStrict;
-            var cacheLoose = _cacheProbeOnly;
-            bool probeOnly = false;
-            bool Valid((float x, float z) c, float r)
-            {
-                var cch = probeOnly ? cacheLoose : cache;
-                if (!cch.TryGetValue(c, out var hit)) { hit = Probe(round, c, groundY, haveOrigin, o.position, path, scale, tally, probeOnly); if (!queries.Exhausted) cch[c] = hit; }
-                if (!hit.ok) return false;
-                if (ForeignStructures.Blocks(hit.p, r)) { tally.Add(SpotRefusal.Structure); return false; }
-                if (ShipHull.Distance(c, hmin, hmax) < r + 2f) { tally.Add(SpotRefusal.Hull); return false; }
-                if (DoorLane.Blocks(c, (lf.x, lf.z), (lane.x, lane.y), r)) { tally.Add(SpotRefusal.DoorLane); return false; }
-                return !BodyRefused(lead, c, hit.p, r, queries, tally);
-            }
+            var dangers = new List<DangerZone>(DangerScan.Zones(SlimeType.Equipment));
+            var check = new LandingSpotCheck(round, lead, groundY, haveOrigin, o.position, scale, hmin, hmax, (lf.x, lf.z), (lane.x, lane.y), dangers, tally);
+            double sliceStart = SliceTime.NowMs();
             // The same two-pass rule as the first plan (strict, then probe-only), so a retry never places what the first plan could not.
-            var two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => { probeOnly = false; return Valid(c, r); },
-                (c, r) => { probeOnly = true; return Valid(c, r); }, minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap, stop: () => queries.Exhausted, startBand: frontier.Searched, aims: AimsOf(round, wait));
-            probeOnly = false;
+            var two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => check.Valid(c, r, false),
+                (c, r) => check.Valid(c, r, true), minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap,
+                stop: () => queries.Exhausted || SliceTime.NowMs() - sliceStart > LandingPlanSlices.SliceMs, startBand: frontier.Searched, aims: AimsOf(round, wait));
             frontier.Advance(two.Strict.BandCompleted);
             int moved = 0;
             var still = new List<int>();
             for (int i = 0; i < wait.Count; i++)
             {
                 if (!two.Spots[i].HasValue) { still.Add(i); continue; }
-                var spot = (two.Loose[i] ? cacheLoose : cache)[two.Spots[i]!.Value].p;
+                var spot = check.GroundOf(two.Spots[i]!.Value);
                 _waitOrbit.Remove(wait[i].NetworkObjectId);
                 wait[i].LaunchFromRoof(round, spot);
                 moved++;
@@ -492,7 +480,7 @@ namespace GoodForBusiness.Slimes
             }
             if (still.Count == 0) _roofUsed = false;
             if (still.Count > 0 && ModLog.DebugOn)
-                ModLog.Debug($"Retry {_roofRetries}: {still.Count} slimes still wait; searched {fromBand:0} m to {frontier.Searched:0} m (limit {frontier.Limit:0} m); spots refused: {tally.Format()}.");
+                ModLog.Debug($"Retry {_roofRetries}: {still.Count} slimes still wait; searched {fromBand:0} m to {frontier.Searched:0} m (limit {frontier.Limit:0} m), {two.Strict.Rings} rings, {check.Points} points, ended: {EndName(two.End)}; spots refused: {tally.Format()}.");
             if (still.Count > 0 && frontier.TakeLimitLog())
                 ModLog.Debug($"Landing spot search reached its limit at {frontier.Limit:0} m: {still.Count} slimes still wait. It retries every {RoofRetry.SlowSeconds:0} s now.");
             // Last resort: a slime must never hang in the air for the whole visit. It comes down to the nearest ground it can stand on.
@@ -644,7 +632,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>A slime rests on the floor a ray finds under its spot, not on a height taken from the ship or the grid.</summary>
-        private static Vector3 SnapToFloor(StartOfRound round, Vector3 p)
+        internal static Vector3 SnapToFloor(StartOfRound round, Vector3 p)
         {
             foreach (var h in Physics.RaycastAll(p + Vector3.up * 3f, Vector3.down, 6f, FloorMask.Of(round), QueryTriggerInteraction.Ignore))
             {
@@ -654,25 +642,6 @@ namespace GoodForBusiness.Slimes
                 if (h.point.y < p.y) p.y = h.point.y; // the lowest floor within a metre of the grid's height: the dock under a rail
             }
             return p;
-        }
-
-        /// <summary>Ground at a ship-local candidate, at the landed height: walkable, dry, not blocked, joined to the ship's ground.</summary>
-        private static (bool ok, Vector3 p) Probe(StartOfRound round, (float x, float z) c, float groundY, bool haveOrigin, Vector3 origin, NavMeshPath path, float scale, RoofTally tally, bool probeOnly)
-        {
-            var w = LandedShipPose.ToWorld(round, new Vector3(c.x, 0f, c.z));
-            w.y = groundY;
-            var queries = BusinessGooAI.SearchBudget;
-            if (!queries.Charge(LaunchSearchBudget.SampleCost)) return (false, default);
-            if (!ProbedGround.Sample(w, 6f, out var p)) { tally.Add(SpotRefusal.NoGround); return (false, default); }
-            if (!queries.Charge(2)) return (false, default); // floor and water
-            p = SnapToFloor(round, p);
-            if (GoodForBusinessAPI.IsWanderBlocked(p)) { tally.Add(SpotRefusal.Blocked); return (false, default); }
-            if (WaterSurface.TryFind(p, p.y, out _)) { tally.Add(SpotRefusal.Water); return (false, default); }
-            if (probeOnly) return (true, p); // real ground, dry, not blocked: the walk checks are skipped
-            if (haveOrigin && !queries.Charge(LaunchSearchBudget.PathCost)) return (false, default);
-            if (haveOrigin && !(NavMesh.CalculatePath(origin, p, NavMesh.AllAreas, path) && path.status == NavMeshPathStatus.PathComplete)) { tally.Add(SpotRefusal.NoNavPath); return (false, default); }
-            if (!HopFloorProbe.Passes(round, p, scale, null, "too big", out _, queries)) { tally.Add(SpotRefusal.HopNoStartFloor); return (false, default); } // the hop's own floor test
-            return (true, p);
         }
     }
 }

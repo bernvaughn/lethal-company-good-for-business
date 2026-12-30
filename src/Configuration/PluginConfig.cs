@@ -924,7 +924,7 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("How far from the ship's hull a launched too-big slime may land at most, in metres.",
                     new AcceptableValueRange<float>(ConfigRules.LandingMetersMin, ConfigRules.LandingMetersMax)));
             TooBigLaunchMaxMeters = config.Bind("Landing", "TooBigLaunchMaxMeters", ConfigRules.LaunchMaxWideDefault,
-                new ConfigDescription("When there is no room within TooBigLandingMeters, the search for landing spots for too-big slimes widens in steps up to this many metres from the hull. Never less than TooBigLandingMeters.",
+                new ConfigDescription("When there is no room within TooBigLandingMeters, the search for landing spots for too-big slimes widens in steps up to this many metres from the hull. Never less than TooBigLandingMeters. The search also stops at the edge of the moon's walkable ground (the farthest outside AI node plus 10 m) and, with super jump on, at SuperJumpMaxMetersTooBig. The log line names which of the three set the limit.",
                     new AcceptableValueRange<float>(ConfigRules.LaunchMaxWideMin, ConfigRules.LaunchMaxWideMax)));
             WalkMapMaxNodes = config.Bind("Walk Map", "WalkMapMaxNodes", ConfigRules.WalkMapNodesDefault,
                 new ConfigDescription("The most ground and link nodes the landed walk map keeps. Ship floor is never dropped. The nearest ground is kept first. A warning is logged when a moon reaches the cap.",

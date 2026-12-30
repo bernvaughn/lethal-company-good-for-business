@@ -61,7 +61,7 @@ namespace GoodForBusiness.Logic
     }
 
     /// <summary>Why a landing spot was refused. Counted once per candidate cell.</summary>
-    public enum SpotRefusal { NoGround, Blocked, Water, NoNavPath, HopNoStartFloor, HopNoWayOut, Structure, Hull, DoorLane, Body, Solid }
+    public enum SpotRefusal { NoGround, Blocked, Water, NoNavPath, HopNoStartFloor, HopNoWayOut, Structure, Hull, DoorLane, Body, Solid, Danger }
 
     public sealed class RoofTally
     {
@@ -91,6 +91,7 @@ namespace GoodForBusiness.Logic
                 case SpotRefusal.Hull: return "hull";
                 case SpotRefusal.DoorLane: return "door lane";
                 case SpotRefusal.Solid: return "solid";
+                case SpotRefusal.Danger: return "danger";
                 default: return "body";
             }
         }
