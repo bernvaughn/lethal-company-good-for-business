@@ -17,10 +17,12 @@ namespace GoodForBusiness.Logic
         public bool Chasing;
         /// <summary>The monster's walking speed (agent speed). The start distance scales with it.</summary>
         public float Speed;
+        /// <summary>Null when the monster has no anger state. False means calm: it is not a target.</summary>
+        public bool? Angry;
     }
 
     /// <summary>Why a monster is not drawn.</summary>
-    public enum DistractSkip { None, Dead, NotDrawn, OtherSide, TooFar, NoThreat }
+    public enum DistractSkip { None, Dead, NotDrawn, Calm, OtherSide, TooFar, NoThreat }
 
     /// <summary>What the slime does on one plan tick, and why. Text() is the log reason.</summary>
     public enum DistractMove { Safe, LeastBad, HoldAndCall, HoldClear, HoldQuiet }
@@ -95,6 +97,7 @@ namespace GoodForBusiness.Logic
         {
             if (!m.Alive) return DistractSkip.Dead;
             if (!Draws(m.Name, never)) return DistractSkip.NotDrawn;
+            if (m.Angry == false) return DistractSkip.Calm;
             if (m.Outside != slimeOutside) return DistractSkip.OtherSide;
             if (Dist3(slime, slimeY, m.Pos, m.Y) > noticeMeters) return DistractSkip.TooFar;
             return DistractSkip.None;

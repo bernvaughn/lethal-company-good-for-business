@@ -20,11 +20,16 @@ namespace GoodForBusiness.Slimes
         private int _lastVariant = -1;
         // Host: the monster being led, and when the next lure and call go out.
         private EnemyAI? _dTarget;
+        // Kept so a log line works after Unity destroys the monster (a destroyed object throws on .name).
+        private string? _dTargetName;
+        private readonly LureProgress _lureProgress = new LureProgress();
+        private bool _lureContact;
 
         /// <summary>Host only. Sets the drawn monster and the synced beacon flag with it.</summary>
         private void SetDTarget(EnemyAI? target)
         {
             _dTarget = target;
+            _dTargetName = target != null ? NameOf(target) : null;
             PublishBeam();
             if (_sync != null && _sync.IsServer && _sync.IsSpawned && _sync.Distracting.Value != (target != null)) _sync.Distracting.Value = target != null;
         }
@@ -59,7 +64,7 @@ namespace GoodForBusiness.Slimes
         private bool DistractDebug => ModLog.DebugOn;
 
         /// <summary>Host only. True while this slime leads a monster.</summary>
-        internal bool DistractActive => _dTarget != null;
+        internal bool DistractActive => !ReferenceEquals(_dTarget, null);
 
         private static (float x, float z) Flat2(Vector3 v) => (v.x, v.z);
 
@@ -78,8 +83,29 @@ namespace GoodForBusiness.Slimes
         }
 
         // Gorillas: their targetPlayer is always set near players, so the state says whether one chases.
-        private static bool IsChasing(EnemyAI m) => Compat.LethalGorilla.IsGorilla(m) ? Compat.LethalGorilla.ChasesPlayer(m) : Compat.JpogRaptor.IsRaptor(m) ? Compat.JpogRaptor.ChasesPlayer(m) : m.targetPlayer != null || (m is ForestGiantAI g && g.chasingPlayer != null);
+        private static bool IsChasing(EnemyAI m) => Compat.LethalGorilla.IsGorilla(m) ? Compat.LethalGorilla.ChasesPlayer(m) : Compat.JpogRaptor.IsRaptor(m) ? Compat.JpogRaptor.ChasesPlayer(m) : m is HoarderBugAI ? AngerOf(m) == true : m.targetPlayer != null || (m is ForestGiantAI g && g.chasingPlayer != null);
 
+        /// <summary>Null when the monster has no anger state. A Hoarding bug is angry only while it chases or is angry at a player.</summary>
+        private static bool? AngerOf(EnemyAI m)
+        {
+            if (m is HoarderBugAI h) return h.inChase || (h.isAngry && h.angryAtPlayer != null);
+            return null;
+        }
+
+        private LureFacts FactsOf(EnemyAI m, ISet<string> never)
+        {
+            bool exists = m != null;
+            return new LureFacts
+            {
+                Exists = exists,
+                Spawned = exists && m.NetworkObject != null && m.NetworkObject.IsSpawned,
+                Dead = exists && m.isEnemyDead,
+                AiEnabled = exists && m.enabled,
+                Active = exists && m.gameObject.activeInHierarchy,
+                Drawn = exists && DistractRoute.Draws(NameOf(m), never) && m.isOutside == !InFacility,
+                Angry = exists ? AngerOf(m) : null,
+            };
+        }
         private string DrawLine(EnemyAI m, string verb)
         {
             string chase = IsChasing(m) && m.targetPlayer != null ? $", chasing {m.targetPlayer.playerUsername}" : IsChasing(m) ? ", chasing a player" : "";
@@ -110,8 +136,8 @@ namespace GoodForBusiness.Slimes
         {
             DanceEnd(why);
             if (_dTarget != null && Compat.JpogRaptor.IsRaptor(_dTarget)) Compat.JpogRaptor.Release(_dTarget);
-            if (_dTarget == null) return;
-            if (DistractDebug) ModLog.Debug($"Distraction Slime releases {NameOf(_dTarget)}: {why}.");
+            if (ReferenceEquals(_dTarget, null)) return;
+            if (DistractDebug) ModLog.Debug($"Distraction Slime releases {_dTargetName}: {why}.");
             SetDTarget(null);
             if (_mode == Mode.Out) _plan.Rest(1f);
         }
@@ -139,11 +165,12 @@ namespace GoodForBusiness.Slimes
             if (TurretGuardTick(round, never)) return true;
             ChaseWatchTick(never);
             OutcomeTick();
-            if (_dTarget != null)
+            if (!ReferenceEquals(_dTarget, null))
             {
-                if (_dTarget.isEnemyDead || !_dTarget.isOutside || !DistractRoute.Draws(NameOf(_dTarget), never))
+                var ended = LureEnd.Check(FactsOf(_dTarget!, never));
+                if (ended != LureEndReason.None)
                 {
-                    EndDistraction(_dTarget.isEnemyDead ? "the monster is dead" : "the monster is gone");
+                    EndDistraction(ended.Text());
                     return false;
                 }
                 float notice0 = DistractReach();
@@ -154,6 +181,12 @@ namespace GoodForBusiness.Slimes
                     EndDistraction(side ? "inside/outside the facility" : $"too far, {DistractRoute.Dist3(Flat2(transform.position), transform.position.y, cur.Pos, cur.Y):0} m (release at {notice0 * DistractRoute.ReleaseFactor:0} m)");
                     return false;
                 }
+                if (_lureProgress.Feed(Time.time, DistractRoute.Dist3(Flat2(transform.position), transform.position.y, cur.Pos, cur.Y), _lureContact))
+                {
+                    EndDistraction(LureEndReason.NoProgress.Text());
+                    return false;
+                }
+                _lureContact = false;
             }
             else
             {
@@ -167,6 +200,8 @@ namespace GoodForBusiness.Slimes
                 _plan.Rest(0f);
                 if (DistractDebug) ModLog.Debug(DrawLine(_dTarget, "draws"));
                 DanceStart(_dTarget);
+                _lureProgress.Begin(Time.time, DistractRoute.Dist3(Flat2(transform.position), transform.position.y, Flat2(_dTarget.transform.position), _dTarget.transform.position.y));
+                _lureContact = false;
                 NoteGorillaDraw();
                 BeginOutcome();
             }
@@ -183,6 +218,8 @@ namespace GoodForBusiness.Slimes
                     _dNextLure = 0f;
                     if (DistractDebug) ModLog.Debug(DrawLine(_dTarget, "draws"));
                     DanceStart(_dTarget);
+                    _lureProgress.Begin(Time.time, DistractRoute.Dist3(Flat2(transform.position), transform.position.y, Flat2(_dTarget.transform.position), _dTarget.transform.position.y));
+                    _lureContact = false;
                     NoteGorillaDraw();
                     BeginOutcome();
                 }
@@ -413,6 +450,7 @@ namespace GoodForBusiness.Slimes
                     Y = e != null ? e.transform.position.y : 0f,
                     Chasing = e != null && IsChasing(e),
                     Speed = e != null && e.agent != null ? e.agent.speed : 0f,
+                    Angry = e != null ? AngerOf(e) : null,
                 });
             var skips = new List<(int index, DistractSkip why)>();
             var here = Flat2(transform.position);
@@ -421,10 +459,10 @@ namespace GoodForBusiness.Slimes
             if (DistractDebug)
                 foreach (var (idx, why) in skips)
                 {
-                    if (why != DistractSkip.OtherSide && why != DistractSkip.TooFar && why != DistractSkip.NoThreat) continue;
+                    if (why != DistractSkip.OtherSide && why != DistractSkip.TooFar && why != DistractSkip.NoThreat && why != DistractSkip.Calm) continue;
                     var e = enemies[idx];
                     if (e == null || !SkipLogged.Add(e.NetworkObject != null ? e.NetworkObject.NetworkObjectId : (ulong)e.GetInstanceID())) continue;
-                    string reason = why == DistractSkip.OtherSide ? "inside or outside the facility, not the slime's side" : why == DistractSkip.NoThreat ? "no chase and not near a player" : $"beyond {notice:0} m";
+                    string reason = why == DistractSkip.OtherSide ? "inside or outside the facility, not the slime's side" : why == DistractSkip.Calm ? "calm, not hostile to players while calm" : why == DistractSkip.NoThreat ? "no chase and not near a player" : $"beyond {notice:0} m";
                     ModLog.Debug($"Distraction Slime skips {NameOf(e)}, {DistractRoute.Dist3(here, transform.position.y, ms[idx].Pos, ms[idx].Y):0} m away: {reason}.");
                 }
             return i < 0 ? null : enemies[i];
@@ -582,6 +620,7 @@ namespace GoodForBusiness.Slimes
             if (round == null || monster == null || monster.NetworkObject == null) return false;
             string name = NameOf(monster);
             var point = AttachPoint(monster);
+            if (monster == _dTarget) _lureContact = true;
             if (point == null)
             {
                 KnockBack(monster);
@@ -687,6 +726,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. No attach point on this monster: the slime is knocked a few metres away instead.</summary>
         private void KnockBack(EnemyAI monster)
         {
+            if (monster == _dTarget) _lureContact = true;
             if (DistractDebug) ModLog.Debug($"Too-big Distraction Slime is knocked away by {NameOf(monster)}.");
             DropNear(transform.position, monster.transform.position, NameOf(monster));
         }

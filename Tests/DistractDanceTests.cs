@@ -82,5 +82,22 @@ namespace GoodForBusiness.Tests
         {
             for (int s = 0; s <= 6; s++) Assert.Equal(s == 4, RaptorDraw.WhyNotSettable(s) != null);
         }
+
+        [Theory]
+        [InlineData(LureEndReason.Gone)]
+        [InlineData(LureEndReason.Dead)]
+        [InlineData(LureEndReason.Eaten)]
+        [InlineData(LureEndReason.Dormant)]
+        [InlineData(LureEndReason.NotDrawn)]
+        [InlineData(LureEndReason.Calm)]
+        [InlineData(LureEndReason.NoProgress)]
+        public void EveryLureEndReasonGivesOneEndLine(LureEndReason r)
+        {
+            var d = new DistractDance();
+            Assert.NotNull(d.Start(0f, "Trapdoor Spider", 30f));
+            var end = d.End(5f, r.Text());
+            Assert.Contains("dance: end (" + r.Text(), end);
+            Assert.Null(d.End(6f, r.Text()));
+        }
     }
 }

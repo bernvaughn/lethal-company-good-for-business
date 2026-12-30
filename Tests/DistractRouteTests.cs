@@ -305,5 +305,22 @@ namespace GoodForBusiness.Tests
             var ms = new[] { M("Manticoil", 5, 0), M("Jumping Spider", 6, 0), M("MouthDog", 30, 0) };
             Assert.Equal(2, DistractRoute.PickTarget(ms, new[] { (0f, 0f) }, null, (0f, 0f), 0f, true, 40f, never));
         }
+
+        [Fact]
+        public void CalmHoardingBugIsNotDrawnButAChasingOneIs()
+        {
+            var calm = M("Hoarding bug", 10, 0); calm.Angry = false;
+            Assert.Equal(DistractSkip.Calm, DistractRoute.Skip(calm, (0f, 0f), 0f, true, 40f, NoNever));
+            Assert.Equal(-1, DistractRoute.PickTarget(new[] { calm }, new[] { (5f, 0f) }, null, (0f, 0f), 0f, true, 40f, NoNever));
+            var angry = M("Hoarding bug", 10, 0); angry.Angry = true; angry.Chasing = true;
+            Assert.Equal(0, DistractRoute.PickTarget(new[] { angry }, new[] { (5f, 0f) }, null, (0f, 0f), 0f, true, 40f, NoNever));
+        }
+
+        [Fact]
+        public void NoAngerStateIsDrawnAsBefore()
+        {
+            var m = M("MouthDog", 10, 0); // Angry is null
+            Assert.Equal(DistractSkip.None, DistractRoute.Skip(m, (0f, 0f), 0f, true, 40f, NoNever));
+        }
     }
 }

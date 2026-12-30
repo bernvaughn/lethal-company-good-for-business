@@ -519,7 +519,7 @@ namespace GoodForBusiness.Slimes
         {
             if (Kind == SlimeType.Rescue) return "to a player in need";
             if (Kind == SlimeType.Medic) return "to a player in need";
-            if (Kind == SlimeType.Distraction) return "to a monster to distract";
+            if (Kind == SlimeType.Distraction && _dTarget != null && !_dTarget.isEnemyDead) return "to a monster to distract";
             if (_mode == Mode.ToDoor) return DoorLanding.ToDoor(TripDoorTarget()?.Label ?? "main entrance");
             if (_mode == Mode.Returning) return _lastDoorLabel != null && Time.time - _lastDoorAt < 60f ? DoorLanding.Home(_lastDoorLabel) : "going home";
             return "to its destination";
