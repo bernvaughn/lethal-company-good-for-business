@@ -724,7 +724,7 @@ namespace GoodForBusiness.Slimes
         /// Host only. A ground spot for a launched too-big slime. Near the ship: in the rest ring from the hull to the slime's edge.
         /// Roaming: around where it landed. Both keep out of the lane in front of the door.
         /// </summary>
-        private bool TryPickLaunchedSpot(StartOfRound round, bool nearShip, out Vector3 spot, TooBigRest.RejectTally? tally = null, Func<Vector3, bool>? extra = null)
+        private bool TryPickLaunchedSpot(StartOfRound round, bool nearShip, out Vector3 spot, TooBigRest.RejectTally? tally = null, Func<Vector3, bool>? extra = null, float widen = 0f)
         {
             spot = default;
             var foot = RampFoot(round);
@@ -740,6 +740,7 @@ namespace GoodForBusiness.Slimes
             {
                 ShipHullBox.TryGet(round, out var hmin, out var hmax);
                 (min, max) = NearShipBandNow();
+                max += widen; // each failed retry searches 10 m wider
                 cand = new List<(float x, float z)>();
                 foreach (var c in ShipHull.RingPoints(hmin, hmax, min, max, 16, 4))
                 {

@@ -34,6 +34,7 @@ namespace GoodForBusiness.Slimes
         private static int _sumFor, _sumPlaced, _sumTotal, _sumLoose;
         private static float _sumLandedAt = -1f;
         private static int _roofRetries;
+        private static float _waitSince = -1f;
 
         private static int _backstopFor, _endLoggedFor;
         private static float _probeWaitSince = -1f;
@@ -90,6 +91,7 @@ namespace GoodForBusiness.Slimes
         private static void ScheduleRoof()
         {
             if (_roofUsed) return;
+            _waitSince = Time.realtimeSinceStartup;
             _roofRetryAt = Time.realtimeSinceStartup + RoofRetry.FirstSeconds;
             _roofRetryFrame = Time.frameCount;
             _roofUsed = true;
@@ -493,12 +495,77 @@ namespace GoodForBusiness.Slimes
                 ModLog.Debug($"Retry {_roofRetries}: {still.Count} slimes still wait; searched {fromBand:0} m to {frontier.Searched:0} m (limit {frontier.Limit:0} m); spots refused: {tally.Format()}.");
             if (still.Count > 0 && frontier.TakeLimitLog())
                 ModLog.Debug($"Landing spot search reached its limit at {frontier.Limit:0} m: {still.Count} slimes still wait. It retries every {RoofRetry.SlowSeconds:0} s now.");
+            // Last resort: a slime must never hang in the air for the whole visit. It comes down to the nearest ground it can stand on.
+            if (round.shipHasLanded && still.Count > 0 && LastResortSpots.Due(frontier.AtLimit, Time.realtimeSinceStartup - _waitSince))
+            {
+                var stuck = new List<BusinessGooAI>();
+                foreach (int i in still) stuck.Add(wait[i]);
+                LastResort(round, stuck, hmin, hmax, (lf.x, lf.z), (lane.x, lane.y), groundY);
+                still.Clear(); // every one of them came down or launched
+                _roofUsed = false;
+            }
             // At touchdown, roof slots replace the waiting orbits until a later retry or take-off.
             if (round.shipHasLanded && still.Count > 0)
             {
                 var orbiters = new List<BusinessGooAI>();
                 foreach (int i in still) if (!wait[i].IsOnRoof) orbiters.Add(wait[i]);
                 if (orbiters.Count > 0) PlaceAllOnRoof(round, SlimeLaunch.LandingId, orbiters);
+            }
+        }
+
+        /// <summary>
+        /// Host only. Each stuck slime takes the nearest probed ground that passes the hop's floor test, however far from the hull
+        /// (the hull band and the search limit do not apply). With no ground at all it glides to the deck.
+        /// </summary>
+        private static void LastResort(StartOfRound round, List<BusinessGooAI> stuck, (float x, float z) hmin, (float x, float z) hmax,
+            (float x, float z) lf, (float x, float z) lane, float groundY)
+        {
+            ProbedGround.Ensure(round);
+            ForeignStructures.Ensure(round);
+            var centre = LandedShipPose.ToWorld(round, new Vector3((hmin.x + hmax.x) * 0.5f, 0f, (hmin.z + hmax.z) * 0.5f));
+            var near = ProbedGround.GroundNear(centre, 200f);
+            var cells = new List<(float x, float y, float z, float d)>(near.Count);
+            foreach (var c in near)
+            {
+                var l = LandedShipPose.ToLocal(round, new Vector3(c.x, 0f, c.z));
+                cells.Add((c.x, c.y, c.z, ShipHull.Distance((l.x, l.z), hmin, hmax)));
+            }
+            cells.Sort((a, b) => a.d.CompareTo(b.d));
+            var cand = new List<(float x, float z)>(cells.Count);
+            foreach (var c in cells) cand.Add((c.x, c.z));
+            var radii = new float[stuck.Count];
+            for (int i = 0; i < radii.Length; i++) radii[i] = stuck[i].LaunchRadius;
+            var claimed = BusinessGooAI.OutsideDiscs(round, null, stuck);
+            var pick = LastResortSpots.Assign(radii, cand, Margin, (i, k) =>
+            {
+                var c = cells[k];
+                float r = radii[i];
+                var p = SnapToFloor(round, new Vector3(c.x, c.y, c.z));
+                if (c.d < r + 1f) return false;
+                if (!HopTargets.IsClear((p.x, p.z), r, claimed)) return false;
+                var l = LandedShipPose.ToLocal(round, new Vector3(p.x, 0f, p.z));
+                if (DoorLane.Blocks((l.x, l.z), lf, lane, r)) return false;
+                if (ForeignStructures.Blocks(p, r) || GoodForBusinessAPI.IsWanderBlocked(p) || WaterSurface.TryFind(p, p.y, out _)) return false;
+                if (stuck[i].BodyBlockedAtRadius(p, r)) return false;
+                return HopFloorProbe.Passes(round, p, stuck[i].HopScale, null, "last resort", out _);
+            });
+            for (int i = 0; i < stuck.Count; i++)
+            {
+                var g = stuck[i];
+                _waitOrbit.Remove(g.NetworkObjectId);
+                if (pick[i] >= 0)
+                {
+                    var c = cells[pick[i]];
+                    var spot = SnapToFloor(round, new Vector3(c.x, c.y, c.z));
+                    claimed.Add((spot.x, spot.z, radii[i]));
+                    g.LaunchFromRoof(round, spot);
+                    ModLog.Info($"Slime comes down from the roof (too big, {g.Kind}): last resort, nearest ground {c.d:0} m from the hull.");
+                }
+                else
+                {
+                    g.ComeDownToDeck(round);
+                    ModLog.Info($"Slime comes down from the roof (too big, {g.Kind}): no ground found, glides to the deck.");
+                }
             }
         }
 

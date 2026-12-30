@@ -324,6 +324,28 @@ namespace GoodForBusiness.Logic
             return found;
         }
 
+        /// <summary>Every ground cell centre within maxR of the point, nearest first. For the last-resort landing of a slime that found no spot.</summary>
+        public List<(float x, float y, float z)> GroundWithin(float x, float z, float maxR)
+        {
+            var list = new List<(float d, float x, float y, float z)>();
+            if (Count == 0) return new List<(float, float, float)>();
+            var (cx, cz) = CellOf(x, z);
+            int r = (int)Math.Ceiling(maxR / _cell) + 1;
+            for (int iz = cz - r; iz <= cz + r; iz++)
+                for (int ix = cx - r; ix <= cx + r; ix++)
+                {
+                    if (!In(ix, iz) || !_ground[Idx(ix, iz)]) continue;
+                    float px = _ox + ix * _cell, pz = _oz + iz * _cell;
+                    float d = (px - x) * (px - x) + (pz - z) * (pz - z);
+                    if (d > maxR * maxR) continue;
+                    list.Add((d, px, _y[Idx(ix, iz)], pz));
+                }
+            list.Sort((a, b) => a.d.CompareTo(b.d));
+            var res = new List<(float, float, float)>(list.Count);
+            foreach (var e in list) res.Add((e.x, e.y, e.z));
+            return res;
+        }
+
         /// <summary>A walk over ground cells, as corners (the start is left out, the end is the goal). False with no route.</summary>
         public bool Path(float fx, float fz, float tx, float tz, out List<(float x, float z)> corners)
         {
