@@ -70,8 +70,17 @@ namespace GoodForBusiness.Tests
             var cut = RingSpots.Plan(new[] { 1.5f }, Min, Max, (1f, 0f), new List<(float x, float z, float r)>(), (p, r) => false, 6f, 40f, 200f, 10f, 1f, 0.2f,
                 stop: () => ++count > 300);
             Assert.True(cut.BandCompleted < 200f);
-            var next = RingSpots.Plan(new[] { 1.5f }, Min, Max, (1f, 0f), new List<(float x, float z, float r)>(), (p, r) => false, 6f, 40f, 200f, 10f, 1f, 0.2f, startBand: 120f);
+            var probed = new List<(float x, float z)>();
+            var next = RingSpots.Plan(new[] { 1.5f }, Min, Max, (1f, 0f), new List<(float x, float z, float r)>(), (p, r) => { probed.Add(p); return false; },
+                6f, 40f, 200f, 10f, 1f, 0.2f, startBand: 120f);
             Assert.Equal(200f, next.BandCompleted);
+            Assert.NotEmpty(probed);
+            // Past the near band, nothing inside the start band is probed again.
+            foreach (var p in probed)
+            {
+                float d = ShipHull.Distance(p, Min, Max);
+                Assert.True(d <= 40f || d > 120f, "probed searched ground at " + d);
+            }
         }
     }
 }

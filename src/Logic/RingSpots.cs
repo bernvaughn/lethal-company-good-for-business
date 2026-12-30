@@ -127,14 +127,10 @@ namespace GoodForBusiness.Logic
             AddBand(prev, bandMax, step);
             Round(bandMax, margin);
             if (stop?.Invoke() != true) res.BandCompleted = bandMax;
-            if (left > 0 && startBand > bandMax && bandMax < maxGap && stop?.Invoke() != true)
+            if (startBand > bandMax)
             {
-                // A retry: the bands already searched are added in one piece and read once. Probes of earlier tries are cached by the caller.
-                prev = bandMax;
+                // A retry: the bands already searched are skipped, so their ground is not probed again. Only bands beyond them are added.
                 bandMax = Math.Min(maxGap, startBand);
-                AddBand(prev + 0.01f, bandMax, step * 1.5f);
-                Round(bandMax, margin);
-                if (stop?.Invoke() != true) res.BandCompleted = bandMax;
             }
             while (left > 0 && bandMax < maxGap && stop?.Invoke() != true)
             {

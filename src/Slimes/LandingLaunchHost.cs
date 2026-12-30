@@ -61,7 +61,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Metres from the hull to the farthest outside AI node: the edge of the ground a slime can reach. 0 when the level has none.</summary>
-        private static float GroundEdge(StartOfRound round, (float x, float z) hmin, (float x, float z) hmax)
+        internal static float GroundEdge(StartOfRound round, (float x, float z) hmin, (float x, float z) hmax)
         {
             var nodes = RoundManager.Instance != null ? RoundManager.Instance.outsideAINodes : null;
             if (nodes == null || nodes.Length == 0) return 0f;
