@@ -14,10 +14,10 @@ namespace GoodForBusiness.Tests
         private static readonly SlimeType[] Kinds = (SlimeType[])System.Enum.GetValues(typeof(SlimeType));
 
         [Fact]
-        public void DefaultListHasTheFourNames()
+        public void DefaultListHasTheSixNames()
         {
-            Assert.Equal(4, Def.Count);
-            foreach (var n in new[] { "Manticoil", "Docile Locust Bees", "Tulip Snake", "Jumping Spider" })
+            Assert.Equal(6, Def.Count);
+            foreach (var n in new[] { "Manticoil", "Docile Locust Bees", "Tulip Snake", "Jumping Spider", "Crystal Ray", "Stingray" })
             {
                 Assert.Contains(n, Def);
                 Assert.False(SlimeCombat.Attacks(n, SlimeType.Equipment, Def));
@@ -99,7 +99,7 @@ namespace GoodForBusiness.Tests
         }
 
         [Theory]
-        [InlineData("Manticoil")] [InlineData("Docile Locust Bees")] [InlineData(" manticoil ")] [InlineData("Jumping Spider")] [InlineData("Tulip Snake")]
+        [InlineData("Manticoil")] [InlineData("Docile Locust Bees")] [InlineData(" manticoil ")] [InlineData("Jumping Spider")] [InlineData("Tulip Snake")] [InlineData("Crystal Ray")] [InlineData("Stingray")] [InlineData(" crystal ray ")]
         public void ListedCreatureNeverThreatensNorHurts(string name)
         {
             foreach (var k in Kinds)
