@@ -30,6 +30,9 @@ namespace GoodForBusiness.Slimes
                 hit = c;
                 return true;
             }
+            // Where the probe grid stands in for the nav mesh (Gordion: containers, rails), the column test sees low boxes beside the body that the sphere misses.
+            // Every too-big hop, rest and teleport spot and the live overlap check use this one test, so no spot needs "moved clear" after it.
+            if (ProbedGround.Active(round)) return ColumnBlocked(ground, Mathf.Max(0.1f, testRadius - Clearance), 0f, self, out hit);
             return false;
         }
 

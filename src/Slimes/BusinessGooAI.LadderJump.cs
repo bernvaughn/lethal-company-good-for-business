@@ -199,6 +199,9 @@ namespace GoodForBusiness.Slimes
         private float _refusedNearest = float.MaxValue;
         private (float x, float y, float z) _refusedEnd;
         private int _ladderGaveUpLanding = -1;
+        private float _stallBackoffUntil;
+        private Vector3 _stallBackoffAt = new Vector3(1e6f, 0f, 1e6f);
+        private int _stallRepeats;
         private bool GaveUpLanding => _ladderGaveUpLanding == SlimeLaunch.LandingId;
 
         private string Refused(Climb climb, LadderRefusal reason, string other) =>
@@ -236,6 +239,24 @@ namespace GoodForBusiness.Slimes
         private bool StallFallback(Vector3 at, bool forced, string stall, System.Func<string, string> refusedLine)
         {
             var round = StartOfRound.Instance;
+            if (forced && round != null && !GrownHomeInside)
+            {
+                // The same refusal never repeats at full speed: back off 15, 30, 60 ... 300 s, and first try a super jump out of the box.
+                if (Time.time < _stallBackoffUntil && Flat(at, _stallBackoffAt) < 6f) return true;
+                _stallRepeats = Flat(at, _stallBackoffAt) < 6f ? _stallRepeats + 1 : 0;
+                _stallBackoffAt = at;
+                float wait = Mathf.Min(300f, 15f * Mathf.Pow(2f, Mathf.Min(_stallRepeats, 5)));
+                _stallBackoffUntil = Time.time + wait;
+                var way = _mode == Mode.Returning ? HomeGoal(round) : _ladderGoal;
+                if (IsServer && _sync != null && _sync.Grown.Value && way != Vector3.zero
+                    && TrySuperJump(round, way, "boxed in: the hop and ladder jump are refused", true, false, null, null, true))
+                {
+                    _stallRepeats = 0;
+                    _stallBackoffUntil = 0f;
+                    return true;
+                }
+                ModLog.DebugEvery($"Slime boxed in ({Kind}): no hop, ladder jump or super jump ({(_superJumpWhy.Length > 0 ? _superJumpWhy : "none found")}); the next try in {wait:0} s.");
+            }
             if (GrownHomeInside) { GrownHomeStalled(at); return true; } // another route to the door, never a teleport
             if (!OnLadderTrip()) return false;
             void LogStall(string what) { if (forced) ModLog.DebugEvery(stall + what); }

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using GoodForBusiness.Compat;
+using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using GoodForBusiness.Patches;
 using Unity.Netcode;
@@ -247,6 +249,16 @@ namespace GoodForBusiness.Slimes
             !ForeignStructures.Blocks(p, BodyRadius)
             && HopFloorProbe.Passes(round, p, HopScale, null, IsTooBig ? "too big" : "door", out _, budget);
 
+        /// <summary>A Casino Slime on the Company moon launches toward the casino entrance, not to whichever side has a free spot.</summary>
+        private (float x, float z)? CasinoLaunchAim()
+        {
+            if (Kind != SlimeType.Casino || !GoodForBusinessPlugin.ModConfig.CasinoVisitCasino.Value) return null;
+            var round = StartOfRound.Instance;
+            if (round == null || round.currentLevel == null || round.currentLevel.sceneName != SlimeWander.CompanySceneName || !CasinoWatch.Present) return null;
+            var door = CasinoWatch.Door();
+            return door == null ? ((float, float)?)null : (door.Outside.x, door.Outside.z);
+        }
+
         private Vector3 FindLaunchSpot(StartOfRound round, float minD, float maxD, bool keepOffShip, bool pendingGrid, out bool found, out bool refused)
         {
             found = false;
@@ -281,13 +293,15 @@ namespace GoodForBusiness.Slimes
             Func<(float x, float z), float> dist = pt => ShipHullBox.DistanceLanded(round, new Vector3(pt.x, foot.y, pt.z));
             string why = "no ground point in the ring";
             valid = LaunchSpots.AvoidCircles(valid, KeepClearCircles());
+            var aim = CasinoLaunchAim();
+            if (aim.HasValue) LogFallback("aiming the launch at the casino entrance");
             for (int pass = 0; pass < 2; pass++)
             {
                 var list = new List<(float x, float z)>(valid);
                 var crowd = pass == 0 ? others : new List<(float x, float z, float r)>();
                 for (int tries = 0; tries < 8 && list.Count > 0; tries++)
                 {
-                    if (!LaunchSpots.Pick(dist, minD, maxD, list, crowd, radius, _rng, out var spot)) break;
+                    if (!LaunchSpots.Pick(dist, minD, maxD, list, crowd, radius, _rng, out var spot, aim)) break;
                     list.Remove(spot);
                     var gp = ground[(spot.x, spot.z)];
                     if (haveOrigin && keepOffShip

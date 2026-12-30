@@ -68,7 +68,7 @@ namespace GoodForBusiness.Logic
 
         /// <summary>Same, with a custom distance (for example the distance from the ship's hull).</summary>
         public static bool Pick(Func<(float x, float z), float> distance, float minR, float maxR, IReadOnlyList<(float x, float z)> candidates,
-            IReadOnlyList<(float x, float z, float r)> others, float myRadius, Random rng, out (float x, float z) spot)
+            IReadOnlyList<(float x, float z, float r)> others, float myRadius, Random rng, out (float x, float z) spot, (float x, float z)? aim = null)
         {
             spot = default;
             if (candidates == null || candidates.Count == 0 || maxR < minR) return false;
@@ -84,6 +84,14 @@ namespace GoodForBusiness.Logic
                 if (clear) fit.Add(c);
             }
             if (fit.Count == 0) return false;
+            if (aim.HasValue)
+            {
+                // A slime with a place to be (the Casino Slime and the casino entrance) takes the free spot nearest to it.
+                spot = fit[0];
+                float best = Dist(spot, aim.Value);
+                foreach (var c in fit) { float d = Dist(c, aim.Value); if (d < best) { best = d; spot = c; } }
+                return true;
+            }
             spot = fit[rng.Next(fit.Count)];
             return true;
         }
