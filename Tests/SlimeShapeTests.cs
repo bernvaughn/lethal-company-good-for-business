@@ -7,6 +7,15 @@ namespace GoodForBusiness.Tests
     public class SlimeShapeTests
     {
         [Fact]
+        public void WatchingMouthIsASmallOohAndNotTheScaredRing()
+        {
+            Assert.True(SlimeShape.IsMouth(0.5f, 0.54f, SlimeEmotion.Watching));
+            Assert.True(SlimeShape.IsFaceFeature(0.5f, 0.54f, SlimeEmotion.Watching));
+            Assert.False(SlimeShape.IsMouth(0.5f, 0.58f, SlimeEmotion.Scared)); // the Scared ring is hollow there
+            Assert.True(SlimeShape.IsMouth(0.5f, 0.58f, SlimeEmotion.Watching));
+        }
+
+        [Fact]
         public void EyesAreRoundOvals()
         {
             foreach (float cx in new[] { 0.26f, 0.74f })
@@ -140,7 +149,7 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void PorterIsTanWithADiagonalStrapAndASeeThroughBody()
+        public void ClassicPorterIsTanWithADiagonalStrapAndASeeThroughBody()
         {
             int strap = 0, total = 0;
             for (int x = 0; x < 128; x++)
@@ -148,13 +157,13 @@ namespace GoodForBusiness.Tests
                 {
                     total++;
                     float u = (x + 0.5f) / 128f, v = (y + 0.5f) / 128f;
-                    var c = SlimeShape.BodyColor(SlimeType.Porter, v, u);
-                    if (SlimeShape.IsStrap(u, v)) { strap++; Assert.Equal((0.36f, 0.22f, 0.1f), c); Assert.Equal(1f, SlimeShape.Opacity(SlimeType.Porter, u, v, 0f)); }
+                    var c = SlimeShape.BodyColor(SlimeType.Porter, v, u, classic: true);
+                    if (SlimeShape.IsStrap(u, v)) { strap++; Assert.Equal((0.36f, 0.22f, 0.1f), c); Assert.Equal(1f, SlimeShape.Opacity(SlimeType.Porter, u, v, 0f, classic: true)); }
                     else
                     {
                         Assert.Equal((0.8f, 0.64f, 0.42f), c);
-                        Assert.Equal(SlimeShape.PorterBodyAlpha, SlimeShape.Opacity(SlimeType.Porter, u, v, 0f));
-                        Assert.Equal(1f, SlimeShape.Opacity(SlimeType.Porter, u, v, 0.5f));
+                        Assert.Equal(SlimeShape.PorterBodyAlpha, SlimeShape.Opacity(SlimeType.Porter, u, v, 0f, classic: true));
+                        Assert.Equal(1f, SlimeShape.Opacity(SlimeType.Porter, u, v, 0.5f, classic: true));
                         Assert.Equal(1f, SlimeShape.Opacity(SlimeType.Equipment, u, v, 0f));
                     }
                 }
@@ -164,10 +173,10 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void DistractionIsOrangeWithACyanBandBelowTheFace()
+        public void ClassicDistractionIsOrangeWithACyanBandBelowTheFace()
         {
             Assert.Equal((1f, 0.45f, 0.05f), SlimeShape.BodyColor(SlimeType.Distraction, 0.7f, 0.3f));
-            Assert.Equal((0.2f, 0.95f, 1f), SlimeShape.BodyColor(SlimeType.Distraction, 0.33f, 0.3f));
+            Assert.Equal((0.2f, 0.95f, 1f), SlimeShape.BodyColor(SlimeType.Distraction, 0.33f, 0.3f, classic: true));
             // the face rows (eyes about 0.66 to 0.7, mouth about 0.58) stay orange
             foreach (var v in new[] { 0.5f, 0.58f, 0.66f, 0.7f })
                 Assert.Equal((1f, 0.45f, 0.05f), SlimeShape.BodyColor(SlimeType.Distraction, v, 0.5f));
@@ -181,8 +190,8 @@ namespace GoodForBusiness.Tests
             var blue = SlimeShape.BodyColor(SlimeType.Equipment, 0.3f);
             Assert.True(blue.B > blue.R);
             Assert.Equal(SlimeShape.BodyColor(SlimeType.Equipment, 0.9f), blue);
-            var a = SlimeShape.BodyColor(SlimeType.BeeLover, 0.05f);
-            var b = SlimeShape.BodyColor(SlimeType.BeeLover, 0.2f);
+            var a = SlimeShape.BodyColor(SlimeType.BeeLover, 0.05f, 0f, classic: true);
+            var b = SlimeShape.BodyColor(SlimeType.BeeLover, 0.2f, 0f, classic: true);
             Assert.NotEqual(a, b);
             Assert.True(a.R > 0.5f);
             Assert.True(b.R < 0.1f);
@@ -334,24 +343,24 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void ForagerIsMossGreenAndFarFromScout()
         {
-            var f = SlimeShape.BodyColor(SlimeType.Forager, 0.5f, 0.5f);
+            var f = SlimeShape.BodyColor(SlimeType.Forager, 0.5f, 0.5f, classic: true);
             Assert.Equal((0.36f, 0.48f, 0.2f), f);
             foreach (var k in new[] { SlimeType.Scout })
             {
-                var o = SlimeShape.BodyColor(k, 0.5f, 0.5f);
+                var o = SlimeShape.BodyColor(k, 0.5f, 0.5f, classic: true);
                 float d = System.MathF.Sqrt((f.R - o.R) * (f.R - o.R) + (f.G - o.G) * (f.G - o.G) + (f.B - o.B) * (f.B - o.B));
                 Assert.True(d > 0.45f, k + " " + d);
             }
             foreach (SlimeType k in System.Enum.GetValues(typeof(SlimeType)))
                 if (k != SlimeType.None && k != SlimeType.Forager)
-                    Assert.NotEqual(f, SlimeShape.BodyColor(k, 0.5f, 0.5f));
+                    Assert.NotEqual(f, SlimeShape.BodyColor(k, 0.5f, 0.5f, classic: true));
         }
 
         [Fact]
-        public void ForagerBodyIsSeeThroughButItsFaceIsSolid()
+        public void ClassicForagerBodyIsSeeThroughButItsFaceIsSolid()
         {
-            Assert.Equal(SlimeShape.PorterBodyAlpha, SlimeShape.Opacity(SlimeType.Forager, 0.3f, 0.5f, 0f));
-            Assert.Equal(1f, SlimeShape.Opacity(SlimeType.Forager, 0.3f, 0.5f, 0.5f));
+            Assert.Equal(SlimeShape.PorterBodyAlpha, SlimeShape.Opacity(SlimeType.Forager, 0.3f, 0.5f, 0f, classic: true));
+            Assert.Equal(1f, SlimeShape.Opacity(SlimeType.Forager, 0.3f, 0.5f, 0.5f, classic: true));
         }
 
         [Fact]

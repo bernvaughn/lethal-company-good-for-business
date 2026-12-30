@@ -13,10 +13,10 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>True when the pixel at (u, v) is part of the carved face for an emotion. Face space is 0..1, v up.</summary>
-        public static bool IsFaceFeature(float u, float v, SlimeEmotion emotion, bool open = false)
+        public static bool IsFaceFeature(float u, float v, SlimeEmotion emotion, bool open = false, bool highlight = true)
         {
             // An open mouth keeps the Happy eyes.
-            return IsEye(u, v, open ? SlimeEmotion.Happy : emotion) || IsMouth(u, v, emotion, open);
+            return IsEye(u, v, open ? SlimeEmotion.Happy : emotion, highlight) || IsMouth(u, v, emotion, open);
         }
 
         /// <summary>True inside the wide dark mouth of an eating slime. It sits below the eyes.</summary>
@@ -26,8 +26,8 @@ namespace GoodForBusiness.Logic
             return InEllipse(u, v, 0.5f, 0.50f, 0.13f, 0.11f);
         }
 
-        /// <summary>True when the pixel at (u, v) is part of an eye for an emotion.</summary>
-        public static bool IsEye(float u, float v, SlimeEmotion emotion)
+        /// <summary>True when the pixel at (u, v) is part of an eye for an emotion. highlight false fills the Watching highlight hole.</summary>
+        public static bool IsEye(float u, float v, SlimeEmotion emotion, bool highlight = true)
         {
             if (u < 0f || u > 1f || v < 0f || v > 1f) return false;
             switch (emotion)
@@ -39,7 +39,9 @@ namespace GoodForBusiness.Logic
                 case SlimeEmotion.Scared:
                     return InEllipse(u, v, 0.25f, 0.64f, 0.12f, 0.12f) || InEllipse(u, v, 0.75f, 0.64f, 0.12f, 0.12f);
                 case SlimeEmotion.Watching:
-                    return InEllipse(u, v, 0.25f, 0.65f, 0.15f, 0.2f) || InEllipse(u, v, 0.75f, 0.65f, 0.15f, 0.2f);
+                    // Wide eyes with a small highlight left uncovered in the upper part: they look alive and follow the play.
+                    return (InEllipse(u, v, 0.25f, 0.65f, 0.15f, 0.2f) && (!highlight || !InEllipse(u, v, 0.27f, 0.72f, 0.035f, 0.045f)))
+                        || (InEllipse(u, v, 0.75f, 0.65f, 0.15f, 0.2f) && (!highlight || !InEllipse(u, v, 0.77f, 0.72f, 0.035f, 0.045f)));
                 case SlimeEmotion.Dead:
                     return InStroke(u, v, 0.15f, 0.37f, x => 0.62f, 0.02f)
                         || InStroke(u, v, 0.63f, 0.85f, x => 0.62f, 0.02f);
@@ -68,7 +70,7 @@ namespace GoodForBusiness.Logic
                         return dsq <= 0.055f * 0.055f && dsq >= 0.03f * 0.03f;
                     }
                 case SlimeEmotion.Watching:
-                    return InStroke(u, v, 0.45f, 0.55f, x => 0.57f, 0.015f);
+                    return InEllipse(u, v, 0.5f, 0.54f, 0.035f, 0.05f); // a small open "ooh"
                 case SlimeEmotion.Dead:
                     return InStroke(u, v, 0.45f, 0.55f, x => 0.55f, 0.015f);
                 case SlimeEmotion.Hurt:
@@ -93,17 +95,17 @@ namespace GoodForBusiness.Logic
         /// Fraction (0..1) of the pixel centred at (u, v) that is face, for anti-aliasing. The pixel spans
         /// +-halfU and +-halfV. Pixels fully inside or outside are decided from five samples. Edge pixels use a grid.
         /// </summary>
-        public static float FaceCoverage(float u, float v, float halfU, float halfV, SlimeEmotion emotion, bool open = false)
+        public static float FaceCoverage(float u, float v, float halfU, float halfV, SlimeEmotion emotion, bool open = false, bool highlight = true)
         {
-            bool c = IsFaceFeature(u, v, emotion, open);
-            if (IsFaceFeature(u - halfU, v - halfV, emotion, open) == c && IsFaceFeature(u + halfU, v - halfV, emotion, open) == c
-                && IsFaceFeature(u - halfU, v + halfV, emotion, open) == c && IsFaceFeature(u + halfU, v + halfV, emotion, open) == c)
+            bool c = IsFaceFeature(u, v, emotion, open, highlight);
+            if (IsFaceFeature(u - halfU, v - halfV, emotion, open, highlight) == c && IsFaceFeature(u + halfU, v - halfV, emotion, open, highlight) == c
+                && IsFaceFeature(u - halfU, v + halfV, emotion, open, highlight) == c && IsFaceFeature(u + halfU, v + halfV, emotion, open, highlight) == c)
                 return c ? 1f : 0f;
             const int n = 4;
             int hit = 0;
             for (int j = 0; j < n; j++)
                 for (int i = 0; i < n; i++)
-                    if (IsFaceFeature(u + (2f * (i + 0.5f) / n - 1f) * halfU, v + (2f * (j + 0.5f) / n - 1f) * halfV, emotion, open)) hit++;
+                    if (IsFaceFeature(u + (2f * (i + 0.5f) / n - 1f) * halfU, v + (2f * (j + 0.5f) / n - 1f) * halfV, emotion, open, highlight)) hit++;
             return hit / (float)(n * n);
         }
 
@@ -145,18 +147,79 @@ namespace GoodForBusiness.Logic
             return du * du + dv * dv;
         }
 
-        /// <summary>Body colour for an emotion. A Dead body is about half grey and a quarter darker.</summary>
-        public static (float R, float G, float B) BodyColor(SlimeType kind, float v, float u, SlimeEmotion emotion)
+        // The face covers 0.3 of the texture width, centred on the forward vertex, between these texture rows.
+        public const float FaceWidth = 0.3f, FaceV0 = 0.25f, FaceV1 = 0.85f;
+
+        /// <summary>Texture rows the eyes use (face rows 0.47..0.85 of the face height). Bands that keep clear of the eyes stay outside them.</summary>
+        public const float EyeV0 = 0.52f, EyeV1 = 0.77f;
+        /// <summary>Half the texture width of the face. Texture u within this of the front (u 0) is in the face columns.</summary>
+        public const float EyeHalfU = 0.16f;
+        /// <summary>The flat bottom cuts the body below this texture row, so a low band lives between this and the mouth.</summary>
+        public const float LowV0 = 0.40f, LowV1 = 0.46f;
+
+        /// <summary>The Dead tint: about half grey and a quarter darker.</summary>
+        public static (float R, float G, float B) DeadTint((float R, float G, float B) c)
         {
-            var c = BodyColor(kind, v, u);
-            if (emotion != SlimeEmotion.Dead) return c;
             float grey = (c.R + c.G + c.B) / 3f;
             const float k = 0.75f;
             return ((c.R + (grey - c.R) * 0.5f) * k, (c.G + (grey - c.G) * 0.5f) * k, (c.B + (grey - c.B) * 0.5f) * k);
         }
 
-        /// <summary>Body colour as r, g, b for a kind at texture height v (0..1). Bee Lover has black stripes.</summary>
-        public static (float R, float G, float B) BodyColor(SlimeType kind, float v, float u = 0f)
+        /// <summary>The colour change of an emotion. Only Dead changes it.</summary>
+        public static (float R, float G, float B) EmotionTint((float R, float G, float B) c, SlimeEmotion emotion)
+            => emotion == SlimeEmotion.Dead ? DeadTint(c) : c;
+
+        /// <summary>Body colour for an emotion. A Dead body is about half grey and a quarter darker.</summary>
+        public static (float R, float G, float B) BodyColor(SlimeType kind, float v, float u, SlimeEmotion emotion, bool classic = false)
+        {
+            var c = BodyColor(kind, v, u, classic);
+            return emotion != SlimeEmotion.Dead ? c : DeadTint(c);
+        }
+
+        private const float PI2 = (float)(2.0 * Math.PI);
+
+        private static float Frac(float x) => x - (float)Math.Floor(x);
+
+        /// <summary>Distance from u to the front column (u 0, which wraps to 1), in texture width.</summary>
+        public static float FrontDistance(float u) { float f = Frac(u); return Math.Min(f, 1f - f); }
+
+        /// <summary>Body colour as r, g, b for a kind at texture height v (0..1). The owner's looks, or the old looks when <paramref name="classic"/>.</summary>
+        public static (float R, float G, float B) BodyColor(SlimeType kind, float v, float u = 0f, bool classic = false)
+        {
+            if (classic) return ClassicBodyColor(kind, v, u);
+            switch (kind)
+            {
+                case SlimeType.Equipment:
+                    return v >= 0.42f && v < 0.44f ? (0.96f, 0.97f, 1f) : (0.25f, 0.5f, 1f);
+                case SlimeType.BeeLover:
+                    return BeeStripe(v) ? (0.05f, 0.05f, 0.05f) : (1f, 0.85f, 0.1f);
+                case SlimeType.Medic:
+                    {
+                        if (v >= 0.42f && v < 0.44f) return (1f, 0.96f, 0.82f); // thin cream line
+                        if (v < DrippyFrostingEdge(u)) return (0.85f, 0.6f, 0.35f);
+                        int s = Sprinkle(u, v);
+                        return s >= 0 ? SprinkleColor(s) : (1f, 0.93f, 0.95f);
+                    }
+                case SlimeType.Porter:
+                    if (PorterBuckle(u, v)) return PorterBuckleHole(u, v) ? (0.35f, 0.25f, 0.08f) : (0.85f, 0.65f, 0.2f);
+                    return PorterBand(v) ? (0.36f, 0.22f, 0.1f) : (0.8f, 0.64f, 0.42f);
+                case SlimeType.Scavenger:
+                    if (ZipperLine(u, v)) return ((int)Math.Floor(v * 70f)) % 2 == 0 ? (0.93f, 0.92f, 0.85f) : (0.62f, 0.62f, 0.56f);
+                    return ScavengerBand(v) ? (0.3f, 0.36f, 0.3f) : (0.5f, 0.57f, 0.46f);
+                case SlimeType.Casino:
+                    return DiamondPip(u, v) ? (0.96f, 0.95f, 0.92f) : (0.62f, 0.06f, 0.1f);
+                case SlimeType.Distraction:
+                    return HazardBand(v) ? (HazardBlack(u, v) ? (0.07f, 0.07f, 0.07f) : (1f, 0.85f, 0.1f)) : (1f, 0.45f, 0.05f);
+                case SlimeType.Forager:
+                    if (BasketRim(v)) return (0.4f, 0.26f, 0.1f);
+                    return Weave(u, v) != WeaveKind.None ? (0.5f, 0.34f, 0.14f) : (0.7f, 0.52f, 0.28f);
+                default:
+                    return ClassicBodyColor(kind, v, u); // Scout, Lantern, Rescue and Cooking keep their look
+            }
+        }
+
+        /// <summary>The looks before the owner's picks. Kept as it was.</summary>
+        public static (float R, float G, float B) ClassicBodyColor(SlimeType kind, float v, float u = 0f)
         {
             switch (kind)
             {
@@ -194,6 +257,88 @@ namespace GoodForBusiness.Logic
             }
         }
 
+        // ---- Pattern functions for the owner's looks. v is texture height (0 bottom, 1 top), u wraps with the front at 0. ----
+
+        /// <summary>Bee Lover black stripes: two on the brow and one low. None across the eyes.</summary>
+        public static bool BeeStripe(float v) => v >= 0.80f && v < 0.855f || v >= 0.90f && v < 0.955f || v >= 0.40f && v < 0.45f;
+
+        /// <summary>Medic frosting edge: lower and uneven, with drips. It stays above the eye rows.</summary>
+        public static float DrippyFrostingEdge(float u)
+        {
+            float wave = 0.02f * (float)Math.Sin(u * 5f * PI2 + 0.7f);
+            float d = (float)Math.Sin(u * 7f * PI2 + 1.9f);
+            float drip = d > 0f ? (float)Math.Pow(d, 6) * 0.07f : 0f;
+            return 0.88f + wave - drip;
+        }
+
+        public const int SprinkleCount = 6;
+        private static readonly float[] SprinkleU = { 0.04f, 0.19f, 0.36f, 0.52f, 0.71f, 0.87f };
+        private static readonly (float R, float G, float B)[] SprinkleColors =
+        {
+            (0.95f, 0.2f, 0.3f), (0.2f, 0.6f, 0.95f), (0.3f, 0.8f, 0.35f), (0.98f, 0.8f, 0.15f), (0.7f, 0.35f, 0.9f), (1f, 0.5f, 0.15f),
+        };
+
+        /// <summary>The sprinkle at (u, v), 0..5, or -1. They lie on the frosting above its highest edge.</summary>
+        public static int Sprinkle(float u, float v)
+        {
+            for (int i = 0; i < SprinkleCount; i++)
+            {
+                float du = u - SprinkleU[i];
+                du -= (float)Math.Round(du);
+                float dv = v - (i % 2 == 0 ? 0.935f : 0.945f);
+                if ((du / 0.03f) * (du / 0.03f) + (dv / 0.014f) * (dv / 0.014f) <= 1f) return i;
+            }
+            return -1;
+        }
+
+        public static (float R, float G, float B) SprinkleColor(int index) => SprinkleColors[((index % SprinkleCount) + SprinkleCount) % SprinkleCount];
+
+        /// <summary>Porter level strap, low on the body.</summary>
+        public static bool PorterBand(float v) => v >= 0.41f && v < 0.45f;
+
+        /// <summary>The brass buckle at the front of the Porter strap.</summary>
+        public static bool PorterBuckle(float u, float v) => FrontDistance(u) < 0.025f && v >= 0.40f && v < 0.46f;
+
+        private static bool PorterBuckleHole(float u, float v) => FrontDistance(u) < 0.011f && v >= 0.42f && v < 0.44f;
+
+        /// <summary>Scavenger darker band low on the body bag.</summary>
+        public static bool ScavengerBand(float v) => v >= 0.41f && v < 0.46f;
+
+        /// <summary>The pale zipper: a thin line at the front, from the top of the head down to the brow.</summary>
+        public static bool ZipperLine(float u, float v) => FrontDistance(u) < 0.006f && v >= 0.79f;
+
+        /// <summary>One of eight white diamonds in a row low on the Casino body. The first is at the front.</summary>
+        public static bool DiamondPip(float u, float v)
+        {
+            float du = u * 8f - (float)Math.Round(u * 8f); // in cells, -0.5..0.5
+            du /= 8f;
+            float dv = v - 0.43f;
+            return Math.Abs(du) / 0.022f + Math.Abs(dv) / 0.03f <= 1f;
+        }
+
+        /// <summary>The Distraction low band, where yellow and black stripes run.</summary>
+        public static bool HazardBand(float v) => v >= 0.40f && v < 0.46f;
+
+        /// <summary>True on a black diagonal stripe of the hazard band. Yellow and black take half each.</summary>
+        public static bool HazardBlack(float u, float v) => Frac(u * 16f + v * 6f) < 0.5f;
+
+        public enum WeaveKind { None, Level, Upright }
+
+        public const float WeaveRows = 20f, WeaveColumns = 24f;
+
+        /// <summary>Basket weave: level lines, and short uprights that sit staggered between them row by row.</summary>
+        public static WeaveKind Weave(float u, float v)
+        {
+            float row = v * WeaveRows;
+            float rowFrac = Frac(row);
+            if (rowFrac < 0.14f) return WeaveKind.Level;
+            float offset = ((int)Math.Floor(row)) % 2 == 0 ? 0f : 0.5f;
+            return Frac(u * WeaveColumns + offset) < 0.14f ? WeaveKind.Upright : WeaveKind.None;
+        }
+
+        /// <summary>The darker basket rim on the brow, above the eyes.</summary>
+        public static bool BasketRim(float v) => v >= 0.80f && v < 0.86f;
+
         /// <summary>True on a diagonal band about a tenth of the texture wide.</summary>
         public static bool SilkStripe(float u, float v)
         {
@@ -219,8 +364,20 @@ namespace GoodForBusiness.Logic
 
         public const float PorterBodyAlpha = 0.6f;
 
-        /// <summary>Texel opacity. A Porter body is see-through, so the carried items show. The strap and the face stay solid. Other kinds are solid.</summary>
-        public static float Opacity(SlimeType kind, float u, float v, float faceCoverage)
+        /// <summary>True when a kind has texels below full opacity. Only those bodies need the see-through material.</summary>
+        public static bool IsSeeThrough(SlimeType kind, bool classic = false)
+            => kind == SlimeType.Porter || classic && (kind == SlimeType.Scavenger || kind == SlimeType.Forager);
+
+        /// <summary>Texel opacity. A Porter body is see-through, so the carried items show. The band, buckle and face stay solid. Other kinds are solid.</summary>
+        public static float Opacity(SlimeType kind, float u, float v, float faceCoverage, bool classic = false)
+        {
+            if (classic) return ClassicOpacity(kind, u, v, faceCoverage);
+            if (kind != SlimeType.Porter) return 1f;
+            return faceCoverage > 0f || PorterBand(v) || PorterBuckle(u, v) ? 1f : PorterBodyAlpha;
+        }
+
+        /// <summary>The opacity before the owner's picks.</summary>
+        public static float ClassicOpacity(SlimeType kind, float u, float v, float faceCoverage)
             => kind == SlimeType.Scavenger || kind == SlimeType.Forager ? (faceCoverage > 0f ? 1f : PorterBodyAlpha) : kind != SlimeType.Porter || faceCoverage > 0f || IsStrap(u, v) ? 1f : PorterBodyAlpha;
 
         /// <summary>Height (texture v) where the frosting starts at texture column u. A small wave, above the face.</summary>

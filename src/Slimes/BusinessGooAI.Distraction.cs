@@ -18,6 +18,14 @@ namespace GoodForBusiness.Slimes
         private static AudioClip? _siren;
         // Host: the monster being led, and when the next lure and siren go out.
         private EnemyAI? _dTarget;
+
+        /// <summary>Host only. Sets the drawn monster and the synced beacon flag with it.</summary>
+        private void SetDTarget(EnemyAI? target)
+        {
+            _dTarget = target;
+            PublishBeam();
+            if (_sync != null && _sync.IsServer && _sync.IsSpawned && _sync.Distracting.Value != (target != null)) _sync.Distracting.Value = target != null;
+        }
         private float _dNextLure;
         private float _dNextSiren;
         // Hold. Every peer pins the slime to the monster's mouth or hand until _holdEnd. The host also keeps _holdHost.
@@ -102,7 +110,7 @@ namespace GoodForBusiness.Slimes
             if (_dTarget != null && Compat.JpogRaptor.IsRaptor(_dTarget)) Compat.JpogRaptor.Release(_dTarget);
             if (_dTarget == null) return;
             if (DistractDebug) ModLog.Debug($"Distraction Slime releases {NameOf(_dTarget)}: {why}.");
-            _dTarget = null;
+            SetDTarget(null);
             if (_mode == Mode.Out) _plan.Rest(1f);
         }
 
@@ -147,7 +155,7 @@ namespace GoodForBusiness.Slimes
             {
                 var pick = PickDrawn(round, never);
                 if (pick == null) return false;
-                _dTarget = pick;
+                SetDTarget(pick);
                 _dNextLure = 0f;
                 _dNextSiren = 0f;
                 _dNextRepick = Time.time + 1f;
@@ -167,7 +175,7 @@ namespace GoodForBusiness.Slimes
                 {
                     if (DistractDebug) ModLog.Debug(DrawLine(_dTarget, "releases"));
                     if (Compat.JpogRaptor.IsRaptor(_dTarget)) Compat.JpogRaptor.Release(_dTarget);
-                    _dTarget = other;
+                    SetDTarget(other);
                     _dNextLure = 0f;
                     if (DistractDebug) ModLog.Debug(DrawLine(_dTarget, "draws"));
                     DanceStart(_dTarget);
@@ -192,7 +200,7 @@ namespace GoodForBusiness.Slimes
                 _outcomeLured = true;
                 bool siren = Time.time >= _dNextSiren;
                 _dNextLure = Time.time + 1f;
-                if (siren) _dNextSiren = Time.time + 2.5f;
+                if (siren) _dNextSiren = Time.time + DistractSiren.RepeatSeconds;
                 LureClientRpc(new NetworkObjectReference(_dTarget.NetworkObject), transform.position, siren, cfg.DistractionNoticeMeters.Value, redirect && !Compat.LethalGorilla.IsGorilla(_dTarget) && !Compat.JpogRaptor.IsRaptor(_dTarget)); // a gorilla and a raptor are steered by their own states
             }
             if (!_outcomeLured && Time.time >= _dNextLure) _outcomeBlock = chasing ? "the slime stayed quiet: too near the crew or a player is in the way" : "the slime stayed quiet: too near the crew or the ship";
@@ -483,16 +491,64 @@ namespace GoodForBusiness.Slimes
             catch (System.Exception e) { ModLog.WarnEvery($"Lure problem: {e.Message}"); }
         }
 
+        private AudioSource? _sirenAudio;
+
         private void PlaySiren()
         {
-            if (_siren == null)
+            LastSirenTime = Time.time;
+            try
             {
-                var data = DistractSiren.Samples();
-                _siren = AudioClip.Create("GfbDistractSiren", data.Length, 1, DistractSiren.SampleRate, false);
-                _siren.SetData(data, 0);
+                if (_siren == null)
+                {
+                    var data = DistractSiren.Samples();
+                    _siren = AudioClip.Create("GfbDistractSiren", data.Length, 1, DistractSiren.SampleRate, false);
+                    _siren.SetData(data, 0);
+                }
+                if (IsFloating) return;
+                float volume = DistractSiren.SourceVolume(GoodForBusinessPlugin.ModConfig.SirenVolume.Value);
+                if (volume <= 0f)
+                {
+                    if (ModLog.DebugOn) ModLog.Debug("Distraction Slime: siren (SirenVolume 0, not played)");
+                    return;
+                }
+                if (_sirenAudio == null)
+                {
+                    var go = new GameObject("SirenSFX");
+                    go.transform.SetParent(transform, false);
+                    _sirenAudio = go.AddComponent<AudioSource>();
+                    _sirenAudio.playOnAwake = false;
+                    _sirenAudio.spatialBlend = 1f;
+                    _sirenAudio.rolloffMode = AudioRolloffMode.Linear;
+                    _sirenAudio.minDistance = DistractSiren.MinDistance;
+                    _sirenAudio.outputAudioMixerGroup = EnemySfxGroup();
+                }
+                bool big = IsTooBig;
+                _sirenAudio.maxDistance = DistractSiren.MaxDistanceFor(big);
+                _sirenAudio.pitch = DistractSiren.PitchFor(big);
+                _sirenAudio.volume = volume;
+                _sirenAudio.clip = _siren;
+                _sirenAudio.Play();
+                if (ModLog.DebugOn)
+                {
+                    float nearest = float.MaxValue;
+                    var round = StartOfRound.Instance;
+                    if (round != null && round.allPlayerScripts != null)
+                    {
+                        foreach (var pl in round.allPlayerScripts)
+                        {
+                            if (pl == null || !pl.isPlayerControlled || pl.isPlayerDead) continue;
+                            float d = Vector3.Distance(pl.transform.position, transform.position);
+                            if (d < nearest) nearest = d;
+                        }
+                    }
+                    string who = nearest == float.MaxValue ? "no player" : $"nearest player {nearest:F0} m";
+                    ModLog.Debug($"Distraction Slime: siren, {who}" + (big ? ", too big" : ""));
+                }
             }
-            if (IsFloating) return;
-            if (creatureSFX != null) creatureSFX.PlayOneShot(_siren, DistractSiren.Volume);
+            catch (System.Exception e)
+            {
+                ModLog.WarnEvery($"Siren failed: {e.Message}");
+            }
         }
 
         // ---- Hold: a too-big slime is carried in the mouth or hand of a monster that cannot kill it ----
@@ -574,6 +630,7 @@ namespace GoodForBusiness.Slimes
         private void LateUpdate()
         {
             OrbitDrive();
+            BeamTick();
             try { RedirectDrive(); }
             catch (System.Exception e) { ModLog.WarnEvery($"Redirect problem: {e.Message}"); }
             if (_holdPoint == null) return;

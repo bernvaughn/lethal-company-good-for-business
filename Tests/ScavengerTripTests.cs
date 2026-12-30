@@ -243,9 +243,9 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void Scavenger_IsBoneWhiteGreyGreen()
+        public void ClassicScavenger_IsBoneWhiteGreyGreen()
         {
-            var c = SlimeShape.BodyColor(GoodForBusiness.Core.SlimeType.Scavenger, 0.3f, 0.3f);
+            var c = SlimeShape.BodyColor(GoodForBusiness.Core.SlimeType.Scavenger, 0.3f, 0.3f, classic: true);
             Assert.True(c.R > 0.6f && c.G > 0.6f && c.B > 0.55f);
             Assert.True(c.G >= c.R && c.G > c.B, "grey-green tint");
             foreach (var k in new[] { GoodForBusiness.Core.SlimeType.Medic, GoodForBusiness.Core.SlimeType.Scout })

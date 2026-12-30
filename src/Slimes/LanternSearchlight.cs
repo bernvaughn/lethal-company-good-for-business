@@ -17,13 +17,9 @@ namespace GoodForBusiness.Slimes
         private const int Segments = 8;
         private readonly BusinessGooAI _goo;
         private readonly Transform _owner;
+        private BeamLine? _line;
         private Transform? _pivot;
-        private readonly Transform[] _segs = new Transform[Segments];
-        private readonly Renderer[] _rends = new Renderer[Segments];
-        private readonly MaterialPropertyBlock _block = new MaterialPropertyBlock();
-        private readonly float[] _len = new float[Segments];
-        private float _shown = -1f;
-        private bool _lineOn;
+        private readonly Color[] _colors = new Color[Segments];
         private float _nextPick;
         private ulong _resolvedId;
         private Transform? _target;
@@ -65,45 +61,12 @@ namespace GoodForBusiness.Slimes
 
         private void DrawLine(float length, float strength)
         {
-            bool on = strength > 0.0005f && length > 0.1f;
-            if (!on)
-            {
-                if (_lineOn) { for (int i = 0; i < Segments; i++) _segs[i].gameObject.SetActive(false); _lineOn = false; _shown = -1f; }
-                return;
-            }
-            float s = _owner.lossyScale.x;
-            if (s < 0.001f) s = 1f;
-            for (int i = 0; i < Segments; i++)
-            {
-                var t = _segs[i];
-                if (!_lineOn) t.gameObject.SetActive(true);
-                if (Mathf.Abs(length - _len[i]) > 0.05f)
-                {
-                    _len[i] = length;
-                    float seg = length / Segments;
-                    t.localPosition = new Vector3(0f, 0f, (i + 0.5f) * seg / s);
-                    t.localScale = new Vector3(LineWidth / s, seg * 0.5f / s * 1.02f, LineWidth / s);
-                }
-            }
-            _lineOn = true;
-            if (Mathf.Approximately(strength, _shown)) return;
-            _shown = strength;
-            var gold = GlowMaterials.Lantern;
-            for (int i = 0; i < Segments; i++)
-            {
-                var c = LanternSearchlightRules.BeamColor((gold.r, gold.g, gold.b), i / (float)(Segments - 1));
-                var col = new Color(c.r, c.g, c.b, 1f) * (strength * BaseLine);
-                col.a = 1f;
-                _rends[i].GetPropertyBlock(_block);
-                _block.SetColor(GlowMaterials.ColorId, col);
-                _block.SetColor(GlowMaterials.EmissiveId, col);
-                _rends[i].SetPropertyBlock(_block);
-            }
+            _line!.Draw(length, LineWidth, strength, _colors);
         }
 
         public void Off(bool host)
         {
-            if (_lineOn) { for (int i = 0; i < Segments; i++) if (_segs[i] != null) _segs[i].gameObject.SetActive(false); _lineOn = false; _shown = -1f; }
+            _line?.Hide();
             Resolve(0UL);
             if (host && _goo.SearchTarget.Value != 0UL) _goo.SearchTarget.Value = 0UL;
             _loggedId = ulong.MaxValue;
@@ -111,25 +74,13 @@ namespace GoodForBusiness.Slimes
 
         private void Build()
         {
-            _pivot = new GameObject("SearchlightPivot").transform;
-            _pivot.SetParent(_owner, false);
-            _pivot.localPosition = new Vector3(0f, 0.6f, 0f);
+            _line = new BeamLine(_owner, new Vector3(0f, 0.6f, 0f), "SearchlightPivot", "SearchlightSegment", Segments, false);
+            _pivot = _line.Pivot;
+            var gold = GlowMaterials.Lantern;
             for (int i = 0; i < Segments; i++)
             {
-                var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                go.name = "SearchlightSegment";
-                var col = go.GetComponent<Collider>();
-                if (col != null) Object.Destroy(col);
-                go.transform.SetParent(_pivot, false);
-                go.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-                var r = go.GetComponent<Renderer>();
-                r.sharedMaterial = GlowMaterials.Additive();
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                r.receiveShadows = false;
-                go.SetActive(false);
-                _segs[i] = go.transform;
-                _rends[i] = r;
-                _len[i] = -1f;
+                var c = LanternSearchlightRules.BeamColor((gold.r, gold.g, gold.b), i / (float)(Segments - 1));
+                _colors[i] = new Color(c.r, c.g, c.b, 1f) * BaseLine;
             }
         }
 

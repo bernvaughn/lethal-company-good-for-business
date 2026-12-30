@@ -194,7 +194,7 @@ namespace GoodForBusiness.Compat
                 if (CasinoWatch.Members.ShouldLog(name, "tour position")) ModLog.Info("Casino game " + name + ": no machine position, not a tour target.");
         }
 
-        private static void Emit(int id, CasinoEventKind kind, ulong? player, int bet = 0, int payout = 0, bool jackpot = false)
+        private static void Emit(int id, CasinoEventKind kind, ulong? player, int bet = 0, int payout = 0, bool jackpot = false, bool won = false, int step = 0)
         {
             var pick = CasinoPlace.Pick(Tup(Anchor(id)), HallRoot(), Tup(PlayerPos(player)));
             if (pick.Source != CasinoPlaceSource.Machine && CasinoWatch.Members.ShouldLog(Names[id], "position"))
@@ -205,7 +205,7 @@ namespace GoodForBusiness.Compat
             var p = pick.Pos;
             CasinoWatch.Report("plus:" + id, new CasinoGameEvent
             {
-                Game = Names[id], X = p.x, Y = p.y, Z = p.z, Kind = kind, Player = player, Bet = bet, Payout = payout, Jackpot = jackpot,
+                Game = Names[id], X = p.x, Y = p.y, Z = p.z, Kind = kind, Player = player, Bet = bet, Payout = payout, Jackpot = jackpot, Won = won, Step = step,
             });
         }
 
@@ -243,6 +243,9 @@ namespace GoodForBusiness.Compat
             return r;
         }
 
+        private static double SoftDouble(object? o, string game, string name) => Get(o, game, name, false) is IConvertible c ? Convert.ToDouble(c) : 0.0;
+        private static int SoftInt(object? o, string game, string name) => Get(o, game, name, false) is IConvertible c ? Convert.ToInt32(c) : 0;
+
         private static bool Usable(string game) => !CasinoWatch.Members.IsBroken(game);
 
         private static void ReadTables(object snap)
@@ -267,12 +270,15 @@ namespace GoodForBusiness.Compat
                 {
                     if (!r.Active || round != r.Id) { r.Id = round; r.Reported = false; Emit(id, CasinoEventKind.Start, owner); }
                     if (stake > 0) r.Stake = stake;
-                    Emit(id, CasinoEventKind.Running, owner);
+                    Emit(id, CasinoEventKind.Running, owner, step: SoftInt(hand, game, "Step"));
                 }
                 else if (r.Active && !r.Reported)
                 {
                     r.Reported = true;
-                    Emit(id, CasinoEventKind.Result, owner, stake > 0 ? stake : r.Stake, Int(hand, game, "Payout"));
+                    int payout = Int(hand, game, "Payout");
+                    // Plus floors stake x multiplier, so 10 x 1.08 pays 10. The multiplier says it was a win. A Mines loss keeps its multiplier but pays 0.
+                    bool won = CasinoReaction.WonByMultiplier(SoftDouble(hand, game, "Multiplier"), payout);
+                    Emit(id, CasinoEventKind.Result, owner, stake > 0 ? stake : r.Stake, payout, won: won, step: SoftInt(hand, game, "Step"));
                 }
                 r.Active = active;
             }
@@ -325,7 +331,7 @@ namespace GoodForBusiness.Compat
             {
                 r.Reported = true;
                 // Outcome 2 is the 100x slice.
-                Emit(id, CasinoEventKind.Result, owner, stake > 0 ? stake : r.Stake, Int(w, game, "GrossReturn"), Int(w, game, "Outcome") == 2);
+                Emit(id, CasinoEventKind.Result, owner, stake > 0 ? stake : r.Stake, Int(w, game, "GrossReturn"), Int(w, game, "Outcome") == 2, won: true);
             }
         }
 
@@ -362,7 +368,7 @@ namespace GoodForBusiness.Compat
                     int bet = stake > 0 ? stake : r.Stake;
                     // A refund is neither a win nor a loss.
                     if (!(payout == bet && !won && prize == 0))
-                        Emit(id, CasinoEventKind.Result, owner, bet, payout + prize, id == 16 && payout + prize >= 100);
+                        Emit(id, CasinoEventKind.Result, owner, bet, payout + prize, id == 16 && payout + prize >= 100, won);
                 }
                 if (phase == 3 || !active) r.Active = false;
             }
@@ -392,7 +398,7 @@ namespace GoodForBusiness.Compat
             {
                 r.Reported = true;
                 if (prize <= 0) prize = 150;
-                if (phase == 6) Emit(id, CasinoEventKind.Result, owner, prize / 3, prize);
+                if (phase == 6) Emit(id, CasinoEventKind.Result, owner, prize / 3, prize, won: true);
                 else Emit(id, CasinoEventKind.Result, owner, prize, 0);
             }
             if (!active && (phase == 0 || phase == 7)) r.Active = false;
@@ -430,13 +436,13 @@ namespace GoodForBusiness.Compat
                 if (machine == 15)
                 {
                     // A coin pusher loss is never final: only wins react. Five scrap pays one drop.
-                    if (kind == 1 || kind == 3) Emit(15, CasinoEventKind.Result, null, 5, value, kind == 3);
+                    if (kind == 1 || kind == 3) Emit(15, CasinoEventKind.Result, null, 5, value, kind == 3, true);
                     continue;
                 }
                 var crash = Get(snap, game, "Crash");
                 int stake = crash != null ? Int(crash, game, "Stake") : 0;
                 if (kind == 2) Emit(1, CasinoEventKind.Result, null, stake > 0 ? stake : 10, 0);
-                else if (kind == 1 || kind == 3) Emit(1, CasinoEventKind.Result, null, stake, value, kind == 3);
+                else if (kind == 1 || kind == 3) Emit(1, CasinoEventKind.Result, null, stake, value, kind == 3, true);
             }
         }
     }

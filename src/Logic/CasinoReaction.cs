@@ -15,6 +15,10 @@ namespace GoodForBusiness.Logic
         public int Bet;
         public int Payout;
         public bool Jackpot;
+        /// <summary>The game itself says the player won.</summary>
+        public bool Won;
+        /// <summary>How far the game has gone (Mines: safe tiles so far).</summary>
+        public int Step;
     }
 
     /// <summary>How a slime reacts. The order is the strength.</summary>
@@ -32,14 +36,21 @@ namespace GoodForBusiness.Logic
         public const float WatchSeconds = 2f;
         public const float ScaredSeconds = 3f;
         public const float BigLossSeconds = 6f;
-        public const float SmallWinSeconds = 2f;
-        public const float BigWinSeconds = 4f;
+        public const float SmallWinSeconds = 4f;
+        public const float BigWinSeconds = 6f;
+        public const float JackpotSeconds = 8f;
 
         public static bool IsWin(CasinoReact r) => r == CasinoReact.SmallWin || r == CasinoReact.BigWin || r == CasinoReact.Jackpot;
         public static bool IsLoss(CasinoReact r) => r == CasinoReact.Loss || r == CasinoReact.BigLoss;
 
         /// <summary>The reaction to a result. Bet 0 or less means the bet is unknown: the win is sized by the payout alone.</summary>
-        public static CasinoReact ForResult(int bet, int payout, bool jackpotFlag)
+        public static CasinoReact ForResult(int bet, int payout, bool jackpotFlag) => ForResult(bet, payout, jackpotFlag, false);
+
+        /// <summary>A multiplier above 1 with a paid hand is a win. A Mines loss keeps its multiplier but pays 0.</summary>
+        public static bool WonByMultiplier(double multiplier, int payout) => payout > 0 && multiplier > 1.0 + 1e-9;
+
+        /// <summary>As above. A won flag lifts a payout equal to the bet (rounding) to a small win. A lower payout stays a loss.</summary>
+        public static CasinoReact ForResult(int bet, int payout, bool jackpotFlag, bool wonFlag)
         {
             if (jackpotFlag && payout > 0) return CasinoReact.Jackpot;
             if (bet <= 0)
@@ -57,6 +68,7 @@ namespace GoodForBusiness.Logic
             }
             if (payout < bet)
                 return (bet - payout >= BigLossAmount || (bet >= BigLossAmount && payout <= 0)) ? CasinoReact.BigLoss : CasinoReact.Loss;
+            if (wonFlag && payout > 0) return CasinoReact.SmallWin;
             return CasinoReact.None; // a tie or a refund
         }
 
@@ -68,13 +80,13 @@ namespace GoodForBusiness.Logic
                 case CasinoEventKind.Running:
                     return CasinoReact.Watch;
                 case CasinoEventKind.Result:
-                    return ForResult(e.Bet, e.Payout, e.Jackpot);
+                    return ForResult(e.Bet, e.Payout, e.Jackpot, e.Won);
                 default:
                     return CasinoReact.None;
             }
         }
 
-        /// <summary>How long the face or dance lasts, in seconds. The jackpot is the full dance.</summary>
+        /// <summary>How long the face or dance lasts, in seconds. </summary>
         public static float Seconds(CasinoReact r)
         {
             switch (r)
@@ -82,7 +94,7 @@ namespace GoodForBusiness.Logic
                 case CasinoReact.Watch: return WatchSeconds;
                 case CasinoReact.SmallWin: return SmallWinSeconds;
                 case CasinoReact.BigWin: return BigWinSeconds;
-                case CasinoReact.Jackpot: return SlimeDance.Seconds;
+                case CasinoReact.Jackpot: return JackpotSeconds;
                 case CasinoReact.Loss: return ScaredSeconds;
                 case CasinoReact.BigLoss: return BigLossSeconds;
                 default: return 0f;

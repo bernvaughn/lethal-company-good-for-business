@@ -530,7 +530,6 @@ namespace GoodForBusiness.Slimes
             if (BodyBlockedAtRadius(g, r)) return (null, SpotReject.Body);
             if (WaterSurface.TryFind(g, g.y, out _)) return (null, SpotReject.Water);
             if (Physics.Raycast(g + Vector3.up * 0.5f, Vector3.up, 8f, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) return (null, SpotReject.Building);
-            if (Kind == SlimeType.Forager && GoodForBusiness.Compat.CasinoWatch.InFootprint(g, r + StructureKeepOut.DefaultMargin)) return (null, SpotReject.Building);
             if (DangerScan.ActiveTurretCovers(g)) return (null, SpotReject.Turret);
             foreach (var m in mines)
                 if (m != null && Flat(m.transform.position, g) < 2f) return (null, SpotReject.Mine);

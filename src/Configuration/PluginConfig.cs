@@ -143,6 +143,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> ForageRangeMetersTooBig { get; }
         public ConfigEntry<string> ForagerCarryCountPerSizeStage { get; }
         public ConfigEntry<string> NeverTakes { get; }
+        public ConfigEntry<bool> IgnoreZeroValueItems { get; }
 
         // Distraction slime
         public ConfigEntry<int> DistractionSlimeWeight { get; }
@@ -153,6 +154,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> DistractionNoticeMeters { get; }
         public ConfigEntry<string> DistractionNeverDistracts { get; }
         public ConfigEntry<bool> DanceWhileDistracting { get; }
+        public ConfigEntry<bool> ShowBeam { get; }
+        public ConfigEntry<float> SirenVolume { get; }
 
         // Cooking slime
         public ConfigEntry<int> CookingSlimeWeight { get; }
@@ -254,6 +257,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> NotFoodNames { get; }
 
         // Visuals
+        public ConfigEntry<bool> ClassicLooks { get; }
+        public ConfigEntry<EyeStyle> EyeStyle { get; }
         public ConfigEntry<bool> SlimeSquish { get; }
         public ConfigEntry<float> SqueezeMinDrawnWidth { get; }
         public ConfigEntry<float> SqueezeMaxDrawnHeight { get; }
@@ -681,7 +686,9 @@ namespace GoodForBusiness.Configuration
             ForagerCarryCountPerSizeStage = config.Bind("Forager Slime", "CarryCountPerSizeStage", ForageRules.DefaultCarryCounts,
                 new ConfigDescription("How many items a Forager Slime carries in one trip, one number per size stage. Only the too-big slime (the last stage) carries more than one."));
             NeverTakes = config.Bind("Forager Slime", "NeverTakes", ForageRules.DefaultNeverTakes,
-                "Comma-separated item names a Forager Slime never takes. The default is Beer, the mugs on the Lethal Casino bar. Case and spaces at the ends do not matter. The name must match exactly.");
+                "The item names a Forager Slime ignores. This list is the only thing that makes it ignore an item. The default holds the items the Lethal Casino mod places as part of the casino: Beer (bar mugs), Chips (ATM chip bags) and Pipe (the Lucky Pipe). Prizes that are normal scrap, such as a Gold bar, are not on it. You can add any item name. Comma-separated, case and spaces at the ends do not matter, the name must match exactly. An empty list ignores nothing.");
+            IgnoreZeroValueItems = config.Bind("Forager Slime", "IgnoreZeroValueItems", ForageRules.DefaultIgnoreZeroValueItems,
+                "A Forager Slime does not take an item whose scrap value is 0. This covers tools and equipment (flashlight, shovel, key, walkie-talkie), which have no sell value. Items this mod makes for the Forager to bring home (slime-made items, Slime Eggs) are still taken.");
             // Porter slime
             PorterSlimeWeight = config.Bind("Porter Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
@@ -720,6 +727,9 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("The reach of a Distraction Slime, slime to monster in 3D. While the ship is landed, a slime draws an eligible monster when the monster chases a player or comes near one (12 m, or 6 s of its own walking), and it is within this reach of the slime. A chase that starts out of reach logs 'too far to help'. The monster is let go beyond 1.5 times this.", new AcceptableValueRange<float>(5f, 150f)));
             DanceWhileDistracting = config.Bind("Distraction Slime", "DanceWhileDistracting", true,
                 "A Distraction Slime dances (squash, stretch and wiggle, a little faster and bigger than the happy dance) while it tries to distract a monster. It is visual only, shown to every player, and a grown slime still hops away as fast as before.");
+            ShowBeam = config.Bind("Distraction Slime", "ShowBeam", true,
+                "A thin cyan beam runs from a Distraction Slime to the monster it holds, and to each turret it has switched off (up to 4, nearest first). It stops at a wall. Visual only, drawn on each player's own screen. false draws no beam.");
+            SirenVolume = config.Bind("Distraction Slime", "SirenVolume", DistractSiren.VolumeDefault, new ConfigDescription("Volume of the Distraction Slime's siren for players. 0 turns it off for players; monsters still hear the lure noise.", new AcceptableValueRange<float>(DistractSiren.VolumeMin, DistractSiren.VolumeMax)));
             DistractionNeverDistracts = config.Bind("Distraction Slime", "NeverDistracts", "",
                 "Comma-separated monster names that a Distraction Slime never draws. Empty by default: it draws any monster except those on CreaturesNotHostileToPlayers, at any size. Same name matching as CreaturesNotHostileToPlayers. A listed monster is still free to attack it by its own rules.");
             // Cooking slime (needs the Farming and Cooking mod)
@@ -775,7 +785,9 @@ namespace GoodForBusiness.Configuration
                 "Comma-separated words, matched like FoodNames. A match is never food, whatever the other boxes say. The item can still be fed, without the bonus.");
 
             // Visuals
+            EyeStyle = config.Bind("Visuals", "EyeStyle", Logic.EyeStyle.Recess, "Recess paints the eyes and mouth as dents in the body: a deep shade of the body colour with an inner shadow, a light lower lip and a normal map. Flat paints near-black shapes. Applies to slimes made after the change. Visual only.");
             DeathBurst = config.Bind("Visuals", "DeathBurst", true, "A dying slime swells and bursts into goo. False plays the old shrink. Visual only.");
+            ClassicLooks = config.Bind("Visuals", "ClassicLooks", false, "True shows the slime looks from before the owner's picks, for all kinds: the old colours, bands and shapes. Visual only. Takes effect on slimes built after the change.");
             SlimeSquish = config.Bind("Visuals", "SlimeSquish", true, "Slimes squash and stretch when they bob and hop. Visual only.");
             SqueezeMinDrawnWidth = config.Bind("Visuals", "SqueezeMinDrawnWidth", DoorSqueeze.MinDrawnWidthDefault,
                 new ConfigDescription("A squeezing slime is drawn no narrower than this share of its normal width. Visual only. Does not change which openings a slime can pass.",

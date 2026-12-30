@@ -31,10 +31,10 @@ namespace GoodForBusiness.Logic
         public bool InRange;
         /// <summary>Forager rule only: the item has lain still for a while.</summary>
         public bool AtRest;
-        /// <summary>Forager rule only: the item lies inside the casino footprint.</summary>
+        /// <summary>Forager rule only: the item lies inside the casino footprint. It only exempts the item from the roof rule.</summary>
         public bool InCasino;
-        /// <summary>Forager rule only: the label of another mod's fixed set-up that the item belongs to, or null.</summary>
-        public string? SetPiece;
+        /// <summary>Forager rule only: the item's scrap value now. The game sets it after spawn.</summary>
+        public int ScrapValue;
         /// <summary>Forager rule only: the item's type is scrap (sellable).</summary>
         public bool IsScrap;
         /// <summary>Forager rule only: a solid collider lies above the item. The host sets it only when <see cref="ForageRules.NeedsRoofCheck"/> is true.</summary>

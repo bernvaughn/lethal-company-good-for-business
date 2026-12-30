@@ -208,6 +208,14 @@ namespace GoodForBusiness.Slimes
             if (IsOnRoof) ClearOrbitSlot(round, false, false);
         }
 
+        /// <summary>Host only. No ground to land on: the slime stops floating and glides to the deck.</summary>
+        internal void ComeDownToDeck(StartOfRound round)
+        {
+            ShipChainHost.Forget(this);
+            _launchedLanding = SlimeLaunch.LandingId;
+            ClearOrbitSlot(round, false, true);
+        }
+
         /// <summary>Host only. Leaves the wait above the roof and flies to a spot found by a retry.</summary>
         internal void LaunchFromRoof(StartOfRound round, Vector3 spot)
         {
