@@ -19,6 +19,14 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void ABangIsLoudAndReachesThirtyMeters()
+        {
+            Assert.True(PorterBang.Samples().Max(x => System.Math.Abs(x)) >= 0.5f);
+            Assert.True(PorterBang.MinDistance < PorterBang.MaxDistance);
+            Assert.True(PorterBang.MaxDistance > 30f);
+        }
+
+        [Fact]
         public void SamplesNeverChange() => Assert.Equal(PorterBang.Samples(), PorterBang.Samples());
     }
 }

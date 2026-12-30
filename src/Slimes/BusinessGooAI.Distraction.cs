@@ -192,7 +192,7 @@ namespace GoodForBusiness.Slimes
                 _outcomeLured = true;
                 bool siren = Time.time >= _dNextSiren;
                 _dNextLure = Time.time + 1f;
-                if (siren) _dNextSiren = Time.time + 2.5f;
+                if (siren) _dNextSiren = Time.time + DistractSiren.RepeatSeconds;
                 LureClientRpc(new NetworkObjectReference(_dTarget.NetworkObject), transform.position, siren, cfg.DistractionNoticeMeters.Value, redirect && !Compat.LethalGorilla.IsGorilla(_dTarget) && !Compat.JpogRaptor.IsRaptor(_dTarget)); // a gorilla and a raptor are steered by their own states
             }
             if (!_outcomeLured && Time.time >= _dNextLure) _outcomeBlock = chasing ? "the slime stayed quiet: too near the crew or a player is in the way" : "the slime stayed quiet: too near the crew or the ship";
@@ -483,16 +483,63 @@ namespace GoodForBusiness.Slimes
             catch (System.Exception e) { ModLog.WarnEvery($"Lure problem: {e.Message}"); }
         }
 
+        private AudioSource? _sirenAudio;
+
         private void PlaySiren()
         {
-            if (_siren == null)
+            try
             {
-                var data = DistractSiren.Samples();
-                _siren = AudioClip.Create("GfbDistractSiren", data.Length, 1, DistractSiren.SampleRate, false);
-                _siren.SetData(data, 0);
+                if (_siren == null)
+                {
+                    var data = DistractSiren.Samples();
+                    _siren = AudioClip.Create("GfbDistractSiren", data.Length, 1, DistractSiren.SampleRate, false);
+                    _siren.SetData(data, 0);
+                }
+                if (IsFloating) return;
+                float volume = DistractSiren.SourceVolume(GoodForBusinessPlugin.ModConfig.SirenVolume.Value);
+                if (volume <= 0f)
+                {
+                    if (ModLog.DebugOn) ModLog.Debug("Distraction Slime: siren (SirenVolume 0, not played)");
+                    return;
+                }
+                if (_sirenAudio == null)
+                {
+                    var go = new GameObject("SirenSFX");
+                    go.transform.SetParent(transform, false);
+                    _sirenAudio = go.AddComponent<AudioSource>();
+                    _sirenAudio.playOnAwake = false;
+                    _sirenAudio.spatialBlend = 1f;
+                    _sirenAudio.rolloffMode = AudioRolloffMode.Linear;
+                    _sirenAudio.minDistance = DistractSiren.MinDistance;
+                    _sirenAudio.outputAudioMixerGroup = EnemySfxGroup();
+                }
+                bool big = IsTooBig;
+                _sirenAudio.maxDistance = DistractSiren.MaxDistanceFor(big);
+                _sirenAudio.pitch = DistractSiren.PitchFor(big);
+                _sirenAudio.volume = volume;
+                _sirenAudio.clip = _siren;
+                _sirenAudio.Play();
+                if (ModLog.DebugOn)
+                {
+                    float nearest = float.MaxValue;
+                    var round = StartOfRound.Instance;
+                    if (round != null && round.allPlayerScripts != null)
+                    {
+                        foreach (var pl in round.allPlayerScripts)
+                        {
+                            if (pl == null || !pl.isPlayerControlled || pl.isPlayerDead) continue;
+                            float d = Vector3.Distance(pl.transform.position, transform.position);
+                            if (d < nearest) nearest = d;
+                        }
+                    }
+                    string who = nearest == float.MaxValue ? "no player" : $"nearest player {nearest:F0} m";
+                    ModLog.Debug($"Distraction Slime: siren, {who}" + (big ? ", too big" : ""));
+                }
             }
-            if (IsFloating) return;
-            if (creatureSFX != null) creatureSFX.PlayOneShot(_siren, DistractSiren.Volume);
+            catch (System.Exception e)
+            {
+                ModLog.WarnEvery($"Siren failed: {e.Message}");
+            }
         }
 
         // ---- Hold: a too-big slime is carried in the mouth or hand of a monster that cannot kill it ----

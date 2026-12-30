@@ -1332,6 +1332,7 @@ namespace GoodForBusiness.Slimes
         }
         private PorterRun? _porter;
         private static AudioClip? _bang;
+        private AudioSource? _bangAudio;
         private readonly List<Transform> _carryPoints = new List<Transform>();
         private Transform? _pushPoint;
 
@@ -1598,14 +1599,32 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         internal void PorterBangClientRpc()
         {
-            if (creatureSFX == null) return;
             if (_bang == null)
             {
                 var data = PorterBang.Samples();
                 _bang = AudioClip.Create("GfbPorterBang", data.Length, 1, PorterBang.SampleRate, false);
                 _bang.SetData(data, 0);
             }
-            creatureSFX.PlayOneShot(_bang, PorterBang.Volume);
+            try
+            {
+                if (_bangAudio == null)
+                {
+                    var go = new GameObject("BangSFX");
+                    go.transform.SetParent(transform, false);
+                    _bangAudio = go.AddComponent<AudioSource>();
+                    _bangAudio.playOnAwake = false;
+                    _bangAudio.spatialBlend = 1f;
+                    _bangAudio.rolloffMode = AudioRolloffMode.Linear;
+                    _bangAudio.minDistance = PorterBang.MinDistance;
+                    _bangAudio.maxDistance = PorterBang.MaxDistance;
+                    _bangAudio.outputAudioMixerGroup = EnemySfxGroup();
+                }
+                _bangAudio.PlayOneShot(_bang, PorterBang.Volume);
+            }
+            catch (System.Exception e)
+            {
+                ModLog.WarnEvery($"Porter bang failed: {e.Message}");
+            }
         }
 
         /// <summary>Every peer shows the happy dance for this long.</summary>
