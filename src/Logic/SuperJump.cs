@@ -350,6 +350,16 @@ namespace GoodForBusiness.Logic
         public const int MaxPicks = 6;
         public const float MinRing = 1f;
         public const float MaxRing = 6f;
+        /// <summary>The ring limit after two identical refusals.</summary>
+        public const float MaxRingWide = 12f;
+
+        /// <summary>A wider ring of spots, out to <see cref="MaxRingWide"/>, with more points per ring.</summary>
+        public static List<(float x, float z)> WideCandidates((float x, float z) dest, float bodyRadius)
+        {
+            var list = new List<(float x, float z)>();
+            list.AddRange(LaunchSpots.RingPoints(dest, MinRing + bodyRadius, MaxRingWide + bodyRadius, 12, 6));
+            return list;
+        }
 
         /// <summary>Candidates on rings round the destination, nearest ring first. The first is the destination itself.</summary>
         public static List<(float x, float z)> Candidates((float x, float z) dest, float bodyRadius)

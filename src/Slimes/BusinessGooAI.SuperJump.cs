@@ -190,6 +190,29 @@ namespace GoodForBusiness.Slimes
         {
             _superJumpWhy = "";
             if (!IsServer || !SuperJumpOn) return false;
+            if (_refusalsSeen != JumpRefusalsReset) { _refusalsSeen = JumpRefusalsReset; _refusals.Reset(); }
+            if (!forced && _refusals.IsHeld(destination.x, destination.z, Time.time))
+            {
+                _superJumpWhy = "on foot: same refusal repeated";
+                return false;
+            }
+            bool started = TrySuperJumpCore(round, destination, reason, routeBlocked, beeTrip, candidates, extraDiscs, forced, maxMeters, rescue);
+            if (started) _refusals.Clear(destination.x, destination.z);
+            else NoteRefusal(destination);
+            return started;
+        }
+
+        /// <summary>Counts a refusal. On a change of plan, logs one line.</summary>
+        private void NoteRefusal(Vector3 dest)
+        {
+            var before = _refusals.PlanFor(dest.x, dest.z, Time.time);
+            var after = _refusals.Note(dest.x, dest.z, _superJumpWhy, Time.time);
+            if (after != before && DebugOn) ModLog.Debug(JumpRefusals.PlanLine(Kind.ToString(), _superJumpWhy, after));
+        }
+
+        private bool TrySuperJumpCore(StartOfRound round, Vector3 destination, string reason, bool routeBlocked, bool beeTrip,
+            IReadOnlyList<(float x, float z)>? candidates, List<(float x, float z, float r)>? extraDiscs, bool forced, float? maxMeters, bool rescue)
+        {
             var cfg = GoodForBusinessPlugin.ModConfig;
             var pos = transform.position;
             if (_sync == null || !_sync.Grown.Value || _hopper == null || _hopper.IsHopping || SlimeLaunch.IsLaunching(_sync) || isEnemyDead || Captured || IsFloating || (IsAway && !beeTrip) || round.elevatorTransform == null) return false;
@@ -265,6 +288,12 @@ namespace GoodForBusiness.Slimes
                     if (pl != null && pl.isPlayerControlled && !pl.isPlayerDead) discs.Add((pl.transform.position.x, pl.transform.position.z, 0.6f));
             if (extraDiscs != null) discs.AddRange(extraDiscs);
             var cands = rescue ? HelperJump.RescueRing(Flat2(dest), r) : candidates ?? SuperJumpSpots.Candidates((dest.x, dest.z), r);
+            if (!rescue && _refusals.PlanFor(destination.x, destination.z, Time.time) == JumpPlan.Wider)
+            {
+                var wide = new List<(float x, float z)>(cands);
+                wide.AddRange(SuperJumpSpots.WideCandidates((dest.x, dest.z), r));
+                cands = wide;
+            }
             var mines = Object.FindObjectsOfType<Landmine>();
             float arcR = Squeeze.ArcRadius(r, cfg.SqueezeMinOpening.Value);
             bool aboard = IsAboard(round);
@@ -443,7 +472,15 @@ namespace GoodForBusiness.Slimes
         internal void NoteLeftDoor(string label) { _lastDoorLabel = label; _lastDoorAt = Time.time; }
 
         /// <summary>Clears the claims and turns. Called on each landing and scene change.</summary>
-        internal static void ResetDoorState() { DoorClaims.Clear(); DoorTurns.Clear(); }
+        internal static void ResetDoorState() { DoorClaims.Clear(); DoorTurns.Clear(); JumpRefusalsReset++; }
+
+        /// <summary>Counts landing resets. A slime clears its refusal tally when this changes.</summary>
+        private static int JumpRefusalsReset;
+        private int _refusalsSeen;
+        private readonly JumpRefusals _refusals = new JumpRefusals();
+
+        /// <summary>The same refused jump repeated: no jump to this place for a while. A job runner reads this to walk or give up.</summary>
+        internal bool JumpHeld(Vector3 dest) => _refusals.IsHeld(dest.x, dest.z, Time.time);
 
         /// <summary>The door a trip uses outside: its point, outward direction and name. Null when the moon has none.</summary>
         private DoorTarget? TripDoorTarget()
@@ -460,7 +497,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>The door target of any entrance by id, for a trip that goes in there.</summary>
         internal DoorTarget ScavDoorTarget(int id, Vector3 outside)
         {
-            Vector3? fwd = id == 0 ? _doorOutFwd : _hasFire && id == _fireId ? _fireOutFwd : null;
+            Vector3? fwd = _entranceFwd.TryGetValue(id, out var own) ? own : id == 0 ? _doorOutFwd : _hasFire && id == _fireId ? _fireOutFwd : null;
             var n = OutwardNormal(outside, fwd);
             return new DoorTarget(DoorLanding.Key(id), DoorLanding.Label(id), outside, n.x, n.y, 1.0f);
         }
@@ -517,12 +554,12 @@ namespace GoodForBusiness.Slimes
 
         private string TravelReason()
         {
-            if (Kind == SlimeType.Rescue) return "to a player in need";
-            if (Kind == SlimeType.Medic) return "to a player in need";
-            if (Kind == SlimeType.Distraction && _dTarget != null && !_dTarget.isEnemyDead) return "to a monster to distract";
-            if (_mode == Mode.ToDoor) return DoorLanding.ToDoor(TripDoorTarget()?.Label ?? "main entrance");
-            if (_mode == Mode.Returning) return _lastDoorLabel != null && Time.time - _lastDoorAt < 60f ? DoorLanding.Home(_lastDoorLabel) : "going home";
-            return "to its destination";
+            bool need = Kind == SlimeType.Rescue ? _rTarget >= 0 : Kind == SlimeType.Medic && _medicPlayer != null;
+            bool toDoor = _mode == Mode.ToDoor;
+            return SuperJumpPurpose.Label(Kind == SlimeType.Rescue || Kind == SlimeType.Medic, need,
+                Kind == SlimeType.Distraction && _dTarget != null && !_dTarget.isEnemyDead,
+                toDoor, toDoor ? TripDoorTarget()?.Label : null,
+                _mode == Mode.Returning, _lastDoorLabel != null && Time.time - _lastDoorAt < 60f ? _lastDoorLabel : null);
         }
 
         private (float? y, SpotReject why) SpotProbe(StartOfRound round, (float x, float z) p, float guessY, float r, Landmine[] mines, bool rescue)

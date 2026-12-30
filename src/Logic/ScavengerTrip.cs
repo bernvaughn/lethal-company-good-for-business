@@ -40,6 +40,10 @@ namespace GoodForBusiness.Logic
         TeleportToGoal,
         /// <summary>Carrying a load, no progress toward the ship. Use the shared carrier fallback (other approach, then place or spit).</summary>
         Unstick,
+        /// <summary>No progress to the outside door for a while and another entrance exists. Switch to it.</summary>
+        OtherEntrance,
+        /// <summary>No progress to the outside door for long, nobody sees it. Jump to the door.</summary>
+        TeleportToDoor,
         /// <summary>The ship takes off and pulls the slime aboard with its load. Not a delivered trip.</summary>
         PulledAboard
     }
@@ -74,6 +78,8 @@ namespace GoodForBusiness.Logic
         public float StuckSeconds;
         /// <summary>A player is near, so a jump would be seen.</summary>
         public bool PlayerNearby;
+        /// <summary>Another entrance has not been tried yet this trip.</summary>
+        public bool HasOtherEntrance;
     }
 
     /// <summary>Pure rules for the Scavenger Slime trip. The game code only reads the answer.</summary>
@@ -81,6 +87,28 @@ namespace GoodForBusiness.Logic
     {
         /// <summary>Seconds with no progress inside the facility before an unseen jump to the goal.</summary>
         public const float StuckTeleportSeconds = 60f;
+
+        /// <summary>Seconds with no progress to the outside door before the Scavenger tries another entrance.</summary>
+        public const float DoorNoProgressSeconds = 30f;
+
+        /// <summary>Seconds with no progress to the outside door before the unseen jump to it.</summary>
+        public const float DoorTeleportSeconds = LanternTrip.GiveUpSeconds;
+
+        /// <summary>Seconds with no progress to the outside door before the trip is given up.</summary>
+        public const float DoorAbortSeconds = 2f * LanternTrip.GiveUpSeconds;
+
+        public static string StageLine(string stage, string? detail = null) => string.IsNullOrEmpty(detail) ? stage + "." : stage + " " + detail + ".";
+
+        public static string ReachedDoorLine(string door, string how) => "reached the " + door + " (" + how + ").";
+        public static string InsideLine(string body, float routeMeters) => "inside, walking to " + body + " (route " + routeMeters.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " m).";
+        public static string AtBodyLine(string body) => "at " + body + ".";
+        public static string PickedUpLine(string body) => "picked up " + body + ".";
+        public static string OutLine(string door) => "out by the " + door + ".";
+        public static string DeliveredLine(string body) => "delivered " + body + ".";
+        public static string OtherEntranceLine(string from, string to, float stuckSeconds) =>
+            "no progress to the " + from + " for " + stuckSeconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s, trying the " + to + ".";
+        public static string AbortDoorReason(string door, float stuckSeconds) =>
+            "cannot reach the " + door + ": no progress for " + stuckSeconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " s";
 
         public static bool AfterNoRoute(bool recordedInside, bool insideNow) =>
             !recordedInside && insideNow;
@@ -124,7 +152,14 @@ namespace GoodForBusiness.Logic
                 return ScavAction.GoToTarget;
             }
             if (i.MonsterNear) return ScavAction.HoldBack;
-            if (i.Phase == ScavPhase.ToDoor) return i.AtDoor ? ScavAction.EnterFacility : ScavAction.GoToDoor;
+            if (i.Phase == ScavPhase.ToDoor)
+            {
+                if (i.AtDoor) return ScavAction.EnterFacility;
+                if (i.StuckSeconds >= DoorAbortSeconds) return ScavAction.Abort;
+                if (i.StuckSeconds >= DoorTeleportSeconds && !i.PlayerNearby) return ScavAction.TeleportToDoor;
+                if (i.StuckSeconds >= DoorNoProgressSeconds && i.HasOtherEntrance) return ScavAction.OtherEntrance;
+                return ScavAction.GoToDoor;
+            }
             if (i.Phase == ScavPhase.ToTarget)
             {
                 if (!i.AtTarget) return ScavAction.GoToTarget;

@@ -1202,6 +1202,17 @@ namespace GoodForBusiness.Slimes
             _plan.Rest(0.5f);
         }
 
+        /// <summary>The Scavenger reached its door by the fallback jump: the tally counts it once.</summary>
+        internal void ScavDoorFallback() => _doorFallback = true;
+
+        /// <summary>The unseen jump to the outside point of an entrance, as the Scout does.</summary>
+        internal void ScavTeleportOutside(StartOfRound round, Vector3 outside)
+        {
+            _doorFallback = true;
+            Teleport(round.elevatorTransform.InverseTransformPoint(outside), false);
+            _mode = Mode.ToDoor;
+        }
+
         /// <summary>Goes out by an entrance: lands on its outside point.</summary>
         internal void ScavExit(StartOfRound round, Vector3 outside)
         {
@@ -1235,6 +1246,8 @@ namespace GoodForBusiness.Slimes
         private static bool _hasFire;
         private static int _fireId;
         private static Vector3? _doorOutFwd, _fireOutFwd;
+        /// <summary>The game's outward forward of each entrance, by id.</summary>
+        private static readonly System.Collections.Generic.Dictionary<int, Vector3> _entranceFwd = new System.Collections.Generic.Dictionary<int, Vector3>();
 
         /// <summary>
         /// Host only. Asks the game for the main entrance once per landing. The game logs an error when there is none,
@@ -1262,13 +1275,14 @@ namespace GoodForBusiness.Slimes
             var ids = new System.Collections.Generic.List<int>();
             foreach (var e in all) if (e != null) ids.Add(e.entranceId);
             _entrances.Clear();
+            _entranceFwd.Clear();
             foreach (int id in new System.Collections.Generic.SortedSet<int>(ids))
             {
                 Vector3? eo = null, ei = null;
                 foreach (var e in all)
                 {
                     if (e == null || e.entranceId != id || e.entrancePoint == null) continue;
-                    if (e.isEntranceToBuilding) eo = e.entrancePoint.position; else ei = e.entrancePoint.position;
+                    if (e.isEntranceToBuilding) { eo = e.entrancePoint.position; _entranceFwd[id] = e.entrancePoint.forward; } else ei = e.entrancePoint.position;
                 }
                 if (eo.HasValue && ei.HasValue) _entrances.Add((id, ei.Value, eo.Value));
             }

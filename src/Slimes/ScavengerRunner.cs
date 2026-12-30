@@ -46,6 +46,8 @@ namespace GoodForBusiness.Slimes
         private string _bodyName = "";
         private (int id, Vector3 inside, Vector3 outside) _entrance;
         private Vector3 _exitOut;
+        private readonly HashSet<int> _triedEntrances = new HashSet<int>();
+        private string _doorHow = "on foot";
         private float _legBest;
         private float _legProgressAt;
 
@@ -70,7 +72,11 @@ namespace GoodForBusiness.Slimes
                 return _goo.TryCarrierJump(round, _goo.CarrierJumpHome(round), CarrierLeg.CarryHome,
                     Load(), load: _items.Count + (_carriedPlayer >= 0 ? 1 : 0), routeBlocked: stuck);
             if (_phase == ScavPhase.ToDoor && _entrance.outside != default)
-                return _goo.TryDoorJump(round, _goo.ScavDoorTarget(_entrance.id, _entrance.outside), stuck);
+            {
+                bool started = _goo.TryDoorJump(round, _goo.ScavDoorTarget(_entrance.id, _entrance.outside), stuck);
+                if (started) _doorHow = "by jump";
+                return started;
+            }
             return _phase == ScavPhase.ToTarget && TryFetchJump(round, stuck);
         }
 
@@ -180,6 +186,7 @@ namespace GoodForBusiness.Slimes
                     && (_phase != ScavPhase.Inside || Mathf.Abs(pos.y - _goal.y) < 3f);
                 i.AtDoor = _phase == ScavPhase.ToDoor ? Flat(pos, _goal) <= _goo.BodyReach + HomeReach : Flat(pos, _goal) <= GrownHome.ArriveMeters;
                 i.PlayerNearby = _goo.ScavPlayerNearby;
+                i.HasOtherEntrance = _phase == ScavPhase.ToDoor && OtherEntranceIndex(round) >= 0;
                 i.StuckSeconds = _phase == ScavPhase.Carry ? CarryWatch(round, pos) : Stuck(pos);
                 i.AtDeliver = _goo.ScavAtHome(round);
                 return Act(round, ScavengerTrip.Decide(i));
@@ -203,14 +210,35 @@ namespace GoodForBusiness.Slimes
                 case ScavAction.GoToExit:
                     _goo.ScavGoal(_goal, false);
                     return true;
+                case ScavAction.OtherEntrance:
+                    SwitchEntrance(round);
+                    return true;
+                case ScavAction.TeleportToDoor:
+                    if (_goo.TryDoorJump(round, _goo.ScavDoorTarget(_entrance.id, _entrance.outside), true))
+                    {
+                        _doorHow = "by jump";
+                        _goo.ScavDoorFallback();
+                        Log("no progress to the " + DoorLanding.Label(_entrance.id) + ", jumping to it.");
+                    }
+                    else
+                    {
+                        _doorHow = "by fallback";
+                        Log("cannot reach the " + DoorLanding.Label(_entrance.id) + " on foot or by jump, jumping to it unseen.");
+                        _goo.ScavTeleportOutside(round, _entrance.outside);
+                    }
+                    ResetLeg();
+                    return true;
                 case ScavAction.EnterFacility:
+                    Log(ScavengerTrip.ReachedDoorLine(DoorLanding.Label(_entrance.id), _doorHow));
                     _goo.ScavEnter(round, _entrance.inside);
                     _phase = ScavPhase.Inside;
                     _goal = _death != null ? DeathPlace(_death) : _body != null ? _body.transform.position : _entrance.inside;
+                    Log(ScavengerTrip.InsideLine(_bodyName, RouteMeters(_entrance.inside, _goal)));
                     ResetLeg();
                     _goo.ScavGoal(_goal, false);
                     return true;
                 case ScavAction.ExitFacility:
+                    Log(ScavengerTrip.OutLine(LabelOutside(_exitOut)));
                     _goo.ScavExit(round, _exitOut);
                     if (_phase == ScavPhase.CarryOut)
                     {
@@ -233,6 +261,7 @@ namespace GoodForBusiness.Slimes
                 case ScavAction.KeepReaching:
                     return true;
                 case ScavAction.Take:
+                    if (_phase == ScavPhase.Inside) Log(ScavengerTrip.AtBodyLine(_bodyName));
                     Take(round);
                     return true;
                 case ScavAction.CarryOn:
@@ -261,7 +290,8 @@ namespace GoodForBusiness.Slimes
                 case ScavAction.HoldBack:
                     return _goo.BeginTripHold(_goal);
                 case ScavAction.Abort:
-                    Finish(true, "turned back");
+                    Finish(true, _phase == ScavPhase.ToDoor && Stuck(_goo.transform.position) >= ScavengerTrip.DoorAbortSeconds
+                        ? ScavengerTrip.AbortDoorReason(DoorLanding.Label(_entrance.id), ScavengerTrip.DoorAbortSeconds) : "turned back");
                     return false;
             }
             return false;
@@ -513,6 +543,8 @@ namespace GoodForBusiness.Slimes
         private void BeginInside()
         {
             _phase = ScavPhase.ToDoor;
+            _triedEntrances.Clear();
+            _doorHow = "on foot";
             JobCourage.Tally.Start("Scavenger");
             _items.Clear();
             _carriedPlayer = -1;
@@ -577,6 +609,42 @@ namespace GoodForBusiness.Slimes
                 if (e.id == id) { _goal = e.inside; _exitOut = e.outside; return true; }
             if (fallback.inside != default) { _goal = fallback.inside; _exitOut = fallback.outside; return true; }
             return false;
+        }
+
+        private string LabelOutside(Vector3 outside)
+        {
+            foreach (var e in _goo.ScavEntrances(StartOfRound.Instance)) if (Flat(e.outside, outside) < 2f) return DoorLanding.Label(e.id);
+            return DoorLanding.Label(0);
+        }
+
+        /// <summary>The nearest entrance not tried yet this trip with a walk inside from its inside point, or -1.</summary>
+        private int OtherEntranceIndex(StartOfRound round)
+        {
+            var ents = _goo.ScavEntrances(round);
+            var legs = new List<(float? outside, float? inside)>();
+            var target = _death != null ? DeathPlace(_death) : _body != null ? _body.transform.position : _goal;
+            for (int e = 0; e < ents.Count; e++)
+            {
+                if (ents[e].id == _entrance.id || _triedEntrances.Contains(ents[e].id)) { legs.Add((null, null)); continue; }
+                float? inside = BusinessGooAI.NavLength(ents[e].inside, target, out float il) ? il : (float?)null;
+                legs.Add((Flat(_goo.transform.position, ents[e].outside), inside));
+            }
+            return ScavengerTrip.PickEntrance(legs);
+        }
+
+        private void SwitchEntrance(StartOfRound round)
+        {
+            int k = OtherEntranceIndex(round);
+            if (k < 0) return;
+            var ents = _goo.ScavEntrances(round);
+            _triedEntrances.Add(_entrance.id);
+            string from = DoorLanding.Label(_entrance.id);
+            _entrance = ents[k];
+            _goal = _entrance.outside;
+            _doorHow = "on foot";
+            Log(ScavengerTrip.OtherEntranceLine(from, DoorLanding.Label(_entrance.id), ScavengerTrip.DoorNoProgressSeconds));
+            ResetLeg();
+            _goo.ScavGoal(_goal, false);
         }
 
         private void ResetLeg()

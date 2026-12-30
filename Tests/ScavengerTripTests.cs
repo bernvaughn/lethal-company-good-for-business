@@ -392,3 +392,57 @@ namespace GoodForBusiness.Tests
         }
 }
 }
+
+namespace GoodForBusiness.Tests
+{
+    public class ScavengerDoorStuckTests
+    {
+        private static ScavengerInput ToDoor(float stuck, bool player, bool other) => new ScavengerInput
+        {
+            Phase = ScavPhase.ToDoor, ShipLanded = true, HasCandidate = true, TargetAvailable = true,
+            StuckSeconds = stuck, PlayerNearby = player, HasOtherEntrance = other
+        };
+
+        [Fact]
+        public void Walking_KeepsGoingToTheDoor() =>
+            Assert.Equal(ScavAction.GoToDoor, ScavengerTrip.Decide(ToDoor(10f, false, true)));
+
+        [Fact]
+        public void AtTheDoor_Enters()
+        {
+            var i = ToDoor(100f, false, true);
+            i.AtDoor = true;
+            Assert.Equal(ScavAction.EnterFacility, ScavengerTrip.Decide(i));
+        }
+
+        [Fact]
+        public void StuckWithAnotherEntrance_SwitchesEntrance()
+        {
+            Assert.Equal(ScavAction.OtherEntrance, ScavengerTrip.Decide(ToDoor(ScavengerTrip.DoorNoProgressSeconds, false, true)));
+            Assert.Equal(ScavAction.GoToDoor, ScavengerTrip.Decide(ToDoor(ScavengerTrip.DoorNoProgressSeconds, false, false)));
+        }
+
+        [Fact]
+        public void StuckLong_JumpsUnseenOrWaitsForNoOneToWatch()
+        {
+            Assert.Equal(ScavAction.TeleportToDoor, ScavengerTrip.Decide(ToDoor(ScavengerTrip.DoorTeleportSeconds, false, true)));
+            Assert.Equal(ScavAction.OtherEntrance, ScavengerTrip.Decide(ToDoor(ScavengerTrip.DoorTeleportSeconds, true, true)));
+            Assert.Equal(ScavAction.GoToDoor, ScavengerTrip.Decide(ToDoor(ScavengerTrip.DoorTeleportSeconds, true, false)));
+        }
+
+        [Fact]
+        public void StuckTooLong_GivesTheJobUp() =>
+            Assert.Equal(ScavAction.Abort, ScavengerTrip.Decide(ToDoor(ScavengerTrip.DoorAbortSeconds, true, false)));
+
+        [Fact]
+        public void StageLines_NameTheStage()
+        {
+            Assert.Equal("reached the main entrance (by jump).", ScavengerTrip.ReachedDoorLine("main entrance", "by jump"));
+            Assert.Equal("inside, walking to Dead Slime (route 64 m).", ScavengerTrip.InsideLine("Dead Slime", 64f));
+            Assert.Equal("at Dead Slime.", ScavengerTrip.AtBodyLine("Dead Slime"));
+            Assert.Equal("out by the fire exit 1.", ScavengerTrip.OutLine("fire exit 1"));
+            Assert.Equal("delivered Dead Slime.", ScavengerTrip.DeliveredLine("Dead Slime"));
+            Assert.Contains("cannot reach the main entrance", ScavengerTrip.AbortDoorReason("main entrance", 180f));
+        }
+    }
+}
