@@ -48,9 +48,12 @@ namespace GoodForBusiness.Slimes
             }
 
             string msg;
+            bool showTip = true;
             if (hatch)
             {
-                msg = TestHotkeys.HatchMessage(EggHatcher.HatchAllOnShip());
+                int hatched = EggHatcher.HatchAllOnShip(out bool hatchTipShown);
+                msg = TestHotkeys.HatchMessage(hatched);
+                showTip = TestHotkeys.ShowsOwnHatchTip(hatched, hatchTipShown);
             }
             else if (!grow)
             {
@@ -78,7 +81,7 @@ namespace GoodForBusiness.Slimes
                 msg = TestHotkeys.GrowMessage(n);
             }
             ModLog.Debug(msg);
-            Tip(msg);
+            if (showTip) Tip(msg);
         }
 
         private const int PerFrame = 5;
@@ -140,7 +143,7 @@ namespace GoodForBusiness.Slimes
 
         private static void Tip(string text)
         {
-            if (HUDManager.Instance != null) HUDManager.Instance.DisplayTip("Test hotkeys", text);
+            ModTips.Show("Test hotkeys", text);
         }
     }
 }

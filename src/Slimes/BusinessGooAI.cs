@@ -2518,8 +2518,7 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         public void DiedClientRpc(int kind, bool burst, bool explosive, Vector3 blastDir)
         {
-            if (HUDManager.Instance != null)
-                HUDManager.Instance.DisplayTip("Slime died", Growth.DeathMessage((SlimeType)kind), true);
+            ModTips.Show("Slime died", Growth.DeathMessage((SlimeType)kind), true);
             GetComponent<BabySlime>()?.BeginDeath(DeathSeconds, burst, explosive, blastDir);
             GoodForBusinessAPI.RaiseDied(gameObject, GoodForBusinessAPI.ToApi((SlimeType)kind));
         }

@@ -13,8 +13,12 @@ namespace GoodForBusiness.Egg
     public static class EggHatcher
     {
         /// <summary>Returns how many eggs hatched.</summary>
-        public static int HatchAllOnShip()
+        public static int HatchAllOnShip() => HatchAllOnShip(out _);
+
+        /// <summary><paramref name="tipShown"/> is true when the host sent a new-kind tip for this batch.</summary>
+        public static int HatchAllOnShip(out bool tipShown)
         {
+            tipShown = false;
             var manager = NetworkManager.Singleton;
             if (manager == null || !manager.IsServer) return 0;
             var round = StartOfRound.Instance;
@@ -63,24 +67,25 @@ namespace GoodForBusiness.Egg
                 hatchedKinds.Add(hatchKind);
                 hatched++;
             }
-            Announce(aliveBefore, hatchedKinds, hatchedSyncs);
+            tipShown = Announce(aliveBefore, hatchedKinds, hatchedSyncs);
             return hatched;
         }
 
-        private static void Announce(Dictionary<SlimeType, int> aliveBefore, List<SlimeType> kinds, List<SlimeNetworkSync?> syncs)
+        private static bool Announce(Dictionary<SlimeType, int> aliveBefore, List<SlimeType> kinds, List<SlimeNetworkSync?> syncs)
         {
-            if (kinds.Count == 0) return;
+            if (kinds.Count == 0) return false;
             var (decisions, announced) = HatchNotice.Decide(aliveBefore, kinds, GoodForBusinessPlugin.ModConfig.AnnounceNewKind.Value);
             foreach (var d in decisions) ModLog.Debug(HatchNotice.LogLine(d));
-            if (announced.Count == 0) return;
+            if (announced.Count == 0) return false;
             // Any new baby of the batch carries the RPC. Use the last one that is still spawned.
             for (int i = syncs.Count - 1; i >= 0; i--)
             {
                 var sync = syncs[i];
                 if (sync == null || !sync.IsSpawned) continue;
                 sync.NewKindTipClientRpc(announced.Select(k => (int)k).ToArray());
-                return;
+                return true;
             }
+            return false;
         }
 
         private static Vector3 FindHeldSpot(StartOfRound round, Vector3 holderPos, ref int index, List<(float X, float Z)> used)

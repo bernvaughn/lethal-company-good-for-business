@@ -55,6 +55,7 @@
 
   <ItemGroup>
     <Compile Include="src/GoodForBusinessPlugin.cs" />
+    <Compile Include="src/Core/ModTips.cs" />
     <Compile Include="src/Compat/SellBodies.cs" />
     <Compile Include="src/Logic/ScavengerTrip.cs" />
     <Compile Include="src/Logic/BoneMesh.cs" />

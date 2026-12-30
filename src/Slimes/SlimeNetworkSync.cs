@@ -295,8 +295,7 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         private void LeftBehindClientRpc(int kind)
         {
-            if (HUDManager.Instance != null)
-                HUDManager.Instance.DisplayTip("Slime left behind", Growth.LeftBehindMessage((SlimeType)kind), true);
+            ModTips.Show("Slime left behind", Growth.LeftBehindMessage((SlimeType)kind), true);
         }
 
         /// <summary>Runs on every peer after a baby grew into a creature. The new creature object raises the event.</summary>

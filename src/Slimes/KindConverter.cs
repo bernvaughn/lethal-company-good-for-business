@@ -109,14 +109,7 @@ namespace GoodForBusiness.Slimes
             Counts.Clear();
             if (text == null) return;
             ModLog.Info($"{text}.");
-            var host = GoodForBusinessPlugin.Instance;
-            if (host != null) host.StartCoroutine(ShowTip(text));
-        }
-
-        private static IEnumerator ShowTip(string text)
-        {
-            for (int i = 0; i < 60 && HUDManager.Instance == null; i++) yield return new WaitForSeconds(1f);
-            if (HUDManager.Instance != null) HUDManager.Instance.DisplayTip("Slime kinds changed", text);
+            ModTips.Show("Slime kinds changed", text);
         }
     }
 }

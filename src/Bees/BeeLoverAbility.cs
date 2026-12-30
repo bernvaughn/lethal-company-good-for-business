@@ -280,8 +280,7 @@ namespace GoodForBusiness.Bees
         private void TripClientRpc(bool leaving, int spat, bool spit)
         {
             PlaySound(spit);
-            if (HUDManager.Instance != null)
-                HUDManager.Instance.DisplayTip(BeeTrip.TipHeader, leaving ? BeeTrip.LeaveTip : BeeTrip.ReturnTip(spat));
+            ModTips.Show(BeeTrip.TipHeader, leaving ? BeeTrip.LeaveTip : BeeTrip.ReturnTip(spat));
         }
 
         /// <summary>Hides the body only in the Away phase. Colliders (scan node, feed prompt, body) are off in every phase but Home.</summary>
