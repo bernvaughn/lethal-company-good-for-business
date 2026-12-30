@@ -65,10 +65,8 @@ namespace GoodForBusiness.Logic
                 case SlimeEmotion.Sad:
                     return InStroke(u, v, 0.45f, 0.55f, FrownCentreV, 0.03f);
                 case SlimeEmotion.Scared:
-                    {
-                        float dsq = DistSq(u, v, 0.5f, 0.58f);
-                        return dsq <= 0.055f * 0.055f && dsq >= 0.03f * 0.03f;
-                    }
+                    // a filled round "o", same size and place as the old ring
+                    return DistSq(u, v, 0.5f, 0.58f) <= 0.055f * 0.055f;
                 case SlimeEmotion.Watching:
                     return InEllipse(u, v, 0.5f, 0.54f, 0.035f, 0.05f); // a small open "ooh"
                 case SlimeEmotion.Dead:

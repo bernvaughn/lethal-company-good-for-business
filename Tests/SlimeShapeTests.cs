@@ -7,12 +7,20 @@ namespace GoodForBusiness.Tests
     public class SlimeShapeTests
     {
         [Fact]
-        public void WatchingMouthIsASmallOohAndNotTheScaredRing()
+        public void WatchingMouthIsSmallerThanTheScaredDisc()
         {
             Assert.True(SlimeShape.IsMouth(0.5f, 0.54f, SlimeEmotion.Watching));
             Assert.True(SlimeShape.IsFaceFeature(0.5f, 0.54f, SlimeEmotion.Watching));
-            Assert.False(SlimeShape.IsMouth(0.5f, 0.58f, SlimeEmotion.Scared)); // the Scared ring is hollow there
+            Assert.True(SlimeShape.IsMouth(0.5f, 0.58f, SlimeEmotion.Scared)); // the Scared disc is filled there
             Assert.True(SlimeShape.IsMouth(0.5f, 0.58f, SlimeEmotion.Watching));
+        }
+
+        [Fact]
+        public void ScaredMouthIsAFilledDisc()
+        {
+            Assert.True(SlimeShape.IsMouth(0.5f, 0.58f, SlimeEmotion.Scared));
+            Assert.True(SlimeShape.IsMouth(0.55f, 0.58f, SlimeEmotion.Scared));
+            Assert.False(SlimeShape.IsMouth(0.56f, 0.58f, SlimeEmotion.Scared));
         }
 
         [Fact]
