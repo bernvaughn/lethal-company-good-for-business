@@ -133,22 +133,76 @@ namespace GoodForBusiness.Compat
             catch (Exception) { return null; }
         }
 
+        /// <summary>
+        /// Where a machine stands. Plus 1.8.34 builds Death Roulette (id 8) as a container "Russian roulette room and dark passage" at local
+        /// zero of the hall root, so its transform is the hall origin. The table is at hall-local (7.3, -1.6, 27.05).
+        /// </summary>
+        private static readonly Vector3 DeathRouletteLocal = new Vector3(7.3f, -1.6f, 27.05f);
+
+        private static Vector3? Anchor(int id)
+        {
+            var t = Machine(id);
+            if (t == null) return null;
+            return id == 8 ? t.TransformPoint(DeathRouletteLocal) : t.position;
+        }
+
+        private static (float, float, float)? Tup(Vector3? v) => v.HasValue ? (v.Value.x, v.Value.y, v.Value.z) : ((float, float, float)?)null;
+
+        private static (float, float, float)? HallRoot()
+        {
+            try
+            {
+                var inst = _instance?.GetValue(null);
+                var world = _world != null ? _world.GetValue(inst) : null;
+                if (world == null) return null;
+                var f = world.GetType().GetField("Root", Reflect.All);
+                var v = f?.GetValue(world);
+                var tr = v as Transform ?? (v as Component)?.transform ?? (v as GameObject)?.transform;
+                return tr != null ? Tup(tr.position) : null;
+            }
+            catch (Exception) { return null; }
+        }
+
+        private static Vector3? PlayerPos(ulong? owner)
+        {
+            var round = StartOfRound.Instance;
+            if (owner == null || round == null || round.allPlayerScripts == null) return null;
+            foreach (var p in round.allPlayerScripts)
+                if (p != null && p.actualClientId == owner.Value) return p.transform.position;
+            return null;
+        }
+
         public static void CollectGames(List<CasinoGame> into)
         {
             if (!Loaded || !Resolve()) return;
+            var root = HallRoot();
+            var ids = new List<int>();
+            var games = new List<(string, (float, float, float)?)>();
             for (int id = 0; id < Names.Length; id++)
             {
                 if (Names[id].Length == 0) continue;
-                var t = Machine(id);
-                if (t != null) into.Add(new CasinoGame { Name = Names[id], Pos = t.position, Root = t });
+                ids.Add(id);
+                games.Add((Names[id], Tup(Anchor(id))));
             }
+            var kept = CasinoPlace.Spots(games, root, out var dropped);
+            foreach (int i in kept)
+            {
+                int id = ids[i];
+                into.Add(new CasinoGame { Name = Names[id], Pos = Anchor(id)!.Value, Root = Machine(id) });
+            }
+            foreach (var name in dropped)
+                if (CasinoWatch.Members.ShouldLog(name, "tour position")) ModLog.Info("Casino game " + name + ": no machine position, not a tour target.");
         }
 
         private static void Emit(int id, CasinoEventKind kind, ulong? player, int bet = 0, int payout = 0, bool jackpot = false)
         {
-            var t = Machine(id);
-            if (t == null) return;
-            var p = t.position;
+            var pick = CasinoPlace.Pick(Tup(Anchor(id)), HallRoot(), Tup(PlayerPos(player)));
+            if (pick.Source != CasinoPlaceSource.Machine && CasinoWatch.Members.ShouldLog(Names[id], "position"))
+                ModLog.Warn("Casino game " + Names[id] + (pick.Source == CasinoPlaceSource.Player
+                    ? ": no machine position, the slime reacts at the player."
+                    : ": no machine and no player position, the event is skipped."));
+            if (pick.Source == CasinoPlaceSource.None) return;
+            var p = pick.Pos;
             CasinoWatch.Report("plus:" + id, new CasinoGameEvent
             {
                 Game = Names[id], X = p.x, Y = p.y, Z = p.z, Kind = kind, Player = player, Bet = bet, Payout = payout, Jackpot = jackpot,

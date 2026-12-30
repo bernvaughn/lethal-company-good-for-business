@@ -137,11 +137,22 @@ namespace GoodForBusiness.Compat
             catch (Exception) { return false; }
         }
 
-        private static Vector3 Pos(object instance) => instance is Component c ? c.transform.position : Vector3.zero;
+        private static Vector3? Pos(object instance, PlayerControllerB? player)
+        {
+            var m = instance is Component c ? Tup(c.transform.position) : null;
+            var pl = player != null ? Tup(player.transform.position) : null;
+            var pick = CasinoPlace.Pick(m, null, pl);
+            if (pick.Source == CasinoPlaceSource.None) return null;
+            return new Vector3(pick.Pos.x, pick.Pos.y, pick.Pos.z);
+        }
+
+        private static (float, float, float)? Tup(Vector3 v) => (v.x, v.y, v.z);
 
         private static void Emit(object instance, string game, CasinoEventKind kind, PlayerControllerB? player, int bet = 0, int payout = 0, bool jackpot = false)
         {
-            var p = Pos(instance);
+            var pos = Pos(instance, player);
+            if (pos == null) return;
+            var p = pos.Value;
             var e = new CasinoGameEvent
             {
                 Game = game, X = p.x, Y = p.y, Z = p.z, Kind = kind, Bet = bet, Payout = payout, Jackpot = jackpot,
@@ -367,7 +378,8 @@ namespace GoodForBusiness.Compat
                 var t = Types[i];
                 if (t == null) continue;
                 foreach (var o in UnityEngine.Object.FindObjectsOfType(t))
-                    if (o is Component c && c != null) into.Add(new CasinoGame { Name = names[i], Pos = c.transform.position, Root = c.transform });
+                    if (o is Component c && c != null && CasinoPlace.Usable((c.transform.position.x, c.transform.position.y, c.transform.position.z)))
+                        into.Add(new CasinoGame { Name = names[i], Pos = c.transform.position, Root = c.transform });
             }
         }
     }
