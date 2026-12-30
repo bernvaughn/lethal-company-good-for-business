@@ -15,6 +15,8 @@ namespace GoodForBusiness.Slimes
         public static GameObject? Prefab { get; private set; }
         public static EnemyType? Type { get; private set; }
         internal const float BodyScale = 4f;
+        /// <summary>Name of the hit box child. BabySlime resizes it with the body.</summary>
+        internal const string HitBoxName = "Collision";
 
         public static void Register()
         {
@@ -48,7 +50,7 @@ namespace GoodForBusiness.Slimes
             eye.transform.localPosition = new Vector3(0f, 0.4f, 0f);
 
             // Hit box. A trigger on layer Enemies lets a shovel hit it. It blocks no player and no door.
-            var colGo = new GameObject("Collision");
+            var colGo = new GameObject(HitBoxName);
             colGo.transform.SetParent(prefab.transform, false);
             int enemies = LayerMask.NameToLayer("Enemies");
             if (enemies >= 0) colGo.layer = enemies;
@@ -61,8 +63,11 @@ namespace GoodForBusiness.Slimes
             body.useGravity = false;
             var box = colGo.AddComponent<BoxCollider>();
             box.isTrigger = true;
-            box.size = BabySlimeRegistration.GrabSize * BodyScale;
-            box.center = BabySlimeRegistration.GrabCenter * BodyScale;
+            // BabySlime.ApplyScale resizes this to the dome box times the body scale, so a swing that reaches the body hits.
+            var (hx, hy, hz) = Logic.FeedBox.HitBoxSize(1f);
+            var (cx, cy, cz) = Logic.FeedBox.HitBoxCenter(1f);
+            box.size = new Vector3(hx, hy, hz);
+            box.center = new Vector3(cx, cy, cz);
             var detect = colGo.AddComponent<EnemyAICollisionDetect>();
 
             var scanGo = new GameObject("ScanNode");

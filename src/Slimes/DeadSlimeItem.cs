@@ -1,3 +1,4 @@
+using GoodForBusiness.Patches;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using Unity.Netcode;
@@ -9,7 +10,7 @@ namespace GoodForBusiness.Slimes
     /// The Dead Slime: scrap left where a grown slime died. Vanilla does the grab, sale and ship save.
     /// The host sets the scrap value. The kind is a network variable so every peer draws the right colour.
     /// </summary>
-    public class DeadSlimeItem : PhysicsProp
+    public class DeadSlimeItem : PhysicsProp, IPopupLook
     {
         public readonly NetworkVariable<int> Kind = new NetworkVariable<int>((int)SlimeType.Equipment);
         private bool _built;
@@ -66,18 +67,33 @@ namespace GoodForBusiness.Slimes
             var pivot = new GameObject("Visual");
             pivot.transform.SetParent(transform, false);
             // The cloned donor prefab may have a small root scale. Undo it so the body has its world size.
-            var ls = transform.lossyScale;
-            pivot.transform.localScale = new Vector3(PropFit.InverseScale(ls.x), PropFit.InverseScale(ls.y), PropFit.InverseScale(ls.z));
-            pivot.transform.localRotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
-            var body = SlimeVisualFactory.Build(pivot.transform, kind, BabySlimeRegistration.DonorMaterial, SlimeEmotion.Dead);
-            // Flat and a little wide: a limp puddle of a slime.
-            var local = body.transform.localScale;
-            body.transform.localScale = new Vector3(local.x * 1.3f, local.y * 0.4f, local.z * 1.3f);
-            body.transform.localPosition = new Vector3(0f, -SlimeVisualFactory.BottomOffset * 0.4f, 0f);
+            var body = BuildBody(pivot.transform, kind, transform.lossyScale, Random.Range(0f, 360f));
             mainObjectRenderer = body.GetComponent<MeshRenderer>();
             _body = pivot;
             _built = true;
             _builtKind = kind;
+        }
+
+        /// <summary>Builds the flat body under <paramref name="pivot"/>. The world look and the pop-up share it.</summary>
+        private static GameObject BuildBody(Transform pivot, SlimeType kind, Vector3 rootScale, float yaw)
+        {
+            pivot.localScale = new Vector3(PropFit.InverseScale(rootScale.x), PropFit.InverseScale(rootScale.y), PropFit.InverseScale(rootScale.z));
+            pivot.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            var body = SlimeVisualFactory.Build(pivot, kind, BabySlimeRegistration.DonorMaterial, SlimeEmotion.Dead);
+            // Flat and a little wide: a limp puddle of a slime.
+            var local = body.transform.localScale;
+            body.transform.localScale = new Vector3(local.x * 1.3f, local.y * 0.4f, local.z * 1.3f);
+            body.transform.localPosition = new Vector3(0f, -SlimeVisualFactory.BottomOffset * 0.4f, 0f);
+            return body;
+        }
+
+        public void BuildPopupLook(Transform displayRoot, Vector3 prefabScale)
+        {
+            var kind = SlimeKind == SlimeType.None ? SlimeType.Equipment : SlimeKind;
+            var pivot = new GameObject("PopupVisual");
+            pivot.transform.SetParent(displayRoot, false);
+            BuildBody(pivot.transform, kind, prefabScale, 0f);
+            ScrapPopupLook.Tilt(pivot.transform);
         }
 
         public override int GetItemDataToSave() => (int)(SlimeKind == SlimeType.None ? SlimeType.Equipment : SlimeKind);

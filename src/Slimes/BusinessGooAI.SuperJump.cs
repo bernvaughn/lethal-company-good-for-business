@@ -399,7 +399,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Called before each walking hop: a far goal, a blocked route or a stuck slime takes the super jump instead.</summary>
         private bool TrySuperJumpTravel(StartOfRound round, Vector3 pos)
         {
-            if (!SuperJumpOn || InFacility || ShipRecall.Active || _plan.Mode == TravelMode.Resting || Time.time < _superJumpReadyAt) return false;
+            if (!SuperJumpOn || InFacility || CasinoIndoors(pos) || ShipRecall.Active || _plan.Mode == TravelMode.Resting || Time.time < _superJumpReadyAt) return false;
             // The job supplies its own landing ring. Never retry with a point on top of its target.
             if (_medicPlayer != null || _dTarget != null || _rGoal.HasValue && !_rInsideTarget) return false;
             // Jobs own the target and its claim. Never retry a veto through generic travel.

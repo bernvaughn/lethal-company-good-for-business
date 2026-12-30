@@ -21,6 +21,7 @@ namespace GoodForBusiness.Slimes
         private Transform? _pivot;
         private Transform? _body;
         private BoxCollider? _grab;
+        private BoxCollider? _hitBox;
         private Collider? _feedCol;
 
         /// <summary>Metres from a world point to the surface of the feed prompt box. -1 when there is no box. Used by the host to judge reach.</summary>
@@ -75,6 +76,11 @@ namespace GoodForBusiness.Slimes
             _item = GetComponent<BabySlimeItem>();
             _hopper = GetComponent<SlimeHopper>();
             _grab = GetComponent<BoxCollider>();
+            if (_item == null)
+            {
+                var hit = transform.Find(GooRegistration.HitBoxName);
+                _hitBox = hit != null ? hit.GetComponent<BoxCollider>() : null;
+            }
             _phase = Random.value * 6.28f;
             _trigger = GetComponentInChildren<InteractTrigger>(true);
             _feedCol = _trigger != null ? _trigger.GetComponent<Collider>() : null;
@@ -630,6 +636,13 @@ namespace GoodForBusiness.Slimes
             {
                 _grab.size = BabySlimeRegistration.GrabSize * k;
                 _grab.center = BabySlimeRegistration.GrabCenter * k;
+            }
+            if (_hitBox != null)
+            {
+                var (hx, hy, hz) = Logic.FeedBox.HitBoxSize(k);
+                var (cx, cy, cz) = Logic.FeedBox.HitBoxCenter(k);
+                _hitBox.size = new Vector3(hx, hy, hz);
+                _hitBox.center = new Vector3(cx, cy, cz);
             }
             if (_trigger != null) _trigger.transform.localScale = Vector3.one * k;
             LogFeedBox();
