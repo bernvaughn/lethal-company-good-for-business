@@ -4,7 +4,7 @@ using System.Globalization;
 
 namespace GoodForBusiness.Logic
 {
-    public enum LadderRefusal { None, TooFar, TooHigh, NoLanding, Arc, CrossesFacility }
+    public enum LadderRefusal { None, TooFar, TooHigh, NoLanding, Arc, CrossesFacility, Repeat }
 
     public enum LadderFallback { OtherEntrance, Home }
 
@@ -202,8 +202,11 @@ namespace GoodForBusiness.Logic
         public static LadderFallback FallbackChoice(bool hasOther, bool alreadySwapped) =>
             hasOther && !alreadySwapped ? LadderFallback.OtherEntrance : LadderFallback.Home;
 
-        public static string JumpLine(string kind, string from, string to, float rise, float dist) =>
-            string.Format(CultureInfo.InvariantCulture, "Slime ladder jump ({0}): from {1} to {2}, rise {3:0.0} m, {4:0.0} m", kind, from, to, rise, dist);
+        public static string JumpLine(string kind, string from, string to, float rise, float dist, string goal) =>
+            string.Format(CultureInfo.InvariantCulture, "Slime ladder jump ({0}): from {1} to {2}, rise {3:0.0} m, {4:0.0} m, for {5}", kind, from, to, rise, dist, goal);
+
+        public static string RepeatLine(string kind, string to, string goal) =>
+            string.Format(CultureInfo.InvariantCulture, "Slime ladder jump repeat ({0}): to {1}, {2} jumps in {3:0} s, for {4}; the target is unreachable this landing", kind, to, LadderRepeat.Count, LadderRepeat.WindowSeconds, goal);
 
         public const float WideRadius = 5f, MinClimbRise = 1f, LaterCornerRise = 1f;
         public const int MaxCandidates = 120;
@@ -340,5 +343,51 @@ namespace GoodForBusiness.Logic
         }
 
         public void Reset() => Count = 0;
+    }
+
+    /// <summary>
+    /// The same ladder jump (a target within 1 m) made three times in two minutes is a loop: the target is capped for the rest of the landing.
+    /// </summary>
+    public sealed class LadderRepeat
+    {
+        public const int Count = 3;
+        public const float WindowSeconds = 120f, Meters = 1f;
+
+        private readonly List<((float x, float y, float z) top, float time)> _jumps = new List<((float x, float y, float z) top, float time)>();
+        private readonly List<(float x, float y, float z)> _capped = new List<(float x, float y, float z)>();
+        private int _landing = int.MinValue;
+
+        private static bool Near((float x, float y, float z) a, (float x, float y, float z) b)
+        {
+            float dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+            return dx * dx + dy * dy + dz * dz <= Meters * Meters;
+        }
+
+        private void Sync(int landing)
+        {
+            if (landing == _landing) return;
+            _landing = landing;
+            _jumps.Clear();
+            _capped.Clear();
+        }
+
+        public void Note((float x, float y, float z) top, float now, int landing)
+        {
+            Sync(landing);
+            _jumps.RemoveAll(j => now - j.time > WindowSeconds);
+            _jumps.Add((top, now));
+        }
+
+        /// <summary>True when this jump must not be made. The target stays capped until the landing changes.</summary>
+        public bool Blocked((float x, float y, float z) top, float now, int landing)
+        {
+            Sync(landing);
+            foreach (var c in _capped) if (Near(c, top)) return true;
+            int n = 0;
+            foreach (var j in _jumps) if (now - j.time <= WindowSeconds && Near(j.top, top)) n++;
+            if (n < Count) return false;
+            _capped.Add(top);
+            return true;
+        }
     }
 }
