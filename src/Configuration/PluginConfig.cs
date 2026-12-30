@@ -489,7 +489,7 @@ namespace GoodForBusiness.Configuration
                     new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
             StageGrowthCosts = config.Bind("Grown Slime", "StageGrowthCosts", SizeStages.DefaultCosts,
                 new ConfigDescription("Comma-separated extra scrap value per size stage above the first grown size, for every kind. A grown slime keeps growing when fed. Stage 0 is the first grown size and costs GrowthCost. A kind's own StageGrowthCosts wins for that kind when it is not empty. Each entry must be a whole number above 0.", null));
-            HoardingBugNestChance = config.Bind("Baby Slime", "HoardingBugNestChance", 10,
+            HoardingBugNestChance = config.Bind("Baby Slime", "HoardingBugNestChance", NestBaby.DefaultChance,
                 new ConfigDescription("Percent chance of a baby slime in a hoarding bug's nest. The host rolls once per nest using the egg kind weights. 0 turns this off.",
                     new AcceptableValueRange<int>(0, 100)));
             BabySize = config.Bind("Baby Slime", "BabySize", BabySizeRules.Default,

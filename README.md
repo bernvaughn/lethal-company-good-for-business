@@ -431,6 +431,7 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 
 | Key | Default | Meaning |
 |---|---|---|
+| `HoardingBugNestChance` | `35` | Percent chance (0 to 100) of a baby slime in a hoarding bug's nest. The host rolls once per nest with the egg kind weights. 0 turns it off. |
 | `BabySize` | `0.67` | Size of a baby slime as a factor of the old baby size (0.3 to 1.5). The look, grab box, prompt box, scan node, hat and hold pose follow it. `SizeVariation` applies on top. Grown slimes, ability ranges and item weight do not change. Applies to existing babies after a reload. |
 
 ### Grown Slime

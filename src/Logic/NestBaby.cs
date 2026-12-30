@@ -36,6 +36,7 @@ namespace GoodForBusiness.Logic
 
     public static class NestBaby
     {
+        public const int DefaultChance = 35;
         public const float SameNestDistance = 1f;
         public const float SpotRadius = 1.5f;
         public const float OwnNestRadius = 2f;

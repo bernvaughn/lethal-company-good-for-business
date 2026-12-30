@@ -7,6 +7,9 @@ namespace GoodForBusiness.Tests
 {
     public class NestBabyTests
     {
+        [Fact]
+        public void DefaultChanceIs35() => Assert.Equal(35, NestBaby.DefaultChance);
+
         private static readonly (SlimeType, bool, int)[] Kinds =
         {
             (SlimeType.Medic, false, 100),
