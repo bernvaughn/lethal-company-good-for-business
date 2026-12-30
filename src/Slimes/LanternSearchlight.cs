@@ -31,8 +31,8 @@ namespace GoodForBusiness.Slimes
         private ulong _loggedId = ulong.MaxValue;
         private readonly List<SearchCandidate> _candidates = new List<SearchCandidate>(32);
         private readonly List<EnemyAI> _enemies = new List<EnemyAI>(32);
-        private string? _ignoreText, _harmlessText, _extraText;
-        private ISet<string> _ignored = new HashSet<string>(), _harmless = new HashSet<string>(), _extra = new HashSet<string>();
+        private string? _notHostileText, _extraText;
+        private ISet<string> _notHostile = new HashSet<string>(), _extra = new HashSet<string>();
 
         public LanternSearchlight(BusinessGooAI goo, Transform owner) { _goo = goo; _owner = owner; }
 
@@ -184,8 +184,7 @@ namespace GoodForBusiness.Slimes
                 }
                 int at = LanternSearchlightRules.Pick(_candidates, _candidates.Count,
                     LanternSearchlightRules.Reach(cfg.SearchlightMeters.Value, stage, _goo.FirstGiantStage.Value),
-                    Cached(cfg.MonstersThatIgnoreSlimes.Value, ref _ignoreText, ref _ignored),
-                    Cached(cfg.HarmlessCreatures.Value, ref _harmlessText, ref _harmless),
+                    Cached(cfg.CreaturesNotHostileToPlayers.Value, ref _notHostileText, ref _notHostile),
                     Cached(cfg.SearchlightIgnore.Value, ref _extraText, ref _extra));
                 if (at >= 0) { picked = _candidates[at].Id; meters = _candidates[at].ShipMeters; name = _candidates[at].Name ?? ""; }
             }

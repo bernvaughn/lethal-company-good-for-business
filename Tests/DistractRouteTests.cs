@@ -6,52 +6,50 @@ namespace GoodForBusiness.Tests
 {
     public class DistractRouteTests
     {
-        private static readonly ISet<string> Ignored = SlimeCombat.ParseNames(SlimeCombat.DefaultIgnored);
         private static readonly ISet<string> NoNever = SlimeCombat.ParseNames("");
         private static DistractMonster M(string name, float x, float z, bool alive = true, bool outside = true)
             => new DistractMonster { Name = name, Alive = alive, Outside = outside, Pos = (x, z), Speed = 10f }; // fast: the start rule reaches as far as the notice range
         // Old tests measured to the crew; the slime sits at the first player (or the ship) so the range is the same.
-        private static int PT(IReadOnlyList<DistractMonster> ms, IReadOnlyList<(float x, float z)> players, (float x, float z)? ship, float notice, ISet<string> ig, ISet<string> nv)
-            => DistractRoute.PickTarget(ms, players, ship, players.Count > 0 ? players[0] : ship ?? (0f, 0f), 0f, true, notice, ig, nv);
+        private static int PT(IReadOnlyList<DistractMonster> ms, IReadOnlyList<(float x, float z)> players, (float x, float z)? ship, float notice, ISet<string> nv)
+            => DistractRoute.PickTarget(ms, players, ship, players.Count > 0 ? players[0] : ship ?? (0f, 0f), 0f, true, notice, nv);
         private static readonly (float x, float z)[] NoPlayers = new (float, float)[0];
 
         [Fact]
         public void TargetIsListedAliveOutdoorAndInRange()
         {
             var ms = new[] { M("Hoarding bug", 5, 0), M("MouthDog", 10, 0, alive: false), M("ForestGiant", 10, 0, outside: false), M("MouthDog", 60, 0), M("ForestGiant", 30, 0) };
-            Assert.Equal(4, PT(ms, new[] { (0f, 0f) }, null, 40f, Ignored, NoNever));
-            Assert.Equal(-1, PT(ms, new[] { (0f, 0f) }, null, 20f, Ignored, NoNever));
+            Assert.Equal(4, PT(ms, new[] { (0f, 0f) }, null, 40f, SlimeCombat.ParseNames("Hoarding bug")));
+            Assert.Equal(-1, PT(ms, new[] { (0f, 0f) }, null, 20f, SlimeCombat.ParseNames("Hoarding bug")));
         }
 
         [Fact]
         public void NearestToTheCrewWinsAndTheShipCounts()
         {
             var ms = new[] { M("MouthDog", 30, 0), M("ForestGiant", 0, 20) };
-            Assert.Equal(1, PT(ms, new[] { (0f, 0f) }, null, 40f, Ignored, NoNever));
+            Assert.Equal(1, PT(ms, new[] { (0f, 0f) }, null, 40f, NoNever));
             ms[0].Chasing = ms[1].Chasing = true; // with no player there is no start distance: only a chase draws
-            Assert.Equal(0, PT(ms, NoPlayers, (30f, 5f), 40f, Ignored, NoNever));
+            Assert.Equal(0, PT(ms, NoPlayers, (30f, 5f), 40f, NoNever));
         }
 
         [Fact]
         public void DrawsEveryMonsterThatAttacksSlimes()
         {
-            Assert.True(DistractRoute.Draws("SomeModdedThing", Ignored, NoNever));
-            Assert.True(DistractRoute.Draws("Raptor", Ignored, NoNever)); // on the too-big list, still drawn
-            Assert.False(DistractRoute.Draws("Hoarding bug", Ignored, NoNever));
-            Assert.False(DistractRoute.Draws("Puffer", Ignored, NoNever));
-            Assert.False(DistractRoute.Draws("", Ignored, NoNever));
-            Assert.False(DistractRoute.Draws(null, Ignored, NoNever));
+            Assert.True(DistractRoute.Draws("SomeModdedThing", NoNever));
+            Assert.True(DistractRoute.Draws("Raptor", NoNever));
+            Assert.True(DistractRoute.Draws("Hoarding bug", NoNever));
+            Assert.False(DistractRoute.Draws("", NoNever));
+            Assert.False(DistractRoute.Draws(null, NoNever));
         }
 
         [Fact]
         public void NeverDistractsOptsOutByName()
         {
             var never = SlimeCombat.ParseNames(" mouthdog , Raptor");
-            Assert.False(DistractRoute.Draws("MouthDog", Ignored, never));
-            Assert.False(DistractRoute.Draws("Raptor", Ignored, never));
-            Assert.True(DistractRoute.Draws("ForestGiant", Ignored, never));
+            Assert.False(DistractRoute.Draws("MouthDog", never));
+            Assert.False(DistractRoute.Draws("Raptor", never));
+            Assert.True(DistractRoute.Draws("ForestGiant", never));
             var ms = new[] { M("MouthDog", 10, 0), M("ForestGiant", 12, 0) };
-            Assert.Equal(1, PT(ms, new[] { (0f, 0f) }, null, 40f, Ignored, never));
+            Assert.Equal(1, PT(ms, new[] { (0f, 0f) }, null, 40f, never));
         }
 
         [Fact]
@@ -63,9 +61,9 @@ namespace GoodForBusiness.Tests
             var near = M("T-rex", 20, 0);
             near.Chasing = true;
             var at = new[] { (0f, 0f) };
-            Assert.Equal(1, PT(new[] { calm, far }, at, null, 40f, Ignored, NoNever));
-            Assert.Equal(0, PT(new[] { far, calm }, at, null, 40f, Ignored, NoNever));
-            Assert.Equal(1, PT(new[] { far, near }, at, null, 40f, Ignored, NoNever));
+            Assert.Equal(1, PT(new[] { calm, far }, at, null, 40f, NoNever));
+            Assert.Equal(0, PT(new[] { far, calm }, at, null, 40f, NoNever));
+            Assert.Equal(1, PT(new[] { far, near }, at, null, 40f, NoNever));
         }
 
         [Fact]
@@ -254,8 +252,8 @@ namespace GoodForBusiness.Tests
             var c = M("Centipede", 110, 0);
             c.Chasing = true;
             var ms = new[] { c };
-            Assert.Equal(-1, DistractRoute.PickTarget(ms, new[] { (111f, 0f) }, null, (0f, 0f), 0f, true, 40f, Ignored, NoNever));
-            Assert.Equal(DistractSkip.TooFar, DistractRoute.Skip(c, (0f, 0f), 0f, true, 40f, Ignored, NoNever));
+            Assert.Equal(-1, DistractRoute.PickTarget(ms, new[] { (111f, 0f) }, null, (0f, 0f), 0f, true, 40f, NoNever));
+            Assert.Equal(DistractSkip.TooFar, DistractRoute.Skip(c, (0f, 0f), 0f, true, 40f, NoNever));
         }
 
         [Fact]
@@ -263,12 +261,12 @@ namespace GoodForBusiness.Tests
         {
             var inside = M("MouthDog", 5, 0, outside: false);
             var outside = M("MouthDog", 5, 0);
-            Assert.Equal(-1, DistractRoute.PickTarget(new[] { inside }, NoPlayers, null, (0f, 0f), 0f, true, 40f, Ignored, NoNever));
-            Assert.Equal(DistractSkip.OtherSide, DistractRoute.Skip(inside, (0f, 0f), 0f, true, 40f, Ignored, NoNever));
-            Assert.Equal(DistractSkip.OtherSide, DistractRoute.Skip(outside, (0f, 0f), 0f, false, 40f, Ignored, NoNever));
+            Assert.Equal(-1, DistractRoute.PickTarget(new[] { inside }, NoPlayers, null, (0f, 0f), 0f, true, 40f, NoNever));
+            Assert.Equal(DistractSkip.OtherSide, DistractRoute.Skip(inside, (0f, 0f), 0f, true, 40f, NoNever));
+            Assert.Equal(DistractSkip.OtherSide, DistractRoute.Skip(outside, (0f, 0f), 0f, false, 40f, NoNever));
             var deep = M("MouthDog", 0, 0);
             deep.Y = -200f;
-            Assert.Equal(DistractSkip.TooFar, DistractRoute.Skip(deep, (0f, 0f), 0f, true, 40f, Ignored, NoNever));
+            Assert.Equal(DistractSkip.TooFar, DistractRoute.Skip(deep, (0f, 0f), 0f, true, 40f, NoNever));
         }
 
         [Fact]
@@ -293,29 +291,19 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void HarmlessCreaturesAreNeverDrawnOrPicked()
+        public void CreaturesNotHostileToPlayersAreNeverDrawnOrPicked()
         {
-            var none = new HashSet<string>();
-            var never = SlimeCombat.Merge(none, SlimeCombat.ParseNames(SlimeCombat.DefaultHarmless));
-            // Even with an empty ignore list, a harmless creature is not drawn.
-            Assert.False(DistractRoute.Draws("Manticoil", none, never));
-            Assert.False(DistractRoute.Draws("Docile Locust Bees", none, never));
-            Assert.True(DistractRoute.Draws("Red Locust Bees", none, never));
-            var big = SlimeCombat.ParseNames(SlimeCombat.DefaultIgnoredTooBig);
-            // A too-big slime draws the monsters on the too-big ignore list too, but they never hold it.
-            Assert.True(DistractRoute.Draws("Red Locust Bees", none, never));
-            Assert.True(DistractRoute.Draws("Raptor", none, never));
-            Assert.False(DistractRoute.HoldsTooBig("Raptor", big));
-            Assert.False(DistractRoute.HoldsTooBig("Red Locust Bees", big));
-            Assert.True(DistractRoute.HoldsTooBig("MouthDog", big));
-            // NeverDistracts and MonstersThatIgnoreSlimes still win.
-            Assert.False(DistractRoute.Draws("Raptor", none, SlimeCombat.Merge(never, new HashSet<string> { "Raptor" })));
-            Assert.False(DistractRoute.Draws("Raptor", new HashSet<string> { "Raptor" }, never));
+            var never = SlimeCombat.Merge(NoNever, SlimeCombat.ParseNames(SlimeCombat.DefaultNotHostile));
+            foreach (var n in new[] { "Manticoil", "Docile Locust Bees", "Tulip Snake", "Jumping Spider" })
+                Assert.False(DistractRoute.Draws(n, never));
+            Assert.True(DistractRoute.Draws("Red Locust Bees", never));
+            Assert.True(DistractRoute.Draws("Raptor", never));
+            // NeverDistracts still wins.
+            Assert.False(DistractRoute.Draws("Raptor", SlimeCombat.Merge(never, new HashSet<string> { "Raptor" })));
             var rap = new[] { M("Raptor", 20, 0) };
-            Assert.Equal(0, DistractRoute.PickTarget(rap, new[] { (0f, 0f) }, null, (0f, 0f), 0f, true, 40f, none, never));
-            Assert.False(DistractRoute.Draws("Tulip Snake", SlimeCombat.ParseNames(SlimeCombat.DefaultIgnored), never));
-            var ms = new[] { M("Manticoil", 5, 0), M("MouthDog", 30, 0) };
-            Assert.Equal(1, DistractRoute.PickTarget(ms, new[] { (0f, 0f) }, null, (0f, 0f), 0f, true, 40f, none, never));
+            Assert.Equal(0, DistractRoute.PickTarget(rap, new[] { (0f, 0f) }, null, (0f, 0f), 0f, true, 40f, never));
+            var ms = new[] { M("Manticoil", 5, 0), M("Jumping Spider", 6, 0), M("MouthDog", 30, 0) };
+            Assert.Equal(2, DistractRoute.PickTarget(ms, new[] { (0f, 0f) }, null, (0f, 0f), 0f, true, 40f, never));
         }
     }
 }

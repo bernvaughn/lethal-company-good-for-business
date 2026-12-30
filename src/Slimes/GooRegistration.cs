@@ -52,6 +52,8 @@ namespace GoodForBusiness.Slimes
             colGo.transform.SetParent(prefab.transform, false);
             int enemies = LayerMask.NameToLayer("Enemies");
             if (enemies >= 0) colGo.layer = enemies;
+            // EnemyAICollisionDetect checks this tag before dispatching OnCollideWithEnemy.
+            colGo.tag = "Enemy";
             // A kinematic Rigidbody on the hit box lets trigger contacts (a dog bump, a FairAI mine) reach it.
             // It must not sit on the root: raycast hits then report the root, and scan and interact miss the children.
             var body = colGo.AddComponent<Rigidbody>();

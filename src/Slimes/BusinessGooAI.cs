@@ -366,7 +366,7 @@ namespace GoodForBusiness.Slimes
             }
             if (SlimeEjection.IsEjecting(_sync) || SlimeLaunch.IsLaunching(_sync)) return; // flying out of the ship
             if (!IsServer) return; // clients only play the hop arcs the host sends
-            MonsterAttacks.Tick();
+            DogBites.Tick();
             if (HoldTick()) return;
             if (inSpecialAnimation && !isEnemyDead) { _hopper?.CancelForCapture(); return; } // held in a gorilla's grab: it pins and moves the slime
             if (isEnemyDead) return; // shrinking away
@@ -1141,6 +1141,34 @@ namespace GoodForBusiness.Slimes
             return _entrances;
         }
 
+        /// <summary>The farthest super jump this slime can make, or 0 when jumping is off.</summary>
+        internal float ScavJumpMeters => !SuperJumpOn ? 0f : IsTooBig ? GoodForBusinessPlugin.ModConfig.SuperJumpMaxMetersTooBig.Value : GoodForBusinessPlugin.ModConfig.SuperJumpMaxMeters.Value;
+
+        /// <summary>How many entrances can be reached from the ramp, by walking or by a super jump. Names the nearest when none can.</summary>
+        internal (int count, int reachable, string? nearest, string? why) ScavEntranceAccess(StartOfRound round)
+        {
+            var ents = ScavEntrances(round);
+            var from = ScavRamp() ?? transform.position;
+            float jumpMax = ScavJumpMeters;
+            int reachable = 0;
+            string? nearest = null, why = null;
+            float nearestD = float.MaxValue;
+            foreach (var e in ents)
+            {
+                float flat = Flat(from, e.outside);
+                var leg = ScavengerTrip.OutsideLeg(NavLength(from, e.outside, out float l) ? l : (float?)null, flat, SuperJumpOn, jumpMax);
+                if (leg.meters.HasValue) { reachable++; continue; }
+                if (flat < nearestD)
+                {
+                    nearestD = flat;
+                    nearest = DoorLanding.Label(e.id);
+                    why = $"no walking route and {flat.ToString("0", System.Globalization.CultureInfo.InvariantCulture)} m is " +
+                        (SuperJumpOn ? $"beyond the {jumpMax.ToString("0", System.Globalization.CultureInfo.InvariantCulture)} m super jump" : "out of reach (super jump is off)");
+                }
+            }
+            return (ents.Count, reachable, nearest, why);
+        }
+
         /// <summary>Goes in by an entrance: lands on its inside point.</summary>
         internal void ScavEnter(StartOfRound round, Vector3 inside)
         {
@@ -1191,7 +1219,10 @@ namespace GoodForBusiness.Slimes
         /// </summary>
         private static void RefreshDoors(StartOfRound round, bool wanted)
         {
-            bool landed = wanted && round.shipHasLanded && !round.inShipPhase && RoundManager.Instance != null;
+            bool shipLanded = round.shipHasLanded && !round.inShipPhase && RoundManager.Instance != null;
+            // A caller that does not want the doors must not wipe the cache the others share.
+            if (!wanted && shipLanded) return;
+            bool landed = wanted && shipLanded;
             if (!DoorCache.ShouldLookup(landed, Time.time))
             {
                 if (!landed) { _doorOut = null; _doorIn = null; _fireOut = null; _fireIn = null; _hasFire = false; _entrances.Clear(); ResetDoorState(); }
@@ -1234,7 +1265,8 @@ namespace GoodForBusiness.Slimes
                         if (e != null && e.entranceId == fire && e.isEntranceToBuilding && e.entrancePoint != null) _fireOutFwd = e.entrancePoint.forward;
                 }
             }
-            DoorCache.Report(_doorOut.HasValue && _doorIn.HasValue, Time.time);
+            // An empty entrance list is a miss, so it is looked up again.
+            DoorCache.Report(_doorOut.HasValue && _doorIn.HasValue && _entrances.Count > 0, Time.time);
         }
 
         private bool PlayerNearby(float range)
@@ -1864,25 +1896,23 @@ namespace GoodForBusiness.Slimes
         /// <summary>Config name sets a threat check reads. Parse once per lookup.</summary>
         private readonly struct ThreatSets
         {
-            public readonly ISet<string> Ignored, IgnoredTooBig, Harmless, KeepClear;
+            public readonly ISet<string> NotHostile, KeepClear;
             public ThreatSets(Configuration.PluginConfig cfg)
             {
-                Ignored = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value);
-                IgnoredTooBig = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreTooBigSlimes.Value);
-                Harmless = SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value);
+                NotHostile = SlimeCombat.ParseNames(cfg.CreaturesNotHostileToPlayers.Value);
                 KeepClear = SlimeCombat.ParseNames(cfg.MonstersToAlwaysKeepClearOf.Value);
             }
         }
 
         /// <summary>
         /// True when the monster can hurt this slime, so it may make the slime turn back or flee. A dead monster, a slime,
-        /// a harmless creature and a monster that ignores this slime are not threats. The Stegosaurus always is.
+        /// a not-hostile creature and a monster without an attack are not threats. The Stegosaurus always is.
         /// </summary>
         private bool IsThreat(EnemyAI? e, in ThreatSets sets)
         {
             if (e == null || e == this || e.isEnemyDead || e is BusinessGooAI) return false;
             var name = e.enemyType != null ? e.enemyType.enemyName : null;
-            if (!SlimeCombat.Threatens(name, Kind, IsTooBig, sets.Ignored, sets.IgnoredTooBig, sets.Harmless)) return false;
+            if (!SlimeCombat.Threatens(name, Kind, sets.NotHostile, NativeHits.CanAttack(e))) return false;
             // A too-big Distraction Slime does not flee from a monster it draws: that monster cannot hurt it.
             return !(IsTooBig && Kind == SlimeType.Distraction && DrawsMonster(e));
         }
@@ -1892,7 +1922,7 @@ namespace GoodForBusiness.Slimes
         {
             if (e == null || e == this || e.isEnemyDead || e is BusinessGooAI) return false;
             var name = e.enemyType != null ? e.enemyType.enemyName : null;
-            return SlimeCombat.KeepsClearOf(name, Kind, sets.KeepClear, sets.Ignored, sets.Harmless);
+            return SlimeCombat.KeepsClearOf(name, Kind, sets.KeepClear, sets.NotHostile);
         }
 
         /// <summary>The nearest monster that this slime keeps clear of, or infinity.</summary>
@@ -2202,6 +2232,7 @@ namespace GoodForBusiness.Slimes
 
         public override void HitEnemy(int force = 1, PlayerControllerB? playerWhoHit = null, bool playHitSFX = false, int hitID = -1)
         {
+            if (NativeHits.Capture(this, nameof(HitEnemy), force)) return;
             if (isEnemyDead || IsFloating) return;
             if (IgnoreDistractHit(playerWhoHit)) return;
             if (IsServer) { _lastHurtAt = Time.time; EmitNoise(SlimeNoise.Hurt); }
@@ -2217,7 +2248,7 @@ namespace GoodForBusiness.Slimes
                 if (playerWhoHit == null && _pendingAttacker != null) { NoteMonsterHit(_pendingAttacker); _hitNote = new HitNote { Name = _lastCause, Pos = _pendingAttacker.transform.position, Enemy = _pendingAttacker, At = Time.time }; }
                 RecordBlast(playerWhoHit);
                 _porter?.OnHit(_lastCause);
-                if (ModLog.DebugOn)
+                if (ModLog.DebugOn && _pendingAttacker == null)
                     ModLog.Debug($"Slime hit ({(_sync != null ? _sync.SlimeKind : SlimeType.Equipment)} slime, size stage {SizeStage.Value}) by {_lastCause}: {force} damage, {enemyHP} health left.");
             }
             GoodForBusinessAPI.RaiseHurt(gameObject, force);
@@ -2315,7 +2346,7 @@ namespace GoodForBusiness.Slimes
                 {
                     // A hit by a monster counts even when it cannot hurt a too-big slime. A harmless creature never does.
                     if (e == null || e == this || e.isEnemyDead || e is BusinessGooAI) continue;
-                    if (SlimeCombat.IsHarmless(e.enemyType != null ? e.enemyType.enemyName : null, sets.Harmless)) continue;
+                    if (SlimeCombat.IsNotHostile(e.enemyType != null ? e.enemyType.enemyName : null, sets.NotHostile)) continue;
                 }
                 else if (!IsThreat(e, sets)) continue;
                 float d = (e.transform.position - transform.position).sqrMagnitude;
@@ -2380,6 +2411,7 @@ namespace GoodForBusiness.Slimes
 
         public override void KillEnemy(bool destroy = false)
         {
+            if (NativeHits.Capture(this, nameof(KillEnemy), kill: true)) return;
             if (isEnemyDead || IsFloating) return;
             isEnemyDead = true;
             if (!IsServer) return;

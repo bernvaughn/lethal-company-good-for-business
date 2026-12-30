@@ -11,7 +11,6 @@ namespace GoodForBusiness.Patches
         private static void Postfix()
         {
             GooSpawner.ResetForLeave();
-            OldBirdSlimePatch.Reset();
             GooRoundEnd.Reset();
         }
     }

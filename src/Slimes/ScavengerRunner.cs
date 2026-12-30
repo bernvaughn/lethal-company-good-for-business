@@ -69,6 +69,8 @@ namespace GoodForBusiness.Slimes
             if (_phase == ScavPhase.Carry)
                 return _goo.TryCarrierJump(round, _goo.CarrierJumpHome(round), CarrierLeg.CarryHome,
                     Load(), load: _items.Count + (_carriedPlayer >= 0 ? 1 : 0), routeBlocked: stuck);
+            if (_phase == ScavPhase.ToDoor && _entrance.outside != default)
+                return _goo.TryDoorJump(round, _goo.ScavDoorTarget(_entrance.id, _entrance.outside), stuck);
             return _phase == ScavPhase.ToTarget && TryFetchJump(round, stuck);
         }
 
@@ -412,6 +414,14 @@ namespace GoodForBusiness.Slimes
         }
 
         private const int InsideScanMax = 6;
+        private string? _insideWhy;
+
+        private void LogInsideWhy(string why)
+        {
+            if (_insideWhy == why) return;
+            _insideWhy = why;
+            Log("will not go into the facility: " + why + ".");
+        }
 
         /// <summary>A grown slime with nothing outside looks for a body inside. Sets up a trip to the door when it finds one.</summary>
         private bool TryPickInside(StartOfRound round, Configuration.PluginConfig cfg, bool landed, bool recall)
@@ -421,14 +431,18 @@ namespace GoodForBusiness.Slimes
             _nextInsideScan = Time.time + 10f;
             var ents = _goo.ScavEntrances(round);
             var pos = _goo.transform.position;
-            if (_goo.ScavAboard(round) && ShipWalkMap.Ready && !ShipWalkMap.CanLeave(pos)) return false;
-            if (ents.Count == 0) return false;
+            if (_goo.ScavAboard(round) && ShipWalkMap.Ready && !ShipWalkMap.CanLeave(pos)) { LogInsideWhy("cannot leave the ship from here"); return false; }
+            if (ents.Count == 0) { LogInsideWhy("no entrance in the list (0 known)"); return false; }
             var death = ScavengerDeaths.Claim(round, false);
             var cand = InsideCandidates(pos);
             if (death == null && cand.Count == 0) return false;
             var from = _goo.ScavRamp() ?? pos;
             var outLegs = new float?[ents.Count];
-            for (int e = 0; e < ents.Count; e++) outLegs[e] = BusinessGooAI.NavLength(from, ents[e].outside, out float l) ? l : (float?)null;
+            bool jumpOn = cfg.SuperJumpEnabled.Value;
+            float jumpMax = _goo.ScavJumpMeters;
+            for (int e = 0; e < ents.Count; e++)
+                outLegs[e] = ScavengerTrip.OutsideLeg(BusinessGooAI.NavLength(from, ents[e].outside, out float l) ? l : (float?)null,
+                    Vector2.Distance(new Vector2(from.x, from.z), new Vector2(ents[e].outside.x, ents[e].outside.z)), jumpOn, jumpMax).meters;
             float limit = cfg.ScavengerFacilityHaulMeters.Value;
             var res = new List<ScavengerTrip.InsideBody>();
             var entOf = new Dictionary<int, int>();
@@ -460,7 +474,7 @@ namespace GoodForBusiness.Slimes
                     Log($"goes into the facility for {_bodyName} by {death.Source} (route {res[0].RouteMeters:0} m).");
                     return true;
                 }
-                ScavengerDeaths.Explain(death, $"no walking route to the body within {limit:0} m of an entrance");
+                ScavengerDeaths.Explain(death, $"no route (walk or super jump to a door, then walk) to the body within {limit:0} m of an entrance");
                 death.RetryEntryAt = Time.time + IgnoreSeconds;
                 ScavengerDeaths.Release(death);
                 return false;

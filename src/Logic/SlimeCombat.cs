@@ -17,11 +17,9 @@ namespace GoodForBusiness.Logic
     /// <summary>Pure rules for how a slime reacts to a hit and which monsters attack slimes. No game types.</summary>
     public static class SlimeCombat
     {
-        /// <summary>Monsters that leave slimes alone, by the game's enemyName. Every other monster attacks a slime it meets.</summary>
-        public const string DefaultIgnored = "Flowerman,Girl,Masked,Manticoil,Docile Locust Bees,Hoarding bug,Blob,Puffer,Tulip Snake";
-        /// <summary>Creatures that can never hurt a slime. A slime never turns back, flees or looks scared for them.</summary>
-        public const string DefaultHarmless = "Manticoil, Docile Locust Bees, Tulip Snake";
-        /// <summary>A slime always turns back for this monster, even if a user puts it on an ignore list.</summary>
+        /// <summary>Creatures that do not attack players. The mod treats them as no threat: no fear, no damage to slimes, never drawn by a Distraction Slime.</summary>
+        public const string DefaultNotHostile = "Manticoil, Docile Locust Bees, Tulip Snake, Jumping Spider";
+        /// <summary>A slime always turns back for this monster, even if a user puts it on the not-hostile list.</summary>
         public const string AlwaysFeared = "Stegosaurus";
         /// <summary>Monsters that hurt whatever is near without targeting it. A slime always goes around them.</summary>
         public const string DefaultAlwaysKeepClear = "Stegosaurus,Red Locust Bees,Turret";
@@ -29,8 +27,6 @@ namespace GoodForBusiness.Logic
         public const string RedLocustBees = "Red Locust Bees";
         /// <summary>Hung to Dry spiders. The Jumping Spider is left out: the crew can adopt it as a pet.</summary>
         public const string HungToDrySpiders = "Old Tarantula,Orb Weaver,Ogre-faced Spider,Trapdoor Spider,Tarantula Wolf Spider";
-        /// <summary>Monsters that attack a door-size grown slime but never a too-big one.</summary>
-        public const string DefaultIgnoredTooBig = "Raptor,Bunker Spider,Centipede,Baboon hawk," + HungToDrySpiders + ",Jumping Spider," + RedLocustBees;
         public const float ScaredRefreshSeconds = 1f;
         public const string DefaultKinds = "Equipment,BeeLover,Lantern,Scout";
         public const float MeetRange = 8f;
@@ -64,64 +60,49 @@ namespace GoodForBusiness.Logic
             return set;
         }
 
+        /// <summary>True when the name is on the not-hostile list (trimmed, case-insensitive set).</summary>
+        public static bool IsNotHostile(string? enemyName, ISet<string> notHostile)
+            => !string.IsNullOrEmpty(enemyName) && notHostile.Contains(enemyName!.Trim());
+
         /// <summary>
-        /// True when the monster attacks a slime of this kind. Every monster does, modded ones too, except those on the
-        /// ignore list. Red Locust Bees spare a Bee Lover Slime. A slime never attacks a slime.
+        /// True when the settings permit damage from this monster: it is not on the not-hostile list, and Red Locust Bees
+        /// spare a Bee Lover Slime. A slime never attacks a slime.
         /// </summary>
-        public static bool Attacks(string? enemyName, SlimeType kind, ISet<string> ignored)
+        public static bool Attacks(string? enemyName, SlimeType kind, ISet<string> notHostile)
         {
             if (string.IsNullOrEmpty(enemyName) || enemyName == GooNames.EnemyName) return false;
             var name = enemyName!.Trim();
-            if (ignored.Contains(name)) return false;
+            if (notHostile.Contains(name)) return false;
             if (kind == SlimeType.BeeLover && string.Equals(name, RedLocustBees, StringComparison.OrdinalIgnoreCase)) return false;
             return true;
         }
 
-        /// <summary>True when the slime is too big and the monster is on the too-big ignore list.</summary>
-        public static bool LeavesTooBigAlone(string? enemyName, bool tooBig, ISet<string> ignoredTooBig)
-        {
-            if (!tooBig || string.IsNullOrEmpty(enemyName)) return false;
-            return ignoredTooBig.Contains(enemyName!.Trim());
-        }
-
-        /// <summary>Like the 3-argument rule, and a too-big slime is also spared by the too-big ignore list.</summary>
-        public static bool Attacks(string? enemyName, SlimeType kind, bool tooBig, ISet<string> ignored, ISet<string> ignoredTooBig)
-        {
-            return Attacks(enemyName, kind, ignored) && !LeavesTooBigAlone(enemyName, tooBig, ignoredTooBig);
-        }
-
-        /// <summary>True when the name is on the harmless list (trimmed, case-insensitive set).</summary>
-        public static bool IsHarmless(string? enemyName, ISet<string> harmless)
-            => !string.IsNullOrEmpty(enemyName) && harmless.Contains(enemyName!.Trim());
-
-        /// <summary>Like the 5-argument rule, and a harmless creature never attacks.</summary>
-        public static bool Attacks(string? enemyName, SlimeType kind, bool tooBig, ISet<string> ignored, ISet<string> ignoredTooBig, ISet<string> harmless)
-            => !IsHarmless(enemyName, harmless) && Attacks(enemyName, kind, tooBig, ignored, ignoredTooBig);
+        /// <summary>True when the monster has an attack the game aims at creatures, and the settings permit it.</summary>
+        public static bool CanHurt(string? name, SlimeType kind, ISet<string> notHostile, bool hasAttack)
+            => hasAttack && Attacks(name, kind, notHostile);
 
         /// <summary>
-        /// True when the creature makes a slime turn back, flee or look scared. A harmless creature never does. The Stegosaurus
+        /// True when the creature makes a slime turn back, flee or look scared. A not-hostile creature never does. The Stegosaurus
         /// always does. Any other creature does only when it can hurt this slime.
         /// </summary>
-        public static bool Threatens(string? enemyName, SlimeType kind, bool tooBig, ISet<string> ignored, ISet<string> ignoredTooBig, ISet<string> harmless)
+        public static bool Threatens(string? enemyName, SlimeType kind, ISet<string> notHostile, bool hasAttack)
         {
             if (string.IsNullOrEmpty(enemyName) || enemyName == GooNames.EnemyName) return false;
-            if (IsHarmless(enemyName, harmless)) return false;
+            if (IsNotHostile(enemyName, notHostile)) return false;
             if (string.Equals(enemyName!.Trim(), AlwaysFeared, StringComparison.OrdinalIgnoreCase)) return true;
-            return Attacks(enemyName, kind, tooBig, ignored, ignoredTooBig);
+            return CanHurt(enemyName, kind, notHostile, hasAttack);
         }
 
         /// <summary>
         /// True when a slime keeps clear of this monster by going around it, targeted or not. The monster must be on the keep-clear list.
-        /// A harmless creature and an ignore-list monster are not kept clear of.
-        /// A Bee Lover Slime is never kept clear of bees.
+        /// A not-hostile creature is not kept clear of. A Bee Lover Slime is never kept clear of bees.
         /// </summary>
-        public static bool KeepsClearOf(string? enemyName, SlimeType kind, ISet<string> keepClear, ISet<string> ignored, ISet<string> harmless)
+        public static bool KeepsClearOf(string? enemyName, SlimeType kind, ISet<string> keepClear, ISet<string> notHostile)
         {
             if (string.IsNullOrEmpty(enemyName) || enemyName == GooNames.EnemyName) return false;
             var name = enemyName!.Trim();
             if (!keepClear.Contains(name)) return false;
-            if (IsHarmless(name, harmless) || ignored.Contains(name)) return false;
-            // The too-big ignore list does not cancel keep-clear: a danger that hurts anything near it is kept clear of at any size.
+            if (notHostile.Contains(name)) return false;
             if (kind == SlimeType.BeeLover && name.EndsWith("Bees", StringComparison.OrdinalIgnoreCase)) return false;
             return true;
         }
