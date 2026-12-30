@@ -47,7 +47,13 @@ namespace GoodForBusiness.Logic
         /// Plans every slime. <paramref name="distances"/> are metres from the hull. <paramref name="elapsed"/> is seconds
         /// since the take-off began. The result is in input order.
         /// </summary>
-        public static TakeOffSlot[] Plan(IReadOnlyList<float> distances, float elapsed)
+        public static TakeOffSlot[] Plan(IReadOnlyList<float> distances, float elapsed) => Plan(distances, elapsed, null);
+
+        /// <summary>
+        /// As above. <paramref name="leads"/> are the seconds a routed slime (a hop and a glide out of the casino) needs before its arc starts.
+        /// The lead counts in the flight time, so the slime is down by <see cref="WindowSeconds"/>.
+        /// </summary>
+        public static TakeOffSlot[] Plan(IReadOnlyList<float> distances, float elapsed, IReadOnlyList<float>? leads)
         {
             int n = distances.Count;
             var result = new TakeOffSlot[n];
@@ -65,7 +71,8 @@ namespace GoodForBusiness.Logic
                 int i = idx[k];
                 float d = Clean(distances[i]);
                 float delay = rank * step;
-                float room = WindowSeconds - Math.Max(0f, elapsed) - delay;
+                float lead = leads != null && i < leads.Count ? Clean(leads[i]) : 0f;
+                float room = WindowSeconds - Math.Max(0f, elapsed) - delay - lead;
                 float duration = Math.Min(Duration(d), room);
                 float need = Math.Max(MinSeconds, d / MaxSpeed);
                 var slot = new TakeOffSlot { Order = k, Delay = delay, Duration = duration };

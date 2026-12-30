@@ -40,6 +40,8 @@ namespace GoodForBusiness.Logic
         public const int LastResortAfterTries = 3;
         public const float LastResortCooldownSeconds = 60f;
         public const float LastResortDefaultSeconds = 30f;
+        /// <summary>A slime on the wrong floor of the ship that found no floor jump in this time takes the fallback placement.</summary>
+        public const float WrongFloorFallbackSeconds = 10f;
         public const int LastResortCandidates = 6;
         /// <summary>One idle goal in six is on another floor.</summary>
         public const double OtherFloorShare = 1.0 / 6.0;
@@ -117,6 +119,28 @@ namespace GoodForBusiness.Logic
             return clear.Count == 0 ? -1 : clear[rng.Next(clear.Count)];
         }
 
+        /// <summary>
+        /// The clear spot nearest the slime on the other floor (the spots list holds only that floor). No arc is needed, so a spot under a deck is fine.
+        /// Never a roof, a narrow spot, a doorway, or a spot under a slime or a player. -1 when none is clear.
+        /// </summary>
+        public static int FallbackSpot(IReadOnlyList<LandingSpot> spots, (float x, float y, float z) from, float radius,
+            IReadOnlyList<(float x, float z, float r)> slimes, IReadOnlyList<(float x, float z, float r)> players, Func<LandingSpot, bool> bodyClear)
+        {
+            var order = new List<(float d, int i)>();
+            for (int i = 0; i < spots.Count; i++)
+            {
+                var s = spots[i];
+                if (!OtherFloor(from.y, s.Y) || s.Roof || !s.InShip || !s.Open) continue;
+                if (s.Width < 2f * radius + 0.4f) continue;
+                if (!HopTargets.IsClear(s.Flat, radius + 0.3f, slimes) || !HopTargets.IsClear(s.Flat, radius, players)) continue;
+                order.Add((DistanceSquared(s.Flat, (from.x, from.z)), i));
+            }
+            order.Sort((a, b) => a.d.CompareTo(b.d));
+            for (int k = 0; k < order.Count && k < MaxChecks; k++)
+                if (bodyClear(spots[order[k].i])) return order[k].i;
+            return -1;
+        }
+
         public static int FirstOtherFloorCorner(float fromY, IReadOnlyList<(float x, float y, float z)> corners)
         {
             for (int i = 0; i < corners.Count; i++)
@@ -143,7 +167,20 @@ namespace GoodForBusiness.Logic
                 else if (!HopTargets.IsClear(s.Flat, radius, players)) tally.Add(JumpRefusal.Player);
                 else order.Add((DistanceSquared(s.Flat, target), i));
             }
-            order.Sort((a, b) => a.distance.CompareTo(b.distance));
+            // Check the spots nearest the target and the spots nearest the slime in turn. Walls between the slime and a
+            // far target must not use up every check before the near edge is tried.
+            var byTarget = new List<(float distance, int index)>(order);
+            byTarget.Sort((a, b) => a.distance.CompareTo(b.distance));
+            var byFrom = new List<(float distance, int index)>();
+            foreach (var e in order) byFrom.Add((DistanceSquared((from.x, from.z), spots[e.index].Flat), e.index));
+            byFrom.Sort((a, b) => a.distance.CompareTo(b.distance));
+            order = new List<(float distance, int index)>();
+            var seen = new HashSet<int>();
+            for (int k = 0; k < byTarget.Count; k++)
+            {
+                if (seen.Add(byTarget[k].index)) order.Add(byTarget[k]);
+                if (seen.Add(byFrom[k].index)) order.Add(byFrom[k]);
+            }
             int fallback = -1;
             for (int i = 0; i < order.Count && i < MaxChecks; i++)
             {
@@ -218,17 +255,36 @@ namespace GoodForBusiness.Logic
             && now - _lastChange >= FloorJump.LastResortCooldownSeconds;
     }
 
+    /// <summary>Times how long a slime has stood on the wrong floor of the ship while it wants the other one.</summary>
+    public sealed class WrongFloorClock
+    {
+        private float _since;
+        private bool _has;
+        public void Reset() => _has = false;
+
+        /// <summary>Call on every try. The clock starts on the first call with a target on another floor and ends when the floors match.</summary>
+        public void Note(float now, float fromY, float targetY)
+        {
+            if (!FloorJump.OtherFloor(fromY, targetY)) { _has = false; return; }
+            if (!_has) { _has = true; _since = now; }
+        }
+
+        public bool Due(float now) => _has && now - _since >= FloorJump.WrongFloorFallbackSeconds;
+    }
+
     public sealed class FloorStall
     {
         private float _best = float.MaxValue;
         private float _since;
         public void Reset() => _best = float.MaxValue;
 
-        public void Note(float distance, float now)
+        /// <summary>True when the slime came at least half a metre closer than ever before.</summary>
+        public bool Note(float distance, float now)
         {
-            if (distance > _best - 0.5f) return;
+            if (distance > _best - 0.5f) return false;
             _best = distance;
             _since = now;
+            return true;
         }
 
         public bool Due(float now, float seconds) => _best != float.MaxValue && now - _since >= seconds;

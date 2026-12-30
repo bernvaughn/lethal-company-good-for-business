@@ -139,6 +139,7 @@ namespace GoodForBusiness.Slimes
                 IsSlime = g is BabySlimeItem || g.GetComponent<BabySlime>() != null,
                 IsEgg = g is Egg.SlimeEggItem,
                 Finished = FinishedCargo.Contains(g),
+                IsScrap = props != null && props.isScrap,
             };
         }
 
@@ -958,7 +959,7 @@ namespace GoodForBusiness.Slimes
             _leftOut.Clear();
             _noted = 0;
             var cfg = GoodForBusinessPlugin.ModConfig;
-            var never = SlimeCombat.ParseNames(cfg.NeverForages.Value);
+            var never = SlimeCombat.ParseNames(cfg.NeverTakes.Value);
             float range = ForageRules.RangeFor(_goo.IsTooBig, cfg.ForageRangeMeters.Value, cfg.ForageRangeMetersTooBig.Value);
             var delivered = DropshipOpenPatch.Delivered;
             delivered.RemoveWhere(d => d == null);
@@ -984,10 +985,15 @@ namespace GoodForBusiness.Slimes
                 float meters = f.ShipMeters;
                 f.InRange = meters >= 0f && meters <= range;
                 f.AtRest = atRest;
+                var gpos = g.transform.position;
+                f.InCasino = CasinoWatch.InFootprint(gpos, 0f);
+                f.SetPiece = SetPieces.Of(g.GetType().FullName);
+                if (ForageRules.NeedsRoofCheck(f) && !f.InCasino && f.SetPiece == null) f.UnderRoof = RoofAbove(g);
                 string? why = ForageRules.LeftOutWhy(f, never);
                 // Count only what lies outdoors in range, so the ship's own scrap does not flood the log. An item that another carrier owns is listed with its reason.
                 bool relevant = !f.InShipRoom && !f.InFactory && !f.Held && !f.Pocketed && !f.HeldByEnemy && !f.HasParent && f.InRange;
                 if (relevant) inRange++;
+                if (relevant && ForageRules.IsNotLootReason(why)) DiagLine(ForageRules.SkipLine(name, why!), "skip:" + g.GetInstanceID());
                 if (why != null) { if (relevant) reasons.Add(name + " (" + why + ")"); continue; }
                 int holder = Claimed.HolderOf(g);
                 if (holder != 0 && holder != Me) { reasons.Add(name + " (claimed by #" + holder + ")"); NoteSkip(g, name, "claimed by Forager #" + holder + " on a run", holder); continue; }
@@ -1002,6 +1008,26 @@ namespace GoodForBusiness.Slimes
             if (keep == null) DiagLine(ForageRules.InRangeLine(_pile.Count, reasons), "forage:" + SlimeLaunch.LandingId);
             var here = _goo.transform.position;
             _pile.Sort((a, b) => Flat(a.transform.position, here).CompareTo(Flat(b.transform.position, here)));
+        }
+
+        /// <summary>True when a solid collider lies within 30 m above the item. Ignores triggers and anything that moves (items, monsters, players, slimes, the ship).</summary>
+        private static bool RoofAbove(GrabbableObject g)
+        {
+            var round = StartOfRound.Instance;
+            if (round == null) return false;
+            var origin = g.transform.position + Vector3.up * 0.3f;
+            var hits = Physics.RaycastAll(origin, Vector3.up, 30f, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            foreach (var h in hits)
+            {
+                var c = h.collider;
+                if (c == null) continue;
+                if (c.GetComponentInParent<GrabbableObject>() != null || c.GetComponentInParent<EnemyAI>() != null
+                    || c.GetComponentInParent<GameNetcodeStuff.PlayerControllerB>() != null || c.GetComponentInParent<BusinessGooAI>() != null) continue;
+                if (round.shipInnerRoomBounds != null && ShipClearance.InShip(h.point)) continue;
+                if (round.elevatorTransform != null && c.transform.IsChildOf(round.elevatorTransform)) continue;
+                return true;
+            }
+            return false;
         }
 
         private PorterItemSource SourceOf(GrabbableObject g)

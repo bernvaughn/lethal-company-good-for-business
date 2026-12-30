@@ -12,9 +12,7 @@ namespace GoodForBusiness.Logic
         GoToEntrance = 2,
         /// <summary>Keep the visit going. Pick the spot near the game.</summary>
         Stay = 3,
-        /// <summary>The visit is over. The slime goes back to the normal wander.</summary>
-        Leave = 4,
-        /// <summary>The visit stops now (recall, flee, monster). The slime goes home.</summary>
+        /// <summary>The visit stops now (take-off, picked up, dead). Nothing else ends it.</summary>
         Abort = 5
     }
 
@@ -27,40 +25,64 @@ namespace GoodForBusiness.Logic
         public bool CasinoPresent;
         public bool VisitEnabled;
         public bool TooBig;
-        public int PlayersInside;
-        /// <summary>A player walks toward the casino or stands at its entrance.</summary>
-        public bool PlayerGoing;
-        public float SecondsSinceLanding;
-        /// <summary>The wait before a slime goes alone, 30 to 60 s. The caller rolls it once per landing.</summary>
-        public float AloneDelaySeconds;
-        /// <summary>This slime already visited on this landing.</summary>
-        public bool VisitedThisLanding;
-        /// <summary>A player was inside at some time during this visit.</summary>
-        public bool SawPlayerInside;
-        /// <summary>Seconds this visit went on with no player inside.</summary>
-        public float EmptySeconds;
         public int FailedHops;
         /// <summary>The runner found that the slime cannot get in (no door, no route, door not reached, door blocked).</summary>
         public CasinoBlock Block;
+        /// <summary>Take-off, or the ship is not landed.</summary>
         public bool Recall;
-        public bool Fleeing;
-        public bool MonsterNear;
+        /// <summary>A player holds the slime, or it is dead.</summary>
+        public bool Held;
     }
+
+    /// <summary>Why a visit ends. The only reasons are take-off, a pick-up, death and a new landing (plus faults).</summary>
+    public enum CasinoVisitEnd { TakeOff, PickedUp, Died, NewLanding, Unreachable, Error }
 
     /// <summary>Pure rules for a Casino Slime visit. The runner reads the game, asks here, and carries out the answer.</summary>
     public static class CasinoVisit
     {
-        public const float AloneMinSeconds = 30f;
-        public const float AloneMaxSeconds = 60f;
-        public const float AloneTimeoutSeconds = 120f;
         public const int MaxFailedHops = 3;
+        /// <summary>Seconds before a slime that was picked up and put down goes back in.</summary>
+        public const float PutDownRetrySeconds = 2f;
 
-        /// <summary>The wait before a slime goes alone. The roll is 0..1.</summary>
-        public static float AloneDelay(double roll)
+        /// <summary>Maps the reason text of a recall to an end. A landing launch is not an end: it returns false.</summary>
+        public static bool EndsVisit(string? reason)
         {
-            if (double.IsNaN(roll) || roll < 0) roll = 0;
-            if (roll > 1) roll = 1;
-            return AloneMinSeconds + (float)roll * (AloneMaxSeconds - AloneMinSeconds);
+            switch (reason)
+            {
+                case "landing launch":
+                case "late landing launch":
+                case "leftover at landing start":
+                    return false;
+                default:
+                    return true;
+            }
+        }
+
+        public static string EndText(CasinoVisitEnd why)
+        {
+            switch (why)
+            {
+                case CasinoVisitEnd.TakeOff: return "ship taking off";
+                case CasinoVisitEnd.PickedUp: return "picked up";
+                case CasinoVisitEnd.Died: return "slime died";
+                case CasinoVisitEnd.NewLanding: return "new landing";
+                case CasinoVisitEnd.Unreachable: return "no entrance";
+                default: return "error";
+            }
+        }
+
+        /// <summary>Seconds before a new visit may start after an end. Negative: no new visit this landing.</summary>
+        public static float RetryAfter(CasinoVisitEnd why)
+        {
+            switch (why)
+            {
+                case CasinoVisitEnd.TakeOff:
+                case CasinoVisitEnd.Died:
+                case CasinoVisitEnd.NewLanding:
+                    return -1f;
+                case CasinoVisitEnd.PickedUp: return PutDownRetrySeconds;
+                default: return 30f;
+            }
         }
 
         /// <summary>The words for the log when a slime waits at the entrance.</summary>
@@ -80,25 +102,15 @@ namespace GoodForBusiness.Logic
         public static CasinoVisitAction Decide(CasinoVisitInput i)
         {
             bool active = i.Phase != CasinoVisitPhase.Idle;
-            if (i.Recall || i.Fleeing || !i.CasinoPresent || !i.VisitEnabled)
+            if (i.Recall || i.Held || !i.CasinoPresent || !i.VisitEnabled)
                 return active ? CasinoVisitAction.Abort : CasinoVisitAction.None;
+            bool blocked = i.TooBig || i.FailedHops >= MaxFailedHops || i.Block != CasinoBlock.None;
             switch (i.Phase)
             {
                 case CasinoVisitPhase.Idle:
-                {
-                    if (i.MonsterNear) return CasinoVisitAction.None;
-                    bool players = i.PlayerGoing || i.PlayersInside > 0;
-                    bool alone = !i.VisitedThisLanding && i.SecondsSinceLanding >= i.AloneDelaySeconds;
-                    if (!players && !alone) return CasinoVisitAction.None;
-                    return (i.TooBig || i.FailedHops >= MaxFailedHops || i.Block != CasinoBlock.None) ? CasinoVisitAction.GoToEntrance : CasinoVisitAction.GoInside;
-                }
                 case CasinoVisitPhase.ToCasino:
-                    if (i.MonsterNear) return CasinoVisitAction.Abort;
-                    if (i.TooBig || i.FailedHops >= MaxFailedHops || i.Block != CasinoBlock.None) return CasinoVisitAction.GoToEntrance;
-                    return CasinoVisitAction.GoInside;
+                    return blocked ? CasinoVisitAction.GoToEntrance : CasinoVisitAction.GoInside;
                 default:
-                    if (i.SawPlayerInside && i.PlayersInside == 0) return CasinoVisitAction.Leave;
-                    if (!i.SawPlayerInside && i.PlayersInside == 0 && !i.PlayerGoing && i.EmptySeconds >= AloneTimeoutSeconds) return CasinoVisitAction.Leave;
                     return CasinoVisitAction.Stay;
             }
         }

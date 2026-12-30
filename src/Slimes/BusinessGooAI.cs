@@ -293,6 +293,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. The API took hold of this slime. Stop walking and forget any plan.</summary>
         internal void HoldForCapture()
         {
+            Casino?.OnPickedUp();
             _mode = Mode.Idle;
             _leg = ScoutLeg.None;
             _fleeUntil = 0f;
@@ -683,7 +684,7 @@ namespace GoodForBusiness.Slimes
             var leg = MapLeg(pos, aboard, onGround, out var legRules);
             var floorTarget = FloorTarget(round, pos, aboard, ref leg, ref legRules);
             if (floorTarget.HasValue) { if (TryFloorTarget(round, pos, floorTarget.Value)) return; }
-            else _stall.Reset();
+            else { _stall.Reset(); _wrongFloor.Reset(); }
             if (leg != null)
             {
                 var c3 = new System.Collections.Generic.List<(float x, float y, float z)>();
@@ -1992,6 +1993,7 @@ namespace GoodForBusiness.Slimes
                 }
                 if (decision == TakeOffTeleportDecision.Skip) { ShipChainHost.LogRefusal(this, "held by the chain or in orbit"); return; }
             }
+            if (Kind == SlimeType.Casino && ModLog.DebugOn && !IsAboard(round)) ModLog.Debug($"Casino Slime: aboard for take-off (teleport: {reason}).");
             LogWhere($"teleport ({reason}; too big {IsTooBig}, stage {SizeStage.Value}, radius {OrbitRadius:0.0} m, chain {ChainState.Value})");
             var home = HomePoint(round);
             if (!IsTooBig)
@@ -2366,7 +2368,6 @@ namespace GoodForBusiness.Slimes
         private void Flee(Vector3 from)
         {
             Scav?.OnFlee();
-            Casino?.OnFlee();
             _fleeUntil = Time.time + SlimeCombat.FleeSeconds;
             _mode = InFacility ? Mode.Inside : Mode.Idle;
             _nextRoll = Mathf.Max(_nextRoll, _fleeUntil);

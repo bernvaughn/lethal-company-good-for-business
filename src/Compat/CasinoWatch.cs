@@ -214,6 +214,25 @@ namespace GoodForBusiness.Compat
         /// <summary>The box of the building's solid (non-trigger) colliders: the walls and roof. Null when it has none.</summary>
         public static Bounds? SolidBounds { get { Look(); return _building != null ? _solidBounds : null; } }
 
+        /// <summary>The casino's footprint (the solid box, else the trigger and hall box). Null when the casino is absent.</summary>
+        public static CasinoFootprint? Footprint
+        {
+            get
+            {
+                var b = SolidBounds ?? Bounds;
+                if (!b.HasValue) return null;
+                var mn = b.Value.min; var mx = b.Value.max;
+                return new CasinoFootprint(mn.x, mx.x, mn.y, mx.y, mn.z, mx.z);
+            }
+        }
+
+        /// <summary>True when the point lies in the casino footprint grown by the margin. False without the casino.</summary>
+        public static bool InFootprint(Vector3 p, float margin)
+        {
+            var fp = Footprint;
+            return fp.HasValue && fp.Value.Holds(p.x, p.y, p.z, margin);
+        }
+
         private static string Describe(List<CasinoInterior> boxes)
         {
             if (boxes.Count == 0) return "none";
