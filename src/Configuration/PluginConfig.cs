@@ -47,6 +47,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> MedicSlimeGrowthCost { get; }
         public ConfigEntry<string> MedicSlimeStageGrowthCosts { get; }
         public ConfigEntry<bool> GoesToHurtPlayers { get; }
+        public ConfigEntry<bool> ComesInsideForHurtPlayers { get; }
         public ConfigEntry<int> HurtPlayerHealth { get; }
         public ConfigEntry<float> HurtPlayerRangeMeters { get; }
         public ConfigEntry<float> HurtPlayerRangeMetersTooBig { get; }
@@ -531,6 +532,7 @@ namespace GoodForBusiness.Configuration
             MedicSlimeStageGrowthCosts = config.Bind("Medic Slime", "StageGrowthCosts", "",
                 new ConfigDescription(PerKindStagesText, null));
             GoesToHurtPlayers = config.Bind("Medic Slime", "GoesToHurtPlayers", true, "Go to badly hurt players outside the facility.");
+            ComesInsideForHurtPlayers = config.Bind("Medic Slime", "ComesInsideForHurtPlayers", true, "A door-size Medic comes into the facility for a badly hurt player inside. It goes by the entrance nearest the player. A too-big Medic waits at that entrance.");
             HurtPlayerHealth = config.Bind("Medic Slime", "HurtPlayerHealth", 50,
                 new ConfigDescription("Go to players below this health.", new AcceptableValueRange<int>(1, 99)));
             HurtPlayerRangeMeters = config.Bind("Medic Slime", "HurtPlayerRangeMeters", 350f,

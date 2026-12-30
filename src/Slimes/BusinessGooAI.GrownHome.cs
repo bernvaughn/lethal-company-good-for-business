@@ -40,7 +40,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. A door-size slime that grew inside the facility starts its trip out.</summary>
         private void BeginGrownHome(StartOfRound round) => BeginIndoorHome(round, null);
 
-        private void BeginIndoorHome(StartOfRound round, string? reason)
+        private void BeginIndoorHome(StartOfRound round, string? reason, int preferDoor = -1)
         {
             if (!IsServer || IsTooBig) return;
             if (GrownHomeInside) return;
@@ -51,7 +51,7 @@ namespace GoodForBusiness.Slimes
             _gh.Watch.Seed(Time.time, 1e9f);
             ClearTripHold(false);
             RefreshDoors(round, true);
-            PickGrownDoor(-1);
+            PickGrownDoor(-1, preferDoor);
             _plan.Rest(0.1f);
         }
 
@@ -63,7 +63,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Picks the nearest entrance by nav length (not <paramref name="exclude"/>), logs it when it is the first pick.</summary>
-        private bool PickGrownDoor(int exclude)
+        private bool PickGrownDoor(int exclude, int prefer = -1)
         {
             if (_entrances.Count == 0) return false;
             var pos = transform.position;
@@ -73,7 +73,7 @@ namespace GoodForBusiness.Slimes
                 float? nav = NavLength(pos, e.inside, out float len) ? len : (float?)null;
                 list.Add(new EntranceOption(e.id, nav, Flat(pos, e.inside)));
             }
-            int id = GrownHome.PickNearest(list, exclude);
+            int id = prefer >= 0 && TryEntrance(prefer, out _) ? prefer : GrownHome.PickNearest(list, exclude);
             if (id < 0) return false;
             bool first = exclude < 0;
             _gh.Door = id;

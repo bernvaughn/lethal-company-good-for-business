@@ -453,6 +453,7 @@ namespace GoodForBusiness.Slimes
             if (door.HasValue && Flat(to, door.Value.Point) < 1.5f) return TryDoorJump(round, door.Value, stuck >= SuperJumpRules.StuckSeconds);
             if (_mode == Mode.ToDoor && !InFacility && Kind != SlimeType.Casino)
             {
+                if (_pt.Active && Flat(to, _pt.DoorOut) < 1.5f) return TryDoorJump(round, ScavDoorTarget(_pt.Door, _pt.DoorOut), stuck >= SuperJumpRules.StuckSeconds);
                 var trip = TripDoorTarget();
                 if (trip.HasValue && Flat(to, trip.Value.Point) < 1.5f) return TryDoorJump(round, trip.Value, stuck >= SuperJumpRules.StuckSeconds);
             }
@@ -571,7 +572,7 @@ namespace GoodForBusiness.Slimes
 
         private string TravelReason()
         {
-            bool need = Kind == SlimeType.Rescue ? _rTarget >= 0 : Kind == SlimeType.Medic && _medicPlayer != null;
+            bool need = Kind == SlimeType.Rescue ? _rTarget >= 0 : Kind == SlimeType.Medic && (_medicPlayer != null || _pt.Active);
             bool toDoor = _mode == Mode.ToDoor;
             return SuperJumpPurpose.Label(Kind == SlimeType.Rescue || Kind == SlimeType.Medic, need,
                 Kind == SlimeType.Distraction && _dTarget != null && !_dTarget.isEnemyDead,

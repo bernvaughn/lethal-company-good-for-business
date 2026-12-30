@@ -7,10 +7,10 @@ using UnityEngine;
 
 namespace GoodForBusiness.Slimes
 {
-    /// <summary>The Medic Slime goes to a badly hurt player outside, by super jump when the player is far. The player still presses E for a bite.</summary>
+    /// <summary>The Medic Slime goes to a badly hurt player outside, by super jump when the player is far. The player still presses E for a bite. A hurt player inside is the shared player trip (<see cref="PlayerInsideTrip"/>).</summary>
     public partial class BusinessGooAI
     {
-        private static readonly ClaimBook<PlayerControllerB> MedicClaims = new ClaimBook<PlayerControllerB>();
+        internal static readonly ClaimBook<PlayerControllerB> MedicClaims = new ClaimBook<PlayerControllerB>();
         private PlayerControllerB? _medicPlayer;
         private float _medicNextPick;
         private float _medicBesideSince = -1f;
@@ -47,6 +47,7 @@ namespace GoodForBusiness.Slimes
         private bool RunMedicCall(StartOfRound round, bool jobsOff)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
+            if (_pt.Active) return RunPlayerTrip(round, jobsOff);
             bool can = cfg.GoesToHurtPlayers.Value && !jobsOff && _sync != null && _sync.Grown.Value && round.shipHasLanded && !round.hangarDoorsClosed
                 && !ShipRecall.Active && !InFacility && !IsAway && !isEnemyDead;
             if (!can) { ClearMedicCall(_medicPlayer != null ? "the Medic cannot go now" : null); return false; }
@@ -73,7 +74,8 @@ namespace GoodForBusiness.Slimes
                 }
                 float range = IsTooBig ? cfg.HurtPlayerRangeMetersTooBig.Value : cfg.HurtPlayerRangeMeters.Value;
                 int pick = MedicCall.Pick(list, level, range, JumpReach);
-                if (pick < 0 || !MedicClaims.TryClaim(me, idx[pick])) return false;
+                if (pick < 0) return TryStartDoorWait(round);
+                if (!MedicClaims.TryClaim(me, idx[pick])) return false;
                 _medicPlayer = idx[pick];
                 _medicBesideSince = -1f;
                 if (DebugOn) ModLog.Debug($"Medic Slime ({SizeText()}) goes to {_medicPlayer.playerUsername} ({_medicPlayer.health} health, {list[pick].Straight:0} m).");
