@@ -12,6 +12,8 @@ namespace GoodForBusiness.Slimes
         private bool _noRestLogged;
         private TooBigRest.DoorWatch _doorWatch;
         private float _nextRestCheck;
+        private int _restFails;
+        private int _restFailLanding;
 
         private static bool RestOnGround(StartOfRound round) =>
             TooBigRest.OnGround(round.shipHasLanded, round.shipIsLeaving, round.inShipPhase, ShipRecall.Active, ShipRecall.SecondsLeft);
@@ -55,8 +57,11 @@ namespace GoodForBusiness.Slimes
             if (_restLanding == id && !_restSpotLocal.HasValue && Time.time < _nextRestCheck) return false;
             _nextRestCheck = Time.time + 2f;
             var tally = new TooBigRest.RejectTally();
-            if (!TryPickLaunchedSpot(round, true, out var spot, tally, p => DoorClearLocal(round, p, r)))
+            if (_restFailLanding != id) { _restFailLanding = id; _restFails = 0; }
+            float widen = Mathf.Min(RestWiden.MaxMeters, _restFails * RestWiden.StepMeters);
+            if (!TryPickLaunchedSpot(round, true, out var spot, tally, p => DoorClearLocal(round, p, r), widen))
             {
+                _restFails++;
                 if (_restLanding != id) _noRestLogged = false;
                 _restLanding = id;
                 _restSpotLocal = null;
