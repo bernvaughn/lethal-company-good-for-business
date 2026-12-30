@@ -139,9 +139,75 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void TouringPickStillWorksWithNoPlayer()
         {
-            var cands = CasinoSpot.Candidates((10f, 10f));
-            Assert.True(CasinoSpot.Pick((10f, 10f), null, null, cands, null!, 0.5f, new System.Random(3), out var spot, out _));
-            Assert.InRange(D(spot, (10f, 10f)), 1.49f, 3.01f);
+            var cands = CasinoSpot.WatchRings((10f, 10f), 0.5f, 0.5f).Select(c => (c.x, c.z)).ToList();
+            float lo = CasinoSpot.MinEdgeDistance(0.5f, 0.5f);
+            Assert.True(CasinoSpot.Pick((10f, 10f), null, null, cands, null!, 0.5f, lo, lo + CasinoSpot.RingSpanMeters, new System.Random(3), out var spot, out _));
+            Assert.InRange(D(spot, (10f, 10f)), lo - 0.001f, lo + CasinoSpot.RingSpanMeters + 0.001f);
+        }
+
+        [Theory]
+        [InlineData(0.5f, 0.3f)]
+        [InlineData(1f, 0.6f)]
+        [InlineData(2f, 1f)]
+        public void NoRingPointLiesInsideTheMinimum(float gameR, float myR)
+        {
+            float min = CasinoSpot.MinEdgeDistance(gameR, myR);
+            var rings = CasinoSpot.WatchRings((3f, -4f), gameR, myR);
+            Assert.Equal(CasinoSpot.RingCount * CasinoSpot.RingBearings, rings.Count);
+            Assert.All(rings, c => Assert.True(D((c.x, c.z), (3f, -4f)) >= min - 1e-3f));
+            Assert.All(rings, c => Assert.True(D((c.x, c.z), (3f, -4f)) - gameR - myR >= CasinoSpot.MinFromGameEdge));
+            for (int r = 0; r < CasinoSpot.RingCount; r++) Assert.Equal(CasinoSpot.RingBearings, rings.Count(c => c.ring == r));
+        }
+
+        [Fact]
+        public void RingTextSaysHowManyPerRing()
+            => Assert.Contains("16 each", CasinoSpot.RingText(1f, 0.5f));
+
+        [Fact]
+        public void PickTakesTheNearestRingThatFits()
+        {
+            var cands = CasinoSpot.WatchRings((0f, 0f), 1f, 0.5f).Select(c => (c.x, c.z)).ToList();
+            float lo = CasinoSpot.MinEdgeDistance(1f, 0.5f);
+            // Block the nearest ring with another slime on every point: the second ring wins.
+            var others = cands.Where(c => D(c, (0f, 0f)) < lo + 0.1f).Select(c => (c.x, c.z, 0.1f)).ToList();
+            Assert.True(CasinoSpot.Pick((0f, 0f), null, null, cands, others, 0.1f, lo, lo + 3f, new System.Random(2), out var spot, out _));
+            Assert.True(D(spot, (0f, 0f)) > lo + 0.5f);
+        }
+
+        [Fact]
+        public void FallbackReturnsAFarCellWhenEveryRingIsBlocked()
+        {
+            // The owner's casino: 66 x 32 m at (-5, 14), 21 games. Cells every 0.75 m. Every cell within 8 m of a game is "blocked" by the runner,
+            // so the fallback must still hand out a cell for each game, beyond the minimum distance.
+            var cells = new List<(float x, float y, float z)>();
+            for (float x = -38f; x <= 28f; x += 0.75f)
+                for (float z = -2f; z <= 30f; z += 0.75f) cells.Add((x, -1.6f, z));
+            var games = new[] { (-20.6f, 5.0f), (-23.6f, 5.0f), (5.0f, 6.4f), (27.0f, 7.7f), (27.3f, 12.3f), (24.2f, 18.6f) };
+            foreach (var g in games)
+            {
+                var order = CasinoSpot.Fallback(cells, g, 1f, 0.5f, null!, 40);
+                Assert.Equal(40, order.Count);
+                float min = CasinoSpot.MinEdgeDistance(1f, 0.5f);
+                Assert.All(order, c => Assert.True(D((c.x, c.z), g) >= min));
+                for (int i = 1; i < order.Count; i++) Assert.True(D((order[i - 1].x, order[i - 1].z), g) <= D((order[i].x, order[i].z), g) + 1e-4f);
+            }
+        }
+
+        [Fact]
+        public void FallbackKeepsApartFromOtherSlimes()
+        {
+            var cells = new List<(float x, float y, float z)> { (3f, 0f, 0f), (6f, 0f, 0f) };
+            var order = CasinoSpot.Fallback(cells, (0f, 0f), 0.5f, 0.5f, new List<(float x, float z, float r)> { (3f, 0f, 0.5f) }, 10);
+            Assert.Single(order);
+            Assert.Equal(6f, order[0].x);
+        }
+
+        [Fact]
+        public void BlockerTextListsTheTopFiveByCount()
+        {
+            var r = new SpotRefusals();
+            foreach (var n in new[] { "Table", "Table", "Table", "Wall", "Wall", "A", "B", "C", "D" }) r.Blocker(n);
+            Assert.Equal("Table x3, Wall x2, A x1, B x1, C x1", r.BlockerText());
         }
 
         [Fact]

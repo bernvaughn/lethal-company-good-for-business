@@ -24,6 +24,15 @@ namespace GoodForBusiness.Logic
     /// <summary>How a slime reacts. The order is the strength.</summary>
     public enum CasinoReact { None = 0, Watch = 1, SmallWin = 2, BigWin = 3, Jackpot = 4, Loss = 5, BigLoss = 6 }
 
+    /// <summary>One slime that reacts, for the result log line.</summary>
+    public readonly struct ReactingSlime
+    {
+        public readonly float Distance;
+        public readonly bool Seen;
+        public readonly bool Resting;
+        public ReactingSlime(float distance, bool seen, bool resting) { Distance = distance; Seen = seen; Resting = resting; }
+    }
+
     /// <summary>Pure rules: a game event becomes one reaction, how long it lasts and a small random delay.</summary>
     public static class CasinoReaction
     {
@@ -39,6 +48,16 @@ namespace GoodForBusiness.Logic
         public const float SmallWinSeconds = 4f;
         public const float BigWinSeconds = 6f;
         public const float JackpotSeconds = 8f;
+
+        /// <summary>"2 slime(s) react (4.2 m, 11.0 m seen)" or "0 slime(s) react". Seen: farther than WatchMeters, with a clear line. Rest: resting.</summary>
+        public static string ReactLine(System.Collections.Generic.IReadOnlyList<ReactingSlime> slimes)
+        {
+            if (slimes == null || slimes.Count == 0) return "0 slime(s) react";
+            var parts = new System.Collections.Generic.List<string>();
+            foreach (var s in slimes)
+                parts.Add(s.Distance.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m" + (s.Seen ? " seen" : "") + (s.Resting ? " resting" : ""));
+            return $"{slimes.Count} slime(s) react ({string.Join(", ", parts)})";
+        }
 
         public static bool IsWin(CasinoReact r) => r == CasinoReact.SmallWin || r == CasinoReact.BigWin || r == CasinoReact.Jackpot;
         public static bool IsLoss(CasinoReact r) => r == CasinoReact.Loss || r == CasinoReact.BigLoss;

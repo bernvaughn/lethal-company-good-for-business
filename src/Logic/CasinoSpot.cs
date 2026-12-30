@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace GoodForBusiness.Logic
 {
@@ -11,36 +12,100 @@ namespace GoodForBusiness.Logic
         public const float AwayFromPlayer = 1.2f;
         public const float AwayFromInteract = 1.2f;
 
+        /// <summary>The rings are this wide, from the minimum watch distance outward.</summary>
+        public const float RingSpanMeters = 3f;
+        public const int RingCount = 5;
+        public const int RingBearings = 16;
+        /// <summary>A fallback cell is at most this far from the game.</summary>
+        public const float FallbackMaxMeters = 40f;
+
+        /// <summary>The nearest a body centre may stand to a game: the edge rule (game radius + body radius + 0.5 m) and the 1.5 m floor.</summary>
+        public static float MinEdgeDistance(float gameRadius, float myRadius)
+            => Math.Max(MinFromGame, gameRadius + myRadius + MinFromGameEdge) + 0.01f;
+
         /// <summary>
-        /// Picks one of the candidate ground points. It is 1.5 to 3 m from the game, at least 1.2 m from the player and from the machine's
-        /// interact point, and apart from other slimes. Yaw is the angle, in degrees, that faces the game. False when nothing fits.
+        /// Candidate points on RingCount rings of RingBearings points, from the minimum distance outward over RingSpanMeters.
+        /// No point lies inside the minimum. Ring is 0 for the nearest.
+        /// </summary>
+        public static List<(float x, float z, int ring)> WatchRings((float x, float z) game, float gameRadius, float myRadius)
+        {
+            float lo = MinEdgeDistance(gameRadius, myRadius);
+            var pts = LaunchSpots.RingPoints(game, lo, lo + RingSpanMeters, RingBearings, RingCount);
+            var list = new List<(float x, float z, int ring)>(pts.Count);
+            for (int i = 0; i < pts.Count; i++) list.Add((pts[i].x, pts[i].z, i / RingBearings));
+            return list;
+        }
+
+        /// <summary>"rings 2.9/3.7/4.4/5.2/5.9 m: 16 each" for the log.</summary>
+        public static string RingText(float gameRadius, float myRadius)
+        {
+            float lo = MinEdgeDistance(gameRadius, myRadius);
+            var radii = new List<string>();
+            for (int i = 0; i < RingCount; i++)
+                radii.Add((lo + RingSpanMeters * i / (RingCount - 1)).ToString("0.0", CultureInfo.InvariantCulture));
+            return $"rings {string.Join("/", radii)} m: {RingBearings} each";
+        }
+
+        /// <summary>
+        /// Picks one of the candidate ground points, from the nearest ring that has a fit. It is lo to hi from the game, at least 1.2 m from the
+        /// player and from the machine's interact point, and apart from other slimes. Yaw is the angle, in degrees, that faces the game.
         /// </summary>
         public static bool Pick((float x, float z) game, (float x, float z)? interact, (float x, float z)? player,
             IReadOnlyList<(float x, float z)> candidates, IReadOnlyList<(float x, float z, float r)> others, float myRadius,
-            Random rng, out (float x, float z) spot, out float yaw)
+            float lo, float hi, Random rng, out (float x, float z) spot, out float yaw)
         {
             spot = default;
             yaw = 0f;
             if (candidates == null || candidates.Count == 0) return false;
-            var fit = new List<(float x, float z)>();
+            var fit = new List<((float x, float z) c, float d)>();
+            float best = float.MaxValue;
             foreach (var c in candidates)
             {
                 float d = Dist(c, game);
-                if (d < MinFromGame || d > MaxFromGame) continue;
+                if (d < lo - 1e-3f || d > hi + 1e-3f) continue;
                 if (interact.HasValue && Dist(c, interact.Value) < AwayFromInteract) continue;
                 if (player.HasValue && Dist(c, player.Value) < AwayFromPlayer) continue;
                 bool clear = true;
                 if (others != null)
                     foreach (var o in others)
                         if (Dist(c, (o.x, o.z)) < o.r + myRadius + LaunchSpots.ApartExtra) { clear = false; break; }
-                if (clear) fit.Add(c);
+                if (!clear) continue;
+                fit.Add((c, d));
+                if (d < best) best = d;
             }
             if (fit.Count == 0) return false;
-            spot = fit[rng.Next(fit.Count)];
+            // The nearest ring: rings are 0.75 m apart or more, so a 0.3 m window holds one ring.
+            fit.RemoveAll(f => f.d > best + 0.3f);
+            spot = fit[rng.Next(fit.Count)].c;
             yaw = YawToward(spot, game);
             return true;
         }
 
+        /// <summary>
+        /// The floor cells to try when no ring spot passes: at or beyond the minimum distance, up to FallbackMaxMeters, apart from other slimes,
+        /// nearest to the game first. The runner takes the first one with room for the body and a line of sight.
+        /// </summary>
+        public static List<(float x, float y, float z)> Fallback(IReadOnlyList<(float x, float y, float z)> cells, (float x, float z) game,
+            float gameRadius, float myRadius, IReadOnlyList<(float x, float z, float r)> others, int maxCells)
+        {
+            var list = new List<((float x, float y, float z) c, float d)>();
+            float lo = MinEdgeDistance(gameRadius, myRadius);
+            if (cells == null) return new List<(float x, float y, float z)>();
+            foreach (var c in cells)
+            {
+                float d = Dist((c.x, c.z), game);
+                if (d < lo || d > FallbackMaxMeters) continue;
+                bool clear = true;
+                if (others != null)
+                    foreach (var o in others)
+                        if (Dist((c.x, c.z), (o.x, o.z)) < o.r + myRadius + LaunchSpots.ApartExtra) { clear = false; break; }
+                if (clear) list.Add((c, d));
+            }
+            list.Sort((a, b) => a.d.CompareTo(b.d));
+            var result = new List<(float x, float y, float z)>();
+            for (int i = 0; i < list.Count && i < maxCells; i++) result.Add(list[i].c);
+            return result;
+        }
 
         // ---- Watching beside the player ----
 
@@ -194,10 +259,6 @@ namespace GoodForBusiness.Logic
             return list;
         }
 
-        /// <summary>Candidate points on rings around the game, for sampling the ground.</summary>
-        public static List<(float x, float z)> Candidates((float x, float z) game)
-            => LaunchSpots.RingPoints(game, MinFromGame, MaxFromGame, 12, 3);
-
         /// <summary>Degrees about the vertical axis, 0 along +z, that look from a point toward a target.</summary>
         public static float YawToward((float x, float z) from, (float x, float z) to)
             => (float)(Math.Atan2(to.x - from.x, to.z - from.z) * 180.0 / Math.PI);
@@ -209,10 +270,28 @@ namespace GoodForBusiness.Logic
         }
     }
 
-    /// <summary>How many watch-spot points each rule refused. For the "no watch spot" log line.</summary>
-    public struct SpotRefusals
+    /// <summary>How many watch-spot points each rule refused, and which colliders blocked them. For the "no watch spot" log line.</summary>
+    public sealed class SpotRefusals
     {
-        public int Cone, NearGame, NoFloor, WrongLevel, NoRoom, Checked;
+        public int Cone, NearGame, NoFloor, WrongLevel, NoRoom, NoSight, OnProp, Checked;
+        private readonly Dictionary<string, int> _blockers = new Dictionary<string, int>();
+
+        public void Blocker(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return;
+            _blockers.TryGetValue(name, out int n);
+            _blockers[name] = n + 1;
+        }
+
+        /// <summary>The names that blocked most points, "Table_01 x7, Wall x3". Empty when none.</summary>
+        public string BlockerText(int top = 5)
+        {
+            var list = new List<KeyValuePair<string, int>>(_blockers);
+            list.Sort((a, b) => b.Value != a.Value ? b.Value.CompareTo(a.Value) : string.CompareOrdinal(a.Key, b.Key));
+            var parts = new List<string>();
+            for (int i = 0; i < list.Count && i < top; i++) parts.Add($"{list[i].Key} x{list[i].Value}");
+            return string.Join(", ", parts);
+        }
 
         public string Text()
         {
@@ -221,8 +300,10 @@ namespace GoodForBusiness.Logic
             Add(Cone, "in the view cone");
             Add(NearGame, "too near the game");
             Add(NoFloor, "no floor hit");
+            Add(OnProp, "on a prop");
             Add(WrongLevel, "wrong level or outside");
             Add(NoRoom, "no room for the body");
+            Add(NoSight, "without sight");
             return parts.Count == 0 ? "none refused" : string.Join(", ", parts);
         }
     }

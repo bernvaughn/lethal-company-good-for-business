@@ -111,5 +111,13 @@ namespace GoodForBusiness.Tests
             Assert.True(BuildingClearance.Counts(new ColliderFacts { IsTerrain = true, RiseAboveFloor = 3f, LargestExtent = 500f }));
             Assert.True(BuildingClearance.Counts(new ColliderFacts { LargestExtent = 5f }));
         }
+
+        [Fact]
+        public void CasinoCounts_IgnoresNarrowPropsButKeepsTables()
+        {
+            Assert.False(BuildingClearance.CasinoCounts(new ColliderFacts { LargestExtent = 1f, LargestFlatExtent = 0.5f })); // a stool
+            Assert.True(BuildingClearance.CasinoCounts(new ColliderFacts { LargestExtent = 2f, LargestFlatExtent = 2f })); // a table
+            Assert.False(BuildingClearance.CasinoCounts(new ColliderFacts { LargestExtent = 2f, LargestFlatExtent = 2f, IsSlime = true }));
+        }
     }
 }
