@@ -57,6 +57,13 @@ namespace GoodForBusiness.Logic
 
         public const float ForcedMinMeters = 1f;
 
+        /// <summary>A stall escape must move the slime at least ForcedMinMeters. A jump of 0 m is no escape.</summary>
+        public static bool IsEscape((float x, float y, float z) from, (float x, float y, float z) landing)
+        {
+            float dx = landing.x - from.x, dy = landing.y - from.y, dz = landing.z - from.z;
+            return Math.Sqrt(dx * dx + dy * dy + dz * dz) >= ForcedMinMeters;
+        }
+
         private static float Flat((float x, float y, float z) a, (float x, float y, float z) b)
         {
             float dx = a.x - b.x, dz = a.z - b.z;

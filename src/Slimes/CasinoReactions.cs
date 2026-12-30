@@ -50,10 +50,11 @@ namespace GoodForBusiness.Slimes
                 {
                     if (!Eligible(s)) continue;
                     float d = Vector3.Distance(s.transform.position, pos);
-                    if (d > meters) continue;
+                    bool watched = s.Goo != null && s.Goo.Casino != null && s.Goo.Casino.Watches(pos);
+                    if (d > meters && !watched) continue;
                     // The nearest game that runs, counting this one.
                     float nearest = CasinoWatch.NearestActive(s.transform.position, out _, out float nd) ? nd : -1f;
-                    if (!CasinoReaction.IsNearestGame(d, nearest, meters)) continue;
+                    if (!CasinoReaction.IsNearestGame(d, nearest, meters, watched)) continue;
                     s.HostCasinoReact(react, pos, CasinoReaction.Delay(UnityEngine.Random.value), e.Step);
                     reacting++;
                 }
@@ -79,7 +80,8 @@ namespace GoodForBusiness.Slimes
                 foreach (var s in SlimeNetworkSync.All)
                 {
                     if (!Eligible(s)) continue;
-                    if (!CasinoWatch.NearestActive(s.transform.position, out var game, out float d) || game == null || d > meters) continue;
+                    if (!CasinoWatch.NearestActive(s.transform.position, out var game, out float d) || game == null) continue;
+                    if (d > meters && !(s.Goo != null && s.Goo.Casino != null && s.Goo.Casino.Watches(game.Pos))) continue;
                     s.HostCasinoReact(CasinoReact.Watch, game.Pos, 0f, game.Step);
                 }
             }

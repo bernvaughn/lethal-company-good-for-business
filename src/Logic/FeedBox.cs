@@ -27,6 +27,14 @@ namespace GoodForBusiness.Logic
         /// <summary>Local box centre at scale 1.</summary>
         public static (float x, float y, float z) Center => (0f, (BodyHeight(1f) + Pad) / 2f, 0f);
 
+        /// <summary>Hit box size (shovel, knife, shotgun) at body scale k: the dome box, grown with the body.</summary>
+        public static (float x, float y, float z) HitBoxSize(float scale) =>
+            (Size.x * scale, Size.y * scale, Size.z * scale);
+
+        /// <summary>Hit box centre at body scale k.</summary>
+        public static (float x, float y, float z) HitBoxCenter(float scale) =>
+            (Center.x * scale, Center.y * scale, Center.z * scale);
+
         public static float HalfWidth(float scale) => Size.x / 2f * scale;
         public static float CenterY(float scale) => Center.y * scale;
     }

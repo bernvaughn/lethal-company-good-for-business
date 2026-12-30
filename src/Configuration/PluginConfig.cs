@@ -661,7 +661,7 @@ namespace GoodForBusiness.Configuration
             CasinoReactToGames = config.Bind("Casino Slime", "ReactToGames", true,
                 "When true, a Casino Slime cheers when a player wins a casino game, flinches when a player loses, and watches a game that runs. Works with Lethal Casino and Lethal Casino Plus. A baby slime reacts too.");
             CasinoWatchMeters = config.Bind("Casino Slime", "WatchMeters", ConfigRules.CasinoWatchMetersDefault,
-                new ConfigDescription("How far from a game a Casino Slime reacts to it, in metres. It reacts to the nearest game that is played.",
+                new ConfigDescription("How far from a game a Casino Slime reacts to it, in metres. It reacts to the nearest game that is played. A slime that is watching a game from a spot farther away reacts to that game at any distance.",
                     new AcceptableValueRange<float>(ConfigRules.CasinoWatchMetersMin, ConfigRules.CasinoWatchMetersMax)));
             CasinoWatchDistance = config.Bind("Casino Slime", "WatchDistance", ConfigRules.CasinoWatchDistanceDefault,
                 new ConfigDescription("How far from the player a watching Casino Slime stands, in metres (the middle of a 1 m ring). It stays out of the player's view of the game. In a tight room it stands up to 5 m away.",

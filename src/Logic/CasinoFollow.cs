@@ -57,6 +57,8 @@ namespace GoodForBusiness.Logic
     public static class CasinoFloor
     {
         public const float Tolerance = 0.3f;
+        /// <summary>A height difference above this is a level change (see CasinoLevel). A plain hop never makes one.</summary>
+        public const float StepTolerance = CasinoLevel.StepTolerance;
         public const float HopBackMeters = 10f;
 
         public static bool Accept(float floorY, float landingY, bool insideAtLanding)
