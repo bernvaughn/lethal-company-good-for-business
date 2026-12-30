@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using GoodForBusiness.Core;
+using GoodForBusiness.Compat;
 using GoodForBusiness.Logic;
 using GoodForBusiness.Patches;
 using Unity.Netcode;
@@ -477,12 +479,49 @@ namespace GoodForBusiness.Slimes
             LaunchEnabled && !IsTooBig && !isEnemyDead && !Captured && !IsFloating && !IsAway && !InFacility
             && _sync != null && r.elevatorTransform != null && !IsAboard(r);
 
+        /// <summary>The casino door when this slime is a Casino Slime inside the casino at take-off; else null.</summary>
+        internal CasinoDoor? CasinoRoute(Vector3 from) => Kind == SlimeType.Casino && CasinoWatch.Present && CasinoWatch.Inside(from) ? CasinoWatch.Door() : null;
+
+        /// <summary>Seconds of hop and glide before the arc of a routed take-off flight.</summary>
+        internal float TakeOffLead(Vector3 from)
+        {
+            var d = CasinoRoute(from);
+            return d == null ? 0f : DoorRoute.HopSeconds(DoorRoute.Dist((from.x, from.y, from.z), (d.Inside.x, d.Inside.y, d.Inside.z))) + DoorRoute.GlideSeconds;
+        }
+
+        /// <summary>Host only. A Casino Slime on the lowered floor with no walk route out hops to the door and glides out.</summary>
+        internal bool HopOutOfCasino(StartOfRound round)
+        {
+            var door = CasinoWatch.Door();
+            if (door == null || Captured || isEnemyDead || IsTooBig || SlimeLaunch.IsLaunching(_sync)) return false;
+            var from = transform.position;
+            var dir = door.Outside - door.Inside; dir.y = 0f;
+            dir = dir.sqrMagnitude > 0.01f ? dir.normalized : Vector3.forward;
+            var to = door.Outside + dir * 1.5f;
+            _hopper?.CancelForCapture();
+            _launchInward = false;
+            _mode = Mode.Idle;
+            float lead = TakeOffLead(from);
+            _plan.Rest(lead + 1.5f);
+            if (ModLog.DebugOn) ModLog.Debug("Casino Slime: hopped out of the lowered floor (no walk route).");
+            SendLaunch(from, to, 0.4f, 0.5f, 0f, false, true, door.Inside, door.Outside, default, "casino hop out");
+            return true;
+        }
+
+        private void Log_CasinoHome(Vector3 from)
+        {
+            if (!ModLog.DebugOn) return;
+            ModLog.Debug($"Casino Slime: going home for take-off from ({from.x:0.0}, {from.y:0.0}, {from.z:0.0}) (inside the casino, by the entrance).");
+        }
+
         /// <summary>Host only. Flies this slime home from where it is, in ship-local space, after <paramref name="delay"/> seconds.</summary>
         internal void BeginTakeOffFlight(StartOfRound r, float distance, float delay, float duration)
         {
             _hopper?.CancelForCapture();
             var from = transform.position;
             var to = InsideDoorPoint(r);
+            var cdoor = CasinoRoute(from);
+            if (cdoor != null) distance = Vector3.Distance(cdoor.Outside, to);
             float peak = TakeOffFlight.Peak(distance);
             if (ShipHullBox.TryGetTop(r, out float topLocal) && r.elevatorTransform != null)
             {
@@ -493,10 +532,18 @@ namespace GoodForBusiness.Slimes
             _launchInward = true;
             _launchTo = to;
             _mode = Mode.Idle;
-            _plan.Rest(delay + duration + 1f);
+            float lead = 0f;
+            if (cdoor != null)
+            {
+                lead = TakeOffLead(from);
+                peak = Mathf.Max(TakeOffFlight.Peak(distance), peak);
+                Log_CasinoHome(from);
+            }
+            _plan.Rest(delay + lead + duration + 1f);
             if (ModLog.DebugOn)
-                ModLog.Debug($"Slime flies home (take-off, {Kind}): from {distance:0.0} m");
-            SendLaunch(from, to, duration, peak, delay, true, false, default, default, default, "take-off");
+                ModLog.Debug($"Slime flies home (take-off, {Kind}): from {distance:0.0} m{(cdoor != null ? ", out by the casino door" : "")}");
+            if (cdoor != null) SendLaunch(from, to, duration, peak, delay, true, true, cdoor.Inside, cdoor.Outside, default, "take-off");
+            else SendLaunch(from, to, duration, peak, delay, true, false, default, default, default, "take-off");
         }
 
         [ClientRpc]
@@ -649,6 +696,7 @@ namespace GoodForBusiness.Slimes
             {
                 _takeOffFlight = false;
                 _mode = Mode.Idle;
+                if (Kind == SlimeType.Casino && ModLog.DebugOn) ModLog.Debug("Casino Slime: aboard for take-off (flight).");
                 Scav?.OnRecall(round);
                 Casino?.OnRecall();
                 if (Porter != null && Porter.CarriedCount > 0) Porter.End("ship taking off");
@@ -922,7 +970,9 @@ namespace GoodForBusiness.Slimes
                 dist.Add(ShipHullBox.Distance(round, g.transform.position));
             }
             if (goos.Count == 0) return;
-            var plan = TakeOffFlight.Plan(dist, 0f);
+            var leads = new List<float>();
+            foreach (var g in goos) leads.Add(g.TakeOffLead(g.transform.position));
+            var plan = TakeOffFlight.Plan(dist, 0f, leads);
             int flying = 0, teleported = 0;
             for (int i = 0; i < goos.Count; i++)
             {

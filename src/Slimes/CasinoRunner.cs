@@ -25,6 +25,8 @@ namespace GoodForBusiness.Slimes
         private CasinoVisitPhase _phase = CasinoVisitPhase.Idle;
         private Vector3 _goal;
         private bool _hold;
+        private bool _stays;
+        private bool _noMoreVisits;
         private int _landing = -1;
         private float _landedAt;
         private float _aloneDelay = 45f;
@@ -68,10 +70,11 @@ namespace GoodForBusiness.Slimes
             try
             {
                 var cfg = GoodForBusinessPlugin.ModConfig;
+                _stays = cfg.CasinoStaysInCasino.Value;
                 int landing = SlimeLaunch.LandingId;
                 if (landing != _landing)
                 {
-                    if (Active) Finish(false, "new landing");
+                    if (Active) Finish(false, CasinoVisitEnd.NewLanding);
                     _landing = landing;
                     _landedAt = Time.time;
                     _aloneDelay = CasinoVisit.AloneDelay(UnityEngine.Random.value);
@@ -79,6 +82,7 @@ namespace GoodForBusiness.Slimes
                     _failedHops = 0;
                     _block = CasinoBlock.None;
                     _retryAt = 0f;
+                    _noMoreVisits = false;
                 }
                 bool landed = round.shipHasLanded && !round.inShipPhase && !round.shipIsLeaving;
                 if (!Active && round.hangarDoorsClosed) landed = false; // a visit starts only once the door is open
@@ -87,6 +91,7 @@ namespace GoodForBusiness.Slimes
                 bool going = present && CasinoWatch.PlayerGoing(PlayerGoingMeters);
                 var pos = _goo.transform.position;
                 ChipTick(landed, pos);
+                if (present) LogLoweredFloor(round);
                 if (_phase == CasinoVisitPhase.ToCasino) _failedHops = Math.Max(_failedHops, _goo.PlanFailedHops);
                 if (_phase == CasinoVisitPhase.ToCasino && _failedHops >= CasinoVisit.MaxFailedHops && _block == CasinoBlock.None)
                     _block = _leg == Leg.Door ? CasinoBlock.DoorUnreachable : CasinoBlock.DoorBlocked;
@@ -111,18 +116,19 @@ namespace GoodForBusiness.Slimes
                     Recall = GoodForBusiness.Patches.ShipRecall.Active || round.shipIsLeaving || !landed,
                     Fleeing = _goo.Captured || _goo.isEnemyDead,
                     MonsterNear = monster < turnBack,
+                    StaysInCasino = _stays,
                 };
                 if (_phase == CasinoVisitPhase.Idle)
                 {
                     // Out of the ship, free and not busy. A launch and the other jobs come first.
-                    if (Time.time < _retryAt || _goo.AboardNow(round) || _goo.InFacility || _goo.Hopping) return false;
+                    if (_noMoreVisits || Time.time < _retryAt || _goo.AboardNow(round) || _goo.InFacility || _goo.Hopping) return false;
                 }
                 return Act(CasinoVisit.Decide(i), inside, pos);
             }
             catch (Exception e)
             {
                 ModLog.WarnEvery($"Casino visit problem: {e.Message}");
-                Finish(true, "error");
+                Finish(true, CasinoVisitEnd.Error);
                 return false;
             }
         }
@@ -149,10 +155,10 @@ namespace GoodForBusiness.Slimes
                 case CasinoVisitAction.Stay:
                     return _phase == CasinoVisitPhase.AtEntrance ? Entrance(pos) : GoInside(inside, pos);
                 case CasinoVisitAction.Leave:
-                    Finish(false, "the last player left");
+                    Finish(false, _sawPlayer ? CasinoVisitEnd.LastPlayerLeft : CasinoVisitEnd.AloneTimeout);
                     return false;
                 case CasinoVisitAction.Abort:
-                    Finish(true, "turned back");
+                    Finish(true, CasinoVisitEnd.Danger);
                     return false;
             }
             return false;
@@ -204,7 +210,7 @@ namespace GoodForBusiness.Slimes
         private bool Entrance(Vector3 pos)
         {
             var door = CasinoWatch.Door();
-            if (door == null) { Finish(true, "no entrance"); return false; }
+            if (door == null) { Finish(true, CasinoVisitEnd.Unreachable); return false; }
             _phase = CasinoVisitPhase.AtEntrance;
             string why = CasinoVisit.Why(_goo.IsTooBig, _block);
             bool planFailed = _goo.PlanFailedHops >= CasinoVisit.MaxFailedHops;
@@ -495,10 +501,13 @@ namespace GoodForBusiness.Slimes
 
         // ---- End ----
 
-        private void Finish(bool abort, string why)
+        private void Finish(bool abort, CasinoVisitEnd why)
         {
             if (_phase == CasinoVisitPhase.Idle) return;
-            Log("visit ended: " + why + ".");
+            var plan = CasinoVisit.AfterEnd(why, _stays);
+            if (!_stays) plan.HeadHome = abort; // the old rule: an abort goes home, a normal leave halts
+            var text = CasinoVisit.EndText(why);
+            Log(plan.Paused ? $"visit paused: {text}; it goes back in after." : $"visit ended: {text}.");
             _goo.CasinoJumpDoor = null;
             _goo.NoteLeftDoor("casino entrance");
             _phase = CasinoVisitPhase.Idle;
@@ -507,18 +516,60 @@ namespace GoodForBusiness.Slimes
             _tourPos = null;
             _block = CasinoBlock.None;
             _emptySince = -1f;
-            _retryAt = Time.time + (abort ? RetrySeconds : 5f);
+            if (plan.RetrySeconds < 0f) { _noMoreVisits = true; _retryAt = Time.time + 1e6f; }
+            else _retryAt = Time.time + plan.RetrySeconds;
             var round = StartOfRound.Instance;
             if (round == null) return;
-            if (abort) _goo.ScavHeadHome(round);
+            if (SlimeLaunch.IsLaunching(_goo.Sync) || plan.Paused) return; // a flight owns the slime
+            if (plan.HeadHome && why != CasinoVisitEnd.TakeOff && NoWalkOut(_goo.transform.position) && _goo.HopOutOfCasino(round)) return;
+            if (plan.HeadHome) _goo.ScavHeadHome(round);
             else _goo.ScavHalt();
+        }
+
+        /// <summary>True when the slime stands inside the casino on the lowered floor and the walk data has no route to the door.</summary>
+        private static bool NoWalkOut(Vector3 pos)
+        {
+            var door = CasinoWatch.Door();
+            if (door == null || !CasinoWatch.Inside(pos)) return false;
+            if (pos.y > door.Inside.y - LoweredDrop) return false;
+            return !ProbedGround.TryPath(pos, door.Inside, out _);
+        }
+
+        private const float LoweredDrop = 0.5f;
+        private int _floorLogged = -1;
+
+        /// <summary>Once per landing: how many cells of the lowered floor the probed walk data links to the door.</summary>
+        private void LogLoweredFloor(StartOfRound round)
+        {
+            if (!Debug || _floorLogged == _landing || !ProbedGround.Active(round)) return;
+            var door = CasinoWatch.Door();
+            var b = CasinoWatch.Bounds;
+            if (door == null || !b.HasValue) return;
+            _floorLogged = _landing;
+            int cells = 0, reach = 0;
+            var bb = b.Value;
+            for (float x = bb.min.x; x <= bb.max.x; x += 2f)
+                for (float z = bb.min.z; z <= bb.max.z; z += 2f)
+                {
+                    if (!ProbedGround.Sample(new Vector3(x, door.Inside.y - 1f, z), 2.5f, out var g)) continue;
+                    if (g.y > door.Inside.y - LoweredDrop || !CasinoWatch.Inside(g)) continue;
+                    cells++;
+                    if (ProbedGround.TryPath(g, door.Inside, out _)) reach++;
+                }
+            Log($"walk data: lowered floor {cells} cells (2 m apart), {reach} reach the door{(cells > 0 && reach == 0 ? "; a slime there hops out by the entrance" : "")}.");
         }
 
         // ---- Hooks from the slime ----
 
-        public void OnFlee() { if (Active) Finish(true, "fled"); }
-        public void OnDeath() { if (Active) Finish(true, "slime died"); }
-        public void OnRecall(string reason = "ship taking off") { if (Active) Finish(true, reason); }
+        public void OnFlee() { if (Active) Finish(true, CasinoVisitEnd.Danger); }
+        public void OnDeath() { if (Active) Finish(true, CasinoVisitEnd.Died); }
+        public void OnPickedUp() { if (Active) Finish(false, CasinoVisitEnd.PickedUp); }
+        public void OnRecall(string reason = "ship taking off")
+        {
+            if (!Active) return;
+            var why = CasinoVisit.EndFor(reason);
+            Finish(why != CasinoVisitEnd.LandingLaunch, why);
+        }
 
         private static float Flat(Vector3 a, Vector3 b)
         {

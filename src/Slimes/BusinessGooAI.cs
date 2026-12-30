@@ -293,6 +293,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. The API took hold of this slime. Stop walking and forget any plan.</summary>
         internal void HoldForCapture()
         {
+            Casino?.OnPickedUp();
             _mode = Mode.Idle;
             _leg = ScoutLeg.None;
             _fleeUntil = 0f;
@@ -1992,6 +1993,7 @@ namespace GoodForBusiness.Slimes
                 }
                 if (decision == TakeOffTeleportDecision.Skip) { ShipChainHost.LogRefusal(this, "held by the chain or in orbit"); return; }
             }
+            if (Kind == SlimeType.Casino && ModLog.DebugOn && !IsAboard(round)) ModLog.Debug($"Casino Slime: aboard for take-off (teleport: {reason}).");
             LogWhere($"teleport ({reason}; too big {IsTooBig}, stage {SizeStage.Value}, radius {OrbitRadius:0.0} m, chain {ChainState.Value})");
             var home = HomePoint(round);
             if (!IsTooBig)

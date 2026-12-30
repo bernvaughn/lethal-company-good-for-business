@@ -111,6 +111,7 @@ namespace GoodForBusiness.Slimes
                 sync.transform.position = from;
                 from = ship.InverseTransformPoint(from);
                 to = ship.InverseTransformPoint(to);
+                if (route) { via1 = ship.InverseTransformPoint(via1); via2 = ship.InverseTransformPoint(via2); }
                 _localFlights++;
                 if (!aboard) HoldDoorView(round);
             }
@@ -122,7 +123,7 @@ namespace GoodForBusiness.Slimes
             }
             var flight = new Flight { Sync = sync, Goo = goo, From = from, To = to, Start = Time.time, Duration = duration, Peak = peak, Delay = delay, Local = local, Aboard = aboard && local, WindUp = Mathf.Max(0f, windUp), Super = super, Strength = strength };
             if (super) flight.Visual = sync.GetComponent<BabySlime>();
-            if (route && !local)
+            if (route)
             {
                 flight.HasRoute = true;
                 flight.Via1 = via1;

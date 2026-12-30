@@ -106,6 +106,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> CasinoChipValueRangePerSizeStage { get; }
         public ConfigEntry<bool> CasinoEatsKeys { get; }
         public ConfigEntry<bool> CasinoVisitCasino { get; }
+        public ConfigEntry<bool> CasinoStaysInCasino { get; }
         public ConfigEntry<bool> CasinoReactToGames { get; }
         public ConfigEntry<float> CasinoWatchMeters { get; }
 
@@ -637,6 +638,8 @@ namespace GoodForBusiness.Configuration
                 "When true, a Casino Slime eats a key, which is worth 0, so it feeds a random amount. Other kinds still refuse keys. This ignores the Key entry of NeverEatNames for Casino Slimes only.");
             CasinoVisitCasino = config.Bind("Casino Slime", "VisitCasino", true,
                 "When true, a grown Casino Slime on the Company moon goes to the casino (Lethal Casino) and stands near the game a player uses. It follows a player who walks there, or goes by itself after a while. A too-big one waits by the entrance.");
+            CasinoStaysInCasino = config.Bind("Casino Slime", "StaysInCasino", true,
+                "When true, a door-size Casino Slime on the Company moon goes to the casino soon after landing and stays for the whole landing, with or without a player inside. It leaves for take-off, danger, or when a player picks it up, and goes back in afterwards. When false, it leaves when the last player leaves.");
             CasinoReactToGames = config.Bind("Casino Slime", "ReactToGames", true,
                 "When true, a Casino Slime cheers when a player wins a casino game, flinches when a player loses, and watches a game that runs. Works with Lethal Casino and Lethal Casino Plus. A baby slime reacts too.");
             CasinoWatchMeters = config.Bind("Casino Slime", "WatchMeters", ConfigRules.CasinoWatchMetersDefault,

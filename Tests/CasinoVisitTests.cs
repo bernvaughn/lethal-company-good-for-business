@@ -174,5 +174,114 @@ namespace GoodForBusiness.Tests
 
         [Fact]
         public void TooBigKeepsItsOwnReason() => Assert.Equal("too big to fit", CasinoVisit.Why(true, CasinoBlock.NoRoute));
-    }
+    
+        // ---- StaysInCasino ----
+
+        private static CasinoVisitInput Stays() { var i = Base(); i.StaysInCasino = true; return i; }
+
+        [Fact]
+        public void Stays_GoesInAtOnceWithNoPlayer()
+        {
+            var i = Stays();
+            i.SecondsSinceLanding = 0f;
+            Assert.Equal(CasinoVisitAction.GoInside, CasinoVisit.Decide(i));
+            i.VisitedThisLanding = true; // a second visit after a pause
+            Assert.Equal(CasinoVisitAction.GoInside, CasinoVisit.Decide(i));
+        }
+
+        [Fact]
+        public void Stays_WhenTheLastPlayerLeaves()
+        {
+            var i = Stays();
+            i.Phase = CasinoVisitPhase.Inside; i.SawPlayerInside = true; i.PlayersInside = 0;
+            Assert.Equal(CasinoVisitAction.Stay, CasinoVisit.Decide(i));
+            i.SawPlayerInside = false; i.EmptySeconds = 500f;
+            Assert.Equal(CasinoVisitAction.Stay, CasinoVisit.Decide(i));
+        }
+
+        [Fact]
+        public void Stays_AcrossALandingLaunch()
+        {
+            Assert.Equal(CasinoVisitEnd.LandingLaunch, CasinoVisit.EndFor("landing launch"));
+            Assert.Equal(CasinoVisitEnd.LandingLaunch, CasinoVisit.EndFor("late landing launch"));
+            Assert.Equal(CasinoVisitEnd.LandingLaunch, CasinoVisit.EndFor("leftover at landing start"));
+            var plan = CasinoVisit.AfterEnd(CasinoVisitEnd.LandingLaunch, true);
+            Assert.True(plan.Paused);
+            Assert.False(plan.HeadHome);
+            Assert.True(plan.RetrySeconds >= 0f);
+            var i = Stays(); i.VisitedThisLanding = true;
+            Assert.Equal(CasinoVisitAction.GoInside, CasinoVisit.Decide(i));
+        }
+
+        [Fact]
+        public void Stays_EndsAtTakeOff()
+        {
+            var i = Stays();
+            i.Phase = CasinoVisitPhase.Inside; i.Recall = true;
+            Assert.Equal(CasinoVisitAction.Abort, CasinoVisit.Decide(i));
+            Assert.Equal(CasinoVisitEnd.TakeOff, CasinoVisit.EndFor("ship taking off"));
+            var plan = CasinoVisit.AfterEnd(CasinoVisitEnd.TakeOff, true);
+            Assert.True(plan.HeadHome);
+            Assert.True(plan.RetrySeconds < 0f);
+        }
+
+        [Fact]
+        public void Stays_EndsAfterDangerAndResumes()
+        {
+            var i = Stays();
+            i.Phase = CasinoVisitPhase.Inside; i.Fleeing = true;
+            Assert.Equal(CasinoVisitAction.Abort, CasinoVisit.Decide(i));
+            var plan = CasinoVisit.AfterEnd(CasinoVisitEnd.Danger, true);
+            Assert.False(plan.HeadHome);
+            Assert.True(plan.RetrySeconds > 0f);
+            var back = Stays(); back.VisitedThisLanding = true;
+            Assert.Equal(CasinoVisitAction.GoInside, CasinoVisit.Decide(back));
+        }
+
+        [Fact]
+        public void Stays_WaitsWhileAMonsterIsNear()
+        {
+            var i = Stays(); i.MonsterNear = true;
+            Assert.Equal(CasinoVisitAction.None, CasinoVisit.Decide(i));
+        }
+
+        [Fact]
+        public void Stays_TooBigWaitsAtTheEntrance()
+        {
+            var i = Stays(); i.TooBig = true;
+            Assert.Equal(CasinoVisitAction.GoToEntrance, CasinoVisit.Decide(i));
+            i.Phase = CasinoVisitPhase.AtEntrance;
+            Assert.Equal(CasinoVisitAction.Stay, CasinoVisit.Decide(i));
+        }
+
+        [Fact]
+        public void SettingOff_KeepsTheOldRule()
+        {
+            var i = Base();
+            i.Phase = CasinoVisitPhase.Inside; i.SawPlayerInside = true; i.PlayersInside = 0;
+            Assert.Equal(CasinoVisitAction.Leave, CasinoVisit.Decide(i));
+            var idle = Base();
+            Assert.Equal(CasinoVisitAction.None, CasinoVisit.Decide(idle));
+            var plan = CasinoVisit.AfterEnd(CasinoVisitEnd.LandingLaunch, false);
+            Assert.False(plan.Paused);
+            Assert.True(plan.HeadHome);
+        }
+
+        [Fact]
+        public void EveryEndHasText()
+        {
+            foreach (CasinoVisitEnd e in System.Enum.GetValues(typeof(CasinoVisitEnd)))
+                Assert.False(string.IsNullOrEmpty(CasinoVisit.EndText(e)));
+        }
+
+        [Fact]
+        public void TakeOffPlan_CountsTheLeadOfARoutedSlime()
+        {
+            var plan = TakeOffFlight.Plan(new[] { 10f }, 0f, new[] { 1.0f });
+            Assert.True(plan[0].Fly);
+            Assert.True(plan[0].Delay + 1.0f + plan[0].Duration <= TakeOffFlight.WindowSeconds + 0.001f);
+            var late = TakeOffFlight.Plan(new[] { 10f }, 0f, new[] { 10f });
+            Assert.False(late[0].Fly);
+        }
+}
 }
