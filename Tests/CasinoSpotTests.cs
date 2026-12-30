@@ -117,6 +117,15 @@ namespace GoodForBusiness.Tests
             Assert.True(CasinoSpot.NeedsBackOff((0f, -1.5f), 0.5f, Player, (0f, 3f))); // 1.0 m gap
             Assert.True(CasinoSpot.NeedsBackOff((0.5f, 3f), 0.5f, Player, (0f, 3f)));  // in the cone
             Assert.False(CasinoSpot.NeedsBackOff((0f, -2.5f), 0.5f, Player, (0f, 3f)));
+            Assert.False(CasinoSpot.NeedsBackOff((0f, 20f), 0.5f, Player, (0f, 30f))); // in the cone, 20 m away
+        }
+
+        [Fact]
+        public void RefusalExpires()
+        {
+            Assert.True(CasinoSpot.RefusalLive(10f, 0f));
+            Assert.False(CasinoSpot.RefusalLive(31f, 0f));
+            Assert.False(CasinoSpot.RefusalLive(5f, 3.5f));
         }
 
         [Fact]

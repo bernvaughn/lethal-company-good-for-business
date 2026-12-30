@@ -129,6 +129,13 @@ namespace GoodForBusiness.Logic
 
         /// <summary>As above. A slime whose visit watches this very game (a sight spot too far for WatchMeters) reacts at any distance.</summary>
         public static bool IsNearestGame(float distanceToEvent, float nearestActive, float meters, bool watched)
-            => watched || distanceToEvent <= meters && (nearestActive < 0f || distanceToEvent <= nearestActive + 0.01f);
+            => IsNearestGame(distanceToEvent, nearestActive, meters, watched, false);
+
+        /// <summary>As above. A slime inside the casino that sees the game or the playing player reacts at any distance, unless a nearer game runs.</summary>
+        public static bool IsNearestGame(float distanceToEvent, float nearestActive, float meters, bool watched, bool seen)
+        {
+            bool nearest = nearestActive < 0f || distanceToEvent <= nearestActive + 0.01f;
+            return watched || ((distanceToEvent <= meters || seen) && nearest);
+        }
     }
 }

@@ -13,9 +13,12 @@ namespace GoodForBusiness.Logic
         /// <summary>Seconds since this player last played. Large when never.</summary>
         public readonly float SincePlay;
 
-        public CasinoPlayerState(ulong id, float activeDistance, float nearestGameDistance, float sincePlay)
+        /// <summary>True when an active game names this player, or this player's last play is that active game. Counts at any distance.</summary>
+        public readonly bool OwnsActive;
+
+        public CasinoPlayerState(ulong id, float activeDistance, float nearestGameDistance, float sincePlay, bool ownsActive = false)
         {
-            Id = id; ActiveDistance = activeDistance; NearestGameDistance = nearestGameDistance; SincePlay = sincePlay;
+            Id = id; ActiveDistance = activeDistance; NearestGameDistance = nearestGameDistance; SincePlay = sincePlay; OwnsActive = ownsActive;
         }
     }
 
@@ -27,7 +30,7 @@ namespace GoodForBusiness.Logic
         public const float RecentSeconds = 60f;
 
         public static bool Qualifies(CasinoPlayerState p)
-            => p.ActiveDistance <= RunningMeters || (p.NearestGameDistance <= NearGameMeters && p.SincePlay <= RecentSeconds);
+            => p.OwnsActive || p.ActiveDistance <= RunningMeters || (p.NearestGameDistance <= NearGameMeters && p.SincePlay <= RecentSeconds);
 
         /// <summary>The player to watch, or null when nobody plays near a game (the slime tours). The current player wins while they qualify.</summary>
         public static ulong? Pick(IReadOnlyList<CasinoPlayerState> players, ulong? current)
@@ -39,7 +42,7 @@ namespace GoodForBusiness.Logic
             {
                 if (!Qualifies(p)) continue;
                 if (current.HasValue && p.Id == current.Value) return p.Id;
-                float age = p.ActiveDistance <= RunningMeters ? 0f : p.SincePlay;
+                float age = p.OwnsActive || p.ActiveDistance <= RunningMeters ? 0f : p.SincePlay;
                 if (age < bestAge) { bestAge = age; best = p.Id; }
             }
             return best;

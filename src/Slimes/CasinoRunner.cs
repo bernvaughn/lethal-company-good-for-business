@@ -50,6 +50,9 @@ namespace GoodForBusiness.Slimes
         private bool _forceRepick;
         private float _nextBackOff;
         private readonly List<(float x, float z)> _refused = new List<(float x, float z)>();
+        private readonly List<(float t, float px, float pz)> _refusedAt = new List<(float t, float px, float pz)>();
+        private readonly CasinoTourRound _round = new CasinoTourRound();
+        private int _tourStalls;
         private Vector3? _roomFor;
         private CasinoRoom.Shape? _room;
         private const float BackOffGapSeconds = 0.5f;
@@ -59,6 +62,7 @@ namespace GoodForBusiness.Slimes
         private readonly HashSet<int> _levelRefused = new HashSet<int>();
         private float _levelJumpAt;
         private bool _noCrossingLogged;
+        private int _floorDropped;
         private float _chipSince, _chipRetryAt, _chipTallyAt;
         private const float ChipDoorPointSeconds = 60f;
 
@@ -69,7 +73,8 @@ namespace GoodForBusiness.Slimes
         public bool Waiting => _hold;
 
         /// <summary>True when this visit watches the game at that position (within 1 m), so the slime reacts to it at any distance.</summary>
-        public bool Watches(Vector3 game) => Active && _gamePos.HasValue && Vector3.Distance(_gamePos.Value, game) <= 1f;
+        public bool Watches(Vector3 game) => Active && ((_gamePos.HasValue && Vector3.Distance(_gamePos.Value, game) <= 1f) || (_watchGame.HasValue && Vector3.Distance(_watchGame.Value, game) <= 1f));
+        private Vector3? _watchGame;
         public Vector3 Goal => _goal;
 
         private static bool Debug => ModLog.DebugOn;
@@ -173,7 +178,7 @@ namespace GoodForBusiness.Slimes
             _dwellEnd = 0f;
             _climbFailed = _stopLogged = false;
             _footSpot = null;
-            _watchedId = null; _forceRepick = false; _pushedOut = false; _refused.Clear(); _roomFor = null;
+            _watchedId = null; _forceRepick = false; _pushedOut = false; ClearRefused(); _round.Reset(); _tourStalls = 0; _roomFor = null;
             Log(what + ".");
         }
 
@@ -448,7 +453,8 @@ namespace GoodForBusiness.Slimes
             if (_phase == CasinoVisitPhase.ToCasino) _phase = CasinoVisitPhase.Inside;
             var game = ChooseGame(inside, pos, out var player);
             bool touring = false;
-            if (game.HasValue) { _tourPos = null; _dwellEnd = 0f; }
+            _watchGame = game; // a chosen game counts as watched at once, also while the spot search fails
+            if (game.HasValue) { _tourPos = null; _dwellEnd = 0f; _round.PlayerStarted(); }
             else
             {
                 // Nobody plays: walk from game to game and stay a while at each, so the visit can be seen.
@@ -457,9 +463,14 @@ namespace GoodForBusiness.Slimes
             }
             if (!game.HasValue)
             {
+                // Resting, or no game: stand here, facing the room.
+                _gamePos = null;
+                _goal = pos;
                 _hold = true;
+                FaceGame();
                 return true;
             }
+            ExpireRefused(pos);
             bool reacting = _goo.Sync != null && Time.time < _goo.Sync.CasinoReactUntil;
             if (player != null && _gamePos.HasValue && Time.time >= _nextBackOff)
             {
@@ -494,7 +505,7 @@ namespace GoodForBusiness.Slimes
                 }
                 else if (touring)
                 {
-                    _tourPos = null; _gamePos = null; _dwellEnd = 0f; // no free spot at this game: take another
+                    FailTourGame(TourEnd.NoFreeSpot); // no free spot at this game: take another
                 }
                 else if (_gamePos == null || forced)
                 {
@@ -505,6 +516,11 @@ namespace GoodForBusiness.Slimes
                 }
             }
             if (!_gamePos.HasValue) { _hold = true; return true; }
+            if (touring && !_hold && _dwellEnd <= 0f && Time.time - _goalSince >= CasinoTour.ReachSeconds)
+            {
+                FailTourGame(TourEnd.NotReached);
+                return true;
+            }
             bool onLevel = !CasinoLevel.NeedsChange(pos.y, _goal.y);
             if ((Flat(pos, _goal) <= SpotReach && onLevel) || (reacting && !_forceRepick)) _hold = true;
             else
@@ -516,6 +532,7 @@ namespace GoodForBusiness.Slimes
             }
             if (_hold && touring && _dwellEnd <= 0f)
             {
+                _round.Reached();
                 float dwell = CasinoTour.Dwell(_rng.NextDouble());
                 _dwellEnd = Time.time + dwell;
                 Log($"at a game at ({game.Value.x:0.0}, {game.Value.z:0.0}) for {dwell:0} s.");
@@ -524,7 +541,7 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
-        /// <summary>The floor cells of the casino, sampled once per visit on a 0.75 m grid: nav mesh points whose floor ray agrees. Crossings come from these.</summary>
+        /// <summary>The floor cells of the casino, sampled once per visit on a 0.75 m grid: floor hits on the slime's or the goal's floor. The Company has no nav mesh. Crossings come from these, minus those with a railing between.</summary>
         private List<LevelCrossing> ReadCrossings(Vector3 pos)
         {
             if (_crossings != null) return _crossings;
@@ -537,19 +554,31 @@ namespace GoodForBusiness.Slimes
                 var round = StartOfRound.Instance;
                 int mask = round != null ? round.collidersAndRoomMaskAndDefault : Physics.DefaultRaycastLayers;
                 const float Step = 0.75f;
+                int dropped = 0;
                 float top = Mathf.Max(pos.y, _goal.y) + 2.5f;
                 for (float x = f.MinX + 0.4f; x <= f.MaxX; x += Step)
                     for (float z = f.MinZ + 0.4f; z <= f.MaxZ; z += Step)
                     {
                         if (!Physics.Raycast(new Vector3(x, top, z), Vector3.down, out var hit, 8f, mask, QueryTriggerInteraction.Ignore) || hit.normal.y < 0.6f) continue;
-                        if (!UnityEngine.AI.NavMesh.SamplePosition(hit.point, out var nm, 0.25f, UnityEngine.AI.NavMesh.AllAreas) || Mathf.Abs(nm.position.y - hit.point.y) > 0.3f) continue;
                         if (!CasinoWatch.InFootprint(hit.point, 0f)) continue;
+                        // The Company has no nav mesh. A cell counts when it lies on the slime's floor or the goal's floor: that drops table tops and railing tops.
+                        if (Mathf.Abs(hit.point.y - pos.y) > 0.3f && Mathf.Abs(hit.point.y - _goal.y) > 0.3f) { dropped++; continue; }
                         cells.Add((hit.point.x, hit.point.y, hit.point.z));
                     }
+                _floorDropped = dropped;
             }
-            _crossings = CasinoLevel.Crossings(cells);
+            var all = CasinoLevel.Crossings(cells);
+            _crossings = new List<LevelCrossing>();
+            var lineMask = StartOfRound.Instance != null ? StartOfRound.Instance.collidersAndRoomMaskAndDefault : Physics.DefaultRaycastLayers;
+            foreach (var c in all)
+            {
+                // The railing between the two cells blocks the crossing: look along it, 0.5 m above the higher floor.
+                float y = Mathf.Max(c.Low.y, c.High.y) + 0.5f;
+                if (Physics.Linecast(new Vector3(c.Low.x, y, c.Low.z), new Vector3(c.High.x, y, c.High.z), lineMask, QueryTriggerInteraction.Ignore)) continue;
+                _crossings.Add(c);
+            }
             _levelRefused.Clear();
-            Log($"floor read: {cells.Count} cells, {_crossings.Count} level crossings ({watch.Elapsed.TotalMilliseconds:0.0} ms).");
+            Log($"floor read: {cells.Count} cells ({_floorDropped} off the floor band), {_crossings.Count} of {all.Count} level crossings clear of the railing ({watch.Elapsed.TotalMilliseconds:0.0} ms).");
             return _crossings;
         }
 
@@ -641,16 +670,40 @@ namespace GoodForBusiness.Slimes
         internal bool OnStalled(Vector3 pos)
         {
             _refused.Add((_goal.x, _goal.z));
+            _refusedAt.Add((Time.time, pos.x, pos.z));
             _forceRepick = true;
             _nextPick = 0f;
             Log($"stalled at ({pos.x:0.0}, {pos.z:0.0}); picking another spot.");
+            if (_tourPos.HasValue && ++_tourStalls >= 2) FailTourGame(TourEnd.Stalled);
             return true;
+        }
+
+        private void ClearRefused() { _refused.Clear(); _refusedAt.Clear(); }
+
+        /// <summary>Drop the refusals that ran out: older than 30 s, or the slime has moved on.</summary>
+        private void ExpireRefused(Vector3 pos)
+        {
+            for (int i = _refusedAt.Count - 1; i >= 0; i--)
+            {
+                var r = _refusedAt[i];
+                float moved = Mathf.Sqrt((pos.x - r.px) * (pos.x - r.px) + (pos.z - r.pz) * (pos.z - r.pz));
+                if (!CasinoSpot.RefusalLive(Time.time - r.t, moved)) { _refused.RemoveAt(i); _refusedAt.RemoveAt(i); }
+            }
+        }
+
+        /// <summary>The tour game cannot be used: keep it out of this round and choose again.</summary>
+        private void FailTourGame(TourEnd why)
+        {
+            if (_tourPos.HasValue) _round.Fail((_tourPos.Value.x, _tourPos.Value.z), why);
+            _tourPos = null; _gamePos = null; _dwellEnd = 0f; _tourStalls = 0; _forceRepick = false;
+            _hold = true;
         }
 
         /// <summary>The game the tour is at. Stays while the slime waits there; after the wait, the next game inside the building.</summary>
         private Vector3? TourGame(Vector3 pos)
         {
             if (_tourPos.HasValue && (_dwellEnd <= 0f || Time.time < _dwellEnd)) return _tourPos;
+            if (_tourPos.HasValue) _round.DwellOver();
             var list = new List<(float x, float z)>();
             var spots = new List<Vector3>();
             foreach (var g in CasinoWatch.Games())
@@ -659,11 +712,12 @@ namespace GoodForBusiness.Slimes
             int last = -1;
             if (_tourLastPos.HasValue)
                 for (int i = 0; i < spots.Count; i++) if (Flat(spots[i], _tourLastPos.Value) < 1f) { last = i; break; }
-            int next = CasinoTour.Next(list, last, (pos.x, pos.z), _rng);
-            if (next < 0) return null;
+            int next = _round.Choose(list, last, (pos.x, pos.z), Time.time, _rng, out string? line);
+            if (line != null) Log(line);
+            if (_round.TakeRetry()) ClearRefused();
+            if (next < 0) { _tourPos = null; return null; }
             _tourPos = _tourLastPos = spots[next];
-            _dwellEnd = 0f;
-            Log($"touring: next game at ({spots[next].x:0.0}, {spots[next].z:0.0}).");
+            _dwellEnd = 0f; _tourStalls = 0;
             return _tourPos;
         }
 
@@ -694,7 +748,7 @@ namespace GoodForBusiness.Slimes
                 float active = CasinoWatch.NearestActive(pp, out _, out float da) ? da : float.MaxValue;
                 float near = CasinoWatch.NearestGame(pp, 100f, out _, out float dg) ? dg : float.MaxValue;
                 float since = CasinoWatch.LastPlay(p.actualClientId, out _, out float at) ? Time.time - at : float.MaxValue;
-                states.Add(new CasinoPlayerState(p.actualClientId, active, near, since));
+                states.Add(new CasinoPlayerState(p.actualClientId, active, near, since, CasinoWatch.OwnedActive(p.actualClientId) != null));
             }
             var id = CasinoFollow.Pick(states, _watchedId);
             if (!id.HasValue)
@@ -709,9 +763,11 @@ namespace GoodForBusiness.Slimes
             {
                 _watchedId = id;
                 _gamePos = null; // a new player: pick a spot at once
-                _refused.Clear();
+                ClearRefused();
             }
             var at2 = who.transform.position;
+            var owned = CasinoWatch.OwnedActive(id.Value);
+            if (owned != null) return owned.Pos;
             if (CasinoWatch.NearestActive(at2, out var a, out float d) && a != null && d <= CasinoFollow.RunningMeters) return a.Pos;
             if (CasinoWatch.LastPlay(id.Value, out var last, out _) && Vector3.Distance(at2, last) <= CasinoFollow.NearGameMeters) return last;
             if (CasinoWatch.NearestGame(at2, CasinoFollow.NearGameMeters, out var g, out _)) return g.Pos;
