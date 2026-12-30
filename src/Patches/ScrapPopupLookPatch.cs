@@ -1,0 +1,65 @@
+using System;
+using GoodForBusiness.Core;
+using GoodForBusiness.Slimes;
+using HarmonyLib;
+using UnityEngine;
+
+namespace GoodForBusiness.Patches
+{
+    /// <summary>Tilt for the pop-up copy. Flat items would show edge-on without it. The sign and size are unproven until a play test.</summary>
+    internal static class ScrapPopupLook
+    {
+        public const float PopupTilt = 30f;
+
+        public static void Tilt(Transform pivot) => pivot.localRotation = Quaternion.Euler(PopupTilt, 0f, 0f) * pivot.localRotation;
+    }
+
+    /// <summary>
+    /// The vanilla "collected" pop-up copies the item prefab and draws only the renderers it has. Our code-built items
+    /// have none on the prefab, so the frame was empty. After vanilla runs, build the item's look into the copy.
+    /// </summary>
+    [HarmonyPatch(typeof(HUDManager), nameof(HUDManager.DisplayNewScrapFound))]
+    internal static class ScrapPopupLookPatch
+    {
+        private const int HologramLayer = 5;
+
+        [HarmonyPrefix]
+        private static void Prefix(HUDManager __instance, int ___nextBoxIndex, out (GrabbableObject? item, int box) __state)
+        {
+            __state = (null, ___nextBoxIndex);
+            try
+            {
+                if (__instance.itemsToBeDisplayed != null && __instance.itemsToBeDisplayed.Count > 0)
+                    __state.item = __instance.itemsToBeDisplayed[0];
+            }
+            catch (Exception e) { ModLog.WarnEvery("Scrap pop-up look (prefix) failed: " + e.Message); }
+        }
+
+        [HarmonyPostfix]
+        private static void Postfix(HUDManager __instance, (GrabbableObject? item, int box) __state)
+        {
+            try
+            {
+                if (__state.item == null || !(__state.item is IPopupLook look)) return;
+                var prefab = __state.item.itemProperties != null ? __state.item.itemProperties.spawnPrefab : null;
+                if (prefab == null) return;
+                var boxes = __instance.ScrapItemBoxes;
+                if (boxes == null || __state.box < 0 || __state.box >= boxes.Length) return;
+                var container = boxes[__state.box].itemObjectContainer;
+                if (container == null || container.childCount == 0) return;
+                var copy = container.GetChild(container.childCount - 1);
+                if (copy.GetComponentInChildren<Renderer>(true) != null) return; // the prefab has its own look
+                look.BuildPopupLook(copy, prefab.transform.localScale);
+                foreach (var r in copy.GetComponentsInChildren<Renderer>(true))
+                {
+                    var mats = r.sharedMaterials;
+                    for (int i = 0; i < mats.Length; i++) mats[i] = __instance.hologramMaterial;
+                    r.sharedMaterials = mats;
+                    r.rendererPriority = 70;
+                    r.gameObject.layer = HologramLayer;
+                }
+            }
+            catch (Exception e) { ModLog.WarnEvery("Scrap pop-up look failed: " + e.Message); }
+        }
+    }
+}

@@ -67,6 +67,9 @@ namespace GoodForBusiness.Slimes
         public bool Active => _phase != CasinoVisitPhase.Idle;
         /// <summary>The slime stands where it is meant to be: it rests and faces the game.</summary>
         public bool Waiting => _hold;
+
+        /// <summary>True when this visit watches the game at that position (within 1 m), so the slime reacts to it at any distance.</summary>
+        public bool Watches(Vector3 game) => Active && _gamePos.HasValue && Vector3.Distance(_gamePos.Value, game) <= 1f;
         public Vector3 Goal => _goal;
 
         private static bool Debug => ModLog.DebugOn;

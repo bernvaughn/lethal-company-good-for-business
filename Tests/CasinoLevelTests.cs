@@ -74,6 +74,7 @@ namespace GoodForBusiness.Tests
             Assert.Equal(HopPlace.Ground, HopLocation.Of(false, false, true, false));
             Assert.Equal(HopPlace.Facility, HopLocation.Of(true, false, true, true));
             Assert.Contains("place Casino", HopLocation.Line(HopPlace.Casino, ""));
+            Assert.Equal(HopPlace.Casino, HopLocation.Of(inFacility: false, aboard: true, onGround: false, inCasino: true));
         }
     }
 

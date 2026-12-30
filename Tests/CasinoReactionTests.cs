@@ -101,6 +101,13 @@ namespace GoodForBusiness.Tests
         [InlineData(12f, -1f, 10f, false)]
         public void OnlyTheNearestGameInRangeCounts(float dist, float nearest, float meters, bool expected)
             => Assert.Equal(expected, CasinoReaction.IsNearestGame(dist, nearest, meters));
+
+        [Fact]
+        public void WatchedGame_ReactsBeyondMeters()
+        {
+            Assert.False(CasinoReaction.IsNearestGame(28f, 28f, 10f, false));
+            Assert.True(CasinoReaction.IsNearestGame(28f, 28f, 10f, true));
+        }
     
         [Fact]
         public void RoundedPayoutEqualToBetIsASmallWinWhenTheGameSaysWon()
