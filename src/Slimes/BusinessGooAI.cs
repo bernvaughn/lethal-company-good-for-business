@@ -2368,7 +2368,6 @@ namespace GoodForBusiness.Slimes
         private void Flee(Vector3 from)
         {
             Scav?.OnFlee();
-            Casino?.OnFlee();
             _fleeUntil = Time.time + SlimeCombat.FleeSeconds;
             _mode = InFacility ? Mode.Inside : Mode.Idle;
             _nextRoll = Mathf.Max(_nextRoll, _fleeUntil);

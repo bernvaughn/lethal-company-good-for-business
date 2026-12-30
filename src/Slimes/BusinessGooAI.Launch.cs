@@ -489,25 +489,6 @@ namespace GoodForBusiness.Slimes
             return d == null ? 0f : DoorRoute.HopSeconds(DoorRoute.Dist((from.x, from.y, from.z), (d.Inside.x, d.Inside.y, d.Inside.z))) + DoorRoute.GlideSeconds;
         }
 
-        /// <summary>Host only. A Casino Slime on the lowered floor with no walk route out hops to the door and glides out.</summary>
-        internal bool HopOutOfCasino(StartOfRound round)
-        {
-            var door = CasinoWatch.Door();
-            if (door == null || Captured || isEnemyDead || IsTooBig || SlimeLaunch.IsLaunching(_sync)) return false;
-            var from = transform.position;
-            var dir = door.Outside - door.Inside; dir.y = 0f;
-            dir = dir.sqrMagnitude > 0.01f ? dir.normalized : Vector3.forward;
-            var to = door.Outside + dir * 1.5f;
-            _hopper?.CancelForCapture();
-            _launchInward = false;
-            _mode = Mode.Idle;
-            float lead = TakeOffLead(from);
-            _plan.Rest(lead + 1.5f);
-            if (ModLog.DebugOn) ModLog.Debug("Casino Slime: hopped out of the lowered floor (no walk route).");
-            SendLaunch(from, to, 0.4f, 0.5f, 0f, false, true, door.Inside, door.Outside, default, "casino hop out");
-            return true;
-        }
-
         private void Log_CasinoHome(Vector3 from)
         {
             if (!ModLog.DebugOn) return;

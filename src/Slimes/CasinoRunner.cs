@@ -14,10 +14,8 @@ namespace GoodForBusiness.Slimes
     /// </summary>
     internal sealed class CasinoRunner
     {
-        private const float PlayerGoingMeters = 35f;
         private const float SpotReach = 1.2f;
         private const float EntranceReach = 2.5f;
-        private const float RetrySeconds = 30f;
         private const float FaceRefreshSeconds = 15f;
         private const float PickGapSeconds = 2f;
 
@@ -25,14 +23,9 @@ namespace GoodForBusiness.Slimes
         private CasinoVisitPhase _phase = CasinoVisitPhase.Idle;
         private Vector3 _goal;
         private bool _hold;
-        private bool _stays;
         private bool _noMoreVisits;
         private int _landing = -1;
         private float _landedAt;
-        private float _aloneDelay = 45f;
-        private bool _visited;
-        private bool _sawPlayer;
-        private float _emptySince = -1f;
         private int _failedHops;
         private float _retryAt;
         private float _nextPick;
@@ -70,15 +63,12 @@ namespace GoodForBusiness.Slimes
             try
             {
                 var cfg = GoodForBusinessPlugin.ModConfig;
-                _stays = cfg.CasinoStaysInCasino.Value;
                 int landing = SlimeLaunch.LandingId;
                 if (landing != _landing)
                 {
                     if (Active) Finish(false, CasinoVisitEnd.NewLanding);
                     _landing = landing;
                     _landedAt = Time.time;
-                    _aloneDelay = CasinoVisit.AloneDelay(UnityEngine.Random.value);
-                    _visited = false;
                     _failedHops = 0;
                     _block = CasinoBlock.None;
                     _retryAt = 0f;
@@ -88,35 +78,22 @@ namespace GoodForBusiness.Slimes
                 if (!Active && round.hangarDoorsClosed) landed = false; // a visit starts only once the door is open
                 bool present = landed && OnCompany(round) && CasinoWatch.Present;
                 var inside = present ? CasinoWatch.PlayersInside() : new List<PlayerControllerB>();
-                bool going = present && CasinoWatch.PlayerGoing(PlayerGoingMeters);
                 var pos = _goo.transform.position;
                 ChipTick(landed, pos);
                 if (present) LogLoweredFloor(round);
                 if (_phase == CasinoVisitPhase.ToCasino) _failedHops = Math.Max(_failedHops, _goo.PlanFailedHops);
                 if (_phase == CasinoVisitPhase.ToCasino && _failedHops >= CasinoVisit.MaxFailedHops && _block == CasinoBlock.None)
                     _block = _leg == Leg.Door ? CasinoBlock.DoorUnreachable : CasinoBlock.DoorBlocked;
-                if (Active && inside.Count > 0) _sawPlayer = true;
-                if (Active && inside.Count == 0) { if (_emptySince < 0f) _emptySince = Time.time; }
-                else _emptySince = -1f;
                 var i = new CasinoVisitInput
                 {
                     Phase = _phase,
                     CasinoPresent = present,
                     VisitEnabled = cfg.CasinoVisitCasino.Value,
                     TooBig = _goo.IsTooBig,
-                    PlayersInside = inside.Count,
-                    PlayerGoing = going,
-                    SecondsSinceLanding = Time.time - _landedAt,
-                    AloneDelaySeconds = _aloneDelay,
-                    VisitedThisLanding = _visited,
-                    SawPlayerInside = _sawPlayer,
-                    EmptySeconds = _emptySince < 0f ? 0f : Time.time - _emptySince,
                     FailedHops = _failedHops,
                     Block = _block,
                     Recall = GoodForBusiness.Patches.ShipRecall.Active || round.shipIsLeaving || !landed,
-                    Fleeing = _goo.Captured || _goo.isEnemyDead,
-                    MonsterNear = monster < turnBack,
-                    StaysInCasino = _stays,
+                    Held = _goo.Captured || _goo.isEnemyDead,
                 };
                 if (_phase == CasinoVisitPhase.Idle)
                 {
@@ -154,11 +131,8 @@ namespace GoodForBusiness.Slimes
                     return Entrance(pos);
                 case CasinoVisitAction.Stay:
                     return _phase == CasinoVisitPhase.AtEntrance ? Entrance(pos) : GoInside(inside, pos);
-                case CasinoVisitAction.Leave:
-                    Finish(false, _sawPlayer ? CasinoVisitEnd.LastPlayerLeft : CasinoVisitEnd.AloneTimeout);
-                    return false;
                 case CasinoVisitAction.Abort:
-                    Finish(true, CasinoVisitEnd.Danger);
+                    Finish(true, _goo.isEnemyDead ? CasinoVisitEnd.Died : _goo.Captured ? CasinoVisitEnd.PickedUp : CasinoVisitEnd.TakeOff);
                     return false;
             }
             return false;
@@ -167,9 +141,6 @@ namespace GoodForBusiness.Slimes
         private void Begin(CasinoVisitPhase phase, string what)
         {
             _phase = phase;
-            _visited = true;
-            _sawPlayer = false;
-            _emptySince = -1f;
             _failedHops = 0;
             _gamePos = null;
             _hold = false;
@@ -305,11 +276,11 @@ namespace GoodForBusiness.Slimes
             if (_phase == CasinoVisitPhase.ToCasino && in_)
             {
                 _phase = CasinoVisitPhase.Inside; _failedHops = 0;
-                Log($"inside the casino at ({pos.x:0.0}, {pos.y:0.0}, {pos.z:0.0}).");
+                Log($"entered the casino at ({pos.x:0.0}, {pos.y:0.0}, {pos.z:0.0}).");
             }
             if (!in_)
             {
-                if (_phase == CasinoVisitPhase.Inside) { _phase = CasinoVisitPhase.ToCasino; _leg = Leg.Door; _failedHops = 0; Log("outside again, back to the door."); }
+                if (_phase == CasinoVisitPhase.Inside) { _phase = CasinoVisitPhase.ToCasino; _leg = Leg.Door; _failedHops = 0; Log($"carried or pushed out of the casino to ({pos.x:0.0}, {pos.y:0.0}, {pos.z:0.0}); going straight back in."); }
                 var door = CasinoWatch.Door();
                 if (door == null) { _block = CasinoBlock.NoDoor; return StopAtEntrance(pos, CasinoBlock.NoDoor); }
                 if (_leg == Leg.Door && Flat(pos, door.Outside) <= DoorReach)
@@ -504,10 +475,7 @@ namespace GoodForBusiness.Slimes
         private void Finish(bool abort, CasinoVisitEnd why)
         {
             if (_phase == CasinoVisitPhase.Idle) return;
-            var plan = CasinoVisit.AfterEnd(why, _stays);
-            if (!_stays) plan.HeadHome = abort; // the old rule: an abort goes home, a normal leave halts
-            var text = CasinoVisit.EndText(why);
-            Log(plan.Paused ? $"visit paused: {text}; it goes back in after." : $"visit ended: {text}.");
+            Log("visit ended: " + CasinoVisit.EndText(why) + ".");
             _goo.CasinoJumpDoor = null;
             _goo.NoteLeftDoor("casino entrance");
             _phase = CasinoVisitPhase.Idle;
@@ -515,24 +483,14 @@ namespace GoodForBusiness.Slimes
             _gamePos = null;
             _tourPos = null;
             _block = CasinoBlock.None;
-            _emptySince = -1f;
-            if (plan.RetrySeconds < 0f) { _noMoreVisits = true; _retryAt = Time.time + 1e6f; }
-            else _retryAt = Time.time + plan.RetrySeconds;
+            float retry = CasinoVisit.RetryAfter(why);
+            if (retry < 0f) { _noMoreVisits = true; _retryAt = Time.time + 1e6f; }
+            else _retryAt = Time.time + retry;
             var round = StartOfRound.Instance;
             if (round == null) return;
-            if (SlimeLaunch.IsLaunching(_goo.Sync) || plan.Paused) return; // a flight owns the slime
-            if (plan.HeadHome && why != CasinoVisitEnd.TakeOff && NoWalkOut(_goo.transform.position) && _goo.HopOutOfCasino(round)) return;
-            if (plan.HeadHome) _goo.ScavHeadHome(round);
+            if (SlimeLaunch.IsLaunching(_goo.Sync)) return; // a flight owns the slime
+            if (why == CasinoVisitEnd.TakeOff) _goo.ScavHeadHome(round);
             else _goo.ScavHalt();
-        }
-
-        /// <summary>True when the slime stands inside the casino on the lowered floor and the walk data has no route to the door.</summary>
-        private static bool NoWalkOut(Vector3 pos)
-        {
-            var door = CasinoWatch.Door();
-            if (door == null || !CasinoWatch.Inside(pos)) return false;
-            if (pos.y > door.Inside.y - LoweredDrop) return false;
-            return !ProbedGround.TryPath(pos, door.Inside, out _);
         }
 
         private const float LoweredDrop = 0.5f;
@@ -561,14 +519,13 @@ namespace GoodForBusiness.Slimes
 
         // ---- Hooks from the slime ----
 
-        public void OnFlee() { if (Active) Finish(true, CasinoVisitEnd.Danger); }
         public void OnDeath() { if (Active) Finish(true, CasinoVisitEnd.Died); }
         public void OnPickedUp() { if (Active) Finish(false, CasinoVisitEnd.PickedUp); }
+        /// <summary>Take-off or another recall. A landing launch does not end the visit.</summary>
         public void OnRecall(string reason = "ship taking off")
         {
-            if (!Active) return;
-            var why = CasinoVisit.EndFor(reason);
-            Finish(why != CasinoVisitEnd.LandingLaunch, why);
+            if (!Active || !CasinoVisit.EndsVisit(reason)) return;
+            Finish(true, CasinoVisitEnd.TakeOff);
         }
 
         private static float Flat(Vector3 a, Vector3 b)

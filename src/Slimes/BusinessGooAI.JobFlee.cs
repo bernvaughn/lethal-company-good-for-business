@@ -181,7 +181,6 @@ namespace GoodForBusiness.Slimes
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
             Scav?.OnFlee();
-            Casino?.OnFlee();
             _fleeUntil = Time.time + SlimeCombat.FleeSeconds;
             _mode = Mode.Idle;
             _nextRoll = Mathf.Max(_nextRoll, _fleeUntil);
