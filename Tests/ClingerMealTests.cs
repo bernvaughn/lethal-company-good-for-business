@@ -168,6 +168,22 @@ namespace GoodForBusiness.Tests
         {
             Assert.Equal("Slime comes for a Snare Flea on Ann: Lantern, 12.3 m", ClingerMeal.ComeLogLine("Ann", "Lantern", 12.34f));
             Assert.Equal("No slime within 20 m can come for the Snare Flea on Ann", ClingerMeal.NoComerLogLine("Ann", 20f));
+            Assert.Equal("No slime within 60 m can come for the Snare Flea on Ann", ClingerMeal.NoComerLogLine("Ann", 60f));
+        }
+
+        [Fact] public void ComeDefaultAndLimit()
+        {
+            Assert.Equal(60f, ClingerMeal.FleaComeDefault);
+            Assert.True(ClingerMeal.FleaComeMax >= 150f);
+        }
+
+        [Fact] public void ComeStuckSeconds_ScalesWithRoute()
+        {
+            Assert.Equal(15f, ClingerMeal.ComeStuckSeconds(0f));
+            Assert.Equal(15f, ClingerMeal.ComeStuckSeconds(20f));
+            Assert.Equal(45f, ClingerMeal.ComeStuckSeconds(60f));
+            Assert.Equal(60f, ClingerMeal.ComeStuckSeconds(200f));
+            Assert.Equal(15f, ClingerMeal.ComeStuckSeconds(float.NaN));
         }
     }
 }

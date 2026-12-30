@@ -8,17 +8,17 @@ namespace GoodForBusiness.Slimes
 {
     /// <summary>
     /// Host only. A Snare Flea blinds its player. The nearest free grown slime within <c>SnareFleaComeMeters</c> sets off
-    /// for the player (<see cref="BusinessGooAI.FleaTarget"/>); the auto rescue timer then eats the flea once it is in reach.
+    /// for the player (<see cref="BusinessGooAI.FleaTarget"/>). The range is a straight line; a NavMesh route check follows.
+    /// A slime gives up after a stall window (15 to 60 s, scaled with the route) with no 0.5 m move; the auto rescue timer then eats the flea once it is in reach.
     /// </summary>
     internal static class FleaComeHost
     {
-        private const float StuckSeconds = 15f;
-
         private sealed class Come
         {
             public BusinessGooAI Slime = null!;
             public Vector3 LastPos;
             public float LastMove;
+            public float StuckSeconds;
         }
 
         private static readonly Dictionary<ulong, Come> Active = new Dictionary<ulong, Come>();
@@ -73,7 +73,7 @@ namespace GoodForBusiness.Slimes
                 var g = cur.Slime;
                 bool ok = g != null && g.FleaTarget == player && Eligible(g, fleaId, player, true);
                 if (ok && Vector3.Distance(g!.transform.position, cur.LastPos) > 0.5f) { cur.LastPos = g.transform.position; cur.LastMove = Time.time; }
-                if (ok && Time.time - cur.LastMove > StuckSeconds)
+                if (ok && Time.time - cur.LastMove > cur.StuckSeconds)
                 {
                     GaveUp.Add((fleaId, g!.NetworkObjectId));
                     ModLog.Debug("Slime gave up the way to a Snare Flea: no progress");
@@ -85,6 +85,7 @@ namespace GoodForBusiness.Slimes
 
             var cands = new List<ClingerMeal.ComeCandidate>();
             var slimes = new List<BusinessGooAI>();
+            var routes = new List<float>();
             foreach (var g in GooSpawner.Live.ToArray())
             {
                 if (g == null || !Eligible(g, fleaId, player, false)) continue;
@@ -98,8 +99,10 @@ namespace GoodForBusiness.Slimes
                     TooBig = g.IsTooBig,
                     PlayerInside = player.isInsideFactory,
                 };
-                if (c.Distance <= range && c.SameSide) c.RouteOk = BusinessGooAI.NavLength(g.transform.position, player.transform.position, out _);
+                float len = c.Distance;
+                if (c.Distance <= range && c.SameSide) c.RouteOk = BusinessGooAI.NavLength(g.transform.position, player.transform.position, out len);
                 cands.Add(c);
+                routes.Add(len);
                 slimes.Add(g);
             }
             int pick = ClingerMeal.PickComer(cands, range);
@@ -111,7 +114,7 @@ namespace GoodForBusiness.Slimes
             }
             var slime = slimes[pick];
             NoneLogged.Remove(fleaId);
-            Active[fleaId] = new Come { Slime = slime, LastPos = slime.transform.position, LastMove = Time.time };
+            Active[fleaId] = new Come { Slime = slime, LastPos = slime.transform.position, LastMove = Time.time, StuckSeconds = ClingerMeal.ComeStuckSeconds(routes[pick]) };
             slime.FleaTarget = player;
             ModLog.Debug(ClingerMeal.ComeLogLine(name, slime.Kind.ToString(), cands[pick].Distance));
             slime.Sync?.FleaCall();
