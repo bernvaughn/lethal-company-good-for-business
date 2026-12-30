@@ -733,7 +733,7 @@ namespace GoodForBusiness.Configuration
                 "A Distraction Slime dances (squash, stretch and wiggle, a little faster and bigger than the happy dance) while it tries to distract a monster. It is visual only, shown to every player, and a grown slime still hops away as fast as before.");
             ShowBeam = config.Bind("Distraction Slime", "ShowBeam", true,
                 "A thin cyan beam runs from a Distraction Slime to the monster it holds, and to each turret it has switched off (up to 4, nearest first). It stops at a wall. Visual only, drawn on each player's own screen. false draws no beam.");
-            SirenVolume = config.Bind("Distraction Slime", "SirenVolume", DistractSiren.VolumeDefault, new ConfigDescription("Volume of the Distraction Slime's siren for players. 0 turns it off for players; monsters still hear the lure noise.", new AcceptableValueRange<float>(DistractSiren.VolumeMin, DistractSiren.VolumeMax)));
+            SirenVolume = config.Bind("Distraction Slime", "SirenVolume", DistractCall.VolumeDefault, new ConfigDescription("Volume of the Distraction Slime's bubbling call for players. 0 turns it off for players; monsters still hear the lure noise.", new AcceptableValueRange<float>(DistractCall.VolumeMin, DistractCall.VolumeMax)));
             DistractionNeverDistracts = config.Bind("Distraction Slime", "NeverDistracts", "",
                 "Comma-separated monster names that a Distraction Slime never draws. Empty by default: it draws any monster except those on CreaturesNotHostileToPlayers, at any size. Same name matching as CreaturesNotHostileToPlayers. A listed monster is still free to attack it by its own rules.");
             DisablesTurrets = config.Bind("Distraction Slime", "DisablesTurrets", true,

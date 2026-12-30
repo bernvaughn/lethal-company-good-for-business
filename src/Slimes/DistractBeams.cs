@@ -100,7 +100,7 @@ namespace GoodForBusiness.Slimes
 
         private float PulseTime()
         {
-            if (_goo.LastSirenTime >= 0f) return Time.time - _goo.LastSirenTime;
+            if (_goo.LastCallTime >= 0f) return Time.time - _goo.LastCallTime;
             var nm = NetworkManager.Singleton;
             return nm != null ? (float)nm.ServerTime.Time : Time.time;
         }

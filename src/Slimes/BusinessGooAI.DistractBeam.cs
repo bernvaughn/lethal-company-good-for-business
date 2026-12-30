@@ -14,8 +14,10 @@ namespace GoodForBusiness.Slimes
         private readonly List<Turret> _heldTurrets = new List<Turret>(8);
         private float _nextTurretPublish;
 
-        /// <summary>The time this peer last started the siren. Drives the beam pulse. -1 before the first one.</summary>
-        internal float LastSirenTime = -1f;
+        private bool HoldingTurret => _sync != null && _sync.BeamTurret0.Value != 0UL && !isEnemyDead;
+
+        /// <summary>The time this peer last started the call. Drives the beam pulse. Negative before the first one.</summary>
+        internal float LastCallTime = -DistractCall.RepeatSeconds;
 
         /// <summary>Host only. Writes the held monster's id (0 for none) to the synced beam target, only when it changes.</summary>
         private void PublishBeam()
@@ -58,6 +60,9 @@ namespace GoodForBusiness.Slimes
                 _nextTurretPublish = Time.time + 0.25f;
                 PublishBeamTurrets();
             }
+            // Turret holds have no lure RPC. Use the synced slots even when beams are hidden.
+            if (DistractCall.ShouldPlay(false, HoldingTurret, Time.time - LastCallTime))
+                PlayCall();
             bool show = GoodForBusinessPlugin.ModConfig.ShowBeam.Value;
             if (!show) { _beams?.Off(); return; }
             bool any = _sync.BeamMonster.Value != 0UL || _sync.BeamTurret0.Value != 0UL || _sync.BeamTurret1.Value != 0UL
