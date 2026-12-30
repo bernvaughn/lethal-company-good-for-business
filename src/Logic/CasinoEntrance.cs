@@ -85,5 +85,45 @@ namespace GoodForBusiness.Logic
             string.Format(CultureInfo.InvariantCulture, "waiting at the entrance ({0}): stopped {1} at ({2:0.0}, {3:0.0}, {4:0.0}){5}",
                 why, tooBig ? (spot == EntranceSpot.Landing ? "on the landing" : "at the foot of the steps") : "at the door", at.x, at.y, at.z,
                 shortOfSpot ? ", short of its spot (no way on)" : "");
+
+        /// <summary>Gap between a resting body and the edge of the door lane.</summary>
+        public const float LaneGap = 0.3f;
+        /// <summary>The lane strip in front of the door reaches this far out.</summary>
+        public const float LaneReachMeters = 12f;
+
+        /// <summary>
+        /// A rest spot beside the door lane: <paramref name="outward"/> m out of the door, to the left (+1) or right (-1) of the lane, one body
+        /// radius and a little more from the lane edge. The normal points out of the door.
+        /// </summary>
+        public static (float x, float z) SideRest((float x, float z) center, (float x, float z) normal, float outward, float laneHalf, float bodyR, int side)
+        {
+            float nx = normal.x, nz = normal.z;
+            float len = (float)Math.Sqrt(nx * nx + nz * nz);
+            if (len < 1e-4f) return center;
+            nx /= len; nz /= len;
+            float lat = (laneHalf + bodyR + LaneGap) * (side >= 0 ? 1f : -1f);
+            return (center.x + nx * outward - nz * lat, center.z + nz * outward + nx * lat);
+        }
+
+        /// <summary>The body at p stays out of the door lane (the strip in front of the door, laneHalf each side).</summary>
+        public static bool ClearOfLane((float x, float z) p, float r, (float x, float z) center, (float x, float z) normal, float laneHalf)
+        {
+            float nx = normal.x, nz = normal.z;
+            float len = (float)Math.Sqrt(nx * nx + nz * nz);
+            if (len < 1e-4f) return true;
+            nx /= len; nz /= len;
+            float dx = p.x - center.x, dz = p.z - center.z;
+            float along = dx * nx + dz * nz;
+            float lat = Math.Abs(-dx * nz + dz * nx);
+            if (along - r > LaneReachMeters) return true;
+            return lat >= laneHalf + r - 1e-4f;
+        }
+
+        /// <summary>The body at p leaves the bag spot free (radius + 0.5 m).</summary>
+        public static bool ClearOfBag((float x, float z) p, float r, (float x, float z) bag)
+        {
+            float dx = p.x - bag.x, dz = p.z - bag.z;
+            return Math.Sqrt(dx * dx + dz * dz) >= r + CasinoChipSpot.SlimeMargin - 1e-4f;
+        }
     }
 }
