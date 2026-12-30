@@ -19,7 +19,7 @@ namespace GoodForBusiness.Slimes
         private bool _doorFallback;
         private readonly LadderRepeat _ladderRepeat = new LadderRepeat();
 
-        private bool WanderGoal() =>
+        private bool IsWanderGoal() =>
             (_mode == Mode.Inside || _mode == Mode.Out || _mode == Mode.Idle) && !JobBusy && !(Porter != null && Porter.Active);
 
         /// <summary>The goal that needs this jump, for the log.</summary>
@@ -37,7 +37,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>A capped jump target. A wander goal is dropped and the slime rests where it is. Any other goal takes the fallback chain.</summary>
         private bool LadderRepeatRefused(Climb climb, bool forced)
         {
-            if (WanderGoal())
+            if (IsWanderGoal())
             {
                 _ladderStall.Reset();
                 _ladderTries.Reset();
