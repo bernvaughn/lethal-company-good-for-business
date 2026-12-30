@@ -250,6 +250,8 @@ namespace GoodForBusiness.Slimes
             && HopFloorProbe.Passes(round, p, HopScale, null, IsTooBig ? "too big" : "door", out _, budget);
 
         /// <summary>A Casino Slime on the Company moon launches toward the casino entrance, not to whichever side has a free spot.</summary>
+        internal (float x, float z)? CasinoAimWorld() => CasinoLaunchAim();
+
         private (float x, float z)? CasinoLaunchAim()
         {
             if (Kind != SlimeType.Casino || !GoodForBusinessPlugin.ModConfig.CasinoVisitCasino.Value) return null;
@@ -891,6 +893,16 @@ namespace GoodForBusiness.Slimes
             if (InDoorLane(round, transform.position, 0f)) return; // on the ramp
             bool home = _mode == Mode.Returning || ShipRecall.Active || HeadHomeNow();
             if (home) { BeginLaunch(round, InsideDoorPoint(round), false, true); return; }
+            var entrance = CasinoLaunchAim();
+            if (!CasinoEntrance.UnderHullLaunchAllowed(entrance.HasValue))
+            {
+                // A Casino Slime off the ship has the entrance as its goal: it jumps there, never "out of the door" away from it.
+                _underHullCheckAt = Time.time + 5f;
+                var door = CasinoWatch.Door();
+                if (door != null && !SlimeLaunch.IsLaunching(_sync))
+                    TrySuperJump(round, door.Outside, "to the casino entrance", true);
+                return;
+            }
             var (min, max) = LaunchBandNow(false);
             if (_hullLanding != SlimeLaunch.LandingId)
             {

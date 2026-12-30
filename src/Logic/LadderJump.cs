@@ -135,6 +135,9 @@ namespace GoodForBusiness.Logic
             return list;
         }
 
+        /// <summary>The wait after the same refused stall at one place: 15 s, doubled each repeat, at most 300 s.</summary>
+        public static float BackoffSeconds(int repeats) => Math.Min(300f, 15f * (float)Math.Pow(2, Math.Max(0, Math.Min(repeats, 5))));
+
         public const float PeakStep = 2f;
         public const int PeakCount = 5;
 

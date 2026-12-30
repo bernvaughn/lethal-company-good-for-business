@@ -43,6 +43,7 @@ namespace GoodForBusiness.Slimes
         private Vector3? _footSpot;
         private float _footSince;
         private float _chipWhyAt;
+        private float _stepJumpAt;
 
         public CasinoRunner(BusinessGooAI goo) { _goo = goo; }
 
@@ -283,6 +284,13 @@ namespace GoodForBusiness.Slimes
                 if (_phase == CasinoVisitPhase.Inside) { _phase = CasinoVisitPhase.ToCasino; _leg = Leg.Door; _failedHops = 0; Log($"carried or pushed out of the casino to ({pos.x:0.0}, {pos.y:0.0}, {pos.z:0.0}); going straight back in."); }
                 var door = CasinoWatch.Door();
                 if (door == null) { _block = CasinoBlock.NoDoor; return StopAtEntrance(pos, CasinoBlock.NoDoor); }
+                // The entrance step is always there: jump it at once, with no stall first.
+                if (_phase == CasinoVisitPhase.ToCasino && _leg == Leg.Door && Time.time >= _stepJumpAt && !_goo.Hopping
+                    && CasinoEntrance.JumpAtStep(Flat(pos, door.Outside), door.Outside.y - pos.y))
+                {
+                    _stepJumpAt = Time.time + 3f;
+                    if (_goo.CasinoStepJump(StartOfRound.Instance, pos, door.Inside)) { Log("jumping the entrance step at once."); return true; }
+                }
                 if (_leg == Leg.Door && Flat(pos, door.Outside) <= DoorReach)
                 {
                     // One slime at a time through the doorway.

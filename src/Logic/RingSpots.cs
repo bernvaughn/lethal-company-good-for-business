@@ -51,11 +51,19 @@ namespace GoodForBusiness.Logic
             return order;
         }
 
+        /// <summary>The sectors in the order a slime with an aim visits them: the aim's own sector, then its neighbours, outward.</summary>
+        public static int NearestFirst(int aimSector, int sectors, int k)
+        {
+            int step = (k + 1) / 2;
+            int sign = k % 2 == 1 ? 1 : -1;
+            return ((aimSector + sign * step) % sectors + sectors) % sectors;
+        }
+
         private static int Gcd(int a, int b) => b == 0 ? a : Gcd(b, a % b);
 
         public static Result Plan(IReadOnlyList<float> radii, (float x, float z) hullMin, (float x, float z) hullMax, (float x, float z) laneDir,
             IReadOnlyList<(float x, float z, float r)> claimed, Func<(float x, float z), float, bool> isValid,
-            float minGap, float firstMax, float maxGap, float widenStep, float margin, float cramGap, float step = 2f, int sectors = DefaultSectors, Func<bool>? stop = null, float startBand = 0f)
+            float minGap, float firstMax, float maxGap, float widenStep, float margin, float cramGap, float step = 2f, int sectors = DefaultSectors, Func<bool>? stop = null, float startBand = 0f, IReadOnlyList<(float x, float z)?>? aims = null)
         {
             int n = radii.Count;
             var res = new Result { Spots = new (float x, float z)?[n], Sectors = sectors, SpacingUsed = margin };
@@ -93,9 +101,10 @@ namespace GoodForBusiness.Logic
                 {
                     if (res.Spots[s].HasValue) continue;
                     float r = radii[s];
+                    int aimSector = aims != null && s < aims.Count && aims[s].HasValue ? SectorOf(aims[s]!.Value, centre, lane, sectors) : -1;
                     for (int k = 0; k < sectors; k++)
                     {
-                        int sec = sectorOrder[(cursor + k) % sectors];
+                        int sec = aimSector >= 0 ? NearestFirst(aimSector, sectors, k) : sectorOrder[(cursor + k) % sectors];
                         foreach (var c in perSector[sec])
                         {
                             if (c.d > band) break;
@@ -166,10 +175,10 @@ namespace GoodForBusiness.Logic
         /// </summary>
         public static TwoPassResult PlanTwoPass(IReadOnlyList<float> radii, (float x, float z) hullMin, (float x, float z) hullMax, (float x, float z) laneDir,
             IReadOnlyList<(float x, float z, float r)> claimed, Func<(float x, float z), float, bool> strictValid, Func<(float x, float z), float, bool> looseValid,
-            float minGap, float firstMax, float maxGap, float widenStep, float margin, float cramGap, float step = 2f, int sectors = DefaultSectors, Func<bool>? stop = null, float startBand = 0f)
+            float minGap, float firstMax, float maxGap, float widenStep, float margin, float cramGap, float step = 2f, int sectors = DefaultSectors, Func<bool>? stop = null, float startBand = 0f, IReadOnlyList<(float x, float z)?>? aims = null)
         {
             int n = radii.Count;
-            var strict = Plan(radii, hullMin, hullMax, laneDir, claimed, strictValid, minGap, firstMax, maxGap, widenStep, margin, cramGap, step, sectors, stop, startBand);
+            var strict = Plan(radii, hullMin, hullMax, laneDir, claimed, strictValid, minGap, firstMax, maxGap, widenStep, margin, cramGap, step, sectors, stop, startBand, aims);
             var res = new TwoPassResult { Spots = new (float x, float z)?[n], Loose = new bool[n], Strict = strict };
             var left = new List<int>();
             var claims2 = new List<(float x, float z, float r)>(claimed);
@@ -182,7 +191,9 @@ namespace GoodForBusiness.Logic
             if (left.Count == 0 || stop?.Invoke() == true) return res;
             var rr = new float[left.Count];
             for (int k = 0; k < rr.Length; k++) rr[k] = radii[left[k]];
-            var second = Plan(rr, hullMin, hullMax, laneDir, claims2, looseValid, minGap, firstMax, maxGap, widenStep, margin, cramGap, step, sectors, stop, startBand);
+            var aims2 = new (float x, float z)?[left.Count];
+            for (int k = 0; k < aims2.Length; k++) aims2[k] = aims != null && left[k] < aims.Count ? aims[left[k]] : null;
+            var second = Plan(rr, hullMin, hullMax, laneDir, claims2, looseValid, minGap, firstMax, maxGap, widenStep, margin, cramGap, step, sectors, stop, startBand, aims2);
             res.LoosePass = second;
             for (int k = 0; k < left.Count; k++)
                 if (second.Spots[k].HasValue) { res.Spots[left[k]] = second.Spots[k]; res.Loose[left[k]] = true; res.LooseCount++; }

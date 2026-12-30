@@ -328,7 +328,7 @@ namespace GoodForBusiness.Slimes
             }
             float t0 = Time.realtimeSinceStartup;
             var two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => { probeOnly = false; return Valid(c, r); },
-                (c, r) => { probeOnly = true; return Valid(c, r); }, minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap, stop: () => queries.Exhausted);
+                (c, r) => { probeOnly = true; return Valid(c, r); }, minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap, stop: () => queries.Exhausted, aims: AimsOf(round, list));
             probeOnly = false;
             var plan = two.Strict;
             _frontier.Advance(plan.BandCompleted);
@@ -474,7 +474,7 @@ namespace GoodForBusiness.Slimes
             }
             // The same two-pass rule as the first plan (strict, then probe-only), so a retry never places what the first plan could not.
             var two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => { probeOnly = false; return Valid(c, r); },
-                (c, r) => { probeOnly = true; return Valid(c, r); }, minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap, stop: () => queries.Exhausted, startBand: frontier.Searched);
+                (c, r) => { probeOnly = true; return Valid(c, r); }, minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap, stop: () => queries.Exhausted, startBand: frontier.Searched, aims: AimsOf(round, wait));
             probeOnly = false;
             frontier.Advance(two.Strict.BandCompleted);
             int moved = 0;
@@ -515,6 +515,20 @@ namespace GoodForBusiness.Slimes
             for (int i = 0; i < all.Count; i++) { _waitOrbit.Remove(all[i].NetworkObjectId); all[i].WaitAboveRoof(round, id, layout[i]); }
             _roofCount += orbiters.Count;
             ModLog.Debug($"{orbiters.Count} slimes still have no spot at touchdown and wait above the roof; {all.Count} above the roof now.");
+        }
+
+        /// <summary>Ship-local aims of the slimes that have a place to be (a Casino Slime: the casino entrance). Null for the others.</summary>
+        private static (float x, float z)?[] AimsOf(StartOfRound round, IReadOnlyList<BusinessGooAI> slimes)
+        {
+            var res = new (float x, float z)?[slimes.Count];
+            for (int i = 0; i < res.Length; i++)
+            {
+                var a = slimes[i].CasinoAimWorld();
+                if (!a.HasValue) continue;
+                var l = LandedShipPose.ToLocal(round, new Vector3(a.Value.x, 0f, a.Value.z));
+                res[i] = (l.x, l.z);
+            }
+            return res;
         }
 
         /// <summary>Host only. Lays out the roof ring for these radii: ship-local, relative to the orbit centre.</summary>

@@ -64,5 +64,54 @@ namespace GoodForBusiness.Tests
                 CasinoEntrance.WaitingLine(true, "too big to fit", EntranceSpot.FootOfSteps, (-9f, -2.7f, 3f), false));
             Assert.Contains("short of its spot", CasinoEntrance.WaitingLine(true, "too big to fit", EntranceSpot.Landing, (0f, 0f, 0f), true));
         }
+
+        [Fact]
+        public void StepIsJumpedAtOnceWhenTheSlimeStandsBelowIt()
+        {
+            Assert.True(CasinoEntrance.JumpAtStep(1.2f, 1.1f));   // the owner's case: (-12.9, -3.0, 4.7) below the door at (-11.8, -1.9)
+            Assert.False(CasinoEntrance.JumpAtStep(12f, 1.1f));   // still far away: it walks
+            Assert.False(CasinoEntrance.JumpAtStep(1.2f, 0.2f));  // no step to jump
+            Assert.False(CasinoEntrance.JumpAtStep(1.2f, 4f));    // not a step
+        }
+
+        [Fact]
+        public void ACasinoSlimeOffTheShipNeverGetsTheOutOfTheDoorLaunch()
+        {
+            Assert.False(CasinoEntrance.UnderHullLaunchAllowed(true));
+            Assert.True(CasinoEntrance.UnderHullLaunchAllowed(false));
+        }
+
+        [Fact]
+        public void StallBackoffDoublesToFiveMinutes()
+        {
+            Assert.Equal(15f, LadderJump.BackoffSeconds(0));
+            Assert.Equal(30f, LadderJump.BackoffSeconds(1));
+            Assert.Equal(300f, LadderJump.BackoffSeconds(5));
+            Assert.Equal(300f, LadderJump.BackoffSeconds(40));
+        }
+
+        [Fact]
+        public void PlanGivesAnAimedSlimeTheSpotNearestItsAim()
+        {
+            var hmin = (-5f, -5f); var hmax = (5f, 5f);
+            var radii = new[] { 2f };
+            (float x, float z)? aim = (-30f, 10f);
+            var aims = new (float x, float z)?[] { aim };
+            var plain = RingSpots.Plan(radii, hmin, hmax, (1f, 0f), new (float, float, float)[0], (c, r) => true, 4f, 12f, 12f, 2f, 1f, 0.5f);
+            var aimed = RingSpots.Plan(radii, hmin, hmax, (1f, 0f), new (float, float, float)[0], (c, r) => true, 4f, 12f, 12f, 2f, 1f, 0.5f, aims: aims);
+            Assert.True(aimed.Spots[0].HasValue);
+            float Dist((float x, float z) a, (float x, float z) b) => (float)System.Math.Sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
+            Assert.True(Dist(aimed.Spots[0]!.Value, aim.Value) < Dist(plain.Spots[0]!.Value, aim.Value) + 0.01f);
+            Assert.True(aimed.Spots[0]!.Value.x < 0f && aimed.Spots[0]!.Value.z > 0f); // on the aim side of the hull
+        }
+
+        [Fact]
+        public void AimedSectorOrderStartsAtTheAimAndWidens()
+        {
+            Assert.Equal(5, RingSpots.NearestFirst(5, 12, 0));
+            Assert.Equal(6, RingSpots.NearestFirst(5, 12, 1));
+            Assert.Equal(4, RingSpots.NearestFirst(5, 12, 2));
+            Assert.Equal(11, RingSpots.NearestFirst(0, 12, 2));
+        }
     }
 }

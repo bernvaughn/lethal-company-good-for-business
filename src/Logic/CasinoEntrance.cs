@@ -59,6 +59,14 @@ namespace GoodForBusiness.Logic
             return false;
         }
 
+        /// <summary>The entrance step is there to be jumped: close to the door and 0.8 to 2.5 m below it. The jump starts at once, with no stall first.</summary>
+        public const float StepJumpFlatMeters = 3.5f;
+        public static bool JumpAtStep(float flatToDoor, float doorAboveSlime) =>
+            flatToDoor <= StepJumpFlatMeters && doorAboveSlime >= HeightTolerance && doorAboveSlime <= 2.5f;
+
+        /// <summary>A Casino Slime that is off the ship and has the entrance as its goal never gets the "out of the door" launch: it jumps to the entrance.</summary>
+        public static bool UnderHullLaunchAllowed(bool entranceIsGoal) => !entranceIsGoal;
+
         /// <summary>The chip bag of a too-big Casino Slime: made at the entrance once it has stopped there; made beside it when no visit starts.</summary>
         public static ChipPlan DecideChip(bool pending, bool arrived, bool visitActive, float secondsSinceLanding)
         {

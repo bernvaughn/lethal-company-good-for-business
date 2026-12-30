@@ -107,6 +107,10 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Host only. True when the slime jumped, or handled the failure by switching entrance or going home.</summary>
+        /// <summary>Host only. The Casino Slime jumps the known entrance step at once (no stall first). True when it jumped or handled the refusal.</summary>
+        internal bool CasinoStepJump(StartOfRound round, Vector3 pos, Vector3 to) =>
+            !IsTooBig && IsServer && _hopper != null && !_hopper.IsHopping && TryLadderJump(round, pos, to, true);
+
         private bool TryLadderJump(StartOfRound round, Vector3 pos, Vector3 to, bool forced)
         {
             if (_hopper == null || _hopper.IsHopping || round.elevatorTransform == null || (!forced && Time.time < _nextLadderTry))
@@ -245,7 +249,7 @@ namespace GoodForBusiness.Slimes
                 if (Time.time < _stallBackoffUntil && Flat(at, _stallBackoffAt) < 6f) return true;
                 _stallRepeats = Flat(at, _stallBackoffAt) < 6f ? _stallRepeats + 1 : 0;
                 _stallBackoffAt = at;
-                float wait = Mathf.Min(300f, 15f * Mathf.Pow(2f, Mathf.Min(_stallRepeats, 5)));
+                float wait = LadderJump.BackoffSeconds(_stallRepeats);
                 _stallBackoffUntil = Time.time + wait;
                 var way = _mode == Mode.Returning ? HomeGoal(round) : _ladderGoal;
                 if (IsServer && _sync != null && _sync.Grown.Value && way != Vector3.zero
