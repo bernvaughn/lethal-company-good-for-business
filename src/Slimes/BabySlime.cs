@@ -1158,6 +1158,7 @@ namespace GoodForBusiness.Slimes
             _body = body.transform;
             _bodyRenderer = body.GetComponent<Renderer>();
             _decor = body.GetComponent<SlimeDecorView>();
+            if (_decor != null && _decor.HasPocket) _decor.SetLoaded(_sync.Goo != null && _sync.Goo.HasPackedCargo);
             if (_decor != null) _decor.Distracting = () => _sync != null && _sync.Distracting.Value;
             _bodyBase = _body.localPosition;
             _bodyScaleBase = _body.localScale;

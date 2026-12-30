@@ -31,23 +31,20 @@ namespace GoodForBusiness.Slimes
             go.transform.localScale = Vector3.one * Diameter;
             // The mesh is built about its centre. Lift it so the flat bottom sits on the parent's origin.
             go.transform.localPosition = new Vector3(0f, -FloorY * Diameter, 0f);
-            if (Classic)
+            bool classic = Classic;
+            DecorBuilder.Build(go.transform, kind, emotion == SlimeEmotion.Dead, classic);
+            if (classic)
             {
-                if (kind == SlimeType.Porter) AddHandle(go.transform);
                 if (kind == SlimeType.Scavenger) AddBones(go.transform);
                 if (kind == SlimeType.Forager) AddLeaves(go.transform);
                 if (kind == SlimeType.Cooking) AddChefHat(go.transform, donor);
-            }
-            else
-            {
-                DecorBuilder.Build(go.transform, kind, emotion == SlimeEmotion.Dead);
             }
             return go;
         }
 
         private static bool _seeThroughLogged;
 
-        /// <summary>The Porter body shows what it carries. HDRP transparent surface, alpha from the texture. If HDRP refuses, the body stays solid.</summary>
+        /// <summary>Classic bodies show their contents. HDRP transparent surface, alpha from the texture. If HDRP refuses, the body stays solid.</summary>
         internal static void MakeSeeThrough(Material mat)
         {
             try
@@ -146,45 +143,6 @@ namespace GoodForBusiness.Slimes
                 berry.transform.localScale = Vector3.one * (spec.Radius * 2f);
                 berry.GetComponent<Renderer>().sharedMaterial = _berryMaterial;
             }
-        }
-
-        private static Material? _handleMaterial;
-
-        /// <summary>A strap handle on top: an arch of three flattened capsules with no colliders, dark brown like the strap.</summary>
-        private static void AddHandle(Transform body)
-        {
-            if (_handleMaterial == null)
-            {
-                var shader = Shader.Find("HDRP/Lit");
-                var probe = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                _handleMaterial = shader != null ? new Material(shader) : new Material(probe.GetComponent<Renderer>().sharedMaterial);
-                UnityEngine.Object.Destroy(probe);
-                var c = new Color(0.36f, 0.22f, 0.1f, 1f);
-                foreach (var n in new[] { "_BaseColor", "_Color" })
-                    if (_handleMaterial.HasProperty(n)) _handleMaterial.SetColor(n, c);
-                if (_handleMaterial.HasProperty("_Smoothness")) _handleMaterial.SetFloat("_Smoothness", 0.25f);
-                if (_handleMaterial.HasProperty("_Metallic")) _handleMaterial.SetFloat("_Metallic", 0f);
-                _handleMaterial.name = "GoodForBusiness_PorterHandle";
-            }
-            var root = new GameObject("PorterHandle");
-            root.transform.SetParent(body, false);
-            // Body space is a unit sphere; the top is at y = 0.5.
-            AddBar(root.transform, new Vector3(-0.22f, 0.5f, 0f), new Vector3(0f, 0f, 20f), new Vector3(0.07f, 0.12f, 0.07f));
-            AddBar(root.transform, new Vector3(0.22f, 0.5f, 0f), new Vector3(0f, 0f, -20f), new Vector3(0.07f, 0.12f, 0.07f));
-            AddBar(root.transform, new Vector3(0f, 0.62f, 0f), new Vector3(0f, 0f, 90f), new Vector3(0.07f, 0.2f, 0.07f));
-        }
-
-        private static void AddBar(Transform root, Vector3 pos, Vector3 euler, Vector3 scale)
-        {
-            var bar = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            bar.name = "PorterHandleBar";
-            var col = bar.GetComponent<Collider>();
-            if (col != null) UnityEngine.Object.Destroy(col);
-            bar.transform.SetParent(root, false);
-            bar.transform.localPosition = pos;
-            bar.transform.localEulerAngles = euler;
-            bar.transform.localScale = scale * 2f;
-            bar.GetComponent<Renderer>().sharedMaterial = _handleMaterial;
         }
 
         private static Material? _hatMaterial;

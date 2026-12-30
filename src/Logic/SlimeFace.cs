@@ -22,6 +22,7 @@ namespace GoodForBusiness.Logic
         {
             if (!classic)
             {
+                if (kind == SlimeType.Porter) return SlimeShape.PorterCanvas;
                 if (kind == SlimeType.Scavenger) return (0.5f, 0.57f, 0.46f);
                 if (kind == SlimeType.Forager) return (0.7f, 0.52f, 0.28f);
             }

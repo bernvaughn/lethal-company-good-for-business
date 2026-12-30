@@ -77,30 +77,41 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void PorterBandIsLevelWithABrassBuckleAtTheFront()
+        public void OlivePorterHasTwoShoulderStrapsClearOfEveryExpression()
         {
-            Assert.True(SlimeShape.PorterBand(0.43f));
-            Assert.False(SlimeShape.PorterBand(0.6f));
-            var strap = Col(SlimeType.Porter, 0.43f, 0.5f);
-            for (float u = 0.1f; u < 0.9f; u += 0.05f) Assert.Equal(strap, Col(SlimeType.Porter, 0.43f, u)); // level: the same all round
-            Assert.True(SlimeShape.PorterBuckle(0f, 0.43f));
-            Assert.True(SlimeShape.PorterBuckle(0.995f, 0.43f), "wraps");
-            Assert.False(SlimeShape.PorterBuckle(0.5f, 0.43f));
-            Assert.Equal((0.85f, 0.65f, 0.2f), Col(SlimeType.Porter, 0.405f, 0.02f));
+            Assert.Equal((0.54f, 0.60f, 0.36f), Col(SlimeType.Porter, 0.43f, 0f));
+            Assert.Equal((0.29f, 0.33f, 0.19f), Col(SlimeType.Porter, 0.5f, 0.157f));
+            var emotions = Enum.GetValues<SlimeEmotion>();
+            for (float v = 0.38f; v < 0.81f; v += 0.01f)
+            {
+                double width = 0;
+                for (int i = 0; i < 512; i++)
+                {
+                    float u = (i + 0.5f) / 1024f;
+                    bool strap = SlimeShape.ShoulderStrap(u, v);
+                    Assert.Equal(strap, SlimeShape.ShoulderStrap(1f - u, v));
+                    if (!strap) continue;
+                    // Front projection x = sin(pi v) sin(2 pi u), as a fraction of diameter.
+                    width += Math.Sin(Math.PI * v) * Math.Cos(2 * Math.PI * u) * Math.PI / 1024;
+                    float x = 0.5f - u / SlimeShape.FaceWidth;
+                    float y = (v - SlimeShape.FaceV0) / (SlimeShape.FaceV1 - SlimeShape.FaceV0);
+                    Assert.False(SlimeShape.IsOpenMouth(x, y));
+                    foreach (var emotion in emotions)
+                        Assert.False(SlimeShape.IsFaceFeature(x, y, emotion, highlight: false));
+                }
+                Assert.InRange(width, 0.05, 0.075);
+            }
         }
 
         [Fact]
-        public void PorterStaysSeeThroughExceptBandBuckleAndFace()
+        public void OnlyClassicBodiesCanBeTransparent()
         {
-            Assert.Equal(SlimeShape.PorterBodyAlpha, SlimeShape.Opacity(SlimeType.Porter, 0.3f, 0.7f, 0f));
-            Assert.Equal(1f, SlimeShape.Opacity(SlimeType.Porter, 0.3f, 0.43f, 0f));
-            Assert.Equal(1f, SlimeShape.Opacity(SlimeType.Porter, 0f, 0.405f, 0f));
-            Assert.Equal(1f, SlimeShape.Opacity(SlimeType.Porter, 0.3f, 0.7f, 0.5f));
-            foreach (var k in Kinds.Where(k => k != SlimeType.Porter))
+            foreach (var k in Kinds)
+            {
+                Assert.False(SlimeShape.IsSeeThrough(k));
                 Assert.Equal(1f, SlimeShape.Opacity(k, 0.3f, 0.7f, 0f));
-            Assert.True(SlimeShape.IsSeeThrough(SlimeType.Porter));
-            Assert.False(SlimeShape.IsSeeThrough(SlimeType.Scavenger));
-            Assert.False(SlimeShape.IsSeeThrough(SlimeType.Forager));
+            }
+            Assert.True(SlimeShape.IsSeeThrough(SlimeType.Porter, classic: true));
         }
 
         [Fact]
@@ -183,8 +194,8 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void NoBandCrossesTheEyeRowsInTheFaceColumns()
         {
-            // Rescue keeps its diagonal silk stripe and the Forager its weave, as the table says. Every other kind is plain there.
-            foreach (var k in Kinds.Where(k => k != SlimeType.Rescue && k != SlimeType.Forager))
+            // Rescue keeps its diagonal silk stripe and the Forager its weave, as the table says. Porter straps have their own face test above.
+            foreach (var k in Kinds.Where(k => k != SlimeType.Rescue && k != SlimeType.Forager && k != SlimeType.Porter))
             {
                 var baseColor = Col(k, SlimeShape.EyeV0 + 0.01f, 0.5f);
                 for (float v = SlimeShape.EyeV0; v <= SlimeShape.EyeV1; v += 0.005f)
@@ -200,7 +211,7 @@ namespace GoodForBusiness.Tests
             Assert.True(SlimeShape.LowV1 < 0.484f, "below the open mouth");
             for (float v = 0f; v < 1f; v += 0.002f)
             {
-                if (SlimeShape.PorterBand(v) || SlimeShape.ScavengerBand(v) || SlimeShape.HazardBand(v))
+                if (SlimeShape.ScavengerBand(v) || SlimeShape.HazardBand(v))
                     Assert.InRange(v, SlimeShape.LowV0 - 0.011f, SlimeShape.LowV1 + 0.001f);
             }
         }
