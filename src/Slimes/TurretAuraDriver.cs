@@ -21,6 +21,11 @@ namespace GoodForBusiness.Slimes
         private static readonly List<Turret> Known = new List<Turret>();
         private static float _nextScan, _nextList;
 
+        /// <summary>When each turret fired and last hit a slime. Host only.</summary>
+        internal static readonly TurretFireBook Fire = new TurretFireBook();
+
+        internal static bool IsHeld(ulong id) => Book.IsHeld(id);
+
         /// <summary>The turrets seen in the last two seconds, active or held. Host only.</summary>
         internal static IReadOnlyList<Turret> Turrets => Known;
 
@@ -59,6 +64,7 @@ namespace GoodForBusiness.Slimes
             {
                 TurretHoldWatch.ResetWaiters();
                 TurretRiskSlots.ClearEaten();
+                Fire.Clear();
                 if (Book.Count > 0) ReleaseAll("round over");
                 return;
             }
@@ -72,6 +78,14 @@ namespace GoodForBusiness.Slimes
                 _nextList = Time.time + ListSeconds;
                 Known.Clear();
                 foreach (var t in FindObjectsOfType<Turret>()) if (t != null && t.NetworkObject != null) Known.Add(t);
+            }
+            foreach (var t in Known)
+            {
+                if (t == null || !t.IsSpawned) continue;
+                ulong id = IdOf(t);
+                var mode = (TurretState)Mathf.Clamp((int)t.turretMode, 0, 3);
+                Fire.Update(id, Time.time, t.turretActive && (mode == TurretState.Firing || mode == TurretState.Berserk), Book.IsHeld(id));
+                if (DangerScan.FairAiTargetOf(t) is BusinessGooAI) Fire.NoteSlimeShot(id, Time.time);
             }
             var contacts = new List<AuraContact>();
             foreach (var goo in GooSpawner.Live)

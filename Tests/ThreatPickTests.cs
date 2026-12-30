@@ -94,5 +94,43 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact] public void Line_NamesPlayerAndTurret() => Assert.Equal("Distraction Slime target: player Bo, Turret #3, 4 m from them (nearest threat).", ThreatPick.Line(ThreatPick.Choose((0, 0), P((0, 0, "Bo")), new List<DistractThreat> { T(3, 4, 0) }, null, 0f)));
+
+        [Fact]
+        public void QuietMonsterDoesNotPullAGuardOffARecentlyFiringTurret()
+        {
+            var guard = T(1, 20, 0); guard.FiredRecently = true;
+            var player = P((0, 0, "Bo"));
+            var calm = T(3, 2, 0, ThreatKind.Monster);
+            var c = ThreatPick.Choose((0, 0), player, new[] { guard, calm }, guard, 30f);
+            Assert.Equal(1UL, c.Threat.Id);
+            var chasing = calm; chasing.ChasesPlayer = true;
+            Assert.Equal(3UL, ThreatPick.Choose((0, 0), player, new[] { guard, chasing }, guard, 30f).Threat.Id);
+            var worker = calm; worker.NearWorker = true;
+            Assert.Equal(3UL, ThreatPick.Choose((0, 0), player, new[] { guard, worker }, guard, 30f).Threat.Id);
+        }
+
+        [Fact]
+        public void TakenTurretIsSkipped()
+        {
+            var a = T(1, 5, 0); a.Taken = true;
+            Assert.Equal(2UL, ThreatPick.Choose((0, 0), P((0, 0, "Bo")), new[] { a, T(2, 30, 0) }, null, 0f).Threat.Id);
+        }
+
+        [Fact]
+        public void ShotTurretGoesToItsRescuerWhenNoPlayerIsNear()
+        {
+            var shot = T(1, 100, 0); shot.ShotSlime = true; shot.Rescuer = true;
+            var near = T(2, 80, 0);
+            var players = P((0, 0, "Bo"));
+            var c = ThreatPick.Choose((0, 0), players, new[] { near, shot }, null, 0f);
+            Assert.Equal(1UL, c.Threat.Id);
+            Assert.Equal("a slime is being shot", c.Reason);
+            Assert.Equal(1UL, ThreatPick.Choose((0, 0), P(), new[] { near, shot }, null, 0f).Threat.Id);
+            // A player within the turret's reach: the usual rule.
+            var near2 = T(2, 85, 0);
+            Assert.Equal(2UL, ThreatPick.Choose((0, 0), P((90, 0, "Bo")), new[] { near2, shot }, null, 0f).Threat.Id);
+            var chaser = T(3, 40, 0, ThreatKind.Monster); chaser.ChasesPlayer = true;
+            Assert.Equal(3UL, ThreatPick.Choose((0, 0), players, new[] { near, shot, chaser }, null, 0f).Threat.Id);
+        }
     }
 }

@@ -148,8 +148,19 @@ namespace GoodForBusiness.Slimes
             {
                 _te.NextMove = now + 0.75f;
                 string reason = hit ? "hit" : aimed ? "targeted" : "in its fire";
-                var from = targeting.HasValue ? targeting.Value.Origin : zones.Count > 0 ? new Vector3(zones[0].Pos.x, pos.y, zones[0].Pos.z) : pos;
-                MoveOffDanger(round, "Turret", from, 0f, false, reason, DangerScan.TurretZones());
+                // The turret whose fire the slime is in: the one that hit it, the one that aims at it, else the nearest zone that holds it.
+                var from = pos;
+                Turret? source = null;
+                if (hit && DangerScan.TurretHitting(this, pos, out var hitter)) { from = hitter.Origin; source = hitter.Turret; }
+                else if (targeting.HasValue) { from = targeting.Value.Origin; source = targeting.Value.Turret; }
+                else if (DangerZones.Nearest(zones, me, body, (z, p) => DangerScan.Covered(z, new Vector3(p.x, pos.y, p.z), round), out int zi, out _))
+                {
+                    from = new Vector3(zones[zi].Pos.x, pos.y, zones[zi].Pos.z);
+                    source = DangerScan.TurretOfZone(zones[zi]);
+                }
+                else if (zones.Count > 0) from = new Vector3(zones[0].Pos.x, pos.y, zones[0].Pos.z);
+                string name = source != null ? "Turret #" + TurretAuraDriver.IdOf(source) : "Turret";
+                MoveOffDanger(round, name, from, 0f, false, reason, DangerScan.TurretZones());
             }
             return true;
         }

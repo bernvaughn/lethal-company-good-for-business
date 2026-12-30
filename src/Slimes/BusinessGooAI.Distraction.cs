@@ -400,11 +400,14 @@ namespace GoodForBusiness.Slimes
             var enemies = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
             if (enemies == null || enemies.Count == 0) return null;
             var ms = new List<DistractMonster>(enemies.Count);
+            // Another too-big Distraction Slime outside already leads this monster: the second one takes another.
+            var led = new HashSet<EnemyAI>();
+            foreach (var o in SplitPeers()) if (o.LedMonster != null) led.Add(o.LedMonster);
             foreach (var e in enemies)
                 ms.Add(new DistractMonster
                 {
                     Name = e != null && e.enemyType != null ? e.enemyType.enemyName : null,
-                    Alive = e != null && !e.isEnemyDead,
+                    Alive = e != null && !e.isEnemyDead && !led.Contains(e),
                     Outside = e != null && e.isOutside,
                     Pos = e != null ? Flat2(e.transform.position) : default,
                     Y = e != null ? e.transform.position.y : 0f,
