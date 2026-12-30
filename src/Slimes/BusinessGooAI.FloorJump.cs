@@ -21,6 +21,8 @@ namespace GoodForBusiness.Slimes
         private float _anchorY = float.NaN;
         private Vector3 _floorDest;
         private bool _lastResortLogged;
+        private readonly WrongFloorClock _wrongFloor = new WrongFloorClock();
+        private bool _fallbackLogged;
 
         /// <summary>The spot on another floor this slime wants to reach, or null. Fills the own-floor walk when no map leg exists.</summary>
         private Vector3? FloorTarget(StartOfRound round, Vector3 pos, bool aboard, ref List<Vector3>? leg, ref HopRules rules)
@@ -61,17 +63,20 @@ namespace GoodForBusiness.Slimes
             if (Time.time - _lastStallNote > 20f || Flat(target, _stallTarget) > 1.5f) _stall.Reset();
             _stallTarget = target;
             _lastStallNote = Time.time;
-            _stall.Note(Flat(pos, target), Time.time);
+            bool progress = _stall.Note(Flat(pos, target), Time.time);
+            _wrongFloor.Note(Time.time, pos.y, target.y);
+            if (progress) _wrongFloor.Reset(); // walking the stairs counts as getting there
             bool due = _stall.Due(Time.time, GoodForBusinessPlugin.ModConfig.FloorJumpAfterSeconds.Value);
             if (!due && Time.time < _nextFloorTry) return false;
             _nextFloorTry = Time.time + 1f;
             if (!due)
             {
                 if (TryFloorJump(round, pos, target, FloorJumpReason.Route)) return true;
-                return LastResortDue() && TryLastResort(round, pos, target);
+                return (LastResortDue() && TryLastResort(round, pos, target)) || TryWrongFloorFallback(round, pos, target);
             }
             if (TryFloorJump(round, pos, target, FloorJumpReason.Stuck)) return true;
             if (LastResortDue() && TryLastResort(round, pos, target)) return true;
+            if (TryWrongFloorFallback(round, pos, target)) return true;
             // No clear landing for this size: keep the floor and wander on it.
             if (!_floorJumpBlockedGoal.HasValue || Flat(_floorJumpBlockedGoal.Value, target) > 1.5f)
             {
@@ -154,12 +159,59 @@ namespace GoodForBusiness.Slimes
             _stuck.NoteHop();
             _plan.HopStarted();
             _stall.Reset();
+            _wrongFloor.Reset();
             NoteMove(pos, to, stuck ? DoorCross.StuckJump : DoorCross.FloorJump);
             JumpClientRpc(local, ship.InverseTransformPoint(to), FloorJump.Peak(pos.y, to.y), FloorJump.Duration(Flat(pos, to), rise));
             return true;
         }
 
         private string _lastJumpLine = "";
+
+        /// <summary>
+        /// Host only. A slime that stood on the wrong floor for <see cref="FloorJump.WrongFloorFallbackSeconds"/> and found no floor jump
+        /// is set down on a clear spot of the other floor. No arc: the spot may lie under a deck. Works in orbit and landed.
+        /// </summary>
+        private bool TryWrongFloorFallback(StartOfRound round, Vector3 pos, Vector3 target)
+        {
+            if (!_wrongFloor.Due(Time.time) || _hopper == null || _hopper.IsHopping || round.elevatorTransform == null) return false;
+            var ship = round.elevatorTransform;
+            float r = TargetRadius;
+            var spots = ShipWalkMap.LandingSpots(pos, target, r);
+            spots.RemoveAll(s => ShipDoorGate.Blocks(round, pos, new Vector3(s.X, s.Y, s.Z), DoorCross.StuckJump, false));
+            var slimes = SlimeHopper.CollectDiscs(transform, target.y);
+            var players = new List<(float x, float z, float r)>();
+            if (round.allPlayerScripts != null)
+                foreach (var pl in round.allPlayerScripts)
+                    if (pl != null && pl.isPlayerControlled && !pl.isPlayerDead && !FloorJump.OtherFloor(target.y, pl.transform.position.y))
+                        players.Add((pl.transform.position.x, pl.transform.position.z, SlimeHopper.PlayerRadius));
+            int pick = FloorJump.FallbackSpot(spots, (pos.x, pos.y, pos.z), r, slimes, players,
+                s => ShipClearance.IsBodyClear(new Vector3(s.X, s.Y, s.Z), s.Y, r, TargetProbe, transform, out _, ShipWalkMap.StepAllowance));
+            if (pick < 0)
+            {
+                if (!_fallbackLogged && ModLog.DebugOn)
+                    ModLog.Debug($"Slime wrong-floor fallback: no clear spot on the other floor, kind {Kind}, size stage {SizeStage.Value}. It keeps trying.");
+                _fallbackLogged = true;
+                return false;
+            }
+            var spot = spots[pick];
+            var to = new Vector3(spot.X, spot.Y, spot.Z);
+            var local = ship.InverseTransformPoint(pos);
+            var toLocal = ship.InverseTransformPoint(to);
+            if (ModLog.DebugOn)
+                ModLog.Debug($"Slime wrong-floor fallback: kind {Kind}, size stage {SizeStage.Value}, ship-local {local} -> {toLocal}, after {FloorJump.WrongFloorFallbackSeconds:0} s without a floor jump, {(round.inShipPhase ? "orbit" : "landed")}.");
+            _fallbackLogged = false;
+            _wrongFloor.Reset();
+            _gate.Reset();
+            _stuck.NoteHop();
+            _plan.HopStarted();
+            _stall.Reset();
+            NoteMove(pos, to, DoorCross.StuckJump);
+            transform.position = to;
+            serverPosition = to;
+            LaunchSettleClientRpc(toLocal);
+            NoteFloorLevel(to.y);
+            return true;
+        }
 
         /// <summary>Host only. After repeated failed tries: drop beside the edge going down, or leap to the stair top going up. A slime is never stuck on a floor.</summary>
         private bool TryLastResort(StartOfRound round, Vector3 pos, Vector3 target)
@@ -197,6 +249,7 @@ namespace GoodForBusiness.Slimes
             _stuck.NoteHop();
             _plan.HopStarted();
             _stall.Reset();
+            _wrongFloor.Reset();
             NoteMove(pos, to, DoorCross.StuckJump);
             JumpClientRpc(local, ship.InverseTransformPoint(to), FloorJump.Peak(pos.y, to.y), FloorJump.Duration(Flat(pos, to), to.y - pos.y));
             return true;

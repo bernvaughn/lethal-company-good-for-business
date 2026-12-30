@@ -683,7 +683,7 @@ namespace GoodForBusiness.Slimes
             var leg = MapLeg(pos, aboard, onGround, out var legRules);
             var floorTarget = FloorTarget(round, pos, aboard, ref leg, ref legRules);
             if (floorTarget.HasValue) { if (TryFloorTarget(round, pos, floorTarget.Value)) return; }
-            else _stall.Reset();
+            else { _stall.Reset(); _wrongFloor.Reset(); }
             if (leg != null)
             {
                 var c3 = new System.Collections.Generic.List<(float x, float y, float z)>();

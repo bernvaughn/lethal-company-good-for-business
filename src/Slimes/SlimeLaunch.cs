@@ -23,6 +23,8 @@ namespace GoodForBusiness.Slimes
             public BabySlime? Visual;
             /// <summary>From and To are ship-local. The slime stays a child of the ship.</summary>
             public bool Local;
+            /// <summary>An in-ship super jump: ends at touchdown in any ship phase and does not hold the door view.</summary>
+            public bool Aboard;
             /// <summary>A door flight: From, Via1 (inside the door), Via2 (outside the door), To. Leg times and peaks are set.</summary>
             public bool HasRoute, Started, ArcStarted, TouchedDown;
             public Vector3 Via1, Via2;
@@ -96,7 +98,7 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Every peer. Starts the arc now.</summary>
         public static void Begin(SlimeNetworkSync sync, BusinessGooAI? goo, Vector3 from, Vector3 to, float duration, float peak,
-            float delay = 0f, bool local = false, bool route = false, Vector3 via1 = default, Vector3 via2 = default, float windUp = 0f, bool super = false, float strength = 0f)
+            float delay = 0f, bool local = false, bool route = false, Vector3 via1 = default, Vector3 via2 = default, float windUp = 0f, bool super = false, float strength = 0f, bool aboard = false)
         {
             if (sync == null) return;
             Cancel(sync);
@@ -109,7 +111,8 @@ namespace GoodForBusiness.Slimes
                 sync.transform.position = from;
                 from = ship.InverseTransformPoint(from);
                 to = ship.InverseTransformPoint(to);
-                if (_localFlights++ == 0) HoldDoorView(round);
+                _localFlights++;
+                if (!aboard) HoldDoorView(round);
             }
             else
             {
@@ -117,7 +120,7 @@ namespace GoodForBusiness.Slimes
                 sync.transform.SetParent(null, true);
                 sync.transform.position = from;
             }
-            var flight = new Flight { Sync = sync, Goo = goo, From = from, To = to, Start = Time.time, Duration = duration, Peak = peak, Delay = delay, Local = local, WindUp = Mathf.Max(0f, windUp), Super = super, Strength = strength };
+            var flight = new Flight { Sync = sync, Goo = goo, From = from, To = to, Start = Time.time, Duration = duration, Peak = peak, Delay = delay, Local = local, Aboard = aboard && local, WindUp = Mathf.Max(0f, windUp), Super = super, Strength = strength };
             if (super) flight.Visual = sync.GetComponent<BabySlime>();
             if (route && !local)
             {
@@ -230,7 +233,7 @@ namespace GoodForBusiness.Slimes
                 }
                 if (t < f.Duration) continue;
                 // Down. Wait for the ship to land, then ride it again. A leaving ship ends the flight too.
-                if (!round.shipHasLanded && !round.shipIsLeaving) continue;
+                if (!f.Aboard && !round.shipHasLanded && !round.shipIsLeaving) continue;
                 Members.Remove(f.Sync);
                 Active.RemoveAt(i);
                 EndLocal(f);

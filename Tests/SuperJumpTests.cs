@@ -300,5 +300,59 @@ namespace GoodForBusiness.Tests
                 SuperJumpLog.Line("Rescue", 2, "to a wrapped player", (1f, 2f, 3f), (4f, 5f, 6f), 40.5f, 2.3f, 0.8f));
             Assert.Equal("Slime super jump refused (Porter): no clear spot (3 tried, 3 water)", SuperJumpLog.RefusedLine("Porter", "no clear spot", "3 tried, 3 water"));
         }
+
+        // ---- Aboard trips ----
+
+        [Fact]
+        public void AboardToAboard_HopsEvenWhenStuckOrBlocked()
+        {
+            // The outdoor rules (stuck 5 s, blocked route) would start a jump. Aboard they never do.
+            var i = Far(); i.RouteMeters = 12f; i.StraightMeters = 12f; i.RouteBlocked = true; i.StuckSeconds = 5f;
+            Assert.Equal(SuperJumpGo.Go, SuperJumpRules.Decide(i));
+            Assert.Equal(AboardVerdict.Hop, AboardJump.Decide(true, true, false));
+        }
+
+        [Fact]
+        public void AboardToOutside_UsesTheOutdoorRules()
+        {
+            Assert.Equal(AboardVerdict.NotAboard, AboardJump.Decide(true, false, false));
+            Assert.Equal(AboardVerdict.NotAboard, AboardJump.Decide(false, true, false));
+            Assert.Equal(AboardVerdict.NotAboard, AboardJump.Decide(false, false, true));
+        }
+
+        [Fact]
+        public void UrgentPlayerInNeed_IsAllowedAboardWithAClearArc()
+        {
+            Assert.Equal(AboardVerdict.Allowed, AboardJump.Decide(true, true, true));
+            var peaks = AboardJump.Peaks(10.8f, 0.1f, 0.1f, 4.8f);
+            Assert.NotEmpty(peaks);
+            // Body top plus margin stays under a deck at 4.8 m on every sample of the arc.
+            var samples = LadderJump.ArcSamples((0f, 0.1f, 0f), (10.8f, 0.1f, 0f), peaks[0], 12).Select(q => (q.y, 0.1f + 4.8f)).ToList();
+            Assert.True(AboardJump.UnderCeiling(samples));
+        }
+
+        [Fact]
+        public void ArcThroughTheDeckAbove_IsRefused()
+        {
+            // The old arc peak of 3.6 m puts the body top through a deck 4.9 m up.
+            float old = SuperJumpArc.Peak(12f, 0.1f, 0.1f);
+            var samples = LadderJump.ArcSamples((0f, 0.1f, 0f), (12f, 0.1f, 0f), old, 12).Select(q => (q.y, 5.0f)).ToList();
+            Assert.False(AboardJump.UnderCeiling(samples));
+        }
+
+        [Fact]
+        public void LowCeiling_LeavesNoPeak()
+        {
+            Assert.Empty(AboardJump.Peaks(12f, 0.1f, 0.1f, 2.0f));
+            Assert.All(AboardJump.Peaks(12f, 0.1f, 0.1f, 4.9f), p => Assert.True(p + AboardJump.BodyHeight + AboardJump.CeilingMargin <= 4.9f + 0.001f));
+        }
+
+        [Fact]
+        public void AboardLines_SayWhy()
+        {
+            Assert.Equal("Slime aboard super jump allowed (Rescue): player in need, arc under the deck above (to a player in need), ceiling clearance 0.8 m",
+                SuperJumpLog.AboardAllowedLine("Rescue", AboardJump.AllowedReason("to a player in need"), 0.8f));
+            Assert.Equal("Slime aboard super jump refused (Casino): both ends aboard, it hops", SuperJumpLog.AboardRefusedLine("Casino", AboardJump.HopReason));
+        }
     }
 }

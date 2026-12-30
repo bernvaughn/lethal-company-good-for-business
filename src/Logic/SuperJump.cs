@@ -66,6 +66,59 @@ namespace GoodForBusiness.Logic
         }
     }
 
+    public enum AboardVerdict { NotAboard, Hop, Allowed }
+
+    /// <summary>
+    /// The rule for a trip that starts and ends aboard the ship. It hops. Only an urgent case (a player in need) may super jump,
+    /// and only with an arc that stays under the deck above. A long walk, a blocked route or a stuck timer never allow it.
+    /// </summary>
+    public static class AboardJump
+    {
+        public const float BodyHeight = 1.4f;
+        public const float CeilingMargin = 0.3f;
+        public const float MinPeak = 0.8f;
+
+        public static AboardVerdict Decide(bool startAboard, bool destAboard, bool urgentPlayerInNeed)
+        {
+            if (!startAboard || !destAboard) return AboardVerdict.NotAboard;
+            return urgentPlayerInNeed ? AboardVerdict.Allowed : AboardVerdict.Hop;
+        }
+
+        public static string AllowedReason(string reason) => "player in need, arc under the deck above (" + reason + ")";
+
+        public static string HopReason => "both ends aboard, it hops";
+
+        /// <summary>
+        /// The peaks to try for an aboard flight, highest first, none above the headroom. Empty when the deck above leaves no room.
+        /// <paramref name="ceilingGap"/> is the free height above the higher end's floor.
+        /// </summary>
+        public static float[] Peaks(float flat, float fromY, float toY, float ceilingGap, float bodyHeight = BodyHeight)
+        {
+            float room = ceilingGap - bodyHeight - CeilingMargin;
+            if (float.IsNaN(room) || room < MinPeak) return new float[0];
+            float want = Math.Min(SuperJumpArc.Peak(flat, fromY, toY), room + Math.Max(0f, toY - fromY));
+            var list = new List<float>();
+            for (int k = 0; k < 3; k++)
+            {
+                float v = want * (1f - 0.25f * k);
+                if (v < MinPeak) break;
+                list.Add(v);
+            }
+            return list.ToArray();
+        }
+
+        /// <summary>
+        /// True when every sample keeps the body top under its ceiling. A sample is the body base height and the lowest ceiling above it
+        /// (positive infinity when the sky is open).
+        /// </summary>
+        public static bool UnderCeiling(IReadOnlyList<(float y, float ceiling)> samples, float bodyHeight = BodyHeight)
+        {
+            foreach (var s in samples)
+                if (s.y + bodyHeight + CeilingMargin > s.ceiling) return false;
+            return true;
+        }
+    }
+
     /// <summary>The wait between two super jumps of one slime, and the shared gate that spreads many slimes.</summary>
     public static class SuperJumpCooldown
     {
@@ -371,6 +424,12 @@ namespace GoodForBusiness.Logic
             return "Rescue Slime landing " + P(spot) + ", " + F(meters) + " m from player, waived " + rules
                 + (widened ? ", widened ring" : "");
         }
+
+        public static string AboardAllowedLine(string kind, string why, float clearance) =>
+            "Slime aboard super jump allowed (" + kind + "): " + why + ", ceiling clearance " + F(clearance) + " m";
+
+        public static string AboardRefusedLine(string kind, string why) =>
+            "Slime aboard super jump refused (" + kind + "): " + why;
 
         public static string RefusedLine(string kind, string reason, string tally) =>
             "Slime super jump refused (" + kind + "): " + reason + (string.IsNullOrEmpty(tally) ? "" : " (" + tally + ")");
