@@ -95,6 +95,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> ScavengerSlimeGrowthCost { get; }
         public ConfigEntry<string> ScavengerSlimeStageGrowthCosts { get; }
         public ConfigEntry<float> ScavengerHaulRangeMeters { get; }
+        public ConfigEntry<float> ScavengerHaulRangeMetersTooBig { get; }
         public ConfigEntry<float> ScavengerReachSeconds { get; }
         public ConfigEntry<bool> ScavengerEntersFacility { get; }
         public ConfigEntry<float> ScavengerFacilityHaulMeters { get; }
@@ -532,10 +533,10 @@ namespace GoodForBusiness.Configuration
             GoesToHurtPlayers = config.Bind("Medic Slime", "GoesToHurtPlayers", true, "Go to badly hurt players outside the facility.");
             HurtPlayerHealth = config.Bind("Medic Slime", "HurtPlayerHealth", 50,
                 new ConfigDescription("Go to players below this health.", new AcceptableValueRange<int>(1, 99)));
-            HurtPlayerRangeMeters = config.Bind("Medic Slime", "HurtPlayerRangeMeters", 80f,
-                new ConfigDescription("Walk range for a grown Medic. Super jump range also counts.", new AcceptableValueRange<float>(1f, 300f)));
-            HurtPlayerRangeMetersTooBig = config.Bind("Medic Slime", "HurtPlayerRangeMetersTooBig", 150f,
-                new ConfigDescription("Walk range for a too-big Medic. Super jump range also counts.", new AcceptableValueRange<float>(1f, 300f)));
+            HurtPlayerRangeMeters = config.Bind("Medic Slime", "HurtPlayerRangeMeters", 350f,
+                new ConfigDescription("Walk range for a grown Medic. Super jump range also counts.", new AcceptableValueRange<float>(1f, 2000f)));
+            HurtPlayerRangeMetersTooBig = config.Bind("Medic Slime", "HurtPlayerRangeMetersTooBig", 500f,
+                new ConfigDescription("Walk range for a too-big Medic. Super jump range also counts.", new AcceptableValueRange<float>(1f, 2000f)));
             StayBesideSeconds = config.Bind("Medic Slime", "StayBesideSeconds", 30f,
                 new ConfigDescription("Seconds to wait for a player to take a bite.", new AcceptableValueRange<float>(1f, 300f)));
             MedicBiteHeal = config.Bind("Medic Slime", "BiteHeal", 20,
@@ -629,8 +630,10 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription(PerKindCostText, null));
             ScavengerSlimeStageGrowthCosts = config.Bind("Scavenger Slime", "StageGrowthCosts", "",
                 new ConfigDescription(PerKindStagesText, null));
-            ScavengerHaulRangeMeters = config.Bind("Scavenger Slime", "HaulRangeMeters", 60f,
-                new ConfigDescription("A grown Scavenger Slime hauls a dead monster body or a Dead Slime to the ship when it lies outside within this many metres of the ship.", new AcceptableValueRange<float>(5f, 300f)));
+            ScavengerHaulRangeMeters = config.Bind("Scavenger Slime", "HaulRangeMeters", ScavengerTrip.DefaultHaulRangeMeters,
+                new ConfigDescription("A grown Scavenger Slime hauls a dead monster body or a Dead Slime to the ship when it lies outside within this many metres of the ship.", new AcceptableValueRange<float>(5f, 2000f)));
+            ScavengerHaulRangeMetersTooBig = config.Bind("Scavenger Slime", "HaulRangeMetersTooBig", ScavengerTrip.DefaultHaulRangeMetersTooBig,
+                new ConfigDescription("The same range for a too-big Scavenger Slime.", new AcceptableValueRange<float>(5f, 2000f)));
             ScavengerEntersFacility = config.Bind("Scavenger Slime", "EntersFacility", true,
                 "When no body waits outside, a grown Scavenger Slime goes into the facility for a monster body or a Dead Slime that lies inside. It takes one body per trip and carries it out to the ship. A too-big Scavenger Slime never goes in. false keeps a grown Scavenger Slime outside.");
             ScavengerFacilityHaulMeters = config.Bind("Scavenger Slime", "FacilityHaulMeters", 120f,
@@ -674,9 +677,9 @@ namespace GoodForBusiness.Configuration
             RescueGoesInside = config.Bind("Rescue Slime", "GoesInside", true,
                 "When true, a grown Rescue Slime goes into the facility by the main entrance to cut down a player wrapped or hanging inside. It never goes in on the Company moon.");
             RescueRangeMeters = config.Bind("Rescue Slime", "RescueRangeMeters", RescueRules.DefaultRescueRange,
-                new ConfigDescription("A grown Rescue Slime goes to a wrapped or hanging player who is within this many metres of it and has a route. The straight line also counts within super jump range or without a nav path. It never walks to a player with a live spider nearer than its turn-back distance.", new AcceptableValueRange<float>(1f, 300f)));
+                new ConfigDescription("A grown Rescue Slime goes to a wrapped or hanging player who is within this many metres of it and has a route. The straight line also counts within super jump range or without a nav path. It never walks to a player with a live spider nearer than its turn-back distance.", new AcceptableValueRange<float>(1f, 2000f)));
             RescueRangeMetersTooBig = config.Bind("Rescue Slime", "RescueRangeMetersTooBig", RescueRules.DefaultRescueRangeTooBig,
-                new ConfigDescription("The same range for a too-big Rescue Slime. A too-big slime goes to a player outside, eats the spider that guards the cocoon, and cuts the player down.", new AcceptableValueRange<float>(1f, 300f)));
+                new ConfigDescription("The same range for a too-big Rescue Slime. A too-big slime goes to a player outside, eats the spider that guards the cocoon, and cuts the player down.", new AcceptableValueRange<float>(1f, 2000f)));
             RescueSeconds = config.Bind("Rescue Slime", "RescueSeconds", RescueRules.DefaultRescueSeconds,
                 new ConfigDescription("Seconds a grown Rescue Slime stays beside a wrapped or hanging player before it cuts the player down.", new AcceptableValueRange<float>(1f, 120f)));
             RescueEatRangeMeters = config.Bind("Rescue Slime", "EatRangeMeters", RescueRules.DefaultEatRange,
@@ -696,9 +699,9 @@ namespace GoodForBusiness.Configuration
             ForagerSlimeStageGrowthCosts = config.Bind("Forager Slime", "StageGrowthCosts", "",
                 new ConfigDescription(PerKindStagesText, null));
             ForageRangeMeters = config.Bind("Forager Slime", "ForageRangeMeters", ForageRules.DefaultRangeMeters,
-                new ConfigDescription("A grown Forager Slime gathers loose items that lie outdoors within this many metres of the ship.", new AcceptableValueRange<float>(5f, 300f)));
+                new ConfigDescription("A grown Forager Slime gathers loose items that lie outdoors within this many metres of the ship.", new AcceptableValueRange<float>(5f, 2000f)));
             ForageRangeMetersTooBig = config.Bind("Forager Slime", "ForageRangeMetersTooBig", ForageRules.DefaultRangeMetersTooBig,
-                new ConfigDescription("The same range for a too-big Forager Slime.", new AcceptableValueRange<float>(5f, 400f)));
+                new ConfigDescription("The same range for a too-big Forager Slime.", new AcceptableValueRange<float>(5f, 2000f)));
             ForagerCarryCountPerSizeStage = config.Bind("Forager Slime", "CarryCountPerSizeStage", ForageRules.DefaultCarryCounts,
                 new ConfigDescription("How many items a Forager Slime carries in one trip, one number per size stage. Only the too-big slime (the last stage) carries more than one."));
             NeverTakes = config.Bind("Forager Slime", "NeverTakes", ForageRules.DefaultNeverTakes,
@@ -735,10 +738,10 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription(PerKindCostText, null));
             DistractionSlimeStageGrowthCosts = config.Bind("Distraction Slime", "StageGrowthCosts", "",
                 new ConfigDescription(PerKindStagesText, null));
-            DistractionJumpReachMeters = config.Bind("Distraction Slime", "JumpReachMeters", 80f,
-                new ConfigDescription("How far a grown slime responds to a chase when super jumps are on.", new AcceptableValueRange<float>(1f, 300f)));
-            DistractionJumpReachMetersTooBig = config.Bind("Distraction Slime", "JumpReachMetersTooBig", 150f,
-                new ConfigDescription("Chase range for a too-big slime.", new AcceptableValueRange<float>(1f, 300f)));
+            DistractionJumpReachMeters = config.Bind("Distraction Slime", "JumpReachMeters", 350f,
+                new ConfigDescription("How far a grown slime responds to a chase when super jumps are on.", new AcceptableValueRange<float>(1f, 2000f)));
+            DistractionJumpReachMetersTooBig = config.Bind("Distraction Slime", "JumpReachMetersTooBig", 500f,
+                new ConfigDescription("Chase range for a too-big slime.", new AcceptableValueRange<float>(1f, 2000f)));
             DistractionNoticeMeters = config.Bind("Distraction Slime", "NoticeMeters", 40f,
                 new ConfigDescription("The reach of a Distraction Slime, slime to monster in 3D. While the ship is landed, a slime draws an eligible monster when the monster chases a player or comes near one (12 m, or 6 s of its own walking), and it is within this reach of the slime. A chase that starts out of reach logs 'too far to help'. The monster is let go beyond 1.5 times this.", new AcceptableValueRange<float>(5f, 150f)));
             DanceWhileDistracting = config.Bind("Distraction Slime", "DanceWhileDistracting", true,

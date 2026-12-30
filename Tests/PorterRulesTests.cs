@@ -149,6 +149,13 @@ namespace GoodForBusiness.Tests
 
 
         [Fact]
+        public void TheTimeLimitFitsA500MeterSuperJumpTrip()
+        {
+            Assert.Equal(600f, PorterRules.RunTimeoutSeconds(1000f));
+            Assert.True(2f * (4f + SuperJumpArc.Duration(500f)) < PorterRules.RunTimeoutSeconds(500f));
+        }
+
+        [Fact]
         public void TheTimeLimitGrowsWithTheRouteAndIsClamped()
         {
             Assert.Equal(150f, PorterRules.RunTimeoutSeconds(0f));

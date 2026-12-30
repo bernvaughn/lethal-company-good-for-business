@@ -13,7 +13,7 @@ namespace GoodForBusiness.Tests
         private static RescueCandidate Cand(float route, RescueRouteWhy why = RescueRouteWhy.Nav) =>
             new RescueCandidate { Id = 1, Distance = route, Straight = route * 0.8f, Hung = true, RouteOk = true, RouteWhy = why, SpiderDistance = 100f };
 
-        [Fact] public void DefaultsAre80And150() { Assert.Equal(80f, RescueRules.DefaultRescueRange); Assert.Equal(150f, RescueRules.DefaultRescueRangeTooBig); }
+        [Fact] public void DefaultsAre350And500() { Assert.Equal(350f, RescueRules.DefaultRescueRange); Assert.Equal(500f, RescueRules.DefaultRescueRangeTooBig); }
 
         [Fact] public void RangeForUsesTheTooBigRange() { Assert.Equal(80f, RescueRules.RangeFor(false, 80f, 150f)); Assert.Equal(150f, RescueRules.RangeFor(true, 80f, 150f)); }
 

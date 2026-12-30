@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Change: the job ranges follow the super jump limits (owner decision, 2026-12-30, build ecbfa0e). New defaults: `[Scavenger Slime] HaulRangeMeters` 350 (was 60), `[Forager Slime] ForageRangeMeters` 350 (60), `ForageRangeMetersTooBig` 500 (120), `[Medic Slime] HurtPlayerRangeMeters` 350 (80), `HurtPlayerRangeMetersTooBig` 500 (150), `[Rescue Slime] RescueRangeMeters` 350 (80), `RescueRangeMetersTooBig` 500 (150), `[Distraction Slime] JumpReachMeters` 350 (80), `JumpReachMetersTooBig` 500 (150). New `[Scavenger Slime] HaulRangeMetersTooBig` (500), used by a too-big Scavenger. These ranges now accept up to 2000. A config file that already holds a value keeps it. A slime still never goes where it cannot route or jump. Not play-tested.
 - Change: the Bee Lover Slime no longer shows HUD tips when it leaves and comes back (owner request, 2026-12-30, build 4b4d316). New `[Bee Lover Slime] ShowTripTips` (default false) turns both back on. The sounds, the Slimed Beehive and the dance are unchanged. Not play-tested.
 - Change: `[Baby Slime] HoardingBugNestChance` defaults to 35 (was 10). Owner request after the nest baby play test (2026-12-30). A config file that already holds a value keeps it.
 
