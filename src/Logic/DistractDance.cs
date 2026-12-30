@@ -1,3 +1,5 @@
+using System;
+
 namespace GoodForBusiness.Logic
 {
     /// <summary>The host side of the distraction dance: on from the "draws" moment until the lure ends. Start and End return the log line once, then null.</summary>
@@ -19,7 +21,7 @@ namespace GoodForBusiness.Logic
         {
             if (!On) return null;
             On = false;
-            return $"Distraction Slime dance: end ({reason}, {now - _since:0.#} seconds)";
+            return FormattableString.Invariant($"Distraction Slime dance: end ({reason}, {now - _since:0.#} seconds)");
         }
     }
 }

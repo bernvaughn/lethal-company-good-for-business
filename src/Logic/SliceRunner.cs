@@ -48,7 +48,7 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>The log fields: work, frames and the longest slice.</summary>
-        public string Summary() => $"work {TotalMs:0} ms over {Frames} frame(s), longest slice {LongestMs:0.0} ms";
+        public string Summary() => FormattableString.Invariant($"work {TotalMs:0} ms over {Frames} frame(s), longest slice {LongestMs:0.0} ms");
     }
 
     /// <summary>One time budget per frame, shared by every job that runs in that frame.</summary>

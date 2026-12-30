@@ -83,7 +83,7 @@ namespace GoodForBusiness.Logic
             foreach (var o in openings)
             {
                 if (sb.Length > 0) sb.Append("; ");
-                sb.Append($"({o.X:0.0}, {o.Z:0.0}) {o.Width:0.0} m");
+                sb.Append(FormattableString.Invariant($"({o.X:0.0}, {o.Z:0.0}) {o.Width:0.0} m"));
             }
             return sb.ToString();
         }

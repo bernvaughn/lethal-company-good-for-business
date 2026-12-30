@@ -81,13 +81,13 @@ namespace GoodForBusiness.Logic
         }
 
         public static string Line(DoorCross cause, bool outward, P3 a, P3 b) =>
-            $"Slime crossed the ship door {(outward ? "outward" : "inward")} by {Name(cause)}: ship-local ({a.X:0.00}, {a.Y:0.00}, {a.Z:0.00}) -> ({b.X:0.00}, {b.Y:0.00}, {b.Z:0.00}).";
+            FormattableString.Invariant($"Slime crossed the ship door {(outward ? "outward" : "inward")} by {Name(cause)}: ship-local ({a.X:0.00}, {a.Y:0.00}, {a.Z:0.00}) -> ({b.X:0.00}, {b.Y:0.00}, {b.Z:0.00}).");
 
         public static string RefusalLine(DoorCross cause, P3 a, P3 b) =>
-            $"Slime held back by the shut ship door ({Name(cause)}): ship-local ({a.X:0.00}, {a.Y:0.00}, {a.Z:0.00}) -> ({b.X:0.00}, {b.Y:0.00}, {b.Z:0.00}).";
+            FormattableString.Invariant($"Slime held back by the shut ship door ({Name(cause)}): ship-local ({a.X:0.00}, {a.Y:0.00}, {a.Z:0.00}) -> ({b.X:0.00}, {b.Y:0.00}, {b.Z:0.00}).");
 
         public static string ReturnLine(P3 from, P3 to) =>
-            $"Slime outside a shut door: returned inside, ship-local ({from.X:0.00}, {from.Y:0.00}, {from.Z:0.00}) -> ({to.X:0.00}, {to.Y:0.00}, {to.Z:0.00}).";
+            FormattableString.Invariant($"Slime outside a shut door: returned inside, ship-local ({from.X:0.00}, {from.Y:0.00}, {from.Z:0.00}) -> ({to.X:0.00}, {to.Y:0.00}, {to.Z:0.00}).");
 
         public static string Name(DoorCross cause)
         {

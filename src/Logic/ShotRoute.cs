@@ -9,7 +9,7 @@ namespace GoodForBusiness.Logic
         public readonly string Name, Layer;
         public readonly P3 Point;
         public ShotBlocker(string name, string layer, P3 point) { Name = name; Layer = layer; Point = point; }
-        public override string ToString() => $"'{Name}' layer {Layer} at ({Point.X:0.00}, {Point.Y:0.00}, {Point.Z:0.00})";
+        public override string ToString() => FormattableString.Invariant($"'{Name}' layer {Layer} at ({Point.X:0.00}, {Point.Y:0.00}, {Point.Z:0.00})");
     }
 
     /// <summary>The ship doorway, ship-local: centre of the opening, flat outward normal, half width, bottom and top y.</summary>
@@ -66,9 +66,9 @@ namespace GoodForBusiness.Logic
         /// <summary>Null when the measure is good, else the rule it broke with the value.</summary>
         public static string? Check(float width, float centreToCrossing, float normalDotRoute)
         {
-            if (width < MinWidth || width > MaxWidth) return $"width {width:0.00} m is not in {MinWidth:0.0}..{MaxWidth:0.0} m";
-            if (centreToCrossing > MaxOffset) return $"centre {centreToCrossing:0.00} m from the walk-map crossing (max {MaxOffset:0.0} m)";
-            if (normalDotRoute < MinNormalDot) return $"normal turned {normalDotRoute:0.00} from the route (min {MinNormalDot:0.00})";
+            if (width < MinWidth || width > MaxWidth) return FormattableString.Invariant($"width {width:0.00} m is not in {MinWidth:0.0}..{MaxWidth:0.0} m");
+            if (centreToCrossing > MaxOffset) return FormattableString.Invariant($"centre {centreToCrossing:0.00} m from the walk-map crossing (max {MaxOffset:0.0} m)");
+            if (normalDotRoute < MinNormalDot) return FormattableString.Invariant($"normal turned {normalDotRoute:0.00} from the route (min {MinNormalDot:0.00})");
             return null;
         }
     }

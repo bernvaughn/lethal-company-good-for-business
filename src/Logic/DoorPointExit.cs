@@ -94,7 +94,7 @@ namespace GoodForBusiness.Logic
                 }
                 else if (runStart >= 0) break;
             }
-            if (runStart < 0) { res.Reason = $"no doorway with jambs within {maxInward:0.0} m inward of the outside door point"; return res; }
+            if (runStart < 0) { res.Reason = FormattableString.Invariant($"no doorway with jambs within {maxInward:0.0} m inward of the outside door point"); return res; }
             int mid = (runStart + runEnd) / 2;
             float tm = mid * Step;
             res.Found = true;

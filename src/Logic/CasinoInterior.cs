@@ -42,7 +42,7 @@ namespace GoodForBusiness.Logic
         public string Describe()
         {
             var a = Aabb();
-            return $"x {a.minX:0.0}..{a.maxX:0.0}, z {a.minZ:0.0}..{a.maxZ:0.0}, y {MinY:0.0}..{MaxY:0.0}";
+            return FormattableString.Invariant($"x {a.minX:0.0}..{a.maxX:0.0}, z {a.minZ:0.0}..{a.maxZ:0.0}, y {MinY:0.0}..{MaxY:0.0}");
         }
     }
 }

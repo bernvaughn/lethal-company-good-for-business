@@ -63,7 +63,7 @@ namespace GoodForBusiness.Logic
             if (c.JambLeft == null || c.JambLeft > MaxJambReach) return Fail(c, 2, "no jamb on the left");
             if (c.JambRight == null || c.JambRight > MaxJambReach) return Fail(c, 2, "no jamb on the right");
             float w = c.Width;
-            if (w < ExitRules.MinWidth || w > ExitRules.MaxWidth) return Fail(c, 3, $"width {w:0.00} m not in {ExitRules.MinWidth:0.0}..{ExitRules.MaxWidth:0.0} m");
+            if (w < ExitRules.MinWidth || w > ExitRules.MaxWidth) return Fail(c, 3, FormattableString.Invariant($"width {w:0.00} m not in {ExitRules.MinWidth:0.0}..{ExitRules.MaxWidth:0.0} m"));
             float a = AxisAngle(c.RawNormalX ?? c.NormalX, c.RawNormalZ ?? c.NormalZ);
             if (a > MaxNormalDegrees) return Fail(c, 4, $"normal {a:0} deg from a hull axis (max {MaxNormalDegrees:0})");
             return null;

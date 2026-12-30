@@ -29,8 +29,8 @@ namespace GoodForBusiness.Logic
 
         public static string RefusalText(string action, string reason, float distance, float limit)
         {
-            string d = distance < 0f ? "distance n/a" : $"distance {distance:0.0} m";
-            string l = limit > 0f ? $", limit {limit:0.0} m" : "";
+            string d = distance < 0f ? "distance n/a" : FormattableString.Invariant($"distance {distance:0.0} m");
+            string l = limit > 0f ? FormattableString.Invariant($", limit {limit:0.0} m") : "";
             return $"[GoodForBusiness] {action} refused: {reason} ({d}{l}).";
         }
     }

@@ -249,7 +249,7 @@ namespace GoodForBusiness.Logic
             {
                 var c = Counts();
                 Array.Sort(c, (a, b) => b.CompareTo(a));
-                return $"{Strands} strand(s) ({string.Join(",", c)}), deepest centre {DeepestCentre():0.0} m (cap {_maxDepth:0.#} m), {Rings} ring(s)";
+                return FormattableString.Invariant($"{Strands} strand(s) ({string.Join(",", c)}), deepest centre {DeepestCentre():0.0} m (cap {_maxDepth:0.#} m), {Rings} ring(s)");
             }
 
             public StrandSlot[] AddBatch(IReadOnlyList<float> radii, IReadOnlyList<(float x, float z)>? from)

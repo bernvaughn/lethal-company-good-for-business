@@ -74,7 +74,7 @@ namespace GoodForBusiness.Logic
                     slot.Fly = false;
                     slot.Delay = 0f;
                     slot.Duration = 0f;
-                    slot.Reason = $"too far to fly before the doors close ({d:0.0} m)";
+                    slot.Reason = FormattableString.Invariant($"too far to fly before the doors close ({d:0.0} m)");
                 }
                 else
                 {
