@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Change: the Bee Lover Slime no longer shows HUD tips when it leaves and comes back (owner request, 2026-12-30, build 4b4d316). New `[Bee Lover Slime] ShowTripTips` (default false) turns both back on. The sounds, the Slimed Beehive and the dance are unchanged. Not play-tested.
 - Change: `[Baby Slime] HoardingBugNestChance` defaults to 35 (was 10). Owner request after the nest baby play test (2026-12-30). A config file that already holds a value keeps it.
 
 

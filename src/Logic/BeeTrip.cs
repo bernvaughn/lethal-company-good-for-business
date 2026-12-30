@@ -40,6 +40,13 @@ namespace GoodForBusiness.Logic
             return len < 1e-4f ? (0f, 0f) : (v.x / len, v.z / len);
         }
 
+        /// <summary>The HUD tip for a trip event, or null when <paramref name="showTripTips"/> is off.</summary>
+        public static string? TipFor(bool leaving, int spat, bool showTripTips)
+        {
+            if (!showTripTips) return null;
+            return leaving ? LeaveTip : ReturnTip(spat);
+        }
+
         public static string ReturnTip(int spat)
         {
             if (spat <= 0) return "The Bee Lover Slime is back without a beehive.";
