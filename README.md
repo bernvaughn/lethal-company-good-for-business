@@ -449,7 +449,7 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | `ChainMaxPerStrand` | `4` | 1 to 12. No strand of the chain holds more slimes than this. The slimes are shared evenly between strands, the biggest nearest the hull. |
 | `ChainMaxDepthMeters` | `18` | 6 to 60. No slime in the chain hangs with its centre deeper than this below the hull. If big slimes would, a strand takes fewer and more strands are used. |
 | `TooBigLandingMeters` | `40` | How far from the ship's hull a launched too-big slime may land at most, in metres (10 to 100). It lands at least `[Wander] LaunchMinMeters` from the hull. |
-| `[Landing] TooBigLaunchMaxMeters` | `80` | 20 to 150, never less than `TooBigLandingMeters`. When there is no room within `TooBigLandingMeters`, the search for landing spots widens in steps of 10 m up to this distance from the hull, and then the spacing between slimes shrinks. Spots are found on every side of the ship. A slime that still has no spot waits on a slow ring above the ship's roof until take-off. |
+| `[Landing] TooBigLaunchMaxMeters` | `500` | 20 to 2000, never less than `TooBigLandingMeters`. When there is no room within `TooBigLandingMeters`, the search for landing spots widens in steps of 10 m, each retry (every 2 s) going farther than the last, up to this distance from the hull (cut to `SuperJumpMaxMetersTooBig` while super jump is on, and to the edge of the level's walkable ground), and then the spacing between slimes shrinks. At the limit it logs once and retries every 30 s. Spots are found on every side of the ship. A slime that still has no spot waits on a slow ring above the ship's roof until take-off. |
 
 ### Feeding
 
@@ -492,7 +492,7 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 
 ### Super Jump
 
-A grown or too-big slime has one big move for far trips: it squeezes down small and wide for a moment (`SuperJumpWindUpSeconds`), goes **boing** (a springy sound made in code, deep for a too-big slime and high for a small one, with a small puff of dust), then flies to its destination in one big arc, stretched on the way up and tumbling slowly. It lands with a squash and a wobble and a soft thud, then carries on. Every player sees and hears the same jump.
+A grown or too-big slime has one big move for far trips: it squeezes down small and wide for a moment (`SuperJumpWindUpSeconds`), goes **boing** (a springy sound made in code, deep for a too-big slime and high for a small one, with a small puff of dust), then flies to its destination in one big arc (the squeeze lasts longer, and sinks deeper, for a longer jump), stretched on the way up and tumbling slowly. It lands with a squash and a wobble and a soft thud, then carries on. Every player sees and hears the same jump.
 
 A slime uses it when its walk to the destination is longer than `SuperJumpMinMeters`, or the walk is blocked, or it has been stuck for 3 s, and a clear landing spot with a clear arc exists near the destination (ground it can stand on, room for its body, not in water, not on a roof, not under one, not inside a building, not in a turret's fire, not on a mine, not on another slime). Uses: out to an item or a body and back (Porter, Forager, Scavenger; the load comes along), to the dropship, to the main entrance or a fire exit, to a monster to distract (Distraction), to a player who needs help (Medic, Rescue). A Rescue Slime on the surface or the ship jumps to land beside a wrapped player and cuts them down; a Medic jumps to land beside a badly hurt player (`heal <player>`); a Distraction Slime jumps to its distraction distance from a chasing monster (`distract <monster>`). The launches off the ship (door launch, landing launch of a too-big slime, fly home, leave by launch, Bee Lover flights) and the Porter's leap to the dropship use the same move; the landing launch out of orbit has no wind-up and keeps its timing. Short hops (door shot, ladder jump, floor jump) stay as they are.
 
@@ -506,11 +506,15 @@ Carriers use the jump for their jobs: a Porter or Forager to a far loose item an
 |---|---|---|
 | `SuperJumpEnabled` | true | False gives the old walking, the old plain launches and the teleports. |
 | `SuperJumpMinMeters` | 25 | Walk length over which a slime jumps. 5 to 200. |
-| `SuperJumpMaxMeters` | 80 | Farthest jump of a grown slime, in a straight line. 10 to 300. |
-| `SuperJumpMaxMetersTooBig` | 150 | Farthest jump of a too-big slime. 10 to 300. |
-| `BridgeMaxMeters` | 150 | Only for bridges. Maximum straight-line distance in metres, out or home. A too-big slime uses the larger of this and `SuperJumpMaxMetersTooBig`. 10 to 300. |
+| `SuperJumpMaxMeters` | 350 | Farthest jump of a grown slime, in a straight line. 10 to 2000. |
+| `SuperJumpMaxMetersTooBig` | 500 | Farthest jump of a too-big slime. 10 to 2000. |
+| `BridgeMaxMeters` | 350 | Only for bridges. Maximum straight-line distance in metres, out or home. A too-big slime uses the larger of this and `SuperJumpMaxMetersTooBig`. 10 to 2000. |
 | `SuperJumpCooldownSeconds` | 8 | Wait between two voluntary jumps of one slime (plus up to a quarter more). 0 to 120. |
-| `SuperJumpWindUpSeconds` | 0.6 | Time the slime squeezes down before the boing. 0 to 3. |
+| `SuperJumpWindUpSeconds` | 0.6 | Shortest squeeze before the boing: used at `SuperJumpMinMeters` and below, and for urgent jumps (fleeing, rescue, forced bridge jumps). 0 to 3. |
+| `SuperJumpMaxWindUpSeconds` | 4 | Longest squeeze. Never exceeded. The squeeze rises in a straight line from the shortest to this at `SuperJumpFullChargeMeters` (or the kind's jump limit, if lower). 0 to 10. |
+| `SuperJumpFullChargeMeters` | 300 | Distance of the longest squeeze. 10 to 2000. |
+
+Flight time is `1.2 + 4.8 x (1 - e^(-m/120))` seconds for `m` metres (never over 6 s). The arc peak is 30% of the distance up to 100 m, then 5% more, to at most 60 m, and stays under any roof found above both ends of a jump over 100 m. The landing launch at descent and the take-off flight have no squeeze.
 | `SuperJumpSoundVolume` | 0.8 | Volume of the boing and the thud. 0 to 1. |
 
 ### Visuals

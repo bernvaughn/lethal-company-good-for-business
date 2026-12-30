@@ -290,6 +290,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> SuperJumpBridgeMaxMeters { get; }
         public ConfigEntry<float> SuperJumpCooldownSeconds { get; }
         public ConfigEntry<float> SuperJumpWindUpSeconds { get; }
+        public ConfigEntry<float> SuperJumpMaxWindUpSeconds { get; }
+        public ConfigEntry<float> SuperJumpFullChargeMeters { get; }
         public ConfigEntry<float> SuperJumpSoundVolume { get; }
 
         // Danger
@@ -825,21 +827,27 @@ namespace GoodForBusiness.Configuration
             SuperJumpMinMeters = config.Bind("Super Jump", "SuperJumpMinMeters", 25f,
                 new ConfigDescription("A slime super jumps when its walk to the destination is longer than this, in metres (or the walk is blocked, or it is stuck for a few seconds).",
                     new AcceptableValueRange<float>(5f, 200f)));
-            SuperJumpMaxMeters = config.Bind("Super Jump", "SuperJumpMaxMeters", 80f,
+            SuperJumpMaxMeters = config.Bind("Super Jump", "SuperJumpMaxMeters", 350f,
                 new ConfigDescription("The farthest a grown slime jumps, in metres in a straight line.",
-                    new AcceptableValueRange<float>(10f, 300f)));
-            SuperJumpMaxMetersTooBig = config.Bind("Super Jump", "SuperJumpMaxMetersTooBig", 150f,
+                    new AcceptableValueRange<float>(10f, 2000f)));
+            SuperJumpMaxMetersTooBig = config.Bind("Super Jump", "SuperJumpMaxMetersTooBig", 500f,
                 new ConfigDescription("The farthest a too-big slime jumps, in metres in a straight line.",
-                    new AcceptableValueRange<float>(10f, 300f)));
-            SuperJumpBridgeMaxMeters = config.Bind("Super Jump", "BridgeMaxMeters", 150f,
+                    new AcceptableValueRange<float>(10f, 2000f)));
+            SuperJumpBridgeMaxMeters = config.Bind("Super Jump", "BridgeMaxMeters", 350f,
                 new ConfigDescription("Only for bridges. The farthest a slime jumps across a bridge, out or home, in a straight line in metres. A too-big slime uses the larger of this limit and SuperJumpMaxMetersTooBig.",
-                    new AcceptableValueRange<float>(10f, 300f)));
+                    new AcceptableValueRange<float>(10f, 2000f)));
             SuperJumpCooldownSeconds = config.Bind("Super Jump", "SuperJumpCooldownSeconds", 8f,
                 new ConfigDescription("Seconds a slime waits between two voluntary super jumps (plus up to a quarter more).",
                     new AcceptableValueRange<float>(0f, 120f)));
             SuperJumpWindUpSeconds = config.Bind("Super Jump", "SuperJumpWindUpSeconds", 0.6f,
-                new ConfigDescription("Seconds the slime squeezes down before the boing.",
+                new ConfigDescription("Shortest squeeze before the boing, in seconds.",
                     new AcceptableValueRange<float>(0f, 3f)));
+            SuperJumpMaxWindUpSeconds = config.Bind("Super Jump", "SuperJumpMaxWindUpSeconds", 4f,
+                new ConfigDescription("Longest squeeze before the boing, in seconds.",
+                    new AcceptableValueRange<float>(0f, 10f)));
+            SuperJumpFullChargeMeters = config.Bind("Super Jump", "SuperJumpFullChargeMeters", 300f,
+                new ConfigDescription("Distance for the longest squeeze, up to the jump limit in metres.",
+                    new AcceptableValueRange<float>(10f, 2000f)));
             SuperJumpSoundVolume = config.Bind("Super Jump", "SuperJumpSoundVolume", 0.8f,
                 new ConfigDescription("Volume of the boing and the landing thud (0 to 1).",
                     new AcceptableValueRange<float>(0f, 1f)));

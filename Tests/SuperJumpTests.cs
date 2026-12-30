@@ -104,7 +104,7 @@ namespace GoodForBusiness.Tests
             Assert.True(SuperJumpArc.Peak(60f, 0f, 0f) > SuperJumpArc.Peak(20f, 0f, 0f));
             Assert.Equal(SuperJumpArc.MinPeak, SuperJumpArc.Peak(2f, 0f, 0f), 3);
             Assert.Equal(SuperJumpArc.Peak(40f, 0f, 0f) + 5f, SuperJumpArc.Peak(40f, 0f, 5f), 3);
-            Assert.Equal(SuperJumpArc.PeakCap, SuperJumpArc.Peak(400f, 0f, 0f), 3);
+            Assert.Equal(45f, SuperJumpArc.Peak(400f, 0f, 0f), 3);
             var peaks = SuperJumpArc.Peaks(40f, 0f, 0f);
             Assert.Equal(SuperJumpArc.Peak(40f, 0f, 0f), peaks[0], 3);
             for (int k = 1; k < peaks.Length; k++) Assert.True(peaks[k] > peaks[k - 1]);
@@ -116,7 +116,45 @@ namespace GoodForBusiness.Tests
         {
             Assert.Equal(1.2f, SuperJumpArc.Duration(0f), 3);
             Assert.True(SuperJumpArc.Duration(80f) > SuperJumpArc.Duration(30f));
-            Assert.Equal(4.5f, SuperJumpArc.Duration(1000f), 3);
+            float last = SuperJumpArc.Duration(80f);
+            foreach (float meters in new[] { 300f, 1000f, 2000f })
+            {
+                Assert.InRange(SuperJumpArc.Duration(meters), last, 6f);
+                last = SuperJumpArc.Duration(meters);
+                Assert.InRange(SuperJumpArc.Peak(meters, 0f, 0f), 30f, 60f);
+            }
+            Assert.Equal(6f, last, 3);
+            Assert.Equal(18f, Assert.Single(SuperJumpArc.Peaks(1000f, 0f, 5f, 18f)));
+            Assert.Empty(SuperJumpArc.Peaks(1000f, 0f, 5f, 2f));
+        }
+
+        [Theory]
+        [InlineData(0, 0.6)]
+        [InlineData(25, 0.6)]
+        [InlineData(162.5, 2.3)]
+        [InlineData(300, 4)]
+        [InlineData(1000, 4)]
+        [InlineData(2000, 4)]
+        [InlineData(float.NaN, 0.6)]
+        public void ChargeFollowsDistance(float meters, float seconds)
+        {
+            Assert.Equal(seconds, new SuperJumpCharge(meters, 25, 300, 1000, 0.6f, 4, false).Seconds, 3);
+        }
+
+        [Fact]
+        public void ChargeNeverPassesTheMax()
+        {
+            Assert.Equal(1f, new SuperJumpCharge(500, 25, 300, 1000, 2, 1, false).Seconds);
+        }
+
+        [Fact]
+        public void ChargeUsesShorterLimitAndUrgency()
+        {
+            var full = new SuperJumpCharge(150, 25, 300, 150, 0.6f, 4, false);
+            Assert.Equal(4f, full.Seconds);
+            Assert.True(SuperJumpPose.WindUp(1, full.Strength) < SuperJumpPose.WindUp(1));
+            Assert.Equal(0.6f, new SuperJumpCharge(1000, 25, 300, 1000, 0.6f, 4, true).Seconds);
+            Assert.Equal(1f, new SuperJumpCharge(30, 25, 300, 1000, 2, 1, true).Seconds);
         }
 
         private static readonly (float x, float z, float r)[] Empty = System.Array.Empty<(float, float, float)>();
@@ -258,8 +296,8 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void LogLinesHaveTheSpecFormat()
         {
-            Assert.Equal("Slime super jump (Rescue, stage 2): to a wrapped player, from (1.0, 2.0, 3.0) to (4.0, 5.0, 6.0), 40.5 m, flight 2.3 s",
-                SuperJumpLog.Line("Rescue", 2, "to a wrapped player", (1f, 2f, 3f), (4f, 5f, 6f), 40.5f, 2.3f));
+            Assert.Equal("Slime super jump (Rescue, stage 2): to a wrapped player, from (1.0, 2.0, 3.0) to (4.0, 5.0, 6.0), 40.5 m, charge 0.8 s, flight 2.3 s",
+                SuperJumpLog.Line("Rescue", 2, "to a wrapped player", (1f, 2f, 3f), (4f, 5f, 6f), 40.5f, 2.3f, 0.8f));
             Assert.Equal("Slime super jump refused (Porter): no clear spot (3 tried, 3 water)", SuperJumpLog.RefusedLine("Porter", "no clear spot", "3 tried, 3 water"));
         }
     }

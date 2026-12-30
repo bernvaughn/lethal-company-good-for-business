@@ -42,7 +42,7 @@ namespace GoodForBusiness.Slimes
                     return false;
                 }
                 meters = Flat(pos, _launchTo!.Value);
-                seconds = SuperJumpArc.Duration(meters);
+                seconds = _lastWindUp + SuperJumpArc.Duration(meters);
                 return true;
             }
             if (!IsTooBig) { why = "super jump disabled"; return false; }
