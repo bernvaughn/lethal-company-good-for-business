@@ -117,6 +117,31 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
+        /// <summary>The turret that owns the zone, or null.</summary>
+        public static Turret? TurretOfZone(DangerZone z)
+        {
+            foreach (var info in Turrets)
+                if (info.HasZone && Math.Abs(info.Zone.Pos.x - z.Pos.x) < 0.01f && Math.Abs(info.Zone.Pos.z - z.Pos.z) < 0.01f) return info.Turret;
+            return null;
+        }
+
+        /// <summary>The enemy that FairAI points this turret at, or null (also null without FairAI).</summary>
+        public static EnemyAI? FairAiTargetOf(Turret t)
+        {
+            FindFairAi();
+            if (_faTarget == null || t == null) return null;
+            try
+            {
+                var comp = t.GetComponent(_faTarget.DeclaringType);
+                return comp == null ? null : _faTarget.GetValue(comp) as EnemyAI;
+            }
+            catch (Exception e)
+            {
+                ModLog.WarnOnce("turret-target", $"FairAI turret target read problem: {e.Message}");
+                return null;
+            }
+        }
+
         /// <summary>The turret zones only. Do not change the list.</summary>
         public static IReadOnlyList<DangerZone> TurretZones()
         {

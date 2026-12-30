@@ -174,4 +174,26 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void AlreadyLineNamesTheGorilla() => Assert.Contains("Gorilla", GorillaDraw.Already("Gorilla"));
     }
+
+    public class NearestZoneTests
+    {
+        [Fact]
+        public void ReturnsTheZoneThePointIsInNotTheFirst()
+        {
+            var far = new DangerZone { Name = "Turret", Pos = (188f, 0f), Forward = (1f, 0f), Range = 32f, HalfAngleDeg = 15f };
+            var near = new DangerZone { Name = "Turret", Pos = (0f, 0f), Forward = (1f, 0f), Range = 32f, HalfAngleDeg = 15f };
+            var zones = new List<DangerZone> { far, near };
+            Assert.True(DangerZones.Nearest(zones, (10f, 0f), 1f, null, out int idx, out float dist));
+            Assert.Equal(1, idx);
+            Assert.Equal(10f, dist, 2);
+        }
+
+        [Fact]
+        public void CoverBeyondCoverFromHidesTheZone()
+        {
+            var z = new DangerZone { Name = "Turret", Pos = (0f, 0f), Forward = (1f, 0f), Range = 32f, HalfAngleDeg = 15f, CoverFrom = 15f };
+            Assert.False(DangerZones.Nearest(new[] { z }, (25f, 0f), 1f, (zz, p) => true, out _, out _));
+            Assert.True(DangerZones.Nearest(new[] { z }, (25f, 0f), 1f, (zz, p) => false, out _, out _));
+        }
+    }
 }

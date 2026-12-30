@@ -126,7 +126,7 @@ namespace GoodForBusiness.Slimes
             var note = new HitNote { Name = routed, Pos = here, At = Time.time };
             if (routed == "Turret")
             {
-                if (DangerScan.TurretHitting(this, here, out var t)) note.Pos = t.Origin;
+                if (DangerScan.TurretHitting(this, here, out var t)) { note.Pos = t.Origin; TurretAuraDriver.Fire.NoteSlimeShot(TurretAuraDriver.IdOf(t.Turret), Time.time); }
                 _turretHitAt = Time.time;
                 return note;
             }
@@ -155,7 +155,7 @@ namespace GoodForBusiness.Slimes
             {
                 bool turret = DangerScan.TurretHitting(this, transform.position, out var t);
                 _hitNote = new HitNote { Name = turret ? "Turret" : "FairAI", Pos = turret ? t.Origin : transform.position, At = Time.time };
-                if (turret) _turretHitAt = Time.time;
+                if (turret) { _turretHitAt = Time.time; TurretAuraDriver.Fire.NoteSlimeShot(TurretAuraDriver.IdOf(t.Turret), Time.time); }
             }
             return _hitNote.Name;
         }

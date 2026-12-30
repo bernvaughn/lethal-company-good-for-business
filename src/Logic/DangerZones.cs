@@ -105,6 +105,22 @@ namespace GoodForBusiness.Logic
             return idx >= 0;
         }
 
+        /// <summary>The nearest zone that holds the point, counting cover. <paramref name="idx"/> is -1 when none does.</summary>
+        public static bool Nearest(IReadOnlyList<DangerZone> zones, (float x, float z) p, float bodyR, Func<DangerZone, (float x, float z), bool>? covered, out int idx, out float dist)
+        {
+            idx = -1; dist = float.PositiveInfinity;
+            if (zones == null) return false;
+            for (int i = 0; i < zones.Count; i++)
+            {
+                var z = zones[i];
+                if (!Inside(z, p, bodyR, covered)) continue;
+                float dx = p.x - z.Pos.x, dz = p.z - z.Pos.z;
+                float d = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (d < dist) { dist = d; idx = i; }
+            }
+            return idx >= 0;
+        }
+
         /// <summary>True when no zone holds the point.</summary>
         public static bool Safe(IReadOnlyList<DangerZone> zones, (float x, float z) p, float bodyR) => !Nearest(zones, p, bodyR, out _, out _);
 
