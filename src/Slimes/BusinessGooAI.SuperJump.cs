@@ -196,7 +196,7 @@ namespace GoodForBusiness.Slimes
                 _superJumpWhy = "on foot: same refusal repeated";
                 return false;
             }
-            bool started = TrySuperJumpCore(round, destination, reason, routeBlocked, beeTrip, candidates, extraDiscs, forced, maxMeters, rescue);
+            bool started = TrySuperJumpCore(round, destination, reason, routeBlocked, beeTrip, candidates, extraDiscs, forced, maxMeters, rescue, urgent);
             if (started) _refusals.Clear(destination.x, destination.z);
             else NoteRefusal(destination);
             return started;
@@ -211,7 +211,7 @@ namespace GoodForBusiness.Slimes
         }
 
         private bool TrySuperJumpCore(StartOfRound round, Vector3 destination, string reason, bool routeBlocked, bool beeTrip,
-            IReadOnlyList<(float x, float z)>? candidates, List<(float x, float z, float r)>? extraDiscs, bool forced, float? maxMeters, bool rescue)
+            IReadOnlyList<(float x, float z)>? candidates, List<(float x, float z, float r)>? extraDiscs, bool forced, float? maxMeters, bool rescue, bool urgent)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
             var pos = transform.position;
