@@ -122,6 +122,8 @@ namespace GoodForBusiness.Logic
     {
         public const float Seconds = 10f;
         public const float FirstSeconds = 2f;
+        /// <summary>The wait between retries once the search has reached its limit.</summary>
+        public const float SlowSeconds = 30f;
         public static bool Due(float now, float last) => now - last >= Seconds;
 
         /// <summary>The wait before the next retry: short for the first one, the normal gap after it.</summary>

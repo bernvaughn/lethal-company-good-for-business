@@ -28,8 +28,8 @@ namespace GoodForBusiness.Logic
         public const float LandingMetersMax = 100f;
         public const float LandingMetersDefault = 40f;
         public const float LaunchMaxWideMin = 20f;
-        public const float LaunchMaxWideMax = 150f;
-        public const float LaunchMaxWideDefault = 80f;
+        public const float LaunchMaxWideMax = 2000f;
+        public const float LaunchMaxWideDefault = 500f;
         public const int WalkMapNodesMin = 2000, WalkMapNodesMax = 200000, WalkMapNodesDefault = 20000;
         public const float WalkMapMetersMin = 2f, WalkMapMetersMax = 60f, WalkMapMetersDefault = 12f;
         public const float WalkMapSliceMsMin = 1f, WalkMapSliceMsMax = 16f, WalkMapSliceMsDefault = 4f;

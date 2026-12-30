@@ -24,6 +24,35 @@ namespace GoodForBusiness.Logic
         }
     }
 
+    /// <summary>Grid points of one band round the hull, with a step that grows with the distance. The cost follows the band area, not the square round it.</summary>
+    public static class LandingRing
+    {
+        public const float StepShare = 0.04f;
+
+        public static float StepAt(float baseStep, float distance) => Math.Max(baseStep, StepShare * Math.Max(0f, distance));
+
+        public static List<(float x, float z)> Candidates((float x, float z) hullMin, (float x, float z) hullMax, float lo, float hi, float baseStep)
+        {
+            var list = new List<(float x, float z)>();
+            float step = StepAt(baseStep, hi);
+            if (step < 0.25f || hi < lo || float.IsNaN(hi)) return list;
+            float x0 = hullMin.x - hi, x1 = hullMax.x + hi, z0 = hullMin.z - hi, z1 = hullMax.z + hi;
+            // Rows inside the hull's own z extent plus lo have a hole in the middle: only the two side strips can hold a point.
+            float holeX0 = hullMin.x - lo, holeX1 = hullMax.x + lo, holeZ0 = hullMin.z - lo, holeZ1 = hullMax.z + lo;
+            for (float z = z0; z <= z1; z += step)
+            {
+                bool inner = z > holeZ0 && z < holeZ1;
+                for (float x = x0; x <= x1; x += step)
+                {
+                    if (inner && x > holeX0 && x < holeX1) { x = (float)Math.Ceiling((holeX1 - x0) / step) * step + x0 - step; continue; }
+                    float d = ShipHull.Distance((x, z), hullMin, hullMax);
+                    if (d >= lo && d <= hi) list.Add((x, z));
+                }
+            }
+            return list;
+        }
+    }
+
     /// <summary>
     /// The fallback when the planner found no spot for a slime: every slime gets its own point on rings round the hull
     /// that grow outward. Never a shared point.

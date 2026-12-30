@@ -40,42 +40,48 @@ namespace GoodForBusiness.Slimes
 
         private static bool SuperJumpOn => GoodForBusinessPlugin.ModConfig.SuperJumpEnabled.Value;
 
-        /// <summary>The wind-up seconds for a flight started now. 0 when the move is off, not wanted, or the ship is about to leave.</summary>
-        internal float SuperJumpWindUp(StartOfRound round, bool noWindUp)
+        private float _lastWindUp;
+
+        internal SuperJumpCharge ChargeFor(StartOfRound round, float meters, bool urgent, float? limit = null)
         {
-            if (!SuperJumpOn || noWindUp || round.shipIsLeaving || ShipRecall.Active) return 0f;
-            return GoodForBusinessPlugin.ModConfig.SuperJumpWindUpSeconds.Value;
+            if (!SuperJumpOn || round.shipIsLeaving || ShipRecall.Active) return default; // take-off and recall: no charge
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            return new SuperJumpCharge(meters, cfg.SuperJumpMinMeters.Value, cfg.SuperJumpFullChargeMeters.Value,
+                limit ?? (IsTooBig ? cfg.SuperJumpMaxMetersTooBig.Value : cfg.SuperJumpMaxMeters.Value),
+                cfg.SuperJumpWindUpSeconds.Value, cfg.SuperJumpMaxWindUpSeconds.Value,
+                urgent || Fleeing);
         }
 
         private static int MaxSizeStage() =>
             SizeStages.MaxStage(SizeStages.ParseCosts(GoodForBusinessPlugin.ModConfig.StageGrowthCosts.Value));
 
         /// <summary>Host only. Sends one flight. Every flight of the mod goes through here, so all share the move and the log line.</summary>
-        private void SendLaunch(Vector3 from, Vector3 to, float duration, float peak, float delay, bool local, bool route, Vector3 via1, Vector3 via2, float windUp, string reason, bool travel = false)
+        private void SendLaunch(Vector3 from, Vector3 to, float duration, float peak, float delay, bool local, bool route, Vector3 via1, Vector3 via2, SuperJumpCharge charge, string reason, bool travel = false)
         {
             // Only a travel jump carries on from where it lands. Any other flight clears a stale flag, so it never skips its own landing rules.
+            _lastWindUp = charge.Seconds;
             _travelJump = travel;
-            _travelUntil = Time.time + delay + windUp + duration + 3f;
+            _travelUntil = Time.time + delay + charge.Seconds + duration + 3f;
             if (!SuperJumpOn)
             {
                 LaunchClientRpc(from, to, duration, peak, delay, local, route, via1, via2);
                 return;
             }
             if (DebugOn)
-                ModLog.Debug(SuperJumpLog.Line(Kind.ToString(), SizeStage.Value, reason, (from.x, from.y, from.z), (to.x, to.y, to.z), Flat(from, to), duration));
+                ModLog.Debug(SuperJumpLog.Line(Kind.ToString(), SizeStage.Value, reason, (from.x, from.y, from.z), (to.x, to.y, to.z), Flat(from, to), duration, charge.Seconds));
             float hz = SuperJumpBoing.BaseHz(SizeStage.Value, MaxSizeStage());
-            SuperJumpClientRpc(from, to, duration, peak, delay, local, route, via1, via2, windUp, hz);
+            SuperJumpClientRpc(from, to, duration, peak, delay, local, route, via1, via2, charge.Seconds, hz, charge.Strength);
         }
 
         [ClientRpc]
-        private void SuperJumpClientRpc(Vector3 from, Vector3 to, float duration, float peak, float delay, bool local, bool route, Vector3 via1, Vector3 via2, float windUp, float hz)
+        private void SuperJumpClientRpc(Vector3 from, Vector3 to, float duration, float peak, float delay, bool local, bool route, Vector3 via1, Vector3 via2, float windUp, float hz, float strength)
         {
             _boingHz = hz;
-            SlimeLaunch.Begin(_sync!, this, from, to, duration, peak, delay, local, route, via1, via2, windUp, true);
+            SlimeLaunch.Begin(_sync!, this, from, to, duration, peak, delay, local, route, via1, via2, windUp, true, strength);
         }
 
         /// <summary>Every peer. The boing at the start of the arc.</summary>
-        internal void PlayBoing()
+        internal void PlayBoing(float strength)
         {
             if (creatureSFX == null || !LaunchSoundGate.Allow(BoingTimes, Time.time)) return;
             float hz = _boingHz > 0f ? _boingHz : SuperJumpBoing.BaseHz(SizeStage.Value, MaxSizeStage());
@@ -85,7 +91,7 @@ namespace GoodForBusiness.Slimes
                 _boingClip = AudioClip.Create("GfbSuperJumpBoing", data.Length, 1, SuperJumpBoing.SampleRate, false);
                 _boingClip.SetData(data, 0);
             }
-            creatureSFX.PlayOneShot(_boingClip, SuperJumpBoing.Volume(GoodForBusinessPlugin.ModConfig.SuperJumpSoundVolume.Value));
+            creatureSFX.PlayOneShot(_boingClip, (0.75f + 0.25f * strength) * SuperJumpBoing.Volume(GoodForBusinessPlugin.ModConfig.SuperJumpSoundVolume.Value));
         }
 
         /// <summary>Every peer. The soft thud of the landing.</summary>
@@ -199,16 +205,26 @@ namespace GoodForBusiness.Slimes
             int idx = -1;
             string blocker = "";
             var misses = new List<string>();
+            int overlapChecks = 0;
+            // Distance up to whatever roofs the point, so a long arc stays under it. Nothing within the cap is no limit.
+            float UpClear(Vector3 p) =>
+                Physics.Raycast(p + Vector3.up * 0.5f, Vector3.up, out var up, SuperJumpArc.SkyRay, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)
+                    ? up.distance + 0.5f : float.PositiveInfinity;
             bool ClearArc((float x, float y, float z) s)
             {
                 landing = new Vector3(s.x, s.y, s.z);
                 if (ShipDoorGate.Blocks(round, pos, landing, DoorCross.Launch)) { misses.Add("ship door shut"); return false; }
                 float f = Flat(pos, landing);
                 if ((rescue || candidates != null) && f > input.MaxMeters) { misses.Add("landing beyond jump range"); return false; }
-                peaks = SuperJumpArc.Peaks(f, pos.y, landing.y);
+                float clearance = float.PositiveInfinity;
+                if (f > SuperJumpArc.CeilingCheckMeters)
+                    clearance = SuperJumpArc.Clearance(pos.y + UpClear(pos), landing.y + UpClear(landing), pos.y, landing.y, arcR);
+                peaks = SuperJumpArc.Peaks(f, pos.y, landing.y, clearance);
+                if (peaks.Length == 0) { misses.Add($"{f:0.0} m, no room under the sky or a roof"); return false; }
                 var land = landing;
                 idx = LadderJump.FirstClearPeak(T3(pos), (landing.x, landing.y, landing.z), peaks, q =>
                 {
+                    if (++overlapChecks > SuperJumpArc.MaxOverlapChecks) { blocker = "arc check budget"; return true; }
                     bool b = SuperJumpArcBlocked(round, q, arcR, pos, land, aboard, out string name);
                     if (b) blocker = name;
                     return b;
@@ -251,7 +267,8 @@ namespace GoodForBusiness.Slimes
             SuperJumpCooldown.GateAllow(SuperJumpStarts, Time.time); // the start takes a slot
             float flat = Flat(pos, landing);
             float duration = SuperJumpArc.Duration(flat);
-            float windUp = SuperJumpWindUp(round, false);
+            var charge = ChargeFor(round, flat, rescue || forced, input.MaxMeters);
+            float windUp = charge.Seconds;
             _superJumpReadyAt = Time.time + windUp + duration + SuperJumpCooldown.Wait(cfg.SuperJumpCooldownSeconds.Value, (float)_rng.NextDouble());
             _launchInward = false;
             _launchTo = landing;
@@ -264,7 +281,7 @@ namespace GoodForBusiness.Slimes
             }
             if (!beeTrip) _plan.HopStarted();
             NoteMove(pos, landing, DoorCross.Launch);
-            SendLaunch(pos, landing, duration, peaks[idx], 0f, false, false, default, default, windUp, reason, !beeTrip);
+            SendLaunch(pos, landing, duration, peaks[idx], 0f, false, false, default, default, charge, reason, !beeTrip);
             return true;
         }
 

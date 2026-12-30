@@ -63,16 +63,22 @@ namespace GoodForBusiness.Slimes
             var centre = round.shipLandingPosition != null ? round.shipLandingPosition.position : (ship != null ? ship.position : Vector3.zero);
             var cfg = GoodForBusinessPlugin.ModConfig;
             float reach = Mathf.Max(cfg.TooBigLaunchMaxMeters.Value, Mathf.Max(cfg.LaunchMaxMeters.Value, 40f)) + 20f;
+            // The landing search never goes past the walkable ground, so neither does the scan (it grows with the radius squared).
+            if (ShipHullBox.TryGet(round, out var hmin, out var hmax))
+            {
+                float edge = LandingLaunchHost.GroundEdge(round, hmin, hmax);
+                if (edge > 0f) reach = Mathf.Min(reach, edge + 20f + Mathf.Max(hmax.x - hmin.x, hmax.z - hmin.z) * 0.5f);
+            }
             string level = round.currentLevel != null ? round.currentLevel.sceneName : "";
             var byRoot = new Dictionary<Transform, Bounds>();
             foreach (var col in Physics.OverlapSphere(centre, reach, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
             {
                 if (col == null || col.isTrigger) continue;
+                var scene = col.gameObject.scene; // the level's own colliders are most of them: skip those before any parent search
+                if (!scene.IsValid() || scene.name == level || scene.name == "SampleSceneRelay") continue;
                 if (ship != null && col.transform.IsChildOf(ship)) continue;
                 if (col.GetComponentInParent<GrabbableObject>() != null || col.GetComponentInParent<EnemyAI>() != null
                     || col.GetComponentInParent<PlayerControllerB>() != null || col.GetComponentInParent<SlimeNetworkSync>() != null) continue;
-                var scene = col.gameObject.scene;
-                if (!scene.IsValid() || scene.name == level || scene.name == "SampleSceneRelay") continue;
                 var root = col.transform.root;
                 if (byRoot.TryGetValue(root, out var b)) { b.Encapsulate(col.bounds); byRoot[root] = b; } else byRoot[root] = col.bounds;
             }

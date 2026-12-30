@@ -424,7 +424,6 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Sends the launch. <paramref name="inward"/> is a return flight into the ship.</summary>
         private void BeginLaunch(StartOfRound round, Vector3 to, bool fallback, bool inward, float? peakOverride = null, float delay = 0f, bool doorRoute = false, bool noWindUp = false, string? reason = null, bool spotChecked = false)
         {
-            float windUp = SuperJumpWindUp(round, noWindUp);
             var from = transform.position;
             if (!spotChecked)
                 to = RoomFor(to, inward || (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(to))); // never a point another slime holds
@@ -453,7 +452,8 @@ namespace GoodForBusiness.Slimes
                 peak = LaunchPath.Peak(arc);
                 restFor = DoorRoute.Total(DoorRoute.Durations((from.x, from.y, from.z), (via1.x, via1.y, via1.z), duration));
             }
-            _plan.Rest(delay + windUp + restFor + 1f);
+            var charge = noWindUp ? default : ChargeFor(round, Flat(from, to), false);
+            _plan.Rest(delay + charge.Seconds + restFor + 1f);
             if (inward && ModLog.DebugOn)
                 ModLog.Debug($"Slime flies home ({Kind}): from {ShipHullBox.Distance(round, from):0.0} m from the hull");
             if (!inward && LaunchLog.ShouldLog(_loggedLanding, SlimeLaunch.LandingId))
@@ -467,7 +467,7 @@ namespace GoodForBusiness.Slimes
                         $"Slime launched from the ship ({(inward ? "home" : IsTooBig ? "too big" : "door")}, {Kind}): to ({to.x:0.0}, {to.z:0.0}), {away:0.0} m from the landing spot, {hull:0.0} m from the hull{(fallback ? ", fallback" : "")}");
                 }
             }
-            SendLaunch(from, to, duration, peak, delay, false, doorRoute, via1, via2, windUp, reason ?? (inward ? "home" : IsTooBig ? "off the ship" : "out of the door"));
+            SendLaunch(from, to, duration, peak, delay, false, doorRoute, via1, via2, charge, reason ?? (inward ? "home" : IsTooBig ? "off the ship" : "out of the door"));
         }
 
         private bool _takeOffFlight;
@@ -496,7 +496,7 @@ namespace GoodForBusiness.Slimes
             _plan.Rest(delay + duration + 1f);
             if (ModLog.DebugOn)
                 ModLog.Debug($"Slime flies home (take-off, {Kind}): from {distance:0.0} m");
-            SendLaunch(from, to, duration, peak, delay, true, false, default, default, 0f, "take-off");
+            SendLaunch(from, to, duration, peak, delay, true, false, default, default, default, "take-off");
         }
 
         [ClientRpc]
@@ -582,11 +582,10 @@ namespace GoodForBusiness.Slimes
             _launchInward = true;
             _launchTo = to;
             _mode = Mode.Idle;
-            _plan.Rest(duration + 3f);
-            float beeWind = SuperJumpWindUp(round, false);
-            _plan.Rest(beeWind + duration + 3f);
+            var beeWind = ChargeFor(round, Flat(from, to), false);
+            _plan.Rest(beeWind.Seconds + duration + 3f);
             SendLaunch(from, to, duration, peak, 0f, true, false, default, default, beeWind, load > 0 ? CarrierJump.Reason(CarrierLeg.CarryHome, "Slimed Beehive") : "bee return");
-            return duration + beeWind;
+            return duration + beeWind.Seconds;
         }
 
         /// <summary>Host only. The slime is home. A too-big slime that returns outside goes back to its outside mode.</summary>

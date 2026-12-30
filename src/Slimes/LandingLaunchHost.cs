@@ -21,11 +21,14 @@ namespace GoodForBusiness.Slimes
         private const float Margin = LaunchSpots.ApartExtra;
         private const float WidenStep = 10f;
 
-        private const int MaxRoofRetries = 6;
         private const int MaxLateTries = 5;
         private const float LateRetrySeconds = 1f;
         private static readonly LaunchRetry LateRetry = new LaunchRetry(LateRetrySeconds, MaxLateTries);
-        private static bool _roofGaveUpLogged;
+        private static LandingFrontier? _frontier;
+        private static int _cacheFor;
+        private static readonly Dictionary<(float, float), (bool ok, Vector3 p)> _cacheStrict = new Dictionary<(float, float), (bool ok, Vector3 p)>();
+        private static readonly Dictionary<(float, float), (bool ok, Vector3 p)> _cacheProbeOnly = new Dictionary<(float, float), (bool ok, Vector3 p)>();
+        private static readonly Dictionary<(float, float, float), bool> _bodyBlocked = new Dictionary<(float, float, float), bool>();
         private static int _roofRetryFrame = -1;
         private static float _roofRetryAt;
         private static int _sumFor, _sumPlaced, _sumTotal, _sumLoose;
@@ -47,7 +50,41 @@ namespace GoodForBusiness.Slimes
         {
             _doneFor = 0; _roofUsed = false; _roofRetryAt = 0f; _roofRetries = 0; PendingSpits.Reset();
             _backstopFor = 0; _endLoggedFor = 0; _probeWaitSince = -1f; _sweepAt = 0f; _present = _planned = _roofCount = _late = 0; _missed.Clear(); _waitOrbit.Clear();
-            LateRetry.Clear(); _roofGaveUpLogged = false; _roofRetryFrame = -1;
+            _frontier = null; ClearCaches(0);
+        }
+
+        /// <summary>The probe results of one landing stay for all its retries, so a retry pays only for new ground. Keys are ship-local.</summary>
+        private static void ClearCaches(int id)
+        {
+            _cacheFor = id;
+            _cacheStrict.Clear(); _cacheProbeOnly.Clear(); _bodyBlocked.Clear();
+        }
+
+        /// <summary>Metres from the hull to the farthest outside AI node: the edge of the ground a slime can reach. 0 when the level has none.</summary>
+        internal static float GroundEdge(StartOfRound round, (float x, float z) hmin, (float x, float z) hmax)
+        {
+            var nodes = RoundManager.Instance != null ? RoundManager.Instance.outsideAINodes : null;
+            if (nodes == null || nodes.Length == 0) return 0f;
+            float far = 0f;
+            foreach (var node in nodes)
+            {
+                if (node == null) continue;
+                var l = LandedShipPose.ToLocal(round, node.transform.position);
+                far = Mathf.Max(far, ShipHull.Distance((l.x, l.z), hmin, hmax));
+            }
+            return far > 0f ? far + 10f : 0f;
+        }
+
+        /// <summary>True when the body at this spot is refused (blocked, or the budget ran out). A finished check is kept for the landing.</summary>
+        private static bool BodyRefused(BusinessGooAI lead, (float x, float z) c, Vector3 p, float r, LaunchSearchBudget queries, RoofTally tally)
+        {
+            var key = (c.x, c.z, r);
+            if (_bodyBlocked.TryGetValue(key, out bool blocked)) return blocked;
+            if (!queries.Charge(LaunchSearchBudget.BodyClearCost)) return true;
+            blocked = lead.BodyBlockedAtRadius(p, r, out var by);
+            if (blocked) tally.AddSolid(by);
+            _bodyBlocked[key] = blocked;
+            return blocked;
         }
 
         private static void ScheduleRoof()
@@ -112,15 +149,8 @@ namespace GoodForBusiness.Slimes
                 && BusinessGooAI.SearchBudget.CanBegin(Time.frameCount))
             {
                 _roofRetryFrame = Time.frameCount;
-                if (_roofRetries >= MaxRoofRetries)
-                {
-                    if (!_roofGaveUpLogged || (round.shipHasLanded && _waitOrbit.Count > 0)) GiveUpRoof(round);
-                }
-                else
-                {
-                    using (FrameWatch.Time("roof retry")) RetryRoof(round);
-                    _roofRetryAt = Time.realtimeSinceStartup + RoofRetry.Delay(_roofRetries);
-                }
+                using (FrameWatch.Time("roof retry")) RetryRoof(round);
+                _roofRetryAt = Time.realtimeSinceStartup + (_frontier != null ? _frontier.RetrySeconds : RoofRetry.FirstSeconds);
             }
             if (!GoodForBusinessPlugin.ModConfig.LaunchOnLanding.Value) return;
             int id = SlimeLaunch.LandingId;
@@ -149,8 +179,9 @@ namespace GoodForBusiness.Slimes
                 _backstopFor = id;
                 _probeWaitSince = -1f;
                 LateRetry.Clear();
-                _roofGaveUpLogged = false;
                 _roofRetries = 0;
+                _frontier = null;
+                ClearCaches(id);
                 _roofRetryFrame = Time.frameCount;
                 _sweepAt = 0f;
                 _sweepFrame = -2;
@@ -256,8 +287,9 @@ namespace GoodForBusiness.Slimes
             foreach (var g in list) scale = Mathf.Max(scale, g.HopScale);
             ForeignStructures.Ensure(round);
             var claimed = BusinessGooAI.OutsideDiscs(round, null, list);
-            var cache = new Dictionary<(float, float), (bool ok, Vector3 p)>();
-            var cacheLoose = new Dictionary<(float, float), (bool ok, Vector3 p)>();
+            if (_cacheFor != id) ClearCaches(id);
+            var cache = _cacheStrict;
+            var cacheLoose = _cacheProbeOnly;
             var tally = new RoofTally();
             bool probeOnly = false;
             var queries = BusinessGooAI.SearchBudget;
@@ -275,20 +307,19 @@ namespace GoodForBusiness.Slimes
                 if (!cch.TryGetValue(c, out var hit))
                 {
                     hit = Probe(round, c, groundY, haveOrigin, o.position, path, scale, tally, probeOnly);
-                    cch[c] = hit;
+                    if (!queries.Exhausted) cch[c] = hit; // a result the budget cut short is not kept
                 }
                 if (!hit.ok) return false;
                 if (ForeignStructures.Blocks(hit.p, r)) { tally.Add(SpotRefusal.Structure); return false; }
                 if (dangers.Count > 0 && !DangerZones.Safe(dangers, (hit.p.x, hit.p.z), r)) return false;
                 if (ShipHull.Distance(c, hmin, hmax) < r + 2f) { tally.Add(SpotRefusal.Hull); return false; } // clear of the ship's landing path
                 if (DoorLane.Blocks(c, (lf.x, lf.z), (lane.x, lane.y), r)) { tally.Add(SpotRefusal.DoorLane); return false; }
-                if (!queries.Charge(LaunchSearchBudget.BodyClearCost)) return false;
-                if (lead.BodyBlockedAtRadius(hit.p, r, out var by)) { tally.AddSolid(by); return false; }
-                return true;
+                return !BodyRefused(lead, c, hit.p, r, queries, tally);
             }
 
             float firstMax = System.Math.Max(minD, cfg.TooBigLandingMeters.Value);
-            float wideMax = System.Math.Max(firstMax, ConfigRules.WideLaunchMeters(cfg.TooBigLaunchMaxMeters.Value, firstMax));
+            float wideMax = SearchLimit(round, cfg, firstMax, hmin, hmax);
+            _frontier = new LandingFrontier(wideMax);
             var claimedLocal = new List<(float x, float z, float r)>(claimed.Count);
             foreach (var cl in claimed)
             {
@@ -300,6 +331,7 @@ namespace GoodForBusiness.Slimes
                 (c, r) => { probeOnly = true; return Valid(c, r); }, minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap, stop: () => queries.Exhausted);
             probeOnly = false;
             var plan = two.Strict;
+            _frontier.Advance(plan.BandCompleted);
             float planMs = (Time.realtimeSinceStartup - t0) * 1000f;
 
             var spots = new Vector3[n];
@@ -371,23 +403,15 @@ namespace GoodForBusiness.Slimes
             float since = Time.time - SlimeLaunch.LandingStartTime + planning;
             string src = ShipHullBox.Source == HullSource.Measured ? "measured" : ShipHullBox.Source == HullSource.LastGood ? "last good" : "default";
             ModLog.Debug(
-                $"{LandingLaunchLines.Plan(_present, go, roof.Count, waiting.Count, LandingLaunchLines.Reasons(waiting))}, hull box {hmax.x - hmin.x:0.0} x {hmax.z - hmin.z:0.0} m ({src}), strict pass: sectors {plan.SectorsUsed}/{plan.Sectors}, searched to {plan.BandSearched:0} m, reached {plan.BandReached:0} m (limit {wideMax:0} m){(two.LoosePass != null ? $", probe-only pass: sectors {two.LoosePass.SectorsUsed}/{two.LoosePass.Sectors}, searched to {two.LoosePass.BandSearched:0} m, reached {two.LoosePass.BandReached:0} m" : "")}, spacing {plan.SpacingUsed:0.0} m, {looseCount} on probe-only spots, spots refused: {tally.Format()}, planned in {planMs:0} ms, gap {gap:0.00} s, last lands {expected - since - lastLands:0.0} s before expected touchdown.");
+                $"{LandingLaunchLines.Plan(_present, go, roof.Count, waiting.Count, LandingLaunchLines.Reasons(waiting))}, hull box {hmax.x - hmin.x:0.0} x {hmax.z - hmin.z:0.0} m ({src}), strict pass: sectors {plan.SectorsUsed}/{plan.Sectors}, searched to {plan.BandCompleted:0} m, reached {plan.BandReached:0} m (limit {wideMax:0} m){(two.LoosePass != null ? $", probe-only pass: sectors {two.LoosePass.SectorsUsed}/{two.LoosePass.Sectors}, searched to {two.LoosePass.BandSearched:0} m, reached {two.LoosePass.BandReached:0} m" : "")}, spacing {plan.SpacingUsed:0.0} m, {looseCount} on probe-only spots, spots refused: {tally.Format()}, planned in {planMs:0} ms, gap {gap:0.00} s, last lands {expected - since - lastLands:0.0} s before expected touchdown.");
         }
 
 
-        /// <summary>The retries of this landing are used up: no more searches. Once the ship has landed, the slimes in orbit take the roof.</summary>
-        private static void GiveUpRoof(StartOfRound round)
+        /// <summary>The farthest the landing search goes: the wide launch limit, the too-big jump limit when super jump is on, the edge of the ground.</summary>
+        private static float SearchLimit(StartOfRound round, GoodForBusiness.Configuration.PluginConfig cfg, float firstMax, (float x, float z) hmin, (float x, float z) hmax)
         {
-            if (!_roofGaveUpLogged)
-            {
-                _roofGaveUpLogged = true;
-                ModLog.Debug($"Landing spot retry gave up after {MaxRoofRetries} tries: the slimes that wait stay above the roof until take-off.");
-            }
-            if (!round.shipHasLanded) return;
-            var orbiters = new List<BusinessGooAI>();
-            foreach (var g in GooSpawner.Live.ToArray())
-                if (g != null && g.IsSpawned && WaitsForSpot(g) && !g.IsOnRoof) orbiters.Add(g);
-            if (orbiters.Count > 0) PlaceAllOnRoof(round, SlimeLaunch.LandingId, orbiters);
+            float wide = System.Math.Max(firstMax, ConfigRules.WideLaunchMeters(cfg.TooBigLaunchMaxMeters.Value, firstMax));
+            return System.Math.Max(firstMax, LandingFrontier.LimitOf(wide, cfg.SuperJumpEnabled.Value, cfg.SuperJumpMaxMetersTooBig.Value, GroundEdge(round, hmin, hmax)));
         }
 
         /// <summary>Host only. Slimes above the roof, or waiting in their orbit, look for a spot again with the same rule as the first plan.</summary>
@@ -413,7 +437,12 @@ namespace GoodForBusiness.Slimes
             var lane = BusinessGooAI.LaneDirOf(lf, hmin, hmax);
             float groundY = LandedShipPose.ToWorld(round, lf).y;
             float minD = cfg.LaunchMinMeters.Value, firstMax = System.Math.Max(minD, cfg.TooBigLandingMeters.Value);
-            float wideMax = System.Math.Max(firstMax, ConfigRules.WideLaunchMeters(cfg.TooBigLaunchMaxMeters.Value, firstMax));
+            int landing = SlimeLaunch.LandingId;
+            if (_cacheFor != landing) ClearCaches(landing);
+            float wideMax = SearchLimit(round, cfg, firstMax, hmin, hmax);
+            if (_frontier == null) _frontier = new LandingFrontier(wideMax);
+            var frontier = _frontier;
+            float fromBand = frontier.Searched;
             float scale = 1f;
             foreach (var g in wait) scale = Mathf.Max(scale, g.HopScale);
             ForeignStructures.Ensure(round);
@@ -430,25 +459,24 @@ namespace GoodForBusiness.Slimes
             var tally = new RoofTally();
             var radii = new float[wait.Count];
             for (int i = 0; i < radii.Length; i++) radii[i] = wait[i].LaunchRadius;
-            var cache = new Dictionary<(float, float), (bool ok, Vector3 p)>();
-            var cacheLoose = new Dictionary<(float, float), (bool ok, Vector3 p)>();
+            var cache = _cacheStrict;
+            var cacheLoose = _cacheProbeOnly;
             bool probeOnly = false;
             bool Valid((float x, float z) c, float r)
             {
                 var cch = probeOnly ? cacheLoose : cache;
-                if (!cch.TryGetValue(c, out var hit)) { hit = Probe(round, c, groundY, haveOrigin, o.position, path, scale, tally, probeOnly); cch[c] = hit; }
+                if (!cch.TryGetValue(c, out var hit)) { hit = Probe(round, c, groundY, haveOrigin, o.position, path, scale, tally, probeOnly); if (!queries.Exhausted) cch[c] = hit; }
                 if (!hit.ok) return false;
                 if (ForeignStructures.Blocks(hit.p, r)) { tally.Add(SpotRefusal.Structure); return false; }
                 if (ShipHull.Distance(c, hmin, hmax) < r + 2f) { tally.Add(SpotRefusal.Hull); return false; }
                 if (DoorLane.Blocks(c, (lf.x, lf.z), (lane.x, lane.y), r)) { tally.Add(SpotRefusal.DoorLane); return false; }
-                if (!queries.Charge(LaunchSearchBudget.BodyClearCost)) return false;
-                if (lead.BodyBlockedAtRadius(hit.p, r, out var by)) { tally.AddSolid(by); return false; }
-                return true;
+                return !BodyRefused(lead, c, hit.p, r, queries, tally);
             }
             // The same two-pass rule as the first plan (strict, then probe-only), so a retry never places what the first plan could not.
             var two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => { probeOnly = false; return Valid(c, r); },
-                (c, r) => { probeOnly = true; return Valid(c, r); }, minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap, stop: () => queries.Exhausted);
+                (c, r) => { probeOnly = true; return Valid(c, r); }, minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap, stop: () => queries.Exhausted, startBand: frontier.Searched);
             probeOnly = false;
+            frontier.Advance(two.Strict.BandCompleted);
             int moved = 0;
             var still = new List<int>();
             for (int i = 0; i < wait.Count; i++)
@@ -462,7 +490,9 @@ namespace GoodForBusiness.Slimes
             }
             if (still.Count == 0) _roofUsed = false;
             if (still.Count > 0 && ModLog.DebugOn)
-                ModLog.Debug($"Retry {_roofRetries}: {still.Count} slimes still wait; strict pass searched to {two.Strict.BandSearched:0} m; spots refused: {tally.Format()}.");
+                ModLog.Debug($"Retry {_roofRetries}: {still.Count} slimes still wait; searched {fromBand:0} m to {frontier.Searched:0} m (limit {frontier.Limit:0} m); spots refused: {tally.Format()}.");
+            if (still.Count > 0 && frontier.TakeLimitLog())
+                ModLog.Debug($"Landing spot search reached its limit at {frontier.Limit:0} m: {still.Count} slimes still wait. It retries every {RoofRetry.SlowSeconds:0} s now.");
             // At touchdown, roof slots replace the waiting orbits until a later retry or take-off.
             if (round.shipHasLanded && still.Count > 0)
             {
