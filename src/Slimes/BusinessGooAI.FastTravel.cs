@@ -6,9 +6,9 @@ namespace GoodForBusiness.Slimes
     public partial class BusinessGooAI
     {
         /// <summary>Jump beside the target, or use the normal ship exit and walking route.</summary>
-        private string? GoFast(StartOfRound round, Vector3 point, string why, System.Func<System.Collections.Generic.List<(float x, float z)>>? aim = null)
+        private string? GoFast(StartOfRound round, Vector3 point, string why, System.Func<System.Collections.Generic.List<(float x, float z)>>? aim = null, bool urgent = false)
         {
-            if (!InFacility && TrySuperJump(round, point, why, candidates: (aim ?? (() => BesideAim(point)))())) return null;
+            if (!InFacility && TrySuperJump(round, point, why, candidates: (aim ?? (() => BesideAim(point)))(), urgent: urgent)) return null;
             return WalkOrLaunch(round, point, why);
         }
 

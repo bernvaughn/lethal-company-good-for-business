@@ -10,8 +10,8 @@ namespace GoodForBusiness.Logic
     public static class ForageRules
     {
         public const string DefaultCarryCounts = "1,1,3,6";
-        public const float DefaultRangeMeters = 60f;
-        public const float DefaultRangeMetersTooBig = 120f;
+        public const float DefaultRangeMeters = 350f;
+        public const float DefaultRangeMetersTooBig = 500f;
         public const int MaxCarry = PorterRules.MaxCarry;
         /// <summary>Seconds an item must lie still before it counts as at rest.</summary>
         public const float SettleSeconds = 2f;

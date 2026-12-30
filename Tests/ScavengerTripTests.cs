@@ -154,6 +154,18 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void HaulRangeDefaultsFollowTheSuperJumpLimits()
+        {
+            Assert.Equal(350f, ScavengerTrip.DefaultHaulRangeMeters);
+            Assert.Equal(500f, ScavengerTrip.DefaultHaulRangeMetersTooBig);
+            Assert.Equal(350f, ScavengerTrip.RangeFor(false, 350f, 500f));
+            Assert.Equal(500f, ScavengerTrip.RangeFor(true, 350f, 500f));
+            var bodies = new List<ScavengerTrip.Body> { new ScavengerTrip.Body { Id = 7, X = 62 }, new ScavengerTrip.Body { Id = 8, X = 450 } };
+            Assert.Equal(7, ScavengerTrip.PickBody(bodies, 0, 0, 0, ScavengerTrip.DefaultHaulRangeMeters, 0, 0, 0));
+            Assert.Equal(8, ScavengerTrip.PickBody(bodies, 0, 0, 0, ScavengerTrip.DefaultHaulRangeMetersTooBig, 400, 0, 0));
+        }
+
+        [Fact]
         public void PickBody_NearestFreeOutsideInRange()
         {
             var bodies = new List<ScavengerTrip.Body>

@@ -15,6 +15,21 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void AFarMonsterAttackingAPlayerBeatsAFiredTurretButAMenaceDoesNot()
+        {
+            var turret = T(1, 20, 0);
+            turret.FiredRecently = true;
+            var player = P((0, 0, "Bo"));
+            var attacker = T(2, 400, 0, ThreatKind.Monster);
+            attacker.ChasesPlayer = true; attacker.HasVictim = true; attacker.Victim = (390, 0); attacker.VictimName = "Vahn";
+            var c = ThreatPick.Choose((0, 0), player, new[] { turret, attacker }, turret, 30f);
+            Assert.Equal(2UL, c.Threat.Id);
+            Assert.Equal("Vahn", c.PlayerName);
+            var menace = T(3, 400, 0, ThreatKind.Monster);
+            Assert.Equal(1UL, ThreatPick.Choose((0, 0), player, new[] { turret, menace }, turret, 30f).Threat.Id);
+        }
+
+        [Fact]
         public void MovingPlayersDoNotPullAGuardOffAHeldTurretButAMonsterCan()
         {
             var guard = T(1, 20, 0);

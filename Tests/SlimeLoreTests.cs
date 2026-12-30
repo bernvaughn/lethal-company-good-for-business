@@ -7,6 +7,13 @@ namespace GoodForBusiness.Tests
 {
     public class SlimeLoreTests
     {
+        [Fact] public void ScavengerTextShowsTheNewRanges()
+        {
+            var text = SlimeLore.ForKind(SlimeType.Scavenger)!.Text();
+            Assert.Contains("350 m", text);
+            Assert.Contains("500 m", text);
+        }
+
         [Fact] public void PorterDescribesThePackAndKeepsTheClassicHandle()
         {
             var entry = SlimeLore.ForKind(SlimeType.Porter)!;

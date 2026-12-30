@@ -294,7 +294,7 @@ namespace GoodForBusiness.Tests
         public void CreaturesNotHostileToPlayersAreNeverDrawnOrPicked()
         {
             var never = SlimeCombat.Merge(NoNever, SlimeCombat.ParseNames(SlimeCombat.DefaultNotHostile));
-            foreach (var n in new[] { "Manticoil", "Docile Locust Bees", "Tulip Snake", "Jumping Spider" })
+            foreach (var n in new[] { "Manticoil", "Docile Locust Bees", "Tulip Snake", "Jumping Spider", "Crystal Ray", "Stingray" })
                 Assert.False(DistractRoute.Draws(n, never));
             Assert.True(DistractRoute.Draws("Red Locust Bees", never));
             Assert.True(DistractRoute.Draws("Raptor", never));

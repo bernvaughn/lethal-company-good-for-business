@@ -38,6 +38,7 @@ namespace GoodForBusiness.Patches
             foreach (var g in GooSpawner.Live.ToArray())
                 if (g != null && g.IsSpawned) g.EndDanceStates("ship leaving");
             BusinessGooAI.SkipLogged.Clear();
+            BusinessGooAI.ClearFarLogs();
             BusinessGooAI.ResetChases();
             // Too-big slimes outside fly back in an arc to their float spot, outside the ship. Never into the room.
             if (ShipChainHost.Enabled) ShipChainHost.Begin(round);

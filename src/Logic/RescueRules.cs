@@ -34,8 +34,8 @@ namespace GoodForBusiness.Logic
     /// <summary>Pure rules for the Rescue Slime: who to cut down, what to eat, and the digest timing. No game types.</summary>
     public static class RescueRules
     {
-        public const float DefaultRescueRange = 80f;
-        public const float DefaultRescueRangeTooBig = 150f;
+        public const float DefaultRescueRange = 350f;
+        public const float DefaultRescueRangeTooBig = 500f;
         public const float DefaultRescueSeconds = 8f;
         public const float DefaultEatRange = 4f;
         public const float DefaultDigestSeconds = 120f;

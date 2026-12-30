@@ -186,7 +186,7 @@ namespace GoodForBusiness.Slimes
         /// </summary>
         internal bool TrySuperJump(StartOfRound round, Vector3 destination, string reason, bool routeBlocked = false, bool beeTrip = false,
             IReadOnlyList<(float x, float z)>? candidates = null, List<(float x, float z, float r)>? extraDiscs = null, bool forced = false,
-            float? maxMeters = null, bool rescue = false)
+            float? maxMeters = null, bool rescue = false, bool urgent = false)
         {
             _superJumpWhy = "";
             if (!IsServer || !SuperJumpOn) return false;
@@ -388,7 +388,7 @@ namespace GoodForBusiness.Slimes
             SuperJumpCooldown.GateAllow(SuperJumpStarts, Time.time); // the start takes a slot
             float flat = Flat(pos, landing);
             float duration = SuperJumpArc.Duration(flat);
-            var charge = ChargeFor(round, flat, rescue || forced, input.MaxMeters);
+            var charge = ChargeFor(round, flat, rescue || forced || urgent, input.MaxMeters);
             float windUp = charge.Seconds;
             _superJumpReadyAt = Time.time + windUp + duration + SuperJumpCooldown.Wait(cfg.SuperJumpCooldownSeconds.Value, (float)_rng.NextDouble());
             _launchInward = false;
@@ -426,7 +426,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Called before each walking hop: a far goal, a blocked route or a stuck slime takes the super jump instead.</summary>
         private bool TrySuperJumpTravel(StartOfRound round, Vector3 pos)
         {
-            if (!SuperJumpOn || InFacility || ShipRecall.Active || _plan.Mode == TravelMode.Resting || Time.time < _superJumpReadyAt) return false;
+            if (!SuperJumpOn || InFacility || CasinoIndoors(pos) || ShipRecall.Active || _plan.Mode == TravelMode.Resting || Time.time < _superJumpReadyAt) return false;
             // The job supplies its own landing ring. Never retry with a point on top of its target.
             if (_medicPlayer != null || _dTarget != null || _rGoal.HasValue && !_rInsideTarget) return false;
             // Jobs own the target and its claim. Never retry a veto through generic travel.

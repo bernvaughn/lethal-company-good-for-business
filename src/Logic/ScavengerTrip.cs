@@ -85,6 +85,11 @@ namespace GoodForBusiness.Logic
     /// <summary>Pure rules for the Scavenger Slime trip. The game code only reads the answer.</summary>
     public static class ScavengerTrip
     {
+        public const float DefaultHaulRangeMeters = 350f;
+        public const float DefaultHaulRangeMetersTooBig = 500f;
+
+        public static float RangeFor(bool tooBig, float range, float rangeTooBig) => tooBig ? rangeTooBig : range;
+
         /// <summary>Seconds with no progress inside the facility before an unseen jump to the goal.</summary>
         public const float StuckTeleportSeconds = 60f;
 

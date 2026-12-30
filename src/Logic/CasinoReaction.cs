@@ -125,7 +125,10 @@ namespace GoodForBusiness.Logic
         /// True when the event is the one this slime reacts to: it is within range, and no other active game is nearer.
         /// Distances are in metres. NearestActive is the distance to the nearest active game, or a negative number when unknown.
         /// </summary>
-        public static bool IsNearestGame(float distanceToEvent, float nearestActive, float meters)
-            => distanceToEvent <= meters && (nearestActive < 0f || distanceToEvent <= nearestActive + 0.01f);
+        public static bool IsNearestGame(float distanceToEvent, float nearestActive, float meters) => IsNearestGame(distanceToEvent, nearestActive, meters, false);
+
+        /// <summary>As above. A slime whose visit watches this very game (a sight spot too far for WatchMeters) reacts at any distance.</summary>
+        public static bool IsNearestGame(float distanceToEvent, float nearestActive, float meters, bool watched)
+            => watched || distanceToEvent <= meters && (nearestActive < 0f || distanceToEvent <= nearestActive + 0.01f);
     }
 }

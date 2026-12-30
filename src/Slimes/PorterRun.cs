@@ -26,6 +26,7 @@ namespace GoodForBusiness.Slimes
         private static readonly Dictionary<int, PorterRun> Live = new Dictionary<int, PorterRun>();
         private static readonly TrapWatch Watch = new TrapWatch();
         private static int _trapWatchLanding = -1;
+        private static readonly TrapDecisionLog Decisions = new TrapDecisionLog();
         private float _nextWatch;
         private readonly Dictionary<int, NetworkObject> _watchObjs = new Dictionary<int, NetworkObject>();
 
@@ -206,6 +207,7 @@ namespace GoodForBusiness.Slimes
                 switch (d.Step)
                 {
                     case PorterStartStep.Blocked:
+                        if (_pile.Count == 0 && TryTrapOnlyRun(d.Reason)) break;
                         if (_pile.Count == 0)
                         {
                             if (_noted > 0) DiagLine($"noted {_noted} item(s), pile empty: {string.Join(", ", _leftOut)}.", "pile empty:" + _noted + ":" + string.Join(",", _leftOut));
@@ -390,6 +392,34 @@ namespace GoodForBusiness.Slimes
             StartHunt();
         }
 
+        /// <summary>An idle too-big Porter with an empty pile starts a run for a delivered trap alone.</summary>
+        private bool TryTrapOnlyRun(string blockReason)
+        {
+            if (Forager || !_goo.IsTooBig || !RandomDelivery.Loaded || !blockReason.StartsWith("no item in the pile")) return false;
+            if (!ScanTraps(true)) return false;
+            _phase = Phase.ToPile;
+            _huntGivenUp.Clear();
+            Stuck.Reset();
+            _clock.Reset();
+            _samples.Clear();
+            _cart = null;
+            Live[Me] = this;
+            _runKeys.Clear();
+            _routeMeters = 0f;
+            _limit = PorterRules.RunTimeoutSeconds(PorterTrapHunt.ReachMeters * 2f);
+            StartHunt();
+            if (_hunt == null)
+            {
+                Live.Remove(Me);
+                _phase = Phase.Idle;
+                return false;
+            }
+            if (!_tallied) JobCourage.Tally.Start(Label);
+            _tallied = true;
+            Log($"starts a run for a delivered trap, time limit {_limit:0} s.");
+            return true;
+        }
+
         /// <summary>A too-big Porter goes to a delivered trap near the pile before the items: turrets first, then landmines.</summary>
         private void StartHunt()
         {
@@ -407,13 +437,16 @@ namespace GoodForBusiness.Slimes
             foreach (var t in traps)
             {
                 var tu = t != null ? t.GetComponentInChildren<Turret>() : null;
-                bool bad = t == null || !t.IsSpawned || (tu != null && !DangerScan.IsActive(tu));
+                bool bad = t == null || !t.IsSpawned || (tu != null && !DangerScan.IsTrapPresent(tu));
                 float pile = float.MaxValue;
                 if (!bad)
                 {
                     var tp = t!.transform.position;
                     foreach (var g in _pile) if (g != null) pile = Math.Min(pile, Flat(g.transform.position, tp));
                     foreach (var kv in TurretDeferred) if (kv.Key != null) pile = Math.Min(pile, Flat(kv.Key.transform.position, tp));
+                    // A pile or fire zone is not needed: a delivered item or the slime in reach is enough.
+                    foreach (var g in DropshipOpenPatch.Delivered) if (g != null) pile = Math.Min(pile, Flat(g.transform.position, tp));
+                    pile = Math.Min(pile, Flat(here, tp));
                 }
                 facts.Add(new TrapFacts
                 {
@@ -446,12 +479,12 @@ namespace GoodForBusiness.Slimes
         /// Looks for delivered traps all run long, once a second. Logs each trap once when first seen, logs why a too-big Porter
         /// does not go for a trap in reach, and starts a hunt when a trap has settled on the ground.
         /// </summary>
-        private void ScanTraps(bool force)
+        private bool ScanTraps(bool force)
         {
-            if (Forager || !RandomDelivery.Loaded) return;
-            if (!force && Time.time < _nextWatch) return;
+            if (Forager || !RandomDelivery.Loaded) return false;
+            if (!force && Time.time < _nextWatch) return false;
             _nextWatch = Time.time + 1f;
-            if (_trapWatchLanding != SlimeLaunch.LandingId) { Watch.Reset(); _trapWatchLanding = SlimeLaunch.LandingId; }
+            if (_trapWatchLanding != SlimeLaunch.LandingId) { Watch.Reset(); Decisions.Reset(); _trapWatchLanding = SlimeLaunch.LandingId; }
             var listed = RandomDelivery.Traps(DropshipOpenPatch.Delivered);
             _traps = listed;
             var all = new List<(NetworkObject no, bool listed)>();
@@ -488,27 +521,35 @@ namespace GoodForBusiness.Slimes
             if (DebugOn)
                 foreach (var s in fresh)
                     Log(TrapWatch.SeenLine(s.IsTurret ? "turret" : "landmine", s.PileMeters, s.SlimeMeters));
-            if (!_goo.IsTooBig || _phase == Phase.Idle) return;
+            if (!_goo.IsTooBig) return false;
+            bool busy = _carried.Count > 0 || _phase == Phase.ToShip || _phase == Phase.ToCart;
+            bool goNow = false;
             foreach (var s in sights)
             {
-                if (_hunt != null && _watchObjs.TryGetValue(s.Id, out var o) && o == _hunt) continue;
-                if (Math.Min(s.PileMeters, s.SlimeMeters) > PorterTrapHunt.ReachMeters) continue;
-                bool given = _watchObjs.TryGetValue(s.Id, out var no) && _huntGivenUp.Contains(no);
-                var why = Watch.WhyNot(s, _goo.IsTooBig, given, Time.time, PorterTrapHunt.ReachMeters);
-                if (why == null) continue;
-                if (DebugOn && Watch.ShouldLogWhy(s.Id, why)) Log(TrapWatch.WhyNotLine(s.IsTurret ? "turret" : "landmine", why, s.SlimeMeters));
+                _watchObjs.TryGetValue(s.Id, out var no);
+                var tu = no != null ? no.GetComponentInChildren<Turret>() : null;
+                bool mine = _hunt != null && no == _hunt;
+                float near = Math.Min(s.PileMeters, s.SlimeMeters);
+                foreach (var g in DropshipOpenPatch.Delivered) if (g != null && no != null) near = Math.Min(near, Flat(g.transform.position, no.transform.position));
+                bool held = tu != null && TurretAuraHold.IsHeld(tu);
+                var input = new TrapDecisionInput
+                {
+                    TooBig = true, Forager = Forager, Listed = s.Listed, Spawned = s.Spawned,
+                    GivenUp = no != null && _huntGivenUp.Contains(no),
+                    ClaimedByOther = !mine && no != null && Live.Values.Any(run => run != this && run.IsLiveRun && run._hunt == no),
+                    BusyCarrying = busy, Held = held, Active = tu != null && DangerScan.IsActive(tu),
+                    Settled = Watch.Settled(s.Id, Time.time),
+                    NearMeters = near, Reach = PorterTrapHunt.ReachMeters,
+                };
+                var why = mine ? null : PorterTrapDecision.Decide(input);
+                if (!mine && near > 3f * PorterTrapHunt.ReachMeters && why != null) continue; // far traps stay quiet
+                string kind = s.IsTurret ? "turret" : "landmine";
+                string? line = Decisions.Note(Me, s.Id, kind, why, s.SlimeMeters, held);
+                if (line != null && DebugOn) Log(line);
+                if (why == null && !mine && _hunt == null && s.Listed) goNow = true;
             }
-            if (_phase == Phase.ToPile && _hunt == null && !force)
-            {
-                foreach (var s in sights)
-                    if (s.Listed && s.Spawned && s.PileMeters <= PorterTrapHunt.ReachMeters
-                        && _watchObjs.TryGetValue(s.Id, out var trap) && !_huntGivenUp.Contains(trap)
-                        && (s.IsTurret || Watch.Settled(s.Id, Time.time)))
-                    {
-                        StartHunt();
-                        break;
-                    }
-            }
+            if (goNow && !force && _phase == Phase.ToPile) StartHunt();
+            return goNow;
         }
 
         private static bool NearDelivered(Vector3 p, float r2)
@@ -529,7 +570,7 @@ namespace GoodForBusiness.Slimes
         private void TickTrap(StartOfRound round)
         {
             if (_hunt == null || !_hunt.IsSpawned) { CheckHold(); NextAfterTrap(); return; }
-            if (_huntTurret != null && !DangerScan.IsActive(_huntTurret))
+            if (_huntTurret != null && !DangerScan.IsTrapPresent(_huntTurret))
             {
                 CheckHold();
                 _freePending = true;
@@ -1091,7 +1132,8 @@ namespace GoodForBusiness.Slimes
             foreach (var t in RandomDelivery.Traps(DropshipOpenPatch.Delivered))
             {
                 if (t == null || !t.IsSpawned || _huntGivenUp.Contains(t)) continue;
-                if (!DangerScan.IsActive(t.GetComponentInChildren<Turret>())) continue;
+                var tu = t.GetComponentInChildren<Turret>();
+                if (tu != null && !DangerScan.IsTrapPresent(tu)) continue;
                 if (Flat(pos, t.transform.position) <= PorterTrapHunt.ReachMeters) return true;
             }
             return false;
@@ -1246,7 +1288,7 @@ namespace GoodForBusiness.Slimes
             {
                 if (t == null || !t.IsSpawned) continue;
                 var turret = t.GetComponentInChildren<Turret>();
-                if (turret != null && !DangerScan.IsActive(turret)) continue;
+                if (turret != null && !DangerScan.IsTrapPresent(turret)) continue;
                 float d = Flat(here, t.transform.position);
                 if (d < best) { best = d; nearest = t; }
             }
