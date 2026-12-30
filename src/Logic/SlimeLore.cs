@@ -29,8 +29,8 @@ namespace GoodForBusiness.Logic
         public string Text() => Text(SlimeLore.Defaults);
 
         /// <summary>The terminal text. Numbers come from <paramref name="values"/>, else from the defaults.</summary>
-        public string Text(IReadOnlyDictionary<string, string> values)
-            => Title + "\n\n" + SlimeLore.Fill("Baby: " + Baby + "\n\nGrown: " + Grown + "\n\nToo big: " + TooBig, values) + "\n\n";
+        public string Text(IReadOnlyDictionary<string, string> values, bool classic = false)
+            => Title + "\n\n" + SlimeLore.Fill("Baby: " + (classic && SlimeLore.ClassicBaby.TryGetValue(Kind, out var old) ? old : Baby) + "\n\nGrown: " + Grown + "\n\nToo big: " + TooBig, values) + "\n\n";
     }
 
     /// <summary>One data row per kind. A new kind adds one row and, for a new number, one default.</summary>
@@ -53,65 +53,82 @@ namespace GoodForBusiness.Logic
         public static readonly IReadOnlyList<SlimeLoreEntry> All = new[]
         {
             new SlimeLoreEntry(SlimeType.Equipment, "EQUIPMENT SLIME", "equipment",
-                "Blue, and hungry. It eats scrap and gives nothing back until it has had {EquipmentCost}.",
+                "Blue, in a navy courier cap, and hungry. It eats scrap and gives nothing back until it has had {EquipmentCost}.",
                 "Each day we land on a moon it spits out one item from the store. Feed it more and the items get pricier.",
                 "Past size {DoorLimitStage} it does not fit the door. It keeps its daily gift and drops it beside itself on the deck. It looks sad only while it floats outside the ship, in orbit or above the roof with no place to land. It is excited on the way down and lands on a moon with a happy little dance.",
                 "It spits out store items."),
             new SlimeLoreEntry(SlimeType.BeeLover, "BEE LOVER SLIME", "beelover",
-                "Yellow and black, smells of honey. Feed it {BeeLoverCost} and it grows.",
+                "Yellow with black stripes, feelers and little wings. Smells of honey. Feed it {BeeLoverCost} and it grows.",
                 "Once a day it leaves for {TripSeconds} seconds. If a hive is still on the moon, it brings it back as a Slimed Beehive worth {BeehiveValue}. Do not ask how. A bigger one makes a pricier hive.",
                 "One trip takes every free hive on the moon, one Slimed Beehive each. No hives, no work, and it sulks.",
                 "It fetches beehives."),
             new SlimeLoreEntry(SlimeType.Lantern, "LANTERN SLIME", "lantern",
-                "Amber, with a faint glow. Grows with {LanternCost}.",
+                "Amber, with a faint glow, in a dark iron cage. Grows with {LanternCost}.",
                 "It walks into the facility and lights about {GrownLightMeters} m around it. Bigger means brighter.",
                 "Too big for the door, so it stays near the ship. While we are landed it sends a beam of light straight up, so you can find the ship from anywhere. Its thin red searchlight marks the monster closest to the ship, within {SearchlightMeters} m, and the doors glow warm.",
                 "It lights the way."),
             new SlimeLoreEntry(SlimeType.Scout, "SCOUT SLIME", "scout",
-                "Mint green and nosy. Grows with {ScoutCost}.",
+                "Mint green, in a tan ranger hat, and nosy. Grows with {ScoutCost}.",
                 "It walks the facility to the main entrance and waits {ScoutWaitSeconds} seconds. Follow it out. Bigger means faster.",
                 "It cannot go in. It sheds mint-green motes from the deck toward the facility, and a trail inside runs to the main entrance. Follow the motes home.",
                 "It shows the way out."),
             new SlimeLoreEntry(SlimeType.Medic, "MEDIC SLIME", "medic",
-                "It looks like a cake. It is not a cake. Grows with {MedicCost}.",
+                "It looks like a party cake, cherry and sprinkles and all. It is not a cake. Grows with {MedicCost}.",
                 "Hurt? Press E on it with empty hands. A badly hurt player outside (under {MedicHurt} health) gets a visit: it jumps over and waits. One bite heals {BiteHeal} health and the Medic shrinks a little. It regrows on a moon. Bigger means more bites.",
                 "Same bites, more of them. Other hurt slimes (not Medics) nibble it too, {SlimeBiteHeal} health a bite, and dance. It will not fit the door.",
                 "It heals the hurt."),
             new SlimeLoreEntry(SlimeType.Rescue, "RESCUE SLIME", "rescue",
-                "A pale jelly with a dark stripe, like a thread of silk. Grows with {RescueCost}. Needs Hung to Dry.",
+                "A pale jelly with a dark stripe, like a thread of silk, in a red rescue helmet with a lamp. Grows with {RescueCost}. Needs Hung to Dry.",
                 "It hops to a teammate who is wrapped in web or hung up, waits beside them, and cuts them down after {RescueSeconds} seconds. It will not walk toward a spider that is too close. A big one can go far.",
                 "No friend of spiders. It eats a spider that attacks it or comes close, digests for {DigestSeconds} seconds, then spits out a Silk Bundle to sell.",
                 "It cuts down trapped crew."),
             new SlimeLoreEntry(SlimeType.Porter, "PORTER SLIME", "porter",
-                "Tan, with a dark strap and a handle on top. Grows with {PorterCost}.",
+                "See-through tan luggage: a strap with a brass buckle, a handle on top and a tag on a string. Grows with {PorterCost}.",
                 "It carries items to the ship: scrap lying within {PickupMeters} m of the main entrance, and the dropship delivery. Bigger means more items per trip.",
                 "It carries more, and drops it beside the ship door because it cannot enter. It eats a trap safely. A grown one refuses a trapped delivery.",
                 "It carries items to the ship."),
             new SlimeLoreEntry(SlimeType.Scavenger, "SCAVENGER SLIME", "scavenger",
-                "A dull bone-white jelly, with a bone or two inside. Grows with {ScavengerCost}. Needs Sell Bodies.",
+                "A grey-green body bag with a zipper and a toe tag on a string. Grows with {ScavengerCost}. Needs Sell Bodies.",
                 "While the ship is landed, it hauls dead monster bodies and Dead Slimes within {HaulRangeMeters} m to the floor by the door. With none outside, it goes into the facility for one, up to {FacilityHaulMeters} m from the door. The body can be sold. It turns back for live monsters.",
                 "It brings back the fallen: the body and the items a dead crewmate held. For a death inside it waits at the main entrance and reaches in for {ReachSeconds} seconds.",
                 "It hauls back the fallen."),
             new SlimeLoreEntry(SlimeType.Casino, "CASINO SLIME", "casino",
-                "A deep-red jelly with white bands round it, like a poker chip. Grows with {CasinoCost}. Needs Lethal Casino.",
+                "A deep-red high roller: a row of white diamonds round it and a black top hat with a gold band. Grows with {CasinoCost}. Needs Lethal Casino.",
                 "Lucky feeds start when grown, even at top size. Hold [E] to feed it a key or scrap worth 0 for a random amount of food. It refuses store tools.",
                 "Lucky chips. Each time the ship lands at the Company, it spits out a bag of the casino's own chips, worth a random amount. The chips sell, or play at the casino like chips from the ATM.",
                 "It spits out lucky chips."),
             new SlimeLoreEntry(SlimeType.Distraction, "DISTRACTION SLIME", "distraction",
-                "Hazard orange with a bright cyan band, and loud on purpose. Grows with {DistractionCost}.",
+                "Hazard orange with a yellow and black striped band and a beacon on top that flashes while it works, and loud on purpose. Grows with {DistractionCost}.",
                 "While the ship is landed, a monster that attacks slimes within {NoticeMeters} m of the crew sends it out. It sings, hops away from the crew, and the monster follows. It might not come back.",
                 "Too big to be eaten. Monsters that grab it find it inedible and put it down again.",
                 "It lures monsters away."),
             new SlimeLoreEntry(SlimeType.Forager, "FORAGER SLIME", "forager",
-                "A moss-green jelly with leaves and berries floating inside. Grows with {ForagerCost}.",
+                "A tan wicker basket with a woven pattern and an arched handle, with berries and a leaf on top. Grows with {ForagerCost}.",
                 "While the ship is landed, it fetches loose items from the ground within {ForageRangeMeters} m of the ship, one at a time, and drops them on the ship floor by the door. It leaves what a player held and the dropship brought.",
                 "It reaches {ForageRangeMetersTooBig} m and carries several items a trip. It spits them through the ship doorway.",
                 "It fetches loose items."),
             new SlimeLoreEntry(SlimeType.Cooking, "COOKING SLIME", "cooking",
-                "A purple jelly with a cook's hat. Grows with {CookingCost}. Needs Farming and Cooking.",
+                "A purple pot with side handles, a cook's hat and a little steam. Grows with {CookingCost}. Needs Farming and Cooking.",
                 "A living crockpot. Feed it ingredients and it holds them without growing. When they make a Crockpot recipe, it cooks for ten seconds and spits out the dish. Other items still feed it.",
                 "It forages. On each landing on a moon, not the Company, it brings back raw ingredients and drops them beside itself. A bigger one brings more.",
                 "It cooks what you feed it."),
+        };
+
+        /// <summary>The Baby line before the owner's new looks. <c>[Visuals] ClassicLooks</c> shows these.</summary>
+        public static readonly IReadOnlyDictionary<SlimeType, string> ClassicBaby = new Dictionary<SlimeType, string>
+        {
+            [SlimeType.Equipment] = "Blue, and hungry. It eats scrap and gives nothing back until it has had {EquipmentCost}.",
+            [SlimeType.BeeLover] = "Yellow and black, smells of honey. Feed it {BeeLoverCost} and it grows.",
+            [SlimeType.Lantern] = "Amber, with a faint glow. Grows with {LanternCost}.",
+            [SlimeType.Scout] = "Mint green and nosy. Grows with {ScoutCost}.",
+            [SlimeType.Medic] = "It looks like a cake. It is not a cake. Grows with {MedicCost}.",
+            [SlimeType.Rescue] = "A pale jelly with a dark stripe, like a thread of silk. Grows with {RescueCost}. Needs Hung to Dry.",
+            [SlimeType.Porter] = "Tan, with a dark strap and a handle on top. Grows with {PorterCost}.",
+            [SlimeType.Scavenger] = "A dull bone-white jelly, with a bone or two inside. Grows with {ScavengerCost}. Needs Sell Bodies.",
+            [SlimeType.Casino] = "A deep-red jelly with white bands round it, like a poker chip. Grows with {CasinoCost}. Needs Lethal Casino.",
+            [SlimeType.Distraction] = "Hazard orange with a bright cyan band, and loud on purpose. Grows with {DistractionCost}.",
+            [SlimeType.Forager] = "A moss-green jelly with leaves and berries floating inside. Grows with {ForagerCost}.",
+            [SlimeType.Cooking] = "A purple jelly with a cook's hat. Grows with {CookingCost}. Needs Farming and Cooking.",
         };
 
         public static SlimeLoreEntry? Find(string keyword)

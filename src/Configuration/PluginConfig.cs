@@ -256,6 +256,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> NotFoodNames { get; }
 
         // Visuals
+        public ConfigEntry<bool> ClassicLooks { get; }
         public ConfigEntry<bool> SlimeSquish { get; }
         public ConfigEntry<float> SqueezeMinDrawnWidth { get; }
         public ConfigEntry<float> SqueezeMaxDrawnHeight { get; }
@@ -781,6 +782,7 @@ namespace GoodForBusiness.Configuration
 
             // Visuals
             DeathBurst = config.Bind("Visuals", "DeathBurst", true, "A dying slime swells and bursts into goo. False plays the old shrink. Visual only.");
+            ClassicLooks = config.Bind("Visuals", "ClassicLooks", false, "True shows the slime looks from before the owner's picks, for all kinds: the old colours, bands and shapes. Visual only. Takes effect on slimes built after the change.");
             SlimeSquish = config.Bind("Visuals", "SlimeSquish", true, "Slimes squash and stretch when they bob and hop. Visual only.");
             SqueezeMinDrawnWidth = config.Bind("Visuals", "SqueezeMinDrawnWidth", DoorSqueeze.MinDrawnWidthDefault,
                 new ConfigDescription("A squeezing slime is drawn no narrower than this share of its normal width. Visual only. Does not change which openings a slime can pass.",

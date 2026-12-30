@@ -129,7 +129,7 @@ namespace GoodForBusiness.Patches
                 }
                 if (!SlimeBestiary.Nodes.TryGetValue(node, out var entry)) return;
                 node.displayText = SlimeBestiary.IsScanned(__instance, entry.Kind)
-                    ? entry.Text(SlimeBestiary.Values(GoodForBusinessPlugin.ModConfig))
+                    ? entry.Text(SlimeBestiary.Values(GoodForBusinessPlugin.ModConfig), GoodForBusinessPlugin.ModConfig.ClassicLooks.Value)
                     : SlimeLore.LockedText(entry);
             }
             catch (System.Exception e)

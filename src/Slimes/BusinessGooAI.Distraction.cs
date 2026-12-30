@@ -18,6 +18,13 @@ namespace GoodForBusiness.Slimes
         private static AudioClip? _siren;
         // Host: the monster being led, and when the next lure and siren go out.
         private EnemyAI? _dTarget;
+
+        /// <summary>Host only. Sets the drawn monster and the synced beacon flag with it.</summary>
+        private void SetDTarget(EnemyAI? target)
+        {
+            _dTarget = target;
+            if (_sync != null && _sync.IsServer && _sync.IsSpawned && _sync.Distracting.Value != (target != null)) _sync.Distracting.Value = target != null;
+        }
         private float _dNextLure;
         private float _dNextSiren;
         // Hold. Every peer pins the slime to the monster's mouth or hand until _holdEnd. The host also keeps _holdHost.
@@ -102,7 +109,7 @@ namespace GoodForBusiness.Slimes
             if (_dTarget != null && Compat.JpogRaptor.IsRaptor(_dTarget)) Compat.JpogRaptor.Release(_dTarget);
             if (_dTarget == null) return;
             if (DistractDebug) ModLog.Debug($"Distraction Slime releases {NameOf(_dTarget)}: {why}.");
-            _dTarget = null;
+            SetDTarget(null);
             if (_mode == Mode.Out) _plan.Rest(1f);
         }
 
@@ -147,7 +154,7 @@ namespace GoodForBusiness.Slimes
             {
                 var pick = PickDrawn(round, never);
                 if (pick == null) return false;
-                _dTarget = pick;
+                SetDTarget(pick);
                 _dNextLure = 0f;
                 _dNextSiren = 0f;
                 _dNextRepick = Time.time + 1f;
@@ -167,7 +174,7 @@ namespace GoodForBusiness.Slimes
                 {
                     if (DistractDebug) ModLog.Debug(DrawLine(_dTarget, "releases"));
                     if (Compat.JpogRaptor.IsRaptor(_dTarget)) Compat.JpogRaptor.Release(_dTarget);
-                    _dTarget = other;
+                    SetDTarget(other);
                     _dNextLure = 0f;
                     if (DistractDebug) ModLog.Debug(DrawLine(_dTarget, "draws"));
                     DanceStart(_dTarget);

@@ -54,6 +54,9 @@ namespace GoodForBusiness.Slimes
             false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
         /// <summary>True while a Distraction Slime dances to draw a monster. Only the host writes it. Visual only.</summary>
+        /// <summary>Server writes it. True while a Distraction Slime has a monster drawn. The beacon dome flashes while it is set. Visual only.</summary>
+        public readonly NetworkVariable<bool> Distracting = new NetworkVariable<bool>(
+            false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
         public readonly NetworkVariable<bool> DistractDancing = new NetworkVariable<bool>(
             false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 

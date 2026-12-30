@@ -873,11 +873,15 @@ namespace GoodForBusiness.Slimes
             _body.localRotation = _tumbleLocal * _bodyRotPose;
         }
 
+        private SlimeDecorView? _decor;
+
         private void LateUpdate()
         {
             DeathTick();
             TumbleTick();
-            if (_pivot == null || _item == null || !(_item.isHeld || _item.isHeldByEnemy)) return;
+            bool heldNow = _item != null && (_item.isHeld || _item.isHeldByEnemy);
+            if (_decor != null) _decor.SetHeldByLocal(heldNow && _item!.playerHeldBy != null && _item.playerHeldBy == (GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null));
+            if (_pivot == null || _item == null || !heldNow) return;
             // Keep the slime upright with its flat bottom down, whatever the hand angle is, and face the holder.
             var holder = _item.playerHeldBy;
             float yaw = holder != null ? holder.transform.eulerAngles.y + 180f : _pivot.eulerAngles.y;
@@ -1126,6 +1130,8 @@ namespace GoodForBusiness.Slimes
             var body = SlimeVisualFactory.Build(_pivot, _sync.SlimeKind, BabySlimeRegistration.DonorMaterial, (SlimeEmotion)_shownEmotion);
             _body = body.transform;
             _bodyRenderer = body.GetComponent<Renderer>();
+            _decor = body.GetComponent<SlimeDecorView>();
+            if (_decor != null) _decor.Distracting = () => _sync != null && _sync.Distracting.Value;
             _bodyBase = _body.localPosition;
             _bodyScaleBase = _body.localScale;
             _bodyRotBase = _body.localRotation;

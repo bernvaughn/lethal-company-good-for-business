@@ -61,7 +61,7 @@ namespace GoodForBusiness.Compat.InteractiveTerminal
             var lore = SlimeLore.ForKind(row.Kind);
             string text = lore == null
                 ? ""
-                : IsScanned(row.Kind) ? lore.Text(SlimeBestiary.Values(GoodForBusinessPlugin.ModConfig)) : SlimeLore.LockedText(lore);
+                : IsScanned(row.Kind) ? lore.Text(SlimeBestiary.Values(GoodForBusinessPlugin.ModConfig), GoodForBusinessPlugin.ModConfig.ClassicLooks.Value) : SlimeLore.LockedText(lore);
             var menu = CursorMenu<CursorElement>.Create(0, '>', new[] { CursorElement.Create("Back", "", () => ShowList(listPage)) });
             var elements = new ITextElement[] { TextElement.Create(SlimeRoster.DetailText(row, text).TrimEnd()), TextElement.Create(" "), menu };
             SwitchScreen(BoxedScreen.Create(SlimeRoster.NameOf(row.Kind).ToUpperInvariant(), elements), menu, false);
