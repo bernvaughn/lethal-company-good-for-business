@@ -14,7 +14,9 @@ namespace GoodForBusiness.Logic
         /// <summary>Stands on the ground (a down probe hits close by).</summary>
         public bool Grounded;
         public float X, Y, Z;
-        public float PileMeters, SlimeMeters;
+        /// <summary>Metres to the nearest pile item, or null when there is no pile.</summary>
+        public float? PileMeters;
+        public float SlimeMeters;
     }
 
     /// <summary>
@@ -74,7 +76,7 @@ namespace GoodForBusiness.Logic
             if (!s.Listed) return "not listed yet";
             if (!s.Spawned) return "not spawned";
             if (givenUp) return "given up";
-            if (s.PileMeters > reach) return "too far from the pile (" + M(s.PileMeters) + " m)";
+            if (s.PileMeters.HasValue && s.PileMeters.Value > reach) return "too far from the pile (" + M(s.PileMeters.Value) + " m)";
             if (!Settled(s.Id, now)) return "still coming out of the dropship";
             return null;
         }
@@ -84,8 +86,8 @@ namespace GoodForBusiness.Logic
 
         private static string M(float m) => m.ToString("0.0", CultureInfo.InvariantCulture);
 
-        public static string SeenLine(string kind, float pileMeters, float slimeMeters) =>
-            "sees a delivered " + kind + ": " + M(pileMeters) + " m from the pile, " + M(slimeMeters) + " m from the slime.";
+        public static string SeenLine(string kind, float? pileMeters, float slimeMeters) =>
+            "sees a delivered " + kind + ": " + (pileMeters.HasValue ? M(pileMeters.Value) + " m from the pile" : "no pile") + ", " + M(slimeMeters) + " m from the slime.";
 
         public static string WhyNotLine(string trap, string reason, float slimeMeters) =>
             "does not go for the " + trap + " (" + M(slimeMeters) + " m away): " + reason + ".";

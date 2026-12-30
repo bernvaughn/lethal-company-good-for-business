@@ -27,6 +27,19 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void WaitsNearOnlyForASettlingTurret()
+        {
+            var i = Go(); i.Settled = false; i.IsTurret = true;
+            Assert.True(PorterTrapDecision.WaitsNear(i));
+            i.IsTurret = false;
+            Assert.False(PorterTrapDecision.WaitsNear(i));
+            i.IsTurret = true; i.BusyCarrying = true;
+            Assert.False(PorterTrapDecision.WaitsNear(i));
+            i.BusyCarrying = false; i.Settled = true;
+            Assert.False(PorterTrapDecision.WaitsNear(i));
+        }
+
+        [Fact]
         public void StillDeployingThenDeployed()
         {
             var i = Go(); i.Settled = false;

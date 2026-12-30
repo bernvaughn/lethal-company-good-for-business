@@ -36,17 +36,66 @@ namespace GoodForBusiness.Tests
         [Fact] public void GivenUpAndGoneSkipped() => Assert.Equal(2, Pick(T(true, given: true), T(true, gone: true), T(false)));
 
         [Fact]
-        public void GiveUpAtFifteenSeconds()
+        public void NoGiveUpWhileProgressing()
         {
-            Assert.False(PorterTrapHunt.GiveUp(10f, 24.9f));
-            Assert.True(PorterTrapHunt.GiveUp(10f, 25f));
+            var a = new TrapApproach();
+            a.Start(0f, 60f);
+            for (int t = 10; t <= 60; t += 10) { a.Tick(t, 60f - t / 10f * 1.2f, false); Assert.False(a.Stalled(t)); }
+        }
+
+        [Fact]
+        public void GiveUpFifteenSecondsAfterLastGain()
+        {
+            var a = new TrapApproach();
+            a.Start(0f, 20f);
+            a.Tick(5f, 18f, false);
+            a.Tick(14.9f, 18f, false);
+            Assert.False(a.Stalled(19.9f));
+            Assert.True(a.Stalled(20f));
+        }
+
+        [Fact]
+        public void PausedTimeDoesNotCount()
+        {
+            var a = new TrapApproach();
+            a.Start(0f, 20f);
+            a.Tick(5f, 20f, true);
+            a.Tick(30f, 20f, true);
+            Assert.False(a.Stalled(30f));
+            a.Tick(30f, 20f, false);
+            Assert.False(a.Stalled(39.9f)); // 5 s before the pause, 10 s after
+            Assert.True(a.Stalled(40f));
+        }
+
+        [Fact]
+        public void GiveUpRetriesAfterTwentyFiveSeconds()
+        {
+            var g = new TrapGiveUps();
+            g.Note(7, 10f, false);
+            Assert.True(g.Blocks(7, 34.9f, false));
+            Assert.False(g.Blocks(7, 35f, false));
+            Assert.False(g.Blocks(7, 36f, false)); // expired for good
+            Assert.False(g.Blocks(8, 11f, false));
+        }
+
+        [Fact]
+        public void GiveUpEndsWhenTurretBecomesHeld()
+        {
+            var g = new TrapGiveUps();
+            g.Note(7, 10f, false);
+            Assert.True(g.Blocks(7, 12f, false));
+            Assert.False(g.Blocks(7, 13f, true));
+            g.Note(7, 20f, true);
+            Assert.True(g.Blocks(7, 21f, true)); // it was held already: wait the full time
+            g.Reset();
+            Assert.False(g.Blocks(7, 21f, true));
         }
 
         [Fact]
         public void Lines()
         {
             Assert.Equal("goes to eat a trap (Turret), 4.5 m away.", PorterTrapHunt.GoLine("Turret", 4.5f));
-            Assert.Equal("gave up on a trap (Landmine): not reached in 15 s, 12.0 m away; carries on with the items.", PorterTrapHunt.GiveUpLine("Landmine", 12f));
+            Assert.Equal("gave up on a trap (Landmine): no progress for 15 s, 12.0 m away; carries on with the items, tries again in 25 s or when it is held.", PorterTrapHunt.GiveUpLine("Landmine", 12f));
             Assert.Equal("turret fire cleared for 2 deferred item(s).", PorterTrapHunt.FreedLine(2));
         }
     }

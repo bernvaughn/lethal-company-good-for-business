@@ -64,6 +64,9 @@ namespace GoodForBusiness.Tests
             Assert.Equal("too far from the pile (12.0 m)", w.WhyNot(S(4, pile: 12f), true, false, 5f, 10f));
             Assert.Equal("still coming out of the dropship", w.WhyNot(S(), true, false, 0.5f, 10f));
             Assert.Null(w.WhyNot(S(), true, false, 5f, 10f));
+            var noPile = S(5); noPile.PileMeters = null;
+            w.Update(0f, new[] { noPile });
+            Assert.Null(w.WhyNot(noPile, true, false, 5f, 10f));
         }
 
         [Fact]
@@ -79,6 +82,7 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void Lines()
         {
+            Assert.Equal("sees a delivered turret: no pile, 6.5 m from the slime.", TrapWatch.SeenLine("turret", null, 6.5f));
             Assert.Equal("sees a delivered turret: 3.0 m from the pile, 6.5 m from the slime.", TrapWatch.SeenLine("turret", 3f, 6.5f));
             Assert.Equal("does not go for the turret (6.0 m away): given up.", TrapWatch.WhyNotLine("turret", "given up", 6f));
         }

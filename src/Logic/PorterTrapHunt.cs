@@ -35,15 +35,79 @@ namespace GoodForBusiness.Logic
             return best;
         }
 
-        public static bool GiveUp(float startedAt, float now) => now - startedAt >= GiveUpSeconds;
-
         private static string M(float m) => m.ToString("0.0", CultureInfo.InvariantCulture);
 
         public static string GoLine(string trap, float meters) => $"goes to eat a trap ({trap}), {M(meters)} m away.";
 
         public static string GiveUpLine(string trap, float meters) =>
-            $"gave up on a trap ({trap}): not reached in {GiveUpSeconds:0} s, {M(meters)} m away; carries on with the items.";
+            $"gave up on a trap ({trap}): no progress for {GiveUpSeconds:0} s, {M(meters)} m away; carries on with the items, tries again in {TrapGiveUps.RetrySeconds:0} s or when it is held.";
 
         public static string FreedLine(int n) => $"turret fire cleared for {n} deferred item(s).";
+    }
+}
+
+namespace GoodForBusiness.Logic
+{
+    /// <summary>
+    /// The give-up clock of one trap approach. It counts only time without progress: a gain of
+    /// <see cref="ProgressMeters"/> resets it, and paused time (hop, escape, wait) does not count.
+    /// </summary>
+    public sealed class TrapApproach
+    {
+        public const float ProgressMeters = 1f;
+
+        private float _best, _stalledAt, _pausedAt;
+        private bool _paused;
+
+        public void Start(float now, float meters)
+        {
+            _best = meters;
+            _stalledAt = now;
+            _paused = false;
+        }
+
+        public void Tick(float now, float meters, bool paused)
+        {
+            if (paused)
+            {
+                if (!_paused) { _paused = true; _pausedAt = now; }
+                return;
+            }
+            if (_paused)
+            {
+                _stalledAt += now - _pausedAt; // the pause does not count
+                _paused = false;
+            }
+            if (meters <= _best - ProgressMeters)
+            {
+                _best = meters;
+                _stalledAt = now;
+            }
+        }
+
+        public bool Stalled(float now) => !_paused && now - _stalledAt >= PorterTrapHunt.GiveUpSeconds;
+    }
+
+    /// <summary>Remembers which traps a Porter gave up on. A give-up ends after <see cref="RetrySeconds"/> or when the turret becomes held.</summary>
+    public sealed class TrapGiveUps
+    {
+        public const float RetrySeconds = 25f;
+
+        private readonly Dictionary<int, (float at, bool held)> _gave = new Dictionary<int, (float, bool)>();
+
+        public void Reset() => _gave.Clear();
+
+        public void Note(int id, float now, bool heldNow) => _gave[id] = (now, heldNow);
+
+        public bool Blocks(int id, float now, bool heldNow)
+        {
+            if (!_gave.TryGetValue(id, out var g)) return false;
+            if (now - g.at >= RetrySeconds || (heldNow && !g.held))
+            {
+                _gave.Remove(id);
+                return false;
+            }
+            return true;
+        }
     }
 }
