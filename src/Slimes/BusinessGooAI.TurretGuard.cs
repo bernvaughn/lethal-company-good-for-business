@@ -33,6 +33,12 @@ namespace GoodForBusiness.Slimes
         }
 
         internal bool GuardingTurret => _tgTurret != null;
+        /// <summary>True when a turret this slime guards fired in the last 30 s.</summary>
+        internal bool GuardedFiredRecently()
+        {
+            foreach (var g in GuardedTurrets) if (g != null && TurretAuraDriver.Fire.FiredRecently(TurretAuraDriver.IdOf(g))) return true;
+            return false;
+        }
 
         /// <summary>The turrets this slime guards from its spot. Empty when it guards none.</summary>
         internal IReadOnlyList<Turret> GuardedTurrets => _tgGroup;
@@ -182,11 +188,15 @@ namespace GoodForBusiness.Slimes
             }
             var monster = _dTarget != null && !_dTarget.isEnemyDead ? _dTarget : PickDrawn(round, never);
             if (monster != null)
+            {
+                var victim = VictimOf(monster);
                 threats.Add(new DistractThreat
                 {
                     Kind = ThreatKind.Monster, Id = IdOf(monster), Name = NameOf(monster), Pos = Flat2(monster.transform.position),
                     ChasesPlayer = IsChasing(monster), NearWorker = NearWorkingSlime(round, monster),
+                    HasVictim = victim != null && victim.isInsideFactory == inside, Victim = victim != null ? Flat2(victim.transform.position) : default, VictimName = victim != null ? victim.playerUsername : null,
                 });
+            }
             var choice = ThreatPick.Choose(Flat2(transform.position), players, threats, _tgThreat, Time.time - _tgSince);
             if (!choice.Found) { EndGuard("no threat"); return; }
             bool changed = !_tgThreat.HasValue || _tgThreat.Value.Kind != choice.Threat.Kind || _tgThreat.Value.Id != choice.Threat.Id;

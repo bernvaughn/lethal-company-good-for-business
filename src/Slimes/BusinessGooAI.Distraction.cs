@@ -83,7 +83,31 @@ namespace GoodForBusiness.Slimes
         }
 
         // Gorillas: their targetPlayer is always set near players, so the state says whether one chases.
-        private static bool IsChasing(EnemyAI m) => Compat.LethalGorilla.IsGorilla(m) ? Compat.LethalGorilla.ChasesPlayer(m) : Compat.JpogRaptor.IsRaptor(m) ? Compat.JpogRaptor.ChasesPlayer(m) : m is HoarderBugAI ? AngerOf(m) == true : m.targetPlayer != null || (m is ForestGiantAI g && g.chasingPlayer != null);
+        private static bool IsChasing(EnemyAI m) => m is BaboonBirdAI hawk ? HawkFocus(hawk) != null && hawk.aggressiveMode == 2 // aggressiveMode 2 as "attacking" is unproven until a play test
+            : m is GiantKiwiAI kiwi ? (object?)kiwi.attackingThreat is PlayerControllerB
+            : Compat.LethalGorilla.IsGorilla(m) ? Compat.LethalGorilla.ChasesPlayer(m) : Compat.JpogRaptor.IsRaptor(m) ? Compat.JpogRaptor.ChasesPlayer(m) : m is HoarderBugAI ? AngerOf(m) == true : m.targetPlayer != null || (m is ForestGiantAI g && g.chasingPlayer != null);
+
+        /// <summary>The player a baboon hawk is focused on, or null.</summary>
+        private static PlayerControllerB? HawkFocus(BaboonBirdAI h)
+            => h.focusingOnThreat && h.focusedThreat != null && h.focusedThreat.type == ThreatType.Player ? h.focusedThreat.threatScript as PlayerControllerB : null;
+
+        /// <summary>The player a monster attacks, when known.</summary>
+        private static PlayerControllerB? VictimOf(EnemyAI m)
+            => m is BaboonBirdAI h ? HawkFocus(h) : m is GiantKiwiAI k ? (object?)k.attackingThreat as PlayerControllerB : m.targetPlayer;
+
+        /// <summary>The Kidnapper fox menaces a player it stares at. Hawks are judged as a group in PickDrawn.</summary>
+        private static PlayerControllerB? FoxStare(EnemyAI m) => m is BushWolfEnemy fox ? fox.staringAtPlayer : null;
+
+        /// <summary>Players on the slime's side in the same order as PlayerSpots.</summary>
+        private static List<PlayerControllerB> SidePlayerScripts(bool inside)
+        {
+            var list = new List<PlayerControllerB>();
+            var round = StartOfRound.Instance;
+            if (round == null) return list;
+            foreach (var p in round.allPlayerScripts)
+                if (p != null && p.isPlayerControlled && !p.isPlayerDead && p.isInsideFactory == inside) list.Add(p);
+            return list;
+        }
 
         /// <summary>Null when the monster has no anger state. A Hoarding bug is angry only while it chases or is angry at a player.</summary>
         private static bool? AngerOf(EnemyAI m)
@@ -291,7 +315,7 @@ namespace GoodForBusiness.Slimes
             var spot = new Vector3(ring[0].x, mpos.y, ring[0].z);
             _dApproachSpot = spot;
             if (_mode != Mode.Out) { _mode = Mode.Out; _plan.Rest(0f); }
-            if (GoFast(round, spot, HelperJump.Reason("distract", NameOf(m)), Ring) is string stuck && Time.time >= _dApproachLogAt)
+            if (GoFast(round, spot, HelperJump.Reason("distract", NameOf(m)), Ring, urgent: IsChasing(m)) is string stuck && Time.time >= _dApproachLogAt)
             {
                 _dApproachLogAt = Time.time + 10f;
                 ModLog.Debug($"Distraction Slime cannot set off: {stuck}.");
@@ -430,6 +454,7 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Monsters already logged as skipped this landing. Cleared at take-off.</summary>
         internal static readonly HashSet<ulong> SkipLogged = new HashSet<ulong>();
+        internal static void ClearFarLogs() { _hawkLogged.Clear(); _farLogged.Clear(); }
 
         /// <summary>Host only. The drawn monster to lead now, or null.</summary>
         private EnemyAI? PickDrawn(StartOfRound round, ISet<string> never)
@@ -437,10 +462,39 @@ namespace GoodForBusiness.Slimes
             var enemies = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
             if (enemies == null || enemies.Count == 0) return null;
             var ms = new List<DistractMonster>(enemies.Count);
-            // Another too-big Distraction Slime outside already leads this monster: the second one takes another.
+            // Another too-big Distraction Slime outside already leads this monster or its group: the second one takes another.
             var led = new HashSet<EnemyAI>();
             foreach (var o in SplitPeers()) if (o.LedMonster != null) led.Add(o.LedMonster);
+            var scripts = SidePlayerScripts(InFacility);
+            var spots = new List<(float x, float z)>();
+            foreach (var p in scripts) spots.Add(Flat2(p.transform.position));
+            // Baboon hawks outside are judged together: a group near a player is a threat before it attacks.
+            var hawkIdx = new List<int>();
+            var hawkFacts = new List<HawkFacts>();
+            for (int k = 0; k < enemies.Count; k++)
+            {
+                if (!(enemies[k] is BaboonBirdAI h) || h.isEnemyDead || h.isOutside == InFacility) continue;
+                var f = HawkFocus(h);
+                hawkIdx.Add(k);
+                hawkFacts.Add(new HawkFacts { Pos = Flat2(h.transform.position), FocusedPlayer = f != null ? scripts.IndexOf(f) : -1 });
+            }
+            var hawkMenace = new Dictionary<int, (int victim, int size)>();
+            var hawkGroup = new Dictionary<int, int>();
+            var hawkGroupIds = DistractMenace.Groups(hawkFacts.ConvertAll(f => f.Pos), DistractMenace.HawkGroupMeters);
+            for (int k = 0; k < hawkIdx.Count; k++)
+            {
+                hawkGroup[hawkIdx[k]] = hawkGroupIds[k] + 1;
+                if (DistractMenace.HawkMenaces(k, hawkFacts, spots, out int victim, out int size)) hawkMenace[hawkIdx[k]] = (victim, size);
+            }
+            var ledGroups = new HashSet<int>();
+            for (int k = 0; k < enemies.Count; k++)
+                if (enemies[k] != null && led.Contains(enemies[k]) && hawkGroup.TryGetValue(k, out int lg)) ledGroups.Add(lg);
+            int mi = 0;
             foreach (var e in enemies)
+            {
+                bool menaces = hawkMenace.ContainsKey(mi);
+                var stare = e != null ? FoxStare(e) : null;
+                if (stare != null && scripts.Contains(stare) && DistractMenace.FoxMenaces(Flat2(e!.transform.position), Flat2(stare.transform.position))) menaces = true;
                 ms.Add(new DistractMonster
                 {
                     Name = e != null && e.enemyType != null ? e.enemyType.enemyName : null,
@@ -451,22 +505,44 @@ namespace GoodForBusiness.Slimes
                     Chasing = e != null && IsChasing(e),
                     Speed = e != null && e.agent != null ? e.agent.speed : 0f,
                     Angry = e != null ? AngerOf(e) : null,
+                    Menaces = menaces,
+                    Group = hawkGroup.TryGetValue(mi, out int gid) ? gid : 0,
                 });
+                mi++;
+            }
+            var peers = new List<DistractPeer>();
+            foreach (var o in SplitPeers())
+                peers.Add(new DistractPeer { Pos = Flat2(o.transform.position), Reach = o.DistractReach(), Leading = o.LedMonster != null, GuardingFired = o.GuardingTurret && o.GuardedFiredRecently() });
             var skips = new List<(int index, DistractSkip why)>();
             var here = Flat2(transform.position);
             float notice = GoodForBusinessPlugin.ModConfig.DistractionNoticeMeters.Value;
-            int i = DistractRoute.PickTarget(ms, PlayerSpots(InFacility), Flat2(round.elevatorTransform.position), here, transform.position.y, !InFacility, notice, never, skips, DistractReach() > notice ? DistractReach() : 0f);
+            int i = DistractRoute.PickTarget(ms, spots, Flat2(round.elevatorTransform.position), here, transform.position.y, !InFacility, notice, never, skips, DistractReach() > notice ? DistractReach() : 0f, ledGroups, IsTooBig && !InFacility ? peers : null);
             if (DistractDebug)
                 foreach (var (idx, why) in skips)
                 {
-                    if (why != DistractSkip.OtherSide && why != DistractSkip.TooFar && why != DistractSkip.NoThreat && why != DistractSkip.Calm) continue;
+                    if (why != DistractSkip.OtherSide && why != DistractSkip.TooFar && why != DistractSkip.NoThreat && why != DistractSkip.Calm && why != DistractSkip.Led && why != DistractSkip.OtherSlime) continue;
                     var e = enemies[idx];
                     if (e == null || !SkipLogged.Add(e.NetworkObject != null ? e.NetworkObject.NetworkObjectId : (ulong)e.GetInstanceID())) continue;
-                    string reason = why == DistractSkip.OtherSide ? "inside or outside the facility, not the slime's side" : why == DistractSkip.Calm ? "calm, not hostile to players while calm" : why == DistractSkip.NoThreat ? "no chase and not near a player" : $"beyond {notice:0} m";
+                    string reason = why == DistractSkip.OtherSide ? "inside or outside the facility, not the slime's side" : why == DistractSkip.Calm ? "calm, not hostile to players while calm" : why == DistractSkip.NoThreat ? "no chase and not near a player" : why == DistractSkip.Led ? "another slime leads its group" : why == DistractSkip.OtherSlime ? "a nearer free slime goes" : $"beyond {notice:0} m";
                     ModLog.Debug($"Distraction Slime skips {NameOf(e)}, {DistractRoute.Dist3(here, transform.position.y, ms[idx].Pos, ms[idx].Y):0} m away: {reason}.");
                 }
+            if (i >= 0 && ms[i].Menaces && hawkMenace.TryGetValue(i, out var hm) && hm.victim >= 0 && _hawkLogged.Add((ulong)ms[i].Group))
+                ModLog.Debug(DistractMenace.HawkGroupLine(hm.size, scripts[hm.victim].playerUsername));
+            if (i >= 0 && DistractDebug && DistractRoute.Dist3(here, transform.position.y, ms[i].Pos, ms[i].Y) > notice && _farLogged.Add(IdOf(enemies[i])))
+            {
+                var m = enemies[i];
+                var victim = m.targetPlayer != null ? m.targetPlayer : HawkVictim(m, scripts, hawkMenace, i) ?? FoxStare(m);
+                bool jump = SuperJumpOn && !InFacility;
+                ModLog.Debug(DistractStart.FarLine(SizeText(), NameOf(m), victim != null ? victim.playerUsername : "a player", DistractRoute.Dist3(here, transform.position.y, ms[i].Pos, ms[i].Y), jump, ms[i].Chasing));
+            }
             return i < 0 ? null : enemies[i];
         }
+
+        private static PlayerControllerB? HawkVictim(EnemyAI m, List<PlayerControllerB> scripts, Dictionary<int, (int victim, int size)> menace, int index)
+            => menace.TryGetValue(index, out var v) && v.victim >= 0 && v.victim < scripts.Count ? scripts[v.victim] : null;
+
+        private static readonly HashSet<ulong> _hawkLogged = new HashSet<ulong>();
+        private static readonly HashSet<ulong> _farLogged = new HashSet<ulong>();
 
         /// <summary>Host only. Picks the next hop goal. It is never nearer a player or the ship. With no safe goal it takes the least bad hop or holds.</summary>
         private void PickDistractGoal(StartOfRound round)

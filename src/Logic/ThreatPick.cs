@@ -27,6 +27,10 @@ namespace GoodForBusiness.Logic
         public bool NearWorker;
         public string Name;
         public (float x, float z) Pos;
+        /// <summary>The player this monster attacks, when known. The distance and the choice use this player.</summary>
+        public bool HasVictim;
+        public (float x, float z) Victim;
+        public string? VictimName;
     }
 
     public struct ThreatChoice
@@ -106,6 +110,21 @@ namespace GoodForBusiness.Logic
             }
             if (bi < 0) return none;
             string reason = "nearest threat";
+            // A monster that attacks a player beats every turret. The nearest one to its victim goes first.
+            int ai = -1;
+            float ad = float.PositiveInfinity;
+            for (int i = 0; i < threats.Count; i++)
+            {
+                var t = threats[i];
+                if (t.Taken || t.Kind != ThreatKind.Monster || !t.ChasesPlayer) continue;
+                float d = Dist(t.HasVictim ? t.Victim : player.pos, t.Pos);
+                if (d < ad) { ad = d; ai = i; }
+            }
+            if (ai >= 0 && threats[ai].HasVictim)
+            {
+                var vp = threats[ai];
+                return new ThreatChoice { Found = true, Threat = vp, Player = vp.Victim, PlayerName = vp.VictimName ?? "", DistanceToPlayer = ad, Reason = "a player is under attack" };
+            }
             if (ri >= 0 && !(threats[bi].Kind == ThreatKind.Monster && threats[bi].ChasesPlayer) && !chaser)
             {
                 bi = ri; bd = Dist(player.pos, threats[ri].Pos); reason = "a slime is being shot";

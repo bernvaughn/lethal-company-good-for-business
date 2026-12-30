@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Change: a too-big Distraction Slime goes to a threat on a player anywhere within its jump reach, and treats a baboon hawk pack near a player (or a hawk focused on one) as a threat before it attacks. Owner play test (2026-12-30, build `4b4d316`, Rockwell): hawks killed the owner 400 m from the ship and no slime came. `[Distraction Slime] JumpReachMetersTooBig` now defaults to 500 (range max 500). The Kidnapper fox staring at a player and the Sapsucker attacking one count too. A monster that attacks a player beats a firing turret and uses the urgent jump charge. One slime leads one threat group.
+
 - Change: `[Baby Slime] HoardingBugNestChance` defaults to 35 (was 10). Owner request after the nest baby play test (2026-12-30). A config file that already holds a value keeps it.
 
 
