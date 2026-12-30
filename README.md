@@ -253,7 +253,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `LightMultiplierPerSizeStage` | 1,1.4,1.4,1.4 | Scales the grown lumen and range per size stage. |
 | `ShipLightFactor` | 0.1 | Factor on the light on the ship (inside, deck, held aboard) and in orbit. |
 | `DaylightFactor` | 0.1 | Factor on the light outside in daylight. It rises to 1 as the day goes dark. |
-| `GlowStrength` | 0.5 | Body glow, 0 to 1. The face stays dark and the body never turns white. |
+| `GlowStrength` | 0.5 | Body glow, 0 to 1. Recessed eyes glow faintly in amber. |
 | `GiantBeacon` | true | A too-big Lantern on a moon sends a thin beam straight up. |
 | `GiantSearchlight` | true | A too-big Lantern's searchlight locks on the outdoor monster closest to the ship, as a thin line from gold to red with a pulsing red spot on the monster (`SearchlightBrightness`). With several Lanterns only the biggest runs one. Monsters in `CreaturesNotHostileToPlayers` are skipped. No radar marking. Log: `Lantern searchlight: locks on <monster> at <d> m from the ship`. |
 | `GiantDoorGlow` | true | A warm light at the ship door and outside the main entrance and each fire exit. Log: `Lantern door glow: n doors`. |
@@ -525,6 +525,8 @@ Flight time is `1.2 + 4.8 x (1 - e^(-m/120))` seconds for `m` metres (never over
 | Key | Default | Meaning |
 |---|---|---|
 | `SizeVariation` | 20 | Percent each slime may differ from its stage size. 0 turns it off. |
+| `EyeBrightness` | 0.45 | Eye brightness as a share of body brightness (0.1 to 0.8). The open mouth uses about 71% of this share. Applies to new textures with `EyeStyle = Recess`. Visual only. |
+| `EyeDepth` | 1 | Scales the shadow, rim, lip and normal map (0 to 2). Zero gives a flat coloured eye. Applies to new textures with `EyeStyle = Recess`. Visual only. |
 | `EyeStyle` | `Recess` | `Recess` paints the eyes and mouth as dents in the body: a deep shade of the body colour, darkest at the top, with a light lower lip and a normal map so the light shades the rim. `Flat` gives the old near-black shapes. Applies to slimes made after the change. Visual only. |
 | `SlimeSquish` | true | Slimes squash and stretch when they bob and hop. Visual only. |
 | `SqueezeMinDrawnWidth` | 0.65 | A squeezing slime (hop through an opening, exit door) is drawn no narrower than this share (0.3 to 1) of its width. Visual only. |

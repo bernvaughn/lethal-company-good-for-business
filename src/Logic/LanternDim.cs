@@ -14,6 +14,16 @@ namespace GoodForBusiness.Logic
     /// </summary>
     public static class LanternDim
     {
+        public const float FaceGlowShare = 0.1f;
+
+        public static (float R, float G, float B) FaceEmissive((float R, float G, float B) eye, float bodyValue, float coverage)
+        {
+            float value = SlimeFace.Value(eye);
+            if (value <= 0f) return (0f, 0f, 0f);
+            float scale = FaceGlowShare * bodyValue * coverage / value;
+            return (eye.R * scale, eye.G * scale, eye.B * scale);
+        }
+
         public const float FadeSeconds = 1.5f;
         public const float DuskStartHour = 17f;
         public const float DuskEndHour = 20f;
