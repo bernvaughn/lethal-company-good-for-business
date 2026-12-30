@@ -562,7 +562,7 @@ Flight time is `1.2 + 4.8 x (1 - e^(-m/120))` seconds for `m` metres (never over
 
 | Key | Default | Meaning |
 |---|---|---|
-| `CreaturesNotHostileToPlayers` | `Manticoil, Docile Locust Bees, Tulip Snake, Jumping Spider` | Creatures that do not attack players. The mod treats them as no threat wherever it needs to know that: a slime is not afraid of them, their attacks do no damage to slimes, a Distraction Slime never draws them, and the Lantern searchlight skips them. Same name matching as the game's enemy name, ignoring case. |
+| `CreaturesNotHostileToPlayers` | `Manticoil, Docile Locust Bees, Tulip Snake, Jumping Spider, Crystal Ray, Stingray` | Creatures that do not attack players. The mod treats them as no threat wherever it needs to know that: a slime is not afraid of them, their attacks do no damage to slimes, a Distraction Slime never draws them, and the Lantern searchlight skips them. Same name matching as the game's enemy name, ignoring case. |
 | `HoardingBugsStealBabies` | true | Hoarding bugs carry off baby slimes like scrap. |
 | `MonsterHitDamage` | 3 | Damage of an Eyeless Dog bite, or of a monster attack that asks to kill a slime. Other attacks use their own force. |
 | `FightBackMinStage` | 2 | Smallest size stage that hits back. |

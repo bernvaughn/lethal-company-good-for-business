@@ -18,7 +18,7 @@ namespace GoodForBusiness.Logic
     public static class SlimeCombat
     {
         /// <summary>Creatures that do not attack players. The mod treats them as no threat: no fear, no damage to slimes, never drawn by a Distraction Slime.</summary>
-        public const string DefaultNotHostile = "Manticoil, Docile Locust Bees, Tulip Snake, Jumping Spider";
+        public const string DefaultNotHostile = "Manticoil, Docile Locust Bees, Tulip Snake, Jumping Spider, Crystal Ray, Stingray";
         /// <summary>A slime always turns back for this monster, even if a user puts it on the not-hostile list.</summary>
         public const string AlwaysFeared = "Stegosaurus";
         /// <summary>Monsters that hurt whatever is near without targeting it. A slime always goes around them.</summary>
