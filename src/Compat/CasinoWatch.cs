@@ -280,8 +280,27 @@ namespace GoodForBusiness.Compat
             CasinoInterior? hit = null;
             foreach (var box in _interiors)
                 if (box.Contains(p.x, p.y, p.z, 0.3f)) { hit = box; break; }
-            if (!hit.HasValue) return false;
+            if (!hit.HasValue)
+            {
+                // The strip between the trigger box and the walls is inside too, when the building's roof is over it.
+                var fp = Footprint;
+                return fp.HasValue && fp.Value.Holds(p.x, p.y, p.z, 0f) && Roofed(p, fp.Value.MaxY - p.y);
+            }
             return Roofed(p, hit.Value.MaxY + 1f - p.y);
+        }
+
+        /// <summary>Which test made Inside false for this point: "no interior box at x,z", "height outside the box", "no roof" or "inside".</summary>
+        public static string WhyNotInside(Vector3 p)
+        {
+            Look();
+            if (_building == null) return "no casino";
+            bool xz = false;
+            foreach (var box in _interiors)
+            {
+                if (box.Contains(p.x, p.y, p.z, 0.3f)) return Inside(p) ? "inside" : "no roof";
+                if (box.ContainsXZ(p.x, p.z)) xz = true;
+            }
+            return xz ? "height outside the box" : "outside the interior box in x,z";
         }
 
         /// <summary>True when a ray up from the point (0.5 m up) meets a solid collider that belongs to the casino building.</summary>
