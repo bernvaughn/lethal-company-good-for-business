@@ -14,7 +14,7 @@ namespace GoodForBusiness.Slimes
 
         private static Mesh? _mesh;
         private static float _faceU = 0.5f;
-        private static readonly Dictionary<(SlimeType, SlimeEmotion, bool), Material> Materials = new Dictionary<(SlimeType, SlimeEmotion, bool), Material>();
+        private static readonly Dictionary<(SlimeType, SlimeEmotion, bool, EyeStyle), Material> Materials = new Dictionary<(SlimeType, SlimeEmotion, bool, EyeStyle), Material>();
 
         /// <summary>Height of the flat bottom below the body centre, in metres.</summary>
         public static float BottomOffset => FloorY * Diameter;
@@ -259,6 +259,7 @@ namespace GoodForBusiness.Slimes
             mesh.uv = uvs;
             mesh.triangles = data.Triangles;
             mesh.normals = normals; // welded by position, so no seam line
+            mesh.RecalculateTangents(); // the face normal map needs tangents
             mesh.RecalculateBounds();
             _mesh = mesh;
             return mesh;
@@ -268,12 +269,16 @@ namespace GoodForBusiness.Slimes
         {
             if (open && emotion != SlimeEmotion.Hurt && emotion != SlimeEmotion.Scared && emotion != SlimeEmotion.Dead && emotion != SlimeEmotion.Watching) emotion = SlimeEmotion.Happy;
             else open = false;
-            if (Materials.TryGetValue((kind, emotion, open), out var cached) && cached != null) return cached;
+            var style = GoodForBusinessPlugin.ModConfig.EyeStyle.Value;
+            if (Materials.TryGetValue((kind, emotion, open, style), out var cached) && cached != null) return cached;
             GetMesh(); // sets the face U
             var shader = Shader.Find("HDRP/Lit");
             Material mat = shader != null ? new Material(shader) : (donor != null ? new Material(donor) : new Material(Shader.Find("Standard")));
-            var coverage = MakeCoverage(emotion, open);
-            var tex = MakeTexture(kind, emotion, coverage);
+            bool recess = style == EyeStyle.Recess;
+            var coverage = MakeCoverage(emotion, open, recess);
+            SlimeFace.Relief? relief = null;
+            var tex = recess ? MakeRecessTexture(kind, emotion, open, coverage, out relief) : MakeTexture(kind, emotion, coverage);
+            if (recess && relief != null) SetNormalMap(mat, MakeNormalTexture(kind, emotion, relief));
             foreach (var n in new[] { "_BaseColorMap", "_MainTex" })
                 if (mat.HasProperty(n)) mat.SetTexture(n, tex);
             foreach (var n in new[] { "_BaseColor", "_Color" })
@@ -302,7 +307,7 @@ namespace GoodForBusiness.Slimes
             }
             if (kind == SlimeType.Porter || kind == SlimeType.Scavenger || kind == SlimeType.Forager) MakeSeeThrough(mat);
             mat.name = "GoodForBusiness_Slime_" + kind + "_" + emotion + (open ? "_open" : "");
-            Materials[(kind, emotion, open)] = mat;
+            Materials[(kind, emotion, open, style)] = mat;
             return mat;
         }
 
@@ -310,7 +315,7 @@ namespace GoodForBusiness.Slimes
         private const float FaceWidth = 0.3f, FaceV0 = 0.25f, FaceV1 = 0.85f;
 
         /// <summary>Face coverage 0..1 for a texel, anti-aliased.</summary>
-        private static float Coverage(int x, int y, SlimeEmotion emotion, bool open)
+        private static float Coverage(int x, int y, SlimeEmotion emotion, bool open, bool highlight = true)
         {
             float u = (x + 0.5f) / TexW, v = (y + 0.5f) / TexH;
             float du = u - _faceU;
@@ -318,15 +323,15 @@ namespace GoodForBusiness.Slimes
             if (du < -0.5f) du += 1f;
             float fu = du / FaceWidth + 0.5f;
             float fv = (v - FaceV0) / (FaceV1 - FaceV0);
-            return SlimeShape.FaceCoverage(fu, fv, 0.5f / TexW / FaceWidth, 0.5f / TexH / (FaceV1 - FaceV0), emotion, open);
+            return SlimeShape.FaceCoverage(fu, fv, 0.5f / TexW / FaceWidth, 0.5f / TexH / (FaceV1 - FaceV0), emotion, open, highlight);
         }
 
-        private static float[] MakeCoverage(SlimeEmotion emotion, bool open)
+        private static float[] MakeCoverage(SlimeEmotion emotion, bool open, bool recess = false)
         {
             var cov = new float[TexW * TexH];
             for (int y = 0; y < TexH; y++)
                 for (int x = 0; x < TexW; x++)
-                    cov[y * TexW + x] = Coverage(x, y, emotion, open);
+                    cov[y * TexW + x] = Coverage(x, y, emotion, open, !recess);
             return cov;
         }
 
@@ -357,6 +362,93 @@ namespace GoodForBusiness.Slimes
             tex.SetPixels32(px);
             tex.Apply(true);
             return tex;
+        }
+
+        /// <summary>Albedo with the face as a recess: a deep shade of the body colour, shadowed at the top, with a light lower lip and a dark upper rim.</summary>
+        private static Texture2D MakeRecessTexture(SlimeType kind, SlimeEmotion emotion, bool open, float[] coverage, out SlimeFace.Relief relief)
+        {
+            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
+            {
+                wrapModeU = TextureWrapMode.Repeat,
+                wrapModeV = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Trilinear,
+                name = "GoodForBusiness_SlimeTex_" + kind + "_" + emotion
+            };
+            var deep = new bool[TexW * TexH];
+            if (open)
+                for (int y = 0; y < TexH; y++)
+                    for (int x = 0; x < TexW; x++)
+                        if (coverage[y * TexW + x] > 0f) deep[y * TexW + x] = SlimeFace.IsDeepTexel(FaceU(x), FaceV(y), true);
+            relief = SlimeFace.Relief.Build(coverage, TexW, TexH, deep);
+            var eye = SlimeFace.EyeBase(kind, emotion, false);
+            var mouth = SlimeFace.EyeBase(kind, emotion, true);
+            var px = new Color32[TexW * TexH];
+            for (int y = 0; y < TexH; y++)
+            {
+                float v = (y + 0.5f) / TexH;
+                for (int x = 0; x < TexW; x++)
+                {
+                    int i = y * TexW + x;
+                    float u = (x + 0.5f) / TexW;
+                    var body = SlimeShape.BodyColor(kind, v, u, emotion);
+                    float a = coverage[i];
+                    var rgb = SlimeFace.ToBytes(SlimeFace.RecessTexel(body, deep[i] ? mouth : eye, a, relief.Shadow[i], relief.Rim[i], relief.Lip[i]));
+                    px[i] = new Color32(rgb.R, rgb.G, rgb.B, (byte)(SlimeShape.Opacity(kind, u, v, a) * 255));
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(true);
+            return tex;
+        }
+
+        private static float FaceU(int x)
+        {
+            float du = (x + 0.5f) / TexW - _faceU;
+            if (du > 0.5f) du -= 1f;
+            if (du < -0.5f) du += 1f;
+            return du / FaceWidth + 0.5f;
+        }
+
+        private static float FaceV(int y) => ((y + 0.5f) / TexH - FaceV0) / (FaceV1 - FaceV0);
+
+        /// <summary>Tangent-space normal map (linear) that slopes inward round each eye and the mouth.</summary>
+        private static Texture2D MakeNormalTexture(SlimeType kind, SlimeEmotion emotion, SlimeFace.Relief relief)
+        {
+            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true, true)
+            {
+                wrapModeU = TextureWrapMode.Repeat,
+                wrapModeV = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Trilinear,
+                name = "GoodForBusiness_SlimeNormal_" + kind + "_" + emotion
+            };
+            var px = new Color32[TexW * TexH];
+            for (int y = 0; y < TexH; y++)
+                for (int x = 0; x < TexW; x++)
+                {
+                    var e = SlimeFace.EncodeNormal(SlimeFace.NormalAt(relief.HeightMap, x, y, TexW, TexH, SlimeFace.NormalStrength));
+                    px[y * TexW + x] = new Color32(e.R, e.G, e.B, e.A);
+                }
+            tex.SetPixels32(px);
+            tex.Apply(true);
+            return tex;
+        }
+
+        /// <summary>Sets the normal map on an HDRP Lit material. If the material refuses it, the painted look stays and one warning is logged.</summary>
+        private static void SetNormalMap(Material mat, Texture2D normal)
+        {
+            try
+            {
+                if (!mat.HasProperty("_NormalMap")) throw new System.InvalidOperationException("the material has no _NormalMap");
+                mat.SetTexture("_NormalMap", normal);
+                if (mat.HasProperty("_NormalScale")) mat.SetFloat("_NormalScale", 1f);
+                if (mat.HasProperty("_NormalMapSpace")) mat.SetFloat("_NormalMapSpace", 0f);
+                mat.EnableKeyword("_NORMALMAP");
+                mat.EnableKeyword("_NORMALMAP_TANGENT_SPACE");
+            }
+            catch (System.Exception e)
+            {
+                ModLog.WarnOnce("slime-normal-map", "Slime eye normal map skipped, the painted recess stays: " + e.Message);
+            }
         }
 
         private static Color LanternFull()

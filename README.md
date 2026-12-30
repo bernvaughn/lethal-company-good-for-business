@@ -523,6 +523,7 @@ Flight time is `1.2 + 4.8 x (1 - e^(-m/120))` seconds for `m` metres (never over
 | Key | Default | Meaning |
 |---|---|---|
 | `SizeVariation` | 20 | Percent each slime may differ from its stage size. 0 turns it off. |
+| `EyeStyle` | `Recess` | `Recess` paints the eyes and mouth as dents in the body: a deep shade of the body colour, darkest at the top, with a light lower lip and a normal map so the light shades the rim. `Flat` gives the old near-black shapes. Applies to slimes made after the change. Visual only. |
 | `SlimeSquish` | true | Slimes squash and stretch when they bob and hop. Visual only. |
 | `SqueezeMinDrawnWidth` | 0.65 | A squeezing slime (hop through an opening, exit door) is drawn no narrower than this share (0.3 to 1) of its width. Visual only. |
 | `SqueezeMaxDrawnHeight` | 1.15 | A squeezing slime is drawn no taller than this factor (1 to 2) of its height; the rest of the volume goes along the direction of travel. Visual only. |
