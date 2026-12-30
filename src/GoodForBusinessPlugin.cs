@@ -48,6 +48,7 @@ namespace GoodForBusiness
             gameObject.AddComponent<Slimes.TestHotkeysBehaviour>();
             gameObject.AddComponent<Slimes.SlimeEjection>();
             gameObject.AddComponent<Slimes.SlimeLaunch>();
+            gameObject.AddComponent<Slimes.TurretAuraDriver>();
 
             var harmony = new Harmony(PluginInfo.GUID);
             harmony.PatchAll();

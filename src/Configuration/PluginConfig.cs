@@ -152,6 +152,10 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> DistractionJumpReachMetersTooBig { get; }
         public ConfigEntry<float> DistractionNoticeMeters { get; }
         public ConfigEntry<string> DistractionNeverDistracts { get; }
+        public ConfigEntry<bool> DisablesTurrets { get; }
+        public ConfigEntry<float> TurretDisableRangeTooBig { get; }
+        public ConfigEntry<float> TurretDisableRange { get; }
+        public ConfigEntry<float> TurretReenableSeconds { get; }
         public ConfigEntry<bool> DanceWhileDistracting { get; }
 
         // Cooking slime
@@ -722,6 +726,14 @@ namespace GoodForBusiness.Configuration
                 "A Distraction Slime dances (squash, stretch and wiggle, a little faster and bigger than the happy dance) while it tries to distract a monster. It is visual only, shown to every player, and a grown slime still hops away as fast as before.");
             DistractionNeverDistracts = config.Bind("Distraction Slime", "NeverDistracts", "",
                 "Comma-separated monster names that a Distraction Slime never draws. Empty by default: it draws every monster that attacks slimes (all but MonstersThatIgnoreSlimes), at any size. Same name matching as MonstersThatIgnoreSlimes. A listed monster still attacks it as normal. A too-big one cannot be killed by the monsters it draws: they grab it and let it go.");
+            DisablesTurrets = config.Bind("Distraction Slime", "DisablesTurrets", true,
+                "A grown Distraction Slime holds every active turret in range switched off while it is in range. A too-big slime does this outside the facility, a door-size slime inside. It uses the game's own turret switch, the one a terminal code uses. Babies never do this.");
+            TurretDisableRangeTooBig = config.Bind("Distraction Slime", "TurretDisableRangeTooBig", 20f,
+                new ConfigDescription("Range in metres (3D) of the turret aura of a too-big Distraction Slime outside the facility. One slime holds all turrets in range, for example both turrets from one dropship.", new AcceptableValueRange<float>(2f, 60f)));
+            TurretDisableRange = config.Bind("Distraction Slime", "TurretDisableRange", 8f,
+                new ConfigDescription("Range in metres (3D) of the turret aura of a door-size grown Distraction Slime inside the facility.", new AcceptableValueRange<float>(1f, 30f)));
+            TurretReenableSeconds = config.Bind("Distraction Slime", "TurretReenableSeconds", 3f,
+                new ConfigDescription("Seconds after the last Distraction Slime leaves range (or dies) before a held turret switches back on.", new AcceptableValueRange<float>(0f, 30f)));
             // Cooking slime (needs the Farming and Cooking mod)
             CookingSlimeWeight = config.Bind("Cooking Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind only exists when the Farming and Cooking mod is installed.",

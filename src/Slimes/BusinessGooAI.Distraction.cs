@@ -101,13 +101,13 @@ namespace GoodForBusiness.Slimes
             if (_mode == Mode.Out) _plan.Rest(1f);
         }
 
-        private static List<(float x, float z)> PlayerSpots()
+        private static List<(float x, float z)> PlayerSpots(bool inside = false)
         {
             var list = new List<(float x, float z)>();
             var round = StartOfRound.Instance;
             if (round == null) return list;
             foreach (var p in round.allPlayerScripts)
-                if (p != null && p.isPlayerControlled && !p.isPlayerDead && !p.isInsideFactory)
+                if (p != null && p.isPlayerControlled && !p.isPlayerDead && p.isInsideFactory == inside)
                     list.Add(Flat2(p.transform.position));
             return list;
         }
@@ -116,11 +116,13 @@ namespace GoodForBusiness.Slimes
         private bool RunDistraction(StartOfRound round)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
+            if (RunDistractInside(round)) return true;
             bool can = cfg.SlimesWander.Value && round.shipHasLanded && !round.hangarDoorsClosed && !ShipRecall.Active
-                && !InFacility && !IsAway && !TooBigCompany(round) && round.elevatorTransform != null;
-            if (!can) { EndDistraction("the ship is not open and landed"); return false; }
+                && (!InFacility || !IsTooBig) && !IsAway && !TooBigCompany(round) && round.elevatorTransform != null;
+            if (!can) { EndGuard("the ship is not open and landed"); EndDistraction("the ship is not open and landed"); return false; }
             var ignored = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value);
             var never = SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value));
+            if (TurretGuardTick(round, ignored, never)) return true;
             ChaseWatchTick(ignored, never);
             OutcomeTick();
             if (_dTarget != null)
@@ -176,11 +178,11 @@ namespace GoodForBusiness.Slimes
             if (_dApproach) { DistractApproach(round, cfg.DistractionNoticeMeters.Value); return true; }
             // Quiet while the slime is near the crew or the ship, or the monster would pass a player to reach it.
             bool chasing = IsChasing(_dTarget);
-            bool redirect = chasing && DistractRoute.CanRedirect(Flat2(transform.position), Flat2(_dTarget.transform.position), PlayerSpots(), Flat2(round.elevatorTransform.position), cfg.DistractionNoticeMeters.Value, DistractRoute.SafeMeters);
-            bool holdCall = DistractRoute.CanCallFromHere(Flat2(transform.position), Flat2(_dTarget.transform.position), PlayerSpots(), IsTooBig, DistractRoute.SafeMeters);
+            bool redirect = chasing && DistractRoute.CanRedirect(Flat2(transform.position), Flat2(_dTarget.transform.position), PlayerSpots(InFacility), Flat2(round.elevatorTransform.position), cfg.DistractionNoticeMeters.Value, DistractRoute.SafeMeters);
+            bool holdCall = DistractRoute.CanCallFromHere(Flat2(transform.position), Flat2(_dTarget.transform.position), PlayerSpots(InFacility), IsTooBig, DistractRoute.SafeMeters);
             if (holdCall) redirect = chasing;
             if (Time.time >= _dNextLure && _dTarget.NetworkObject != null
-                && (redirect || holdCall || !chasing && DistractRoute.CanLure(Flat2(transform.position), Flat2(_dTarget.transform.position), PlayerSpots(), Flat2(round.elevatorTransform.position), DistractRoute.SafeMeters)))
+                && (redirect || holdCall || !chasing && DistractRoute.CanLure(Flat2(transform.position), Flat2(_dTarget.transform.position), PlayerSpots(InFacility), Flat2(round.elevatorTransform.position), DistractRoute.SafeMeters)))
             {
                 _outcomeBlock = null;
                 if (Compat.LethalGorilla.IsGorilla(_dTarget)) LeadGorillas(round, ignored, never);
@@ -222,10 +224,10 @@ namespace GoodForBusiness.Slimes
             var m = _dTarget;
             if (m == null) return;
             var mpos = m.transform.position;
-            var players = PlayerSpots();
+            var players = PlayerSpots(InFacility);
             var ship = Flat2(round.elevatorTransform.position);
             float meters = HelperJump.DistractMeters(MonsterAttack.ProfileFor(m.enemyType != null ? m.enemyType.enemyName : null).Reach, TargetRadius);
-            (float x, float z)? chased = m.targetPlayer != null && !m.targetPlayer.isInsideFactory ? Flat2(m.targetPlayer.transform.position) : ((float x, float z)?)null;
+            (float x, float z)? chased = m.targetPlayer != null && m.targetPlayer.isInsideFactory == InFacility ? Flat2(m.targetPlayer.transform.position) : ((float x, float z)?)null;
             var monster = Flat2(mpos);
             List<(float x, float z)> Ring() => HelperJump.DistractRing(monster, chased, players, ship, meters, notice);
             var ring = Ring();
@@ -271,8 +273,8 @@ namespace GoodForBusiness.Slimes
                 if (!DistractRoute.Draws(NameOf(m), ignored, never)) continue;
                 var at = Flat2(m.transform.position);
                 bool ok = Compat.LethalGorilla.ChasesPlayer(m)
-                    ? DistractRoute.CanRedirect(here, at, PlayerSpots(), ship, cfg.DistractionNoticeMeters.Value, DistractRoute.SafeMeters) || DistractRoute.CanCallFromHere(here, at, PlayerSpots(), IsTooBig, DistractRoute.SafeMeters)
-                    : DistractRoute.CanLure(here, at, PlayerSpots(), ship, DistractRoute.SafeMeters);
+                    ? DistractRoute.CanRedirect(here, at, PlayerSpots(InFacility), ship, cfg.DistractionNoticeMeters.Value, DistractRoute.SafeMeters) || DistractRoute.CanCallFromHere(here, at, PlayerSpots(InFacility), IsTooBig, DistractRoute.SafeMeters)
+                    : DistractRoute.CanLure(here, at, PlayerSpots(InFacility), ship, DistractRoute.SafeMeters);
                 if (ok) group.Add(m);
             }
             foreach (var g in group)
@@ -398,7 +400,7 @@ namespace GoodForBusiness.Slimes
             var skips = new List<(int index, DistractSkip why)>();
             var here = Flat2(transform.position);
             float notice = GoodForBusinessPlugin.ModConfig.DistractionNoticeMeters.Value;
-            int i = DistractRoute.PickTarget(ms, PlayerSpots(), Flat2(round.elevatorTransform.position), here, transform.position.y, !InFacility, notice, ignored, never, skips, DistractReach() > notice ? DistractReach() : 0f);
+            int i = DistractRoute.PickTarget(ms, PlayerSpots(InFacility), Flat2(round.elevatorTransform.position), here, transform.position.y, !InFacility, notice, ignored, never, skips, DistractReach() > notice ? DistractReach() : 0f);
             if (DistractDebug)
                 foreach (var (idx, why) in skips)
                 {
@@ -416,7 +418,7 @@ namespace GoodForBusiness.Slimes
         {
             bool aboard = IsAboard(round);
             Vector3 anchor = aboard && ShipExit.TryOutsideWorld(round, out var exitOut) ? exitOut : transform.position;
-            var players = PlayerSpots();
+            var players = PlayerSpots(InFacility);
             var ship = Flat2(round.elevatorTransform.position);
             var cands = new List<(float x, float z)>();
             for (int k = 0; k < 12; k++)
@@ -594,7 +596,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Puts the slime on the ground a few metres from a point, away from the crew, with the hurt face.</summary>
         private void DropNear(Vector3 from, Vector3? awayFrom = null, string? who = null)
         {
-            var players = PlayerSpots();
+            var players = PlayerSpots(InFacility);
             Vector3 dir = Vector3.zero;
             foreach (var p in players) dir += new Vector3(from.x - p.x, 0f, from.z - p.z);
             if (awayFrom.HasValue) dir = new Vector3(from.x - awayFrom.Value.x, 0f, from.z - awayFrom.Value.z);

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New: Distraction Slimes disable turrets. A too-big one holds every active turret within 20 m (`TurretDisableRangeTooBig`) switched off outside; a door-size grown one does the same within 8 m (`TurretDisableRange`) inside the facility. `DisablesTurrets` (default true) and `TurretReenableSeconds` (default 3) are settings. The off and on use the game's `Turret.ToggleTurretEnabled`; every peer blocks a vanilla switch-on while a slime holds the turret, so a terminal toggle does not flicker. The slime goes to the threat nearest the player nearest to it, to a spot outside the turret's fire. A door-size Distraction Slime with no outdoor draw now follows the crew inside by the main entrance and walks out when nobody is inside. Awaiting a play test.
+
 - Fix: Slimes keep facing their travel direction between hops. They look at players after bobbing in place for 0.5 s. The host sends the trip flag only when it changes. All players need the same build. Awaiting a play test.
 
 - New: a short tip when an egg hatches a slime whose kind is new to the crew (no other living slime of that kind, any size, anywhere, in orbit too; dead slimes and eggs do not count). One tip per kind per batch. Several new kinds show one after another, 6 s apart, at most 3 tips; the third lists the rest. The host decides and every player sees the same tip. `[Slime Egg] AnnounceNewKind` (default true) turns it off. The F9 test hatch counts; F8 and spawn-all are spawns and show no tip. Debug logging gives one line per hatch.

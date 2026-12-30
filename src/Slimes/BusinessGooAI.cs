@@ -568,6 +568,7 @@ namespace GoodForBusiness.Slimes
             }
             if (FleaComeTick()) return;
             if (MedicMealTick()) return;
+            if (DistractInsideGoal() || GuardRest()) return;
             if (Porter != null && Porter.Active && Porter.GoalPoint.HasValue)
             {
                 SetGoal3(Porter.GoalPoint.Value, Porter.Returning);

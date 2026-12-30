@@ -1,0 +1,42 @@
+using GoodForBusiness.Logic;
+using Xunit;
+
+namespace GoodForBusiness.Tests
+{
+    public class TurretGuardSpotTests
+    {
+        [Fact]
+        public void SpotIsInsideRangeAndOutsideFire()
+        {
+            var turret = (0f, 0f);
+            var facing = (0f, 1f);
+            Assert.True(TurretGuardSpot.Pick(turret, facing, facing, 45f, TurretState.Firing, (0f, 15f), 20f, 1f, out var spot, out _));
+            Assert.True(System.Math.Sqrt(spot.x * spot.x + spot.z * spot.z) <= 20f - 1f);
+            Assert.False(TurretCone.Targeted(turret, facing, facing, 45f, spot, 1f, false));
+        }
+
+        [Fact]
+        public void PrefersBehindTheTurret()
+        {
+            Assert.True(TurretGuardSpot.Pick((0f, 0f), (0f, 1f), (0f, 1f), 45f, TurretState.Detection, (0f, 15f), 20f, 1f, out var spot, out _));
+            Assert.True(spot.z < 0f);
+        }
+
+        [Fact]
+        public void BerserkCoversAllAround_NoSpot()
+        {
+            Assert.False(TurretGuardSpot.Pick((0f, 0f), (0f, 1f), (0f, 1f), 45f, TurretState.Berserk, (0f, 5f), 8f, 1f, out _, out var why));
+            Assert.Contains("no spot outside its fire", why);
+        }
+
+        [Fact]
+        public void TinyRange_NoSpot() => Assert.False(TurretGuardSpot.Pick((0f, 0f), (0f, 1f), (0f, 1f), 45f, TurretState.Detection, (0f, 5f), 2f, 1f, out _, out _));
+
+        [Fact]
+        public void NearestToSlimeAmongBehindSpots()
+        {
+            Assert.True(TurretGuardSpot.Pick((0f, 0f), (0f, 1f), (0f, 1f), 10f, TurretState.Detection, (-30f, -10f), 20f, 1f, out var spot, out _));
+            Assert.True(spot.x < 0f && spot.z < 0f);
+        }
+    }
+}
