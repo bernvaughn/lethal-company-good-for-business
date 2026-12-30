@@ -426,7 +426,7 @@ namespace GoodForBusiness.Slimes
             if (!_tallied) JobCourage.Tally.Start(Label);
             _tallied = true;
             Log($"starts a run for a delivered trap, time limit {_limit:0} s.");
-            if (_waiting) Log("stays near the turret while it deploys.");
+            if (_waiting) Log(_huntTurret != null ? "stays near the turret while it deploys." : "stays outside the landmine's blast range while it deploys.");
             return true;
         }
 
@@ -465,6 +465,7 @@ namespace GoodForBusiness.Slimes
                     SlimeMeters = bad ? float.MaxValue : Flat(here, t!.transform.position),
                     GivenUp = !bad && (GaveUp(t!) || Live.Values.Any(run => run != this && run.IsLiveRun && run._hunt == t)),
                     Gone = bad,
+                    Spent = !bad && DeliveredMines.IsSpent(t),
                     Settling = !bad && !Watch.Settled(TrapId(t!), Time.time),
                 });
                 turrets.Add(tu);
@@ -477,6 +478,13 @@ namespace GoodForBusiness.Slimes
             if (_huntTurret != null)
             {
                 RetryTurret();
+                return;
+            }
+            if (facts[i].Settling)
+            {
+                // A landmine that is still coming out of the dropship: wait outside its blast range, then eat it first.
+                RetryTurret();
+                Log(MineKeepClear.WaitLine(facts[i].SlimeMeters));
                 return;
             }
             _approach.Start(Time.time, facts[i].SlimeMeters);
@@ -523,7 +531,7 @@ namespace GoodForBusiness.Slimes
                 _watchObjs[id] = t;
                 sights.Add(new TrapSighting
                 {
-                    Id = id, IsTurret = t.GetComponentInChildren<Turret>() != null, Listed = isListed, Spawned = t.IsSpawned, Grounded = grounded,
+                    Id = id, IsTurret = t.GetComponentInChildren<Turret>() != null, Spent = DeliveredMines.IsSpent(t), Listed = isListed, Spawned = t.IsSpawned, Grounded = grounded,
                     X = p.x, Y = p.y, Z = p.z, PileMeters = pile, SlimeMeters = Flat(here, p),
                 });
             }
@@ -544,7 +552,7 @@ namespace GoodForBusiness.Slimes
                 bool held = tu != null && TurretAuraHold.IsHeld(tu);
                 var input = new TrapDecisionInput
                 {
-                    TooBig = true, Forager = Forager, IsTurret = tu != null, Listed = s.Listed, Spawned = s.Spawned,
+                    TooBig = true, Forager = Forager, IsTurret = tu != null, Spent = s.Spent, Listed = s.Listed, Spawned = s.Spawned,
                     GivenUp = no != null && GaveUp(no),
                     ClaimedByOther = !mine && no != null && Live.Values.Any(run => run != this && run.IsLiveRun && run._hunt == no),
                     BusyCarrying = busy, Held = held, Active = tu != null && DangerScan.IsActive(tu),
@@ -613,12 +621,41 @@ namespace GoodForBusiness.Slimes
                     Log($"stops waiting: the turret is out of the dropship. Approaches {side}, {d:0.0} m away.");
                 }
             }
+            if (_huntTurret == null)
+            {
+                if (DeliveredMines.IsSpent(_hunt))
+                {
+                    Log(MineKeepClear.SpentLine(_hunt.name));
+                    NextAfterTrap();
+                    return;
+                }
+                bool settled = Watch.Settled(TrapId(_hunt), Time.time);
+                if (!settled && !_waiting) RetryTurret();
+                if (_waiting)
+                {
+                    if (!settled)
+                    {
+                        var disk = new MineDisk(pos.x, pos.z, EquipmentDrop.BodyRadius(_goo));
+                        if (disk.Inside(here.x, here.z) || d > disk.Range + 3f)
+                        {
+                            var (wx, wz) = MineKeepClear.WaitSpot(pos.x, pos.z, here.x, here.z, disk.Range);
+                            var spot = new Vector3(wx, here.y, wz);
+                            if (UnityEngine.AI.NavMesh.SamplePosition(spot, out var nav, 6f, UnityEngine.AI.NavMesh.AllAreas)) spot = nav.position;
+                            SetGoal(spot, false);
+                        }
+                        else SetGoal(here, false);
+                        return;
+                    }
+                    _waiting = false;
+                    _approach.Start(Time.time, d);
+                    Log($"stops waiting: the landmine is out of the dropship. Eats it first, {d:0.0} m away.");
+                }
+            }
             _approach.Tick(Time.time, d, _goo.Hopping || _goo.JobFleeActive);
             if (d <= PorterRules.LoadMeters + EquipmentDrop.BodyRadius(_goo))
             {
-                bool turret = _huntTurret != null;
                 EatTrap(_hunt);
-                if (turret) _freePending = true; // the turret object is gone by the next tick
+                _freePending = true; // the trap is gone by the next tick: items it held back go free
                 NextAfterTrap();
                 return;
             }
@@ -684,7 +721,8 @@ namespace GoodForBusiness.Slimes
             var slimeAt = _goo.transform.position;
             foreach (var kv in TurretDeferred)
                 if (kv.Key == null || (!DangerScan.ActiveTurretCovers(kv.Key.transform.position)
-                    && !GrownLegBlocked(slimeAt, kv.Key.transform.position, out _, out _))) free.Add(kv.Key);
+                    && !GrownLegBlocked(slimeAt, kv.Key.transform.position, out _, out _)
+                    && !MineHolds(kv.Key.transform.position))) free.Add(kv.Key);
             foreach (var k in free) TurretDeferred.Remove(k);
             if (free.Count > 0) Log(PorterTrapHunt.FreedLine(free.Count));
             if (_phase == Phase.ToPile)
@@ -696,6 +734,13 @@ namespace GoodForBusiness.Slimes
 
         private void EatTrap(NetworkObject t)
         {
+            if (DeliveredMines.IsSpent(t))
+            {
+                // A mine that already went off is not a trap any more. Leave it: nothing is eaten.
+                Log(MineKeepClear.SpentLine(t.name));
+                _traps.Remove(t);
+                return;
+            }
             var turret = t.GetComponentInChildren<Turret>();
             var name = turret != null ? $"Turret #{TurretAuraDriver.IdOf(turret)}" : t.name;
             if (turret != null) TurretRiskSlots.RaiseTurretEaten(TurretAuraDriver.IdOf(turret));
@@ -1017,6 +1062,7 @@ namespace GoodForBusiness.Slimes
                 }
                 string? why = PorterRules.LeftOutWhy(Facts(g, fromShip));
                 if (why != null) { if (fromShip) _leftOut.Add(name + " (" + why + ")"); continue; }
+                if (MineHolds(g.transform.position)) { if (fromShip) _leftOut.Add(name + " (" + MineKeepClear.Reason + ")"); NoteSkip(g, name, MineKeepClear.Reason, 0); continue; }
                 if (GrownInFire(g.transform.position)) { if (fromShip) _leftOut.Add(name + " (" + GrownTrapGate.Reason + ")"); NoteSkip(g, name, GrownTrapGate.Reason, 0); continue; }
                 var verdict = TurretVerdict(g);
                 if (verdict.Action == TurretItemAction.Wait) { if (fromShip) _leftOut.Add(name + " (" + verdict.Reason + ")"); NoteSkip(g, name, verdict.Reason, verdict.Holder); continue; }
@@ -1198,6 +1244,7 @@ namespace GoodForBusiness.Slimes
                     $"{_carried.Count} items", load: _carried.Count, routeBlocked: stuck);
             if (_phase == Phase.ToTrap && !_waiting && !_finishNow && _hunt != null && _hunt.IsSpawned)
             {
+                if (_huntTurret == null) return false; // a landmine: walk in, a jump could land on its trigger
                 var aim = _hunt.transform.position;
                 if (_huntTurret != null && TurretAuraHold.IsHeld(_huntTurret)) return false; // a held turret is safe: walk straight in, a jump lands short of it
                 if (_huntTurret != null)
@@ -1236,6 +1283,27 @@ namespace GoodForBusiness.Slimes
             if (_pile.Count == 0) { Leave(); return; }
             target = _pile[0];
             float d = Flat(here, target.transform.position);
+            if (MineLegBlocked(here, target.transform.position, out var mineAt, out var mineDisk, out bool targetInMine))
+            {
+                if (mineDisk.Inside(here.x, here.z))
+                {
+                    // Standing in a live delivered landmine's blast range: walk out first.
+                    if (!_scaredShown) { _scaredShown = true; _goo.ShowScared(); Log(MineKeepClear.KeepOutLine()); }
+                    var (ex, ez) = MineKeepClear.WaitSpot(mineAt.x, mineAt.z, here.x, here.z, mineDisk.Range);
+                    var exit = new Vector3(ex, here.y, ez);
+                    if (UnityEngine.AI.NavMesh.SamplePosition(exit, out var nav, 10f, UnityEngine.AI.NavMesh.AllAreas)) exit = nav.position;
+                    SetGoal(exit, false);
+                    return;
+                }
+                if (targetInMine)
+                {
+                    TurretDeferred[target] = Time.time + PorterRules.TurretDeferSeconds;
+                    Claimed.Release(Me, target);
+                    _pile.RemoveAt(0);
+                    NoteSkip(target, target.itemProperties != null ? target.itemProperties.itemName : target.name, MineKeepClear.Reason, 0);
+                    return;
+                }
+            }
             if (d > PorterRules.LoadMeters + EquipmentDrop.BodyRadius(_goo))
             {
                 if (GrownLegBlocked(here, target.transform.position, out var turretAt, out var gate))
@@ -1358,6 +1426,38 @@ namespace GoodForBusiness.Slimes
             return _gates;
         }
 
+        // ---- Every Porter keeps out of a live delivered landmine's blast range until it is eaten ----
+
+        /// <summary>The slime stands in, or the target lies in or the leg to it crosses, a live delivered landmine's disk.</summary>
+        private bool MineLegBlocked(Vector3 from, Vector3 target, out Vector3 mineAt, out MineDisk disk, out bool targetInside)
+        {
+            if (RandomDelivery.Loaded)
+                foreach (var (d, no) in DeliveredMines.Disks(EquipmentDrop.BodyRadius(_goo), null))
+                {
+                    bool inside = d.Inside(target.x, target.z);
+                    if (!inside && !d.Blocks(from.x, from.z, target.x, target.z)) continue;
+                    mineAt = no.transform.position;
+                    disk = d;
+                    targetInside = inside;
+                    return true;
+                }
+            mineAt = default;
+            disk = default;
+            targetInside = false;
+            return false;
+        }
+
+        /// <summary>The item itself lies in a live delivered landmine's disk.</summary>
+        private bool MineHolds(Vector3 target)
+        {
+            if (!RandomDelivery.Loaded) return false;
+            foreach (var (d, _) in DeliveredMines.Disks(EquipmentDrop.BodyRadius(_goo), null)) if (d.Inside(target.x, target.z)) return true;
+            return false;
+        }
+
+        /// <summary>The landmine this too-big Porter walks in to eat (settled, on its final approach), or null.</summary>
+        internal NetworkObject? HuntMineEating => _phase == Phase.ToTrap && !_waiting && _huntTurret == null && _hunt != null && _hunt.IsSpawned ? _hunt : null;
+
         /// <summary>The item itself lies in a live delivered turret's range.</summary>
         private bool GrownInFire(Vector3 target)
         {
@@ -1391,6 +1491,7 @@ namespace GoodForBusiness.Slimes
                 if (t == null || !t.IsSpawned) continue;
                 var turret = t.GetComponentInChildren<Turret>();
                 if (turret != null && !DangerScan.IsTrapPresent(turret)) continue;
+                if (DeliveredMines.IsSpent(t)) continue;
                 float d = Flat(here, t.transform.position);
                 if (d < best) { best = d; nearest = t; }
             }
@@ -1399,9 +1500,8 @@ namespace GoodForBusiness.Slimes
             {
                 if (best > PorterRules.LoadMeters + EquipmentDrop.BodyRadius(_goo)) return false;
                 if (!Watch.Settled(TrapId(nearest), Time.time)) return false;
-                bool wasTurret = nearest.GetComponentInChildren<Turret>() != null;
                 EatTrap(nearest);
-                if (wasTurret) _freePending = true;
+                _freePending = true;
                 return true;
             }
             if (best > PorterRules.ScaredMeters) return false;

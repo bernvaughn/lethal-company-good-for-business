@@ -11,6 +11,8 @@ namespace GoodForBusiness.Logic
         /// <summary>RandomDelivery lists it as a delivered trap.</summary>
         public bool Listed;
         public bool Spawned;
+        /// <summary>A landmine that has already gone off.</summary>
+        public bool Spent;
         /// <summary>Stands on the ground (a down probe hits close by).</summary>
         public bool Grounded;
         public float X, Y, Z;
@@ -75,6 +77,7 @@ namespace GoodForBusiness.Logic
             if (!tooBig) return "not too big";
             if (!s.Listed) return "not listed yet";
             if (!s.Spawned) return "not spawned";
+            if (s.Spent) return MineKeepClear.SpentReason;
             if (givenUp) return "given up";
             if (s.PileMeters.HasValue && s.PileMeters.Value > reach) return "too far from the pile (" + M(s.PileMeters.Value) + " m)";
             if (!Settled(s.Id, now)) return "still coming out of the dropship";

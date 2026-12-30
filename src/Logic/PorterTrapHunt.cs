@@ -9,6 +9,8 @@ namespace GoodForBusiness.Logic
         public bool IsTurret;
         public float PileMeters, SlimeMeters;
         public bool GivenUp, Gone;
+        /// <summary>A landmine that has already gone off. It counts as gone.</summary>
+        public bool Spent;
         /// <summary>Still coming out of the dropship: not on the ground or still moving.</summary>
         public bool Settling;
     }
@@ -19,14 +21,14 @@ namespace GoodForBusiness.Logic
         public const float ReachMeters = 10f;
         public const float GiveUpSeconds = 15f;
 
-        /// <summary>The trap to go for, or -1. Turrets come first, then landmines. The nearest to the slime wins within a kind.</summary>
+        /// <summary>The trap to go for, or -1. Turrets come first, then landmines. A settling trap counts when <paramref name="includeWaiting"/> is set: the Porter waits and eats it first. The nearest to the slime wins within a kind.</summary>
         public static int Pick(IReadOnlyList<TrapFacts> traps, float reach, bool includeWaiting = false)
         {
             int best = -1;
             for (int i = 0; i < traps.Count; i++)
             {
                 var t = traps[i];
-                if (t.Gone || t.GivenUp || (t.Settling && !(includeWaiting && t.IsTurret)) || t.PileMeters > reach) continue;
+                if (t.Gone || t.Spent || t.GivenUp || (t.Settling && !includeWaiting) || t.PileMeters > reach) continue;
                 if (best < 0) { best = i; continue; }
                 var b = traps[best];
                 if (t.IsTurret != b.IsTurret) { if (t.IsTurret) best = i; continue; }

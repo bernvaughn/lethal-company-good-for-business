@@ -599,6 +599,9 @@ namespace GoodForBusiness.Slimes
             if (DangerScan.ActiveTurretCovers(g)) return (null, SpotReject.Turret);
             foreach (var m in mines)
                 if (m != null && Flat(m.transform.position, g) < 2f) return (null, SpotReject.Mine);
+            // A live delivered landmine keeps its whole blast disk clear of landings on every jump of a job. Facility mines keep the 2 m rule.
+            foreach (var (disk, _) in DeliveredMines.Disks(r, null))
+                if (disk.Inside(g.x, g.z)) return (null, SpotReject.Mine);
             bool lane = InDoorLane(round, g, r);
             if (lane && !rescue) return (null, SpotReject.DoorLane);
             if (GoodForBusinessAPI.IsWanderBlocked(g)) return (null, SpotReject.Wander);

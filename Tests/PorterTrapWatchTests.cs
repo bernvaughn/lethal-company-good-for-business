@@ -22,6 +22,15 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void SpentMineHasAReason()
+        {
+            var w = new TrapWatch();
+            var s = S(); s.IsTurret = false; s.Spent = true;
+            w.Update(0f, new[] { s });
+            Assert.Equal("already went off", w.WhyNot(s, true, false, 5f, 10f));
+        }
+
+        [Fact]
         public void SeenOnce()
         {
             var w = new TrapWatch();

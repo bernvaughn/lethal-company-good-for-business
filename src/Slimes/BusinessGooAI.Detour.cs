@@ -76,6 +76,16 @@ namespace GoodForBusiness.Slimes
                 result.Add(new TravelThreat { Pos = z.Pos, Stationary = true, Chasing = false, Name = z.Name, KeepClear = true, Radius = z.Forward.HasValue ? z.Range : 0f });
                 enemies.Add(null!);
             }
+            // A live landmine that the dropship delivered: a slime on a job goes around its blast range. Facility mines are left as they are.
+            if ((Porter != null && Porter.Active) || (Scav != null && Scav.Active))
+            {
+                var eating = Porter?.HuntMineEating;
+                foreach (var (disk, no) in DeliveredMines.Disks(EquipmentDrop.BodyRadius(this), eating))
+                {
+                    result.Add(new TravelThreat { Pos = (disk.X, disk.Z), Stationary = true, Chasing = false, Name = "delivered landmine", KeepClear = true, Radius = disk.Range });
+                    enemies.Add(null!);
+                }
+            }
             return result;
         }
 
@@ -212,7 +222,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>The route up to the edge of the first keep-clear circle it enters. The slime waits there. A slime inside stays where it is.</summary>
         private List<(float x, float z)> StopAtKeepClearEdge(List<(float x, float z)> corners, List<TravelThreat> threats)
         {
-            float r = Mathf.Max(GoodForBusinessPlugin.ModConfig.KeepClearMeters.Value, GoodForBusinessPlugin.ModConfig.AlwaysKeepClearMeters.Value);
+            float cfgR = Mathf.Max(GoodForBusinessPlugin.ModConfig.KeepClearMeters.Value, GoodForBusinessPlugin.ModConfig.AlwaysKeepClearMeters.Value);
             var result = new List<(float x, float z)> { corners[0] };
             for (int k = 0; k + 1 < corners.Count; k++)
             {
@@ -222,7 +232,7 @@ namespace GoodForBusiness.Slimes
                     float t = s / 20f;
                     var p = (x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t);
                     foreach (var th in threats)
-                        if (th.KeepClear && Mathf.Sqrt((p.x - th.Pos.x) * (p.x - th.Pos.x) + (p.z - th.Pos.z) * (p.z - th.Pos.z)) < r) return result;
+                        if (th.KeepClear && Mathf.Sqrt((p.x - th.Pos.x) * (p.x - th.Pos.x) + (p.z - th.Pos.z) * (p.z - th.Pos.z)) < (th.Radius > 0f ? th.Radius : cfgR)) return result;
                     result.Add(p);
                 }
             }
@@ -233,6 +243,10 @@ namespace GoodForBusiness.Slimes
         private List<((float x, float z) c, float r)> KeepClearCircles()
         {
             var circles = new List<((float x, float z) c, float r)>();
+            // A launch on a job does not land in a live delivered landmine's blast range.
+            if ((Porter != null && Porter.Active) || (Scav != null && Scav.Active))
+                foreach (var (disk, _) in DeliveredMines.Disks(EquipmentDrop.BodyRadius(this), Porter?.HuntMineEating))
+                    circles.Add(((disk.X, disk.Z), disk.Range));
             var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
             if (list == null) return circles;
             var sets = new ThreatSets(GoodForBusinessPlugin.ModConfig);

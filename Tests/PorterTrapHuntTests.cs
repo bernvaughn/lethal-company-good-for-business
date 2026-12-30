@@ -12,16 +12,41 @@ namespace GoodForBusiness.Tests
         private static int Pick(params TrapFacts[] t) => PorterTrapHunt.Pick(new List<TrapFacts>(t), PorterTrapHunt.ReachMeters);
 
         [Fact]
-        public void ReserveOnlySettlingTurretsAndHuntAlreadySettledTurrets()
+        public void WaitingTrapsCountOnlyWhenAsked()
         {
             var turret = T(true);
             turret.Settling = true;
             var mine = T(false);
             mine.Settling = true;
-            Assert.Equal(-1, PorterTrapHunt.Pick(new[] { mine }, 10f, includeWaiting: true));
+            Assert.Equal(-1, PorterTrapHunt.Pick(new[] { mine }, 10f));
             Assert.Equal(1, PorterTrapHunt.Pick(new[] { mine, turret }, 10f, includeWaiting: true));
             turret.Settling = false;
             Assert.Equal(0, Pick(turret));
+        }
+
+        [Fact]
+        public void SettlingLandmineIsPickedToEatFirst()
+        {
+            var mine = T(false);
+            mine.Settling = true;
+            Assert.Equal(0, PorterTrapHunt.Pick(new[] { mine }, 10f, includeWaiting: true));
+        }
+
+        [Fact]
+        public void SpentMineIsNeverPicked()
+        {
+            var spent = T(false);
+            spent.Spent = true;
+            Assert.Equal(-1, PorterTrapHunt.Pick(new[] { spent }, 10f, includeWaiting: true));
+            Assert.Equal(1, PorterTrapHunt.Pick(new[] { spent, T(false, slime: 9f) }, 10f));
+        }
+
+        [Fact]
+        public void TurretStillBeatsSettlingMine()
+        {
+            var mine = T(false, slime: 1f); mine.Settling = true;
+            var turret = T(true, slime: 9f); turret.Settling = true;
+            Assert.Equal(1, PorterTrapHunt.Pick(new[] { mine, turret }, 10f, includeWaiting: true));
         }
 
         [Fact] public void Empty_None() => Assert.Equal(-1, Pick());

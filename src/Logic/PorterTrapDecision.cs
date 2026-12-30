@@ -7,6 +7,8 @@ namespace GoodForBusiness.Logic
     public struct TrapDecisionInput
     {
         public bool TooBig, Forager, Listed, Spawned, GivenUp;
+        /// <summary>A landmine that has already gone off.</summary>
+        public bool Spent;
         /// <summary>The trap is a turret (a landmine is not).</summary>
         public bool IsTurret;
         /// <summary>Another live run already hunts this trap.</summary>
@@ -36,6 +38,7 @@ namespace GoodForBusiness.Logic
             if (i.Forager) return "a forager does not eat traps";
             if (!i.Listed) return "not listed yet";
             if (!i.Spawned) return "not spawned";
+            if (i.Spent) return MineKeepClear.SpentReason;
             if (i.GivenUp) return "given up";
             if (i.ClaimedByOther) return "another Porter goes for it";
             if (i.BusyCarrying) return "busy carrying";
@@ -46,8 +49,8 @@ namespace GoodForBusiness.Logic
 
         public const string SettlingReason = "still coming out of the dropship";
 
-        /// <summary>True when a turret is the only thing in the way and it is still deploying: the Porter stays near and waits.</summary>
-        public static bool WaitsNear(TrapDecisionInput i) => i.IsTurret && Decide(i) == SettlingReason;
+        /// <summary>True when a trap is the only thing in the way and it is still deploying: the Porter stays near and waits.</summary>
+        public static bool WaitsNear(TrapDecisionInput i) => Decide(i) == SettlingReason;
 
         private static string M(float m) => m.ToString("0.0", CultureInfo.InvariantCulture);
 

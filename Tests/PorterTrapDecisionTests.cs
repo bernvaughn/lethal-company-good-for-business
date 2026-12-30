@@ -27,15 +27,23 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void WaitsNearOnlyForASettlingTurret()
+        public void WaitsNearForASettlingTrap()
         {
             var i = Go(); i.Settled = false; i.IsTurret = true;
             Assert.True(PorterTrapDecision.WaitsNear(i));
             i.IsTurret = false;
-            Assert.False(PorterTrapDecision.WaitsNear(i));
+            Assert.True(PorterTrapDecision.WaitsNear(i)); // a settling landmine too
             i.IsTurret = true; i.BusyCarrying = true;
             Assert.False(PorterTrapDecision.WaitsNear(i));
             i.BusyCarrying = false; i.Settled = true;
+            Assert.False(PorterTrapDecision.WaitsNear(i));
+        }
+
+        [Fact]
+        public void SpentMineIsNotHunted()
+        {
+            var i = Go(); i.IsTurret = false; i.Spent = true;
+            Assert.Equal("already went off", PorterTrapDecision.Decide(i));
             Assert.False(PorterTrapDecision.WaitsNear(i));
         }
 

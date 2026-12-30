@@ -683,6 +683,10 @@ namespace GoodForBusiness.Slimes
             var place = HopLocation.Of(InFacility, aboard, onGround, CasinoIndoors(pos));
             bool outside = place != HopPlace.Ship;
             float maxHop = HopLength.Range(SizeConfig.StageScale(SizeStage.Value), GoodForBusinessPlugin.ModConfig.HopLengthMultiplier.Value).max;
+            // The last hop toward a landmine that this Porter eats stops at eat reach: it cannot overshoot onto the trigger.
+            var eatingMine = Porter?.HuntMineEating;
+            if (eatingMine != null)
+                maxHop = Mathf.Min(maxHop, Mathf.Max(0.5f, MineKeepClear.LastStep(Flat(pos, eatingMine.transform.position), PorterRules.LoadMeters + EquipmentDrop.BodyRadius(this))));
             if (TrySuperJumpTravel(round, pos)) return;
             var rules = IsTooBig ? new HopRules { Outside = true, KeepOutOfRoom = _mode == Mode.Out } : HopRules.Default(outside);
             Vector3 hopGoal;
