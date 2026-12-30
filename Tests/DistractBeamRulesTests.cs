@@ -8,6 +8,14 @@ namespace GoodForBusiness.Tests
     {
         private static List<(ulong, float)> T(params (ulong, float)[] t) => new List<(ulong, float)>(t);
 
+        [Theory]
+        [InlineData(true, true, true, DistractBeamRules.BeamEnd.Aim)]
+        [InlineData(true, false, true, DistractBeamRules.BeamEnd.Centre)]
+        [InlineData(true, false, false, DistractBeamRules.BeamEnd.Body)]
+        [InlineData(false, true, true, DistractBeamRules.BeamEnd.Body)]
+        public void BeamEndsAtTurretHeadOrBody(bool turret, bool aim, bool centre, DistractBeamRules.BeamEnd expected)
+            => Assert.Equal(expected, DistractBeamRules.EndPoint(turret, aim, centre));
+
         [Fact]
         public void Pick_MonsterFirstThenFourNearestTurrets()
         {

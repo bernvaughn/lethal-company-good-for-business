@@ -12,6 +12,9 @@ namespace GoodForBusiness.Logic
     /// </summary>
     public static class TurretCone
     {
+        public static bool Active(bool spawned, bool enabled, bool held)
+            => spawned && enabled && !held;
+
         public const float DetectMeters = 15f;
         public const float FireMeters = 30f;
         public const float MarginMeters = 2f;

@@ -34,7 +34,7 @@ namespace GoodForBusiness.Slimes
             var outDoor = TripOutDoor();
             var inDoor = TripInDoor();
             bool crew = CrewInside();
-            if (crew) _diLastCrew = Time.time;
+            if (crew || (InFacility && GuardingTurret)) _diLastCrew = Time.time;
             var action = DistractInsideTrip.Decide(new InsideInput
             {
                 DoorSize = true,

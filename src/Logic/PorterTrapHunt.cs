@@ -44,6 +44,6 @@ namespace GoodForBusiness.Logic
         public static string GiveUpLine(string trap, float meters) =>
             $"gave up on a trap ({trap}): not reached in {GiveUpSeconds:0} s, {M(meters)} m away; carries on with the items.";
 
-        public static string FreedLine(int n) => $"ate the turret; {n} item(s) in its fire are free now.";
+        public static string FreedLine(int n) => $"turret fire cleared for {n} deferred item(s).";
     }
 }

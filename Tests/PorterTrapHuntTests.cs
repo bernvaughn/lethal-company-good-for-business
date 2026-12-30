@@ -47,7 +47,7 @@ namespace GoodForBusiness.Tests
         {
             Assert.Equal("goes to eat a trap (Turret), 4.5 m away.", PorterTrapHunt.GoLine("Turret", 4.5f));
             Assert.Equal("gave up on a trap (Landmine): not reached in 15 s, 12.0 m away; carries on with the items.", PorterTrapHunt.GiveUpLine("Landmine", 12f));
-            Assert.Equal("ate the turret; 2 item(s) in its fire are free now.", PorterTrapHunt.FreedLine(2));
+            Assert.Equal("turret fire cleared for 2 deferred item(s).", PorterTrapHunt.FreedLine(2));
         }
     }
 }

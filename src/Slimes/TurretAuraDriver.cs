@@ -34,11 +34,11 @@ namespace GoodForBusiness.Slimes
             foreach (var kv in Held)
             {
                 var t = kv.Value;
-                if (t != null && Vector3.Distance(goo.transform.position, t.transform.position) <= range) into.Add(t);
+                if (t != null && t.IsSpawned && TurretAura.InReach(Vector3.Distance(goo.transform.position, t.transform.position), range, true)) into.Add(t);
             }
         }
 
-        public static ulong IdOf(Turret t) => t.NetworkObject != null ? t.NetworkObject.NetworkObjectId : (ulong)t.GetInstanceID();
+        public static ulong IdOf(Turret t) => t.NetworkObjectId;
 
         private void Update()
         {
@@ -54,10 +54,17 @@ namespace GoodForBusiness.Slimes
         private static void Tick(Configuration.PluginConfig cfg)
         {
             var round = StartOfRound.Instance;
-            bool over = round == null || round.inShipPhase || round.shipIsLeaving || !cfg.DisablesTurrets.Value;
+            bool over = round == null || round.inShipPhase || round.shipIsLeaving;
             if (over)
             {
+                TurretHoldWatch.ResetWaiters();
+                TurretRiskSlots.ClearEaten();
                 if (Book.Count > 0) ReleaseAll("round over");
+                return;
+            }
+            if (!cfg.DisablesTurrets.Value)
+            {
+                if (Book.Count > 0) ReleaseAll("aura disabled");
                 return;
             }
             if (Time.time >= _nextList)
@@ -75,11 +82,11 @@ namespace GoodForBusiness.Slimes
                 var at = goo.transform.position;
                 foreach (var t in Known)
                 {
-                    if (t == null) continue;
+                    if (t == null || !t.IsSpawned) continue;
                     ulong id = IdOf(t);
                     if (!t.turretActive && !Book.IsHeld(id)) continue;
                     float d = Vector3.Distance(at, t.transform.position);
-                    if (d > range) continue;
+                    if (d > range + TurretAura.HoldMarginMeters) continue;
                     contacts.Add(new AuraContact { Turret = id, Slime = goo.NetworkObjectId, Distance = d, Range = range });
                 }
             }
@@ -90,14 +97,14 @@ namespace GoodForBusiness.Slimes
             }
             foreach (var id in new List<ulong>(Held.Keys))
             {
-                if (Held[id] == null) { Held.Remove(id); Book.Forget(id); RefreshAt.Remove(id); TurretAuraHold.Set(id, false, true); continue; }
+                if (Held[id] == null || !Held[id].IsSpawned) { Held.Remove(id); Book.Forget(id); RefreshAt.Remove(id); TurretAuraHold.Set(id, false, true); continue; }
                 if (Time.time >= RefreshAt[id]) { RefreshAt[id] = Time.time + TurretAuraHold.RefreshSeconds; Send(Held[id], true); }
             }
         }
 
         private static Turret? Find(ulong id)
         {
-            foreach (var t in Known) if (t != null && IdOf(t) == id) return t;
+            foreach (var t in Known) if (t != null && t.IsSpawned && IdOf(t) == id) return t;
             return null;
         }
 
@@ -120,11 +127,12 @@ namespace GoodForBusiness.Slimes
             RefreshAt.Remove(id);
             TurretAuraHold.Set(id, false, true);
             TurretAuraHold.TakeSwallowed(id);
-            if (t == null) return;
+            if (t == null || !t.IsSpawned) return;
             Send(t, false);
             // A terminal code cooldown that is still running switches the turret on by itself.
             var term = t.GetComponentInChildren<TerminalAccessibleObject>();
             if (!t.turretActive && !(term != null && term.inCooldown)) t.ToggleTurretEnabled(true);
+            DangerScan.Reset();
             ModLog.Debug(TurretAura.ReleaseLine(id, seconds));
         }
 

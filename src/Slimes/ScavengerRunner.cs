@@ -86,6 +86,11 @@ namespace GoodForBusiness.Slimes
         /// <summary>Called every AI interval. Returns true when the trip owns this tick.</summary>
         public bool Tick(StartOfRound round, float monster, float turnBack)
         {
+            if (_holdWatch != null && _holdWatch.Check(_goo.transform.position))
+            {
+                _ignore.Clear();
+                _nextScan = 0f;
+            }
             if (_seenEatGen != TurretRiskSlots.EatenGeneration)
             {
                 // A turret was eaten: the bodies round it are free to fetch at once.
@@ -365,8 +370,6 @@ namespace GoodForBusiness.Slimes
         private void ScanBodies(List<ScavengerTrip.Body> list, List<GrabbableObject> objs)
         {
             _verdicts.Clear();
-            // A turret that lets go frees the bodies round it at once.
-            if (_holdWatch != null && _holdWatch.Check(_goo.transform.position)) { _ignore.Clear(); _nextScan = 0f; }
             var all = UnityEngine.Object.FindObjectsOfType<GrabbableObject>();
             foreach (var g in all)
             {
