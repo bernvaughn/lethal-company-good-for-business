@@ -137,5 +137,13 @@ namespace GoodForBusiness.Tests
             var e = new CasinoGameEvent { Kind = CasinoEventKind.Result, Bet = 10, Payout = 10, Won = true };
             Assert.Equal(CasinoReact.SmallWin, CasinoReaction.Decide(e));
         }
+
+        [Fact]
+        public void SeenGameReactsAtAnyDistance()
+        {
+            Assert.True(CasinoReaction.IsNearestGame(20f, 20f, 8f, false, true));
+            Assert.False(CasinoReaction.IsNearestGame(20f, 20f, 8f, false, false));
+            Assert.False(CasinoReaction.IsNearestGame(20f, 5f, 8f, false, true)); // a nearer game runs
+        }
     }
 }

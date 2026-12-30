@@ -17,6 +17,35 @@ namespace GoodForBusiness.Slimes
         private Vector3 _ladderGoal;
         private float _nextLadderTry;
         private bool _doorFallback;
+        private readonly LadderRepeat _ladderRepeat = new LadderRepeat();
+
+        private bool IsWanderGoal() =>
+            (_mode == Mode.Inside || _mode == Mode.Out || _mode == Mode.Idle) && !JobBusy && !(Porter != null && Porter.Active);
+
+        /// <summary>The goal that needs this jump, for the log.</summary>
+        private string LadderGoalName()
+        {
+            if (_mode == Mode.Returning) return "home";
+            if (_mode == Mode.ToDoor) return GrownHomeInside ? "door" : "main entrance";
+            if (Porter != null && Porter.Active) return "porter job";
+            if (JobBusy) return "job";
+            if (_mode == Mode.Inside || _mode == Mode.Out) return "wander node";
+            if (_mode == Mode.Idle) return "ship spot";
+            return _mode.ToString();
+        }
+
+        /// <summary>A capped jump target. A wander goal is dropped and the slime rests where it is. Any other goal takes the fallback chain.</summary>
+        private bool LadderRepeatRefused(Climb climb, bool forced)
+        {
+            if (IsWanderGoal())
+            {
+                _ladderStall.Reset();
+                _ladderTries.Reset();
+                _plan.Rest(RestSeconds());
+                return true;
+            }
+            return LadderFailed(climb, LadderRefusal.Repeat, forced);
+        }
 
         /// <summary>A slime entering a facility counts once, on foot or by the fallback jump to the door.</summary>
         private void NoteDoorReached()
@@ -126,6 +155,12 @@ namespace GoodForBusiness.Slimes
             if (!FindRouteClimb(pos, to, forced, out var climb)) { _ladderTries.Reset(); return forced && LadderFailed(new Climb { Foot = T3(pos), Top = T3(to) }, LadderRefusal.NoLanding, true); }
             if (FacilitySide.Crosses(InFacility, GooSpawner.InFacilityAt(new Vector3(climb.Top.x, climb.Top.y, climb.Top.z))))
                 return RefuseFacilityClimb(round, climb, forced);
+            string goalName = LadderGoalName();
+            if (_ladderRepeat.Blocked(climb.Top, Time.time, SlimeLaunch.LandingId))
+            {
+                ModLog.DebugEvery(LadderJump.RepeatLine(Kind.ToString(), $"({climb.Top.x:0.0}, {climb.Top.y:0.0}, {climb.Top.z:0.0})", goalName));
+                return LadderRepeatRefused(climb, forced);
+            }
             var cfg = GoodForBusinessPlugin.ModConfig;
             var reason = LadderJump.CanStart(T3(pos), climb.Foot, climb.Top, cfg.LadderJumpReachMeters.Value, cfg.LadderJumpMaxRiseMeters.Value);
             if (reason == LadderRefusal.TooFar) return forced && LadderFailed(climb, reason, true); // keep walking to the foot
@@ -175,11 +210,17 @@ namespace GoodForBusiness.Slimes
             if (FacilitySide.Crosses(InFacility, GooSpawner.InFacilityAt(landing)))
                 return RefuseFacilityClimb(round, climb, forced);
             if (ShipDoorGate.Blocks(round, pos, landing, DoorCross.LadderJump)) return LadderFailed(climb, LadderRefusal.NoLanding, forced);
+            if (_ladderRepeat.Blocked(T3(landing), Time.time, SlimeLaunch.LandingId))
+            {
+                ModLog.DebugEvery(LadderJump.RepeatLine(Kind.ToString(), $"({landing.x:0.0}, {landing.y:0.0}, {landing.z:0.0})", goalName));
+                return LadderRepeatRefused(climb, forced);
+            }
             var ship = round.elevatorTransform;
             float rise = landing.y - pos.y;
             string Pt(Vector3 v) { var l = ship.InverseTransformPoint(v); return $"({l.x:0.0}, {l.y:0.0}, {l.z:0.0})"; }
             if (forced) ModLog.Debug(LadderJump.StallLine(Kind.ToString(), _ladderStall.LastKind, _ladderStall.Count, Pt(pos), "jumping"));
-            ModLog.Debug(LadderJump.JumpLine(Kind.ToString(), Pt(pos), Pt(landing), rise, Flat(pos, landing)));
+            ModLog.Debug(LadderJump.JumpLine(Kind.ToString(), Pt(pos), Pt(landing), rise, Flat(pos, landing), goalName));
+            _ladderRepeat.Note(T3(landing), Time.time, SlimeLaunch.LandingId);
             _ladderTries.Reset();
             _ladderStall.Reset();
             _indoorFailures = 0;

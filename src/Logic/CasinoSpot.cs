@@ -50,6 +50,14 @@ namespace GoodForBusiness.Logic
         public const float BehindDegrees = 90f;
         public const float RingHalfWidth = 0.5f;
         public const float FallbackReach = 5f;
+        /// <summary>The view cone only counts within this distance of the player. Farther away, the slime is not in the way.</summary>
+        public const float ConeReachMeters = 8f;
+        /// <summary>A refusal of a spot lasts this long, or until the slime moved this far from where it refused.</summary>
+        public const float RefusalSeconds = 30f;
+        public const float RefusalMoveMeters = 3f;
+
+        public static bool RefusalLive(float ageSeconds, float movedMeters)
+            => ageSeconds < RefusalSeconds && movedMeters <= RefusalMoveMeters;
 
         /// <summary>A candidate ground point. Sight is true when a line from it to the game is clear.</summary>
         public readonly struct Cand
@@ -171,7 +179,7 @@ namespace GoodForBusiness.Logic
 
         /// <summary>True when a slime that stands at a point must move: it is too near the player or in the player's view cone.</summary>
         public static bool NeedsBackOff((float x, float z) slime, float myRadius, (float x, float z) player, (float x, float z) game)
-            => Dist(slime, player) - myRadius < MinFromPlayerEdge || InCone(player, game, slime);
+            => Dist(slime, player) - myRadius < MinFromPlayerEdge || (Dist(slime, player) <= ConeReachMeters && InCone(player, game, slime));
 
         /// <summary>Candidate points round the player: 24 angles, 1.5 to 5 m in 0.5 m steps.</summary>
         public static List<(float x, float z)> CandidatesAroundPlayer((float x, float z) player)
@@ -198,6 +206,24 @@ namespace GoodForBusiness.Logic
         {
             float dx = a.x - b.x, dz = a.z - b.z;
             return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+    }
+
+    /// <summary>How many watch-spot points each rule refused. For the "no watch spot" log line.</summary>
+    public struct SpotRefusals
+    {
+        public int Cone, NearGame, NoFloor, WrongLevel, NoRoom, Checked;
+
+        public string Text()
+        {
+            var parts = new List<string>();
+            void Add(int n, string what) { if (n > 0) parts.Add($"{n} {what}"); }
+            Add(Cone, "in the view cone");
+            Add(NearGame, "too near the game");
+            Add(NoFloor, "no floor hit");
+            Add(WrongLevel, "wrong level or outside");
+            Add(NoRoom, "no room for the body");
+            return parts.Count == 0 ? "none refused" : string.Join(", ", parts);
         }
     }
 }

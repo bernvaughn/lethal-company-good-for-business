@@ -678,6 +678,7 @@ namespace GoodForBusiness.Slimes
                 float span = HopLanding.ProbeSpan(floorY, expected, stepLimit);
                 var surfaces = rules.Facility ? FacilitySurfaces(top, span, expected, stepLimit) : FloorSurfaces(top, span);
                 var cc = c;
+                _casinoHop = rules.CasinoFloorY.HasValue;
                 var landing = HopLanding.Decide(floorY, expected,
                     new LandingRules { StepLimit = stepLimit, MapGate = mapGate, MapGateInside = rules.Leg, SkipSweepOnMapStep = rules.Leg },
                     surfaces,
@@ -808,6 +809,7 @@ namespace GoodForBusiness.Slimes
 
         private readonly Dictionary<HopRefusal, string> _blockers = new Dictionary<HopRefusal, string>();
         private int _candidateLogs;
+        private bool _casinoHop;
 
         /// <summary>Counts a refusal. With DebugLogging on, the first few refusals of a map leg are logged with the numbers that decided them.</summary>
         private void Refuse(HopRefusal why, (float x, float z) c, float expected, float floor, HopRules rules)
@@ -878,6 +880,7 @@ namespace GoodForBusiness.Slimes
             foreach (var h in Physics.BoxCastAll(a, half, d / len, Quaternion.LookRotation(d / len), len, mask, QueryTriggerInteraction.Ignore))
             {
                 if (IsMine(h.collider)) continue;
+                if (_casinoHop && CasinoLevel.HopClearsRail(h.collider.name, h.collider.bounds.max.y, Mathf.Min(a.y, b.y))) continue; // a low casino railing: the hop clears it
                 _blockPoint = h.distance > 0f ? h.point : (a + b) * 0.5f;
                 if (!_blockers.ContainsKey(HopRefusal.PathBlocked)) _blockers[HopRefusal.PathBlocked] = $"{h.collider.name} (layer {LayerMask.LayerToName(h.collider.gameObject.layer)})";
                 return true;

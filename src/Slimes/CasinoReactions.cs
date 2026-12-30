@@ -51,10 +51,19 @@ namespace GoodForBusiness.Slimes
                     if (!Eligible(s)) continue;
                     float d = Vector3.Distance(s.transform.position, pos);
                     bool watched = s.Goo != null && s.Goo.Casino != null && s.Goo.Casino.Watches(pos);
-                    if (d > meters && !watched) continue;
+                    bool seen = !watched && d > meters && SeesEvent(s.transform.position, pos, e.Player);
+                    if (d > meters && !watched && !seen)
+                    {
+                        if (ModLog.DebugOn) ModLog.Debug($"Casino result {e.Game}: a slime {d:0} m away does not react: too far and no clear line.");
+                        continue;
+                    }
                     // The nearest game that runs, counting this one.
                     float nearest = CasinoWatch.NearestActive(s.transform.position, out _, out float nd) ? nd : -1f;
-                    if (!CasinoReaction.IsNearestGame(d, nearest, meters, watched)) continue;
+                    if (!CasinoReaction.IsNearestGame(d, nearest, meters, watched, seen))
+                    {
+                        if (ModLog.DebugOn) ModLog.Debug($"Casino result {e.Game}: a slime does not react: a nearer game runs.");
+                        continue;
+                    }
                     s.HostCasinoReact(react, pos, CasinoReaction.Delay(UnityEngine.Random.value), e.Step);
                     reacting++;
                 }
@@ -66,6 +75,21 @@ namespace GoodForBusiness.Slimes
                 ModLog.WarnEvery($"Casino reaction failed: {ex.Message}");
             }
         }
+
+        /// <summary>True when a slime inside the casino has a clear line from its top to the game or to the playing player.</summary>
+        private static bool SeesEvent(Vector3 slime, Vector3 game, ulong? player)
+        {
+            if (!CasinoWatch.Inside(slime)) return false;
+            var from = slime + Vector3.up * 1.2f;
+            if (Clear(from, game + Vector3.up * 1.2f)) return true;
+            if (player.HasValue)
+                foreach (var p in CasinoWatch.PlayersInside())
+                    if (p.actualClientId == player.Value && Clear(from, p.transform.position + Vector3.up * 1.5f)) return true;
+            return false;
+        }
+
+        private static bool Clear(Vector3 a, Vector3 b)
+            => !Physics.Linecast(a, b, out var hit, ~0, QueryTriggerInteraction.Ignore) || hit.collider == null || hit.collider.GetComponentInParent<SlimeNetworkSync>() != null;
 
         /// <summary>Every 0.6 s while a game runs: slimes near the nearest running game keep watching it.</summary>
         public static void Tick()

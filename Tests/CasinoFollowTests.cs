@@ -44,5 +44,13 @@ namespace GoodForBusiness.Tests
             Assert.False(CasinoStall.RepickInstead(false, true));
             Assert.False(CasinoStall.RepickInstead(true, false));
         }
+
+        [Fact]
+        public void StartOfAGameCountsAtOnceEvenFarFromIt()
+            => Assert.Equal(7UL, CasinoFollow.Pick(new[] { new CasinoPlayerState(7, 7f, 7f, Far, true) }, null));
+
+        [Fact]
+        public void FarWithoutOwningDoesNotQualify()
+            => Assert.Null(CasinoFollow.Pick(new[] { new CasinoPlayerState(7, 7f, 7f, Far) }, null));
     }
 }

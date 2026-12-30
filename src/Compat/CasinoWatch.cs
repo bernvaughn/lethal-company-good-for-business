@@ -118,13 +118,13 @@ namespace GoodForBusiness.Compat
 
         private static readonly Dictionary<ulong, (Vector3 game, float at)> LastPlays = new Dictionary<ulong, (Vector3, float)>();
 
-        /// <summary>Remembers where and when a player last played. Uses the event's player, else the nearest player inside within 4 m.</summary>
+        /// <summary>Remembers where and when a player last played. Uses the event's player, else the nearest player inside within 8 m.</summary>
         private static void NotePlay(CasinoGameEvent e, Vector3 pos)
         {
             ulong? who = e.Player;
             if (!who.HasValue)
             {
-                float best = 4f;
+                float best = 8f;
                 foreach (var p in PlayersInside())
                 {
                     float d = Vector3.Distance(p.transform.position, pos);
@@ -161,6 +161,15 @@ namespace GoodForBusiness.Compat
             }
         }
 
+
+        /// <summary>The active game this player owns: the event named them, or their last play is at it. Null when none.</summary>
+        public static CasinoActive? OwnedActive(ulong id)
+        {
+            bool has = LastPlay(id, out var last, out _);
+            foreach (var a in Active.Values)
+                if (a.Player == id || (has && Vector3.Distance(a.Pos, last) <= 1f)) return a;
+            return null;
+        }
 
         /// <summary>The nearest game that runs, and its distance to a point. False when none runs.</summary>
         public static bool NearestActive(Vector3 from, out CasinoActive? best, out float dist)
