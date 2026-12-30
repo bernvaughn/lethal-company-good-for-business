@@ -173,6 +173,10 @@ namespace GoodForBusiness.Logic
         public static string StallLine(string kind, HopRefusal last, int count, string at, string choice) =>
             string.Format(CultureInfo.InvariantCulture, "Slime stalled ({0}): {1} x {2} at {3}, {4}", kind, count, last, at, choice);
 
+        /// <summary>A "ladder jump" to a climb top farther than the reach plus the landing ring is no ladder jump. Flat distance.</summary>
+        public static bool BeyondReach((float x, float y, float z) from, (float x, float y, float z) top, float reach) =>
+            Flat(from, top) > reach + WideRadius;
+
         public static LadderRefusal CanStart((float x, float y, float z) from, (float x, float y, float z) foot, (float x, float y, float z) top, float reach, float maxRise)
         {
             float dx = from.x - foot.x, dz = from.z - foot.z;

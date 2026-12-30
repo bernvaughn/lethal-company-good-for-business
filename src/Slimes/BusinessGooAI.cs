@@ -757,6 +757,7 @@ namespace GoodForBusiness.Slimes
             if (hopped)
             {
                 _indoorFailures = 0;
+                _indoorRetries = 0;
                 _stuck.NoteHop();
                 _noFloor.NoteHop();
                 _noSpotLogged = false;

@@ -120,6 +120,8 @@ namespace GoodForBusiness.Slimes
                     }
                     LogWhere("entering the facility");
                     NoteDoorReached();
+                    _tripEntered = true;
+                    _indoorRetries = 0;
                     _toDoorSince = -1f;
                     Teleport(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
                     SetLeg(ScoutLeg.None);

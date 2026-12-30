@@ -181,9 +181,37 @@ namespace GoodForBusiness.Slimes
             return v == DetourVerdict.Clear || v == DetourVerdict.GoAround;
         }
 
+        /// <summary>The longest super jump this slime may make.</summary>
+        private float JumpLimit
+        {
+            get
+            {
+                var cfg = GoodForBusinessPlugin.ModConfig;
+                return IsTooBig ? cfg.SuperJumpMaxMetersTooBig.Value : cfg.SuperJumpMaxMeters.Value;
+            }
+        }
+
+        /// <summary>The other door is a choice only when the slime can jump to it or walk to it. Two slimes may share a door.</summary>
+        private bool OtherDoorUsable()
+        {
+            var cur = TripOutDoor();
+            var oth = TripOutDoor(!_tripDoorSwap);
+            if (!oth.HasValue) return false;
+            if (!cur.HasValue) return true;
+            var pos = transform.position;
+            var opts = new System.Collections.Generic.List<TripDoorOption>
+            {
+                new TripDoorOption(0, Flat(pos, cur.Value), NavLength(pos, cur.Value, out _)),
+                new TripDoorOption(1, Flat(pos, oth.Value), NavLength(pos, oth.Value, out _)),
+            };
+            var mode = TripDoor.Pick(opts, JumpLimit, 1, out int id);
+            return id == 1 && mode != TripDoorMode.Stage;
+        }
+
         private void Retry(string kind, bool otherDoor)
         {
             var goal = _hold.Goal;
+            if (otherDoor && !OtherDoorUsable()) otherDoor = false; // never swap to a door the slime cannot reach
             if (otherDoor)
             {
                 _tripDoorSwap = !_tripDoorSwap;
@@ -214,7 +242,7 @@ namespace GoodForBusiness.Slimes
             ModLog.Debug(TripRetry.GiveUpLine(kind, why, retries));
             ClearTripHold(false);
             _sync?.ClearEmotion(SlimeEmotion.Scared);
-            if (_tallyOpen) { _tallyOpen = false; JobCourage.Tally.Abandon(kind, why.Text()); }
+            if (_tallyOpen) { _tallyOpen = false; JobCourage.Tally.Abandon(kind, why.Text()); LogTripEnd(why.Text()); }
             if (why == TripGiveUp.Recall) return; // the recall already pulls the slime back
             _holdGaveUp = true;
             if (GrownHomeInside)

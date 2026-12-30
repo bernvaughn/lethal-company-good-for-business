@@ -531,6 +531,8 @@ namespace GoodForBusiness.Slimes
         internal bool TryDoorJump(StartOfRound round, DoorTarget door, bool routeBlocked)
         {
             if (!IsServer || !SuperJumpOn) return false;
+            // A door past the jump limit: jump in stages (a point on the route), walk, and jump again from nearer.
+            if (!InFacility && Flat(transform.position, door.Point) > JumpLimit) return TryStageToDoor(round, door);
             int id = GetInstanceID();
             float r = TargetRadius, now = Time.time;
             int slot = DoorClaims.SlotFor(door.Key, id, now);
@@ -538,6 +540,23 @@ namespace GoodForBusiness.Slimes
             var held = DoorClaims.Discs(door.Key, id, now);
             bool started = TrySuperJump(round, door.Point, DoorLanding.ToDoor(door.Label), routeBlocked, false, cands, held);
             if (started) DoorClaims.Claim(door.Key, id, _launchTo!.Value.x, _launchTo!.Value.z, r, now);
+            return started;
+        }
+
+        private bool TryStageToDoor(StartOfRound round, DoorTarget door)
+        {
+            var pos = transform.position;
+            float limit = JumpLimit;
+            var route = new List<(float x, float y, float z)>();
+            var corners = PathCorners(pos, door.Point);
+            if (corners != null) foreach (var c in corners) route.Add((c.x, pos.y, c.z));
+            route.Add(T3(door.Point));
+            var wp = SuperJumpStage.Waypoint(T3(pos), route, limit);
+            if (!wp.HasValue) return false;
+            var w = new Vector3(wp.Value.x, wp.Value.y, wp.Value.z);
+            // The landing spot is found by the jump itself, so the waypoint's height is only a guess.
+            bool started = TrySuperJump(round, w, "toward " + door.Label + ", stage", false, false, null, null, false, limit);
+            if (started) ModLog.Debug($"Slime super jump stage ({Kind}): {door.Label} is {Flat(pos, door.Point):0} m away, past the {limit:0} m limit; jumping {Flat(pos, w):0} m along the route, then on foot.");
             return started;
         }
 

@@ -54,16 +54,27 @@ namespace GoodForBusiness.Slimes
         /// <summary>The Scout, Lantern and Rescue trips: counted from the first step out to being aboard again. Porter and Scavenger count in their runners.</summary>
         private void TallyTrip(bool inShip)
         {
+            CheckFacilityLanding();
+            if (InFacility) { if (_insideSince < 0f) _insideSince = Time.time; }
+            else _insideSince = -1f;
             if (Kind == SlimeType.Porter || Kind == SlimeType.Forager || Kind == SlimeType.Scavenger || Kind == SlimeType.Casino || Kind == SlimeType.Distraction) return;
             if (!_tallyOpen)
             {
-                if (!inShip && !IsTooBig && (_mode == Mode.ToDoor || InFacility)) { _tallyOpen = true; JobCourage.Tally.Start(Kind.ToString()); }
+                if (!inShip && !IsTooBig && (_mode == Mode.ToDoor || InFacility))
+                {
+                    _tallyOpen = true;
+                    _tripStartAt = Time.time;
+                    _tripEntered = InFacility;
+                    _tripWhy = null;
+                    JobCourage.Tally.Start(Kind.ToString());
+                }
                 return;
             }
+            if (InFacility) _tripEntered = true;
             if (!inShip) return;
             _tallyOpen = false;
-            if (ShipRecall.Active) JobCourage.Tally.Abandon(Kind.ToString(), TripGiveUp.Recall.Text());
-            else JobCourage.Tally.Finish(Kind.ToString());
+            if (ShipRecall.Active) { JobCourage.Tally.Abandon(Kind.ToString(), TripGiveUp.Recall.Text()); LogTripEnd(TripEndReason.Recall.Text()); }
+            else { JobCourage.Tally.Finish(Kind.ToString()); LogTripEnd(_tripWhy ?? TripEndReason.Aboard.Text()); }
         }
 
         private static string MonsterName(EnemyAI? m) => m != null && m.enemyType != null ? m.enemyType.enemyName : "monster";

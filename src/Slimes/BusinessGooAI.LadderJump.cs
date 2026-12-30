@@ -150,9 +150,12 @@ namespace GoodForBusiness.Slimes
 
         private bool TryLadderJump(StartOfRound round, Vector3 pos, Vector3 to, bool forced)
         {
+            ClearRefused();
+            // A goal far beyond the reach is no ladder jump: refuse it by distance, before anything else.
+            var noClimb = LadderJump.BeyondReach(T3(pos), T3(to), GoodForBusinessPlugin.ModConfig.LadderJumpReachMeters.Value) ? LadderRefusal.TooFar : LadderRefusal.NoLanding;
             if (_hopper == null || _hopper.IsHopping || round.elevatorTransform == null || (!forced && Time.time < _nextLadderTry))
-                return forced && LadderFailed(new Climb { Foot = T3(pos), Top = T3(to) }, LadderRefusal.NoLanding, true);
-            if (!FindRouteClimb(pos, to, forced, out var climb)) { _ladderTries.Reset(); return forced && LadderFailed(new Climb { Foot = T3(pos), Top = T3(to) }, LadderRefusal.NoLanding, true); }
+                return forced && LadderFailed(new Climb { Foot = T3(pos), Top = T3(to) }, noClimb, true);
+            if (!FindRouteClimb(pos, to, forced, out var climb)) { _ladderTries.Reset(); return forced && LadderFailed(new Climb { Foot = T3(pos), Top = T3(to) }, noClimb, true); }
             if (FacilitySide.Crosses(InFacility, GooSpawner.InFacilityAt(new Vector3(climb.Top.x, climb.Top.y, climb.Top.z))))
                 return RefuseFacilityClimb(round, climb, forced);
             string goalName = LadderGoalName();
@@ -204,6 +207,7 @@ namespace GoodForBusiness.Slimes
                     foreach (var tp in _refusedPoints) { var l = round.elevatorTransform.InverseTransformPoint(new Vector3(tp.x, tp.y, tp.z)); _refusedPointsShown.Add((l.x, l.y, l.z)); }
                     _refusedNearest = nearest;
                     _refusedEnd = climb.Top;
+                    _refusedHasEnd = true;
                 }
             }
             if (reason != LadderRefusal.None) return LadderFailed(climb, reason, forced);
@@ -256,6 +260,18 @@ namespace GoodForBusiness.Slimes
         private int _refusedTried;
         private float _refusedNearest = float.MaxValue;
         private (float x, float y, float z) _refusedEnd;
+        private bool _refusedHasEnd;
+
+        /// <summary>The refusal line shows only this try's landing search, never an earlier try's or an earlier moon's.</summary>
+        private void ClearRefused()
+        {
+            _refusedPoints.Clear();
+            _refusedPointsShown = new List<(float x, float y, float z)>();
+            _refusedTried = 0;
+            _refusedNearest = float.MaxValue;
+            _refusedEnd = default;
+            _refusedHasEnd = false;
+        }
         private int _ladderGaveUpLanding = -1;
         private float _stallBackoffUntil;
         private Vector3 _stallBackoffAt = new Vector3(1e6f, 0f, 1e6f);
@@ -263,7 +279,7 @@ namespace GoodForBusiness.Slimes
         private bool GaveUpLanding => _ladderGaveUpLanding == SlimeLaunch.LandingId;
 
         private string Refused(Climb climb, LadderRefusal reason, string other) =>
-            LadderJump.RefusedLine(Kind.ToString(), reason, climb.Foot, _refusedEnd.x == 0 && _refusedEnd.z == 0 ? climb.Top : _refusedEnd, _refusedTried, _refusedNearest, other, _refusedPointsShown);
+            LadderJump.RefusedLine(Kind.ToString(), reason, climb.Foot, _refusedHasEnd ? _refusedEnd : climb.Top, _refusedTried, _refusedNearest, other, _refusedPointsShown);
 
         /// <summary>Only solid terrain or a building at this arc point blocks the arc.</summary>
         private bool ArcBlockedAt(StartOfRound round, (float x, float y, float z) s, float arcR)
@@ -277,6 +293,66 @@ namespace GoodForBusiness.Slimes
                 if (LadderJump.ArcBlocks(facts, mid)) return true;
             }
             return false;
+        }
+
+        private int _indoorRetries;
+
+        /// <summary>
+        /// A refused hop inside: the trail goes on by another route before the slime goes home. The nav path again, another direction,
+        /// the indoor last resort. False means all are used (or the trip time is up) and the slime goes home.
+        /// </summary>
+        private bool TryIndoorRetry(StartOfRound round, bool forced, System.Func<string, string> refusedLine)
+        {
+            var pos = transform.position;
+            var goal = _ladderGoal != Vector3.zero && Flat(_ladderGoal, pos) > 2f ? _ladderGoal : new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z);
+            bool timeUp = _insideSince >= 0f && Time.time - _insideSince >= IndoorRetry.TripSeconds;
+            Vector3? other = null;
+            if (_indoorRetries == 1 && !timeUp) other = IndoorOtherNode(pos, goal);
+            var step = IndoorRetry.Next(_indoorRetries, timeUp, other.HasValue, true);
+            switch (step)
+            {
+                case IndoorRetryStep.RePath:
+                    _indoorRetries++;
+                    ModLog.DebugEvery(refusedLine("the nav path again"));
+                    _ladderStall.Reset();
+                    _ladderTries.Reset();
+                    SetGoal3(goal, false);
+                    _plan.Rest(0.3f);
+                    return true;
+                case IndoorRetryStep.OtherDirection:
+                    _indoorRetries++;
+                    ModLog.DebugEvery(refusedLine("another direction"));
+                    _ladderStall.Reset();
+                    _ladderTries.Reset();
+                    SetGoal3(other!.Value, false);
+                    return true;
+                case IndoorRetryStep.LastResort:
+                    _indoorRetries++;
+                    if (IndoorStalled(round, true)) return true;
+                    _indoorRetries = IndoorRetry.Steps;
+                    return TryIndoorRetry(round, forced, refusedLine);
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>An inside node 4 to 15 m away with a nav path to the goal, the farthest from here of a few random picks.</summary>
+        private Vector3? IndoorOtherNode(Vector3 pos, Vector3 goal)
+        {
+            var nodes = RoundManager.Instance != null ? RoundManager.Instance.insideAINodes : null;
+            if (nodes == null || nodes.Length == 0) return null;
+            Vector3? best = null;
+            float far = -1f;
+            for (int i = 0; i < 16; i++)
+            {
+                var n = nodes[_rng.Next(nodes.Length)];
+                if (n == null) continue;
+                var p = n.transform.position;
+                float d = Flat(pos, p);
+                if (d < 4f || d > 15f || !NavLength(p, goal, out _)) continue;
+                if (d > far) { far = d; best = p; }
+            }
+            return best;
         }
 
         /// <summary>One try failed. After three the slime switches entrance, or goes home. It never stands at the foot.</summary>
@@ -300,10 +376,13 @@ namespace GoodForBusiness.Slimes
             if (InFacility && round != null)
             {
                 if (GrownHomeInside) { GrownHomeStalled(transform.position); return true; }
+                if (TryIndoorRetry(round, forced, refusedLine)) return true;
                 ModLog.Debug(refusedLine("home via an entrance"));
                 _ladderGaveUpLanding = SlimeLaunch.LandingId;
+                _indoorRetries = 0;
                 if (forced && IndoorStalled(round)) return true;
                 BeginIndoorHome(round, "refused hop");
+                NoteTripEnd(TripEndReason.RefusedHop);
                 return true;
             }
             if (forced && round != null && !GrownHomeInside)
@@ -336,6 +415,11 @@ namespace GoodForBusiness.Slimes
                 return true;
             }
             var choice = GaveUpLanding ? LadderFallback.Home : LadderJump.FallbackChoice(_hasFire, _tripDoorSwap);
+            if (choice == LadderFallback.OtherEntrance && !OtherDoorUsable())
+            {
+                choice = LadderFallback.Home;
+                if (_tallyOpen && !InFacility) AbandonTrip(TripEndReason.NoReachableDoor);
+            }
             if (choice == LadderFallback.OtherEntrance)
             {
                 string other = Kind == SlimeType.Scout ? "main entrance" : "fire exit";

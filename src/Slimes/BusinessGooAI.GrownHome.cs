@@ -214,9 +214,9 @@ namespace GoodForBusiness.Slimes
         private float _lastIndoorMove = float.NegativeInfinity;
 
         // Count whole failed routes, not individual hop candidates or frames in a backoff.
-        private bool IndoorStalled(StartOfRound round)
+        private bool IndoorStalled(StartOfRound round, bool force = false)
         {
-            if (!IndoorLastResort.Due(++_indoorFailures, Time.time, _lastIndoorMove)) return false;
+            if (!IndoorLastResort.Due(++_indoorFailures, Time.time, _lastIndoorMove) && !force) return false;
             var pos = transform.position;
             var corners = NavCorners3(pos, _ladderGoal, out _);
             Vector3? target = null;
