@@ -53,6 +53,12 @@ namespace GoodForBusiness.Slimes
         private Vector3? _roomFor;
         private CasinoRoom.Shape? _room;
         private const float BackOffGapSeconds = 0.5f;
+        private float _goalSince;
+        private bool _sightTried;
+        private List<LevelCrossing>? _crossings;
+        private readonly HashSet<int> _levelRefused = new HashSet<int>();
+        private float _levelJumpAt;
+        private bool _noCrossingLogged;
         private float _chipSince, _chipRetryAt, _chipTallyAt;
         private const float ChipDoorPointSeconds = 60f;
 
@@ -155,6 +161,7 @@ namespace GoodForBusiness.Slimes
             _phase = phase;
             _failedHops = 0;
             _gamePos = null;
+            _crossings = null; _noCrossingLogged = false;
             _hold = false;
             _nextPick = 0f;
             _leg = Leg.Door;
@@ -394,6 +401,7 @@ namespace GoodForBusiness.Slimes
                 if (_phase == CasinoVisitPhase.Inside)
                 {
                     _phase = CasinoVisitPhase.ToCasino; _leg = Leg.Door; _failedHops = 0;
+                    Log($"not inside any more at ({pos.x:0.0}, {pos.y:0.0}, {pos.z:0.0}): {CasinoWatch.WhyNotInside(pos)}.");
                     if (_lastInside.HasValue && CasinoFloor.HopBack(Vector3.Distance(pos, _lastInside.Value)))
                     {
                         _pushedOut = true;
@@ -475,6 +483,8 @@ namespace GoodForBusiness.Slimes
                 {
                     _gamePos = game.Value;
                     _goal = spot;
+                    _goalSince = Time.time;
+                    _sightTried = false;
                     _hold = false;
                     _nextFace = 0f;
                     Log(line);
@@ -492,8 +502,15 @@ namespace GoodForBusiness.Slimes
                 }
             }
             if (!_gamePos.HasValue) { _hold = true; return true; }
-            if (Flat(pos, _goal) <= SpotReach || (reacting && !_forceRepick)) _hold = true;
-            else { _hold = false; _goo.ScavGoal(_goal, false); }
+            bool onLevel = !CasinoLevel.NeedsChange(pos.y, _goal.y);
+            if ((Flat(pos, _goal) <= SpotReach && onLevel) || (reacting && !_forceRepick)) _hold = true;
+            else
+            {
+                _hold = false;
+                if (player != null && !touring && !_sightTried && Time.time - _goalSince >= CasinoSight.FallbackSeconds && SightFallback(pos, game.Value, player, ref _goal))
+                    _goalSince = Time.time;
+                if (!LevelStep(pos)) _goo.ScavGoal(_goal, false);
+            }
             if (_hold && touring && _dwellEnd <= 0f)
             {
                 float dwell = CasinoTour.Dwell(_rng.NextDouble());
@@ -501,6 +518,119 @@ namespace GoodForBusiness.Slimes
                 Log($"at a game at ({game.Value.x:0.0}, {game.Value.z:0.0}) for {dwell:0} s.");
             }
             if (_hold) FaceGame();
+            return true;
+        }
+
+        /// <summary>The floor cells of the casino, sampled once per visit on a 0.75 m grid: nav mesh points whose floor ray agrees. Crossings come from these.</summary>
+        private List<LevelCrossing> ReadCrossings(Vector3 pos)
+        {
+            if (_crossings != null) return _crossings;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var cells = new List<(float x, float y, float z)>();
+            var fp = CasinoWatch.Footprint;
+            if (fp.HasValue)
+            {
+                var f = fp.Value;
+                var round = StartOfRound.Instance;
+                int mask = round != null ? round.collidersAndRoomMaskAndDefault : Physics.DefaultRaycastLayers;
+                const float Step = 0.75f;
+                float top = Mathf.Max(pos.y, _goal.y) + 2.5f;
+                for (float x = f.MinX + 0.4f; x <= f.MaxX; x += Step)
+                    for (float z = f.MinZ + 0.4f; z <= f.MaxZ; z += Step)
+                    {
+                        if (!Physics.Raycast(new Vector3(x, top, z), Vector3.down, out var hit, 8f, mask, QueryTriggerInteraction.Ignore) || hit.normal.y < 0.6f) continue;
+                        if (!UnityEngine.AI.NavMesh.SamplePosition(hit.point, out var nm, 0.25f, UnityEngine.AI.NavMesh.AllAreas) || Mathf.Abs(nm.position.y - hit.point.y) > 0.3f) continue;
+                        if (!CasinoWatch.InFootprint(hit.point, 0f)) continue;
+                        cells.Add((hit.point.x, hit.point.y, hit.point.z));
+                    }
+            }
+            _crossings = CasinoLevel.Crossings(cells);
+            _levelRefused.Clear();
+            Log($"floor read: {cells.Count} cells, {_crossings.Count} level crossings ({watch.Elapsed.TotalMilliseconds:0.0} ms).");
+            return _crossings;
+        }
+
+        /// <summary>
+        /// The goal is on another level. Walk to the foot of the best crossing, then jump to its top. True when this handled the tick.
+        /// False when no crossing exists: the slime walks as before, and the 15 s sight fallback applies.
+        /// </summary>
+        private bool LevelStep(Vector3 pos)
+        {
+            if (!CasinoLevel.NeedsChange(pos.y, _goal.y)) return false;
+            var crossings = ReadCrossings(pos);
+            int pick = CasinoLevel.Choose(crossings, (pos.x, pos.y, pos.z), (_goal.x, _goal.y, _goal.z), _levelRefused);
+            if (pick < 0)
+            {
+                if (!_noCrossingLogged) { _noCrossingLogged = true; Log($"no level crossing to the goal level ({crossings.Count} crossings, {_levelRefused.Count} refused)."); }
+                return false;
+            }
+            bool up = _goal.y > pos.y;
+            var c = crossings[pick];
+            var foot = up ? c.Low : c.High;
+            var top = up ? c.High : c.Low;
+            var footV = new Vector3(foot.x, foot.y, foot.z);
+            if (Flat(pos, footV) > CasinoLevel.JumpFromMeters) { _goo.ScavGoal(footV, false); return true; }
+            if (_goo.Hopping || Time.time < _levelJumpAt) return true;
+            _levelJumpAt = Time.time + 1.5f;
+            var topV = new Vector3(top.x, top.y, top.z);
+            if (_goo.CasinoLevelJump(StartOfRound.Instance, pos, topV, out string why))
+                Log(CasinoLevel.UsedLine((pos.x, pos.y, pos.z), top, Mathf.Abs(c.Rise), pick, crossings.Count));
+            else
+            {
+                _levelRefused.Add(pick);
+                Log($"level crossing {pick + 1} of {crossings.Count} refused ({why}).");
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// The game cannot be reached in 15 s: watch from the nearest point on the slime's own level with a line of sight to it.
+        /// The railing above or below counts when the sight line passes over it. Sets the goal and returns true when it found one.
+        /// </summary>
+        private bool SightFallback(Vector3 pos, Vector3 game, PlayerControllerB player, ref Vector3 goal)
+        {
+            _sightTried = true;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            float myR = EquipmentDrop.BodyRadius(_goo);
+            float gameR = GameRadius(game);
+            var others = OtherSlimes();
+            var mask = StartOfRound.Instance != null ? StartOfRound.Instance.collidersAndRoomMaskAndDefault : Physics.DefaultRaycastLayers;
+            float meters = GoodForBusinessPlugin.ModConfig.CasinoWatchMeters.Value;
+            var cands = new List<SightCand>();
+            var ground = new List<Vector3>();
+            var pp = player.transform.position;
+            var playerXZ = (pp.x, pp.z);
+            void Try(float x, float z)
+            {
+                if (watch.Elapsed.TotalMilliseconds > 12.0) return;
+                float dg = Mathf.Sqrt((x - game.x) * (x - game.x) + (z - game.z) * (z - game.z));
+                if (dg - gameR - myR < CasinoSpot.MinFromGameEdge) return;
+                if (CasinoSpot.InCone(playerXZ, (game.x, game.z), (x, z))) return;
+                foreach (var o in others) if (Mathf.Sqrt((o.x - x) * (o.x - x) + (o.z - z) * (o.z - z)) < o.r + myR + LaunchSpots.ApartExtra) return;
+                var gp = FloorAt(new Vector3(x, pos.y, z), pos.y);
+                if (!gp.HasValue || !CasinoFloor.Accept(pos.y, gp.Value.y, CasinoWatch.Inside(gp.Value)) || !_goo.BodyFitsAt(gp.Value)) return;
+                var from = gp.Value + Vector3.up * (0.5f + myR);
+                var to = new Vector3(game.x, game.y + 1f, game.z);
+                var dir = to - from;
+                float len = dir.magnitude;
+                bool sight = len < 0.1f || !Physics.Linecast(from, from + dir / len * Mathf.Max(0.1f, len - gameR - 0.2f), mask, QueryTriggerInteraction.Ignore);
+                cands.Add(new SightCand(x, z, dg, sight));
+                ground.Add(gp.Value);
+            }
+            for (float r = 2f; r <= Mathf.Max(3f, meters); r += 1.5f)
+                for (int i = 0; i < 16; i++)
+                {
+                    float a = i * 22.5f * Mathf.Deg2Rad;
+                    Try(game.x + Mathf.Sin(a) * r, game.z + Mathf.Cos(a) * r);
+                }
+            // Along the line from the slime to the game.
+            float lineLen = Flat(pos, game);
+            for (float d = 1.5f; d < lineLen; d += 1.5f)
+                Try(pos.x + (game.x - pos.x) / lineLen * d, pos.z + (game.z - pos.z) / lineLen * d);
+            int pick = CasinoSight.Choose(cands, meters);
+            if (pick < 0) { Log($"no sight spot after {CasinoSight.FallbackSeconds:0} s ({cands.Count} points on this level); keeps walking."); return false; }
+            goal = ground[pick];
+            Log($"watching {player.playerUsername} from a sight spot ({goal.x:0.0}, {goal.y:0.0}, {goal.z:0.0}) after {CasinoSight.FallbackSeconds:0} s: {cands[pick].FromGame:0.0} m from the game, sight yes ({watch.Elapsed.TotalMilliseconds:0.0} ms).");
             return true;
         }
 
@@ -701,6 +831,7 @@ namespace GoodForBusiness.Slimes
                 if (Mathf.Sqrt((c.x - game.x) * (c.x - game.x) + (c.z - game.z) * (c.z - game.z)) - gameR - myR < CasinoSpot.MinFromGameEdge) continue;
                 var gp = FloorAt(new Vector3(c.x, game.y, c.z), game.y);
                 if (!gp.HasValue || !CasinoFloor.Accept(game.y, gp.Value.y, CasinoWatch.Inside(gp.Value))) continue;
+                if (!_goo.BodyFitsAt(gp.Value)) continue; // a spot against a wall puts the body into the wall
                 cands.Add(c);
                 ground[c] = gp.Value;
             }
