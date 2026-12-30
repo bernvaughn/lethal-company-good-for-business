@@ -60,6 +60,22 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<bool> DistractDancing = new NetworkVariable<bool>(
             false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        /// <summary>The monster a Distraction Slime holds (its NetworkObjectId), for the mini beam. 0 means none. Only the host writes it.</summary>
+        public readonly NetworkVariable<ulong> BeamMonster = new NetworkVariable<ulong>(
+            0UL, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        /// <summary>The turrets a Distraction Slime has switched off, for the mini beam (NetworkObjectId, 0 = empty), nearest first. Only the host writes them.</summary>
+        public readonly NetworkVariable<ulong> BeamTurret0 = new NetworkVariable<ulong>(
+            0UL, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        public readonly NetworkVariable<ulong> BeamTurret1 = new NetworkVariable<ulong>(
+            0UL, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        public readonly NetworkVariable<ulong> BeamTurret2 = new NetworkVariable<ulong>(
+            0UL, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        public readonly NetworkVariable<ulong> BeamTurret3 = new NetworkVariable<ulong>(
+            0UL, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        public NetworkVariable<ulong> BeamTurret(int i) => i == 0 ? BeamTurret0 : i == 1 ? BeamTurret1 : i == 2 ? BeamTurret2 : BeamTurret3;
+
         /// <summary>Lantern Slime light factor, 0 to 1, worked out by the host from place and daylight. Every peer fades toward it.</summary>
         public readonly NetworkVariable<float> LightFactor = new NetworkVariable<float>(
             1f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);

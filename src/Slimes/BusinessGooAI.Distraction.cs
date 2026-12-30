@@ -23,6 +23,7 @@ namespace GoodForBusiness.Slimes
         private void SetDTarget(EnemyAI? target)
         {
             _dTarget = target;
+            PublishBeam();
             if (_sync != null && _sync.IsServer && _sync.IsSpawned && _sync.Distracting.Value != (target != null)) _sync.Distracting.Value = target != null;
         }
         private float _dNextLure;
@@ -496,6 +497,7 @@ namespace GoodForBusiness.Slimes
 
         private void PlaySiren()
         {
+            LastSirenTime = Time.time;
             try
             {
                 if (_siren == null)
@@ -630,6 +632,7 @@ namespace GoodForBusiness.Slimes
         private void LateUpdate()
         {
             OrbitDrive();
+            BeamTick();
             try { RedirectDrive(); }
             catch (System.Exception e) { ModLog.WarnEvery($"Redirect problem: {e.Message}"); }
             if (_holdPoint == null) return;

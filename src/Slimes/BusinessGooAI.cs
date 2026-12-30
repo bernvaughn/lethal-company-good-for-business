@@ -264,6 +264,7 @@ namespace GoodForBusiness.Slimes
         {
             if (IsServer) Porter?.End("slime despawned");
             GooSpawner.Live.Remove(this);
+            _beams?.Off();
             SlimeBounceLocal.Targets.Remove(this);
             GrownSlimeStore.Unregister(this);
             base.OnNetworkDespawn();
