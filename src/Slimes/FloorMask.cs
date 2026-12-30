@@ -9,6 +9,10 @@ namespace GoodForBusiness.Slimes
     /// </summary>
     public static class FloorMask
     {
+        // Modded dungeons can put their static geometry on custom layers.
+        public static readonly int Facility = Physics.AllLayers & ~LayerMask.GetMask(
+            "Player", "Enemies", "Props", "InteractableObject", "Triggers", "PhysicsObject", "Ignore Raycast");
+
         public static int Of(StartOfRound round)
         {
             int walk = round.walkableSurfacesMask;

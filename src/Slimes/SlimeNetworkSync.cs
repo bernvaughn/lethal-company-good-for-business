@@ -897,6 +897,7 @@ namespace GoodForBusiness.Slimes
                 if (!itemRef.TryGet(out var obj)) return;
                 var item = obj.GetComponent<GrabbableObject>();
                 if (item == null) return;
+                if (Goo != null) Goo.Unpack(item);
                 item.parentObject = null;
                 try { item.DiscardItemFromEnemy(); } catch (System.Exception) { /* a Scavenger hold never called GrabItemFromEnemy */ }
                 item.isHeldByEnemy = false;
@@ -972,13 +973,65 @@ namespace GoodForBusiness.Slimes
             catch (System.Exception e) { ModLog.WarnEvery($"Tendril failed: {e.Message}"); }
         }
 
-        /// <summary>Runs on every peer. Makes a casino chip bag vanish at value 0, as one bought at the ATM does.</summary>
+        /// <summary>Runs on every peer. Makes a casino chip bag vanish at value 0, as one bought at the ATM does. Makes sure a scan shows it.</summary>
         [ClientRpc]
-        public void CasinoChipClientRpc(NetworkObjectReference itemRef)
+        public void CasinoChipClientRpc(NetworkObjectReference itemRef, int value)
         {
             if (IsServer && !IsHost) return;
             if (!itemRef.TryGet(out var obj)) return;
-            Compat.LethalCasino.MarkChip(obj.GetComponent<GrabbableObject>());
+            var grab = obj.GetComponent<GrabbableObject>();
+            Compat.LethalCasino.MarkChip(grab);
+            if (!IsServer) EnsureChipScan(grab, value);
+        }
+
+        /// <summary>Gives the chip bag a scan node when its prefab has none (scrap type, shows the value). Logged once.</summary>
+        private static bool _scanLogged;
+        internal static void EnsureChipScan(GrabbableObject? grab, int value)
+        {
+            if (grab == null) return;
+            bool had = grab.GetComponentInChildren<ScanNodeProperties>(true) != null;
+            if (!had)
+            {
+                var go = new GameObject("ScanNode");
+                go.transform.SetParent(grab.transform, false);
+                int layer = LayerMask.NameToLayer("ScanNode");
+                go.layer = layer >= 0 ? layer : 22;
+                var col = go.AddComponent<BoxCollider>();
+                col.isTrigger = true;
+                col.size = Vector3.one * 0.5f;
+                var scan = go.AddComponent<ScanNodeProperties>();
+                scan.headerText = "Casino Chips";
+                scan.subText = "";
+                scan.nodeType = 2; // scrap: the game shows "Value: $N"
+                scan.creatureScanID = -1;
+                scan.minRange = 1;
+                scan.maxRange = 12;
+                scan.scrapValue = value;
+            }
+            if (!_scanLogged) { _scanLogged = true; ModLog.Debug($"Casino Slime: the chips bag {(had ? "already has" : "had no; added")} a scan node."); }
+        }
+
+        /// <summary>Runs on every peer. Tells the crew where the Casino Slime left the chips bag.</summary>
+        [ClientRpc]
+        public void CasinoChipTipClientRpc(int rule)
+        {
+            if (IsServer && !IsHost) return;
+            ModTips.Show("Casino chips", CasinoChipSpot.TipText((ChipSpotRule)rule));
+        }
+
+        /// <summary>Runs on every peer. Puts an item at a world point and lets it rest there (the host moved a chips bag found under the surface).</summary>
+        [ClientRpc]
+        public void PlaceItemClientRpc(NetworkObjectReference itemRef, Vector3 pos)
+        {
+            if (!itemRef.TryGet(out var obj)) return;
+            var item = obj.GetComponent<GrabbableObject>();
+            if (item == null || item.isHeld || item.isHeldByEnemy) return;
+            item.transform.position = pos;
+            item.targetFloorPosition = item.transform.localPosition;
+            item.startFallingPosition = item.transform.localPosition;
+            item.fallTime = 1f;
+            item.reachedFloorTarget = true;
+            item.hasHitGround = true;
         }
 
         /// <summary>Runs on every peer. A spider is pulled into the slime and shrinks. The host kills it when the show ends.</summary>

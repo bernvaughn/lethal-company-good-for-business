@@ -113,5 +113,47 @@ namespace GoodForBusiness.Tests
             Assert.Equal(4, RingSpots.NearestFirst(5, 12, 2));
             Assert.Equal(11, RingSpots.NearestFirst(0, 12, 2));
         }
+
+        [Theory]
+        [InlineData(0.8f)]
+        [InlineData(3.5f)]
+        public void SideRestIsOutsideTheLane(float r)
+        {
+            foreach (int side in new[] { 1, -1 })
+            {
+                var p = CasinoEntrance.SideRest((0f, 0f), (1f, 0f), 4f, 1.5f, r, side);
+                Assert.True(CasinoEntrance.ClearOfLane(p, r, (0f, 0f), (1f, 0f), 1.5f));
+                Assert.Equal(4f, p.x, 3);
+                Assert.Equal(side * (1.5f + r + CasinoEntrance.LaneGap), p.z, 3);
+            }
+        }
+
+        [Fact]
+        public void TheLaneIsNotClear()
+        {
+            Assert.False(CasinoEntrance.ClearOfLane((4f, 0f), 1f, (0f, 0f), (1f, 0f), 1.5f));
+            Assert.False(CasinoEntrance.ClearOfLane((4f, 2f), 1f, (0f, 0f), (1f, 0f), 1.5f));
+        }
+
+        [Fact]
+        public void SideRestLeavesTheInsideBagSpotFree()
+        {
+            var cands = CasinoChipSpot.Candidates((0f, 0f), (1f, 0f), 3f, (5f, 1f));
+            foreach (float r in new[] { 0.8f, 3.5f })
+            {
+                var p = CasinoEntrance.SideRest((0f, 0f), (1f, 0f), 4f, 1.5f, r, 1);
+                foreach (var c in cands)
+                    Assert.True(CasinoEntrance.ClearOfBag(p, r, (c.X, c.Z)));
+            }
+        }
+
+        [Fact]
+        public void SideRestFollowsTheSlimesSide()
+        {
+            var a = CasinoEntrance.SideRest((0f, 0f), (1f, 0f), 4f, 1.5f, 1f, 1);
+            var b = CasinoEntrance.SideRest((0f, 0f), (1f, 0f), 4f, 1.5f, 1f, -1);
+            Assert.True(a.z > 0f);
+            Assert.True(b.z < 0f);
+        }
     }
 }

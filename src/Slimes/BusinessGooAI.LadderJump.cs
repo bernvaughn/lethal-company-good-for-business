@@ -111,11 +111,21 @@ namespace GoodForBusiness.Slimes
         internal bool CasinoStepJump(StartOfRound round, Vector3 pos, Vector3 to) =>
             !IsTooBig && IsServer && _hopper != null && !_hopper.IsHopping && TryLadderJump(round, pos, to, true);
 
+        private bool RefuseFacilityClimb(StartOfRound round, Climb climb, bool forced)
+        {
+            ModLog.DebugEvery(LadderJump.RefusedLine(Kind.ToString(), LadderRefusal.CrossesFacility,
+                climb.Foot, climb.Top, 0, float.MaxValue, InFacility ? "inside door" : "stay outside"));
+            if (InFacility && !GrownHomeInside) { BeginIndoorHome(round, "jump crosses facility"); return true; }
+            return forced && LadderFailed(climb, LadderRefusal.CrossesFacility, true);
+        }
+
         private bool TryLadderJump(StartOfRound round, Vector3 pos, Vector3 to, bool forced)
         {
             if (_hopper == null || _hopper.IsHopping || round.elevatorTransform == null || (!forced && Time.time < _nextLadderTry))
                 return forced && LadderFailed(new Climb { Foot = T3(pos), Top = T3(to) }, LadderRefusal.NoLanding, true);
             if (!FindRouteClimb(pos, to, forced, out var climb)) { _ladderTries.Reset(); return forced && LadderFailed(new Climb { Foot = T3(pos), Top = T3(to) }, LadderRefusal.NoLanding, true); }
+            if (FacilitySide.Crosses(InFacility, GooSpawner.InFacilityAt(new Vector3(climb.Top.x, climb.Top.y, climb.Top.z))))
+                return RefuseFacilityClimb(round, climb, forced);
             var cfg = GoodForBusinessPlugin.ModConfig;
             var reason = LadderJump.CanStart(T3(pos), climb.Foot, climb.Top, cfg.LadderJumpReachMeters.Value, cfg.LadderJumpMaxRiseMeters.Value);
             if (reason == LadderRefusal.TooFar) return forced && LadderFailed(climb, reason, true); // keep walking to the foot
@@ -162,6 +172,8 @@ namespace GoodForBusiness.Slimes
                 }
             }
             if (reason != LadderRefusal.None) return LadderFailed(climb, reason, forced);
+            if (FacilitySide.Crosses(InFacility, GooSpawner.InFacilityAt(landing)))
+                return RefuseFacilityClimb(round, climb, forced);
             if (ShipDoorGate.Blocks(round, pos, landing, DoorCross.LadderJump)) return LadderFailed(climb, LadderRefusal.NoLanding, forced);
             var ship = round.elevatorTransform;
             float rise = landing.y - pos.y;
@@ -170,6 +182,7 @@ namespace GoodForBusiness.Slimes
             ModLog.Debug(LadderJump.JumpLine(Kind.ToString(), Pt(pos), Pt(landing), rise, Flat(pos, landing)));
             _ladderTries.Reset();
             _ladderStall.Reset();
+            _indoorFailures = 0;
             _stuck.NoteHop();
             _plan.HopStarted();
             NoteMove(pos, landing, DoorCross.LadderJump);
@@ -243,6 +256,15 @@ namespace GoodForBusiness.Slimes
         private bool StallFallback(Vector3 at, bool forced, string stall, System.Func<string, string> refusedLine)
         {
             var round = StartOfRound.Instance;
+            if (InFacility && round != null)
+            {
+                if (GrownHomeInside) { GrownHomeStalled(transform.position); return true; }
+                ModLog.Debug(refusedLine("home via an entrance"));
+                _ladderGaveUpLanding = SlimeLaunch.LandingId;
+                if (forced && IndoorStalled(round)) return true;
+                BeginIndoorHome(round, "refused hop");
+                return true;
+            }
             if (forced && round != null && !GrownHomeInside)
             {
                 // The same refusal never repeats at full speed: back off 15, 30, 60 ... 300 s, and first try a super jump out of the box.
@@ -270,7 +292,6 @@ namespace GoodForBusiness.Slimes
                 _ladderGaveUpLanding = SlimeLaunch.LandingId;
                 ModLog.Debug(refusedLine("home (stays home this landing)"));
                 // Walk home when outside: the ship recall teleport is the last resort, from the trip timer.
-                if (InFacility) TeleportToShipIfOutside("no way past a refused hop");
                 return true;
             }
             var choice = GaveUpLanding ? LadderFallback.Home : LadderJump.FallbackChoice(_hasFire, _tripDoorSwap);
@@ -285,7 +306,6 @@ namespace GoodForBusiness.Slimes
             LogStall("going home");
             _ladderGaveUpLanding = SlimeLaunch.LandingId;
             ModLog.Debug(refusedLine("home (stays home this landing)"));
-            if (InFacility) { TeleportToShipIfOutside("no way up the ladder"); return true; }
             _mode = Mode.Returning;
             var g = HomeGoal(round);
             _plan.SetGoal((g.x, g.z), true);

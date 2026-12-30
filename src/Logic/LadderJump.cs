@@ -4,7 +4,7 @@ using System.Globalization;
 
 namespace GoodForBusiness.Logic
 {
-    public enum LadderRefusal { None, TooFar, TooHigh, NoLanding, Arc }
+    public enum LadderRefusal { None, TooFar, TooHigh, NoLanding, Arc, CrossesFacility }
 
     public enum LadderFallback { OtherEntrance, Home }
 

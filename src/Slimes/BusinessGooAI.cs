@@ -263,6 +263,8 @@ namespace GoodForBusiness.Slimes
         public override void OnNetworkDespawn()
         {
             if (IsServer) Porter?.End("slime despawned");
+            foreach (var renderers in _packed.Values) RestoreCargo(renderers);
+            _packed.Clear();
             GooSpawner.Live.Remove(this);
             _beams?.Off();
             SlimeBounceLocal.Targets.Remove(this);
@@ -563,6 +565,7 @@ namespace GoodForBusiness.Slimes
         private void PickDestination(StartOfRound round)
         {
             var pos = transform.position;
+            if (InFacility && _mode == Mode.Returning) { BeginIndoorHome(round, "returning"); return; }
             if (_mode == Mode.ToDeck)
             {
                 SetGoal3(InsideDoorPoint(round), false);
@@ -570,6 +573,12 @@ namespace GoodForBusiness.Slimes
             }
             if (FleaComeTick()) return;
             if (MedicMealTick()) return;
+            if (GrownHomeInside)
+            {
+                if (TryEntrance(_gh.Door, out var ghDoor)) SetGoal3(_gh.Waypoint ?? ghDoor.inside, false);
+                else _plan.Rest(1f);
+                return;
+            }
             if (DistractInsideGoal() || GuardRest()) return;
             if (Porter != null && Porter.Active && Porter.GoalPoint.HasValue)
             {
@@ -613,13 +622,6 @@ namespace GoodForBusiness.Slimes
                 var outDoor = TripOutDoor();
                 if (outDoor.HasValue) SetGoal3(outDoor.Value, false);
                 else { _mode = Mode.Idle; _plan.Rest(RestSeconds()); }
-                return;
-            }
-            if (GrownHomeInside)
-            {
-                // A slime that grew inside walks to its door. It never picks a random inside spot.
-                if (TryEntrance(_gh.Door, out var ghDoor)) SetGoal3(_gh.Waypoint ?? ghDoor.inside, false);
-                else _plan.Rest(1f);
                 return;
             }
             if (_mode == Mode.Inside && Kind == SlimeType.Scout && _leg != ScoutLeg.None)
@@ -678,7 +680,8 @@ namespace GoodForBusiness.Slimes
             var pos = transform.position;
             bool aboard = IsAboard(round);
             bool onGround = ShipWalkMap.OnMap(pos, out var floorKind) && floorKind == FloorKind.Ground;
-            bool outside = InFacility || !aboard || onGround;
+            var place = HopLocation.Of(InFacility, aboard, onGround);
+            bool outside = place != HopPlace.Ship;
             float maxHop = HopLength.Range(SizeConfig.StageScale(SizeStage.Value), GoodForBusinessPlugin.ModConfig.HopLengthMultiplier.Value).max;
             if (TrySuperJumpTravel(round, pos)) return;
             var rules = IsTooBig ? new HopRules { Outside = true, KeepOutOfRoom = _mode == Mode.Out } : HopRules.Default(outside);
@@ -726,8 +729,10 @@ namespace GoodForBusiness.Slimes
                 rules.NoSqueeze = true;
             }
             if (IsTooBig && !rules.Leg && rules.Outside) rules.BuildingClearance = Mathf.Max(0.01f, BuildingProbe.Clearance);
+            rules.Facility = place == HopPlace.Facility;
+            if (rules.Facility) rules.Outside = false;
             _hopInfo = $"goal ({_plan.Goal.x:0.0}, {_plan.Goal.z:0.0}), next point {hopGoal}, {Flat(pos, new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z)):0.0} m to goal, {Flat(pos, hopGoal):0.0} m to next point, " +
-                $"{(leg != null ? "map leg" : "nav mesh")}, rules box {rules.KeepInBox} door {rules.KeepFromDoor} rise {rules.MaxRise:0.00} outside {rules.Outside}, {HopTargets.CandidateCount} candidates";
+                $"{(leg != null ? "map leg" : "nav mesh")}, rules box {rules.KeepInBox} door {rules.KeepFromDoor} rise {rules.MaxRise:0.00}, {HopTargets.CandidateCount} candidates";
             if (leg != null && ShareNode(pos, ref hopGoal)) return;
             rules.NoExitDoorSqueeze = IsTooBig;
             _lastNarrow = 0f;
@@ -751,6 +756,7 @@ namespace GoodForBusiness.Slimes
             }
             if (hopped)
             {
+                _indoorFailures = 0;
                 _stuck.NoteHop();
                 _noFloor.NoteHop();
                 _noSpotLogged = false;
@@ -1497,6 +1503,40 @@ namespace GoodForBusiness.Slimes
             return t;
         }
 
+        // Each peer sees the same grab, drop, fall and spit messages. Only the backpack hides its load.
+        private readonly Dictionary<GrabbableObject, List<Renderer>> _packed = new Dictionary<GrabbableObject, List<Renderer>>();
+        internal bool HasPackedCargo => _packed.Count > 0;
+
+        private void Pack(GrabbableObject item)
+        {
+            if (Kind != SlimeType.Porter || _packed.ContainsKey(item)) return;
+            var view = GetComponentInChildren<SlimeDecorView>();
+            if (view == null || !view.HasPocket) return;
+            var hidden = new List<Renderer>();
+            foreach (var renderer in item.GetComponentsInChildren<Renderer>(true))
+            {
+                if (renderer.forceRenderingOff) continue;
+                renderer.forceRenderingOff = true;
+                hidden.Add(renderer);
+            }
+            _packed.Add(item, hidden);
+            view.SetLoaded(true);
+        }
+
+        private static void RestoreCargo(List<Renderer> hidden)
+        {
+            foreach (var renderer in hidden)
+                if (renderer != null) renderer.forceRenderingOff = false;
+        }
+
+        internal void Unpack(GrabbableObject item)
+        {
+            if (!_packed.TryGetValue(item, out var hidden)) return;
+            RestoreCargo(hidden);
+            _packed.Remove(item);
+            if (!HasPackedCargo) GetComponentInChildren<SlimeDecorView>()?.SetLoaded(false);
+        }
+
         /// <summary>Every peer. The item rides in the body, the way a Hoarding Bug carries one.</summary>
         [ClientRpc]
         internal void PorterGrabClientRpc(NetworkObjectReference itemRef, int slot, int count)
@@ -1509,6 +1549,7 @@ namespace GoodForBusiness.Slimes
             item.GrabItemFromEnemy(this);
             item.isHeldByEnemy = true;
             item.EnablePhysics(false);
+            Pack(item);
         }
 
         /// <summary>Every peer. The item leaves the body and lands at a spot. With credit, the ship counts it.</summary>
@@ -1565,6 +1606,7 @@ namespace GoodForBusiness.Slimes
 
         private void ReleaseFromBody(GrabbableObject item)
         {
+            Unpack(item);
             item.parentObject = null;
             try { item.DiscardItemFromEnemy(); } catch (Exception e) { ModLog.WarnEvery("Porter release failed: " + e.Message); }
             item.isHeldByEnemy = false;
@@ -1793,15 +1835,46 @@ namespace GoodForBusiness.Slimes
             IsServer && !isEnemyDead && !Captured && !IsAway && !InFacility && !IsTooBig && _hopper != null
             && round.elevatorTransform != null && transform.parent == round.elevatorTransform && IsAboard(round);
 
+        private int _floorLogLanding = -1;
+
+        private static string InteriorName()
+        {
+            var manager = RoundManager.Instance;
+            if (manager == null) return "unknown";
+            var flow = manager.dungeonGenerator?.Generator?.DungeonFlow;
+            return flow != null ? flow.name : $"dungeon type {manager.currentDungeonType}";
+        }
+
+        private void LogFacilityFloor(Vector3 pos)
+        {
+            if (_floorLogLanding == SlimeLaunch.LandingId) return;
+            _floorLogLanding = SlimeLaunch.LandingId;
+            var hits = Physics.RaycastAll(pos + Vector3.up, Vector3.down, HopFloor.StartSpan, Physics.AllLayers, QueryTriggerInteraction.Ignore);
+            Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            var names = new List<string>();
+            foreach (var h in hits)
+            {
+                if (h.collider.transform.IsChildOf(transform)) continue;
+                names.Add($"{h.collider.name} ({LayerMask.LayerToName(h.collider.gameObject.layer)})");
+                if (names.Count == 3) break;
+            }
+            string nav = NavMesh.SamplePosition(pos, out var hit, FacilityFloor.SearchRadius, NavMesh.AllAreas) ? $"{hit.position.y:0.00}" : "none";
+            ModLog.Debug($"Slime facility floor ({Kind}), interior {InteriorName()}, nav height {nav}, hits [{string.Join(", ", names)}].");
+        }
+
         private void LogBlocked(StartOfRound round, HopRefusal why)
         {
-            if (!ModLog.DebugOn || !_stuck.LogDue(Time.time)) return;
+            if (!ModLog.DebugOn) return;
+            if (InFacility && why == HopRefusal.NoFloor) LogFacilityFloor(transform.position);
+            if (!_stuck.LogDue(Time.time)) return;
+            bool ground = ShipWalkMap.OnMap(transform.position, out var floor) && floor == FloorKind.Ground;
+            var place = HopLocation.Line(HopLocation.Of(InFacility, IsAboard(round), ground), InFacility ? InteriorName() : "");
             var local = round.elevatorTransform != null ? round.elevatorTransform.InverseTransformPoint(transform.position) : transform.position;
             string blocker = _hopper != null && _hopper.LastBlocker.Length > 0 ? $", blocker {_hopper.LastBlocker}" : "";
             if (why == HopRefusal.PathBlocked && _lastNarrow > 0f)
                 blocker += $", opening {_lastNarrow:0.00} m (needs {GoodForBusinessPlugin.ModConfig.SqueezeMinOpening.Value * 2f * (_hopper != null ? _hopper.Radius : 0f):0.00} m)";
             ModLog.Debug(
-                $"Slime cannot hop: ship-local {local}, size stage {SizeStage.Value}, mode {_mode}, refused by {(why == HopRefusal.None ? "no hop allowed now" : why.ToString())}{blocker}. {_hopInfo}.");
+                $"Slime cannot hop: ship-local {local}, size stage {SizeStage.Value}, mode {_mode}, {place}, refused by {(why == HopRefusal.None ? "no hop allowed now" : why.ToString())}{blocker}. {_hopInfo}.");
         }
 
         /// <summary>Host only. Moves the slime to a world point: a short scripted arc when near, else a jump.</summary>
@@ -2053,6 +2126,17 @@ namespace GoodForBusiness.Slimes
                 transform.SetParent(round.elevatorTransform, true);
             transform.localPosition = elevatorLocal;
             serverPosition = transform.position;
+            if (IsServer && InFacility != inside)
+            {
+                _goal3 = null;
+                _ladderGoal = transform.position;
+                _plan.SetGoal(Flat2(transform.position), false);
+                _ladderStall.Reset();
+                _ladderTries.Reset();
+                _stallBackoffUntil = 0f;
+                _stallRepeats = 0;
+                _indoorFailures = 0;
+            }
             InFacility = inside;
             SetEnemyOutside(!inside);
             _mode = inside ? Mode.Inside : Mode.Idle;

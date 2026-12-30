@@ -105,7 +105,7 @@ namespace GoodForBusiness.Slimes
             => SpitPrefab(goo, item.spawnPrefab, landing, aboard, round, scrapValue, null, happy);
 
         /// <summary>Same as <see cref="SpitAt"/>, for a network prefab. The prefab must hold a GrabbableObject and a NetworkObject.</summary>
-        internal static GrabbableObject SpitPrefab(BusinessGooAI goo, GameObject prefab, Vector3 landing, bool aboard, StartOfRound round, int scrapValue = 0, Action<GrabbableObject>? beforeRpc = null, bool happy = true, bool mark = true, float peak = 0f, bool credit = false)
+        internal static GrabbableObject SpitPrefab(BusinessGooAI goo, GameObject prefab, Vector3 landing, bool aboard, StartOfRound round, int scrapValue = 0, Action<GrabbableObject>? beforeRpc = null, bool happy = true, bool mark = true, float peak = 0f, bool credit = false, Vector3? startOverride = null)
         {
             var origin = goo.transform.position;
             var body = origin + Vector3.up * 0.4f;
@@ -125,6 +125,7 @@ namespace GoodForBusiness.Slimes
             var toward = landing - origin;
             toward.y = 0f;
             var start = origin + Vector3.up * (0.8f * BodyHeight(goo)) + (toward.sqrMagnitude > 1e-4f ? toward.normalized : Vector3.zero) * (0.3f * radius);
+            if (startOverride.HasValue) start = startOverride.Value;
             var startLocal = parent != null ? parent.InverseTransformPoint(start) : start;
             var landingLocal = parent != null ? parent.InverseTransformPoint(landing) : landing;
             if (goo.Sync != null)

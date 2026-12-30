@@ -15,6 +15,7 @@ namespace GoodForBusiness.Slimes
         private readonly List<Piece> _pieces = new List<Piece>();
         private readonly List<(Transform T, Vector3 Pos, Vector3 Scale)> _steam = new List<(Transform, Vector3, Vector3)>();
         private Renderer? _beacon;
+        private Transform? _pocket;
         private bool _dead, _heldByLocal, _lit;
 
         /// <summary>Set by the baby slime. True while the host says a monster is drawn. Dead slimes leave it unset.</summary>
@@ -27,6 +28,17 @@ namespace GoodForBusiness.Slimes
         }
 
         internal void AddSteam(Transform t, Vector3 pos, Vector3 scale) => _steam.Add((t, pos, scale));
+        internal bool HasPocket => _pocket != null;
+        internal void SetPocket(Transform pocket) => _pocket = pocket;
+
+        public void SetLoaded(bool loaded)
+        {
+            if (_pocket == null) return;
+            var (width, depth, offsetZ) = SlimeDecor.PocketFit(loaded);
+            _pocket.localScale = new Vector3(width, 1f, depth);
+            _pocket.localPosition = Vector3.forward * offsetZ;
+        }
+
         internal void SetBeacon(Renderer r) => _beacon = r;
 
         internal void Finish(bool dead)

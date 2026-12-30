@@ -101,7 +101,8 @@ namespace GoodForBusiness.Slimes
         {
             EndGuard("leaving the facility");
             EndDistraction("leaving the facility");
-            if (noWalk || !inDoor.HasValue || !outDoor.HasValue) { TeleportToShipIfOutside("recall or no way out"); return true; }
+            if (ShipRecall.Active) { TeleportToShipIfOutside("recall"); return true; }
+            if (noWalk || !inDoor.HasValue || !outDoor.HasValue) { BeginIndoorHome(round, "trip ended"); return true; }
             if (!_diLeaving)
             {
                 _diLeaving = true;

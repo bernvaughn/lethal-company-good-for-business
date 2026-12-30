@@ -224,7 +224,7 @@ namespace GoodForBusiness.Slimes
                 _plan.Rest(0.1f);
                 return;
             }
-            if (InFacility) { TeleportToShipIfOutside("gave up"); return; }
+            if (InFacility) { BeginIndoorHome(round, "gave up"); return; }
             _mode = Mode.Returning;
             var g = HomeGoal(round);
             _plan.SetGoal((g.x, g.z), true);

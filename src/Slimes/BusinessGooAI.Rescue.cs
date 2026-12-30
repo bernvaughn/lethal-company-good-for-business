@@ -321,7 +321,8 @@ namespace GoodForBusiness.Slimes
                     return true;
                 case RescueAction.TeleportHome:
                     ClearRescue();
-                    TeleportToShipIfOutside();
+                    if (InFacility && !ShipRecall.Active) BeginIndoorHome(round, "trip ended");
+                    else TeleportToShipIfOutside();
                     return true;
             }
             return false;

@@ -16,6 +16,7 @@ namespace GoodForBusiness.Slimes
         public float MaxRise;
         /// <summary>Use the open-ground body check, as outside the ship.</summary>
         public bool Outside;
+        public bool Facility;
         /// <summary>The goal is the next point of a path. The progress check is skipped: the path is recomputed after each hop.</summary>
         public bool Leg;
         /// <summary>Refuse a target inside the ship room. A too-big slime roams outside and never enters it.</summary>
@@ -613,8 +614,15 @@ namespace GoodForBusiness.Slimes
         {
             k = 1f;
             var elevator = round.elevatorTransform;
-            bool outside = rules.Outside;
-            if (!FloorY(worldFrom + Vector3.up * HopFloor.StartLift, worldFrom.y, HopFloor.StartSpan, out float floorY, out _)) { _tally.Add(HopRefusal.NoFloor); return false; }
+            bool outside = rules.Outside || rules.Facility;
+            float floorY;
+            if (rules.Facility)
+            {
+                var start = FacilitySurfaces(worldFrom + Vector3.up * HopFloor.StartLift, HopFloor.StartSpan, worldFrom.y, FacilityFloor.SearchRadius);
+                if (start.Count == 0) { _tally.Add(HopRefusal.NoFloor); return false; }
+                floorY = start[0].y;
+            }
+            else if (!FloorY(worldFrom + Vector3.up * HopFloor.StartLift, worldFrom.y, HopFloor.StartSpan, out floorY, out _)) { _tally.Add(HopRefusal.NoFloor); return false; }
             float lift = worldFrom.y - floorY;
 
             var bounds = round.shipInnerRoomBounds != null ? round.shipInnerRoomBounds.bounds : new Bounds(worldFrom, Vector3.one * 100f);
@@ -666,7 +674,9 @@ namespace GoodForBusiness.Slimes
                 // A map leg's step limit grows with the hop length: a long hop crosses several stair steps in one hop.
                 float flatHop = Mathf.Sqrt((c.x - worldFrom.x) * (c.x - worldFrom.x) + (c.z - worldFrom.z) * (c.z - worldFrom.z));
                 float stepLimit = rules.Leg && rules.MaxRise > 0f ? Mathf.Max(tolerance, HopLanding.LegStepLimit(flatHop)) : tolerance;
-                var surfaces = FloorSurfaces(new Vector3(c.x, HopLanding.ProbeTop(floorY, expected, stepLimit), c.z), HopLanding.ProbeSpan(floorY, expected, stepLimit));
+                var top = new Vector3(c.x, HopLanding.ProbeTop(floorY, expected, stepLimit), c.z);
+                float span = HopLanding.ProbeSpan(floorY, expected, stepLimit);
+                var surfaces = rules.Facility ? FacilitySurfaces(top, span, expected, stepLimit) : FloorSurfaces(top, span);
                 var cc = c;
                 var landing = HopLanding.Decide(floorY, expected,
                     new LandingRules { StepLimit = stepLimit, MapGate = mapGate, MapGateInside = rules.Leg, SkipSweepOnMapStep = rules.Leg },
@@ -811,6 +821,27 @@ namespace GoodForBusiness.Slimes
         }
 
         private bool IsMine(Collider col) => col.transform.IsChildOf(transform);
+
+        private List<(float y, bool ship)> FacilitySurfaces(Vector3 from, float span, float expected, float tolerance)
+        {
+            var surfaces = new List<(float y, bool ship)>();
+            foreach (var hit in Physics.RaycastAll(from, Vector3.down, span, FloorMask.Facility, QueryTriggerInteraction.Ignore))
+            {
+                if (IsMine(hit.collider) || hit.normal.y < 0.6f || hit.collider.attachedRigidbody != null) continue;
+                surfaces.Add((hit.point.y, false));
+            }
+            float? floor = FacilityFloor.Pick(surfaces, expected, tolerance);
+            var point = new Vector3(from.x, expected, from.z);
+            if (!floor.HasValue && UnityEngine.AI.NavMesh.SamplePosition(point, out var nav, FacilityFloor.SearchRadius, UnityEngine.AI.NavMesh.AllAreas))
+            {
+                var delta = nav.position - point;
+                delta.y = 0f;
+                floor = FacilityFloor.Pick(surfaces, expected, tolerance, nav.position.y, delta.magnitude);
+            }
+            surfaces.Clear();
+            if (floor.HasValue) surfaces.Add((floor.Value, false));
+            return surfaces;
+        }
 
         /// <summary>
         /// The floor under a point: the hit nearest expectedY on a ray of the given length. A rail or a ceiling in the way

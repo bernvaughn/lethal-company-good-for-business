@@ -85,15 +85,59 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void NoPartSitsDeepInsideTheBodyExceptHandlesAndHatBases()
+        public void EveryPartReachesTheUnitSurfaceIncludingTheClassicHandle()
         {
-            foreach (var k in Kinds.Where(k => k != SlimeType.Porter)) // the Porter handle floats inside its see-through body, as it did
-                foreach (var p in SlimeDecor.For(k))
+            foreach (var p in Kinds.SelectMany(SlimeDecor.For).Concat(SlimeDecor.ClassicHandle))
+            {
+                // Rings and ribs have a pivot in empty space. Check the actual baked geometry too.
+                float radius = MathF.Sqrt(p.Pos.X * p.Pos.X + p.Pos.Y * p.Pos.Y + p.Pos.Z * p.Pos.Z);
+                Assert.True(radius + p.Extent >= 1f, p.Name + " is buried at " + radius);
+                var mesh = DecorMesh.Bake(new[] { p });
+                float reach = 0f;
+                for (int i = 0; i < mesh.Positions.Length; i += 3)
                 {
-                    float r = (float)Math.Sqrt(p.Pos.X * p.Pos.X + p.Pos.Y * p.Pos.Y + p.Pos.Z * p.Pos.Z);
-                    if (p.Shape == DecorShape.Torus && p.Pos.X == 0f && p.Pos.Y == 0f && p.Pos.Z == 0f) continue; // ribs are centred on the body
-                    Assert.True(r > 0.5f || p.Extent > 0.3f, k + " " + p.Name + " is buried at " + r);
+                    float x = mesh.Positions[i], y = mesh.Positions[i + 1], z = mesh.Positions[i + 2];
+                    reach = Math.Max(reach, x * x + y * y + z * z);
                 }
+                Assert.True(reach >= 1f, p.Name + " never reaches the surface");
+            }
+        }
+
+        [Fact]
+        public void ClassicHandleFeetStandOnTheDome()
+        {
+            var legs = SlimeDecor.ClassicHandle.Where(p => p.Name != "HandleTop").ToArray();
+            Assert.Equal(2, legs.Length);
+            foreach (var leg in legs)
+                Assert.Equal(SlimeDecor.Dome(leg.Pos.X), leg.Pos.Y - leg.Scale.Y, 5);
+        }
+
+        [Fact]
+        public void BackpackLeavesTheFaceClear()
+        {
+            var pack = SlimeDecor.For(SlimeType.Porter);
+            Assert.Equal(2, pack.Count(p => p.Color == DecorColor.Leather));
+            var roll = Assert.Single(pack, p => p.Color == DecorColor.Bedroll);
+            Assert.InRange(roll.Pos.Y - roll.Scale.X, 0.97f, 1f);
+            Assert.Contains(pack, p => p.Name == "Flap");
+            Assert.DoesNotContain(pack, p => p.Name.StartsWith("Handle") || p.Name.Contains("Tag"));
+            Assert.False(SlimeDecor.HidesWhenHeld(DecorGroup.Pocket));
+            var pocket = DecorMesh.Bake(pack.Where(p => p.Group == DecorGroup.Pocket).ToArray());
+            for (int i = 1; i < pocket.Positions.Length; i += 3)
+                Assert.InRange(pocket.Positions[i], SlimeMesh.DefaultFloorY, -0.055f);
+        }
+
+        [Fact]
+        public void LoadedPocketBulgesForwardAndWidensWithoutLeavingTheBody()
+        {
+            var pocket = DecorMesh.Bake(SlimeDecor.For(SlimeType.Porter).Where(p => p.Group == DecorGroup.Pocket).ToArray());
+            var empty = SlimeDecor.PocketFit(false);
+            var full = SlimeDecor.PocketFit(true);
+            Assert.Equal((1f, 1f, 0f), empty);
+            var z = pocket.Positions.Where((_, i) => i % 3 == 2).ToArray();
+            Assert.Equal(z.Min(), z.Min() * full.Depth + full.OffsetZ, 5);
+            Assert.True(z.Max() * full.Depth + full.OffsetZ > z.Max() + 0.1f);
+            Assert.True(full.Width > empty.Width);
         }
 
         [Fact]
