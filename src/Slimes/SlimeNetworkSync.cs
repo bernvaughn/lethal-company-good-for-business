@@ -1127,9 +1127,13 @@ namespace GoodForBusiness.Slimes
 
         private float _lastWatchLog = -100f;
 
+        /// <summary>Host. Until this time a win dance or loss flinch plays, and the slime stays on its spot.</summary>
+        internal float CasinoReactUntil;
+
         private void ApplyCasino(CasinoReact react, Vector3 point, int step)
         {
             float seconds = CasinoReaction.Seconds(react);
+            if (CasinoReaction.IsWin(react) || CasinoReaction.IsLoss(react)) CasinoReactUntil = Time.time + seconds;
             if (react == CasinoReact.Watch) seconds = 1.2f; // refreshed while the game runs
             if (CasinoReaction.IsWin(react))
             {

@@ -8,6 +8,9 @@ namespace GoodForBusiness.Logic
         public const float CasinoWatchMetersDefault = 10f;
         public const float CasinoWatchMetersMin = 2f;
         public const float CasinoWatchMetersMax = 40f;
+        public const float CasinoWatchDistanceDefault = 2.5f;
+        public const float CasinoWatchDistanceMin = 2f;
+        public const float CasinoWatchDistanceMax = 5f;
 
         public const int RarityMin = 0;
         public const int EggValueMin = 1;

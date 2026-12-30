@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using GoodForBusiness.Compat;
 using GoodForBusiness.Logic;
 using Unity.Netcode;
 using UnityEngine;
@@ -27,6 +28,8 @@ namespace GoodForBusiness.Slimes
         public bool NoExitDoorSqueeze;
         /// <summary>The slime carries a load home. Within the last hops it passes the door keep-out and idle slimes (see RightOfWay).</summary>
         public bool Carrier;
+        /// <summary>Inside the casino: the floor height. A landing must be on this floor, inside the casino. Null is off.</summary>
+        public float? CasinoFloorY;
 
         public static HopRules Default(bool outside) => new HopRules { KeepInBox = !outside, KeepFromDoor = !outside, Outside = outside };
     }
@@ -721,6 +724,12 @@ namespace GoodForBusiness.Slimes
                 if (landing != Landing.Ok)
                 {
                     Refuse(ToRefusal(landing), c, expected, cFloor, rules);
+                    return false;
+                }
+                if (rules.CasinoFloorY.HasValue
+                    && !CasinoFloor.Accept(rules.CasinoFloorY.Value, cFloor, CasinoWatch.Inside(new Vector3(c.x, cFloor, c.z))))
+                {
+                    _tally.Add(HopRefusal.OffCasinoFloor);
                     return false;
                 }
                 resSqueeze = false;

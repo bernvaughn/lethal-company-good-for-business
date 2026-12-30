@@ -108,6 +108,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> CasinoVisitCasino { get; }
         public ConfigEntry<bool> CasinoReactToGames { get; }
         public ConfigEntry<float> CasinoWatchMeters { get; }
+        public ConfigEntry<float> CasinoWatchDistance { get; }
 
 
         // Rescue slime (needs Hung to Dry)
@@ -653,6 +654,9 @@ namespace GoodForBusiness.Configuration
             CasinoWatchMeters = config.Bind("Casino Slime", "WatchMeters", ConfigRules.CasinoWatchMetersDefault,
                 new ConfigDescription("How far from a game a Casino Slime reacts to it, in metres. It reacts to the nearest game that is played.",
                     new AcceptableValueRange<float>(ConfigRules.CasinoWatchMetersMin, ConfigRules.CasinoWatchMetersMax)));
+            CasinoWatchDistance = config.Bind("Casino Slime", "WatchDistance", ConfigRules.CasinoWatchDistanceDefault,
+                new ConfigDescription("How far from the player a watching Casino Slime stands, in metres (the middle of a 1 m ring). It stays out of the player's view of the game. In a tight room it stands up to 5 m away.",
+                    new AcceptableValueRange<float>(ConfigRules.CasinoWatchDistanceMin, ConfigRules.CasinoWatchDistanceMax)));
             // Rescue slime
             RescueSlimeWeight = config.Bind("Rescue Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind exists only when Hung to Dry is installed.",

@@ -91,6 +91,7 @@ namespace GoodForBusiness.Compat
                 if (!IsHost) return;
                 if (e.Kind == CasinoEventKind.Result && Members.IsBroken(e.Game)) { /* watched, not reacted to */ }
                 var pos = new Vector3(e.X, e.Y, e.Z);
+                NotePlay(e, pos);
                 bool newRound = e.Kind == CasinoEventKind.Running && !Active.ContainsKey(key);
                 bool stepped = e.Kind == CasinoEventKind.Running && Active.TryGetValue(key, out var prev) && prev.Step != e.Step;
                 if (!(e.Kind == CasinoEventKind.Result && Members.IsBroken(e.Game)) && ModLog.DebugOn
@@ -113,6 +114,32 @@ namespace GoodForBusiness.Compat
             {
                 ModLog.WarnEvery($"Casino event failed: {ex.Message}");
             }
+        }
+
+        private static readonly Dictionary<ulong, (Vector3 game, float at)> LastPlays = new Dictionary<ulong, (Vector3, float)>();
+
+        /// <summary>Remembers where and when a player last played. Uses the event's player, else the nearest player inside within 4 m.</summary>
+        private static void NotePlay(CasinoGameEvent e, Vector3 pos)
+        {
+            ulong? who = e.Player;
+            if (!who.HasValue)
+            {
+                float best = 4f;
+                foreach (var p in PlayersInside())
+                {
+                    float d = Vector3.Distance(p.transform.position, pos);
+                    if (d <= best) { best = d; who = p.actualClientId; }
+                }
+            }
+            if (who.HasValue) LastPlays[who.Value] = (pos, Time.time);
+        }
+
+        /// <summary>Where and when a player last played a game. False when they never did.</summary>
+        public static bool LastPlay(ulong id, out Vector3 game, out float at)
+        {
+            if (LastPlays.TryGetValue(id, out var v)) { game = v.game; at = v.at; return true; }
+            game = default; at = 0f;
+            return false;
         }
 
         /// <summary>Called every frame on the host. Polls Plus, drops expired games.</summary>
@@ -606,6 +633,7 @@ namespace GoodForBusiness.Compat
         public static void Reset()
         {
             Active.Clear();
+            LastPlays.Clear();
             _building = null;
             _bounds = null;
             _door = null; _doorKey = ""; _doorLogged = ""; _interiorText = "";

@@ -133,7 +133,7 @@ namespace GoodForBusiness.Logic
     }
 
     /// <summary>Why a hop target was refused.</summary>
-    public enum HopRefusal { None, NotCloser, OutsideShipBox, DoorKeepOut, OtherSlime, Player, NoFloor, FloorStep, PathBlocked, BodyBlocked, OffMap, OpeningBusy, ExitDoor, DoorShut, InOpening }
+    public enum HopRefusal { None, NotCloser, OutsideShipBox, DoorKeepOut, OtherSlime, Player, NoFloor, FloorStep, PathBlocked, BodyBlocked, OffMap, OpeningBusy, ExitDoor, DoorShut, InOpening, OffCasinoFloor }
 
     /// <summary>Counts refusals in one target search and names the most common.</summary>
     public sealed class RefusalTally

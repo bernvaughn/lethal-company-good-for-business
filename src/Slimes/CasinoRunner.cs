@@ -44,6 +44,15 @@ namespace GoodForBusiness.Slimes
         private float _footSince;
         private float _chipWhyAt;
         private float _stepJumpAt;
+        private ulong? _watchedId;
+        private Vector3? _lastInside;
+        private bool _pushedOut;
+        private bool _forceRepick;
+        private float _nextBackOff;
+        private readonly List<(float x, float z)> _refused = new List<(float x, float z)>();
+        private Vector3? _roomFor;
+        private CasinoRoom.Shape? _room;
+        private const float BackOffGapSeconds = 0.5f;
 
         public CasinoRunner(BusinessGooAI goo) { _goo = goo; }
 
@@ -152,6 +161,7 @@ namespace GoodForBusiness.Slimes
             _dwellEnd = 0f;
             _climbFailed = _stopLogged = false;
             _footSpot = null;
+            _watchedId = null; _forceRepick = false; _pushedOut = false; _refused.Clear(); _roomFor = null;
             Log(what + ".");
         }
 
@@ -279,9 +289,28 @@ namespace GoodForBusiness.Slimes
                 _phase = CasinoVisitPhase.Inside; _failedHops = 0;
                 Log($"entered the casino at ({pos.x:0.0}, {pos.y:0.0}, {pos.z:0.0}).");
             }
+            if (in_) { _lastInside = pos; _pushedOut = false; }
             if (!in_)
             {
-                if (_phase == CasinoVisitPhase.Inside) { _phase = CasinoVisitPhase.ToCasino; _leg = Leg.Door; _failedHops = 0; Log($"carried or pushed out of the casino to ({pos.x:0.0}, {pos.y:0.0}, {pos.z:0.0}); going straight back in."); }
+                if (_phase == CasinoVisitPhase.Inside)
+                {
+                    _phase = CasinoVisitPhase.ToCasino; _leg = Leg.Door; _failedHops = 0;
+                    if (_lastInside.HasValue && CasinoFloor.HopBack(Vector3.Distance(pos, _lastInside.Value)))
+                    {
+                        _pushedOut = true;
+                        Log($"pushed out {Vector3.Distance(pos, _lastInside.Value):0.0} m from the floor at ({pos.x:0.0}, {pos.y:0.0}, {pos.z:0.0}); hopping back in.");
+                    }
+                    else Log($"carried or pushed out of the casino to ({pos.x:0.0}, {pos.y:0.0}, {pos.z:0.0}); going straight back in.");
+                }
+                if (_pushedOut && _lastInside.HasValue && _failedHops < CasinoVisit.MaxFailedHops)
+                {
+                    // Close to the floor: hop back to where it stood. No super jump.
+                    _goo.CasinoJumpDoor = null;
+                    _goal = _lastInside.Value;
+                    _hold = false;
+                    _goo.ScavGoal(_goal, false);
+                    return true;
+                }
                 var door = CasinoWatch.Door();
                 if (door == null) { _block = CasinoBlock.NoDoor; return StopAtEntrance(pos, CasinoBlock.NoDoor); }
                 // The entrance step is always there: jump it at once, with no stall first.
@@ -298,7 +327,7 @@ namespace GoodForBusiness.Slimes
                     BusinessGooAI.DoorTurns.NoteEnter("casino", Time.time);
                     _leg = Leg.Doorway; _failedHops = 0; Log("at the door, going through.");
                 }
-                _goo.CasinoJumpDoor = _leg == Leg.Door && !_goo.IsTooBig
+                _goo.CasinoJumpDoor = _leg == Leg.Door && !_goo.IsTooBig && !_pushedOut
                     ? new DoorTarget("casino", "casino entrance", door.Outside, door.NormalX, door.NormalZ, Mathf.Max(1f, door.Width / 2f))
                     : (DoorTarget?)null;
                 _goal = _leg == Leg.Door ? door.Outside : door.Inside;
@@ -307,7 +336,7 @@ namespace GoodForBusiness.Slimes
                 return true;
             }
             if (_phase == CasinoVisitPhase.ToCasino) _phase = CasinoVisitPhase.Inside;
-            var game = WatchedGame(inside, out var player);
+            var game = ChooseGame(inside, pos, out var player);
             bool touring = false;
             if (game.HasValue) { _tourPos = null; _dwellEnd = 0f; }
             else
@@ -321,31 +350,50 @@ namespace GoodForBusiness.Slimes
                 _hold = true;
                 return true;
             }
-            bool newGame = !_gamePos.HasValue || Vector3.Distance(_gamePos.Value, game.Value) > 1f;
+            bool reacting = _goo.Sync != null && Time.time < _goo.Sync.CasinoReactUntil;
+            if (player != null && _gamePos.HasValue && Time.time >= _nextBackOff)
+            {
+                var pp = player.transform.position;
+                var gp = (game.Value.x, game.Value.z);
+                float myRb = EquipmentDrop.BodyRadius(_goo);
+                bool atSpot = Flat(pos, _goal) <= SpotReach;
+                if ((atSpot && CasinoSpot.NeedsBackOff((pos.x, pos.z), myRb, (pp.x, pp.z), gp)) || CasinoSpot.NeedsBackOff((_goal.x, _goal.z), myRb, (pp.x, pp.z), gp))
+                {
+                    _nextBackOff = Time.time + BackOffGapSeconds;
+                    _forceRepick = true;
+                    _nextPick = 0f;
+                    Log($"backing off: player {Flat(pos, pp):0.0} m away.");
+                }
+            }
+            bool newGame = _forceRepick || !_gamePos.HasValue || Vector3.Distance(_gamePos.Value, game.Value) > 1f;
+            if (newGame && reacting && !_forceRepick && _gamePos.HasValue) newGame = false; // finish the dance or flinch on the spot
             if (newGame && Time.time >= _nextPick)
             {
                 _nextPick = Time.time + PickGapSeconds;
-                if (PickSpot(game.Value, player, out var spot))
+                bool forced = _forceRepick;
+                _forceRepick = false;
+                if (PickSpot(game.Value, player, touring, out var spot, out string line))
                 {
                     _gamePos = game.Value;
                     _goal = spot;
                     _hold = false;
                     _nextFace = 0f;
-                    Log($"watching a game at {game.Value}, spot {spot}.");
+                    Log(line);
                 }
                 else if (touring)
                 {
                     _tourPos = null; _gamePos = null; _dwellEnd = 0f; // no free spot at this game: take another
                 }
-                else if (_gamePos == null)
+                else if (_gamePos == null || forced)
                 {
                     _gamePos = game.Value; // no free spot: watch from here, and look again later
                     _goal = pos;
                     _hold = true;
+                    Log(line + "; watching from here.");
                 }
             }
             if (!_gamePos.HasValue) { _hold = true; return true; }
-            if (Flat(pos, _goal) <= SpotReach) _hold = true;
+            if (Flat(pos, _goal) <= SpotReach || (reacting && !_forceRepick)) _hold = true;
             else { _hold = false; _goo.ScavGoal(_goal, false); }
             if (_hold && touring && _dwellEnd <= 0f)
             {
@@ -354,6 +402,16 @@ namespace GoodForBusiness.Slimes
                 Log($"at a game at ({game.Value.x:0.0}, {game.Value.z:0.0}) for {dwell:0} s.");
             }
             if (_hold) FaceGame();
+            return true;
+        }
+
+        /// <summary>Called by the slime when its walk to the spot stalls inside the casino: refuse the goal and pick another spot.</summary>
+        internal bool OnStalled(Vector3 pos)
+        {
+            _refused.Add((_goal.x, _goal.z));
+            _forceRepick = true;
+            _nextPick = 0f;
+            Log($"stalled at ({pos.x:0.0}, {pos.z:0.0}); picking another spot.");
             return true;
         }
 
@@ -390,47 +448,60 @@ namespace GoodForBusiness.Slimes
             if (point.HasValue) _goo.Sync?.HostCasinoFace(point.Value, FaceRefreshSeconds + 5f);
         }
 
-        /// <summary>The position of the game a player uses: a game that runs near a player inside, else the nearest game to a player.</summary>
-        private Vector3? WatchedGame(List<PlayerControllerB> inside, out PlayerControllerB? who)
+        /// <summary>
+        /// The game of the player to watch, or null when nobody plays near a game. The watched player stays while they qualify
+        /// (see CasinoFollow), also after the result.
+        /// </summary>
+        private Vector3? ChooseGame(List<PlayerControllerB> inside, Vector3 pos, out PlayerControllerB? who)
         {
             who = null;
-            Vector3? best = null;
-            float bestD = float.MaxValue;
-            // A game that runs wins.
+            var states = new List<CasinoPlayerState>();
             foreach (var p in inside)
             {
-                if (!CasinoWatch.NearestActive(p.transform.position, out var a, out float d) || a == null || d > 6f) continue;
-                if (d < bestD) { bestD = d; best = a.Pos; who = p; }
+                var pp = p.transform.position;
+                float active = CasinoWatch.NearestActive(pp, out _, out float da) ? da : float.MaxValue;
+                float near = CasinoWatch.NearestGame(pp, 100f, out _, out float dg) ? dg : float.MaxValue;
+                float since = CasinoWatch.LastPlay(p.actualClientId, out _, out float at) ? Time.time - at : float.MaxValue;
+                states.Add(new CasinoPlayerState(p.actualClientId, active, near, since));
             }
-            if (best.HasValue) return best;
-            foreach (var p in inside)
+            var id = CasinoFollow.Pick(states, _watchedId);
+            if (!id.HasValue)
             {
-                if (!CasinoWatch.NearestGame(p.transform.position, 3.5f, out var g, out float d)) continue;
-                if (d < bestD) { bestD = d; best = g.Pos; who = p; }
+                if (_watchedId.HasValue) { Log("no player plays near a game; touring."); _gamePos = null; }
+                _watchedId = null;
+                return null;
             }
-            // Keep the current game while the player still stands near it.
-            return best;
+            foreach (var p in inside) if (p.actualClientId == id.Value) { who = p; break; }
+            if (who == null) { _watchedId = null; return null; }
+            if (_watchedId != id)
+            {
+                _watchedId = id;
+                _gamePos = null; // a new player: pick a spot at once
+                _refused.Clear();
+            }
+            var at2 = who.transform.position;
+            if (CasinoWatch.NearestActive(at2, out var a, out float d) && a != null && d <= CasinoFollow.RunningMeters) return a.Pos;
+            if (CasinoWatch.LastPlay(id.Value, out var last, out _) && Vector3.Distance(at2, last) <= CasinoFollow.NearGameMeters) return last;
+            if (CasinoWatch.NearestGame(at2, CasinoFollow.NearGameMeters, out var g, out _)) return g.Pos;
+            return null;
         }
 
-        private bool PickSpot(Vector3 game, PlayerControllerB? player, out Vector3 spot)
+        private static float GameRadius(Vector3 game)
         {
-            spot = default;
-            var g2 = (game.x, game.z);
-            (float x, float z)? playerXZ = player != null ? (player.transform.position.x, player.transform.position.z) : ((float, float)?)null;
-            (float x, float z)? interact = null;
-            var interactPos = NearestInteract(game, player != null ? player.transform.position : game);
-            if (interactPos.HasValue) interact = (interactPos.Value.x, interactPos.Value.z);
-            var cands = new List<(float x, float z)>();
-            var ground = new Dictionary<(float, float), Vector3>();
-            foreach (var c in CasinoSpot.Candidates(g2))
+            if (!CasinoWatch.NearestGame(game, 1f, out var g, out _) || g.Root == null) return 0.5f;
+            Bounds? b = null;
+            foreach (var r in g.Root.GetComponentsInChildren<Renderer>(false))
             {
-                var gp = FloorAt(new Vector3(c.x, game.y, c.z), game.y);
-                if (!gp.HasValue) continue;
-                cands.Add(c);
-                ground[c] = gp.Value;
+                if (r == null || !r.enabled) continue;
+                if (b.HasValue) { var x = b.Value; x.Encapsulate(r.bounds); b = x; } else b = r.bounds;
             }
+            if (!b.HasValue) return 0.5f;
+            return Mathf.Clamp(Mathf.Max(b.Value.extents.x, b.Value.extents.z), 0.5f, 2f);
+        }
+
+        private List<(float x, float z, float r)> OtherSlimes()
+        {
             var others = new List<(float x, float z, float r)>();
-            float myR = EquipmentDrop.BodyRadius(_goo);
             foreach (var s in SlimeNetworkSync.All)
             {
                 if (s == null || s == _goo.Sync || s.SlimeKind != SlimeType.Casino || !s.Grown.Value) continue;
@@ -438,9 +509,124 @@ namespace GoodForBusiness.Slimes
                 var op = other != null && other.Casino != null && other.Casino.Active && other.Casino.Waiting ? other.Casino.Goal : s.transform.position;
                 others.Add((op.x, op.z, EquipmentDrop.BodyRadius(other != null ? other : _goo)));
             }
-            if (!CasinoSpot.Pick(g2, interact, playerXZ, cands, others, myR, new System.Random(), out var pick, out _)) return false;
-            spot = ground[pick];
+            return others;
+        }
+
+        private bool PickSpot(Vector3 game, PlayerControllerB? player, bool touring, out Vector3 spot, out string line)
+        {
+            spot = default;
+            line = "";
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            float myR = EquipmentDrop.BodyRadius(_goo);
+            float gameR = GameRadius(game);
+            var others = OtherSlimes();
+            foreach (var r in _refused) others.Add((r.x, r.z, myR));
+            string who = player != null ? player.playerUsername : "nobody";
+            if (touring || player == null) return PickTourSpot(game, gameR, others, myR, out spot, out line);
+
+            var pp = player.transform.position;
+            var playerXZ = (pp.x, pp.z);
+            var gameXZ = (game.x, game.z, gameR);
+            // A game in a room too small for the body is watched from the hall in front of its doorway.
+            var room = ReadRoom(game);
+            if (room != null && room.HasOpening && CasinoRoom.TooSmall(room.RoomRadius, room.OpeningWidth, myR))
+            {
+                int taken = others.Count + 1;
+                var doorSpots = CasinoRoom.DoorSpots(room.Threshold, room.Out, room.OpeningWidth, myR, Math.Max(3, taken));
+                foreach (var ds in doorSpots)
+                {
+                    bool free = true;
+                    foreach (var o in others) if (Mathf.Sqrt((o.x - ds.x) * (o.x - ds.x) + (o.z - ds.z) * (o.z - ds.z)) < o.r + myR + LaunchSpots.ApartExtra) { free = false; break; }
+                    if (!free) continue;
+                    var gp = FloorAt(new Vector3(ds.x, pp.y, ds.z), pp.y);
+                    if (!gp.HasValue || !CasinoWatch.Inside(gp.Value) || !_goo.BodyFitsAt(gp.Value)) continue;
+                    spot = gp.Value;
+                    line = $"small room: watching from the doorway at ({spot.x:0.0}, {spot.y:0.0}, {spot.z:0.0}), {Mathf.Sqrt((ds.x - room.Threshold.x) * (ds.x - room.Threshold.x) + (ds.z - room.Threshold.z) * (ds.z - room.Threshold.z)):0.0} m back, opening {room.OpeningWidth:0.0} m (search {watch.Elapsed.TotalMilliseconds:0.0} ms)";
+                    return true;
+                }
+                // No doorway spot is free: fall through to the player ring.
+            }
+
+            var cands = new List<CasinoSpot.Cand>();
+            var ground = new Dictionary<(float, float), Vector3>();
+            float watchDist = GoodForBusinessPlugin.ModConfig.CasinoWatchDistance.Value;
+            int probed = 0;
+            var mask = StartOfRound.Instance != null ? StartOfRound.Instance.collidersAndRoomMaskAndDefault : Physics.DefaultRaycastLayers;
+            foreach (var c in CasinoSpot.CandidatesAroundPlayer(playerXZ))
+            {
+                // Cheap rules first, so the physics checks run only for points that can win.
+                if (CasinoSpot.InCone(playerXZ, (game.x, game.z), c)) continue;
+                if (Mathf.Sqrt((c.x - game.x) * (c.x - game.x) + (c.z - game.z) * (c.z - game.z)) - gameR - myR < CasinoSpot.MinFromGameEdge) continue;
+                if (watch.Elapsed.TotalMilliseconds > 8.0) break; // spread nothing over frames: stop and use what we have
+                var gp = FloorAt(new Vector3(c.x, pp.y, c.z), pp.y);
+                probed++;
+                if (!gp.HasValue || !CasinoFloor.Accept(pp.y, gp.Value.y, CasinoWatch.Inside(gp.Value))) continue;
+                if (!_goo.BodyFitsAt(gp.Value)) continue;
+                var from = gp.Value + Vector3.up * 0.5f;
+                var to = new Vector3(game.x, gp.Value.y + 0.5f, game.z);
+                var dir = to - from;
+                float len = dir.magnitude;
+                bool sight = len < 0.1f || !Physics.Linecast(from, from + dir / len * Mathf.Max(0.1f, len - gameR - 0.2f), mask, QueryTriggerInteraction.Ignore);
+                cands.Add(new CasinoSpot.Cand(c.x, c.z, sight));
+                ground[(c.x, c.z)] = gp.Value;
+            }
+            var res = CasinoSpot.PickNearPlayer(playerXZ, gameXZ, cands, others, myR, watchDist, new System.Random());
+            double ms = watch.Elapsed.TotalMilliseconds;
+            if (!res.Found)
+            {
+                line = $"no watch spot for {who} at ({game.x:0.0}, {game.z:0.0}): {res.RefusalText()}, {cands.Count} of {probed} points on the floor (search {ms:0.0} ms)";
+                return false;
+            }
+            spot = ground[res.Spot];
+            var dp = Mathf.Sqrt((spot.x - pp.x) * (spot.x - pp.x) + (spot.z - pp.z) * (spot.z - pp.z));
+            var dg = Mathf.Sqrt((spot.x - game.x) * (spot.x - game.x) + (spot.z - game.z) * (spot.z - game.z));
+            string refused = res.RefusalText();
+            line = $"watching {who} at a game at ({game.x:0.0}, {game.z:0.0}): spot ({spot.x:0.0}, {spot.z:0.0}), {dp:0.0} m from the player, {dg:0.0} m from the game"
+                + (res.Fallback ? $" (fallback, ring full: {refused})" : res.Behind ? ", behind" : ", beside")
+                + (!res.Fallback && refused != "none" ? $"; refused: {refused}" : "") + $" (search {ms:0.0} ms, {probed} points)";
             return true;
+        }
+
+        private bool PickTourSpot(Vector3 game, float gameR, List<(float x, float z, float r)> others, float myR, out Vector3 spot, out string line)
+        {
+            spot = default;
+            line = $"no free spot at the game at ({game.x:0.0}, {game.z:0.0})";
+            var g2 = (game.x, game.z);
+            (float x, float z)? interact = null;
+            var interactPos = NearestInteract(game, game);
+            if (interactPos.HasValue) interact = (interactPos.Value.x, interactPos.Value.z);
+            var cands = new List<(float x, float z)>();
+            var ground = new Dictionary<(float, float), Vector3>();
+            foreach (var c in CasinoSpot.Candidates(g2))
+            {
+                if (Mathf.Sqrt((c.x - game.x) * (c.x - game.x) + (c.z - game.z) * (c.z - game.z)) - gameR - myR < CasinoSpot.MinFromGameEdge) continue;
+                var gp = FloorAt(new Vector3(c.x, game.y, c.z), game.y);
+                if (!gp.HasValue || !CasinoFloor.Accept(game.y, gp.Value.y, CasinoWatch.Inside(gp.Value))) continue;
+                cands.Add(c);
+                ground[c] = gp.Value;
+            }
+            if (!CasinoSpot.Pick(g2, interact, null, cands, others, myR, new System.Random(), out var pick, out _)) return false;
+            spot = ground[pick];
+            line = $"touring: watching a game at ({game.x:0.0}, {game.z:0.0}), spot ({spot.x:0.0}, {spot.z:0.0})";
+            return true;
+        }
+
+        /// <summary>The room round a game, read once per game from horizontal rays at 1 m height.</summary>
+        private CasinoRoom.Shape? ReadRoom(Vector3 game)
+        {
+            if (_roomFor.HasValue && Vector3.Distance(_roomFor.Value, game) < 1f) return _room;
+            _roomFor = game;
+            var mask = StartOfRound.Instance != null ? StartOfRound.Instance.collidersAndRoomMaskAndDefault : Physics.DefaultRaycastLayers;
+            var hits = new List<(float angle, float dist)>();
+            var origin = game + Vector3.up * 1f;
+            for (int i = 0; i < 36; i++)
+            {
+                float a = i * 10f;
+                var dir = new Vector3(Mathf.Sin(a * Mathf.Deg2Rad), 0f, Mathf.Cos(a * Mathf.Deg2Rad));
+                hits.Add((a, Physics.Raycast(origin, dir, out var hit, 12f, mask, QueryTriggerInteraction.Ignore) ? hit.distance : float.PositiveInfinity));
+            }
+            _room = CasinoRoom.Read((game.x, game.z), hits);
+            return _room;
         }
 
         private static Vector3? NearestInteract(Vector3 game, Vector3 from)
@@ -507,12 +693,13 @@ namespace GoodForBusiness.Slimes
         /// <summary>Once per landing: how many cells of the lowered floor the probed walk data links to the door.</summary>
         private void LogLoweredFloor(StartOfRound round)
         {
-            if (!Debug || _floorLogged == _landing || !ProbedGround.Active(round)) return;
+            if (!Debug || _floorLogged == _landing || Time.time < _landedAt + 5f || !ProbedGround.Active(round)) return;
             var door = CasinoWatch.Door();
             var b = CasinoWatch.Bounds;
             if (door == null || !b.HasValue) return;
             _floorLogged = _landing;
-            int cells = 0, reach = 0;
+            int cells = 0, reach = 0, paths = 0;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             var bb = b.Value;
             for (float x = bb.min.x; x <= bb.max.x; x += 2f)
                 for (float z = bb.min.z; z <= bb.max.z; z += 2f)
@@ -520,9 +707,11 @@ namespace GoodForBusiness.Slimes
                     if (!ProbedGround.Sample(new Vector3(x, door.Inside.y - 1f, z), 2.5f, out var g)) continue;
                     if (g.y > door.Inside.y - LoweredDrop || !CasinoWatch.Inside(g)) continue;
                     cells++;
+                    if (paths >= 40) continue;
+                    paths++;
                     if (ProbedGround.TryPath(g, door.Inside, out _)) reach++;
                 }
-            Log($"walk data: lowered floor {cells} cells (2 m apart), {reach} reach the door{(cells > 0 && reach == 0 ? "; a slime there hops out by the entrance" : "")}.");
+            Log($"walk data: lowered floor {cells} cells (2 m apart), {reach} reach the door{(cells > 0 && reach == 0 ? "; a slime there hops out by the entrance" : "")} ({paths} paths tried{(paths >= 40 ? ", capped" : "")}, {sw.Elapsed.TotalMilliseconds:0.0} ms).");
         }
 
         // ---- Hooks from the slime ----
