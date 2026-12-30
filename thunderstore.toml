@@ -5,7 +5,7 @@ schemaVersion = "0.0.1"
 namespace = "bernvaughn"
 name = "GoodForBusiness"
 versionNumber = "0.1.0"
-description = "Adds slime eggs that hatch into 12 kinds of helpful slimes with unique abilities."
+description = "Adds slime eggs that hatch into many kinds of helpful slimes with unique abilities."
 websiteUrl = "https://github.com/bernvaughn/lethal-company-good-for-business"
 containsNsfwContent = false
 

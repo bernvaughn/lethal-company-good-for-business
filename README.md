@@ -46,7 +46,7 @@ None of these is needed. Each one adds something when it is installed.
 
 Each mod is read by reflection (Interactive Terminal API is the one hard link, kept behind a guard). With a mod missing, the log has one line, for example `Lethal Gorilla not installed; gorilla targeting off.` If an installed mod has been updated and a member this mod reads is gone, the log has one warning with the mod, its version and the missing member, for example `Lethal Gorilla 1.5.0: Gorilla.src.GorillaAI.anger not found; gorilla targeting off.` The feature stays off for that session. CI fails if the built DLL references any other optional mod.
 
-## The 12 slime kinds
+## The slime kinds
 
 | Kind | Look | Growth cost (default) | What it gives |
 |---|---|---|---|
@@ -610,7 +610,7 @@ A door-size slime that grows inside the facility goes home. It walks to the near
 | `HatchEggsKey` | F9 | Hatches every egg in the ship. |
 | `GrowSlimesKey` | F10 | Grows every slime one stage. |
 | `SpawnBabyKey` | F8 | Spawns one baby slime of a random kind in front of you. |
-| `SpawnAllKindsKey` | F11 | Spawns two slimes of every kind that is on: one grown (the largest size that fits the door) and one too big. With all 12 kinds on, F11 spawns 24 slimes. No babies. They spawn over a few frames. Press again for another set. |
+| `SpawnAllKindsKey` | F11 | Spawns two slimes of every kind that is on: one grown (the largest size that fits the door) and one too big. So F11 spawns two slimes for each kind that is on. No babies. They spawn over a few frames. Press again for another set. |
 | `ShowShipExitKey` | F7 | Shows the ship exit for 20 seconds on any peer: a marker at the inside point, the threshold and the outside point, and an arrow along the normal. The same values go to the log, with the local player's ship-local position and facing, so you can report where the real door is. |
 
 ### The ship exit

@@ -2,7 +2,7 @@
   "name": "GoodForBusiness",
   "version_number": "0.1.0",
   "website_url": "https://github.com/bernvaughn/lethal-company-good-for-business",
-  "description": "Adds slime eggs that hatch into 12 kinds of helpful slimes with unique abilities.",
+  "description": "Adds slime eggs that hatch into many kinds of helpful slimes with unique abilities.",
   "dependencies": [
     "BepInEx-BepInExPack-5.4.2100",
     "Evaisa-LethalLib-1.2.0"
