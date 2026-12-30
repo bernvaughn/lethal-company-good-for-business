@@ -15,6 +15,13 @@ namespace GoodForBusiness.Logic
     /// <summary>Pure rules for moving between the floor levels inside the casino. A plain hop climbs 0.3 m at most; more is a short jump.</summary>
     public static class CasinoLevel
     {
+        /// <summary>A low railing is not a wall for a hop when its top is at most this far above the start floor.</summary>
+        public const float LowRailMaxMeters = 1.0f;
+
+        /// <summary>True when a hop inside the casino may pass over this collider: it is a low railing (Railing_low) no higher than a hop clears.</summary>
+        public static bool HopClearsRail(string? name, float topY, float floorY)
+            => name != null && name.StartsWith("Railing_low", StringComparison.Ordinal) && topY - floorY <= LowRailMaxMeters;
+
         /// <summary>A height difference above this between the slime and its goal is a level change.</summary>
         public const float StepTolerance = 0.5f;
         public const float MinRise = 0.5f;

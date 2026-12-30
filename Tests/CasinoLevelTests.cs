@@ -108,5 +108,13 @@ namespace GoodForBusiness.Tests
         [InlineData(0.8f, 0.8f, true)]
         public void IsEscape_NeedsOneMetre(float dx, float dy, bool expected) =>
             Assert.Equal(expected, LadderJump.IsEscape((0f, 0f, 0f), (dx, dy, 0f)));
+
+        [Fact]
+        public void LowRailingDoesNotBlockAHop()
+        {
+            Assert.True(CasinoLevel.HopClearsRail("Railing_low (3)", 0.9f, 0f));
+            Assert.False(CasinoLevel.HopClearsRail("Railing_low", 1.4f, 0f));
+            Assert.False(CasinoLevel.HopClearsRail("Wall", 0.5f, 0f));
+        }
     }
 }

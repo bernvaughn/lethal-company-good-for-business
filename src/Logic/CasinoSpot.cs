@@ -208,4 +208,22 @@ namespace GoodForBusiness.Logic
             return (float)Math.Sqrt(dx * dx + dz * dz);
         }
     }
+
+    /// <summary>How many watch-spot points each rule refused. For the "no watch spot" log line.</summary>
+    public struct SpotRefusals
+    {
+        public int Cone, NearGame, NoFloor, WrongLevel, NoRoom, Checked;
+
+        public string Text()
+        {
+            var parts = new List<string>();
+            void Add(int n, string what) { if (n > 0) parts.Add($"{n} {what}"); }
+            Add(Cone, "in the view cone");
+            Add(NearGame, "too near the game");
+            Add(NoFloor, "no floor hit");
+            Add(WrongLevel, "wrong level or outside");
+            Add(NoRoom, "no room for the body");
+            return parts.Count == 0 ? "none refused" : string.Join(", ", parts);
+        }
+    }
 }

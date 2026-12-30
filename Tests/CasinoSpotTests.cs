@@ -143,5 +143,13 @@ namespace GoodForBusiness.Tests
             Assert.True(CasinoSpot.Pick((10f, 10f), null, null, cands, null!, 0.5f, new System.Random(3), out var spot, out _));
             Assert.InRange(D(spot, (10f, 10f)), 1.49f, 3.01f);
         }
+
+        [Fact]
+        public void RefusalCountsHaveText()
+        {
+            var r = new SpotRefusals { Cone = 3, NoFloor = 70, NoRoom = 1 };
+            Assert.Equal("3 in the view cone, 70 no floor hit, 1 no room for the body", r.Text());
+            Assert.Equal("none refused", new SpotRefusals().Text());
+        }
     }
 }

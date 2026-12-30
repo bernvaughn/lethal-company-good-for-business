@@ -505,6 +505,7 @@ namespace GoodForBusiness.Slimes
                 }
                 else if (touring)
                 {
+                    Log(line);
                     FailTourGame(TourEnd.NoFreeSpot); // no free spot at this game: take another
                 }
                 else if (_gamePos == null || forced)
@@ -839,17 +840,19 @@ namespace GoodForBusiness.Slimes
             var ground = new Dictionary<(float, float), Vector3>();
             float watchDist = GoodForBusinessPlugin.ModConfig.CasinoWatchDistance.Value;
             int probed = 0;
+            var why = new SpotRefusals();
             var mask = StartOfRound.Instance != null ? StartOfRound.Instance.collidersAndRoomMaskAndDefault : Physics.DefaultRaycastLayers;
             foreach (var c in CasinoSpot.CandidatesAroundPlayer(playerXZ))
             {
                 // Cheap rules first, so the physics checks run only for points that can win.
-                if (CasinoSpot.InCone(playerXZ, (game.x, game.z), c)) continue;
-                if (Mathf.Sqrt((c.x - game.x) * (c.x - game.x) + (c.z - game.z) * (c.z - game.z)) - gameR - myR < CasinoSpot.MinFromGameEdge) continue;
+                if (CasinoSpot.InCone(playerXZ, (game.x, game.z), c)) { why.Cone++; continue; }
+                if (Mathf.Sqrt((c.x - game.x) * (c.x - game.x) + (c.z - game.z) * (c.z - game.z)) - gameR - myR < CasinoSpot.MinFromGameEdge) { why.NearGame++; continue; }
                 if (watch.Elapsed.TotalMilliseconds > 8.0) break; // spread nothing over frames: stop and use what we have
                 var gp = FloorAt(new Vector3(c.x, pp.y, c.z), pp.y);
                 probed++;
-                if (!gp.HasValue || !CasinoFloor.Accept(pp.y, gp.Value.y, CasinoWatch.Inside(gp.Value))) continue;
-                if (!_goo.BodyFitsAt(gp.Value)) continue;
+                if (!gp.HasValue) { why.NoFloor++; continue; }
+                if (!CasinoFloor.Accept(pp.y, gp.Value.y, CasinoWatch.Inside(gp.Value))) { why.WrongLevel++; continue; }
+                if (!_goo.BodyFitsAt(gp.Value)) { why.NoRoom++; continue; }
                 var from = gp.Value + Vector3.up * 0.5f;
                 var to = new Vector3(game.x, gp.Value.y + 0.5f, game.z);
                 var dir = to - from;
@@ -862,7 +865,7 @@ namespace GoodForBusiness.Slimes
             double ms = watch.Elapsed.TotalMilliseconds;
             if (!res.Found)
             {
-                line = $"no watch spot for {who} at ({game.x:0.0}, {game.z:0.0}): {res.RefusalText()}, {cands.Count} of {probed} points on the floor (search {ms:0.0} ms)";
+                line = $"no watch spot for {who} at ({game.x:0.0}, {game.z:0.0}): {res.RefusalText()}, {cands.Count} of {probed} points on the floor; refused: {why.Text()} (search {ms:0.0} ms)";
                 return false;
             }
             spot = ground[res.Spot];
@@ -885,15 +888,19 @@ namespace GoodForBusiness.Slimes
             if (interactPos.HasValue) interact = (interactPos.Value.x, interactPos.Value.z);
             var cands = new List<(float x, float z)>();
             var ground = new Dictionary<(float, float), Vector3>();
+            var why = new SpotRefusals();
             foreach (var c in CasinoSpot.Candidates(g2))
             {
-                if (Mathf.Sqrt((c.x - game.x) * (c.x - game.x) + (c.z - game.z) * (c.z - game.z)) - gameR - myR < CasinoSpot.MinFromGameEdge) continue;
+                if (Mathf.Sqrt((c.x - game.x) * (c.x - game.x) + (c.z - game.z) * (c.z - game.z)) - gameR - myR < CasinoSpot.MinFromGameEdge) { why.NearGame++; continue; }
                 var gp = FloorAt(new Vector3(c.x, game.y, c.z), game.y);
-                if (!gp.HasValue || !CasinoFloor.Accept(game.y, gp.Value.y, CasinoWatch.Inside(gp.Value))) continue;
-                if (!_goo.BodyFitsAt(gp.Value)) continue; // a spot against a wall puts the body into the wall
+                why.Checked++;
+                if (!gp.HasValue) { why.NoFloor++; continue; }
+                if (!CasinoFloor.Accept(game.y, gp.Value.y, CasinoWatch.Inside(gp.Value))) { why.WrongLevel++; continue; }
+                if (!_goo.BodyFitsAt(gp.Value)) { why.NoRoom++; continue; } // a spot against a wall puts the body into the wall
                 cands.Add(c);
                 ground[c] = gp.Value;
             }
+            line = $"no free spot at the game at ({game.x:0.0}, {game.z:0.0}): {cands.Count} of {why.Checked} points on the floor; refused: {why.Text()}; {others.Count} other bodies";
             if (!CasinoSpot.Pick(g2, interact, null, cands, others, myR, new System.Random(), out var pick, out _)) return false;
             spot = ground[pick];
             line = $"touring: watching a game at ({game.x:0.0}, {game.z:0.0}), spot ({spot.x:0.0}, {spot.z:0.0})";
