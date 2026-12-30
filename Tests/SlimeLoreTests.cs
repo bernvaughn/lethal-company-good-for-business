@@ -7,6 +7,14 @@ namespace GoodForBusiness.Tests
 {
     public class SlimeLoreTests
     {
+        [Fact]
+        public void CasinoMentionsTheTuxInLoreAndOnHatching()
+        {
+            Assert.Contains("tux", SlimeLore.ForKind(SlimeType.Casino)!.Baby);
+            Assert.Contains("tux", SlimeLore.HatchLine(SlimeType.Casino));
+            Assert.DoesNotContain("tux", SlimeLore.ClassicBaby[SlimeType.Casino]);
+        }
+
         [Fact] public void EveryKind_HasCompleteRow()
         {
             foreach (var def in SlimeKindTable.All)
