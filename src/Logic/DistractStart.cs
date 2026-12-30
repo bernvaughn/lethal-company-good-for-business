@@ -28,6 +28,10 @@ namespace GoodForBusiness.Logic
         /// <summary>True when the monster is outside the reach of every slime, so no slime can help.</summary>
         public static bool OutOfReach(float distToNearestSlime, float reach) => distToNearestSlime > reach;
 
+        /// <summary>One line when a far threat is picked: the player, the monster, the distance from the slime, and the jump.</summary>
+        public static string FarLine(string size, string monster, string player, float meters, bool superJump, bool urgent)
+            => $"Distraction Slime ({size}) goes to far threat: {monster} on {player}, {meters:0} m from the slime, {(superJump ? (urgent ? "super jump (urgent)" : "super jump") : "walk")}.";
+
         public static string TooFar(float meters) => $"Distraction Slime: too far to help ({meters:0} m)";
         public static string Takes(string monster, int? state = null) => $"Distraction Slime: {monster}{StateText(state)} takes the slime as target";
         public static string Keeps(string monster, string? player, string reason, int? state = null) => $"Distraction Slime: {monster} keeps {player ?? "its own path"}: {reason}{StateText(state)}";

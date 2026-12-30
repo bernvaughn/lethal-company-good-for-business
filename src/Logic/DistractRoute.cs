@@ -19,10 +19,26 @@ namespace GoodForBusiness.Logic
         public float Speed;
         /// <summary>Null when the monster has no anger state. False means calm: it is not a target.</summary>
         public bool? Angry;
+        /// <summary>The monster menaces a player before it attacks (a hawk near a player, a fox staring at one). It counts as a threat like a chase.</summary>
+        public bool Menaces;
+        /// <summary>Threat group id, 1 or more. 0 means the monster is its own group. One slime leads one group.</summary>
+        public int Group;
+    }
+
+    /// <summary>Another Distraction Slime, as the far pick sees it.</summary>
+    public struct DistractPeer
+    {
+        public (float x, float z) Pos;
+        /// <summary>How far this slime reaches a threat.</summary>
+        public float Reach;
+        /// <summary>It already leads a monster.</summary>
+        public bool Leading;
+        /// <summary>It guards a turret that fired in the last 30 s. It leaves that only for a player under attack.</summary>
+        public bool GuardingFired;
     }
 
     /// <summary>Why a monster is not drawn.</summary>
-    public enum DistractSkip { None, Dead, NotDrawn, Calm, OtherSide, TooFar, NoThreat }
+    public enum DistractSkip { None, Dead, NotDrawn, Calm, OtherSide, TooFar, NoThreat, Led, OtherSlime }
 
     /// <summary>What the slime does on one plan tick, and why. Text() is the log reason.</summary>
     public enum DistractMove { Safe, LeastBad, HoldAndCall, HoldClear, HoldQuiet }
@@ -113,26 +129,49 @@ namespace GoodForBusiness.Logic
         /// A monster that chases a player wins over a calm one. Then the one nearest the crew wins. Returns the index, or -1.
         /// Skip reasons for the others go to skips when given.
         /// </summary>
-        public static int PickTarget(IReadOnlyList<DistractMonster> monsters, IReadOnlyList<(float x, float z)> players, (float x, float z)? ship, (float x, float z) slime, float slimeY, bool slimeOutside, float noticeMeters, ISet<string> never, List<(int index, DistractSkip why)>? skips = null, float jumpReach = 0f)
+        public static int PickTarget(IReadOnlyList<DistractMonster> monsters, IReadOnlyList<(float x, float z)> players, (float x, float z)? ship, (float x, float z) slime, float slimeY, bool slimeOutside, float noticeMeters, ISet<string> never, List<(int index, DistractSkip why)>? skips = null, float jumpReach = 0f, ISet<int>? ledGroups = null, IReadOnlyList<DistractPeer>? peers = null)
         {
             int best = -1;
             float bestDist = float.PositiveInfinity;
-            bool bestChasing = false;
+            int bestRank = -1;
             for (int i = 0; i < monsters.Count; i++)
             {
                 var m = monsters[i];
                 var why = Skip(m, slime, slimeY, slimeOutside, noticeMeters, never);
-                if (why == DistractSkip.TooFar && m.Chasing && Dist(slime, m.Pos) <= jumpReach && jumpReach > 0f)
+                bool far = false;
+                if (why == DistractSkip.TooFar && (m.Chasing || m.Menaces) && Dist(slime, m.Pos) <= jumpReach && jumpReach > 0f)
+                {
                     why = DistractSkip.None;
-                if (why == DistractSkip.None && !DistractStart.Triggers(m.Chasing, NearestPlayer(m.Pos, players), m.Speed, noticeMeters)) why = DistractSkip.NoThreat;
+                    far = true;
+                }
+                if (why == DistractSkip.None && m.Group > 0 && ledGroups != null && ledGroups.Contains(m.Group)) why = DistractSkip.Led;
+                if (why == DistractSkip.None && far && peers != null && NearestFreeTakes(slime, peers, m)) why = DistractSkip.OtherSlime;
+                if (why == DistractSkip.None && !DistractStart.Triggers(m.Chasing || m.Menaces, NearestPlayer(m.Pos, players), m.Speed, noticeMeters)) why = DistractSkip.NoThreat;
                 if (why != DistractSkip.None) { skips?.Add((i, why)); continue; }
                 float d = CrewDistance(m.Pos, players, ship);
-                if (best >= 0 && (bestChasing && !m.Chasing || bestChasing == m.Chasing && d >= bestDist)) continue;
+                int rank = m.Chasing ? 2 : m.Menaces ? 1 : 0;
+                if (best >= 0 && (rank < bestRank || rank == bestRank && d >= bestDist)) continue;
                 best = i;
                 bestDist = d;
-                bestChasing = m.Chasing;
+                bestRank = rank;
             }
             return best;
+        }
+
+        /// <summary>
+        /// True when another slime takes this far monster: a peer that is free, reaches it, and is nearer than this slime.
+        /// A peer guarding a turret that fired recently is free only for a monster that chases (attacks) a player.
+        /// </summary>
+        public static bool NearestFreeTakes((float x, float z) me, IReadOnlyList<DistractPeer> peers, DistractMonster m)
+        {
+            float mine = Dist(me, m.Pos);
+            foreach (var p in peers)
+            {
+                if (p.Leading || p.GuardingFired && !m.Chasing) continue;
+                float d = Dist(p.Pos, m.Pos);
+                if (d <= p.Reach && d < mine) return true;
+            }
+            return false;
         }
 
         /// <summary>Flat distance to the nearest player. Infinity when there are none.</summary>
