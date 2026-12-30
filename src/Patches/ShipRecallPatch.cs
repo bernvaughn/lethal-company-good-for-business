@@ -104,5 +104,6 @@ namespace GoodForBusiness.Patches
     internal static class ShipHasLeftPatch
     {
         [HarmonyPrefix] private static void Prefix() => ShipRecall.Finish();
+        [HarmonyPostfix] private static void Postfix() => NestBabyHost.Book.Clear();
     }
 }

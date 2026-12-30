@@ -24,22 +24,44 @@ namespace GoodForBusiness.Slimes
 
         private float _nextBugCheck;
 
+        private Vector3? _hoardNest;
+
+        internal bool InOwnNest => _hoardNest.HasValue && !isHeld && !isHeldByEnemy
+            && (transform.position - _hoardNest.Value).sqrMagnitude <= NestBaby.OwnNestRadius * NestBaby.OwnNestRadius;
+
+        // The hoard is local to each peer. AI ownership can move during a chase.
+        [ClientRpc]
+        public void MarkNestHoardClientRpc(Vector3 nest)
+        {
+            _hoardNest = nest;
+            UpdateBugLoot();
+            var hoard = HoarderBugAI.HoarderBugItems ??= new System.Collections.Generic.List<HoarderBugItem>();
+            if (!hoard.Exists(i => i != null && i.itemGrabbableObject == this))
+                hoard.Add(new HoarderBugItem(this, HoarderBugItemStatus.Owned, nest));
+        }
+
         public override void Update()
         {
             base.Update();
             if (Time.time < _nextBugCheck) return;
             _nextBugCheck = Time.time + 0.5f;
+            UpdateBugLoot();
+        }
+
+        private void UpdateBugLoot()
+        {
+            if (isInShipRoom || isInElevator) _hoardNest = null;
             if (isHeld || isHeldByEnemy) return; // a bug never drops a slime it holds
             var sync = Sync;
             if (sync == null) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
-            bool take = BugLoot.CanTake(cfg != null && cfg.HoardingBugsStealBabies.Value,
-                isInShipRoom, isInElevator, sync.Grown.Value, sync.IsCaptured);
-            if (take == grabbableToEnemies) return;
-            grabbableToEnemies = take;
+            var state = BugLoot.State(cfg != null && cfg.HoardingBugsStealBabies.Value,
+                isInShipRoom, isInElevator, sync.Grown.Value, sync.IsCaptured, InOwnNest);
+            if (!_hoardNest.HasValue && state.GrabbableToEnemies == grabbableToEnemies) return;
+            grabbableToEnemies = state.GrabbableToEnemies;
             var list = HoarderBugAI.grabbableObjectsInMap;
             if (list == null) return;
-            if (take) { if (!list.Contains(gameObject)) list.Add(gameObject); }
+            if (state.InSearchList) { if (!list.Contains(gameObject)) list.Add(gameObject); }
             else list.Remove(gameObject);
         }
 

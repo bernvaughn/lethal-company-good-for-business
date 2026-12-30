@@ -230,6 +230,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> GrownSlimeHealthPerSizeStage { get; }
         public ConfigEntry<int> AllSlimesGrowthCost { get; }
         public ConfigEntry<string> StageGrowthCosts { get; }
+        public ConfigEntry<int> HoardingBugNestChance { get; }
         public ConfigEntry<float> BabySize { get; }
         public ConfigEntry<string> SizePerSizeStage { get; }
         public ConfigEntry<int> DoorLimitStage { get; }
@@ -475,6 +476,9 @@ namespace GoodForBusiness.Configuration
                     new AcceptableValueRange<int>(ConfigRules.GrowthCostMin, int.MaxValue)));
             StageGrowthCosts = config.Bind("Grown Slime", "StageGrowthCosts", SizeStages.DefaultCosts,
                 new ConfigDescription("Comma-separated extra scrap value per size stage above the first grown size, for every kind. A grown slime keeps growing when fed. Stage 0 is the first grown size and costs GrowthCost. A kind's own StageGrowthCosts wins for that kind when it is not empty. Each entry must be a whole number above 0.", null));
+            HoardingBugNestChance = config.Bind("Baby Slime", "HoardingBugNestChance", 10,
+                new ConfigDescription("Percent chance of a baby slime in a hoarding bug's nest. The host rolls once per nest using the egg kind weights. 0 turns this off.",
+                    new AcceptableValueRange<int>(0, 100)));
             BabySize = config.Bind("Baby Slime", "BabySize", BabySizeRules.Default,
                 new ConfigDescription("Size of a baby slime as a factor of the old baby size. 1 is the size before this setting existed. SizeVariation still applies on top. Grown sizes do not change. Applies to babies that already exist.",
                     new AcceptableValueRange<float>(BabySizeRules.Min, BabySizeRules.Max)));
@@ -960,7 +964,7 @@ namespace GoodForBusiness.Configuration
             MonstersThatIgnoreTooBigSlimes = config.Bind("Danger", "MonstersThatIgnoreTooBigSlimes", SlimeCombat.DefaultIgnoredTooBig,
                 "Enemy names, comma-separated, that attack a door-size grown slime but never a too-big one (size stage at or above DoorLimitStage). The names match the same way as MonstersThatIgnoreSlimes. A too-big slime does not flee from them. A too-big Distraction Slime still draws them, and they never hold it. Babies are never attacked.");
             HoardingBugsStealBabies = config.Bind("Danger", "HoardingBugsStealBabies", true,
-                "Hoarding bugs take baby slimes as loot, like scrap. A baby on the ship is safe. A grown slime is never taken.");
+                "Hoarding bugs can grab baby slimes like scrap. A baby that starts in a nest always belongs to the hoard. A baby on the ship is safe. A grown slime is never taken.");
             MonsterHitDamage = config.Bind("Danger", "MonsterHitDamage", 3,
                 new ConfigDescription("Damage of one monster hit on a slime. Slime health per stage is 4,6,9,12 by default.",
                     new AcceptableValueRange<int>(ConfigRules.MonsterHitDamageMin, ConfigRules.MonsterHitDamageMax)));
