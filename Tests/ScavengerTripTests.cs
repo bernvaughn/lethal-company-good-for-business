@@ -206,19 +206,23 @@ namespace GoodForBusiness.Tests
             Assert.Equal("out of haul range (70 m, limit 60 m)", ScavengerTrip.LeftWhy(b, 70f, 60f, false, 0f, null));
             Assert.Equal("claimed by another Scavenger", ScavengerTrip.LeftWhy(b, 5f, 60f, true, 0f, null));
             Assert.Equal("tried and failed, retry in 12 s", ScavengerTrip.LeftWhy(b, 5f, 60f, false, 12f, null));
-            Assert.Equal("turret fire, risk held by #3", ScavengerTrip.LeftWhy(new ScavengerTrip.Body { Skip = true }, 5f, 60f, false, 0f, "turret fire, risk held by #3"));
+            Assert.Equal(TurretItemRules.WaitReason, ScavengerTrip.LeftWhy(new ScavengerTrip.Body { Skip = true }, 5f, 60f, false, 0f, TurretItemRules.WaitReason));
             Assert.Null(ScavengerTrip.LeftWhy(b, 5f, 60f, false, 0f, null));
             Assert.Equal("leaves Baboon hawk: held.", ScavengerTrip.SkipLine("Baboon hawk", "held"));
         }
 
         [Fact]
-        public void BodyInFire_UsesPorterVerdict()
+        public void BodyInFire_IsSkippedAndNeverPicked_ThenPickedWhenTheTurretIsOff()
         {
-            // Scavenger: CanHunt is always false.
-            Assert.Equal(TurretItemAction.Take, TurretItemRules.Decide(new TurretItemFacts { Covered = false, Self = 5, LastRiskAt = -1f }, 10f).Action);
-            Assert.Equal(TurretItemAction.Risk, TurretItemRules.Decide(new TurretItemFacts { Covered = true, Self = 5, LastRiskAt = -1f }, 10f).Action);
-            Assert.Equal(TurretItemAction.Wait, TurretItemRules.Decide(new TurretItemFacts { Covered = true, Self = 5, RiskOwner = 7, RiskOwnerLive = true, LastRiskAt = 5f }, 10f).Action);
-            Assert.Equal(TurretItemAction.Wait, TurretItemRules.Decide(new TurretItemFacts { Covered = true, Self = 5, LastRiskAt = 5f }, 10f).Action);
+            var covered = TurretItemRules.Decide(new TurretItemFacts { Covered = true });
+            Assert.Equal(TurretItemAction.Wait, covered.Action);
+            var list = new[] { new ScavengerTrip.Body { Id = 0, X = 5f, Skip = covered.Action == TurretItemAction.Wait } };
+            Assert.Equal(-1, ScavengerTrip.PickBody(list, 0f, 0f, 0f, 60f, 0f, 0f, 0f));
+            Assert.Equal(TurretItemRules.WaitReason, ScavengerTrip.LeftWhy(list[0], 5f, 60f, false, 0f, covered.Reason));
+            var off = TurretItemRules.Decide(new TurretItemFacts { Covered = false });
+            Assert.Equal(TurretItemAction.Take, off.Action);
+            var free = new[] { new ScavengerTrip.Body { Id = 0, X = 5f, Skip = off.Action == TurretItemAction.Wait } };
+            Assert.Equal(0, ScavengerTrip.PickBody(free, 0f, 0f, 0f, 60f, 0f, 0f, 0f));
         }
     }
 }

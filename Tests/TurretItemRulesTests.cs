@@ -5,64 +5,41 @@ namespace GoodForBusiness.Tests
 {
     public class TurretItemRulesTests
     {
-        private static TurretItemFacts F(bool covered = true) => new TurretItemFacts { Covered = covered, Self = 1, LastRiskAt = -1f };
+        private static TurretItemFacts F(bool covered = true, bool hunt = false) => new TurretItemFacts { Covered = covered, CanHunt = hunt };
 
         [Fact]
-        public void ItemOutOfFireIsTaken() => Assert.Equal(TurretItemAction.Take, TurretItemRules.Decide(F(false), 0f).Action);
+        public void ItemOutOfFireIsTaken() => Assert.Equal(TurretItemAction.Take, TurretItemRules.Decide(F(false)).Action);
 
         [Fact]
-        public void TooBigPorterEatsAnEatableTurretFirst()
+        public void TooBigPorterEatsAnEatableTurretFirst() => Assert.Equal(TurretItemAction.Hunt, TurretItemRules.Decide(F(hunt: true)).Action);
+
+        [Fact]
+        public void ItemInFireWaitsWithoutAHunt_ForEveryJob()
         {
-            var f = F(); f.CanHunt = true;
-            Assert.Equal(TurretItemAction.Hunt, TurretItemRules.Decide(f, 0f).Action);
-        }
-
-        [Fact]
-        public void ADeliveredTurretTakesPriorityOverAnExistingRiskSlot()
-        {
-            var f = F();
-            f.RiskOwner = f.Self;
-            f.CanHunt = true;
-            Assert.Equal(TurretItemAction.Hunt, TurretItemRules.Decide(f, 100f).Action);
-        }
-
-        [Fact]
-        public void GrownPorterWaitsUntilTheItemIsClear()
-        {
-            var f = F();
-            f.GrownPorter = true;
-            Assert.Equal(TurretItemAction.Wait, TurretItemRules.Decide(f, 100f).Action);
-            f.Covered = false;
-            Assert.Equal(TurretItemAction.Take, TurretItemRules.Decide(f, 101f).Action);
-        }
-
-        [Fact]
-        public void FirstPorterTakesTheRisk() => Assert.Equal(TurretItemAction.Risk, TurretItemRules.Decide(F(), 100f).Action);
-
-        [Fact]
-        public void OnlyOneLiveRiskTakerAtATime()
-        {
-            var f = F(); f.RiskOwner = 2; f.RiskOwnerLive = true; f.LastRiskAt = 90f;
-            var v = TurretItemRules.Decide(f, 100f);
+            // The same verdict serves a grown Porter, a too-big Porter with no hunt, a Forager and a Scavenger.
+            var v = TurretItemRules.Decide(F());
             Assert.Equal(TurretItemAction.Wait, v.Action);
-            Assert.Equal(2, v.Holder);
-            f.RiskOwner = 1;
-            Assert.Equal(TurretItemAction.Risk, TurretItemRules.Decide(f, 100f).Action);
+            Assert.Equal(TurretItemRules.WaitReason, v.Reason);
         }
 
         [Fact]
-        public void CooldownRunsFromTheLastAttempt()
+        public void ReasonHoldsNoNumbers_SoTheSkipLineLogsOnce()
         {
-            var f = F(); f.LastRiskAt = 100f;
-            Assert.Equal(TurretItemAction.Wait, TurretItemRules.Decide(f, 200f).Action);
-            Assert.Equal(TurretItemAction.Risk, TurretItemRules.Decide(f, 281f).Action);
+            foreach (var c in TurretItemRules.WaitReason) Assert.False(char.IsDigit(c));
         }
 
         [Fact]
-        public void DeadOwnerFreesTheSlotAfterTheCooldown()
+        public void NoGiveUpAtAnyTime_InFireStaysWait()
         {
-            var f = F(); f.RiskOwner = 2; f.RiskOwnerLive = false; f.LastRiskAt = 0f;
-            Assert.Equal(TurretItemAction.Risk, TurretItemRules.Decide(f, 200f).Action);
+            // There is no clock input: the verdict is the same at any time, so a covered item is never risked.
+            for (int i = 0; i < 3; i++) Assert.Equal(TurretItemAction.Wait, TurretItemRules.Decide(F()).Action);
+        }
+
+        [Fact]
+        public void WorkResumesWhenTheTurretIsOff()
+        {
+            Assert.Equal(TurretItemAction.Wait, TurretItemRules.Decide(F(true)).Action);
+            Assert.Equal(TurretItemAction.Take, TurretItemRules.Decide(F(false)).Action);
         }
     }
 }

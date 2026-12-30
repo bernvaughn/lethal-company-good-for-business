@@ -38,6 +38,30 @@ namespace GoodForBusiness.Logic
             };
         }
 
+        /// <summary>
+        /// The zone that a job target must keep out of: the whole sweep at fire range, in every mode, whatever the current aim.
+        /// The answer does not change as the turret turns. Cover counts only beyond the detection range, as in <see cref="Zone"/>.
+        /// </summary>
+        public static DangerZone JobZone((float x, float z) pos, (float x, float z) facing, float rotationRange, bool berserk)
+            => new DangerZone
+            {
+                Name = "Turret",
+                Pos = pos,
+                Forward = facing,
+                Range = FireMeters + MarginMeters,
+                HalfAngleDeg = berserk ? 180f : ViewHalfAngle(rotationRange),
+                Fixed = true,
+                CoverFrom = DetectMeters + MarginMeters,
+            };
+
+        /// <summary>The index of the first zone that covers the point, or -1 when none does (also when no turret is listed).</summary>
+        public static int CoveringIndex(IReadOnlyList<DangerZone> zones, (float x, float z) p, float bodyR, Func<DangerZone, (float x, float z), bool>? covered = null)
+        {
+            if (zones == null) return -1;
+            for (int i = 0; i < zones.Count; i++) if (DangerZones.Inside(zones[i], p, bodyR, covered)) return i;
+            return -1;
+        }
+
         public static float AngleDeg((float x, float z) a, (float x, float z) b)
         {
             float la = (float)Math.Sqrt(a.x * a.x + a.z * a.z), lb = (float)Math.Sqrt(b.x * b.x + b.z * b.z);
