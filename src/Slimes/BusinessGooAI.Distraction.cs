@@ -11,12 +11,14 @@ namespace GoodForBusiness.Slimes
 {
     /// <summary>
     /// The Distraction Slime. The host picks a listed outdoor monster near the crew, hops away from the crew and the ship,
-    /// and draws the monster after it with a siren. A too-big slime is held by the monster, never killed.
+    /// and draws the monster after it with a bubbling call. A too-big slime is held by the monster, never killed.
     /// </summary>
     public partial class BusinessGooAI
     {
-        private static AudioClip? _siren;
-        // Host: the monster being led, and when the next lure and siren go out.
+        private static readonly AudioClip?[] _callClips = new AudioClip?[DistractCall.Variants];
+        private static readonly System.Random _callRandom = new System.Random();
+        private int _lastVariant = -1;
+        // Host: the monster being led, and when the next lure and call go out.
         private EnemyAI? _dTarget;
 
         /// <summary>Host only. Sets the drawn monster and the synced beacon flag with it.</summary>
@@ -27,7 +29,7 @@ namespace GoodForBusiness.Slimes
             if (_sync != null && _sync.IsServer && _sync.IsSpawned && _sync.Distracting.Value != (target != null)) _sync.Distracting.Value = target != null;
         }
         private float _dNextLure;
-        private float _dNextSiren;
+        private float _dNextCall;
         // Hold. Every peer pins the slime to the monster's mouth or hand until _holdEnd. The host also keeps _holdHost.
         private EnemyAI? _holdMonster;
         private Transform? _holdPoint;
@@ -159,7 +161,7 @@ namespace GoodForBusiness.Slimes
                 if (pick == null) return false;
                 SetDTarget(pick);
                 _dNextLure = 0f;
-                _dNextSiren = 0f;
+                _dNextCall = 0f;
                 _dNextRepick = Time.time + 1f;
                 _mode = Mode.Out;
                 _plan.Rest(0f);
@@ -200,9 +202,9 @@ namespace GoodForBusiness.Slimes
                 if (Compat.LethalGorilla.IsGorilla(_dTarget)) LeadGorillas(round, never);
                 else if (Compat.JpogRaptor.IsRaptor(_dTarget)) LeadRaptor(_dTarget);
                 _outcomeLured = true;
-                bool siren = Time.time >= _dNextSiren;
+                bool siren = Time.time >= _dNextCall;
                 _dNextLure = Time.time + 1f;
-                if (siren) _dNextSiren = Time.time + DistractSiren.RepeatSeconds;
+                if (siren) _dNextCall = Time.time + DistractCall.RepeatSeconds;
                 LureClientRpc(new NetworkObjectReference(_dTarget.NetworkObject), transform.position, siren, cfg.DistractionNoticeMeters.Value, redirect && !Compat.LethalGorilla.IsGorilla(_dTarget) && !Compat.JpogRaptor.IsRaptor(_dTarget)); // a gorilla and a raptor are steered by their own states
             }
             if (!_outcomeLured && Time.time >= _dNextLure) _outcomeBlock = chasing ? "the slime stayed quiet: too near the crew or a player is in the way" : "the slime stayed quiet: too near the crew or the ship";
@@ -457,11 +459,12 @@ namespace GoodForBusiness.Slimes
             }
         }
 
-        /// <summary>Every peer. The siren plays on the slime. The monster hears a noise, and its owner steers it when it has no player target.</summary>
+        /// <summary>Every peer. The call plays on the slime. The monster hears a noise, and its owner steers it when it has no player target.</summary>
         [ClientRpc]
         private void LureClientRpc(NetworkObjectReference monsterRef, Vector3 pos, bool siren, float meters, bool redirect)
         {
-            if (siren) PlaySiren();
+            if (DistractCall.ShouldPlay(siren, HoldingTurret, Time.time - LastCallTime))
+                PlayCall();
             try
             {
                 var round = RoundManager.Instance;
@@ -493,43 +496,48 @@ namespace GoodForBusiness.Slimes
             catch (System.Exception e) { ModLog.WarnEvery($"Lure problem: {e.Message}"); }
         }
 
-        private AudioSource? _sirenAudio;
+        private AudioSource? _callAudio;
 
-        private void PlaySiren()
+        private void PlayCall()
         {
-            LastSirenTime = Time.time;
+            LastCallTime = Time.time;
             try
             {
-                if (_siren == null)
-                {
-                    var data = DistractSiren.Samples();
-                    _siren = AudioClip.Create("GfbDistractSiren", data.Length, 1, DistractSiren.SampleRate, false);
-                    _siren.SetData(data, 0);
-                }
                 if (IsFloating) return;
-                float volume = DistractSiren.SourceVolume(GoodForBusinessPlugin.ModConfig.SirenVolume.Value);
+                float volume = DistractCall.SourceVolume(GoodForBusinessPlugin.ModConfig.SirenVolume.Value);
                 if (volume <= 0f)
                 {
-                    if (ModLog.DebugOn) ModLog.Debug("Distraction Slime: siren (SirenVolume 0, not played)");
+                    if (ModLog.DebugOn) ModLog.Debug("Distraction Slime: call (SirenVolume 0, not played)");
                     return;
                 }
-                if (_sirenAudio == null)
+                int choices = _lastVariant < 0 ? DistractCall.Variants : DistractCall.Variants - 1;
+                int variant = DistractCall.NextVariant(_lastVariant, _callRandom.Next(choices));
+                var clip = _callClips[variant];
+                if (clip == null)
                 {
-                    var go = new GameObject("SirenSFX");
+                    var data = DistractCall.Samples(variant);
+                    clip = AudioClip.Create($"GfbDistractCall{variant}", data.Length, 1, DistractCall.SampleRate, false);
+                    clip.SetData(data, 0);
+                    _callClips[variant] = clip;
+                }
+                if (_callAudio == null)
+                {
+                    var go = new GameObject("CallSFX");
                     go.transform.SetParent(transform, false);
-                    _sirenAudio = go.AddComponent<AudioSource>();
-                    _sirenAudio.playOnAwake = false;
-                    _sirenAudio.spatialBlend = 1f;
-                    _sirenAudio.rolloffMode = AudioRolloffMode.Linear;
-                    _sirenAudio.minDistance = DistractSiren.MinDistance;
-                    _sirenAudio.outputAudioMixerGroup = EnemySfxGroup();
+                    _callAudio = go.AddComponent<AudioSource>();
+                    _callAudio.playOnAwake = false;
+                    _callAudio.spatialBlend = 1f;
+                    _callAudio.rolloffMode = AudioRolloffMode.Linear;
+                    _callAudio.minDistance = DistractCall.MinDistance;
+                    _callAudio.outputAudioMixerGroup = EnemySfxGroup();
                 }
                 bool big = IsTooBig;
-                _sirenAudio.maxDistance = DistractSiren.MaxDistanceFor(big);
-                _sirenAudio.pitch = DistractSiren.PitchFor(big);
-                _sirenAudio.volume = volume;
-                _sirenAudio.clip = _siren;
-                _sirenAudio.Play();
+                _callAudio.maxDistance = DistractCall.MaxDistanceFor(big);
+                _callAudio.pitch = DistractCall.PitchFor(big);
+                _callAudio.volume = volume;
+                _callAudio.clip = clip;
+                _callAudio.Play();
+                _lastVariant = variant;
                 if (ModLog.DebugOn)
                 {
                     float nearest = float.MaxValue;
@@ -544,12 +552,12 @@ namespace GoodForBusiness.Slimes
                         }
                     }
                     string who = nearest == float.MaxValue ? "no player" : $"nearest player {nearest:F0} m";
-                    ModLog.Debug($"Distraction Slime: siren, {who}" + (big ? ", too big" : ""));
+                    ModLog.Debug($"Distraction Slime: call, {who}, variant {variant}" + (big ? ", too big" : ""));
                 }
             }
             catch (System.Exception e)
             {
-                ModLog.WarnEvery($"Siren failed: {e.Message}");
+                ModLog.WarnEvery($"Call failed: {e.Message}");
             }
         }
 

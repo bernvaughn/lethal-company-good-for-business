@@ -80,11 +80,14 @@ namespace GoodForBusiness.Logic
 
         public static float Width(float lossyScale) => BaseWidth * WidthFactor(lossyScale);
 
-        /// <summary>Brightness 0.4 to 1, in time with the siren's two-tone cycle. t is the time since the last siren began.</summary>
-        public static float Pulse(float sinceSiren)
+        /// <summary>One pulse during the call, then a slower pulse until the next call.</summary>
+        public static float Pulse(float sinceCall)
         {
-            if (sinceSiren < 0f) sinceSiren = 0f;
-            return 0.7f + 0.3f * (float)Math.Cos(2.0 * Math.PI * sinceSiren / DistractSiren.CycleSeconds);
+            float t = Math.Max(0f, sinceCall) % DistractCall.RepeatSeconds;
+            float phase = t < DistractCall.Seconds
+                ? t / DistractCall.Seconds
+                : (t - DistractCall.Seconds) / (DistractCall.RepeatSeconds - DistractCall.Seconds);
+            return 0.7f + 0.3f * (float)Math.Cos(2.0 * Math.PI * phase);
         }
 
         public static string StartLog(string target) => $"Distraction Slime beam: starts on {target}";
