@@ -143,6 +143,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> ForageRangeMetersTooBig { get; }
         public ConfigEntry<string> ForagerCarryCountPerSizeStage { get; }
         public ConfigEntry<string> NeverTakes { get; }
+        public ConfigEntry<bool> IgnoreZeroValueItems { get; }
 
         // Distraction slime
         public ConfigEntry<int> DistractionSlimeWeight { get; }
@@ -681,7 +682,9 @@ namespace GoodForBusiness.Configuration
             ForagerCarryCountPerSizeStage = config.Bind("Forager Slime", "CarryCountPerSizeStage", ForageRules.DefaultCarryCounts,
                 new ConfigDescription("How many items a Forager Slime carries in one trip, one number per size stage. Only the too-big slime (the last stage) carries more than one."));
             NeverTakes = config.Bind("Forager Slime", "NeverTakes", ForageRules.DefaultNeverTakes,
-                "Comma-separated item names a Forager Slime never takes. The default is Beer, the mugs on the Lethal Casino bar. Case and spaces at the ends do not matter. The name must match exactly.");
+                "The item names a Forager Slime ignores. This list is the only thing that makes it ignore an item. The default holds the items the Lethal Casino mod places as part of the casino: Beer (bar mugs), Chips (ATM chip bags) and Pipe (the Lucky Pipe). Prizes that are normal scrap, such as a Gold bar, are not on it. You can add any item name. Comma-separated, case and spaces at the ends do not matter, the name must match exactly. An empty list ignores nothing.");
+            IgnoreZeroValueItems = config.Bind("Forager Slime", "IgnoreZeroValueItems", ForageRules.DefaultIgnoreZeroValueItems,
+                "A Forager Slime does not take an item whose scrap value is 0. This covers tools and equipment (flashlight, shovel, key, walkie-talkie), which have no sell value. Items this mod makes for the Forager to bring home (slime-made items, Slime Eggs) are still taken.");
             // Porter slime
             PorterSlimeWeight = config.Bind("Porter Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",

@@ -401,9 +401,10 @@ It gathers the loose items on the surface that belong to neither the Porter (ite
 | `ForageRangeMeters` | 60 | How far from the ship a grown Forager looks (5 to 300). |
 | `ForageRangeMetersTooBig` | 120 | The same for a too-big Forager (5 to 400). |
 | `CarryCountPerSizeStage` | 1,1,3,6 | Items per trip, per size stage. Only the too-big slime carries more than one. |
-| `NeverTakes` | `Beer` | Comma-separated item names it never takes (exact name, case ignored). Default: the mugs on the Lethal Casino bar. |
+| `NeverTakes` | `Beer, Chips, Pipe` | The only list of item names it ignores (exact name, case ignored). Default: the Lethal Casino's own items (bar mugs, ATM chips, Lucky Pipe). Add any item name. An empty list ignores nothing. |
+| `IgnoreZeroValueItems` | true | It skips items worth 0 (tools and equipment such as flashlight, shovel, key, walkie-talkie). Slime-made items and Slime Eggs are still taken. |
 
-With `[General] DebugLogging` on, the log shows `Forager Slime: <n> forage item(s) in range` once per landing (with the reasons any were left), `takes <item>, <d> m from the ship`, `brought <item> to the ship` and `dropped <item> (<reason>)`. The Forager takes only loose loot. It never takes an item inside the Lethal Casino, the beer mugs on its bar (found by their item type) or an item on `NeverTakes`. It also skips an untouched item that is not scrap and lies under a roof. It never lands a super jump inside the casino. Debug logging gives `skips <item>: <reason>.` once per item per landing. The Porter and the Casino Slime's chips are unchanged.
+With `[General] DebugLogging` on, the log shows `Forager Slime: <n> forage item(s) in range` once per landing (with the reasons any were left), `takes <item>, <d> m from the ship`, `brought <item> to the ship` and `dropped <item> (<reason>)`. The Forager takes only loose loot. It may enter the casino and take real loot there (scrap, a Gold bar prize, a dropped item). It skips an item on `NeverTakes`, an item worth 0 (when `IgnoreZeroValueItems` is on) and an untouched item that is not scrap and lies under a roof (outside the casino). Debug logging gives `skips <item>: <reason>.` once per item per landing. The Porter and the Casino Slime's chips are unchanged.
 
 ### Cooking Slime
 

@@ -987,9 +987,9 @@ namespace GoodForBusiness.Slimes
                 f.AtRest = atRest;
                 var gpos = g.transform.position;
                 f.InCasino = CasinoWatch.InFootprint(gpos, 0f);
-                f.SetPiece = SetPieces.Of(g.GetType().FullName);
-                if (ForageRules.NeedsRoofCheck(f) && !f.InCasino && f.SetPiece == null) f.UnderRoof = RoofAbove(g);
-                string? why = ForageRules.LeftOutWhy(f, never);
+                f.ScrapValue = g.scrapValue;
+                if (ForageRules.NeedsRoofCheck(f) && !f.InCasino) f.UnderRoof = RoofAbove(g);
+                string? why = ForageRules.LeftOutWhy(f, never, cfg.IgnoreZeroValueItems.Value);
                 // Count only what lies outdoors in range, so the ship's own scrap does not flood the log. An item that another carrier owns is listed with its reason.
                 bool relevant = !f.InShipRoom && !f.InFactory && !f.Held && !f.Pocketed && !f.HeldByEnemy && !f.HasParent && f.InRange;
                 if (relevant) inRange++;
