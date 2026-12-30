@@ -1,4 +1,5 @@
 using System;
+using GameNetcodeStuff;
 using GoodForBusiness.Compat;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
@@ -80,7 +81,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Host only. After the toss, checks the bag rests on the visible surface; a bag below it (or still falling) is moved and logged.</summary>
-        private static System.Collections.IEnumerator SettleCheck(BusinessGooAI goo, GrabbableObject grab, Vector3 landing, Vector3 fallback, float dist)
+        internal static System.Collections.IEnumerator SettleCheck(BusinessGooAI goo, GrabbableObject grab, Vector3 landing, Vector3 fallback, float dist)
         {
             yield return new WaitForSeconds(SpitArc.Duration(dist) + 1.5f);
             if (grab == null || grab.isHeld || grab.isHeldByEnemy || goo == null || goo.Sync == null) yield break;
@@ -143,6 +144,99 @@ namespace GoodForBusiness.Slimes
             if (ModLog.DebugOn)
                 ModLog.Debug($"Casino Slime spat a {(isCasino ? "casino Chips bag" : "Lucky Chip")} worth {value} (stage {stage}, range {range.Min}-{range.Max}) to {landing}.");
             return true;
+        }
+
+        private static readonly System.Collections.Generic.List<LuckyChips.RecentBag> LuckyBags = new System.Collections.Generic.List<LuckyChips.RecentBag>();
+
+        /// <summary>Forget the recent lucky bags (new round).</summary>
+        internal static void ResetLucky() => LuckyBags.Clear();
+
+        /// <summary>The result of <see cref="PayLucky"/> for the one-line log.</summary>
+        internal readonly struct LuckyPay
+        {
+            public readonly bool Merged, Placed;
+            public readonly int BagValue;
+            public readonly Vector3 Pos;
+            public LuckyPay(bool merged, bool placed, int bagValue, Vector3 pos) { Merged = merged; Placed = placed; BagValue = bagValue; Pos = pos; }
+        }
+
+        private static GrabbableObject? FindBag(ulong id)
+        {
+            var net = NetworkManager.Singleton;
+            if (net == null || !net.SpawnManager.SpawnedObjects.TryGetValue(id, out var no) || no == null) return null;
+            return no.GetComponent<GrabbableObject>();
+        }
+
+        private static bool BagOnFloor(ulong id)
+        {
+            var g = FindBag(id);
+            return g != null && g.NetworkObject.IsSpawned && !g.isHeld && !g.isHeldByEnemy && g.hasHitGround && g.scrapValue > 0;
+        }
+
+        /// <summary>
+        /// Host only. A lucky feed pays <paramref name="chips"/> as a casino Chips bag near the feeder: added to this slime's recent bag
+        /// when one lies close, else spat in a short arc onto a visible surface within 2 m of the feeder. No HUD tip.
+        /// Returns Placed false when no spot was found (the caller keeps the chips as growth).
+        /// </summary>
+        internal static LuckyPay PayLucky(BusinessGooAI goo, GameObject chipPrefab, PlayerControllerB feeder, int chips)
+        {
+            var none = new LuckyPay(false, false, 0, default);
+            var round = StartOfRound.Instance;
+            if (round == null || goo.Sync == null || chips <= 0) return none;
+            float now = Time.time;
+            LuckyChips.Prune(LuckyBags, now);
+            var fp = feeder.transform.position;
+            int m = LuckyChips.PickMerge(LuckyBags, goo.NetworkObjectId, now, (fp.x, fp.z), BagOnFloor);
+            if (m >= 0)
+            {
+                var bag = FindBag(LuckyBags[m].BagId);
+                if (bag != null)
+                {
+                    int total = bag.scrapValue + chips;
+                    bag.SetScrapValue(total);
+                    SlimeNetworkSync.EnsureChipScan(bag, total);
+                    goo.Sync.LuckyChipsAddedClientRpc(bag.NetworkObject, total);
+                    goo.Celebrate(DanceReason.ItemMade);
+                    return new LuckyPay(true, true, total, bag.transform.position);
+                }
+            }
+
+            bool aboard = ShipClearance.InShip(fp);
+            var slimes = new System.Collections.Generic.List<(float x, float z, float r)>();
+            foreach (var other in GooSpawner.Live)
+            {
+                if (other == null || !other.IsSpawned || other.isEnemyDead) continue;
+                var op = other.transform.position;
+                slimes.Add((op.x, op.z, EquipmentDrop.BodyRadius(other)));
+            }
+            var mouth = goo.transform.position + Vector3.up * 0.8f;
+            Vector3 spot = default;
+            bool found = false;
+            var sp = goo.transform.position;
+            foreach (var c in LuckyChips.SpotCandidates((fp.x, fp.z), (sp.x, sp.z)))
+            {
+                if (!Surface(c.x, c.z, fp.y + 2.5f, out float y) || Mathf.Abs(y - fp.y) > 1f) continue;
+                var p = new Vector3(c.x, y, c.z);
+                if (!UnityEngine.AI.NavMesh.SamplePosition(p, out _, 0.5f, UnityEngine.AI.NavMesh.AllAreas)) continue;
+                if (!CasinoChipSpot.ClearOfSlimes((c.x, c.z), slimes)) continue;
+                if (Physics.Linecast(mouth, p + Vector3.up * 0.3f, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore)) continue;
+                spot = p; found = true; break;
+            }
+            if (!found && Surface(fp.x, fp.z, fp.y + 2.5f, out float fy) && Mathf.Abs(fy - fp.y) <= 1f)
+            {
+                spot = new Vector3(fp.x, fy, fp.z); found = true;
+            }
+            if (!found) return none;
+
+            var spat = EquipmentDrop.SpitPrefab(goo, chipPrefab, spot, aboard, round, chips, grab =>
+            {
+                LethalCasino.MarkChip(grab);
+                SlimeNetworkSync.EnsureChipScan(grab, chips);
+                goo.Sync.CasinoChipClientRpc(grab.NetworkObject, chips);
+            }, mark: false, happy: true);
+            LuckyBags.Add(new LuckyChips.RecentBag(spat.NetworkObject.NetworkObjectId, goo.NetworkObjectId, now, spot.x, spot.z));
+            goo.Sync.StartCoroutine(SettleCheck(goo, spat, spot, new Vector3(fp.x, spot.y, fp.z), Vector3.Distance(sp, spot)));
+            return new LuckyPay(false, true, chips, spot);
         }
     }
 }

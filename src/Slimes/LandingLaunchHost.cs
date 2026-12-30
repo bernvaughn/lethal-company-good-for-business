@@ -49,7 +49,7 @@ namespace GoodForBusiness.Slimes
 
         public static void Reset()
         {
-            _doneFor = 0; _roofUsed = false; _roofRetryAt = 0f; _roofRetries = 0; PendingSpits.Reset();
+            _doneFor = 0; _roofUsed = false; _roofRetryAt = 0f; _roofRetries = 0; PendingSpits.Reset(); CasinoChips.ResetLucky();
             _backstopFor = 0; _endLoggedFor = 0; _probeWaitSince = -1f; _sweepAt = 0f; _present = _planned = _roofCount = _late = 0; _missed.Clear(); _waitOrbit.Clear();
             _frontier = null; ClearCaches(0);
         }

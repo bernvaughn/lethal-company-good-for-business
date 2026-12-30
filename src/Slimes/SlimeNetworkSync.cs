@@ -678,6 +678,7 @@ namespace GoodForBusiness.Slimes
             int value = FoodRules.FedAmount(HeldItems.FeedValue(item), food, mult);
             string note = FeedRules.FedNote(value, FoodRules.BonusApplies(food, mult), mult);
             string itemLabel = item.itemProperties != null ? item.itemProperties.itemName : "item";
+            string? luckyLog = null;
             if (lucky)
             {
                 // Loves a loser: the host rolls the amount. It is not changed by the food bonus.
@@ -685,14 +686,38 @@ namespace GoodForBusiness.Slimes
                 var range = CasinoRules.RangeFor(CasinoRules.ParseRanges(GoodForBusinessPlugin.ModConfig.CasinoWorthlessFeedRangePerSizeStage.Value, CasinoRules.DefaultFeedRanges), stage);
                 value = CasinoRules.Roll(range, UnityEngine.Random.value);
                 note = " (lucky)";
-                ModLog.Debug($"Casino Slime lucky feed {itemLabel} -> {value} (stage {stage}, range {range.Min}-{range.Max}).");
+                luckyLog = $"Casino Slime lucky feed {itemLabel} -> {value} (stage {stage}, range {range.Min}-{range.Max}).";
             }
             string source = $" by {itemLabel} (slot {HeldSlots.Label(HeldSlots.Find(sender.ItemSlots, sender.ItemOnlySlot, item))})";
-            bool grewNow = ApplyFed(value, note, true, source);
+            int chipPart = 0;
+            GameObject? chipPrefab = null;
+            if (lucky)
+            {
+                var cfg = GoodForBusinessPlugin.ModConfig;
+                chipPrefab = LethalCasino.Loaded ? LethalCasino.ChipPrefab() : null;
+                if (LuckyChips.Pays(cfg.LuckyFeedPaysChips.Value, chipPrefab != null, value))
+                    chipPart = LuckyChips.Split(value, UnityEngine.Random.value).Chips;
+            }
+            int keptPart = value - chipPart;
+            bool grewNow = ApplyFed(keptPart, note, true, source);
 
             string itemName = item.itemProperties != null ? item.itemProperties.itemName : "item";
-            FedClientRpc((int)sender.playerClientId, itemRef, grewNow, value, itemName);
+            FedClientRpc((int)sender.playerClientId, itemRef, grewNow, keptPart, itemName);
             if (itemObj.IsSpawned) itemObj.Despawn();
+            if (luckyLog != null && chipPart == 0 && !(chipPrefab != null && LuckyChips.Pays(GoodForBusinessPlugin.ModConfig.LuckyFeedPaysChips.Value, true, value)))
+                ModLog.Debug(luckyLog);
+            if (lucky && chipPrefab != null && Goo != null && LuckyChips.Pays(GoodForBusinessPlugin.ModConfig.LuckyFeedPaysChips.Value, true, value))
+            {
+                var pay = CasinoChips.PayLucky(Goo, chipPrefab, sender, chipPart);
+                if (chipPart > 0 && !pay.Placed)
+                {
+                    // No safe spot: keep the chips as growth. The feeder moves, so we do not retry.
+                    grewNow = ApplyFed(chipPart, " (lucky, no chip spot)", true, source);
+                    keptPart = value;
+                    chipPart = 0;
+                }
+                ModLog.Debug(LuckyChips.LogLine(itemLabel, value, chipPart, keptPart, pay.BagValue, pay.Placed ? (pay.Pos.x, pay.Pos.y, pay.Pos.z) : ((float, float, float)?)null, pay.Merged, Fed.Value, Cost.Value));
+            }
             _eating.Remove(itemObj.NetworkObjectId);
         }
 
@@ -871,6 +896,22 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Runs on every peer. Tosses a spat-out item from the slime to its landing spot, with the given scrap value.</summary>
+        /// <summary>Runs on every peer. A lucky feed added chips to a recent bag: show the new value and play the spit sound.</summary>
+        [ClientRpc]
+        public void LuckyChipsAddedClientRpc(NetworkObjectReference bag, int newValue)
+        {
+            try
+            {
+                if (bag.TryGet(out var obj))
+                {
+                    var grab = obj.GetComponent<GrabbableObject>();
+                    if (grab != null) { if (!IsServer) { grab.SetScrapValue(newValue); EnsureChipScan(grab, newValue); } }
+                }
+                PlaySpitSound();
+            }
+            catch (System.Exception e) { ModLog.WarnEvery($"Lucky chips update failed: {e.Message}"); }
+        }
+
         [ClientRpc]
         public void SpitItemClientRpc(NetworkObjectReference itemRef, Vector3 startLocal, Vector3 landingLocal, bool aboard, int scrapValue, bool happy, float peak, bool credit)
         {

@@ -104,6 +104,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> CasinoSlimeStageGrowthCosts { get; }
         public ConfigEntry<string> CasinoWorthlessFeedRangePerSizeStage { get; }
         public ConfigEntry<string> CasinoChipValueRangePerSizeStage { get; }
+        public ConfigEntry<bool> LuckyFeedPaysChips { get; }
         public ConfigEntry<bool> CasinoEatsKeys { get; }
         public ConfigEntry<bool> CasinoVisitCasino { get; }
         public ConfigEntry<bool> CasinoReactToGames { get; }
@@ -645,6 +646,8 @@ namespace GoodForBusiness.Configuration
                 "A grown Casino Slime that is fed an item worth 0 (a busted item, or a key) gets a random amount instead. One min-max range per size stage, comma separated. A bad entry uses the default for its stage. Each end is 0 to 10000.");
             CasinoChipValueRangePerSizeStage = config.Bind("Casino Slime", "ChipValueRangePerSizeStage", CasinoRules.DefaultChipRanges,
                 "The value of the chips a too-big Casino Slime spits out each time the ship lands on the Company moon. One min-max range per size stage, comma separated. A range of 0-0 spits nothing. A bad entry uses the default for its stage. Each end is 0 to 10000.");
+            LuckyFeedPaysChips = config.Bind("Casino Slime", "LuckyFeedPaysChips", true,
+                "When true, a lucky feed rolls a split: part of the value comes out as a casino Chips bag near the player who fed it, and the rest feeds the slime. False keeps the whole value as food. Needs the Lethal Casino Chips item.");
             CasinoEatsKeys = config.Bind("Casino Slime", "EatsKeys", true,
                 "When true, a Casino Slime eats a key, which is worth 0, so it feeds a random amount. Other kinds still refuse keys. This ignores the Key entry of NeverEatNames for Casino Slimes only.");
             CasinoVisitCasino = config.Bind("Casino Slime", "VisitCasino", true,
