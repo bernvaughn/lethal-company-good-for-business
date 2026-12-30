@@ -24,6 +24,20 @@ namespace GoodForBusiness.Slimes
         /// <summary>The turrets seen in the last two seconds, active or held. Host only.</summary>
         internal static IReadOnlyList<Turret> Turrets => Known;
 
+        /// <summary>Host only. The turrets the aura holds off that are within this slime's own aura range. For its beams.</summary>
+        internal static void HeldInRange(BusinessGooAI goo, List<Turret> into)
+        {
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            if (cfg == null || Held.Count == 0) return;
+            float range = TurretAura.RangeFor(true, goo.IsTooBig, goo.InFacility, cfg.TurretDisableRangeTooBig.Value, cfg.TurretDisableRange.Value);
+            if (range <= 0f) return;
+            foreach (var kv in Held)
+            {
+                var t = kv.Value;
+                if (t != null && Vector3.Distance(goo.transform.position, t.transform.position) <= range) into.Add(t);
+            }
+        }
+
         public static ulong IdOf(Turret t) => t.NetworkObject != null ? t.NetworkObject.NetworkObjectId : (ulong)t.GetInstanceID();
 
         private void Update()

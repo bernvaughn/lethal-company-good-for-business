@@ -25,11 +25,8 @@ namespace GoodForBusiness.Slimes
             if (_sync.BeamMonster.Value != id) _sync.BeamMonster.Value = id;
         }
 
-        /// <summary>
-        /// Host only. The turrets this slime's aura has switched off. The turret aura story (Distraction Slimes disable every
-        /// turret in range) is not merged yet, so this returns none. When it merges, add its held turrets to the list here.
-        /// </summary>
-        private void HostHeldTurrets(List<Turret> into) { into.Clear(); }
+        /// <summary>Host only. The turrets the aura (TurretAuraDriver) holds off within this slime's range.</summary>
+        private void HostHeldTurrets(List<Turret> into) { into.Clear(); TurretAuraDriver.HeldInRange(this, into); }
 
         /// <summary>Host only. Writes the 4 turret slots, nearest first, only when the set changes.</summary>
         private void PublishBeamTurrets()
