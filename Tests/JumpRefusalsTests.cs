@@ -87,6 +87,17 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void WidenedRescueRing_ReachesPastTheRescueRing()
+        {
+            var rescue = HelperJump.RescueRing((0f, 0f), 1f);
+            var wider = SuperJumpSpots.Widened(rescue, (0f, 0f), 1f, true);
+            float Far(System.Collections.Generic.IEnumerable<(float x, float z)> l) { float m = 0; foreach (var p in l) m = System.Math.Max(m, System.MathF.Sqrt(p.x * p.x + p.z * p.z)); return m; }
+            Assert.True(wider.Count > rescue.Count);
+            Assert.True(Far(wider) > Far(rescue) + 3f);
+            Assert.Equal(rescue[0], wider[0]);
+        }
+
+        [Fact]
         public void DoorLanding_DefaultCandidatesStayAsToday()
         {
             Assert.Equal(15, DoorLanding.Candidates((0f, 0f), (0f, 1f), 1f, 1f, 0).Count);

@@ -288,11 +288,9 @@ namespace GoodForBusiness.Slimes
                     if (pl != null && pl.isPlayerControlled && !pl.isPlayerDead) discs.Add((pl.transform.position.x, pl.transform.position.z, 0.6f));
             if (extraDiscs != null) discs.AddRange(extraDiscs);
             var cands = rescue ? HelperJump.RescueRing(Flat2(dest), r) : candidates ?? SuperJumpSpots.Candidates((dest.x, dest.z), r);
-            if (!rescue && _refusals.PlanFor(destination.x, destination.z, Time.time) == JumpPlan.Wider)
+            if (_refusals.PlanFor(destination.x, destination.z, Time.time) == JumpPlan.Wider)
             {
-                var wide = new List<(float x, float z)>(cands);
-                wide.AddRange(SuperJumpSpots.WideCandidates((dest.x, dest.z), r));
-                cands = wide;
+                cands = SuperJumpSpots.Widened(cands, (dest.x, dest.z), r, rescue);
             }
             var mines = Object.FindObjectsOfType<Landmine>();
             float arcR = Squeeze.ArcRadius(r, cfg.SqueezeMinOpening.Value);
