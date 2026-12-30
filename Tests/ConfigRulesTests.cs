@@ -31,9 +31,9 @@ namespace GoodForBusiness.Tests
 
         [Fact] public void WideLaunchMeters_NeverBelowLanding()
         {
-            Assert.Equal(80f, ConfigRules.WideLaunchMeters(ConfigRules.LaunchMaxWideDefault, 40f));
+            Assert.Equal(500f, ConfigRules.WideLaunchMeters(ConfigRules.LaunchMaxWideDefault, 40f));
             Assert.Equal(60f, ConfigRules.WideLaunchMeters(20f, 60f));
-            Assert.Equal(150f, ConfigRules.WideLaunchMeters(999f, 40f));
+            Assert.Equal(2000f, ConfigRules.WideLaunchMeters(2999f, 40f));
         }
 
         [Fact] public void LandingMeters_ClampsToRange()

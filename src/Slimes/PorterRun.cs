@@ -24,18 +24,14 @@ namespace GoodForBusiness.Slimes
         private static readonly ClaimBook<GrabbableObject> Claimed = new ClaimBook<GrabbableObject>();
         /// <summary>Runs that are on a job now, by slime id. A claim of any other owner is free.</summary>
         private static readonly Dictionary<int, PorterRun> Live = new Dictionary<int, PorterRun>();
-        /// <summary>One risk-taker per item in a turret's fire: its owner (0 = none) and when the last attempt began.</summary>
-        private static Dictionary<GrabbableObject, (int owner, float at)> RiskSlots => TurretRiskSlots.Slots;
         private static readonly TrapWatch Watch = new TrapWatch();
         private static int _trapWatchLanding = -1;
         private float _nextWatch;
         private readonly Dictionary<int, NetworkObject> _watchObjs = new Dictionary<int, NetworkObject>();
 
-        static PorterRun() { TurretRiskSlots.LiveTests.Add(id => Live.TryGetValue(id, out var r) && r.IsLiveRun); }
-
         private int Me => _goo.GetInstanceID();
         private bool IsLiveRun => _phase != Phase.Idle && _goo != null && !_goo.isEnemyDead && !_goo.Captured;
-        private static bool OwnerLive(int owner) => TurretRiskSlots.OwnerLive(owner);
+        private static bool OwnerLive(int owner) => Live.TryGetValue(owner, out var r) && r.IsLiveRun;
 
         // Back-off after a run that carried nothing.
         private int _emptyStreak, _backoffLanding = -1;
@@ -87,21 +83,6 @@ namespace GoodForBusiness.Slimes
         /// <summary>The turret this Porter goes to eat now, or null. That one turret does not send it away.</summary>
         internal Turret? HuntTurret => _waiting ? null : TrapTurret;
         internal Turret? TrapTurret => _phase == Phase.ToTrap && _hunt != null && _hunt.IsSpawned ? _huntTurret : null;
-
-        /// <summary>
-        /// The turret that covers the item this run goes to take at its own risk, or null. That turret's zone does not send the slime away.
-        /// A hit still does. Only while the item is not yet carried.
-        /// </summary>
-        internal Turret? RiskTurret
-        {
-            get
-            {
-                if (_phase != Phase.ToPile || _pile.Count == 0 || _pile[0] == null) return null;
-                if (!RiskSlots.TryGetValue(_pile[0], out var slot) || slot.owner != Me) return null;
-                if (!Forager && (!_goo.IsTooBig || EatableTurretNear(_pile[0].transform.position))) return null;
-                return DangerScan.TurretCovering(_pile[0].transform.position);
-            }
-        }
 
         private readonly CargoSpitter _spitter;
 
@@ -158,6 +139,7 @@ namespace GoodForBusiness.Slimes
                 IsSlime = g is BabySlimeItem || g.GetComponent<BabySlime>() != null,
                 IsEgg = g is Egg.SlimeEggItem,
                 Finished = FinishedCargo.Contains(g),
+                IsScrap = props != null && props.isScrap,
             };
         }
 
@@ -195,6 +177,7 @@ namespace GoodForBusiness.Slimes
                 if (!cfg.SlimesWander.Value || ShipRecall.Active || !open || Time.time < _nextScan) return false;
                 _nextScan = Time.time + ScanSeconds;
                 BuildPile(company);
+                CheckHold();
                 var input = new PorterStartInput
                 {
                     Open = open, WanderOn = true, Recall = false,
@@ -551,16 +534,20 @@ namespace GoodForBusiness.Slimes
                 if (!settled && !_waiting) RetryTurret();
                 if (_waiting)
                 {
-                    if (Time.time - _huntSince >= 20f)
+                    // No clock here: the Porter waits for as long as the turret is active.
+                    NoteHold(_huntTurret);
+                    CheckHold();
+                    if (!DangerScan.IsActive(_huntTurret))
                     {
                         _huntGivenUp.Add(_hunt);
-                        Log("stops waiting for the turret after 20 s.");
+                        _freePending = true;
                         NextAfterTrap();
                         return;
                     }
-                    if (!_goo.ReadyForTurret(round, _huntTurret, settled, ref _waitSpot, ref _nextSpot, out string side))
+                    bool ready = _goo.ReadyForTurret(round, _huntTurret, settled, ref _waitSpot, ref _nextSpot, out string side);
+                    if (PorterTurretWait.WaitStep(settled, ready, true) != TurretWaitStep.Approach)
                     {
-                        if (_waitSpot.HasValue) SetGoal(_waitSpot.Value, false);
+                        if (!ready && _waitSpot.HasValue) SetGoal(_waitSpot.Value, false);
                         return;
                     }
                     _waiting = false;
@@ -972,7 +959,7 @@ namespace GoodForBusiness.Slimes
             _leftOut.Clear();
             _noted = 0;
             var cfg = GoodForBusinessPlugin.ModConfig;
-            var never = SlimeCombat.ParseNames(cfg.NeverForages.Value);
+            var never = SlimeCombat.ParseNames(cfg.NeverTakes.Value);
             float range = ForageRules.RangeFor(_goo.IsTooBig, cfg.ForageRangeMeters.Value, cfg.ForageRangeMetersTooBig.Value);
             var delivered = DropshipOpenPatch.Delivered;
             delivered.RemoveWhere(d => d == null);
@@ -998,10 +985,15 @@ namespace GoodForBusiness.Slimes
                 float meters = f.ShipMeters;
                 f.InRange = meters >= 0f && meters <= range;
                 f.AtRest = atRest;
-                string? why = ForageRules.LeftOutWhy(f, never);
+                var gpos = g.transform.position;
+                f.InCasino = CasinoWatch.InFootprint(gpos, 0f);
+                f.ScrapValue = g.scrapValue;
+                if (ForageRules.NeedsRoofCheck(f) && !f.InCasino) f.UnderRoof = RoofAbove(g);
+                string? why = ForageRules.LeftOutWhy(f, never, cfg.IgnoreZeroValueItems.Value);
                 // Count only what lies outdoors in range, so the ship's own scrap does not flood the log. An item that another carrier owns is listed with its reason.
                 bool relevant = !f.InShipRoom && !f.InFactory && !f.Held && !f.Pocketed && !f.HeldByEnemy && !f.HasParent && f.InRange;
                 if (relevant) inRange++;
+                if (relevant && ForageRules.IsNotLootReason(why)) DiagLine(ForageRules.SkipLine(name, why!), "skip:" + g.GetInstanceID());
                 if (why != null) { if (relevant) reasons.Add(name + " (" + why + ")"); continue; }
                 int holder = Claimed.HolderOf(g);
                 if (holder != 0 && holder != Me) { reasons.Add(name + " (claimed by #" + holder + ")"); NoteSkip(g, name, "claimed by Forager #" + holder + " on a run", holder); continue; }
@@ -1018,6 +1010,26 @@ namespace GoodForBusiness.Slimes
             _pile.Sort((a, b) => Flat(a.transform.position, here).CompareTo(Flat(b.transform.position, here)));
         }
 
+        /// <summary>True when a solid collider lies within 30 m above the item. Ignores triggers and anything that moves (items, monsters, players, slimes, the ship).</summary>
+        private static bool RoofAbove(GrabbableObject g)
+        {
+            var round = StartOfRound.Instance;
+            if (round == null) return false;
+            var origin = g.transform.position + Vector3.up * 0.3f;
+            var hits = Physics.RaycastAll(origin, Vector3.up, 30f, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            foreach (var h in hits)
+            {
+                var c = h.collider;
+                if (c == null) continue;
+                if (c.GetComponentInParent<GrabbableObject>() != null || c.GetComponentInParent<EnemyAI>() != null
+                    || c.GetComponentInParent<GameNetcodeStuff.PlayerControllerB>() != null || c.GetComponentInParent<BusinessGooAI>() != null) continue;
+                if (round.shipInnerRoomBounds != null && ShipClearance.InShip(h.point)) continue;
+                if (round.elevatorTransform != null && c.transform.IsChildOf(round.elevatorTransform)) continue;
+                return true;
+            }
+            return false;
+        }
+
         private PorterItemSource SourceOf(GrabbableObject g)
             => _source.TryGetValue(g, out var s) ? s : DropshipOpenPatch.Delivered.Contains(g) ? PorterItemSource.Dropship : Dropped.Contains(g) ? PorterItemSource.Porter : PorterItemSource.Player;
 
@@ -1031,44 +1043,36 @@ namespace GoodForBusiness.Slimes
         {
             Claimed.Sweep(OwnerLive);
             Claimed.Prune(g => g == null);
-            TurretRiskSlots.Sweep();
         }
 
         private void ClaimPile()
         {
-            foreach (var g in _pile)
-            {
-                Claimed.Force(Me, g);
-                if (TurretVerdict(g).Action != TurretItemAction.Risk) continue;
-                if (RiskSlots.TryGetValue(g, out var slot) && slot.owner == Me) continue;
-                RiskSlots[g] = (Me, Time.time);
-                Log(TurretItemRules.RiskLine(g.itemProperties != null ? g.itemProperties.itemName : g.name));
-            }
-        }
-
-        private void FreeRiskSlots()
-        {
-            TurretRiskSlots.FreeAll(Me);
+            foreach (var g in _pile) Claimed.Force(Me, g);
         }
 
         /// <summary>The one verdict for an item in turret fire. The start test and the pick test both use it.</summary>
         private TurretItemVerdict TurretVerdict(GrabbableObject g)
         {
             var pos = g.transform.position;
-            var f = new TurretItemFacts { Self = Me, LastRiskAt = -1f };
-            f.Covered = DangerScan.ActiveTurretCovers(pos);
-            if (f.Covered)
-            {
-                f.GrownPorter = !Forager && !_goo.IsTooBig;
-                f.CanHunt = EatableTurretNear(pos);
-                if (RiskSlots.TryGetValue(g, out var slot))
-                {
-                    f.RiskOwner = slot.owner;
-                    f.RiskOwnerLive = slot.owner != 0 && OwnerLive(slot.owner);
-                    f.LastRiskAt = slot.at;
-                }
-            }
-            return TurretItemRules.Decide(f, Time.time);
+            var f = new TurretItemFacts { Covered = DangerScan.TurretFireAt(pos, 0f) != null };
+            if (f.Covered) f.CanHunt = EatableTurretNear(pos);
+            var verdict = TurretItemRules.Decide(f);
+            if (verdict.Action != TurretItemAction.Take) NoteHold(DangerScan.TurretFireAt(pos, 0f));
+            return verdict;
+        }
+
+        // ---- Hold and release: one debug line each, per turret that keeps this run away from a target ----
+
+        private TurretHoldWatch? _holdWatch;
+        private TurretHoldWatch HoldWatch => _holdWatch ??= new TurretHoldWatch(Log);
+        private float _nextHoldCheck;
+
+        private void NoteHold(Turret? t) { if (t != null) HoldWatch.Note(t, _goo.transform.position); }
+
+        /// <summary>A release frees the deferred items, so the pile refills now.</summary>
+        private void CheckHold()
+        {
+            if (_holdWatch != null && _holdWatch.Check(_goo.transform.position) && _phase != Phase.Idle) _freePending = true;
         }
 
         /// <summary>A too-big Porter, and a delivered turret within hunt reach of the item that this run did not give up on.</summary>
@@ -1134,6 +1138,7 @@ namespace GoodForBusiness.Slimes
                 _pile.Remove(gone!);
             }
             DeferTurretItems();
+            if (Time.time >= _nextHoldCheck) { _nextHoldCheck = Time.time + 1f; CheckHold(); }
             bool cartMode = _cart != null;
             if (!cartMode && _carried.Count + _pile.Count < Limit() && Time.time >= _nextRefill) Refill(round);
             if (cartMode && (_cart!.isHeld || _cart.isHeldByEnemy)) { _cart = null; cartMode = false; }
@@ -1171,7 +1176,6 @@ namespace GoodForBusiness.Slimes
                 else Log($"picked up {target.itemProperties.itemName} from {PorterRules.SourceText(SourceOf(target))} ({_carried.Count} of {Limit()}).");
             }
             Claimed.Release(Me, target);
-            if (RiskSlots.TryGetValue(target, out var rs) && rs.owner == Me) RiskSlots[target] = (0, rs.at);
             Dropped.Remove(target);
             _pile.RemoveAt(0);
         }
@@ -1588,7 +1592,7 @@ namespace GoodForBusiness.Slimes
                 foreach (var c in _spitter.TakeRemaining()) if (c.Item != null) _carried.Add(c.Item);
             if (_carried.Count > 0 || _pushing) PutDownCargo(reason);
             ReleaseClaims();
-            FreeRiskSlots();
+            _holdWatch?.Clear();
             _pile.Clear();
             _cart = null;
             Live.Remove(Me);

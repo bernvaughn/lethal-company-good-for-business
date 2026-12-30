@@ -16,7 +16,6 @@ namespace GoodForBusiness.Logic
     /// <summary>The new-kind tip rule and its text. Pure: no game types.</summary>
     public static class HatchNotice
     {
-        public const float GapSeconds = 6f;
         public const int MaxTips = 3;
         public const string SummaryHeader = "New slime kinds";
 

@@ -13,8 +13,8 @@ namespace GoodForBusiness.Patches
         [HarmonyPrefix]
         private static bool Prefix(Turret __instance, bool enabled)
         {
-            if (!enabled || !TurretHold.IsHeld(__instance)) return true;
-            TurretHold.NoteSwallowed(__instance);
+            if (!enabled || !TurretAuraHold.IsHeld(__instance)) return true;
+            TurretAuraHold.NoteSwallowed(__instance);
             return false;
         }
     }

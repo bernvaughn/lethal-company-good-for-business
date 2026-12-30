@@ -206,19 +206,23 @@ namespace GoodForBusiness.Tests
             Assert.Equal("out of haul range (70 m, limit 60 m)", ScavengerTrip.LeftWhy(b, 70f, 60f, false, 0f, null));
             Assert.Equal("claimed by another Scavenger", ScavengerTrip.LeftWhy(b, 5f, 60f, true, 0f, null));
             Assert.Equal("tried and failed, retry in 12 s", ScavengerTrip.LeftWhy(b, 5f, 60f, false, 12f, null));
-            Assert.Equal("turret fire, risk held by #3", ScavengerTrip.LeftWhy(new ScavengerTrip.Body { Skip = true }, 5f, 60f, false, 0f, "turret fire, risk held by #3"));
+            Assert.Equal(TurretItemRules.WaitReason, ScavengerTrip.LeftWhy(new ScavengerTrip.Body { Skip = true }, 5f, 60f, false, 0f, TurretItemRules.WaitReason));
             Assert.Null(ScavengerTrip.LeftWhy(b, 5f, 60f, false, 0f, null));
             Assert.Equal("leaves Baboon hawk: held.", ScavengerTrip.SkipLine("Baboon hawk", "held"));
         }
 
         [Fact]
-        public void BodyInFire_UsesPorterVerdict()
+        public void BodyInFire_IsSkippedAndNeverPicked_ThenPickedWhenTheTurretIsOff()
         {
-            // Scavenger: CanHunt is always false.
-            Assert.Equal(TurretItemAction.Take, TurretItemRules.Decide(new TurretItemFacts { Covered = false, Self = 5, LastRiskAt = -1f }, 10f).Action);
-            Assert.Equal(TurretItemAction.Risk, TurretItemRules.Decide(new TurretItemFacts { Covered = true, Self = 5, LastRiskAt = -1f }, 10f).Action);
-            Assert.Equal(TurretItemAction.Wait, TurretItemRules.Decide(new TurretItemFacts { Covered = true, Self = 5, RiskOwner = 7, RiskOwnerLive = true, LastRiskAt = 5f }, 10f).Action);
-            Assert.Equal(TurretItemAction.Wait, TurretItemRules.Decide(new TurretItemFacts { Covered = true, Self = 5, LastRiskAt = 5f }, 10f).Action);
+            var covered = TurretItemRules.Decide(new TurretItemFacts { Covered = true });
+            Assert.Equal(TurretItemAction.Wait, covered.Action);
+            var list = new[] { new ScavengerTrip.Body { Id = 0, X = 5f, Skip = covered.Action == TurretItemAction.Wait } };
+            Assert.Equal(-1, ScavengerTrip.PickBody(list, 0f, 0f, 0f, 60f, 0f, 0f, 0f));
+            Assert.Equal(TurretItemRules.WaitReason, ScavengerTrip.LeftWhy(list[0], 5f, 60f, false, 0f, covered.Reason));
+            var off = TurretItemRules.Decide(new TurretItemFacts { Covered = false });
+            Assert.Equal(TurretItemAction.Take, off.Action);
+            var free = new[] { new ScavengerTrip.Body { Id = 0, X = 5f, Skip = off.Action == TurretItemAction.Wait } };
+            Assert.Equal(0, ScavengerTrip.PickBody(free, 0f, 0f, 0f, 60f, 0f, 0f, 0f));
         }
     }
 }
@@ -239,9 +243,9 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void Scavenger_IsBoneWhiteGreyGreen()
+        public void ClassicScavenger_IsBoneWhiteGreyGreen()
         {
-            var c = SlimeShape.BodyColor(GoodForBusiness.Core.SlimeType.Scavenger, 0.3f, 0.3f);
+            var c = SlimeShape.BodyColor(GoodForBusiness.Core.SlimeType.Scavenger, 0.3f, 0.3f, classic: true);
             Assert.True(c.R > 0.6f && c.G > 0.6f && c.B > 0.55f);
             Assert.True(c.G >= c.R && c.G > c.B, "grey-green tint");
             foreach (var k in new[] { GoodForBusiness.Core.SlimeType.Medic, GoodForBusiness.Core.SlimeType.Scout })
@@ -317,6 +321,17 @@ namespace GoodForBusiness.Tests
             Assert.Equal(3, ScavengerTrip.PickInside(list, 120f));
             Assert.Equal(2, ScavengerTrip.PickInside(list, 50f));
             Assert.Equal(-1, ScavengerTrip.PickInside(list, 10f));
+        }
+
+        [Fact]
+        public void OutsideLeg_WalkWinsThenJumpInRangeThenNone()
+        {
+            Assert.Equal((40f, false), ScavengerTrip.OutsideLeg(40f, 30f, true, 350f));
+            Assert.Equal((61f, true), ScavengerTrip.OutsideLeg(null, 61f, true, 350f));
+            Assert.Null(ScavengerTrip.OutsideLeg(null, 400f, true, 350f).meters);
+            Assert.Null(ScavengerTrip.OutsideLeg(null, 61f, false, 350f).meters);
+            var legs = new List<(float?, float?)> { (ScavengerTrip.OutsideLeg(null, 61f, true, 350f).meters, 20f) };
+            Assert.Equal(0, ScavengerTrip.PickEntrance(legs));
         }
 
         [Fact]

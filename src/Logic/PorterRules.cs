@@ -31,6 +31,14 @@ namespace GoodForBusiness.Logic
         public bool InRange;
         /// <summary>Forager rule only: the item has lain still for a while.</summary>
         public bool AtRest;
+        /// <summary>Forager rule only: the item lies inside the casino footprint. It only exempts the item from the roof rule.</summary>
+        public bool InCasino;
+        /// <summary>Forager rule only: the item's scrap value now. The game sets it after spawn.</summary>
+        public int ScrapValue;
+        /// <summary>Forager rule only: the item's type is scrap (sellable).</summary>
+        public bool IsScrap;
+        /// <summary>Forager rule only: a solid collider lies above the item. The host sets it only when <see cref="ForageRules.NeedsRoofCheck"/> is true.</summary>
+        public bool UnderRoof;
         /// <summary>A slime already spat it into the ship or left it on the deck this landing. It is never taken again.</summary>
         public bool Finished;
     }

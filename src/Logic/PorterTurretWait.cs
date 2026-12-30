@@ -3,11 +3,23 @@ using System.Collections.Generic;
 
 namespace GoodForBusiness.Logic
 {
+    public enum TurretWaitStep { Wait, Approach, Drop }
+
     /// <summary>Only the final approach can ignore the delivered turret.</summary>
     public static class PorterTurretWait
     {
         public static bool Finish(bool settled, bool approaching, float eatMeters, float escapeMeters) =>
             settled && approaching && eatMeters <= escapeMeters;
+
+        /// <summary>
+        /// What a Porter does while it waits for a delivered turret. It takes no time input, so it never gives up on a clock.
+        /// It drops the hunt only when the turret is off or gone.
+        /// </summary>
+        public static TurretWaitStep WaitStep(bool settled, bool ready, bool turretActive)
+        {
+            if (!turretActive) return TurretWaitStep.Drop;
+            return settled && ready ? TurretWaitStep.Approach : TurretWaitStep.Wait;
+        }
 
         public static bool CanApproach(bool settled, bool targeted, bool safe) => settled && !targeted && safe;
 

@@ -27,8 +27,9 @@ namespace GoodForBusiness.Slimes
 
         internal bool JobFleeActive => _jf.Active;
 
-        /// <summary>A monster is after this slime now (approaching, winding up or hitting).</summary>
-        internal bool TargetedNow => MonsterAttacks.TargetOf(this) != null;
+        /// <summary>A hunting dog heard this slime or a monster just hit it.</summary>
+        private EnemyAI? CurrentAttacker => DogBites.TargetOf(this) ?? RecentHitter();
+        internal bool TargetedNow => CurrentAttacker != null;
 
         /// <summary>True while the slime is on a job: a run, a trip, or the way to or from the facility. A slime heading home is not.</summary>
         private bool OnJobNow(StartOfRound round, bool homeNow)
@@ -120,7 +121,7 @@ namespace GoodForBusiness.Slimes
             if (m != null && m.isEnemyDead) m = _jf.Monster = null;
             bool targeted = target != null || hit;
             float dist = m != null ? Vector3.Distance(Flat3(m.transform.position), Flat3(transform.position)) : float.PositiveInfinity;
-            float reach = MonsterAttack.ProfileFor(m != null && m.enemyType != null ? m.enemyType.enemyName : null).Reach;
+            float reach = SlimeCombat.Reach(m != null && m.enemyType != null ? m.enemyType.enemyName : null);
             if (targeted || dist <= reach * JobCourage.OutOfReachFactor) _jf.OutOfReachSince = -1f;
             else if (_jf.OutOfReachSince < 0f) _jf.OutOfReachSince = now;
             float outSecs = _jf.OutOfReachSince >= 0f ? now - _jf.OutOfReachSince : 0f;
@@ -180,7 +181,6 @@ namespace GoodForBusiness.Slimes
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
             Scav?.OnFlee();
-            Casino?.OnFlee();
             _fleeUntil = Time.time + SlimeCombat.FleeSeconds;
             _mode = Mode.Idle;
             _nextRoll = Mathf.Max(_nextRoll, _fleeUntil);

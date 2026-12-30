@@ -33,6 +33,7 @@ namespace GoodForBusiness.Compat
         public Vector3 Pos;
         public ulong? Player;
         public float Until;
+        public int Step;
     }
 
     /// <summary>
@@ -53,7 +54,6 @@ namespace GoodForBusiness.Compat
         public static event Action<CasinoGameEvent>? OnEvent;
 
         private static readonly Dictionary<string, CasinoActive> Active = new Dictionary<string, CasinoActive>();
-        private static readonly HashSet<string> Seen = new HashSet<string>();
         private static Type? _buildingType;
         private static Component? _building;
         private static Bounds? _bounds;
@@ -90,14 +90,18 @@ namespace GoodForBusiness.Compat
             {
                 if (!IsHost) return;
                 if (e.Kind == CasinoEventKind.Result && Members.IsBroken(e.Game)) { /* watched, not reacted to */ }
-                else if (ModLog.DebugOn && Seen.Add(e.Game + "/" + e.Kind))
-                    ModLog.Debug($"Casino event {e.Game} {e.Kind} bet {e.Bet} payout {e.Payout} at {e.X:0.0},{e.Y:0.0},{e.Z:0.0}.");
                 var pos = new Vector3(e.X, e.Y, e.Z);
+                bool newRound = e.Kind == CasinoEventKind.Running && !Active.ContainsKey(key);
+                bool stepped = e.Kind == CasinoEventKind.Running && Active.TryGetValue(key, out var prev) && prev.Step != e.Step;
+                if (!(e.Kind == CasinoEventKind.Result && Members.IsBroken(e.Game)) && ModLog.DebugOn
+                    && (e.Kind != CasinoEventKind.Running || newRound || stepped))
+                    ModLog.Debug($"Casino event {e.Game} {e.Kind} bet {e.Bet} payout {e.Payout} won {e.Won} step {e.Step} at {e.X:0.0},{e.Y:0.0},{e.Z:0.0}.");
                 if (e.Kind == CasinoEventKind.Start || e.Kind == CasinoEventKind.Running)
                 {
                     if (!Active.TryGetValue(key, out var a)) Active[key] = a = new CasinoActive { Key = key, Game = e.Game };
                     a.Pos = pos;
                     a.Player = e.Player ?? a.Player;
+                    a.Step = e.Step;
                     a.Until = Time.time + (e.Kind == CasinoEventKind.Start ? StartSeconds : RunningSeconds);
                 }
                 if (e.Kind == CasinoEventKind.Result && Members.IsBroken(e.Game)) { Active.Remove(key); return; }
@@ -213,6 +217,25 @@ namespace GoodForBusiness.Compat
 
         /// <summary>The box of the building's solid (non-trigger) colliders: the walls and roof. Null when it has none.</summary>
         public static Bounds? SolidBounds { get { Look(); return _building != null ? _solidBounds : null; } }
+
+        /// <summary>The casino's footprint (the solid box, else the trigger and hall box). Null when the casino is absent.</summary>
+        public static CasinoFootprint? Footprint
+        {
+            get
+            {
+                var b = SolidBounds ?? Bounds;
+                if (!b.HasValue) return null;
+                var mn = b.Value.min; var mx = b.Value.max;
+                return new CasinoFootprint(mn.x, mx.x, mn.y, mx.y, mn.z, mx.z);
+            }
+        }
+
+        /// <summary>True when the point lies in the casino footprint grown by the margin. False without the casino.</summary>
+        public static bool InFootprint(Vector3 p, float margin)
+        {
+            var fp = Footprint;
+            return fp.HasValue && fp.Value.Holds(p.x, p.y, p.z, margin);
+        }
 
         private static string Describe(List<CasinoInterior> boxes)
         {

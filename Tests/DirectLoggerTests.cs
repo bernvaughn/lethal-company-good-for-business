@@ -44,7 +44,7 @@ namespace GoodForBusiness.Tests
 
         [Theory]
         [InlineData("ModLog.Debug(text)")]
-        [InlineData("MonsterAttack.LogLine(name)")]
+        [InlineData("SlimeHit.LogLine(name, call, damage, health)")]
         public void AllowsHelpers(string code) => Assert.DoesNotMatch(Direct, code);
     }
 }

@@ -74,5 +74,20 @@ namespace GoodForBusiness.Tests
             Assert.False(PorterTurretWait.Finish(true, true, 5f, 4f));
             Assert.False(PorterTurretWait.Finish(false, true, 1f, 4f));
         }
+
+        [Fact]
+        public void WaitStep_WaitsWhileTheTurretIsActive_WithNoTimeInput()
+        {
+            Assert.Equal(TurretWaitStep.Wait, PorterTurretWait.WaitStep(settled: true, ready: false, turretActive: true));
+            Assert.Equal(TurretWaitStep.Wait, PorterTurretWait.WaitStep(settled: false, ready: true, turretActive: true));
+            Assert.Equal(TurretWaitStep.Approach, PorterTurretWait.WaitStep(settled: true, ready: true, turretActive: true));
+        }
+
+        [Fact]
+        public void WaitStep_DropsOnlyWhenTheTurretIsOffOrGone()
+        {
+            Assert.Equal(TurretWaitStep.Drop, PorterTurretWait.WaitStep(settled: true, ready: false, turretActive: false));
+            Assert.Equal(TurretWaitStep.Drop, PorterTurretWait.WaitStep(settled: false, ready: false, turretActive: false));
+        }
     }
 }

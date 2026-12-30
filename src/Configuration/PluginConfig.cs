@@ -142,7 +142,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> ForageRangeMeters { get; }
         public ConfigEntry<float> ForageRangeMetersTooBig { get; }
         public ConfigEntry<string> ForagerCarryCountPerSizeStage { get; }
-        public ConfigEntry<string> NeverForages { get; }
+        public ConfigEntry<string> NeverTakes { get; }
+        public ConfigEntry<bool> IgnoreZeroValueItems { get; }
 
         // Distraction slime
         public ConfigEntry<int> DistractionSlimeWeight { get; }
@@ -157,6 +158,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> TurretDisableRange { get; }
         public ConfigEntry<float> TurretReenableSeconds { get; }
         public ConfigEntry<bool> DanceWhileDistracting { get; }
+        public ConfigEntry<float> SirenVolume { get; }
 
         // Cooking slime
         public ConfigEntry<int> CookingSlimeWeight { get; }
@@ -258,6 +260,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> NotFoodNames { get; }
 
         // Visuals
+        public ConfigEntry<bool> ClassicLooks { get; }
+        public ConfigEntry<EyeStyle> EyeStyle { get; }
         public ConfigEntry<bool> SlimeSquish { get; }
         public ConfigEntry<float> SqueezeMinDrawnWidth { get; }
         public ConfigEntry<float> SqueezeMaxDrawnHeight { get; }
@@ -294,12 +298,12 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<float> SuperJumpBridgeMaxMeters { get; }
         public ConfigEntry<float> SuperJumpCooldownSeconds { get; }
         public ConfigEntry<float> SuperJumpWindUpSeconds { get; }
+        public ConfigEntry<float> SuperJumpMaxWindUpSeconds { get; }
+        public ConfigEntry<float> SuperJumpFullChargeMeters { get; }
         public ConfigEntry<float> SuperJumpSoundVolume { get; }
 
         // Danger
-        public ConfigEntry<string> HarmlessCreatures { get; }
-        public ConfigEntry<string> MonstersThatIgnoreSlimes { get; }
-        public ConfigEntry<string> MonstersThatIgnoreTooBigSlimes { get; }
+        public ConfigEntry<string> CreaturesNotHostileToPlayers { get; }
         public ConfigEntry<bool> HoardingBugsStealBabies { get; }
         public ConfigEntry<int> MonsterHitDamage { get; }
         public ConfigEntry<int> FightBackMinStage { get; }
@@ -579,7 +583,7 @@ namespace GoodForBusiness.Configuration
             SearchlightMeters = config.Bind("Lantern Slime", "SearchlightMeters", 60f,
                 new ConfigDescription("How far from the ship, in metres, the searchlight finds a monster. Each size stage above the first too-big stage adds half of this.", new AcceptableValueRange<float>(10f, 200f)));
             SearchlightIgnore = config.Bind("Lantern Slime", "SearchlightIgnore", "",
-                "Comma-separated monster names the searchlight never locks on, as well as MonstersThatIgnoreSlimes and HarmlessCreatures.");
+                "Comma-separated monster names the searchlight never locks on, as well as CreaturesNotHostileToPlayers.");
             SearchlightBrightness = config.Bind("Lantern Slime", "SearchlightBrightness", 0.25f,
                 new ConfigDescription("Brightness of the searchlight line and its red landing spot. 1 is the old strength. 0 hides the line.", new AcceptableValueRange<float>(0f, 1f)));
 
@@ -669,7 +673,7 @@ namespace GoodForBusiness.Configuration
             SilkBundleValueRange = config.Bind("Rescue Slime", "SilkBundleValueRange", RescueRules.DefaultValueRange,
                 "The scrap value of a Silk Bundle, as min-max. A bad value uses 40-90. Each end is 1 to 10000.");
             RescueEatsMonsters = config.Bind("Rescue Slime", "EatsMonsters", RescueRules.DefaultEats,
-                "Comma-separated monster names a too-big Rescue Slime eats. The names match the same way as MonstersThatIgnoreSlimes. The defaults are the Bunker Spider and the Hung to Dry spiders.");
+                "Comma-separated monster names a too-big Rescue Slime eats. The names match the game's enemy name, ignoring case. The defaults are the Bunker Spider and the Hung to Dry spiders.");
             // Forager slime
             ForagerSlimeWeight = config.Bind("Forager Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
@@ -684,8 +688,10 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("The same range for a too-big Forager Slime.", new AcceptableValueRange<float>(5f, 400f)));
             ForagerCarryCountPerSizeStage = config.Bind("Forager Slime", "CarryCountPerSizeStage", ForageRules.DefaultCarryCounts,
                 new ConfigDescription("How many items a Forager Slime carries in one trip, one number per size stage. Only the too-big slime (the last stage) carries more than one."));
-            NeverForages = config.Bind("Forager Slime", "NeverForages", "",
-                "Comma-separated item names a Forager Slime never gathers. Case and spaces at the ends do not matter. The name must match exactly.");
+            NeverTakes = config.Bind("Forager Slime", "NeverTakes", ForageRules.DefaultNeverTakes,
+                "The item names a Forager Slime ignores. This list is the only thing that makes it ignore an item. The default holds the items the Lethal Casino mod places as part of the casino: Beer (bar mugs), Chips (ATM chip bags) and Pipe (the Lucky Pipe). Prizes that are normal scrap, such as a Gold bar, are not on it. You can add any item name. Comma-separated, case and spaces at the ends do not matter, the name must match exactly. An empty list ignores nothing.");
+            IgnoreZeroValueItems = config.Bind("Forager Slime", "IgnoreZeroValueItems", ForageRules.DefaultIgnoreZeroValueItems,
+                "A Forager Slime does not take an item whose scrap value is 0. This covers tools and equipment (flashlight, shovel, key, walkie-talkie), which have no sell value. Items this mod makes for the Forager to bring home (slime-made items, Slime Eggs) are still taken.");
             // Porter slime
             PorterSlimeWeight = config.Bind("Porter Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never.",
@@ -721,11 +727,12 @@ namespace GoodForBusiness.Configuration
             DistractionJumpReachMetersTooBig = config.Bind("Distraction Slime", "JumpReachMetersTooBig", 150f,
                 new ConfigDescription("Chase range for a too-big slime.", new AcceptableValueRange<float>(1f, 300f)));
             DistractionNoticeMeters = config.Bind("Distraction Slime", "NoticeMeters", 40f,
-                new ConfigDescription("The reach of a Distraction Slime, slime to monster in 3D. While the ship is landed, a slime draws a monster that attacks slimes when the monster chases a player or comes near one (12 m, or 6 s of its own walking), and it is within this reach of the slime. A chase that starts out of reach logs 'too far to help'. The monster is let go beyond 1.5 times this.", new AcceptableValueRange<float>(5f, 150f)));
+                new ConfigDescription("The reach of a Distraction Slime, slime to monster in 3D. While the ship is landed, a slime draws an eligible monster when the monster chases a player or comes near one (12 m, or 6 s of its own walking), and it is within this reach of the slime. A chase that starts out of reach logs 'too far to help'. The monster is let go beyond 1.5 times this.", new AcceptableValueRange<float>(5f, 150f)));
             DanceWhileDistracting = config.Bind("Distraction Slime", "DanceWhileDistracting", true,
                 "A Distraction Slime dances (squash, stretch and wiggle, a little faster and bigger than the happy dance) while it tries to distract a monster. It is visual only, shown to every player, and a grown slime still hops away as fast as before.");
+            SirenVolume = config.Bind("Distraction Slime", "SirenVolume", DistractSiren.VolumeDefault, new ConfigDescription("Volume of the Distraction Slime's siren for players. 0 turns it off for players; monsters still hear the lure noise.", new AcceptableValueRange<float>(DistractSiren.VolumeMin, DistractSiren.VolumeMax)));
             DistractionNeverDistracts = config.Bind("Distraction Slime", "NeverDistracts", "",
-                "Comma-separated monster names that a Distraction Slime never draws. Empty by default: it draws every monster that attacks slimes (all but MonstersThatIgnoreSlimes), at any size. Same name matching as MonstersThatIgnoreSlimes. A listed monster still attacks it as normal. A too-big one cannot be killed by the monsters it draws: they grab it and let it go.");
+                "Comma-separated monster names that a Distraction Slime never draws. Empty by default: it draws any monster except those on CreaturesNotHostileToPlayers, at any size. Same name matching as CreaturesNotHostileToPlayers. A listed monster is still free to attack it by its own rules.");
             DisablesTurrets = config.Bind("Distraction Slime", "DisablesTurrets", true,
                 "A grown Distraction Slime holds every active turret in range switched off while it is in range. A too-big slime does this outside the facility, a door-size slime inside. It uses the game's own turret switch, the one a terminal code uses. Babies never do this.");
             TurretDisableRangeTooBig = config.Bind("Distraction Slime", "TurretDisableRangeTooBig", 20f,
@@ -787,7 +794,9 @@ namespace GoodForBusiness.Configuration
                 "Comma-separated words, matched like FoodNames. A match is never food, whatever the other boxes say. The item can still be fed, without the bonus.");
 
             // Visuals
+            EyeStyle = config.Bind("Visuals", "EyeStyle", Logic.EyeStyle.Recess, "Recess paints the eyes and mouth as dents in the body: a deep shade of the body colour with an inner shadow, a light lower lip and a normal map. Flat paints near-black shapes. Applies to slimes made after the change. Visual only.");
             DeathBurst = config.Bind("Visuals", "DeathBurst", true, "A dying slime swells and bursts into goo. False plays the old shrink. Visual only.");
+            ClassicLooks = config.Bind("Visuals", "ClassicLooks", false, "True shows the slime looks from before the owner's picks, for all kinds: the old colours, bands and shapes. Visual only. Takes effect on slimes built after the change.");
             SlimeSquish = config.Bind("Visuals", "SlimeSquish", true, "Slimes squash and stretch when they bob and hop. Visual only.");
             SqueezeMinDrawnWidth = config.Bind("Visuals", "SqueezeMinDrawnWidth", DoorSqueeze.MinDrawnWidthDefault,
                 new ConfigDescription("A squeezing slime is drawn no narrower than this share of its normal width. Visual only. Does not change which openings a slime can pass.",
@@ -837,21 +846,27 @@ namespace GoodForBusiness.Configuration
             SuperJumpMinMeters = config.Bind("Super Jump", "SuperJumpMinMeters", 25f,
                 new ConfigDescription("A slime super jumps when its walk to the destination is longer than this, in metres (or the walk is blocked, or it is stuck for a few seconds).",
                     new AcceptableValueRange<float>(5f, 200f)));
-            SuperJumpMaxMeters = config.Bind("Super Jump", "SuperJumpMaxMeters", 80f,
+            SuperJumpMaxMeters = config.Bind("Super Jump", "SuperJumpMaxMeters", 350f,
                 new ConfigDescription("The farthest a grown slime jumps, in metres in a straight line.",
-                    new AcceptableValueRange<float>(10f, 300f)));
-            SuperJumpMaxMetersTooBig = config.Bind("Super Jump", "SuperJumpMaxMetersTooBig", 150f,
+                    new AcceptableValueRange<float>(10f, 2000f)));
+            SuperJumpMaxMetersTooBig = config.Bind("Super Jump", "SuperJumpMaxMetersTooBig", 500f,
                 new ConfigDescription("The farthest a too-big slime jumps, in metres in a straight line.",
-                    new AcceptableValueRange<float>(10f, 300f)));
-            SuperJumpBridgeMaxMeters = config.Bind("Super Jump", "BridgeMaxMeters", 150f,
+                    new AcceptableValueRange<float>(10f, 2000f)));
+            SuperJumpBridgeMaxMeters = config.Bind("Super Jump", "BridgeMaxMeters", 350f,
                 new ConfigDescription("Only for bridges. The farthest a slime jumps across a bridge, out or home, in a straight line in metres. A too-big slime uses the larger of this limit and SuperJumpMaxMetersTooBig.",
-                    new AcceptableValueRange<float>(10f, 300f)));
+                    new AcceptableValueRange<float>(10f, 2000f)));
             SuperJumpCooldownSeconds = config.Bind("Super Jump", "SuperJumpCooldownSeconds", 8f,
                 new ConfigDescription("Seconds a slime waits between two voluntary super jumps (plus up to a quarter more).",
                     new AcceptableValueRange<float>(0f, 120f)));
             SuperJumpWindUpSeconds = config.Bind("Super Jump", "SuperJumpWindUpSeconds", 0.6f,
-                new ConfigDescription("Seconds the slime squeezes down before the boing.",
+                new ConfigDescription("Shortest squeeze before the boing, in seconds.",
                     new AcceptableValueRange<float>(0f, 3f)));
+            SuperJumpMaxWindUpSeconds = config.Bind("Super Jump", "SuperJumpMaxWindUpSeconds", 4f,
+                new ConfigDescription("Longest squeeze before the boing, in seconds.",
+                    new AcceptableValueRange<float>(0f, 10f)));
+            SuperJumpFullChargeMeters = config.Bind("Super Jump", "SuperJumpFullChargeMeters", 300f,
+                new ConfigDescription("Distance for the longest squeeze, up to the jump limit in metres.",
+                    new AcceptableValueRange<float>(10f, 2000f)));
             SuperJumpSoundVolume = config.Bind("Super Jump", "SuperJumpSoundVolume", 0.8f,
                 new ConfigDescription("Volume of the boing and the landing thud (0 to 1).",
                     new AcceptableValueRange<float>(0f, 1f)));
@@ -955,7 +970,7 @@ namespace GoodForBusiness.Configuration
             FleeMeters = config.Bind("Wander", "FleeMeters", Logic.MonsterDetour.FleeDefault,
                 new ConfigDescription("A dangerous monster this close, or one that chases the slime, makes a slime on a trip flee and give up, in metres. With BraveOnJobs on, a slime on a job ignores this and flees only from a monster that targets it.", new AcceptableValueRange<float>(1f, 30f)));
             MonstersToAlwaysKeepClearOf = config.Bind("Wander", "MonstersToAlwaysKeepClearOf", SlimeCombat.DefaultAlwaysKeepClear,
-                "Monsters, comma-separated, that hurt whatever is near them without targeting it (a Stegosaurus tail-whips, Red Locust Bees sting). Turret is the name for any active turret, and the slime keeps clear of its line of fire. A slime of any size, on a job or roaming, goes around them and keeps AlwaysKeepClearMeters away, targeted or not. It does not turn back or give up its job for them. MonstersThatIgnoreSlimes still wins. MonstersThatIgnoreTooBigSlimes does not cancel it: a too-big slime keeps clear of bees too. A Bee Lover Slime is never kept clear of bees.");
+                "Monsters, comma-separated, that hurt whatever is near them without targeting it (a Stegosaurus tail-whips, Red Locust Bees sting). Turret is the name for any active turret, and the slime keeps clear of its line of fire. A slime of any size, on a job or roaming, goes around them and keeps AlwaysKeepClearMeters away, targeted or not. It does not turn back or give up its job for them. CreaturesNotHostileToPlayers still wins. A Bee Lover Slime is never kept clear of bees.");
             AlwaysKeepClearMeters = config.Bind("Wander", "AlwaysKeepClearMeters", Logic.MonsterDetour.AlwaysKeepClearDefault,
                 new ConfigDescription("How far a slime keeps from a monster on MonstersToAlwaysKeepClearOf, in metres. If the goal is inside this circle, the slime waits at its edge and retries.", new AcceptableValueRange<float>(2f, 50f)));
             BraveOnJobs = config.Bind("Wander", "BraveOnJobs", true,
@@ -969,16 +984,12 @@ namespace GoodForBusiness.Configuration
                 "Slimes dance while the player they face does an emote (game emotes and TooManyEmotes).");
 
             // Danger
-            HarmlessCreatures = config.Bind("Danger", "HarmlessCreatures", SlimeCombat.DefaultHarmless,
-                "Creatures, comma-separated, that can never hurt a slime. A slime never turns back, flees, looks scared or cancels a trip for them. A Distraction Slime never draws them. Same name matching as MonstersThatIgnoreSlimes.");
-            MonstersThatIgnoreSlimes = config.Bind("Danger", "MonstersThatIgnoreSlimes", SlimeCombat.DefaultIgnored,
-                "Enemy names, comma-separated, that leave slimes alone. Every other monster attacks a slime it meets, modded monsters included. Red Locust Bees also spare a Bee Lover Slime. A slime never attacks first.");
-            MonstersThatIgnoreTooBigSlimes = config.Bind("Danger", "MonstersThatIgnoreTooBigSlimes", SlimeCombat.DefaultIgnoredTooBig,
-                "Enemy names, comma-separated, that attack a door-size grown slime but never a too-big one (size stage at or above DoorLimitStage). The names match the same way as MonstersThatIgnoreSlimes. A too-big slime does not flee from them. A too-big Distraction Slime still draws them, and they never hold it. Babies are never attacked.");
+            CreaturesNotHostileToPlayers = config.Bind("Danger", "CreaturesNotHostileToPlayers", SlimeCombat.DefaultNotHostile,
+                "Comma-separated names of creatures that do not attack players. The mod treats them as no threat wherever it needs to know that: a slime is not afraid of them, their attacks do no damage to slimes, a Distraction Slime never draws them, and the searchlight never locks on them. The names match the game's enemy name, ignoring case and spaces at the ends.");
             HoardingBugsStealBabies = config.Bind("Danger", "HoardingBugsStealBabies", true,
                 "Hoarding bugs can grab baby slimes like scrap. A baby that starts in a nest always belongs to the hoard. A baby on the ship is safe. A grown slime is never taken.");
             MonsterHitDamage = config.Bind("Danger", "MonsterHitDamage", 3,
-                new ConfigDescription("Damage of one monster hit on a slime. Slime health per stage is 4,6,9,12 by default.",
+                new ConfigDescription("Damage of a dog bite or a monster attack that asks to kill a slime. Other hits use their own force. Slime health per stage is 4,6,9,12 by default.",
                     new AcceptableValueRange<int>(ConfigRules.MonsterHitDamageMin, ConfigRules.MonsterHitDamageMax)));
             ExplosionDamage = config.Bind("Danger", "ExplosionDamage", 6,
                 new ConfigDescription("Damage of one explosion on a grown or too-big slime inside its damage range: an Old Bird missile, a landmine, lightning, a Boomba. A baby is not hurt. 0 means explosions never hurt slimes.",

@@ -39,7 +39,7 @@ int v = GoodForBusinessAPI.ApiVersion; // 1
 | `GetSizeFactor(slime)` | The slime's own size, 0.5 to 1.5. 0 for a non-slime. |
 | `IsTooBigForShip(slime)` | Always `false` in version 1. There is no too-big stage yet. |
 | `GetGrowthProgress(slime, out fed, out cost)` | True for a slime. `fed` and `cost` are the host's numbers. |
-| `GetEmotion(slime)` | `SlimeEmotion`: `Happy` (0), `Excited`, `Sad`, `Scared`, `Hurt`, `Watching` (6, a Casino Slime that watches a game). |
+| `GetEmotion(slime)` | `SlimeEmotion`: `Happy` (0), `Excited`, `Sad`, `Scared`, `Hurt`, `Watching` (6, a Casino Slime that watches a game: wide eyes with a highlight and a small open "ooh" mouth). |
 | `IsCaptured(slime)` | True while another mod holds the slime. |
 | `GetCaptor(slime)` | The captor's plugin GUID, or `null`. |
 | `IsAboardShip(slime)` | True when the slime is inside the ship. |

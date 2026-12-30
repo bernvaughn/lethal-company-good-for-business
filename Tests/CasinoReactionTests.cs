@@ -69,7 +69,10 @@ namespace GoodForBusiness.Tests
             Assert.Equal(3f, CasinoReaction.Seconds(CasinoReact.Loss));
             Assert.True(CasinoReaction.Seconds(CasinoReact.BigLoss) > CasinoReaction.Seconds(CasinoReact.Loss));
             Assert.True(CasinoReaction.Seconds(CasinoReact.BigWin) > CasinoReaction.Seconds(CasinoReact.SmallWin));
-            Assert.Equal(SlimeDance.Seconds, CasinoReaction.Seconds(CasinoReact.Jackpot));
+            Assert.Equal(4f, CasinoReaction.Seconds(CasinoReact.SmallWin));
+            Assert.Equal(6f, CasinoReaction.Seconds(CasinoReact.BigWin));
+            Assert.Equal(8f, CasinoReaction.Seconds(CasinoReact.Jackpot));
+            Assert.True(CasinoReaction.Seconds(CasinoReact.Jackpot) > CasinoReaction.Seconds(CasinoReact.BigWin));
             Assert.Equal(0f, CasinoReaction.Seconds(CasinoReact.None));
         }
 
@@ -98,5 +101,34 @@ namespace GoodForBusiness.Tests
         [InlineData(12f, -1f, 10f, false)]
         public void OnlyTheNearestGameInRangeCounts(float dist, float nearest, float meters, bool expected)
             => Assert.Equal(expected, CasinoReaction.IsNearestGame(dist, nearest, meters));
+    
+        [Fact]
+        public void RoundedPayoutEqualToBetIsASmallWinWhenTheGameSaysWon()
+        {
+            Assert.True(CasinoReaction.WonByMultiplier(1.08, 10));
+            Assert.Equal(CasinoReact.SmallWin, CasinoReaction.ForResult(10, 10, false, true));
+        }
+
+        [Fact]
+        public void TrueTieWithoutWinFlagIsNone()
+            => Assert.Equal(CasinoReact.None, CasinoReaction.ForResult(10, 10, false, false));
+
+        [Fact]
+        public void MinesLossAfterSafeTilesIsStillALoss()
+        {
+            Assert.False(CasinoReaction.WonByMultiplier(3.2, 0));
+            Assert.Equal(CasinoReact.Loss, CasinoReaction.ForResult(10, 0, false, false));
+        }
+
+        [Fact]
+        public void WonFlagDoesNotTurnALowerPayoutIntoAWin()
+            => Assert.Equal(CasinoReact.Loss, CasinoReaction.ForResult(10, 9, false, true));
+
+        [Fact]
+        public void DecideUsesTheWonFlag()
+        {
+            var e = new CasinoGameEvent { Kind = CasinoEventKind.Result, Bet = 10, Payout = 10, Won = true };
+            Assert.Equal(CasinoReact.SmallWin, CasinoReaction.Decide(e));
+        }
     }
 }

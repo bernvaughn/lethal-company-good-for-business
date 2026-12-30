@@ -54,8 +54,10 @@ namespace GoodForBusiness.Tests
             Check(f => { f.HasBeenHeld = true; return f; }, "Porter's (a player held it)");
             Check(f => { f.FromDropship = true; return f; }, "Porter's (from the dropship)");
             Check(f => { f.PorterDropped = true; return f; }, "Porter's (a Porter's cargo)");
+            Check(f => { f.UnderRoof = true; return f; }, "not loose loot (never held, not scrap, under a roof)");
             Check(f => { f.InRange = false; return f; }, "out of range");
             Check(f => { f.AtRest = false; return f; }, "not at rest");
+            Assert.Equal("worth 0", ForageRules.LeftOutWhy(Loose(), None, true));
         }
 
         [Theory]
@@ -66,13 +68,139 @@ namespace GoodForBusiness.Tests
             => Assert.NotNull(ForageRules.LeftOutWhy(Loose(name), None));
 
         [Fact]
-        public void NeverForagesMatchesByNameIgnoringCaseAndEdgeSpaces()
+        public void NeverTakesMatchesByNameIgnoringCaseAndEdgeSpaces()
         {
             var never = SlimeCombat.ParseNames(" gold bar , Carrot");
-            Assert.Equal("on NeverForages", ForageRules.LeftOutWhy(Loose("Gold Bar"), never));
-            Assert.Equal("on NeverForages", ForageRules.LeftOutWhy(Loose("Carrot"), never));
+            Assert.Equal("on NeverTakes", ForageRules.LeftOutWhy(Loose("Gold Bar"), never));
+            Assert.Equal("on NeverTakes", ForageRules.LeftOutWhy(Loose("Carrot"), never));
             Assert.Null(ForageRules.LeftOutWhy(Loose("Gold Bars"), never));
         }
+
+        [Fact]
+        public void DefaultNeverTakesKeepsGoldBar()
+        {
+            var never = SlimeCombat.ParseNames(ForageRules.DefaultNeverTakes);
+            Assert.Null(ForageRules.LeftOutWhy(Loose("Gold Bar"), never));
+        }
+
+        [Theory]
+        [InlineData("Beer", false)]
+        [InlineData("Beer", true)]
+        [InlineData("Chips", false)]
+        [InlineData("Chips", true)]
+        [InlineData("Pipe", false)]
+        [InlineData("Pipe", true)]
+        public void CasinoItemsAreSkippedByTheDefaultListAndTakenWhenItIsEmpty(string name, bool inCasino)
+        {
+            var f = Loose(name); f.IsScrap = true; f.ScrapValue = 40; f.InCasino = inCasino;
+            var never = SlimeCombat.ParseNames(ForageRules.DefaultNeverTakes);
+            Assert.Equal("on NeverTakes", ForageRules.LeftOutWhy(f, never, true));
+            Assert.Null(ForageRules.LeftOutWhy(f, SlimeCombat.ParseNames(""), false));
+        }
+
+        [Fact]
+        public void ScrapInsideTheCasinoIsTaken()
+        {
+            var f = Loose("Brass bell"); f.IsScrap = true; f.ScrapValue = 30; f.InCasino = true;
+            Assert.Null(ForageRules.LeftOutWhy(f, SlimeCombat.ParseNames(ForageRules.DefaultNeverTakes), true));
+        }
+
+        [Fact]
+        public void GoldBarPrizeInsideTheCasinoIsTaken()
+        {
+            var f = Loose("Gold bar"); f.IsScrap = true; f.ScrapValue = 150; f.InCasino = true; f.UnderRoof = true;
+            Assert.Null(ForageRules.LeftOutWhy(f, SlimeCombat.ParseNames(ForageRules.DefaultNeverTakes), true));
+        }
+
+        [Fact]
+        public void NonScrapInTheCasinoIsNotJudgedByTheRoof()
+        {
+            var f = Loose("Carrot"); f.InCasino = true; f.UnderRoof = true;
+            Assert.Null(ForageRules.LeftOutWhy(f, None));
+        }
+
+        [Fact]
+        public void ZeroValueItemIsSkippedWithTheSettingOnAndTakenWithItOff()
+        {
+            var f = Loose("Flashlight");
+            Assert.Equal("worth 0", ForageRules.LeftOutWhy(f, None, true));
+            Assert.Null(ForageRules.LeftOutWhy(f, None, false));
+            f.ScrapValue = 5;
+            Assert.Null(ForageRules.LeftOutWhy(f, None, true));
+        }
+
+        [Fact]
+        public void ZeroValueSlimeMadeItemAndEggAreTaken()
+        {
+            var made = Loose("Silk Bundle"); made.MadeBySlime = true;
+            Assert.Null(ForageRules.LeftOutWhy(made, None, true));
+            var egg = Loose("Slime Egg"); egg.IsEgg = true;
+            Assert.Null(ForageRules.LeftOutWhy(egg, None, true));
+        }
+
+        [Fact]
+        public void ZeroValueItemNotAtRestIsNotJudgedYet()
+        {
+            var f = Loose("Flashlight"); f.AtRest = false;
+            Assert.Equal("not at rest", ForageRules.LeftOutWhy(f, None, true));
+        }
+
+        [Fact]
+        public void LooseScrapOutsideIsTaken()
+        {
+            var f = Loose("Gold Bar"); f.IsScrap = true;
+            Assert.Null(ForageRules.LeftOutWhy(f, SlimeCombat.ParseNames("Beer")));
+        }
+
+        [Fact]
+        public void MonsterSampleOutsideIsTaken()
+        {
+            var f = Loose("Hoarding Bug Sample"); f.IsScrap = true;
+            Assert.Null(ForageRules.LeftOutWhy(f, SlimeCombat.ParseNames("Beer")));
+        }
+
+        [Fact]
+        public void ScrapUnderARoofIsStillTaken()
+        {
+            var f = Loose("Gold Bar"); f.IsScrap = true; f.UnderRoof = true;
+            Assert.Null(ForageRules.LeftOutWhy(f, None));
+        }
+
+        [Fact]
+        public void NonScrapNeverHeldIsSkippedUnderARoofAndTakenInTheOpen()
+        {
+            var f = Loose("Carrot");
+            Assert.True(ForageRules.NeedsRoofCheck(f));
+            Assert.Null(ForageRules.LeftOutWhy(f, None));
+            f.UnderRoof = true;
+            Assert.NotNull(ForageRules.LeftOutWhy(f, None));
+        }
+
+        [Fact]
+        public void SlimeMadeItemUnderARoofIsTaken()
+        {
+            var f = Loose("Carrot"); f.MadeBySlime = true; f.UnderRoof = true;
+            Assert.False(ForageRules.NeedsRoofCheck(f));
+            Assert.Null(ForageRules.LeftOutWhy(f, None));
+        }
+
+        [Fact]
+        public void ChipsBagOutsideTheCasinoIsTaken()
+        {
+            var f = Loose("Chips"); f.IsScrap = true; f.MadeBySlime = true;
+            Assert.Null(ForageRules.LeftOutWhy(f, SlimeCombat.ParseNames("Beer")));
+        }
+
+        [Fact]
+        public void PorterRulesIgnoreTheForagerOnlyFacts()
+        {
+            var plain = new PorterItemFacts { Name = "Gold Bar", HasBeenHeld = true };
+            var marked = plain; marked.InCasino = true; marked.ScrapValue = 0; marked.UnderRoof = true; marked.IsScrap = true;
+            Assert.Equal(PorterRules.LeftOutWhy(plain), PorterRules.LeftOutWhy(marked));
+        }
+
+        [Fact]
+        public void SkipLineNamesItemAndReason() => Assert.Equal("skips Beer: on NeverTakes.", ForageRules.SkipLine("Beer", "on NeverTakes"));
 
         [Fact]
         public void ForageAndPorterItemsDoNotOverlap()

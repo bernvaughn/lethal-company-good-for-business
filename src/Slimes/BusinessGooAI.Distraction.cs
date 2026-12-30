@@ -18,6 +18,13 @@ namespace GoodForBusiness.Slimes
         private static AudioClip? _siren;
         // Host: the monster being led, and when the next lure and siren go out.
         private EnemyAI? _dTarget;
+
+        /// <summary>Host only. Sets the drawn monster and the synced beacon flag with it.</summary>
+        private void SetDTarget(EnemyAI? target)
+        {
+            _dTarget = target;
+            if (_sync != null && _sync.IsServer && _sync.IsSpawned && _sync.Distracting.Value != (target != null)) _sync.Distracting.Value = target != null;
+        }
         private float _dNextLure;
         private float _dNextSiren;
         // Hold. Every peer pins the slime to the monster's mouth or hand until _holdEnd. The host also keeps _holdHost.
@@ -55,11 +62,16 @@ namespace GoodForBusiness.Slimes
 
         private static string NameOf(EnemyAI m) => m.enemyType != null ? m.enemyType.enemyName : m.name;
 
-        /// <summary>True when this Distraction Slime draws the monster: it attacks slimes and is not on NeverDistracts.</summary>
+        /// <summary>True when this Distraction Slime draws the monster: it can threaten the crew and passes the draw lists.</summary>
         private bool DrawsMonster(EnemyAI m)
         {
-            var cfg = GoodForBusinessPlugin.ModConfig;
-            return DistractRoute.Draws(NameOf(m), SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value), SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value)));
+            return DistractRoute.Draws(NameOf(m), NeverDrawn(GoodForBusinessPlugin.ModConfig));
+        }
+
+        /// <summary>Monsters a Distraction Slime never draws: NeverDistracts plus the creatures not hostile to players.</summary>
+        internal static ISet<string> NeverDrawn(Configuration.PluginConfig cfg)
+        {
+            return SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.CreaturesNotHostileToPlayers.Value));
         }
 
         // Gorillas: their targetPlayer is always set near players, so the state says whether one chases.
@@ -97,7 +109,7 @@ namespace GoodForBusiness.Slimes
             if (_dTarget != null && Compat.JpogRaptor.IsRaptor(_dTarget)) Compat.JpogRaptor.Release(_dTarget);
             if (_dTarget == null) return;
             if (DistractDebug) ModLog.Debug($"Distraction Slime releases {NameOf(_dTarget)}: {why}.");
-            _dTarget = null;
+            SetDTarget(null);
             if (_mode == Mode.Out) _plan.Rest(1f);
         }
 
@@ -120,14 +132,13 @@ namespace GoodForBusiness.Slimes
             bool can = cfg.SlimesWander.Value && round.shipHasLanded && !round.hangarDoorsClosed && !ShipRecall.Active
                 && (!InFacility || !IsTooBig) && !IsAway && !TooBigCompany(round) && round.elevatorTransform != null;
             if (!can) { EndGuard("the ship is not open and landed"); EndDistraction("the ship is not open and landed"); return false; }
-            var ignored = SlimeCombat.ParseNames(cfg.MonstersThatIgnoreSlimes.Value);
-            var never = SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.HarmlessCreatures.Value));
-            if (TurretGuardTick(round, ignored, never)) return true;
-            ChaseWatchTick(ignored, never);
+            var never = NeverDrawn(cfg);
+            if (TurretGuardTick(round, never)) return true;
+            ChaseWatchTick(never);
             OutcomeTick();
             if (_dTarget != null)
             {
-                if (_dTarget.isEnemyDead || !_dTarget.isOutside || !DistractRoute.Draws(NameOf(_dTarget), ignored, never))
+                if (_dTarget.isEnemyDead || !_dTarget.isOutside || !DistractRoute.Draws(NameOf(_dTarget), never))
                 {
                     EndDistraction(_dTarget.isEnemyDead ? "the monster is dead" : "the monster is gone");
                     return false;
@@ -143,9 +154,9 @@ namespace GoodForBusiness.Slimes
             }
             else
             {
-                var pick = PickDrawn(round, ignored, never);
+                var pick = PickDrawn(round, never);
                 if (pick == null) return false;
-                _dTarget = pick;
+                SetDTarget(pick);
                 _dNextLure = 0f;
                 _dNextSiren = 0f;
                 _dNextRepick = Time.time + 1f;
@@ -160,12 +171,12 @@ namespace GoodForBusiness.Slimes
             if (_dTarget != null && Time.time >= _dNextRepick)
             {
                 _dNextRepick = Time.time + 1f;
-                var other = PickDrawn(round, ignored, never);
+                var other = PickDrawn(round, never);
                 if (other != null && other != _dTarget && DistractRoute.ShouldSwitch(IsChasing(_dTarget), IsChasing(other)))
                 {
                     if (DistractDebug) ModLog.Debug(DrawLine(_dTarget, "releases"));
                     if (Compat.JpogRaptor.IsRaptor(_dTarget)) Compat.JpogRaptor.Release(_dTarget);
-                    _dTarget = other;
+                    SetDTarget(other);
                     _dNextLure = 0f;
                     if (DistractDebug) ModLog.Debug(DrawLine(_dTarget, "draws"));
                     DanceStart(_dTarget);
@@ -185,12 +196,12 @@ namespace GoodForBusiness.Slimes
                 && (redirect || holdCall || !chasing && DistractRoute.CanLure(Flat2(transform.position), Flat2(_dTarget.transform.position), PlayerSpots(InFacility), Flat2(round.elevatorTransform.position), DistractRoute.SafeMeters)))
             {
                 _outcomeBlock = null;
-                if (Compat.LethalGorilla.IsGorilla(_dTarget)) LeadGorillas(round, ignored, never);
+                if (Compat.LethalGorilla.IsGorilla(_dTarget)) LeadGorillas(round, never);
                 else if (Compat.JpogRaptor.IsRaptor(_dTarget)) LeadRaptor(_dTarget);
                 _outcomeLured = true;
                 bool siren = Time.time >= _dNextSiren;
                 _dNextLure = Time.time + 1f;
-                if (siren) _dNextSiren = Time.time + 2.5f;
+                if (siren) _dNextSiren = Time.time + DistractSiren.RepeatSeconds;
                 LureClientRpc(new NetworkObjectReference(_dTarget.NetworkObject), transform.position, siren, cfg.DistractionNoticeMeters.Value, redirect && !Compat.LethalGorilla.IsGorilla(_dTarget) && !Compat.JpogRaptor.IsRaptor(_dTarget)); // a gorilla and a raptor are steered by their own states
             }
             if (!_outcomeLured && Time.time >= _dNextLure) _outcomeBlock = chasing ? "the slime stayed quiet: too near the crew or a player is in the way" : "the slime stayed quiet: too near the crew or the ship";
@@ -226,7 +237,7 @@ namespace GoodForBusiness.Slimes
             var mpos = m.transform.position;
             var players = PlayerSpots(InFacility);
             var ship = Flat2(round.elevatorTransform.position);
-            float meters = HelperJump.DistractMeters(MonsterAttack.ProfileFor(m.enemyType != null ? m.enemyType.enemyName : null).Reach, TargetRadius);
+            float meters = HelperJump.DistractMeters(SlimeCombat.Reach(m.enemyType != null ? m.enemyType.enemyName : null), TargetRadius);
             (float x, float z)? chased = m.targetPlayer != null && m.targetPlayer.isInsideFactory == InFacility ? Flat2(m.targetPlayer.transform.position) : ((float x, float z)?)null;
             var monster = Flat2(mpos);
             List<(float x, float z)> Ring() => HelperJump.DistractRing(monster, chased, players, ship, meters, notice);
@@ -261,7 +272,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Host only, at the lure gate. The drawn gorilla and each pack member that passes the same rules take the slime as target.</summary>
-        private void LeadGorillas(StartOfRound round, ISet<string> ignored, ISet<string> never)
+        private void LeadGorillas(StartOfRound round, ISet<string> never)
         {
             if (_dTarget == null) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
@@ -270,7 +281,7 @@ namespace GoodForBusiness.Slimes
             var group = new List<EnemyAI> { _dTarget };
             foreach (var m in Compat.LethalGorilla.Pack(_dTarget))
             {
-                if (!DistractRoute.Draws(NameOf(m), ignored, never)) continue;
+                if (!DistractRoute.Draws(NameOf(m), never)) continue;
                 var at = Flat2(m.transform.position);
                 bool ok = Compat.LethalGorilla.ChasesPlayer(m)
                     ? DistractRoute.CanRedirect(here, at, PlayerSpots(InFacility), ship, cfg.DistractionNoticeMeters.Value, DistractRoute.SafeMeters) || DistractRoute.CanCallFromHere(here, at, PlayerSpots(InFacility), IsTooBig, DistractRoute.SafeMeters)
@@ -349,7 +360,7 @@ namespace GoodForBusiness.Slimes
         /// Host only, once per AI tick for all Distraction Slimes (the first caller within a quarter second runs it).
         /// Finds each chase that starts on a player, and logs once per chase when no slime is within the reach.
         /// </summary>
-        private void ChaseWatchTick(ISet<string> ignored, ISet<string> never)
+        private void ChaseWatchTick(ISet<string> never)
         {
             if (Time.time < _chaseWatchAt) return;
             _chaseWatchAt = Time.time + 0.25f;
@@ -359,7 +370,7 @@ namespace GoodForBusiness.Slimes
             {
                 if (e == null) continue;
                 ulong id = IdOf(e);
-                bool chasing = !e.isEnemyDead && e.isOutside && DistractRoute.Draws(NameOf(e), ignored, never) && IsChasing(e);
+                bool chasing = !e.isEnemyDead && e.isOutside && DistractRoute.Draws(NameOf(e), never) && IsChasing(e);
                 if (!Chases.Update(id, chasing) || !chasing) continue;
                 float best = float.PositiveInfinity;
                 bool covered = false;
@@ -381,7 +392,7 @@ namespace GoodForBusiness.Slimes
         internal static readonly HashSet<ulong> SkipLogged = new HashSet<ulong>();
 
         /// <summary>Host only. The drawn monster to lead now, or null.</summary>
-        private EnemyAI? PickDrawn(StartOfRound round, ISet<string> ignored, ISet<string> never)
+        private EnemyAI? PickDrawn(StartOfRound round, ISet<string> never)
         {
             var enemies = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
             if (enemies == null || enemies.Count == 0) return null;
@@ -400,7 +411,7 @@ namespace GoodForBusiness.Slimes
             var skips = new List<(int index, DistractSkip why)>();
             var here = Flat2(transform.position);
             float notice = GoodForBusinessPlugin.ModConfig.DistractionNoticeMeters.Value;
-            int i = DistractRoute.PickTarget(ms, PlayerSpots(InFacility), Flat2(round.elevatorTransform.position), here, transform.position.y, !InFacility, notice, ignored, never, skips, DistractReach() > notice ? DistractReach() : 0f);
+            int i = DistractRoute.PickTarget(ms, PlayerSpots(InFacility), Flat2(round.elevatorTransform.position), here, transform.position.y, !InFacility, notice, never, skips, DistractReach() > notice ? DistractReach() : 0f);
             if (DistractDebug)
                 foreach (var (idx, why) in skips)
                 {
@@ -456,7 +467,7 @@ namespace GoodForBusiness.Slimes
                 if (round != null) round.PlayAudibleNoise(pos, meters, 0.9f, 0, false, 41871);
                 if (!monsterRef.TryGet(out var obj)) return;
                 var monster = obj.GetComponent<EnemyAI>();
-                if (monster == null || monster.isEnemyDead) return;
+                if (monster == null || monster.isEnemyDead || !DrawsMonster(monster)) return;
                 if (_drawMonster != monster || Time.time > _drawUntil + 1f)
                 {
                     _redirectWatch.ResetAll();
@@ -481,16 +492,63 @@ namespace GoodForBusiness.Slimes
             catch (System.Exception e) { ModLog.WarnEvery($"Lure problem: {e.Message}"); }
         }
 
+        private AudioSource? _sirenAudio;
+
         private void PlaySiren()
         {
-            if (_siren == null)
+            try
             {
-                var data = DistractSiren.Samples();
-                _siren = AudioClip.Create("GfbDistractSiren", data.Length, 1, DistractSiren.SampleRate, false);
-                _siren.SetData(data, 0);
+                if (_siren == null)
+                {
+                    var data = DistractSiren.Samples();
+                    _siren = AudioClip.Create("GfbDistractSiren", data.Length, 1, DistractSiren.SampleRate, false);
+                    _siren.SetData(data, 0);
+                }
+                if (IsFloating) return;
+                float volume = DistractSiren.SourceVolume(GoodForBusinessPlugin.ModConfig.SirenVolume.Value);
+                if (volume <= 0f)
+                {
+                    if (ModLog.DebugOn) ModLog.Debug("Distraction Slime: siren (SirenVolume 0, not played)");
+                    return;
+                }
+                if (_sirenAudio == null)
+                {
+                    var go = new GameObject("SirenSFX");
+                    go.transform.SetParent(transform, false);
+                    _sirenAudio = go.AddComponent<AudioSource>();
+                    _sirenAudio.playOnAwake = false;
+                    _sirenAudio.spatialBlend = 1f;
+                    _sirenAudio.rolloffMode = AudioRolloffMode.Linear;
+                    _sirenAudio.minDistance = DistractSiren.MinDistance;
+                    _sirenAudio.outputAudioMixerGroup = EnemySfxGroup();
+                }
+                bool big = IsTooBig;
+                _sirenAudio.maxDistance = DistractSiren.MaxDistanceFor(big);
+                _sirenAudio.pitch = DistractSiren.PitchFor(big);
+                _sirenAudio.volume = volume;
+                _sirenAudio.clip = _siren;
+                _sirenAudio.Play();
+                if (ModLog.DebugOn)
+                {
+                    float nearest = float.MaxValue;
+                    var round = StartOfRound.Instance;
+                    if (round != null && round.allPlayerScripts != null)
+                    {
+                        foreach (var pl in round.allPlayerScripts)
+                        {
+                            if (pl == null || !pl.isPlayerControlled || pl.isPlayerDead) continue;
+                            float d = Vector3.Distance(pl.transform.position, transform.position);
+                            if (d < nearest) nearest = d;
+                        }
+                    }
+                    string who = nearest == float.MaxValue ? "no player" : $"nearest player {nearest:F0} m";
+                    ModLog.Debug($"Distraction Slime: siren, {who}" + (big ? ", too big" : ""));
+                }
             }
-            if (IsFloating) return;
-            if (creatureSFX != null) creatureSFX.PlayOneShot(_siren, DistractSiren.Volume);
+            catch (System.Exception e)
+            {
+                ModLog.WarnEvery($"Siren failed: {e.Message}");
+            }
         }
 
         // ---- Hold: a too-big slime is carried in the mouth or hand of a monster that cannot kill it ----

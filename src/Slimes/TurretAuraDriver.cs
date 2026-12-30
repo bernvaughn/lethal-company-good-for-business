@@ -76,8 +76,8 @@ namespace GoodForBusiness.Slimes
             }
             foreach (var id in new List<ulong>(Held.Keys))
             {
-                if (Held[id] == null) { Held.Remove(id); Book.Forget(id); RefreshAt.Remove(id); TurretHold.Set(id, false, true); continue; }
-                if (Time.time >= RefreshAt[id]) { RefreshAt[id] = Time.time + TurretHold.RefreshSeconds; Send(Held[id], true); }
+                if (Held[id] == null) { Held.Remove(id); Book.Forget(id); RefreshAt.Remove(id); TurretAuraHold.Set(id, false, true); continue; }
+                if (Time.time >= RefreshAt[id]) { RefreshAt[id] = Time.time + TurretAuraHold.RefreshSeconds; Send(Held[id], true); }
             }
         }
 
@@ -92,8 +92,8 @@ namespace GoodForBusiness.Slimes
             var t = Find(ev.Turret);
             if (t == null) { Book.Forget(ev.Turret); return; }
             Held[ev.Turret] = t;
-            RefreshAt[ev.Turret] = Time.time + TurretHold.RefreshSeconds;
-            TurretHold.Set(ev.Turret, true, true);
+            RefreshAt[ev.Turret] = Time.time + TurretAuraHold.RefreshSeconds;
+            TurretAuraHold.Set(ev.Turret, true, true);
             Send(t, true);
             t.ToggleTurretEnabled(false); // the vanilla switch-off: local state plus the server and client RPCs
             ModLog.Debug(TurretAura.HoldLine(ev.Turret, ev.Distance, ev.Range));
@@ -104,8 +104,8 @@ namespace GoodForBusiness.Slimes
             Held.TryGetValue(id, out var t);
             Held.Remove(id);
             RefreshAt.Remove(id);
-            TurretHold.Set(id, false, true);
-            TurretHold.TakeSwallowed(id);
+            TurretAuraHold.Set(id, false, true);
+            TurretAuraHold.TakeSwallowed(id);
             if (t == null) return;
             Send(t, false);
             // A terminal code cooldown that is still running switches the turret on by itself.
@@ -119,7 +119,7 @@ namespace GoodForBusiness.Slimes
             foreach (var id in Book.ReleaseAll()) Release(id, 0f);
             Held.Clear();
             RefreshAt.Clear();
-            TurretHold.Clear();
+            TurretAuraHold.Clear();
             ModLog.Debug("Distraction Slime turret holds end: " + why + ".");
         }
 

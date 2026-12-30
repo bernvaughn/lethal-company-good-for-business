@@ -7,6 +7,15 @@ namespace GoodForBusiness.Tests
     public class TestHotkeysTests
     {
         [Theory]
+        [InlineData(0, false, true)]
+        [InlineData(0, true, true)]
+        [InlineData(1, false, true)]
+        [InlineData(1, true, false)]
+        [InlineData(3, true, false)]
+        public void ShowsOwnHatchTip_Cases(int hatched, bool tipShown, bool expected)
+            => Assert.Equal(expected, TestHotkeys.ShowsOwnHatchTip(hatched, tipShown));
+
+        [Theory]
         [InlineData(2, 3, new[] { 1, 3 })]
         [InlineData(-1, 3, new[] { 3 })]
         [InlineData(9, 3, new[] { 3 })]

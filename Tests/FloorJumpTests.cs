@@ -411,5 +411,87 @@ namespace GoodForBusiness.Tests
             for (int k = 0; k < 6000; k++) if (FloorJump.WantsOtherFloor(rng.NextDouble())) n++;
             Assert.InRange(n, 850, 1150);
         }
+    }
 }
+
+namespace GoodForBusiness.Tests
+{
+    public class WrongFloorTests
+    {
+        private const float Upper = 4.96f, Lower = 0f;
+        private static readonly IReadOnlyList<(float x, float z, float r)> None = new List<(float, float, float)>();
+
+        private static List<LandingSpot> Deck(float y)
+        {
+            var list = new List<LandingSpot>();
+            for (float x = -8f; x <= 0f; x += 0.5f)
+                for (float z = -24f; z <= -16f; z += 0.5f)
+                    list.Add(new LandingSpot { X = x, Y = y, Z = z, Width = 4f, InShip = true });
+            return list;
+        }
+
+        // ---- Wrong floor ----
+
+        [Fact]
+        public void Pick_FindsTheNearEdgeWhenFarSpotsAreBlocked()
+        {
+            // 40 spots across the ship fail the arc check. The one beside the slime is clear.
+            var spots = Deck(Lower);
+            var from = (-0.5f, Upper, -16.5f);
+            var near = spots.First(s => s.X == -0.5f && s.Z == -17f);
+            int i = FloorJump.Pick(spots, from, (-8f, -24f), 0.48f, float.MaxValue, None, None, _ => true,
+                s => s.X == near.X && s.Z == near.Z, new JumpTally());
+            Assert.True(i >= 0);
+            Assert.Equal(near.X, spots[i].X);
+            Assert.Equal(near.Z, spots[i].Z);
+        }
+
+        [Fact]
+        public void WrongFloorClock_DueAtTenSeconds_NotAtNine()
+        {
+            var c = new WrongFloorClock();
+            c.Note(100f, Upper, Lower);
+            Assert.False(c.Due(109f));
+            Assert.True(c.Due(110f));
+            Assert.Equal(10f, FloorJump.WrongFloorFallbackSeconds);
+        }
+
+        [Fact]
+        public void WrongFloorClock_ResetsOnAFloorChange()
+        {
+            var c = new WrongFloorClock();
+            c.Note(100f, Upper, Lower);
+            c.Note(105f, Lower, Lower); // it reached its floor
+            c.Note(106f, Upper, Lower); // and left it again: a new clock
+            Assert.False(c.Due(112f));
+            Assert.True(c.Due(116f));
+        }
+
+        [Fact]
+        public void WrongFloorClock_NeedsNoLandedState()
+        {
+            // Pure time and height: the same in orbit and landed.
+            var c = new WrongFloorClock();
+            c.Note(0f, Upper, Lower);
+            Assert.True(c.Due(10f));
+            c.Reset();
+            Assert.False(c.Due(50f));
+        }
+
+        [Fact]
+        public void FallbackSpot_AcceptsUnderDeck_RefusesRoofNarrowAndOccupied()
+        {
+            float r = 0.48f;
+            var from = (0f, Upper, 0f);
+            LandingSpot Spot(float x, bool under = false, bool roof = false, float w = 4f, bool open = true) =>
+                new LandingSpot { X = x, Y = Lower, Z = 0f, Width = w, InShip = true, UnderDeck = under, Roof = roof, Open = open };
+            var spots = new List<LandingSpot> { Spot(1f, roof: true), Spot(2f, w: 0.5f), Spot(3f, open: false), Spot(4f), Spot(7f, under: true) };
+            var slimes = new List<(float x, float z, float r)> { (4f, 0f, 0.5f) };
+            int i = FloorJump.FallbackSpot(spots, from, r, slimes, None, _ => true);
+            Assert.Equal(4, i); // the under-deck spot is fine
+            Assert.Equal(-1, FloorJump.FallbackSpot(spots.Take(4).ToList(), from, r, slimes, None, _ => true));
+            Assert.Equal(-1, FloorJump.FallbackSpot(spots, from, r, slimes, None, _ => false));
+            Assert.Equal(-1, FloorJump.FallbackSpot(new List<LandingSpot> { Spot(1f) }, (0f, Lower, 0f), r, None, None, _ => true)); // same floor
+        }
+    }
 }

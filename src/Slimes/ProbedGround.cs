@@ -206,6 +206,15 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
+        /// <summary>Probed ground cells within r of the point, nearest first. Empty when the probe is off.</summary>
+        public static List<(float x, float y, float z)> GroundNear(Vector3 p, float r)
+        {
+            var round = StartOfRound.Instance;
+            if (round == null || !Active(round)) return new List<(float, float, float)>();
+            Ensure(round);
+            return Grid.GroundWithin(p.x, p.z, r);
+        }
+
         /// <summary>Corners of a walk over probed ground, or false when the probe is off or has no route.</summary>
         public static bool TryPath(Vector3 from, Vector3 to, out List<(float x, float z)> corners)
         {

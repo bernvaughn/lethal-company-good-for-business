@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using GoodForBusiness.Core;
+using GoodForBusiness.Compat;
 using GoodForBusiness.Logic;
 using GoodForBusiness.Patches;
 using Unity.Netcode;
@@ -424,7 +426,6 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Sends the launch. <paramref name="inward"/> is a return flight into the ship.</summary>
         private void BeginLaunch(StartOfRound round, Vector3 to, bool fallback, bool inward, float? peakOverride = null, float delay = 0f, bool doorRoute = false, bool noWindUp = false, string? reason = null, bool spotChecked = false)
         {
-            float windUp = SuperJumpWindUp(round, noWindUp);
             var from = transform.position;
             if (!spotChecked)
                 to = RoomFor(to, inward || (round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(to))); // never a point another slime holds
@@ -453,7 +454,8 @@ namespace GoodForBusiness.Slimes
                 peak = LaunchPath.Peak(arc);
                 restFor = DoorRoute.Total(DoorRoute.Durations((from.x, from.y, from.z), (via1.x, via1.y, via1.z), duration));
             }
-            _plan.Rest(delay + windUp + restFor + 1f);
+            var charge = noWindUp ? default : ChargeFor(round, Flat(from, to), false);
+            _plan.Rest(delay + charge.Seconds + restFor + 1f);
             if (inward && ModLog.DebugOn)
                 ModLog.Debug($"Slime flies home ({Kind}): from {ShipHullBox.Distance(round, from):0.0} m from the hull");
             if (!inward && LaunchLog.ShouldLog(_loggedLanding, SlimeLaunch.LandingId))
@@ -467,7 +469,7 @@ namespace GoodForBusiness.Slimes
                         $"Slime launched from the ship ({(inward ? "home" : IsTooBig ? "too big" : "door")}, {Kind}): to ({to.x:0.0}, {to.z:0.0}), {away:0.0} m from the landing spot, {hull:0.0} m from the hull{(fallback ? ", fallback" : "")}");
                 }
             }
-            SendLaunch(from, to, duration, peak, delay, false, doorRoute, via1, via2, windUp, reason ?? (inward ? "home" : IsTooBig ? "off the ship" : "out of the door"));
+            SendLaunch(from, to, duration, peak, delay, false, doorRoute, via1, via2, charge, reason ?? (inward ? "home" : IsTooBig ? "off the ship" : "out of the door"));
         }
 
         private bool _takeOffFlight;
@@ -477,12 +479,30 @@ namespace GoodForBusiness.Slimes
             LaunchEnabled && !IsTooBig && !isEnemyDead && !Captured && !IsFloating && !IsAway && !InFacility
             && _sync != null && r.elevatorTransform != null && !IsAboard(r);
 
+        /// <summary>The casino door when this slime is a Casino Slime inside the casino at take-off; else null.</summary>
+        internal CasinoDoor? CasinoRoute(Vector3 from) => Kind == SlimeType.Casino && CasinoWatch.Present && CasinoWatch.Inside(from) ? CasinoWatch.Door() : null;
+
+        /// <summary>Seconds of hop and glide before the arc of a routed take-off flight.</summary>
+        internal float TakeOffLead(Vector3 from)
+        {
+            var d = CasinoRoute(from);
+            return d == null ? 0f : DoorRoute.HopSeconds(DoorRoute.Dist((from.x, from.y, from.z), (d.Inside.x, d.Inside.y, d.Inside.z))) + DoorRoute.GlideSeconds;
+        }
+
+        private void Log_CasinoHome(Vector3 from)
+        {
+            if (!ModLog.DebugOn) return;
+            ModLog.Debug($"Casino Slime: going home for take-off from ({from.x:0.0}, {from.y:0.0}, {from.z:0.0}) (inside the casino, by the entrance).");
+        }
+
         /// <summary>Host only. Flies this slime home from where it is, in ship-local space, after <paramref name="delay"/> seconds.</summary>
         internal void BeginTakeOffFlight(StartOfRound r, float distance, float delay, float duration)
         {
             _hopper?.CancelForCapture();
             var from = transform.position;
             var to = InsideDoorPoint(r);
+            var cdoor = CasinoRoute(from);
+            if (cdoor != null) distance = Vector3.Distance(cdoor.Outside, to);
             float peak = TakeOffFlight.Peak(distance);
             if (ShipHullBox.TryGetTop(r, out float topLocal) && r.elevatorTransform != null)
             {
@@ -493,10 +513,18 @@ namespace GoodForBusiness.Slimes
             _launchInward = true;
             _launchTo = to;
             _mode = Mode.Idle;
-            _plan.Rest(delay + duration + 1f);
+            float lead = 0f;
+            if (cdoor != null)
+            {
+                lead = TakeOffLead(from);
+                peak = Mathf.Max(TakeOffFlight.Peak(distance), peak);
+                Log_CasinoHome(from);
+            }
+            _plan.Rest(delay + lead + duration + 1f);
             if (ModLog.DebugOn)
-                ModLog.Debug($"Slime flies home (take-off, {Kind}): from {distance:0.0} m");
-            SendLaunch(from, to, duration, peak, delay, true, false, default, default, 0f, "take-off");
+                ModLog.Debug($"Slime flies home (take-off, {Kind}): from {distance:0.0} m{(cdoor != null ? ", out by the casino door" : "")}");
+            if (cdoor != null) SendLaunch(from, to, duration, peak, delay, true, true, cdoor.Inside, cdoor.Outside, default, "take-off");
+            else SendLaunch(from, to, duration, peak, delay, true, false, default, default, default, "take-off");
         }
 
         [ClientRpc]
@@ -582,11 +610,10 @@ namespace GoodForBusiness.Slimes
             _launchInward = true;
             _launchTo = to;
             _mode = Mode.Idle;
-            _plan.Rest(duration + 3f);
-            float beeWind = SuperJumpWindUp(round, false);
-            _plan.Rest(beeWind + duration + 3f);
+            var beeWind = ChargeFor(round, Flat(from, to), false);
+            _plan.Rest(beeWind.Seconds + duration + 3f);
             SendLaunch(from, to, duration, peak, 0f, true, false, default, default, beeWind, load > 0 ? CarrierJump.Reason(CarrierLeg.CarryHome, "Slimed Beehive") : "bee return");
-            return duration + beeWind;
+            return duration + beeWind.Seconds;
         }
 
         /// <summary>Host only. The slime is home. A too-big slime that returns outside goes back to its outside mode.</summary>
@@ -650,6 +677,7 @@ namespace GoodForBusiness.Slimes
             {
                 _takeOffFlight = false;
                 _mode = Mode.Idle;
+                if (Kind == SlimeType.Casino && ModLog.DebugOn) ModLog.Debug("Casino Slime: aboard for take-off (flight).");
                 Scav?.OnRecall(round);
                 Casino?.OnRecall();
                 if (Porter != null && Porter.CarriedCount > 0) Porter.End("ship taking off");
@@ -696,7 +724,7 @@ namespace GoodForBusiness.Slimes
         /// Host only. A ground spot for a launched too-big slime. Near the ship: in the rest ring from the hull to the slime's edge.
         /// Roaming: around where it landed. Both keep out of the lane in front of the door.
         /// </summary>
-        private bool TryPickLaunchedSpot(StartOfRound round, bool nearShip, out Vector3 spot, TooBigRest.RejectTally? tally = null, Func<Vector3, bool>? extra = null)
+        private bool TryPickLaunchedSpot(StartOfRound round, bool nearShip, out Vector3 spot, TooBigRest.RejectTally? tally = null, Func<Vector3, bool>? extra = null, float widen = 0f)
         {
             spot = default;
             var foot = RampFoot(round);
@@ -712,6 +740,7 @@ namespace GoodForBusiness.Slimes
             {
                 ShipHullBox.TryGet(round, out var hmin, out var hmax);
                 (min, max) = NearShipBandNow();
+                max += widen; // each failed retry searches 10 m wider
                 cand = new List<(float x, float z)>();
                 foreach (var c in ShipHull.RingPoints(hmin, hmax, min, max, 16, 4))
                 {
@@ -923,7 +952,9 @@ namespace GoodForBusiness.Slimes
                 dist.Add(ShipHullBox.Distance(round, g.transform.position));
             }
             if (goos.Count == 0) return;
-            var plan = TakeOffFlight.Plan(dist, 0f);
+            var leads = new List<float>();
+            foreach (var g in goos) leads.Add(g.TakeOffLead(g.transform.position));
+            var plan = TakeOffFlight.Plan(dist, 0f, leads);
             int flying = 0, teleported = 0;
             for (int i = 0; i < goos.Count; i++)
             {

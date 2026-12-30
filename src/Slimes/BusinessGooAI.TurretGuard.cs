@@ -24,7 +24,7 @@ namespace GoodForBusiness.Slimes
         internal void TurretHeldClientRpc(NetworkObjectReference turret, bool held)
         {
             if (IsServer || !turret.TryGet(out var obj)) return;
-            TurretHold.Set(obj.NetworkObjectId, held, false);
+            TurretAuraHold.Set(obj.NetworkObjectId, held, false);
         }
 
         internal bool GuardingTurret => _tgTurret != null;
@@ -76,7 +76,7 @@ namespace GoodForBusiness.Slimes
         /// Host only, from RunDistraction. Applies the target rule. Returns true while the slime guards a turret (the monster rules then skip).
         /// A monster that wins leaves the existing draw rules to run.
         /// </summary>
-        private bool TurretGuardTick(StartOfRound round, ISet<string> ignored, ISet<string> never)
+        private bool TurretGuardTick(StartOfRound round, ISet<string> never)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
             float range = TurretAura.RangeFor(cfg.DisablesTurrets.Value, IsTooBig, InFacility, cfg.TurretDisableRangeTooBig.Value, cfg.TurretDisableRange.Value);
@@ -85,13 +85,13 @@ namespace GoodForBusiness.Slimes
             if (Time.time >= _tgNext || lost)
             {
                 _tgNext = Time.time + ThreatPick.ReevaluateSeconds;
-                Choose(round, ignored, never, range);
+                Choose(round, never, range);
             }
             if (_tgTurret == null) return false;
             return GuardStep(round, range);
         }
 
-        private void Choose(StartOfRound round, ISet<string> ignored, ISet<string> never, float range)
+        private void Choose(StartOfRound round, ISet<string> never, float range)
         {
             bool inside = InFacility;
             var players = SidePlayers(inside);
@@ -100,12 +100,12 @@ namespace GoodForBusiness.Slimes
             {
                 if (t == null) continue;
                 ulong id = TurretAuraDriver.IdOf(t);
-                if (!t.turretActive && !TurretHold.IsHeld(t)) continue;
+                if (!t.turretActive && !TurretAuraHold.IsHeld(t)) continue;
                 if (TurretInside(t) != inside) continue;
                 var p = t.transform.position;
                 threats.Add(new DistractThreat { Kind = ThreatKind.Turret, Id = id, Name = "Turret", Pos = Flat2(p) });
             }
-            var monster = _dTarget != null && !_dTarget.isEnemyDead ? _dTarget : PickDrawn(round, ignored, never);
+            var monster = _dTarget != null && !_dTarget.isEnemyDead ? _dTarget : PickDrawn(round, never);
             if (monster != null)
                 threats.Add(new DistractThreat { Kind = ThreatKind.Monster, Id = IdOf(monster), Name = NameOf(monster), Pos = Flat2(monster.transform.position) });
             var choice = ThreatPick.Choose(Flat2(transform.position), players, threats, _tgThreat, Time.time - _tgSince);

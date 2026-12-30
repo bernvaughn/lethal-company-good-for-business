@@ -66,6 +66,59 @@ namespace GoodForBusiness.Logic
         }
     }
 
+    public enum AboardVerdict { NotAboard, Hop, Allowed }
+
+    /// <summary>
+    /// The rule for a trip that starts and ends aboard the ship. It hops. Only an urgent case (a player in need) may super jump,
+    /// and only with an arc that stays under the deck above. A long walk, a blocked route or a stuck timer never allow it.
+    /// </summary>
+    public static class AboardJump
+    {
+        public const float BodyHeight = 1.4f;
+        public const float CeilingMargin = 0.3f;
+        public const float MinPeak = 0.8f;
+
+        public static AboardVerdict Decide(bool startAboard, bool destAboard, bool urgentPlayerInNeed)
+        {
+            if (!startAboard || !destAboard) return AboardVerdict.NotAboard;
+            return urgentPlayerInNeed ? AboardVerdict.Allowed : AboardVerdict.Hop;
+        }
+
+        public static string AllowedReason(string reason) => "player in need, arc under the deck above (" + reason + ")";
+
+        public static string HopReason => "both ends aboard, it hops";
+
+        /// <summary>
+        /// The peaks to try for an aboard flight, highest first, none above the headroom. Empty when the deck above leaves no room.
+        /// <paramref name="ceilingGap"/> is the free height above the higher end's floor.
+        /// </summary>
+        public static float[] Peaks(float flat, float fromY, float toY, float ceilingGap, float bodyHeight = BodyHeight)
+        {
+            float room = ceilingGap - bodyHeight - CeilingMargin;
+            if (float.IsNaN(room) || room < MinPeak) return new float[0];
+            float want = Math.Min(SuperJumpArc.Peak(flat, fromY, toY), room + Math.Max(0f, toY - fromY));
+            var list = new List<float>();
+            for (int k = 0; k < 3; k++)
+            {
+                float v = want * (1f - 0.25f * k);
+                if (v < MinPeak) break;
+                list.Add(v);
+            }
+            return list.ToArray();
+        }
+
+        /// <summary>
+        /// True when every sample keeps the body top under its ceiling. A sample is the body base height and the lowest ceiling above it
+        /// (positive infinity when the sky is open).
+        /// </summary>
+        public static bool UnderCeiling(IReadOnlyList<(float y, float ceiling)> samples, float bodyHeight = BodyHeight)
+        {
+            foreach (var s in samples)
+                if (s.y + bodyHeight + CeilingMargin > s.ceiling) return false;
+            return true;
+        }
+    }
+
     /// <summary>The wait between two super jumps of one slime, and the shared gate that spreads many slimes.</summary>
     public static class SuperJumpCooldown
     {
@@ -99,25 +152,50 @@ namespace GoodForBusiness.Logic
         }
     }
 
+    public readonly struct SuperJumpCharge
+    {
+        public readonly float Seconds, Strength;
+
+        public SuperJumpCharge(float meters, float minMeters, float fullMeters, float limit, float shortest, float longest, bool urgent)
+        {
+            float full = Math.Min(fullMeters, limit);
+            Strength = urgent || !(meters > minMeters) ? 0f
+                : full <= minMeters ? 1f : Math.Min(1f, (meters - minMeters) / (full - minMeters));
+            Seconds = Math.Min(longest, shortest + (longest - shortest) * Strength);
+        }
+    }
+
     /// <summary>The arc of a super jump. The height grows with the distance so it clears what is between.</summary>
     public static class SuperJumpArc
     {
         public const float MinPeak = 3f;
         public const float PeakShare = 0.3f;
-        public const float PeakCap = 30f;
+        public const float PeakCap = 60f;
+        /// <summary>The longest ray up to find a roof, metres.</summary>
+        public const float SkyRay = 120f;
+        /// <summary>Jumps longer than this look for a roof above both ends, so the arc stays under it.</summary>
+        public const float CeilingCheckMeters = 100f;
+        /// <summary>The most arc sample checks one jump may spend over all its peaks and spots.</summary>
+        public const int MaxOverlapChecks = 600;
+
+        /// <summary>Room for the apex above the mean height of the two ends: under the lower roof (world heights), less two body radii. Infinity is no roof.</summary>
+        public static float Clearance(float roofAtFrom, float roofAtTo, float fromY, float toY, float arcRadius) =>
+            Math.Min(roofAtFrom, roofAtTo) - (fromY + toY) * 0.5f - 2f * arcRadius;
 
         public static float Peak(float flat, float fromY, float toY)
         {
             if (float.IsNaN(flat) || flat < 0f) flat = 0f;
-            float basePeak = Math.Min(PeakCap, Math.Max(MinPeak, PeakShare * flat));
+            float basePeak = Math.Min(PeakCap, Math.Max(MinPeak, flat <= 100f ? PeakShare * flat : 30f + 0.05f * (flat - 100f)));
             return basePeak + Math.Max(0f, toY - fromY);
         }
 
         /// <summary>A rising list of peaks to try, the first one is <see cref="Peak"/>. All distinct and under the cap plus the climb.</summary>
-        public static float[] Peaks(float flat, float fromY, float toY)
+        public static float[] Peaks(float flat, float fromY, float toY, float clearance = PeakCap)
         {
             float b = Peak(flat, fromY, toY);
-            float cap = PeakCap + Math.Max(0f, toY - fromY);
+            // LaunchPath adds lift to the interpolated height. Keep the whole body below the ceiling.
+            if (clearance < MinPeak) return Array.Empty<float>();
+            float cap = Math.Min(clearance, PeakCap + Math.Max(0f, toY - fromY));
             var list = new List<float>();
             for (int k = 0; k < 5; k++)
             {
@@ -130,10 +208,10 @@ namespace GoodForBusiness.Logic
         public static float Duration(float flat)
         {
             if (float.IsNaN(flat) || flat < 0f) flat = 0f;
-            return Math.Max(1.2f, Math.Min(4.5f, 0.9f + 0.035f * flat));
+            return 1.2f + 4.8f * (1f - (float)Math.Exp(-flat / 120f));
         }
 
-        public static int Samples(float flat) => Math.Max(12, (int)Math.Ceiling(Math.Max(0f, flat) / 2f));
+        public static int Samples(float flat) => Math.Min(160, Math.Max(12, (int)Math.Ceiling(Math.Max(0f, flat) / 2f)));
     }
 
     /// <summary>The body pose of a super jump: squash and stretch (one factor s), a tumble and a landing wobble.</summary>
@@ -145,12 +223,12 @@ namespace GoodForBusiness.Logic
         public const float WobbleSeconds = 0.4f;
         public const float TurnsPerSecond = 0.6f;
 
-        /// <summary>The factor while winding up. t is 0 to 1 within the wind-up. It sinks to 0.55 and trembles a little.</summary>
-        public static float WindUp(float t)
+        /// <summary>The factor while winding up. t is 0 to 1 within the wind-up. A longer charge sinks deeper and trembles more.</summary>
+        public static float WindUp(float t, float strength = 0f)
         {
             t = Math.Max(0f, Math.Min(1f, t));
-            float sink = 1f - (1f - WindUpScale) * (float)Math.Sin(t * Math.PI / 2.0);
-            float tremble = 0.03f * t * (float)Math.Sin(t * 60.0);
+            float sink = 1f - (1f - WindUpScale + 0.15f * strength) * (float)Math.Sin(t * Math.PI / 2.0);
+            float tremble = 0.03f * (1f + strength) * t * (float)Math.Sin(t * 60.0);
             return sink + tremble;
         }
 
@@ -335,9 +413,9 @@ namespace GoodForBusiness.Logic
     /// <summary>The log lines of the super jump.</summary>
     public static class SuperJumpLog
     {
-        public static string Line(string kind, int stage, string reason, (float x, float y, float z) from, (float x, float y, float z) to, float meters, float seconds) =>
+        public static string Line(string kind, int stage, string reason, (float x, float y, float z) from, (float x, float y, float z) to, float meters, float seconds, float charge) =>
             "Slime super jump (" + kind + ", stage " + stage.ToString(CultureInfo.InvariantCulture) + "): " + reason + ", from " + P(from) + " to " + P(to)
-            + ", " + F(meters) + " m, flight " + F(seconds) + " s";
+            + ", " + F(meters) + " m, charge " + F(charge) + " s, flight " + F(seconds) + " s";
 
         public static string RescueSpotLine((float x, float y, float z) spot, float meters, SpotWaiver waived, bool widened)
         {
@@ -346,6 +424,12 @@ namespace GoodForBusiness.Logic
             return "Rescue Slime landing " + P(spot) + ", " + F(meters) + " m from player, waived " + rules
                 + (widened ? ", widened ring" : "");
         }
+
+        public static string AboardAllowedLine(string kind, string why, float clearance) =>
+            "Slime aboard super jump allowed (" + kind + "): " + why + ", ceiling clearance " + F(clearance) + " m";
+
+        public static string AboardRefusedLine(string kind, string why) =>
+            "Slime aboard super jump refused (" + kind + "): " + why;
 
         public static string RefusedLine(string kind, string reason, string tally) =>
             "Slime super jump refused (" + kind + "): " + reason + (string.IsNullOrEmpty(tally) ? "" : " (" + tally + ")");

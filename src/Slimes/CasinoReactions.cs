@@ -40,6 +40,9 @@ namespace GoodForBusiness.Slimes
                 var cfg = GoodForBusinessPlugin.ModConfig;
                 if (!cfg.CasinoReactToGames.Value || !OnCompany()) return;
                 var react = CasinoReaction.Decide(e);
+                int reacting = 0;
+                if (react == CasinoReact.None && e.Kind == CasinoEventKind.Result && ModLog.DebugOn)
+                    ModLog.Debug($"Casino result {e.Game}: bet {e.Bet}, payout {e.Payout}, won flag {e.Won}, no reaction (tie or refund).");
                 if (react == CasinoReact.None || (react == CasinoReact.Watch && e.Kind == CasinoEventKind.Running)) return;
                 var pos = new Vector3(e.X, e.Y, e.Z);
                 float meters = cfg.CasinoWatchMeters.Value;
@@ -51,8 +54,11 @@ namespace GoodForBusiness.Slimes
                     // The nearest game that runs, counting this one.
                     float nearest = CasinoWatch.NearestActive(s.transform.position, out _, out float nd) ? nd : -1f;
                     if (!CasinoReaction.IsNearestGame(d, nearest, meters)) continue;
-                    s.HostCasinoReact(react, pos, CasinoReaction.Delay(UnityEngine.Random.value));
+                    s.HostCasinoReact(react, pos, CasinoReaction.Delay(UnityEngine.Random.value), e.Step);
+                    reacting++;
                 }
+                if (e.Kind == CasinoEventKind.Result && ModLog.DebugOn)
+                    ModLog.Debug($"Casino result {e.Game}: bet {e.Bet}, payout {e.Payout}, won flag {e.Won}, reaction {react}{(react == CasinoReact.None ? " (tie or refund)" : "")}, {reacting} slime(s) react.");
             }
             catch (Exception ex)
             {
@@ -74,7 +80,7 @@ namespace GoodForBusiness.Slimes
                 {
                     if (!Eligible(s)) continue;
                     if (!CasinoWatch.NearestActive(s.transform.position, out var game, out float d) || game == null || d > meters) continue;
-                    s.HostCasinoReact(CasinoReact.Watch, game.Pos, 0f);
+                    s.HostCasinoReact(CasinoReact.Watch, game.Pos, 0f, game.Step);
                 }
             }
             catch (Exception ex)

@@ -96,7 +96,6 @@ namespace GoodForBusiness.Slimes
             float now = Time.time;
             if (!TurretEscapeAllowed(round)) { _te.Active = false; return false; }
             var hunted = HuntedTurret();
-            var risk = hunted != null ? null : Kind == SlimeType.Scavenger ? Scav?.RiskTurret : (Kind == SlimeType.Porter || Kind == SlimeType.Forager) ? _porter?.RiskTurret : null;
             var targeting = DangerScan.TurretTargeting(this);
             if (hit && Kind == SlimeType.Porter && _porter?.TrapTurret != null
                 && DangerScan.TurretHitting(this, transform.position, out var h) && h.Turret == _porter.TrapTurret)
@@ -106,8 +105,8 @@ namespace GoodForBusiness.Slimes
                 if (_porter.ShotAtTurret(escape)) hit = false;
                 else hunted = null;
             }
-            // A hit cancels the item exemption until the escape has completed a full safe second.
-            var skip = hunted ?? (hit || _te.Active ? null : risk);
+            // Only the hunted turret is exempt, so a slime in fire still moves off.
+            var skip = hunted;
             var zones = DangerScan.TurretZonesExcept(skip);
             if (targeting.HasValue && skip != null && targeting.Value.Turret == skip) targeting = null;
             if (zones.Count == 0 && !targeting.HasValue && !hit)

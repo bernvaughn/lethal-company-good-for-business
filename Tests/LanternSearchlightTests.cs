@@ -7,13 +7,13 @@ namespace GoodForBusiness.Tests
     public class LanternSearchlightTests
     {
         private static readonly ISet<string> None = SlimeCombat.ParseNames("");
-        private static readonly ISet<string> Harmless = SlimeCombat.ParseNames(SlimeCombat.DefaultHarmless);
+        private static readonly ISet<string> Harmless = SlimeCombat.ParseNames(SlimeCombat.DefaultNotHostile);
 
         private static SearchCandidate C(string name, float m, ulong id = 1, bool outside = true, bool dead = false)
             => new SearchCandidate { Name = name, ShipMeters = m, Outside = outside, Dead = dead, Id = id };
 
         private static int Pick(List<SearchCandidate> l, ISet<string>? ignored = null, ISet<string>? extra = null)
-            => LanternSearchlightRules.Pick(l, l.Count, 60f, ignored ?? None, Harmless, extra ?? None);
+            => LanternSearchlightRules.Pick(l, l.Count, 60f, ignored == null ? Harmless : SlimeCombat.Merge(Harmless, ignored), extra ?? None);
 
         private static readonly (float r, float g, float b) Gold = (1f, 0.8f, 0.45f);
 
@@ -65,7 +65,7 @@ namespace GoodForBusiness.Tests
         public void IgnoreList_Skipped() => Assert.Equal(1, Pick(new List<SearchCandidate> { C("Nutcracker", 5), C("Hoarding bug", 30, 2) }, SlimeCombat.ParseNames(" nutcracker ")));
 
         [Fact]
-        public void Harmless_Skipped()
+        public void NotHostile_Skipped()
             => Assert.Equal(2, Pick(new List<SearchCandidate> { C("Manticoil", 5), C("Docile Locust Bees", 6, 2), C("Thumper", 50, 3) }));
 
         [Fact]

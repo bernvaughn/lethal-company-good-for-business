@@ -61,5 +61,14 @@ namespace GoodForBusiness.Tests
             foreach (var line in text.Split('\n').Select(l => l.Trim()).Where(l => l.Contains(".Value =")))
                 Assert.Equal("entry.Value = (string)entry.DefaultValue;", line.Replace("entry.Value = (string)entry.DefaultValue; //", "entry.Value = (string)entry.DefaultValue;").Split("//")[0].Trim());
         }
+
+        [Fact]
+        public void SuperJumpSpotCheckHasNoCasinoRefusalForTheForager()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "src", "Slimes", "BusinessGooAI.SuperJump.cs"))) dir = dir.Parent;
+            var text = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Slimes", "BusinessGooAI.SuperJump.cs"));
+            Assert.DoesNotContain("CasinoWatch.InFootprint", text);
+        }
     }
 }

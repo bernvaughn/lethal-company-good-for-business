@@ -7,7 +7,7 @@ namespace GoodForBusiness.Slimes
     /// The turrets that Distraction Slimes hold off, on every peer. The host keeps an entry until the hold ends.
     /// A client keeps an entry for a few seconds after the last message, so a lost release never holds a turret off for good.
     /// </summary>
-    internal static class TurretHold
+    internal static class TurretAuraHold
     {
         /// <summary>Seconds a client trusts one hold message. The host refreshes it more often.</summary>
         public const float ClientTrustSeconds = 10f;

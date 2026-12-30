@@ -45,6 +45,9 @@ namespace GoodForBusiness.Logic
             return fed >= cost ? 0 : cost - fed;
         }
 
+        /// <summary>The hotkey shows its own tip unless the hatch already showed a new-kind tip.</summary>
+        public static bool ShowsOwnHatchTip(int hatched, bool hatchTipShown) => hatched == 0 || !hatchTipShown;
+
         public static string HatchMessage(int n)
             => $"Test hotkey: hatched {n} {(n == 1 ? "egg" : "eggs")}.";
 

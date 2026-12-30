@@ -194,7 +194,7 @@ namespace GoodForBusiness.Tests
             int white = 0, red = 0;
             for (int i = 0; i < 100; i++)
             {
-                var c = SlimeShape.BodyColor(SlimeType.Casino, i / 100f);
+                var c = SlimeShape.BodyColor(SlimeType.Casino, i / 100f, 0f, classic: true);
                 if (SlimeShape.IsChipBand(i / 100f)) { white++; Assert.True(c.R > 0.9f && c.G > 0.9f); }
                 else { red++; Assert.True(c.R > 0.5f && c.G < 0.2f); }
             }
