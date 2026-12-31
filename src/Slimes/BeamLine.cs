@@ -1,3 +1,4 @@
+using GoodForBusiness.Logic;
 using UnityEngine;
 
 namespace GoodForBusiness.Slimes
@@ -14,10 +15,17 @@ namespace GoodForBusiness.Slimes
         private readonly Renderer[] _rends;
         private readonly float[] _len;
         private readonly MaterialPropertyBlock _block = new MaterialPropertyBlock();
+        private Transform? _core;
+        private Renderer? _coreRend;
+        private float _coreShown = -1f;
         private Transform? _glow;
         private Renderer? _glowRend;
         private float _shown = -1f, _shownWidth = -1f;
         private bool _on;
+        private float _coreLen = -1f;
+
+        public bool HaloVisible => _rends.Length > 0 && _rends[0] != null && _rends[0].isVisible;
+        public bool CoreVisible => _coreRend != null && _coreRend.isVisible;
 
         public Transform Pivot { get; }
         public bool IsOn => _on;
@@ -48,6 +56,18 @@ namespace GoodForBusiness.Slimes
                 _rends[i] = r;
                 _len[i] = -1f;
             }
+            var cg = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            cg.name = segmentName + "Core";
+            var ccol = cg.GetComponent<Collider>();
+            if (ccol != null) Object.Destroy(ccol);
+            cg.transform.SetParent(Pivot, false);
+            cg.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            _coreRend = cg.GetComponent<Renderer>();
+            _coreRend.sharedMaterial = GlowMaterials.Core();
+            _coreRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _coreRend.receiveShadows = false;
+            cg.SetActive(false);
+            _core = cg.transform;
             if (endGlow)
             {
                 var g = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -89,6 +109,26 @@ namespace GoodForBusiness.Slimes
             }
             _shownWidth = width;
             _on = true;
+            if (_core != null && _coreRend != null)
+            {
+                if (!_core.gameObject.activeSelf) _core.gameObject.SetActive(true);
+                if (widthChanged || Mathf.Abs(length - _coreLen) > 0.05f)
+                {
+                    _coreLen = length;
+                    float cw = GlowCore.Width(width) / s;
+                    _core.localPosition = new Vector3(0f, 0f, length * 0.5f / s);
+                    _core.localScale = new Vector3(cw, length * 0.5f / s, cw);
+                }
+                float cl = GlowCore.Level(level);
+                if (!Mathf.Approximately(cl, _coreShown))
+                {
+                    _coreShown = cl;
+                    var cc = colors[0];
+                    float m = Mathf.Max(cc.r, Mathf.Max(cc.g, cc.b));
+                    if (m > 0.0001f) cc = cc / m;
+                    GlowMaterials.SetCore(_coreRend, _block, cc * cl);
+                }
+            }
             if (!Mathf.Approximately(level, _shown))
             {
                 _shown = level;
@@ -127,6 +167,9 @@ namespace GoodForBusiness.Slimes
             if (!_on) return;
             for (int i = 0; i < _count; i++) if (_segs[i] != null) _segs[i].gameObject.SetActive(false);
             if (_glow != null) _glow.gameObject.SetActive(false);
+            if (_core != null) _core.gameObject.SetActive(false);
+            _coreLen = -1f;
+            _coreShown = -1f;
             _on = false;
             _shown = -1f;
             _shownWidth = -1f;
