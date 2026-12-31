@@ -122,6 +122,37 @@ namespace GoodForBusiness
         public static bool CanHold(GrabbableObject? slime, SlimeHold kind) => slime != null && CanHold(slime.gameObject, kind);
         public static bool CanHold(EnemyAI? slime, SlimeHold kind) => slime != null && CanHold(slime.gameObject, kind);
 
+        /// <summary>
+        /// Everything about a baby in one int: kind, growth, grown flag and size. It is the same packed value the game saves with the item.
+        /// Give it to SpawnBaby later to make the same baby again. Works on every player's game. 0 for a non-baby (a grown creature, an egg, anything else).
+        /// Nothing may rely on the baby's GameObject surviving the round: keep this value, not the object.
+        /// </summary>
+        public static int GetBabyState(GameObject? baby) => Guard(() =>
+        {
+            var s = Resolve(baby);
+            var item = s != null ? s.GetComponent<BabySlimeItem>() : null;
+            return item == null || Creature(s!) != null ? 0 : item.GetItemDataToSave();
+        }, 0);
+        public static int GetBabyState(GrabbableObject? baby) => baby == null ? 0 : GetBabyState(baby.gameObject);
+
+        /// <summary>
+        /// Host only. Spawns the baby described by a GetBabyState value at a world position, through the normal spawn path, and returns its GameObject.
+        /// Returns null when not the host, when no round is running (the ship is in orbit), when the game is not ready, or when the position is not a real point.
+        /// An old value, a retired kind or garbage never fails: it gives a plain Equipment baby. Call HoldFriendly on the result if you want to carry it.
+        /// </summary>
+        public static GameObject? SpawnBaby(int state, Vector3 position) => Guard<GameObject?>(() =>
+        {
+            var round = StartOfRound.Instance;
+            var prefab = GoodForBusiness.Slimes.BabySlimeRegistration.Prefab;
+            if (!IsHost || round == null || prefab == null || round.elevatorTransform == null || round.inShipPhase) return null;
+            if (!BabySlimeSave.PositionOk(position.x, position.y, position.z)) return null;
+            BabySlimeSave.Resolve(state, out var kind, out int fed, out bool grown, out float size);
+            bool inShip = round.shipInnerRoomBounds != null && GoodForBusiness.Slimes.ShipClearance.InShip(position);
+            EggHatcher.SpawnBaby(round, prefab, kind, position, inShip, out var sync);
+            sync.SetPendingSave(kind, fed, grown, size);
+            return sync.gameObject;
+        }, null);
+
         /// <summary>World radius of the slime's body in metres, so a captor can fit something round it. 0 for a non-slime.</summary>
         public static float GetRadius(GameObject? slime) => Guard(() =>
         {

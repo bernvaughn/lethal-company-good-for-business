@@ -61,6 +61,8 @@ int v = GoodForBusinessAPI.ApiVersion; // 3
 | `HoldFriendly(slime, holderId)` | Friendly hold: happy face. A baby may be marked before or after the carry starts. A grown slime is not moved by the mod; the holder parents it. |
 | `HoldFriendly(slime, holderId, seatHost, seatLocal)` | Grown slime only. Pins the rider to `seatLocal` in the space of the spawned `NetworkObject` on `seatHost` (or its parent), drawn from network state on every player's game. |
 | `ReleaseHold(slime, holderId)` | Ends a hold of either kind. Only the holder's id works. |
+| `GetBabyState(baby)` | One `int` with everything about a baby (kind, growth, grown flag, size): the same packed value the game saves with the item. 0 for a non-baby. Every player's game. |
+| `SpawnBaby(state, position)` | Host only. Spawns the baby from a `GetBabyState` value through the normal spawn path and returns its `GameObject`. Null when not host, no round runs (ship in orbit), or the position is not a real point. An old value, a retired kind (6, 7, 8) or garbage gives a plain Equipment baby, never a throw. Then call `HoldFriendly` on it. |
 | `Wiggle(slime)` | A short happy wiggle of a friendly baby on every player's game. Call it when the holder lands from a leap. The mod also does it by itself when the holder was fast and stops. |
 | `Capture(slime, captorId)` | Old name of `HoldHostile`. |
 | `Release(slime, captorId)` | Old name: gives back a hostile hold. Only the captor's id works. |
@@ -74,7 +76,7 @@ int v = GoodForBusinessAPI.ApiVersion; // 3
 | Grown slime | The holder parents and moves it. | The holder moves it, or it rides on a seat (`HoldFriendly` with a seat). |
 | Baby grows | Waits until released (explicit call). A carried one drops first. | Leaves the hold by itself, placed next to the holder, then grows. |
 | Take-off inside the ship | Released | Stays aboard, still held |
-| Take-off outside | Left behind | Released and recalled like any slime |
+| Take-off outside | Left behind (grown only; a baby is left like an item, no notice) | Released and recalled like any slime (a baby is left like an item, no notice) |
 
 - Any creature that carries a baby with no API call is a hostile hold with holder id `""`. This covers a hoarding bug. `GetHold` says `Hostile`, `OnHeld` and `OnCaptured` fire, and it ends when the carry ends. `HoldFriendly` on it makes it friendly. Only an explicit hold (a real id) stops the mod from driving the slime.
 - Both holds also end by themselves at round end, when the holder or seat object is destroyed or despawned, and when the slime dies. A hold is never saved; a slime saved while held is saved at the holder's position, not held.
@@ -96,7 +98,8 @@ int v = GoodForBusinessAPI.ApiVersion; // 3
 - A captured slime drops its job. A Porter, Forager or Scavenger puts its load down where it stands. A Distraction Slime lets its monster go. A Cooking Slime keeps what it holds. A Lantern Slime keeps its light on. On `Release` the slime starts fresh: idle, with no old trip.
 - `Release` un-parents the slime if needed, puts it on the nearest valid floor or NavMesh point and lets it behave normally again.
 - A captured slime is released by itself when the round ends. It is also released when the parent object that your mod put it under is destroyed or despawned.
-- At take-off, a captured slime that is **inside the ship** is released. One left **outside** is left behind, with the message "Your X Slime was left behind." `OnReleased` is raised first for the one released.
+- At take-off, a captured slime that is **inside the ship** is released. A grown slime left **outside** in a hostile hold is left behind, with the message "Your X Slime was left behind." `OnReleased` is raised first for the one released.
+- **Babies never produce a lost notice.** The message is only for a grown slime in a hostile hold. A baby in any hold that is outside at take-off is handled like an item left outside: the hold clears, no notice, nothing recorded, no despawn (it may be a loot bug nest baby that was never the crew's). Nothing may depend on the old baby `GameObject` surviving the round: keep `GetBabyState` and call `SpawnBaby` on a later visit.
 - Capture is never saved. After a reload no slime is captured.
 
 ### Capturing a slime: what your mod must do

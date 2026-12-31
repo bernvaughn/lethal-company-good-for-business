@@ -6,7 +6,7 @@ namespace GoodForBusiness.Logic
 
     public enum HoldEnd { None, SlimeDied, RoundEnd, HolderGone, PlayerPickup, GrewUp, CarryEnded }
 
-    public enum HoldTakeoff { None, Release, LeaveBehind, ReleaseAndRecall }
+    public enum HoldTakeoff { None, Release, LeaveBehind, ReleaseAndRecall, LeaveAsItem }
 
     public enum ImplicitAction { None, Start, End }
 
@@ -102,9 +102,15 @@ namespace GoodForBusiness.Logic
             return HoldEnd.None;
         }
 
-        /// <summary>Hostile: released aboard, left behind outside. Friendly: stays aboard, released and recalled outside.</summary>
-        public static HoldTakeoff AtTakeoff(HoldKind kind, bool inShip)
+        /// <summary>
+        /// Hostile: released aboard, left behind outside. Friendly: stays aboard, released and recalled outside.
+        /// A baby is an item: aboard it follows the same rows, but outside, in any hold, it is left exactly like an item
+        /// left outside (LeaveAsItem). Nothing is shown and nothing is recorded: it may have been a loot bug nest baby
+        /// that was never the crew's.
+        /// </summary>
+        public static HoldTakeoff AtTakeoff(HoldKind kind, bool inShip, bool isBaby = false)
         {
+            if (isBaby && kind != HoldKind.None && !inShip) return HoldTakeoff.LeaveAsItem;
             switch (kind)
             {
                 case HoldKind.Hostile:
@@ -114,6 +120,12 @@ namespace GoodForBusiness.Logic
                 default: return HoldTakeoff.None;
             }
         }
+
+        /// <summary>
+        /// Babies never produce a lost notice ("Your X Slime was left behind."). Only a grown slime in a hostile hold,
+        /// left outside at take-off, does.
+        /// </summary>
+        public static bool ShowsLostNotice(HoldTakeoff outcome, bool isBaby) => outcome == HoldTakeoff.LeaveBehind && !isBaby;
 
         /// <summary>A player may pick a baby up unless an explicit hostile hold has it.</summary>
         public static bool Grabbable(bool grown, HoldKind kind, bool isExplicit) =>

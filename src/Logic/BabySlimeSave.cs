@@ -28,6 +28,26 @@ namespace GoodForBusiness.Logic
         public static bool IsRemovedKind(int data) => data >= 0 && RemovedKinds.IsRemoved(data & KindMask);
 
         /// <summary>
+        /// Reads a baby state for the public API. It never throws and never gives nothing: a negative value, an unknown kind
+        /// and a retired kind (6, 7, 8) all give a plain baby of the default kind (Equipment, nothing fed, not grown, size 1).
+        /// </summary>
+        public static void Resolve(int data, out SlimeType kind, out int fed, out bool grown, out float sizeFactor)
+        {
+            if (data >= 0 && !IsRemovedKind(data) && TryUnpack(data, out var k, out var f, out var g, out var s))
+            {
+                kind = k; fed = f; grown = g; sizeFactor = s;
+                return;
+            }
+            kind = SlimeType.Equipment; fed = 0; grown = false; sizeFactor = 1f;
+        }
+
+        /// <summary>A spawn position must be a real point of sane size.</summary>
+        public static bool PositionOk(float x, float y, float z)
+            => IsSane(x) && IsSane(y) && IsSane(z);
+
+        private static bool IsSane(float v) => !float.IsNaN(v) && !float.IsInfinity(v) && System.Math.Abs(v) <= 100000f;
+
+        /// <summary>
         /// Reads a saved value. A bad value gives false and the Equipment kind, so the slime still builds.
         /// </summary>
         public static bool TryUnpack(int data, out SlimeType kind, out int fed, out bool grown)

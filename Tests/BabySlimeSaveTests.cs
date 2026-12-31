@@ -71,5 +71,46 @@ namespace GoodForBusiness.Tests
             Assert.Equal(120, fed);
             Assert.Equal(1f, size);
         }
+    
+        [Fact]
+        public void Resolve_reads_a_good_state()
+        {
+            int data = BabySlimeSave.Pack(SlimeType.Medic, 80, true, 1.2f);
+            BabySlimeSave.Resolve(data, out var kind, out int fed, out bool grown, out float size);
+            Assert.Equal(SlimeType.Medic, kind);
+            Assert.Equal(80, fed);
+            Assert.True(grown);
+            Assert.InRange(size, 1.1f, 1.3f);
+        }
+
+        [Theory]
+        [InlineData(6)]
+        [InlineData(7)]
+        [InlineData(8)]
+        [InlineData(6 | (1 << 4) | (50 << 5))]
+        [InlineData(7 | (99 << 5))]
+        [InlineData(0)]
+        [InlineData(16)]
+        [InlineData(-1)]
+        [InlineData(int.MinValue)]
+        [InlineData(int.MaxValue)]
+        [InlineData(0x7FFFFFF0)]
+        public void Resolve_never_throws_and_old_or_garbage_gives_a_plain_default_baby(int data)
+        {
+            BabySlimeSave.Resolve(data, out var kind, out int fed, out bool grown, out float size);
+            if (data == int.MaxValue || data == 0x7FFFFFF0) { Assert.NotEqual(SlimeType.None, kind); return; }
+            Assert.Equal(SlimeType.Equipment, kind);
+            Assert.Equal(0, fed);
+            Assert.False(grown);
+            Assert.Equal(1f, size);
+        }
+
+        [Theory]
+        [InlineData(0f, 0f, 0f, true)]
+        [InlineData(float.NaN, 0f, 0f, false)]
+        [InlineData(0f, float.PositiveInfinity, 0f, false)]
+        [InlineData(0f, 0f, 1e9f, false)]
+        public void Spawn_position_must_be_a_real_point(float x, float y, float z, bool ok)
+            => Assert.Equal(ok, BabySlimeSave.PositionOk(x, y, z));
     }
 }

@@ -175,5 +175,27 @@ namespace GoodForBusiness.Tests
             Assert.False(HoldRules.IsExplicit(H, ""));
             Assert.False(HoldRules.IsExplicit(N, Id));
         }
+    
+        [Fact]
+        public void Baby_outside_in_any_hold_is_left_as_an_item_with_no_notice()
+        {
+            Assert.Equal(HoldTakeoff.LeaveAsItem, HoldRules.AtTakeoff(H, false, true));
+            Assert.Equal(HoldTakeoff.LeaveAsItem, HoldRules.AtTakeoff(F, false, true));
+            Assert.Equal(HoldTakeoff.Release, HoldRules.AtTakeoff(H, true, true));
+            Assert.Equal(HoldTakeoff.None, HoldRules.AtTakeoff(F, true, true));
+            Assert.Equal(HoldTakeoff.None, HoldRules.AtTakeoff(N, false, true));
+            foreach (var k in new[] { H, F })
+                foreach (var inShip in new[] { true, false })
+                    Assert.False(HoldRules.ShowsLostNotice(HoldRules.AtTakeoff(k, inShip, true), true));
+        }
+
+        [Fact]
+        public void Only_a_grown_slime_in_a_hostile_hold_outside_shows_a_lost_notice()
+        {
+            Assert.True(HoldRules.ShowsLostNotice(HoldRules.AtTakeoff(H, false, false), false));
+            Assert.False(HoldRules.ShowsLostNotice(HoldRules.AtTakeoff(H, true, false), false));
+            Assert.False(HoldRules.ShowsLostNotice(HoldRules.AtTakeoff(F, false, false), false));
+            Assert.False(HoldRules.ShowsLostNotice(HoldRules.AtTakeoff(F, true, false), false));
+        }
     }
 }
