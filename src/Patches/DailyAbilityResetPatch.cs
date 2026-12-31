@@ -12,10 +12,17 @@ namespace GoodForBusiness.Patches
         [HarmonyPostfix]
         private static void Postfix()
         {
-            if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer) return;
-            BeeLoverAbility.Claims.Reset();
-            foreach (var goo in GooSpawner.Live)
-                if (goo != null) goo.AbilityUsedToday = false;
+            try
+            {
+                if (NetworkManager.Singleton == null || !NetworkManager.Singleton.IsServer) return;
+                BeeLoverAbility.Claims.Reset();
+                foreach (var goo in GooSpawner.Live)
+                    if (goo != null) goo.AbilityUsedToday = false;
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("DailyAbilityResetPatch.Postfix", faultEx);
+            }
         }
     }
 }

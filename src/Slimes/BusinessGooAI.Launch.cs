@@ -555,17 +555,31 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         private void LaunchClientRpc(Vector3 from, Vector3 to, float duration, float peak, float delay, bool local, bool route, Vector3 via1, Vector3 via2)
         {
-            SlimeLaunch.Begin(_sync!, this, from, to, duration, peak, delay, local, route, via1, via2);
+            try
+            {
+                SlimeLaunch.Begin(_sync!, this, from, to, duration, peak, delay, local, route, via1, via2);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.LaunchClientRpc", faultEx, this);
+            }
         }
 
         [ClientRpc]
         private void LaunchSettleClientRpc(Vector3 elevatorLocal)
         {
-            var round = StartOfRound.Instance;
-            if (round == null || round.elevatorTransform == null || SlimeLaunch.IsLaunching(_sync)) return;
-            if (transform.parent != round.elevatorTransform) transform.SetParent(round.elevatorTransform, true);
-            transform.localPosition = elevatorLocal;
-            serverPosition = transform.position;
+            try
+            {
+                var round = StartOfRound.Instance;
+                if (round == null || round.elevatorTransform == null || SlimeLaunch.IsLaunching(_sync)) return;
+                if (transform.parent != round.elevatorTransform) transform.SetParent(round.elevatorTransform, true);
+                transform.localPosition = elevatorLocal;
+                serverPosition = transform.position;
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.LaunchSettleClientRpc", faultEx, this);
+            }
         }
 
         // ---- Bee Lover trip flights (host) ----

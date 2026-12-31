@@ -23,12 +23,19 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         private void DogBiteClientRpc(NetworkObjectReference dogRef)
         {
-            if (!dogRef.TryGet(out var obj)) return;
-            var dog = obj.GetComponent<MouthDogAI>();
-            if (dog != null && dog.killPlayerSFX != null && dog.creatureSFX != null)
-                dog.creatureSFX.PlayOneShot(dog.killPlayerSFX);
-            if (_sync != null && !IsServer)
-                _sync.SetEmotion(SlimeEmotion.Hurt, SlimeEmotions.HurtSeconds);
+            try
+            {
+                if (!dogRef.TryGet(out var obj)) return;
+                var dog = obj.GetComponent<MouthDogAI>();
+                if (dog != null && dog.killPlayerSFX != null && dog.creatureSFX != null)
+                    dog.creatureSFX.PlayOneShot(dog.killPlayerSFX);
+                if (_sync != null && !IsServer)
+                    _sync.SetEmotion(SlimeEmotion.Hurt, SlimeEmotions.HurtSeconds);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.DogBiteClientRpc", faultEx, this);
+            }
         }
     }
 }

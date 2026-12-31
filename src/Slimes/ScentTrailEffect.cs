@@ -63,25 +63,39 @@ namespace GoodForBusiness.Slimes
         [ServerRpc(RequireOwnership = false)]
         private void RequestTrailServerRpc(int serial, ServerRpcParams request = default)
         {
-            if (!IsSpawned || !ScentTrailSync.Matches(_serial.Value, serial)) return;
-            var target = new ClientRpcParams
+            try
             {
-                Send = new ClientRpcSendParams { TargetClientIds = new[] { request.Receive.SenderClientId } }
-            };
-            StartTrailClientRpc(serial, _corners, _launchFrom, _launchTo, _lifetime, _spacing, _startedAt, target);
+                if (!IsSpawned || !ScentTrailSync.Matches(_serial.Value, serial)) return;
+                var target = new ClientRpcParams
+                {
+                    Send = new ClientRpcSendParams { TargetClientIds = new[] { request.Receive.SenderClientId } }
+                };
+                StartTrailClientRpc(serial, _corners, _launchFrom, _launchTo, _lifetime, _spacing, _startedAt, target);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("ScentTrailEffect.RequestTrailServerRpc", faultEx);
+            }
         }
 
         [ClientRpc]
         private void StartTrailClientRpc(int serial, Vector3[] route, Vector3 launchFrom, Vector3 launchTo, float lifetime, float spacing,
             double startedAt, ClientRpcParams _ = default)
         {
-            if (!IsSpawned || !ScentTrailSync.Matches(_serial.Value, serial) || serial == _held) return;
-            if (route == null || route.Length < 2)
+            try
             {
-                if (DebugEnabled) Log($"Scent trail {serial} received an empty route. Will retry.");
-                return;
+                if (!IsSpawned || !ScentTrailSync.Matches(_serial.Value, serial) || serial == _held) return;
+                if (route == null || route.Length < 2)
+                {
+                    if (DebugEnabled) Log($"Scent trail {serial} received an empty route. Will retry.");
+                    return;
+                }
+                Receive(serial, route, launchFrom, launchTo, lifetime, spacing, startedAt);
             }
-            Receive(serial, route, launchFrom, launchTo, lifetime, spacing, startedAt);
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("ScentTrailEffect.StartTrailClientRpc", faultEx);
+            }
         }
 
         private void Receive(int serial, Vector3[] route, Vector3 launchFrom, Vector3 launchTo, float lifetime, float spacing, double startedAt)
@@ -180,18 +194,25 @@ namespace GoodForBusiness.Slimes
         private void LateUpdate()
         {
             using var frameTimer = FrameWatch.Time("scent trail");
-            if (!IsSpawned) return;
-            int serial = _serial.Value;
-            if (_held != 0 && _held != serial) Clear(serial == 0 ? "host stopped" : "replaced");
-            if (!IsServer && ScentTrailSync.Request(serial, _held, _requested, Time.unscaledTime, _retryAt))
+            try
             {
-                if (DebugEnabled) Log($"Scent trail {serial} requesting route.");
-                _requested = serial;
-                _retryAt = Time.unscaledTime + ScentTrailSync.RetrySeconds;
-                RequestTrailServerRpc(serial);
-            }
+                if (!IsSpawned) return;
+                int serial = _serial.Value;
+                if (_held != 0 && _held != serial) Clear(serial == 0 ? "host stopped" : "replaced");
+                if (!IsServer && ScentTrailSync.Request(serial, _held, _requested, Time.unscaledTime, _retryAt))
+                {
+                    if (DebugEnabled) Log($"Scent trail {serial} requesting route.");
+                    _requested = serial;
+                    _retryAt = Time.unscaledTime + ScentTrailSync.RetrySeconds;
+                    RequestTrailServerRpc(serial);
+                }
 
-            Draw(serial);
+                Draw(serial);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("ScentTrailEffect.LateUpdate", faultEx);
+            }
         }
 
         private void Draw(int serial)

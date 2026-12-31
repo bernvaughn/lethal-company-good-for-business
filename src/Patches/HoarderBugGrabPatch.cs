@@ -13,15 +13,22 @@ namespace GoodForBusiness.Patches
         {
             try
             {
-                if (item == null) return;
-                var baby = item.GetComponent<BabySlime>();
-                if (baby == null) return;
-                ModLog.Debug("A hoarding bug took a baby slime.");
-                baby.PlayAlarm();
+                try
+                {
+                    if (item == null) return;
+                    var baby = item.GetComponent<BabySlime>();
+                    if (baby == null) return;
+                    ModLog.Debug("A hoarding bug took a baby slime.");
+                    baby.PlayAlarm();
+                }
+                catch (System.Exception e)
+                {
+                    ModLog.WarnEvery($"Bug grab alarm failed: {e.Message}");
+                }
             }
-            catch (System.Exception e)
+            catch (System.Exception faultEx)
             {
-                ModLog.WarnEvery($"Bug grab alarm failed: {e.Message}");
+                ModFault.Report("HoarderBugGrabPatch.Postfix", faultEx);
             }
         }
     }

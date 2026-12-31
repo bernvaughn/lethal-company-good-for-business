@@ -59,37 +59,44 @@ namespace GoodForBusiness.Slimes
         {
             try
             {
-                if (isEnemyDead) return;
-                float volume = GoodForBusinessPlugin.ModConfig.HurtSoundVolume.Value;
-                if (volume <= 0f) return;
-                if (_hurtAudio == null)
+                try
                 {
-                    var go = new GameObject("HurtSFX");
-                    go.transform.SetParent(transform, false);
-                    _hurtAudio = go.AddComponent<AudioSource>();
-                    _hurtAudio.playOnAwake = false;
-                    _hurtAudio.spatialBlend = 1f;
-                    _hurtAudio.rolloffMode = AudioRolloffMode.Linear;
-                    _hurtAudio.minDistance = HurtNote.MinDistance;
-                    _hurtAudio.maxDistance = HurtNote.MaxDistance;
-                    _hurtAudio.outputAudioMixerGroup = EnemySfxGroup();
+                    if (isEnemyDead) return;
+                    float volume = GoodForBusinessPlugin.ModConfig.HurtSoundVolume.Value;
+                    if (volume <= 0f) return;
+                    if (_hurtAudio == null)
+                    {
+                        var go = new GameObject("HurtSFX");
+                        go.transform.SetParent(transform, false);
+                        _hurtAudio = go.AddComponent<AudioSource>();
+                        _hurtAudio.playOnAwake = false;
+                        _hurtAudio.spatialBlend = 1f;
+                        _hurtAudio.rolloffMode = AudioRolloffMode.Linear;
+                        _hurtAudio.minDistance = HurtNote.MinDistance;
+                        _hurtAudio.maxDistance = HurtNote.MaxDistance;
+                        _hurtAudio.outputAudioMixerGroup = EnemySfxGroup();
+                    }
+                    int st = System.Math.Max(0, stage);
+                    int key = System.Math.Max(0, maxStage) * 64 + st;
+                    if (!HurtClips.TryGetValue(key, out var clip) || clip == null)
+                    {
+                        var data = HurtNote.Samples(HurtNote.StartHz(st, maxStage));
+                        clip = AudioClip.Create("GfbHurtNote" + key, data.Length, 1, HurtNote.SampleRate, false);
+                        clip.SetData(data, 0);
+                        HurtClips[key] = clip;
+                    }
+                    _hurtAudio.clip = clip;
+                    _hurtAudio.volume = Mathf.Clamp01(volume);
+                    _hurtAudio.PlayDelayed(HurtNote.DelaySeconds);
                 }
-                int st = System.Math.Max(0, stage);
-                int key = System.Math.Max(0, maxStage) * 64 + st;
-                if (!HurtClips.TryGetValue(key, out var clip) || clip == null)
+                catch (System.Exception e)
                 {
-                    var data = HurtNote.Samples(HurtNote.StartHz(st, maxStage));
-                    clip = AudioClip.Create("GfbHurtNote" + key, data.Length, 1, HurtNote.SampleRate, false);
-                    clip.SetData(data, 0);
-                    HurtClips[key] = clip;
+                    ModLog.WarnEvery($"Hurt sound failed: {e.Message}");
                 }
-                _hurtAudio.clip = clip;
-                _hurtAudio.volume = Mathf.Clamp01(volume);
-                _hurtAudio.PlayDelayed(HurtNote.DelaySeconds);
             }
-            catch (System.Exception e)
+            catch (System.Exception faultEx)
             {
-                ModLog.WarnEvery($"Hurt sound failed: {e.Message}");
+                ModFault.Report("BusinessGooAI.HurtSoundClientRpc", faultEx, this);
             }
         }
     }

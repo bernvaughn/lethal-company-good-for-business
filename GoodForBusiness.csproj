@@ -70,6 +70,7 @@
     <Compile Include="src/Compat/*.cs" />
     <Compile Include="src/Logic/SoftMods/*.cs" />
     <Compile Include="src/Core/ModLog.cs" />
+    <Compile Include="src/Core/ModFault.cs" />
     <Compile Include="src/Core/SlimeType.cs" />
   </ItemGroup>
 

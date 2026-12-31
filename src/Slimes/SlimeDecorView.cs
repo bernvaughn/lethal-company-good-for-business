@@ -68,23 +68,30 @@ namespace GoodForBusiness.Slimes
         private void Update()
         {
             using var frameTimer = FrameWatch.Time("decor");
-            if (_dead) return;
-            float t = Time.time;
-            for (int i = 0; i < _steam.Count; i++)
+            try
             {
-                var (rise, scale) = SlimeDecor.SteamPuff(t, i);
-                var s = _steam[i];
-                s.T.localPosition = s.Pos + new Vector3(0f, rise, 0f);
-                s.T.localScale = s.Scale * scale;
-            }
-            if (_beacon != null)
-            {
-                bool lit = SlimeDecor.BeaconLit(t, Distracting != null && Distracting());
-                if (lit != _lit)
+                if (_dead) return;
+                float t = Time.time;
+                for (int i = 0; i < _steam.Count; i++)
                 {
-                    _lit = lit;
-                    _beacon.sharedMaterial = DecorBuilder.MaterialFor(DecorColor.BeaconCyan, false, lit);
+                    var (rise, scale) = SlimeDecor.SteamPuff(t, i);
+                    var s = _steam[i];
+                    s.T.localPosition = s.Pos + new Vector3(0f, rise, 0f);
+                    s.T.localScale = s.Scale * scale;
                 }
+                if (_beacon != null)
+                {
+                    bool lit = SlimeDecor.BeaconLit(t, Distracting != null && Distracting());
+                    if (lit != _lit)
+                    {
+                        _lit = lit;
+                        _beacon.sharedMaterial = DecorBuilder.MaterialFor(DecorColor.BeaconCyan, false, lit);
+                    }
+                }
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeDecorView.Update", faultEx);
             }
         }
     }

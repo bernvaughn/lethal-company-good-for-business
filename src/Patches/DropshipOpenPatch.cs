@@ -77,15 +77,22 @@ namespace GoodForBusiness.Patches
             {
                 try
                 {
-                    if (__instance == null || __instance.deliveringVehicle) return;
-                    Claim.Reset();
-                    _landedAt = -1f;
-                    _announcedAt = Time.time;
-                    Tally.NoteSeen();
-                    Say("dropship announced (stays " + StaySeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s)");
-                    GoodForBusiness.Slimes.PorterRun.DispatchDropship(__instance);
+                    try
+                    {
+                        if (__instance == null || __instance.deliveringVehicle) return;
+                        Claim.Reset();
+                        _landedAt = -1f;
+                        _announcedAt = Time.time;
+                        Tally.NoteSeen();
+                        Say("dropship announced (stays " + StaySeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s)");
+                        GoodForBusiness.Slimes.PorterRun.DispatchDropship(__instance);
+                    }
+                    catch (Exception e) { ModLog.WarnEvery("Dropship announce failed: " + e.Message); }
                 }
-                catch (Exception e) { ModLog.WarnEvery("Dropship announce failed: " + e.Message); }
+                catch (System.Exception faultEx)
+                {
+                    ModFault.Report("AnnouncePatch.Postfix", faultEx);
+                }
             }
         }
 
@@ -98,17 +105,24 @@ namespace GoodForBusiness.Patches
             {
                 try
                 {
-                    if (__instance == null || !__instance.shipLanded || __instance.shipDoorsOpened || __instance.deliveringVehicle || _landedAt < 0f) return;
-                    float stayed = Time.time - _landedAt;
-                    if (_observed == null || stayed < _observed) _observed = stayed;
-                    var owner = Claim.Owner.HasValue ? "owner " + Claim.Owner + (Claim.Backup.HasValue ? ", backup " + Claim.Backup : "") : "no Porter went";
-                    string why = owner + ", stayed " + stayed.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s";
-                    Tally.NoteUnopened(why);
-                    Say("dropship left unopened: " + why);
-                    Claim.Reset();
-                    _landedAt = -1f;
+                    try
+                    {
+                        if (__instance == null || !__instance.shipLanded || __instance.shipDoorsOpened || __instance.deliveringVehicle || _landedAt < 0f) return;
+                        float stayed = Time.time - _landedAt;
+                        if (_observed == null || stayed < _observed) _observed = stayed;
+                        var owner = Claim.Owner.HasValue ? "owner " + Claim.Owner + (Claim.Backup.HasValue ? ", backup " + Claim.Backup : "") : "no Porter went";
+                        string why = owner + ", stayed " + stayed.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s";
+                        Tally.NoteUnopened(why);
+                        Say("dropship left unopened: " + why);
+                        Claim.Reset();
+                        _landedAt = -1f;
+                    }
+                    catch (Exception e) { ModLog.WarnEvery("Dropship leave watch failed: " + e.Message); }
                 }
-                catch (Exception e) { ModLog.WarnEvery("Dropship leave watch failed: " + e.Message); }
+                catch (System.Exception faultEx)
+                {
+                    ModFault.Report("LeavePatch.Prefix", faultEx);
+                }
             }
         }
 
@@ -131,9 +145,16 @@ namespace GoodForBusiness.Patches
             [HarmonyPostfix]
             private static void Postfix()
             {
-                _landedAt = Time.time;
-                Say("dropship landed (" + (_announcedAt >= 0f ? (Time.time - _announcedAt).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s after it was announced" : "not announced") + ")");
-                if (!Claim.Owner.HasValue) Claim.Reset();
+                try
+                {
+                    _landedAt = Time.time;
+                    Say("dropship landed (" + (_announcedAt >= 0f ? (Time.time - _announcedAt).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s after it was announced" : "not announced") + ")");
+                    if (!Claim.Owner.HasValue) Claim.Reset();
+                }
+                catch (System.Exception faultEx)
+                {
+                    ModFault.Report("LandedPatch.Postfix", faultEx);
+                }
             }
         }
 
@@ -142,15 +163,22 @@ namespace GoodForBusiness.Patches
         {
             try
             {
-                Tally.NoteOpened(OpenedByPorter);
-                if (!OpenedByPorter && Claim.Owner.HasValue && ModLog.DebugOn)
-                    ModLog.Debug("Porter Slime: a player opened the dropship first.");
-                Claim.Reset();
-                _landedAt = -1f;
-                var props = StartOfRound.Instance != null ? StartOfRound.Instance.propsContainer : null;
-                _before = props != null ? props.childCount : 0;
+                try
+                {
+                    Tally.NoteOpened(OpenedByPorter);
+                    if (!OpenedByPorter && Claim.Owner.HasValue && ModLog.DebugOn)
+                        ModLog.Debug("Porter Slime: a player opened the dropship first.");
+                    Claim.Reset();
+                    _landedAt = -1f;
+                    var props = StartOfRound.Instance != null ? StartOfRound.Instance.propsContainer : null;
+                    _before = props != null ? props.childCount : 0;
+                }
+                catch (Exception e) { ModLog.WarnEvery("Dropship watch failed: " + e.Message); }
             }
-            catch (Exception e) { ModLog.WarnEvery("Dropship watch failed: " + e.Message); }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("LandedPatch.Prefix", faultEx);
+            }
         }
 
         /// <summary>A new delivery clears an old give-up on every live Porter and shows the Porter in the jobs line.</summary>
@@ -193,29 +221,36 @@ namespace GoodForBusiness.Patches
         {
             try
             {
-                var props = StartOfRound.Instance != null ? StartOfRound.Instance.propsContainer : null;
-                if (props == null) return;
-                int added = 0;
-                var fresh = new List<GrabbableObject>();
-                for (int i = _before; i < props.childCount; i++)
+                try
                 {
-                    var g = props.GetChild(i).GetComponent<GrabbableObject>();
-                    if (g != null && Delivered.Add(g)) { added++; fresh.Add(g); }
-                }
-                if (added > 0) NoteDelivery();
-                if (added > 0) ValueBoughtEggs(fresh);
-                if (added > 0)
-                {
-                    ModLog.Debug($"Dropship opened: {added} delivered item(s) noted for Porter Slimes.");
-                    foreach (var g in fresh)
+                    var props = StartOfRound.Instance != null ? StartOfRound.Instance.propsContainer : null;
+                    if (props == null) return;
+                    int added = 0;
+                    var fresh = new List<GrabbableObject>();
+                    for (int i = _before; i < props.childCount; i++)
                     {
-                        string name = g.itemProperties != null ? g.itemProperties.itemName : g.name;
-                        string? why = g.NetworkObject == null || !g.NetworkObject.IsSpawned ? "not spawned" : GoodForBusiness.Logic.PorterRules.LeftOutWhy(GoodForBusiness.Slimes.PorterRun.Facts(g, true));
-                        ModLog.Debug(GoodForBusiness.Logic.PorterRules.PileLine(name, why));
+                        var g = props.GetChild(i).GetComponent<GrabbableObject>();
+                        if (g != null && Delivered.Add(g)) { added++; fresh.Add(g); }
+                    }
+                    if (added > 0) NoteDelivery();
+                    if (added > 0) ValueBoughtEggs(fresh);
+                    if (added > 0)
+                    {
+                        ModLog.Debug($"Dropship opened: {added} delivered item(s) noted for Porter Slimes.");
+                        foreach (var g in fresh)
+                        {
+                            string name = g.itemProperties != null ? g.itemProperties.itemName : g.name;
+                            string? why = g.NetworkObject == null || !g.NetworkObject.IsSpawned ? "not spawned" : GoodForBusiness.Logic.PorterRules.LeftOutWhy(GoodForBusiness.Slimes.PorterRun.Facts(g, true));
+                            ModLog.Debug(GoodForBusiness.Logic.PorterRules.PileLine(name, why));
+                        }
                     }
                 }
+                catch (Exception e) { ModLog.WarnEvery("Dropship watch failed: " + e.Message); }
             }
-            catch (Exception e) { ModLog.WarnEvery("Dropship watch failed: " + e.Message); }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("LandedPatch.Postfix", faultEx);
+            }
         }
     }
 }

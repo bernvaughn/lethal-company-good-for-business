@@ -87,11 +87,18 @@ namespace GoodForBusiness.Slimes
     {
         private void LateUpdate()
         {
-            if (!ModLog.DebugOn) return;
-            var round = StartOfRound.Instance;
-            bool landed = round != null && round.shipHasLanded && !round.inShipPhase && !round.shipIsLeaving;
-            FrameWatch.Tick();
-            FrameWatch.Landing(landed, GooSpawner.Live.Count);
+            try
+            {
+                if (!ModLog.DebugOn) return;
+                var round = StartOfRound.Instance;
+                bool landed = round != null && round.shipHasLanded && !round.inShipPhase && !round.shipIsLeaving;
+                FrameWatch.Tick();
+                FrameWatch.Landing(landed, GooSpawner.Live.Count);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("FrameWatchDriver.LateUpdate", faultEx);
+            }
         }
     }
 }

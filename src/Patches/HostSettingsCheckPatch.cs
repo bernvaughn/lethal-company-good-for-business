@@ -11,8 +11,15 @@ namespace GoodForBusiness.Patches
         [HarmonyPostfix]
         private static void Postfix()
         {
-            HostSettingsCheck.Register();
-            HostSettingsCheck.StartAsClient();
+            try
+            {
+                HostSettingsCheck.Register();
+                HostSettingsCheck.StartAsClient();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("HostSettingsCheckStartPatch.Postfix", faultEx);
+            }
         }
     }
 
@@ -20,7 +27,17 @@ namespace GoodForBusiness.Patches
     internal static class HostSettingsCheckConnectPatch
     {
         [HarmonyPostfix]
-        private static void Postfix(ulong clientId) => HostSettingsCheck.OnPlayerConnected(clientId);
+        private static void Postfix(ulong clientId)
+        {
+            try
+            {
+                HostSettingsCheck.OnPlayerConnected(clientId);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("HostSettingsCheckConnectPatch.Postfix", faultEx);
+            }
+        }
     }
 
     [HarmonyPatch(typeof(GameNetworkManager), "Disconnect")]
@@ -29,8 +46,15 @@ namespace GoodForBusiness.Patches
         [HarmonyPostfix]
         private static void Postfix()
         {
-            HostSettingsCheck.Unregister();
-            SessionSettings.Clear();
+            try
+            {
+                HostSettingsCheck.Unregister();
+                SessionSettings.Clear();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("HostSettingsCheckDisconnectPatch.Postfix", faultEx);
+            }
         }
     }
 }

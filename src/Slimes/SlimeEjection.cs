@@ -49,23 +49,30 @@ namespace GoodForBusiness.Slimes
         private void Update()
         {
             using var frameTimer = FrameWatch.Time("ejection");
-            var round = StartOfRound.Instance;
-            if (round != _round)
+            try
             {
-                Clear();
-                _round = round;
+                var round = StartOfRound.Instance;
+                if (round != _round)
+                {
+                    Clear();
+                    _round = round;
+                }
+                if (round == null) return;
+                bool firing = round.firingPlayersCutsceneRunning;
+                if (firing && !_wasFiring) _firingStart = Time.time;
+                _wasFiring = firing;
+                bool sucking = round.suckingPlayersOutOfShip;
+                bool fear = SlimeEmotions.FiredScared(firing, sucking, Time.time - _firingStart);
+                if (fear && !FiredFearActive && ModLog.DebugOn)
+                    ModLog.Debug("Fired: slimes scared");
+                FiredFearActive = fear || Active.Count > 0;
+                if (sucking && !_wasSucking) Begin(round);
+                _wasSucking = sucking;
             }
-            if (round == null) return;
-            bool firing = round.firingPlayersCutsceneRunning;
-            if (firing && !_wasFiring) _firingStart = Time.time;
-            _wasFiring = firing;
-            bool sucking = round.suckingPlayersOutOfShip;
-            bool fear = SlimeEmotions.FiredScared(firing, sucking, Time.time - _firingStart);
-            if (fear && !FiredFearActive && ModLog.DebugOn)
-                ModLog.Debug("Fired: slimes scared");
-            FiredFearActive = fear || Active.Count > 0;
-            if (sucking && !_wasSucking) Begin(round);
-            _wasSucking = sucking;
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("Entry.Update", faultEx);
+            }
         }
 
         private static void Begin(StartOfRound round)
@@ -103,28 +110,35 @@ namespace GoodForBusiness.Slimes
         private void LateUpdate()
         {
             using var frameTimer = FrameWatch.Time("ejection late");
-            if (Active.Count == 0) return;
-            var round = StartOfRound.Instance;
-            if (round == null || round.shipDoorNode == null || round.middleOfSpaceNode == null) return;
-            float t = Time.time - _startTime;
-            var door = ToTuple(round.shipDoorNode.position);
-            var space = ToTuple(round.middleOfSpaceNode.position);
-            for (int i = Active.Count - 1; i >= 0; i--)
+            try
             {
-                var e = Active[i];
-                if (e.Sync == null || !e.Sync.IsSpawned)
+                if (Active.Count == 0) return;
+                var round = StartOfRound.Instance;
+                if (round == null || round.shipDoorNode == null || round.middleOfSpaceNode == null) return;
+                float t = Time.time - _startTime;
+                var door = ToTuple(round.shipDoorNode.position);
+                var space = ToTuple(round.middleOfSpaceNode.position);
+                for (int i = Active.Count - 1; i >= 0; i--)
                 {
-                    if (e.Sync != null) Members.Remove(e.Sync);
-                    Active.RemoveAt(i);
-                    continue;
+                    var e = Active[i];
+                    if (e.Sync == null || !e.Sync.IsSpawned)
+                    {
+                        if (e.Sync != null) Members.Remove(e.Sync);
+                        Active.RemoveAt(i);
+                        continue;
+                    }
+                    var p = EjectionPath.Position(ToTuple(e.Start), door, space, e.Inside, t, e.Lane);
+                    var r = EjectionPath.Tumble(t, e.Lane);
+                    var tr = e.Sync.transform;
+                    tr.position = new Vector3(p.x, p.y, p.z);
+                    tr.rotation = Quaternion.Euler(r.x, r.y, r.z);
+                    if (e.Goo != null && NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer)
+                        e.Goo.serverPosition = tr.position;
                 }
-                var p = EjectionPath.Position(ToTuple(e.Start), door, space, e.Inside, t, e.Lane);
-                var r = EjectionPath.Tumble(t, e.Lane);
-                var tr = e.Sync.transform;
-                tr.position = new Vector3(p.x, p.y, p.z);
-                tr.rotation = Quaternion.Euler(r.x, r.y, r.z);
-                if (e.Goo != null && NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer)
-                    e.Goo.serverPosition = tr.position;
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("Entry.LateUpdate", faultEx);
             }
         }
 

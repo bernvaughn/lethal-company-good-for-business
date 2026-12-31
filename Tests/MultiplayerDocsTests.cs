@@ -29,7 +29,7 @@ namespace GoodForBusiness.Tests
         public void EveryComparedKey_IsBoundInPluginConfig()
         {
             var text = File.ReadAllText(Path.Combine(Root(), "src", "Configuration", "PluginConfig.cs"));
-            var bound = Regex.Matches(text, "Bind\\((?:config, )?\"([^\"]+)\", \"([^\"]+)\"").Select(m => $"[{m.Groups[1].Value}] {m.Groups[2].Value}").ToHashSet();
+            var bound = Regex.Matches(text, "(?:config\\.Bind\\(|Bind\\(config, )\"([^\"]+)\", \"([^\"]+)\"").Select(m => $"[{m.Groups[1].Value}] {m.Groups[2].Value}").ToHashSet();
             foreach (var def in SlimeKindTable.All) bound.Add($"[{SlimeKindTable.Section}] {def.ConfigKey}");
             foreach (var key in SettingsHandshake.ComparedKeys)
                 Assert.True(bound.Contains(key.Id), key.Id + " is not bound in PluginConfig.cs");

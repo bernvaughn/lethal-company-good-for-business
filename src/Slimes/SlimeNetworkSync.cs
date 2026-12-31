@@ -321,21 +321,42 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         internal void HatchedClientRpc(int[] newKinds)
         {
-            FirstTips.Show(FirstTip.Hatch);
-            if (newKinds != null && newKinds.Length > 0) Egg.NewKindTips.Show(newKinds);
+            try
+            {
+                FirstTips.Show(FirstTip.Hatch);
+                if (newKinds != null && newKinds.Length > 0) Egg.NewKindTips.Show(newKinds);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.HatchedClientRpc", faultEx);
+            }
         }
 
         [ClientRpc]
         private void LeftBehindClientRpc(int kind)
         {
-            ModTips.Show("Slime left behind", Growth.LeftBehindMessage((SlimeType)kind), true);
+            try
+            {
+                ModTips.Show("Slime left behind", Growth.LeftBehindMessage((SlimeType)kind), true);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.LeftBehindClientRpc", faultEx);
+            }
         }
 
         /// <summary>Runs on every peer after a baby grew into a creature. The new creature object raises the event.</summary>
         [ClientRpc]
         public void ReplacedClientRpc(NetworkObjectReference babyRef)
         {
-            if (babyRef.TryGet(out var baby)) GoodForBusinessAPI.RaiseBecameCreature(baby.gameObject, gameObject);
+            try
+            {
+                if (babyRef.TryGet(out var baby)) GoodForBusinessAPI.RaiseBecameCreature(baby.gameObject, gameObject);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.ReplacedClientRpc", faultEx);
+            }
         }
 
         /// <summary>Host only. Adds growth as if scrap of that value was fed. Returns false when refused.</summary>
@@ -545,18 +566,27 @@ namespace GoodForBusiness.Slimes
         private void Update()
         {
             using var frameTimer = FrameWatch.Time("sync");
-            if (!IsServer || !IsSpawned) return;
-            if (IsCaptured) WatchCaptor();
-            TickEmotion();
-            ClingerSafe.Run(ClingerRescueHost.Tick, "rescue host");
-            if (Time.time < _nextCheck) return;
-            _nextCheck = Time.time + 1f;
-            int cost = ConfiguredCost();
-            if (Cost.Value != cost) Cost.Value = cost;
-            if (!Grown.Value && Growth.IsGrown(Fed.Value, Cost.Value))
-                Grown.Value = true;
-            TryBecomeCreature();
-            if (Goo != null) Goo.TickRegrow();
+            long costStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                if (!IsServer || !IsSpawned) return;
+                if (IsCaptured) WatchCaptor();
+                TickEmotion();
+                ClingerSafe.Run(ClingerRescueHost.Tick, "rescue host");
+                if (Time.time < _nextCheck) return;
+                _nextCheck = Time.time + 1f;
+                int cost = ConfiguredCost();
+                if (Cost.Value != cost) Cost.Value = cost;
+                if (!Grown.Value && Growth.IsGrown(Fed.Value, Cost.Value))
+                    Grown.Value = true;
+                TryBecomeCreature();
+                if (Goo != null) Goo.TickRegrow();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.Update", faultEx);
+            }
+            finally { SlimeLoopCost.Add(costStart); }
         }
 
         /// <summary>
@@ -611,16 +641,23 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         private void DropHeldClientRpc()
         {
-            var item = GetComponent<GrabbableObject>();
-            if (item == null) return;
-            if (item.isHeld) HeldItems.RemoveFromHolder(item.playerHeldBy, item);
-            if (item.isHeldByEnemy)
+            try
             {
-                foreach (var bug in FindObjectsOfType<HoarderBugAI>())
+                var item = GetComponent<GrabbableObject>();
+                if (item == null) return;
+                if (item.isHeld) HeldItems.RemoveFromHolder(item.playerHeldBy, item);
+                if (item.isHeldByEnemy)
                 {
-                    if (bug.heldItem != null && bug.heldItem.itemGrabbableObject == item) bug.heldItem = null;
+                    foreach (var bug in FindObjectsOfType<HoarderBugAI>())
+                    {
+                        if (bug.heldItem != null && bug.heldItem.itemGrabbableObject == item) bug.heldItem = null;
+                    }
+                    item.isHeldByEnemy = false;
                 }
-                item.isHeldByEnemy = false;
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.DropHeldClientRpc", faultEx);
             }
         }
 
@@ -647,110 +684,124 @@ namespace GoodForBusiness.Slimes
         [ServerRpc(RequireOwnership = false)]
         public void FeedServerRpc(NetworkObjectReference itemRef, ServerRpcParams rpcParams = default)
         {
-            var round = StartOfRound.Instance;
-            const string act = "Feed";
-            if (round == null) return;
-            if (!itemRef.TryGet(out var itemObj)) { LogRefused(act, "item not found", -1f, 0f); return; }
-            var item = itemObj.GetComponent<GrabbableObject>();
-            if (item == null) { LogRefused(act, "not an item", -1f, 0f); return; }
-
-            PlayerControllerB? sender = null;
-            foreach (var p in round.allPlayerScripts)
+            try
             {
-                if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
-            }
-            if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) { LogRefused(act, "sender missing or dead", -1f, 0f); return; }
-            if (IsCaptured) { LogRefused(act, "slime is captured", -1f, 0f); return; }
-            if (sender.currentlyHeldObjectServer != item) { LogRefused(act, "item not in hand", -1f, 0f); return; }
-            if (!InReach(sender, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
-            if (!_eating.Add(itemObj.NetworkObjectId)) { LogRefused(act, "already eating this item", dist, limit); return; }
+                var round = StartOfRound.Instance;
+                const string act = "Feed";
+                if (round == null) return;
+                if (!itemRef.TryGet(out var itemObj)) { LogRefused(act, "item not found", -1f, 0f); return; }
+                var item = itemObj.GetComponent<GrabbableObject>();
+                if (item == null) { LogRefused(act, "not an item", -1f, 0f); return; }
 
-            if (CookAccepts(item, true))
-            {
-                // A grown Cooking Slime cooks an ingredient instead of growing on it.
-                var pot = CookingPot.For(this);
-                string cookName = item.itemProperties != null ? item.itemProperties.itemName : "item";
-                if (pot != null && pot.Take(item))
+                PlayerControllerB? sender = null;
+                foreach (var p in round.allPlayerScripts)
                 {
-                    FedClientRpc((int)sender.playerClientId, itemRef, false, 0, cookName);
-                    if (itemObj.IsSpawned) itemObj.Despawn();
-                    pot.AfterTake();
+                    if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
+                }
+                if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) { LogRefused(act, "sender missing or dead", -1f, 0f); return; }
+                if (IsCaptured) { LogRefused(act, "slime is captured", -1f, 0f); return; }
+                if (sender.currentlyHeldObjectServer != item) { LogRefused(act, "item not in hand", -1f, 0f); return; }
+                if (!InReach(sender, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
+                if (!_eating.Add(itemObj.NetworkObjectId)) { LogRefused(act, "already eating this item", dist, limit); return; }
+
+                if (CookAccepts(item, true))
+                {
+                    // A grown Cooking Slime cooks an ingredient instead of growing on it.
+                    var pot = CookingPot.For(this);
+                    string cookName = item.itemProperties != null ? item.itemProperties.itemName : "item";
+                    if (pot != null && pot.Take(item))
+                    {
+                        FedClientRpc((int)sender.playerClientId, itemRef, false, 0, cookName);
+                        if (itemObj.IsSpawned) itemObj.Despawn();
+                        pot.AfterTake();
+                    }
+                    _eating.Remove(itemObj.NetworkObjectId);
+                    return;
+                }
+
+                var feedVerdict = CheckFeed(item, out bool lucky);
+                if (feedVerdict != FeedVerdict.Ok)
+                {
+                    LogRefused(act, "verdict " + feedVerdict, dist, limit);
+                    _eating.Remove(itemObj.NetworkObjectId);
+                    return;
+                }
+
+                bool food = FoodCheck.IsFood(item);
+                int mult = Configuration.SessionSettings.Get(GoodForBusinessPlugin.ModConfig.FoodMultiplier);
+                int value = FoodRules.FedAmount(HeldItems.FeedValue(item), food, mult);
+                string note = FeedRules.FedNote(value, FoodRules.BonusApplies(food, mult), mult);
+                string itemLabel = item.itemProperties != null ? item.itemProperties.itemName : "item";
+                string? luckyLog = null;
+                if (lucky)
+                {
+                    // Loves a loser: the host rolls the amount. It is not changed by the food bonus.
+                    int stage = Goo != null ? Goo.SizeStage.Value : 0;
+                    var range = CasinoRules.RangeFor(CasinoRules.ParseRanges(GoodForBusinessPlugin.ModConfig.CasinoWorthlessFeedRangePerSizeStage.Value, CasinoRules.DefaultFeedRanges), stage);
+                    value = CasinoRules.Roll(range, UnityEngine.Random.value);
+                    note = " (lucky)";
+                    luckyLog = $"Casino Slime lucky feed {itemLabel} -> {value} (stage {stage}, range {range.Min}-{range.Max}).";
+                }
+                string source = $" by {itemLabel} (slot {HeldSlots.Label(HeldSlots.Find(sender.ItemSlots, sender.ItemOnlySlot, item))})";
+                int chipPart = 0;
+                GameObject? chipPrefab = null;
+                if (lucky)
+                {
+                    var cfg = GoodForBusinessPlugin.ModConfig;
+                    chipPrefab = LethalCasino.Loaded ? LethalCasino.ChipPrefab() : null;
+                    if (LuckyChips.Pays(cfg.LuckyFeedPaysChips.Value, chipPrefab != null, value))
+                        chipPart = LuckyChips.Split(value, UnityEngine.Random.value).Chips;
+                }
+                int keptPart = value - chipPart;
+                bool grewNow = ApplyFed(keptPart, note, true, source);
+
+                string itemName = item.itemProperties != null ? item.itemProperties.itemName : "item";
+                FedClientRpc((int)sender.playerClientId, itemRef, grewNow, keptPart, itemName);
+                if (itemObj.IsSpawned) itemObj.Despawn();
+                if (luckyLog != null && chipPart == 0 && !(chipPrefab != null && LuckyChips.Pays(GoodForBusinessPlugin.ModConfig.LuckyFeedPaysChips.Value, true, value)))
+                    ModLog.Debug(luckyLog);
+                if (lucky && chipPrefab != null && Goo != null && LuckyChips.Pays(GoodForBusinessPlugin.ModConfig.LuckyFeedPaysChips.Value, true, value))
+                {
+                    var pay = CasinoChips.PayLucky(Goo, chipPrefab, sender, chipPart);
+                    if (chipPart > 0 && !pay.Placed)
+                    {
+                        // No safe spot: keep the chips as growth. The feeder moves, so we do not retry.
+                        grewNow = ApplyFed(chipPart, " (lucky, no chip spot)", true, source);
+                        keptPart = value;
+                        chipPart = 0;
+                    }
+                    ModLog.Debug(LuckyChips.LogLine(itemLabel, value, chipPart, keptPart, pay.BagValue, pay.Placed ? (pay.Pos.x, pay.Pos.y, pay.Pos.z) : ((float, float, float)?)null, pay.Merged, Fed.Value, Cost.Value));
                 }
                 _eating.Remove(itemObj.NetworkObjectId);
-                return;
             }
-
-            var feedVerdict = CheckFeed(item, out bool lucky);
-            if (feedVerdict != FeedVerdict.Ok)
+            catch (System.Exception faultEx)
             {
-                LogRefused(act, "verdict " + feedVerdict, dist, limit);
-                _eating.Remove(itemObj.NetworkObjectId);
-                return;
+                ModFault.Report("SlimeNetworkSync.FeedServerRpc", faultEx);
             }
-
-            bool food = FoodCheck.IsFood(item);
-            int mult = Configuration.SessionSettings.Get(GoodForBusinessPlugin.ModConfig.FoodMultiplier);
-            int value = FoodRules.FedAmount(HeldItems.FeedValue(item), food, mult);
-            string note = FeedRules.FedNote(value, FoodRules.BonusApplies(food, mult), mult);
-            string itemLabel = item.itemProperties != null ? item.itemProperties.itemName : "item";
-            string? luckyLog = null;
-            if (lucky)
-            {
-                // Loves a loser: the host rolls the amount. It is not changed by the food bonus.
-                int stage = Goo != null ? Goo.SizeStage.Value : 0;
-                var range = CasinoRules.RangeFor(CasinoRules.ParseRanges(GoodForBusinessPlugin.ModConfig.CasinoWorthlessFeedRangePerSizeStage.Value, CasinoRules.DefaultFeedRanges), stage);
-                value = CasinoRules.Roll(range, UnityEngine.Random.value);
-                note = " (lucky)";
-                luckyLog = $"Casino Slime lucky feed {itemLabel} -> {value} (stage {stage}, range {range.Min}-{range.Max}).";
-            }
-            string source = $" by {itemLabel} (slot {HeldSlots.Label(HeldSlots.Find(sender.ItemSlots, sender.ItemOnlySlot, item))})";
-            int chipPart = 0;
-            GameObject? chipPrefab = null;
-            if (lucky)
-            {
-                var cfg = GoodForBusinessPlugin.ModConfig;
-                chipPrefab = LethalCasino.Loaded ? LethalCasino.ChipPrefab() : null;
-                if (LuckyChips.Pays(cfg.LuckyFeedPaysChips.Value, chipPrefab != null, value))
-                    chipPart = LuckyChips.Split(value, UnityEngine.Random.value).Chips;
-            }
-            int keptPart = value - chipPart;
-            bool grewNow = ApplyFed(keptPart, note, true, source);
-
-            string itemName = item.itemProperties != null ? item.itemProperties.itemName : "item";
-            FedClientRpc((int)sender.playerClientId, itemRef, grewNow, keptPart, itemName);
-            if (itemObj.IsSpawned) itemObj.Despawn();
-            if (luckyLog != null && chipPart == 0 && !(chipPrefab != null && LuckyChips.Pays(GoodForBusinessPlugin.ModConfig.LuckyFeedPaysChips.Value, true, value)))
-                ModLog.Debug(luckyLog);
-            if (lucky && chipPrefab != null && Goo != null && LuckyChips.Pays(GoodForBusinessPlugin.ModConfig.LuckyFeedPaysChips.Value, true, value))
-            {
-                var pay = CasinoChips.PayLucky(Goo, chipPrefab, sender, chipPart);
-                if (chipPart > 0 && !pay.Placed)
-                {
-                    // No safe spot: keep the chips as growth. The feeder moves, so we do not retry.
-                    grewNow = ApplyFed(chipPart, " (lucky, no chip spot)", true, source);
-                    keptPart = value;
-                    chipPart = 0;
-                }
-                ModLog.Debug(LuckyChips.LogLine(itemLabel, value, chipPart, keptPart, pay.BagValue, pay.Placed ? (pay.Pos.x, pay.Pos.y, pay.Pos.z) : ((float, float, float)?)null, pay.Merged, Fed.Value, Cost.Value));
-            }
-            _eating.Remove(itemObj.NetworkObjectId);
         }
 
         /// <summary>A player asks the slime to eat a Tulip Snake or Snare Flea that clings to them. The host checks reach and picks one creature.</summary>
         [ServerRpc(RequireOwnership = false)]
         public void FeedClingerServerRpc(bool flea, ServerRpcParams rpcParams = default)
         {
-            var round = StartOfRound.Instance;
-            const string act = "Feed clinger";
-            if (round == null) return;
-            PlayerControllerB? sender = null;
-            foreach (var p in round.allPlayerScripts)
+            try
             {
-                if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
+                var round = StartOfRound.Instance;
+                const string act = "Feed clinger";
+                if (round == null) return;
+                PlayerControllerB? sender = null;
+                foreach (var p in round.allPlayerScripts)
+                {
+                    if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
+                }
+                if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) { LogRefused(act, "sender missing or dead", -1f, 0f); return; }
+                if (!ClingerReach(sender, flea, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
+                if (!ClingerFeed.TryEat(this, sender, flea ? Clinger.SnareFlea : Clinger.TulipSnake, "prompt")) LogRefused(act, "nothing to eat or slime busy", dist, limit);
             }
-            if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) { LogRefused(act, "sender missing or dead", -1f, 0f); return; }
-            if (!ClingerReach(sender, flea, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
-            if (!ClingerFeed.TryEat(this, sender, flea ? Clinger.SnareFlea : Clinger.TulipSnake, "prompt")) LogRefused(act, "nothing to eat or slime busy", dist, limit);
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.FeedClingerServerRpc", faultEx);
+            }
         }
 
         /// <summary>Host check. A snake uses the normal feed reach. A flea uses SnareFleaReachMeters from the prompt box to the eye.</summary>
@@ -778,71 +829,92 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         private void FedClingerClientRpc(bool grewNow, int amount, string creature)
         {
-            try { GetComponent<BabySlime>()?.NoteClingerFed(grewNow); }
-            catch (System.Exception e) { ModLog.WarnEvery($"Clinger meal show failed: {e.Message}"); }
-            FedEvent?.Invoke(grewNow);
-            GoodForBusinessAPI.RaiseFed(gameObject, creature, amount);
-            if (grewNow) GoodForBusinessAPI.RaiseGrew(gameObject, Goo != null ? 1 + Goo.SizeStage.Value : 1);
+            try
+            {
+                try { GetComponent<BabySlime>()?.NoteClingerFed(grewNow); }
+                catch (System.Exception e) { ModLog.WarnEvery($"Clinger meal show failed: {e.Message}"); }
+                FedEvent?.Invoke(grewNow);
+                GoodForBusinessAPI.RaiseFed(gameObject, creature, amount);
+                if (grewNow) GoodForBusinessAPI.RaiseGrew(gameObject, Goo != null ? 1 + Goo.SizeStage.Value : 1);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.FedClingerClientRpc", faultEx);
+            }
         }
 
         /// <summary>A player asks to eat a bite. The host checks it, shrinks the slime and tells every peer to heal.</summary>
         [ServerRpc(RequireOwnership = false)]
         public void BiteServerRpc(ServerRpcParams rpcParams = default)
         {
-            var round = StartOfRound.Instance;
-            const string act = "Bite";
-            if (round == null) return;
-            if (IsCaptured) { LogRefused(act, "slime is captured", -1f, 0f); return; }
-            if (Time.time < _nextBite) { LogRefused(act, "bite cooldown", -1f, 0f); return; }
-            PlayerControllerB? sender = null;
-            foreach (var p in round.allPlayerScripts)
+            try
             {
-                if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
-            }
-            if (sender == null || !sender.isPlayerControlled) { LogRefused(act, "sender missing", -1f, 0f); return; }
-            if (!InReach(sender, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
-            var cfg = GoodForBusinessPlugin.ModConfig;
-            var goo = Goo;
-            int hpBefore = goo != null ? goo.enemyHP : 0;
-            int step = MedicBites.HealthStep(SlimeHealth.ForStage(SlimeHealth.Parse(Configuration.SessionSettings.Get(cfg.GrownSlimeHealthPerSizeStage)), 0), Configuration.SessionSettings.Get(cfg.MedicBiteSteps));
-            var verdict = MedicBites.Check(SlimeKind, Grown.Value && goo != null, hpBefore, step, sender.health, MedicBites.MaxPlayerHealth, sender.isPlayerDead);
-            if (verdict != BiteVerdict.Ok) { LogRefused(act, "verdict " + verdict, dist, limit); return; }
+                var round = StartOfRound.Instance;
+                const string act = "Bite";
+                if (round == null) return;
+                if (IsCaptured) { LogRefused(act, "slime is captured", -1f, 0f); return; }
+                if (Time.time < _nextBite) { LogRefused(act, "bite cooldown", -1f, 0f); return; }
+                PlayerControllerB? sender = null;
+                foreach (var p in round.allPlayerScripts)
+                {
+                    if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
+                }
+                if (sender == null || !sender.isPlayerControlled) { LogRefused(act, "sender missing", -1f, 0f); return; }
+                if (!InReach(sender, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
+                var cfg = GoodForBusinessPlugin.ModConfig;
+                var goo = Goo;
+                int hpBefore = goo != null ? goo.enemyHP : 0;
+                int step = MedicBites.HealthStep(SlimeHealth.ForStage(SlimeHealth.Parse(Configuration.SessionSettings.Get(cfg.GrownSlimeHealthPerSizeStage)), 0), Configuration.SessionSettings.Get(cfg.MedicBiteSteps));
+                var verdict = MedicBites.Check(SlimeKind, Grown.Value && goo != null, hpBefore, step, sender.health, MedicBites.MaxPlayerHealth, sender.isPlayerDead);
+                if (verdict != BiteVerdict.Ok) { LogRefused(act, "verdict " + verdict, dist, limit); return; }
 
-            _nextBite = Time.time + 0.5f;
-            goo!.SetHealth(hpBefore - step);
-            int heal = cfg.MedicBiteHeal.Value;
-            if (ModLog.DebugOn)
-                ModLog.Debug($"Medic bite heals {heal}, slime health {hpBefore} -> {goo.enemyHP} / {goo.FullHealthNow}.");
-            int healthBefore = sender.health;
-            BitClientRpc((int)sender.playerClientId, heal);
-            goo.NotePlayerTripBite(sender, healthBefore, MedicBites.HealedHealth(healthBefore, heal));
-            Goo?.Celebrate(DanceReason.MedicBite);
+                _nextBite = Time.time + 0.5f;
+                goo!.SetHealth(hpBefore - step);
+                int heal = cfg.MedicBiteHeal.Value;
+                if (ModLog.DebugOn)
+                    ModLog.Debug($"Medic bite heals {heal}, slime health {hpBefore} -> {goo.enemyHP} / {goo.FullHealthNow}.");
+                int healthBefore = sender.health;
+                BitClientRpc((int)sender.playerClientId, heal);
+                goo.NotePlayerTripBite(sender, healthBefore, MedicBites.HealedHealth(healthBefore, heal));
+                Goo?.Celebrate(DanceReason.MedicBite);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.BiteServerRpc", faultEx);
+            }
         }
 
         /// <summary>Runs on every peer. Heals the player and plays the bite sound.</summary>
         [ClientRpc]
         public void BitClientRpc(int playerIndex, int heal)
         {
-            var round = StartOfRound.Instance;
-            if (round != null && playerIndex >= 0 && playerIndex < round.allPlayerScripts.Length)
+            try
             {
-                var player = round.allPlayerScripts[playerIndex];
-                if (player != null)
+                var round = StartOfRound.Instance;
+                if (round != null && playerIndex >= 0 && playerIndex < round.allPlayerScripts.Length)
                 {
-                    player.health = MedicBites.HealedHealth(player.health, heal);
-                    var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
-                    if (player == local)
+                    var player = round.allPlayerScripts[playerIndex];
+                    if (player != null)
                     {
-                        if (player.health >= 20 && player.criticallyInjured)
+                        player.health = MedicBites.HealedHealth(player.health, heal);
+                        var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+                        if (player == local)
                         {
-                            player.MakeCriticallyInjured(false);
-                            player.bleedingHeavily = false;
+                            if (player.health >= 20 && player.criticallyInjured)
+                            {
+                                player.MakeCriticallyInjured(false);
+                                player.bleedingHeavily = false;
+                            }
+                            if (HUDManager.Instance != null) HUDManager.Instance.UpdateHealthUI(player.health, false);
                         }
-                        if (HUDManager.Instance != null) HUDManager.Instance.UpdateHealthUI(player.health, false);
                     }
                 }
+                BittenEvent?.Invoke();
             }
-            BittenEvent?.Invoke();
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.BitClientRpc", faultEx);
+            }
         }
 
         /// <summary>
@@ -890,29 +962,43 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         public void FedClientRpc(int playerIndex, NetworkObjectReference itemRef, bool grewNow, int amount, string itemName)
         {
-            var round = StartOfRound.Instance;
-            GrabbableObject? item = null;
-            if (round != null && itemRef.TryGet(out var itemObj) && playerIndex >= 0 && playerIndex < round.allPlayerScripts.Length)
-                item = itemObj.GetComponent<GrabbableObject>();
-            // The show copies the item while it is still in the hand. It never changes feed state.
-            try { GetComponent<BabySlime>()?.ShowEat(item, grewNow); }
-            catch (System.Exception e) { ModLog.WarnEvery($"Eat show failed: {e.Message}"); }
-            if (item != null) HeldItems.RemoveFromHolder(round!.allPlayerScripts[playerIndex], item);
-            var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
-            if (round != null && local != null && playerIndex >= 0 && playerIndex < round.allPlayerScripts.Length && round.allPlayerScripts[playerIndex] == local)
-                FirstTips.Show(FirstTip.Feed);
-            FedEvent?.Invoke(grewNow);
-            GoodForBusinessAPI.RaiseFed(gameObject, itemName, amount);
-            if (grewNow) GoodForBusinessAPI.RaiseGrew(gameObject, Goo != null ? 1 + Goo.SizeStage.Value : 1);
+            try
+            {
+                var round = StartOfRound.Instance;
+                GrabbableObject? item = null;
+                if (round != null && itemRef.TryGet(out var itemObj) && playerIndex >= 0 && playerIndex < round.allPlayerScripts.Length)
+                    item = itemObj.GetComponent<GrabbableObject>();
+                // The show copies the item while it is still in the hand. It never changes feed state.
+                try { GetComponent<BabySlime>()?.ShowEat(item, grewNow); }
+                catch (System.Exception e) { ModLog.WarnEvery($"Eat show failed: {e.Message}"); }
+                if (item != null) HeldItems.RemoveFromHolder(round!.allPlayerScripts[playerIndex], item);
+                var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+                if (round != null && local != null && playerIndex >= 0 && playerIndex < round.allPlayerScripts.Length && round.allPlayerScripts[playerIndex] == local)
+                    FirstTips.Show(FirstTip.Feed);
+                FedEvent?.Invoke(grewNow);
+                GoodForBusinessAPI.RaiseFed(gameObject, itemName, amount);
+                if (grewNow) GoodForBusinessAPI.RaiseGrew(gameObject, Goo != null ? 1 + Goo.SizeStage.Value : 1);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.FedClientRpc", faultEx);
+            }
         }
 
         /// <summary>Runs on every peer. A slime eats from a giant Medic: the eat show and sound, and a goo blob when it bites from range.</summary>
         [ClientRpc]
         public void MedicMealClientRpc(NetworkObjectReference medic, bool ranged)
         {
-            try { GetComponent<BabySlime>()?.ShowEat(null, false); }
-            catch (System.Exception e) { ModLog.WarnEvery($"Medic meal show failed: {e.Message}"); }
-            if (ranged && medic.TryGet(out var obj)) MedicGooStrand.Show(obj.transform, transform);
+            try
+            {
+                try { GetComponent<BabySlime>()?.ShowEat(null, false); }
+                catch (System.Exception e) { ModLog.WarnEvery($"Medic meal show failed: {e.Message}"); }
+                if (ranged && medic.TryGet(out var obj)) MedicGooStrand.Show(obj.transform, transform);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.MedicMealClientRpc", faultEx);
+            }
         }
 
         /// <summary>Runs on every peer. Tosses a spat-out item from the slime to its landing spot, with the given scrap value.</summary>
@@ -922,28 +1008,42 @@ namespace GoodForBusiness.Slimes
         {
             try
             {
-                if (bag.TryGet(out var obj))
+                try
                 {
-                    var grab = obj.GetComponent<GrabbableObject>();
-                    if (grab != null) { if (!IsServer) { grab.SetScrapValue(newValue); EnsureChipScan(grab, newValue); } }
+                    if (bag.TryGet(out var obj))
+                    {
+                        var grab = obj.GetComponent<GrabbableObject>();
+                        if (grab != null) { if (!IsServer) { grab.SetScrapValue(newValue); EnsureChipScan(grab, newValue); } }
+                    }
+                    PlaySpitSound();
                 }
-                PlaySpitSound();
+                catch (System.Exception e) { ModLog.WarnEvery($"Lucky chips update failed: {e.Message}"); }
             }
-            catch (System.Exception e) { ModLog.WarnEvery($"Lucky chips update failed: {e.Message}"); }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.LuckyChipsAddedClientRpc", faultEx);
+            }
         }
 
         [ClientRpc]
         public void SpitItemClientRpc(NetworkObjectReference itemRef, Vector3 startLocal, Vector3 landingLocal, bool aboard, int scrapValue, bool happy, float peak, bool credit)
         {
-            if (!itemRef.TryGet(out var obj)) return;
-            var item = obj.GetComponent<GrabbableObject>();
-            if (item == null) return;
-            // A spawned item keeps isInFactory at its default (true). Set it by place, so scanners and the sell logic see an outside item as outside.
-            item.isInFactory = !aboard && (GetComponent<BusinessGooAI>()?.InFacility ?? false);
-            if (happy) PlaySpitSound();
-            // An item spat onto the ship floor counts as scrap in the ship, as a Porter's cargo does.
-            if (credit) { item.SetScrapValue(scrapValue); PorterShipCredit.Credit(item); }
-            StartCoroutine(TossItem(item, startLocal, landingLocal, aboard, scrapValue, happy ? GetComponent<BabySlime>() : null, peak));
+            try
+            {
+                if (!itemRef.TryGet(out var obj)) return;
+                var item = obj.GetComponent<GrabbableObject>();
+                if (item == null) return;
+                // A spawned item keeps isInFactory at its default (true). Set it by place, so scanners and the sell logic see an outside item as outside.
+                item.isInFactory = !aboard && (GetComponent<BusinessGooAI>()?.InFacility ?? false);
+                if (happy) PlaySpitSound();
+                // An item spat onto the ship floor counts as scrap in the ship, as a Porter's cargo does.
+                if (credit) { item.SetScrapValue(scrapValue); PorterShipCredit.Credit(item); }
+                StartCoroutine(TossItem(item, startLocal, landingLocal, aboard, scrapValue, happy ? GetComponent<BabySlime>() : null, peak));
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.SpitItemClientRpc", faultEx);
+            }
         }
 
         /// <summary>
@@ -955,21 +1055,28 @@ namespace GoodForBusiness.Slimes
         {
             try
             {
-                if (!itemRef.TryGet(out var obj)) return;
-                var item = obj.GetComponent<GrabbableObject>();
-                if (item == null) return;
-                if (Goo != null) Goo.Unpack(item);
-                item.parentObject = null;
-                try { item.DiscardItemFromEnemy(); } catch (System.Exception) { /* a Scavenger hold never called GrabItemFromEnemy */ }
-                item.isHeldByEnemy = false;
-                item.EnablePhysics(true);
-                PlaySpitSound();
-                PorterShipCredit.Credit(item);
-                StartCoroutine(TossItem(item, startLocal, landingLocal, true, item.scrapValue, null, peak));
+                try
+                {
+                    if (!itemRef.TryGet(out var obj)) return;
+                    var item = obj.GetComponent<GrabbableObject>();
+                    if (item == null) return;
+                    if (Goo != null) Goo.Unpack(item);
+                    item.parentObject = null;
+                    try { item.DiscardItemFromEnemy(); } catch (System.Exception) { /* a Scavenger hold never called GrabItemFromEnemy */ }
+                    item.isHeldByEnemy = false;
+                    item.EnablePhysics(true);
+                    PlaySpitSound();
+                    PorterShipCredit.Credit(item);
+                    StartCoroutine(TossItem(item, startLocal, landingLocal, true, item.scrapValue, null, peak));
+                }
+                catch (System.Exception e)
+                {
+                    ModLog.WarnEvery($"Spit cargo failed: {e.Message}");
+                }
             }
-            catch (System.Exception e)
+            catch (System.Exception faultEx)
             {
-                ModLog.WarnEvery($"Spit cargo failed: {e.Message}");
+                ModFault.Report("SlimeNetworkSync.SpitCargoClientRpc", faultEx);
             }
         }
 
@@ -979,12 +1086,19 @@ namespace GoodForBusiness.Slimes
         {
             try
             {
-                PlaySpitSound();
-                SlimeCarry.DropBody(playerId, landingLocal, true);
+                try
+                {
+                    PlaySpitSound();
+                    SlimeCarry.DropBody(playerId, landingLocal, true);
+                }
+                catch (System.Exception e)
+                {
+                    ModLog.WarnEvery($"Spit body failed: {e.Message}");
+                }
             }
-            catch (System.Exception e)
+            catch (System.Exception faultEx)
             {
-                ModLog.WarnEvery($"Spit body failed: {e.Message}");
+                ModFault.Report("SlimeNetworkSync.SpitBodyClientRpc", faultEx);
             }
         }
 
@@ -992,23 +1106,30 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         public void CarryItemClientRpc(NetworkObjectReference itemRef, bool take, Vector3 spot, bool aboardOrPull, ClientRpcParams rpcParams = default)
         {
-            _ = rpcParams; // read by the generated RPC code: targets one client
             try
             {
-                if (!itemRef.TryGet(out var obj)) return;
-                var item = obj.GetComponent<GrabbableObject>();
-                if (item == null) return;
-                if (take) SlimeCarry.TakeItem(transform, item, aboardOrPull, spot);
-                else
+                _ = rpcParams; // read by the generated RPC code: targets one client
+                try
                 {
-                    SlimeCarry.DropItem(item, spot, aboardOrPull);
-                    var goo = GetComponent<BusinessGooAI>();
-                    if (goo != null && !aboardOrPull) item.isInFactory = goo.InFacility;
+                    if (!itemRef.TryGet(out var obj)) return;
+                    var item = obj.GetComponent<GrabbableObject>();
+                    if (item == null) return;
+                    if (take) SlimeCarry.TakeItem(transform, item, aboardOrPull, spot);
+                    else
+                    {
+                        SlimeCarry.DropItem(item, spot, aboardOrPull);
+                        var goo = GetComponent<BusinessGooAI>();
+                        if (goo != null && !aboardOrPull) item.isInFactory = goo.InFacility;
+                    }
+                }
+                catch (System.Exception e)
+                {
+                    ModLog.WarnEvery($"Carry item failed: {e.Message}");
                 }
             }
-            catch (System.Exception e)
+            catch (System.Exception faultEx)
             {
-                ModLog.WarnEvery($"Carry item failed: {e.Message}");
+                ModFault.Report("SlimeNetworkSync.CarryItemClientRpc", faultEx);
             }
         }
 
@@ -1016,15 +1137,22 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         public void CarryBodyClientRpc(int playerId, bool take, Vector3 spot, bool aboardOrPull, ClientRpcParams rpcParams = default)
         {
-            _ = rpcParams; // read by the generated RPC code: targets one client
             try
             {
-                if (take) SlimeCarry.TakeBody(transform, playerId, aboardOrPull, spot);
-                else SlimeCarry.DropBody(playerId, spot, aboardOrPull);
+                _ = rpcParams; // read by the generated RPC code: targets one client
+                try
+                {
+                    if (take) SlimeCarry.TakeBody(transform, playerId, aboardOrPull, spot);
+                    else SlimeCarry.DropBody(playerId, spot, aboardOrPull);
+                }
+                catch (System.Exception e)
+                {
+                    ModLog.WarnEvery($"Carry body failed: {e.Message}");
+                }
             }
-            catch (System.Exception e)
+            catch (System.Exception faultEx)
             {
-                ModLog.WarnEvery($"Carry body failed: {e.Message}");
+                ModFault.Report("SlimeNetworkSync.CarryBodyClientRpc", faultEx);
             }
         }
 
@@ -1032,20 +1160,34 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         public void TendrilClientRpc(Vector3 worldTarget, bool on)
         {
-            try { ScavengerTendril.Show(transform, worldTarget, on); }
-            catch (System.Exception e) { ModLog.WarnEvery($"Tendril failed: {e.Message}"); }
+            try
+            {
+                try { ScavengerTendril.Show(transform, worldTarget, on); }
+                catch (System.Exception e) { ModLog.WarnEvery($"Tendril failed: {e.Message}"); }
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.TendrilClientRpc", faultEx);
+            }
         }
 
         /// <summary>Runs on every peer. Makes a casino chip bag vanish at value 0, as one bought at the ATM does. Makes sure a scan shows it.</summary>
         [ClientRpc]
         public void CasinoChipClientRpc(NetworkObjectReference itemRef, int value, ClientRpcParams rpcParams = default)
         {
-            _ = rpcParams; // read by the generated RPC code: targets one client
-            if (IsServer && !IsHost) return;
-            if (!itemRef.TryGet(out var obj)) return;
-            var grab = obj.GetComponent<GrabbableObject>();
-            Compat.LethalCasino.MarkChip(grab);
-            if (!IsServer) EnsureChipScan(grab, value);
+            try
+            {
+                _ = rpcParams; // read by the generated RPC code: targets one client
+                if (IsServer && !IsHost) return;
+                if (!itemRef.TryGet(out var obj)) return;
+                var grab = obj.GetComponent<GrabbableObject>();
+                Compat.LethalCasino.MarkChip(grab);
+                if (!IsServer) EnsureChipScan(grab, value);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.CasinoChipClientRpc", faultEx);
+            }
         }
 
         /// <summary>Gives the chip bag a scan node when its prefab has none (scrap type, shows the value). Logged once.</summary>
@@ -1079,34 +1221,55 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         public void CasinoChipTipClientRpc(int rule)
         {
-            if (IsServer && !IsHost) return;
-            ModTips.Show("Casino chips", CasinoChipSpot.TipText((ChipSpotRule)rule));
+            try
+            {
+                if (IsServer && !IsHost) return;
+                ModTips.Show("Casino chips", CasinoChipSpot.TipText((ChipSpotRule)rule));
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.CasinoChipTipClientRpc", faultEx);
+            }
         }
 
         /// <summary>Runs on every peer. Puts an item at a world point and lets it rest there (the host moved a chips bag found under the surface).</summary>
         [ClientRpc]
         public void PlaceItemClientRpc(NetworkObjectReference itemRef, Vector3 pos)
         {
-            if (!itemRef.TryGet(out var obj)) return;
-            var item = obj.GetComponent<GrabbableObject>();
-            if (item == null || item.isHeld || item.isHeldByEnemy) return;
-            item.transform.position = pos;
-            item.targetFloorPosition = item.transform.localPosition;
-            item.startFallingPosition = item.transform.localPosition;
-            item.fallTime = 1f;
-            item.reachedFloorTarget = true;
-            item.hasHitGround = true;
+            try
+            {
+                if (!itemRef.TryGet(out var obj)) return;
+                var item = obj.GetComponent<GrabbableObject>();
+                if (item == null || item.isHeld || item.isHeldByEnemy) return;
+                item.transform.position = pos;
+                item.targetFloorPosition = item.transform.localPosition;
+                item.startFallingPosition = item.transform.localPosition;
+                item.fallTime = 1f;
+                item.reachedFloorTarget = true;
+                item.hasHitGround = true;
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.PlaceItemClientRpc", faultEx);
+            }
         }
 
         /// <summary>Runs on every peer. A spider is pulled into the slime and shrinks. The host kills it when the show ends.</summary>
         [ClientRpc]
         public void EatSpiderClientRpc(NetworkObjectReference enemyRef)
         {
-            if (!enemyRef.TryGet(out var obj)) return;
-            PlaySpitSound();
-            try { GetComponent<BabySlime>()?.ShowMonsterEat(obj.gameObject); }
-            catch (System.Exception e) { ModLog.WarnEvery($"Monster eat show failed: {e.Message}"); }
-            StartCoroutine(PullIn(obj.gameObject));
+            try
+            {
+                if (!enemyRef.TryGet(out var obj)) return;
+                PlaySpitSound();
+                try { GetComponent<BabySlime>()?.ShowMonsterEat(obj.gameObject); }
+                catch (System.Exception e) { ModLog.WarnEvery($"Monster eat show failed: {e.Message}"); }
+                StartCoroutine(PullIn(obj.gameObject));
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.EatSpiderClientRpc", faultEx);
+            }
         }
 
         private System.Collections.IEnumerator PullIn(GameObject victim)
@@ -1152,7 +1315,17 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Runs on every peer. The short "no" sound of a Cooking Slime that found no recipe.</summary>
         [ClientRpc]
-        public void CookRefusedClientRpc() => PlayNoSound();
+        public void CookRefusedClientRpc()
+        {
+            try
+            {
+                PlayNoSound();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.CookRefusedClientRpc", faultEx);
+            }
+        }
 
         private float _nextRefuse;
 
@@ -1160,44 +1333,58 @@ namespace GoodForBusiness.Slimes
         [ServerRpc(RequireOwnership = false)]
         public void RefuseServerRpc(NetworkObjectReference itemRef, ServerRpcParams rpcParams = default)
         {
-            var round = StartOfRound.Instance;
-            bool dbg = ModLog.DebugOn;
-            void Skip(string why) { if (dbg) ModLog.Debug($"Refuse rejected on host: {why}"); }
-            if (round == null) { Skip("no round"); return; }
-            if (IsCaptured) { Skip("captured"); return; }
-            if (Time.time < _nextRefuse) { Skip("cooldown"); return; }
-            if (!itemRef.TryGet(out var itemObj)) { Skip("no item"); return; }
-            var item = itemObj.GetComponent<GrabbableObject>();
-            if (item == null) { Skip("not an item"); return; }
-            PlayerControllerB? sender = null;
-            foreach (var p in round.allPlayerScripts)
-                if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
-            if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) { Skip("no sender"); return; }
-            if (sender.currentlyHeldObjectServer != item) { Skip("item not held"); return; }
-            if (!InReach(sender, out float dist, out float limit)) { LogRefused("Refuse", "out of reach", dist, limit); return; }
-            var verdict = CheckFeed(item, out _);
-            bool cook = CookAccepts(item, true);
-            if (cook) verdict = CookBusy.Value ? FeedVerdict.AlreadyGrown : FeedVerdict.Ok;
-            bool babyInHand = item is BabySlimeItem;
-            var reason = RefusePress.Decide(true, false, verdict, babyInHand, false, false);
-            var slime = GetComponent<BabySlime>();
-            string name = item.itemProperties != null ? item.itemProperties.itemName : item.name;
-            if (reason != RefuseIgnore.None)
+            try
             {
-                if (dbg) ModLog.Debug("Refuse rejected on host: " + RefusePress.IgnoredLine(SlimeKind.ToString(), slime != null ? slime.Form : SlimeForm.Grown, name, reason));
-                return;
+                var round = StartOfRound.Instance;
+                bool dbg = ModLog.DebugOn;
+                void Skip(string why) { if (dbg) ModLog.Debug($"Refuse rejected on host: {why}"); }
+                if (round == null) { Skip("no round"); return; }
+                if (IsCaptured) { Skip("captured"); return; }
+                if (Time.time < _nextRefuse) { Skip("cooldown"); return; }
+                if (!itemRef.TryGet(out var itemObj)) { Skip("no item"); return; }
+                var item = itemObj.GetComponent<GrabbableObject>();
+                if (item == null) { Skip("not an item"); return; }
+                PlayerControllerB? sender = null;
+                foreach (var p in round.allPlayerScripts)
+                    if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
+                if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) { Skip("no sender"); return; }
+                if (sender.currentlyHeldObjectServer != item) { Skip("item not held"); return; }
+                if (!InReach(sender, out float dist, out float limit)) { LogRefused("Refuse", "out of reach", dist, limit); return; }
+                var verdict = CheckFeed(item, out _);
+                bool cook = CookAccepts(item, true);
+                if (cook) verdict = CookBusy.Value ? FeedVerdict.AlreadyGrown : FeedVerdict.Ok;
+                bool babyInHand = item is BabySlimeItem;
+                var reason = RefusePress.Decide(true, false, verdict, babyInHand, false, false);
+                var slime = GetComponent<BabySlime>();
+                string name = item.itemProperties != null ? item.itemProperties.itemName : item.name;
+                if (reason != RefuseIgnore.None)
+                {
+                    if (dbg) ModLog.Debug("Refuse rejected on host: " + RefusePress.IgnoredLine(SlimeKind.ToString(), slime != null ? slime.Form : SlimeForm.Grown, name, reason));
+                    return;
+                }
+                if (dbg) ModLog.Debug(RefusePress.ShownLine(SlimeKind.ToString(), slime != null ? slime.Form : SlimeForm.Grown, name, verdict));
+                _nextRefuse = Time.time + 1f;
+                RefusedClientRpc();
             }
-            if (dbg) ModLog.Debug(RefusePress.ShownLine(SlimeKind.ToString(), slime != null ? slime.Form : SlimeForm.Grown, name, verdict));
-            _nextRefuse = Time.time + 1f;
-            RefusedClientRpc();
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.RefuseServerRpc", faultEx);
+            }
         }
 
         /// <summary>Runs on every peer. The slime shakes its head once. The item stays in the hand.</summary>
         [ClientRpc]
         public void RefusedClientRpc()
         {
-            try { GetComponent<BabySlime>()?.ShowRefuse(); }
-            catch (System.Exception e) { ModLog.WarnEvery($"Refuse show failed: {e.Message}"); }
+            try
+            {
+                try { GetComponent<BabySlime>()?.ShowRefuse(); }
+                catch (System.Exception e) { ModLog.WarnEvery($"Refuse show failed: {e.Message}"); }
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.RefusedClientRpc", faultEx);
+            }
         }
 
         /// <summary>The short two-note "no" clip, in 3D from the slime. A local sound only.</summary>
@@ -1287,14 +1474,21 @@ namespace GoodForBusiness.Slimes
         {
             try
             {
-                var r = (CasinoReact)react;
-                GetComponent<BabySlime>()?.ShowCasino(r, seconds, point, step);
-                int level = CasinoReaction.ChimeLevel(r);
-                if (level > 0) PlayCasinoChime(level);
+                try
+                {
+                    var r = (CasinoReact)react;
+                    GetComponent<BabySlime>()?.ShowCasino(r, seconds, point, step);
+                    int level = CasinoReaction.ChimeLevel(r);
+                    if (level > 0) PlayCasinoChime(level);
+                }
+                catch (System.Exception e)
+                {
+                    ModLog.WarnEvery($"Casino reaction show failed: {e.Message}");
+                }
             }
-            catch (System.Exception e)
+            catch (System.Exception faultEx)
             {
-                ModLog.WarnEvery($"Casino reaction show failed: {e.Message}");
+                ModFault.Report("SlimeNetworkSync.CasinoReactClientRpc", faultEx);
             }
         }
 
@@ -1341,8 +1535,15 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         private void FleaCallClientRpc()
         {
-            try { PlaySpitSound(); }
-            catch (System.Exception e) { ModLog.WarnEvery($"Flea call sound failed: {e.Message}"); }
+            try
+            {
+                try { PlaySpitSound(); }
+                catch (System.Exception e) { ModLog.WarnEvery($"Flea call sound failed: {e.Message}"); }
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.FleaCallClientRpc", faultEx);
+            }
         }
 
         private void PlaySpitSound()

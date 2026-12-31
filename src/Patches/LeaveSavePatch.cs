@@ -10,8 +10,15 @@ namespace GoodForBusiness.Patches
         [HarmonyPostfix]
         private static void Postfix()
         {
-            GooSpawner.ResetForLeave();
-            GooRoundEnd.Reset();
+            try
+            {
+                GooSpawner.ResetForLeave();
+                GooRoundEnd.Reset();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("LeaveSavePatch.Postfix", faultEx);
+            }
         }
     }
 }

@@ -227,23 +227,40 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         private void DoorShotClientRpc(Vector3[] points, int doorIndex, Vector3 squeezedScale, bool openDoorView, float peak, float strain, float firstPeak)
         {
-            if (points == null || points.Length < 2) return;
-            SlimeLaunch.Cancel(_sync);
-            var round = StartOfRound.Instance;
-            if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
-                transform.SetParent(round.elevatorTransform, true);
-            int count = Mathf.Clamp(points.Length, 2, ShotPath.MaxPoints);
-            if (_hopper != null) _hopper.PlayDoorShot(points, count, doorIndex, squeezedScale, peak, strain, firstPeak);
-            var list = new List<P3>();
-            for (int i = 0; i < count; i++) list.Add(new P3(points[i].x, points[i].y, points[i].z));
-            var cum = DoorShot.Cumulative(list, count);
-            float closeAt = DoorShot.TimeAtFraction(cum[count - 1] > 0f ? cum[Mathf.Clamp(doorIndex, 0, count - 1)] / cum[count - 1] : 0f) + DoorShot.DoorViewAfterPass;
-            StartCoroutine(ShotShow(openDoorView, closeAt));
+            try
+            {
+                if (points == null || points.Length < 2) return;
+                SlimeLaunch.Cancel(_sync);
+                var round = StartOfRound.Instance;
+                if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
+                    transform.SetParent(round.elevatorTransform, true);
+                int count = Mathf.Clamp(points.Length, 2, ShotPath.MaxPoints);
+                if (_hopper != null) _hopper.PlayDoorShot(points, count, doorIndex, squeezedScale, peak, strain, firstPeak);
+                var list = new List<P3>();
+                for (int i = 0; i < count; i++) list.Add(new P3(points[i].x, points[i].y, points[i].z));
+                var cum = DoorShot.Cumulative(list, count);
+                float closeAt = DoorShot.TimeAtFraction(cum[count - 1] > 0f ? cum[Mathf.Clamp(doorIndex, 0, count - 1)] / cum[count - 1] : 0f) + DoorShot.DoorViewAfterPass;
+                StartCoroutine(ShotShow(openDoorView, closeAt));
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.DoorShotClientRpc", faultEx, this);
+            }
         }
 
         /// <summary>Every peer plays the pop on its own after a delay. Used by the fade fallback.</summary>
         [ClientRpc]
-        private void PopClientRpc(float delay) => StartCoroutine(PopLater(delay));
+        private void PopClientRpc(float delay)
+        {
+            try
+            {
+                StartCoroutine(PopLater(delay));
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.PopClientRpc", faultEx, this);
+            }
+        }
 
         private IEnumerator PopLater(float delay)
         {

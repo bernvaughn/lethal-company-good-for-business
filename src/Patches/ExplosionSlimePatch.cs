@@ -78,16 +78,23 @@ namespace GoodForBusiness.Patches
         {
             try
             {
-                ExplosionScope.Active = true;
-                ExplosionScope.Position = explosionPosition;
-                ExplosionScope.DamageRange = damageRange;
-                ExplosionScope.LastPosition = explosionPosition;
-                ExplosionScope.LastRange = damageRange;
-                ExplosionScope.LastTime = Time.time;
-                ExplosionScope.Source = ExplosionScope.Context;
-                ExplosionScope.SourceEnemy = ExplosionScope.ContextEnemy;
+                try
+                {
+                    ExplosionScope.Active = true;
+                    ExplosionScope.Position = explosionPosition;
+                    ExplosionScope.DamageRange = damageRange;
+                    ExplosionScope.LastPosition = explosionPosition;
+                    ExplosionScope.LastRange = damageRange;
+                    ExplosionScope.LastTime = Time.time;
+                    ExplosionScope.Source = ExplosionScope.Context;
+                    ExplosionScope.SourceEnemy = ExplosionScope.ContextEnemy;
+                }
+                catch (Exception e) { ModLog.WarnEvery("Explosion scope failed: " + e.Message); }
             }
-            catch (Exception e) { ModLog.WarnEvery("Explosion scope failed: " + e.Message); }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("ExplosionOpenPatch.Prefix", faultEx);
+            }
         }
 
         [HarmonyFinalizer]
@@ -95,11 +102,19 @@ namespace GoodForBusiness.Patches
         {
             try
             {
-                if (ExplosionScope.Active) ExplosionScope.Apply();
+                try
+                {
+                    if (ExplosionScope.Active) ExplosionScope.Apply();
+                }
+                catch (Exception e) { ModLog.WarnEvery("Explosion slime hit failed: " + e.Message); }
+                finally { ExplosionScope.Close(); }
+                return __exception;
             }
-            catch (Exception e) { ModLog.WarnEvery("Explosion slime hit failed: " + e.Message); }
-            finally { ExplosionScope.Close(); }
-            return __exception;
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("ExplosionOpenPatch.Finalizer", faultEx);
+                return __exception;
+            }
         }
     }
 
@@ -110,8 +125,16 @@ namespace GoodForBusiness.Patches
         [HarmonyPrefix]
         private static bool Prefix(EnemyAI __instance)
         {
-            if (!ExplosionScope.Active) return true;
-            return !(__instance is BusinessGooAI goo) || goo.ExplosionHitting;
+            try
+            {
+                if (!ExplosionScope.Active) return true;
+                return !(__instance is BusinessGooAI goo) || goo.ExplosionHitting;
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("ExplosionBlockHitPatch.Prefix", faultEx);
+                return true;
+            }
         }
     }
 
@@ -125,21 +148,84 @@ namespace GoodForBusiness.Patches
     [HarmonyPatch(typeof(RadMechAI), nameof(RadMechAI.SetExplosion))]
     internal static class OldBirdExplosionCausePatch
     {
-        [HarmonyPrefix] private static void Prefix(RadMechAI __instance) => ExplosionContext.Set(ExplosionSource.OldBirdMissile, __instance);
-        [HarmonyFinalizer] private static Exception? Finalizer(Exception? __exception) { ExplosionContext.Clear(); return __exception; }
+        [HarmonyPrefix] private static void Prefix(RadMechAI __instance)
+        {
+            try
+            {
+                ExplosionContext.Set(ExplosionSource.OldBirdMissile, __instance);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("OldBirdExplosionCausePatch.Prefix", faultEx);
+            }
+        }
+        [HarmonyFinalizer] private static Exception? Finalizer(Exception? __exception)
+        {
+            try
+            {
+                ExplosionContext.Clear(); return __exception;
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("OldBirdExplosionCausePatch.Finalizer", faultEx);
+                return __exception;
+            }
+        }
     }
 
     [HarmonyPatch(typeof(Landmine), nameof(Landmine.Detonate))]
     internal static class LandmineCausePatch
     {
-        [HarmonyPrefix] private static void Prefix() => ExplosionContext.Set(ExplosionSource.Landmine);
-        [HarmonyFinalizer] private static Exception? Finalizer(Exception? __exception) { ExplosionContext.Clear(); return __exception; }
+        [HarmonyPrefix] private static void Prefix()
+        {
+            try
+            {
+                ExplosionContext.Set(ExplosionSource.Landmine);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("LandmineCausePatch.Prefix", faultEx);
+            }
+        }
+        [HarmonyFinalizer] private static Exception? Finalizer(Exception? __exception)
+        {
+            try
+            {
+                ExplosionContext.Clear(); return __exception;
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("LandmineCausePatch.Finalizer", faultEx);
+                return __exception;
+            }
+        }
     }
 
     [HarmonyPatch(typeof(StormyWeather), nameof(StormyWeather.LightningStrike))]
     internal static class LightningCausePatch
     {
-        [HarmonyPrefix] private static void Prefix() => ExplosionContext.Set(ExplosionSource.Lightning);
-        [HarmonyFinalizer] private static Exception? Finalizer(Exception? __exception) { ExplosionContext.Clear(); return __exception; }
+        [HarmonyPrefix] private static void Prefix()
+        {
+            try
+            {
+                ExplosionContext.Set(ExplosionSource.Lightning);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("LightningCausePatch.Prefix", faultEx);
+            }
+        }
+        [HarmonyFinalizer] private static Exception? Finalizer(Exception? __exception)
+        {
+            try
+            {
+                ExplosionContext.Clear(); return __exception;
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("LightningCausePatch.Finalizer", faultEx);
+                return __exception;
+            }
+        }
     }
 }

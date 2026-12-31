@@ -263,35 +263,51 @@ namespace GoodForBusiness.Slimes
         private void Update()
         {
             using var frameTimer = FrameWatch.Time("hop arc");
-            if (!IsServer || !IsSpawned || Driven) return;
-            var round = StartOfRound.Instance;
-            if (round == null) return;
-            bool can = CanHop(round);
-            if (_arcRunning) return; // arc in flight; LateUpdate lands or cancels it on every peer
-            var ev = _schedule.Tick(Time.deltaTime, can, Settings(), _rng);
-            if (ev == HopEvent.StartHop)
+            long costStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
             {
-                if (TryFindTarget(round, (float)(_rng.NextDouble() * Math.PI * 2.0), null, HopRules.Default(false), out var from, out var to, out float k))
-                    StartHop(round, from, to, k);
-                else
-                    _schedule.NoTarget();
+                if (!IsServer || !IsSpawned || Driven) return;
+                var round = StartOfRound.Instance;
+                if (round == null) return;
+                bool can = CanHop(round);
+                if (_arcRunning) return; // arc in flight; LateUpdate lands or cancels it on every peer
+                var ev = _schedule.Tick(Time.deltaTime, can, Settings(), _rng);
+                if (ev == HopEvent.StartHop)
+                {
+                    if (TryFindTarget(round, (float)(_rng.NextDouble() * Math.PI * 2.0), null, HopRules.Default(false), out var from, out var to, out float k))
+                        StartHop(round, from, to, k);
+                    else
+                        _schedule.NoTarget();
+                }
+                SetOnTrip(_schedule.IsHopping);
             }
-            SetOnTrip(_schedule.IsHopping);
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeHopper.Update", faultEx);
+            }
+            finally { SlimeLoopCost.Add(costStart); }
         }
 
         [ClientRpc]
         private void HopClientRpc(Vector3 from, Vector3 to, float duration, float peak)
         {
-            _from = from;
-            _to = to;
-            _arcDuration = Mathf.Max(0.05f, duration);
-            _arcPeak = peak;
-            _arcT = 0f;
-            _takeOffT = 0f;
-            _takeOffSeconds = SlimeSquash.TakeOffSeconds;
-            _squeezing = false;
-            _arcRunning = true;
-            _hasReserved = true;
+            try
+            {
+                _from = from;
+                _to = to;
+                _arcDuration = Mathf.Max(0.05f, duration);
+                _arcPeak = peak;
+                _arcT = 0f;
+                _takeOffT = 0f;
+                _takeOffSeconds = SlimeSquash.TakeOffSeconds;
+                _squeezing = false;
+                _arcRunning = true;
+                _hasReserved = true;
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeHopper.HopClientRpc", faultEx);
+            }
         }
 
         /// <summary>
@@ -489,7 +505,17 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Every peer plays the same squeeze as the ship's exit door: narrow, slide, pop back.</summary>
         [ClientRpc]
-        private void SqueezeHopClientRpc(Vector3 fromLocal, Vector3 toLocal, Vector3 squeezedScale) => PlayDoorSqueeze(fromLocal, toLocal, squeezedScale);
+        private void SqueezeHopClientRpc(Vector3 fromLocal, Vector3 toLocal, Vector3 squeezedScale)
+        {
+            try
+            {
+                PlayDoorSqueeze(fromLocal, toLocal, squeezedScale);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeHopper.SqueezeHopClientRpc", faultEx);
+            }
+        }
 
         private SlimeNetworkSync? _captureSync;
 
@@ -518,39 +544,48 @@ namespace GoodForBusiness.Slimes
         private void LateUpdate()
         {
             using var frameTimer = FrameWatch.Time("hop late");
-            if (!_arcRunning && _doorMode == DoorMode.None) return;
-            if (IsHeld || IsCaptured || transform.parent == null || SlimeEjection.IsEjecting(_sync) || SlimeLaunch.IsLaunching(_sync) || BusinessGooAI.SyncIsFloating(_sync))
+            long costStart = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
             {
-                Cancel();
-                return;
+                if (!_arcRunning && _doorMode == DoorMode.None) return;
+                if (IsHeld || IsCaptured || transform.parent == null || SlimeEjection.IsEjecting(_sync) || SlimeLaunch.IsLaunching(_sync) || BusinessGooAI.SyncIsFloating(_sync))
+                {
+                    Cancel();
+                    return;
+                }
+                if (_doorMode != DoorMode.None)
+                {
+                    DoorPlayTick();
+                    return;
+                }
+                if (_takeOffT < 1f)
+                {
+                    // Local crouch before the arc. Every peer runs it, so it needs no network traffic.
+                    _takeOffT += Time.deltaTime / _takeOffSeconds;
+                    return;
+                }
+                _arcT += Time.deltaTime / _arcDuration;
+                float t = Mathf.Clamp01(_arcT);
+                var p = Vector3.Lerp(_from, _to, t) + Vector3.up * HopArc.Height(t, _arcPeak);
+                ApplyLocal?.Invoke(p);
+                if (t < 1f) return;
+                _arcRunning = false;
+                _squeezing = false;
+                _hasReserved = false;
+                _landedAt = Time.time;
+                if (_item != null)
+                {
+                    _item.targetFloorPosition = _to;
+                    _item.startFallingPosition = _to;
+                }
+                if (IsServer) _schedule.Landed();
+                Landed?.Invoke();
             }
-            if (_doorMode != DoorMode.None)
+            catch (System.Exception faultEx)
             {
-                DoorPlayTick();
-                return;
+                ModFault.Report("SlimeHopper.LateUpdate", faultEx);
             }
-            if (_takeOffT < 1f)
-            {
-                // Local crouch before the arc. Every peer runs it, so it needs no network traffic.
-                _takeOffT += Time.deltaTime / _takeOffSeconds;
-                return;
-            }
-            _arcT += Time.deltaTime / _arcDuration;
-            float t = Mathf.Clamp01(_arcT);
-            var p = Vector3.Lerp(_from, _to, t) + Vector3.up * HopArc.Height(t, _arcPeak);
-            ApplyLocal?.Invoke(p);
-            if (t < 1f) return;
-            _arcRunning = false;
-            _squeezing = false;
-            _hasReserved = false;
-            _landedAt = Time.time;
-            if (_item != null)
-            {
-                _item.targetFloorPosition = _to;
-                _item.startFallingPosition = _to;
-            }
-            if (IsServer) _schedule.Landed();
-            Landed?.Invoke();
+            finally { SlimeLoopCost.Add(costStart); }
         }
 
         // ---- Host only: target choice ----

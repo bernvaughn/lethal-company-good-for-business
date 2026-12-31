@@ -13,15 +13,22 @@ namespace GoodForBusiness.Slimes
     {
         public override void DoAIInterval()
         {
-            if (!IsServer || isEnemyDead || Captured || _holdHost) return;
-            StartOfRound? round;
-            using (FrameWatch.Time("host chores")) if (HostChoresTick(out round)) return;
-            TickValues tick;
-            using (FrameWatch.Time("read tick values")) tick = ReadTickValues(round);
-            if (BraveJobTick(ref tick)) return;
-            if (ShipGateTick(ref tick)) return;
-            using (FrameWatch.Time("kind job", this)) if (RunKindJob(in tick)) return;
-            using (FrameWatch.Time("wander")) WanderTick(in tick);
+            try
+            {
+                if (!IsServer || isEnemyDead || Captured || _holdHost) return;
+                StartOfRound? round;
+                using (FrameWatch.Time("host chores")) if (HostChoresTick(out round)) return;
+                TickValues tick;
+                using (FrameWatch.Time("read tick values")) tick = ReadTickValues(round);
+                if (BraveJobTick(ref tick)) return;
+                if (ShipGateTick(ref tick)) return;
+                using (FrameWatch.Time("kind job", this)) if (RunKindJob(in tick)) return;
+                using (FrameWatch.Time("wander")) WanderTick(in tick);
+            }
+            catch (System.Exception faultEx)
+            {
+                FaultRecover("slime AI", faultEx);
+            }
         }
 
         // A true result from a step ends the host tick.

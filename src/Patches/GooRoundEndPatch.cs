@@ -85,8 +85,28 @@ namespace GoodForBusiness.Patches
     [HarmonyPatch(typeof(RoundManager), "DespawnPropsAtEndOfRound")]
     internal static class GooDespawnPropsPatch
     {
-        [HarmonyPrefix] private static void Prefix() => GooRoundEnd.Before();
-        [HarmonyPostfix] private static void Postfix() => GooRoundEnd.After();
+        [HarmonyPrefix] private static void Prefix()
+        {
+            try
+            {
+                GooRoundEnd.Before();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("GooDespawnPropsPatch.Prefix", faultEx);
+            }
+        }
+        [HarmonyPostfix] private static void Postfix()
+        {
+            try
+            {
+                GooRoundEnd.After();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("GooDespawnPropsPatch.Postfix", faultEx);
+            }
+        }
         [HarmonyTranspiler] private static IEnumerable<CodeInstruction> Transpile(IEnumerable<CodeInstruction> code) =>
             GooRoundEnd.ReplaceDespawn(code, "DespawnPropsAtEndOfRound");
     }
@@ -94,8 +114,28 @@ namespace GoodForBusiness.Patches
     [HarmonyPatch(typeof(RoundManager), "UnloadSceneObjectsEarly")]
     internal static class GooUnloadScenePatch
     {
-        [HarmonyPrefix] private static void Prefix() => GooRoundEnd.Before();
-        [HarmonyPostfix] private static void Postfix() => GooRoundEnd.After();
+        [HarmonyPrefix] private static void Prefix()
+        {
+            try
+            {
+                GooRoundEnd.Before();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("GooUnloadScenePatch.Prefix", faultEx);
+            }
+        }
+        [HarmonyPostfix] private static void Postfix()
+        {
+            try
+            {
+                GooRoundEnd.After();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("GooUnloadScenePatch.Postfix", faultEx);
+            }
+        }
         [HarmonyTranspiler] private static IEnumerable<CodeInstruction> Transpile(IEnumerable<CodeInstruction> code) =>
             GooRoundEnd.ReplaceDespawn(code, "UnloadSceneObjectsEarly");
     }

@@ -132,19 +132,59 @@ namespace GoodForBusiness.Patches
     [HarmonyPatch(typeof(StartOfRound), "ShipLeave")]
     internal static class ShipLeavePatch
     {
-        [HarmonyPostfix] private static void Postfix() => ShipRecall.BeginIfHost();
+        [HarmonyPostfix] private static void Postfix()
+        {
+            try
+            {
+                ShipRecall.BeginIfHost();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("ShipLeavePatch.Postfix", faultEx);
+            }
+        }
     }
 
     [HarmonyPatch(typeof(StartOfRound), "ShipLeaveAutomatically")]
     internal static class ShipLeaveAutomaticallyPatch
     {
-        [HarmonyPrefix] private static void Prefix() => ShipRecall.BeginIfHost();
+        [HarmonyPrefix] private static void Prefix()
+        {
+            try
+            {
+                ShipRecall.BeginIfHost();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("ShipLeaveAutomaticallyPatch.Prefix", faultEx);
+            }
+        }
     }
 
     [HarmonyPatch(typeof(StartOfRound), "ShipHasLeft")]
     internal static class ShipHasLeftPatch
     {
-        [HarmonyPrefix] private static void Prefix() => ShipRecall.Finish();
-        [HarmonyPostfix] private static void Postfix() => NestBabyHost.Book.Clear();
+        [HarmonyPrefix] private static void Prefix()
+        {
+            try
+            {
+                ShipRecall.Finish();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("ShipHasLeftPatch.Prefix", faultEx);
+            }
+        }
+        [HarmonyPostfix] private static void Postfix()
+        {
+            try
+            {
+                NestBabyHost.Book.Clear();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("ShipHasLeftPatch.Postfix", faultEx);
+            }
+        }
     }
 }

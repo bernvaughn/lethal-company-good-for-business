@@ -57,15 +57,22 @@ namespace GoodForBusiness.Slimes
         private void Update()
         {
             using var frameTimer = FrameWatch.Time("float");
-            var round = StartOfRound.Instance;
-            if (round == null || Skip(round)) { _hasGoal = false; return; }
-            if (Time.time >= _next)
+            try
             {
-                _next = Time.time + Interval + Random.value * 0.05f;
-                _hasGoal = ComputeGoal();
+                var round = StartOfRound.Instance;
+                if (round == null || Skip(round)) { _hasGoal = false; return; }
+                if (Time.time >= _next)
+                {
+                    _next = Time.time + Interval + Random.value * 0.05f;
+                    _hasGoal = ComputeGoal();
+                }
+                if (!_hasGoal) return;
+                if (_item != null) FollowItem(); else FollowGrown();
             }
-            if (!_hasGoal) return;
-            if (_item != null) FollowItem(); else FollowGrown();
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeFloat.Update", faultEx);
+            }
         }
 
         private bool ComputeGoal()

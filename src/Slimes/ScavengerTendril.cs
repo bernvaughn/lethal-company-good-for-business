@@ -75,22 +75,29 @@ namespace GoodForBusiness.Slimes
         private void Update()
         {
             using var frameTimer = FrameWatch.Time("tendril");
-            if (_age < 0f || _tube == null) return;
-            _age += Time.deltaTime;
-            float len;
-            if (_retractFrom >= 0f)
+            try
             {
-                float back = (_age - _retractFrom) / GrowSeconds;
-                if (back >= 1f) { _age = -1f; gameObject.SetActive(false); return; }
-                len = Length * Mathf.Min(1f, _retractFrom / GrowSeconds) * (1f - back);
+                if (_age < 0f || _tube == null) return;
+                _age += Time.deltaTime;
+                float len;
+                if (_retractFrom >= 0f)
+                {
+                    float back = (_age - _retractFrom) / GrowSeconds;
+                    if (back >= 1f) { _age = -1f; gameObject.SetActive(false); return; }
+                    len = Length * Mathf.Min(1f, _retractFrom / GrowSeconds) * (1f - back);
+                }
+                else len = Length * Mathf.Min(1f, _age / GrowSeconds);
+                float wobble = Mathf.Sin(_age * 7f) * 0.06f;
+                // A capsule is 2 units tall along Y. Lay it along the direction with its base at the slime centre.
+                var origin = transform.parent.position + Vector3.up * 0.4f;
+                _tube.position = origin + _dir * (len * 0.5f) + Vector3.up * wobble;
+                _tube.rotation = Quaternion.FromToRotation(Vector3.up, _dir);
+                _tube.localScale = new Vector3(Thickness, Mathf.Max(0.01f, len * 0.5f), Thickness * (1f + 0.15f * Mathf.Sin(_age * 5f)));
             }
-            else len = Length * Mathf.Min(1f, _age / GrowSeconds);
-            float wobble = Mathf.Sin(_age * 7f) * 0.06f;
-            // A capsule is 2 units tall along Y. Lay it along the direction with its base at the slime centre.
-            var origin = transform.parent.position + Vector3.up * 0.4f;
-            _tube.position = origin + _dir * (len * 0.5f) + Vector3.up * wobble;
-            _tube.rotation = Quaternion.FromToRotation(Vector3.up, _dir);
-            _tube.localScale = new Vector3(Thickness, Mathf.Max(0.01f, len * 0.5f), Thickness * (1f + 0.15f * Mathf.Sin(_age * 5f)));
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("ScavengerTendril.Update", faultEx);
+            }
         }
     }
 }

@@ -5,14 +5,14 @@ using System.Text;
 
 namespace GoodForBusiness.Logic
 {
-    public enum CompareScope { HostInMemory, LogOnly }
+    public enum ComparedScope { HostInMemory, LogOnly }
 
     public readonly struct ComparedKey
     {
-        public ComparedKey(string section, string key, CompareScope scope) { Section = section; Key = key; Scope = scope; }
+        public ComparedKey(string section, string key, ComparedScope scope) { Section = section; Key = key; Scope = scope; }
         public string Section { get; }
         public string Key { get; }
-        public CompareScope Scope { get; }
+        public ComparedScope Scope { get; }
         public string Id => SettingsHandshake.IdOf(Section, Key);
     }
 
@@ -54,8 +54,8 @@ namespace GoodForBusiness.Logic
         private static IReadOnlyList<ComparedKey> BuildKeys()
         {
             var list = new List<ComparedKey>();
-            void Mem(string s, string k) => list.Add(new ComparedKey(s, k, CompareScope.HostInMemory));
-            void Log(string s, string k) => list.Add(new ComparedKey(s, k, CompareScope.LogOnly));
+            void Mem(string s, string k) => list.Add(new ComparedKey(s, k, ComparedScope.HostInMemory));
+            void Log(string s, string k) => list.Add(new ComparedKey(s, k, ComparedScope.LogOnly));
             Log("General", "EnableMod");
             foreach (var def in SlimeKindTable.All) Log(SlimeKindTable.Section, def.ConfigKey);
             Log("Slime Egg", "StorePrice");

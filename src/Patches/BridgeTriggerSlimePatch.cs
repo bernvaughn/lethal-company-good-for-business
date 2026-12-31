@@ -16,10 +16,18 @@ namespace GoodForBusiness.Patches
         {
             try
             {
-                if (other == null) return true;
-                return other.GetComponentInParent<BusinessGooAI>() == null && other.GetComponentInParent<SlimeHopper>() == null;
+                try
+                {
+                    if (other == null) return true;
+                    return other.GetComponentInParent<BusinessGooAI>() == null && other.GetComponentInParent<SlimeHopper>() == null;
+                }
+                catch { return true; }
             }
-            catch { return true; }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BridgeTriggerSlimePatch.Prefix", faultEx);
+                return true;
+            }
         }
     }
 }

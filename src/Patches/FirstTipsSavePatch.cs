@@ -10,8 +10,15 @@ namespace GoodForBusiness.Patches
         [HarmonyPostfix]
         private static void Postfix(GameNetworkManager __instance)
         {
-            try { FirstTips.SaveHost(__instance); }
-            catch (System.Exception e) { ModLog.WarnEvery("Could not save the first-time tips: " + e.Message); }
+            try
+            {
+                try { FirstTips.SaveHost(__instance); }
+                catch (System.Exception e) { ModLog.WarnEvery("Could not save the first-time tips: " + e.Message); }
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("FirstTipsSavePatch.Postfix", faultEx);
+            }
         }
     }
 }

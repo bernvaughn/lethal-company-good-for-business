@@ -11,7 +11,15 @@ namespace GoodForBusiness.Patches
         [HarmonyPrefix]
         private static bool Prefix(PlayerControllerB playerWhoTriggered)
         {
-            return !(playerWhoTriggered != null && playerWhoTriggered.currentlyHeldObjectServer is BabySlimeItem);
+            try
+            {
+                return !(playerWhoTriggered != null && playerWhoTriggered.currentlyHeldObjectServer is BabySlimeItem);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("DeskRefuseBabySlimePatch.Prefix", faultEx);
+                return true;
+            }
         }
     }
 }
