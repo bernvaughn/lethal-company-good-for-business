@@ -256,3 +256,31 @@ public class ProbeGridWaitTests
     public void WaitsOnlyWhileAGridCanStillCome(bool active, bool ready, bool gaveUp, bool pending) =>
         Assert.Equal(pending, ProbeGridWait.Pending(active, ready, gaveUp));
 }
+
+public class FrameGateTests
+{
+    [Theory]
+    [InlineData(true, true, true, true)]
+    [InlineData(false, true, true, false)]
+    [InlineData(true, false, true, false)]
+    [InlineData(true, true, false, false)]
+    public void ActiveOnlyInALiveSessionWithDebugOn(bool debug, bool net, bool round, bool expected)
+        => Assert.Equal(expected, FrameGate.Active(debug, net, round));
+
+    [Fact]
+    public void RoleFollowsServer()
+    {
+        Assert.Equal("host", FrameGate.Role(true));
+        Assert.Equal("client", FrameGate.Role(false));
+    }
+
+    [Fact]
+    public void ResetWindowGivesNoLine()
+    {
+        var c = new FrameCost();
+        c.Add("x", 1.0);
+        c.EndFrame(0f, 1);
+        c.ResetWindow();
+        Assert.False(c.WindowDue(100f));
+    }
+}

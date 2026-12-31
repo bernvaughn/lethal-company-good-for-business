@@ -78,8 +78,6 @@ namespace GoodForBusiness.Compat
             For(ModSpecs.Raptor).Check("raptor enemy prefabs", () => Enemies(round, ModSpecs.Raptor));
             For(ModSpecs.InteractiveTerminal).Check("registered slime lists", () => InteractiveTerminalBridge.AppRegistered ? 1 : 0);
             For(ModSpecs.FairAi).Check("quicksand hooks", () => FairAiQuicksand.Patched ? 1 : 0);
-            For(ModSpecs.TooManyEmotes).Check("player emote controllers", () =>
-                (StaticValue(ModSpecs.TooManyEmotes, "allPlayerEmoteControllers") as IDictionary)?.Count ?? 0);
             For(ModSpecs.LethalLevelLoader).Check("extended items", () =>
                 (StaticValue(ModSpecs.LethalLevelLoader, "ExtendedItems") as ICollection)?.Count ?? 0);
             For(ModSpecs.DawnLib).Check("items with Dawn info", () =>
@@ -87,6 +85,23 @@ namespace GoodForBusiness.Compat
                 var get = For(ModSpecs.DawnLib).Member("Dawn.ItemExtensions", "GetDawnInfo") as MethodInfo;
                 return items.Count(i => i != null && get?.Invoke(null, new object[] { i }) != null);
             });
+        }
+
+        private static bool _checkedPlayers;
+
+        /// <summary>
+        /// TooManyEmotes adds a controller per player in PlayerControllerB.Start, after StartOfRound.Start. Run once, when the local
+        /// player is ready. Warn only when players exist and no controller was read.
+        /// </summary>
+        public static void SelfCheckPlayers(StartOfRound round)
+        {
+            if (_checkedPlayers) return;
+            int players = round.allPlayerScripts == null ? 0 : round.allPlayerScripts.Count(p => p != null);
+            if (players == 0) { ModLog.Debug("Emote self-check skipped: no players yet."); return; }
+            _checkedPlayers = true;
+            For(ModSpecs.TooManyEmotes).Check("player emote controllers", () =>
+                (StaticValue(ModSpecs.TooManyEmotes, "allPlayerEmoteControllers") as IDictionary)?.Count ?? 0,
+                () => $"{players} players");
         }
 
         private static object? StaticValue(ModSpec spec, string name)
