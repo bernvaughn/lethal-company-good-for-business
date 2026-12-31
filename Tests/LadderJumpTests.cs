@@ -380,12 +380,12 @@ namespace GoodForBusiness.Tests
             var saved = DriveDeadline.Current;
             try
             {
-                DriveDeadline.Current = new DriveDeadline(System.Diagnostics.Stopwatch.GetTimestamp(), System.Diagnostics.Stopwatch.Frequency * 60);
+                DriveDeadline.Current = new DriveDeadline(long.MaxValue / 2, 1000);
                 var from = (0f, 0f, 0f); var to = (5f, 3f, 0f);
                 var pick = LadderJump.PickLanding(from, to, new[] { to }, false, c => c,
                     l => LadderJump.ClearPeak(from, l, LadderJump.ArcPeaks(0f, l.y), p =>
                     {
-                        DriveDeadline.Current = new DriveDeadline(1, System.Diagnostics.Stopwatch.Frequency);
+                        DriveDeadline.Current = new DriveDeadline(1, 1000);
                         return false;
                     }));
                 Assert.False(pick.Found);
@@ -403,7 +403,7 @@ namespace GoodForBusiness.Tests
                 var pick = LadderJump.PickLanding(from, to, new[] { to }, false, c => c, l =>
                 {
                     var r = LadderJump.ClearPeak(from, l, LadderJump.ArcPeaks(0f, l.y), p => false);
-                    DriveDeadline.Current = new DriveDeadline(1, System.Diagnostics.Stopwatch.Frequency);
+                    DriveDeadline.Current = new DriveDeadline(1, 1000);
                     return r;
                 });
                 Assert.True(pick.Found);

@@ -18,6 +18,7 @@ namespace GoodForBusiness.Logic
         /// <summary>Applies even to fresh deliveries and gear a Scavenger collects at a death.</summary>
         public static string? NeverCarryWhy(PorterItemFacts f)
         {
+            if (f.OnCompanyCounter) return "on the Company counter";
             if (f.InCart) return "in a shopping cart";
             return PorterRules.IsNeverCarried(f.Name) ? "never carried (" + f.Name + ")" : null;
         }
@@ -37,7 +38,6 @@ namespace GoodForBusiness.Logic
             if (f.HasParent && !fresh) return "on a parent";
             if (f.InContainer && !fresh) return "in a container";
             if (f.InShipRoom) return "in the ship (" + F(f.ShipMeters) + " m from the ship)";
-            if (f.OnCompanyCounter) return "on the Company counter";
             if (f.InFactory && !fresh) return "in the facility";
             if (f.IsSlime) return "slime";
             return null;
