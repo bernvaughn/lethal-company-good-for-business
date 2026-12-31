@@ -145,7 +145,7 @@ public class SoftLinkTests
         for (int i = 0; i < 50; i++) Assert.Equal(7, link.Guard(() => { runs++; return 1; }, 7, "reading"));
         Assert.Equal(0, runs);
         Assert.Equal(1, env.Warnings);
-        Assert.Equal(1, env.Lines.Count);
+        Assert.Single(env.Lines);
     }
 
     [Theory, MemberData(nameof(RequiredTypes))]
@@ -158,7 +158,7 @@ public class SoftLinkTests
         Assert.Null(link.TypeOf(type));
         Assert.False(link.Guard(() => true, false, "reading"));
         Assert.Equal(1, env.Warnings);
-        Assert.Equal(1, env.Lines.Count);
+        Assert.Single(env.Lines);
     }
 
     [Fact]

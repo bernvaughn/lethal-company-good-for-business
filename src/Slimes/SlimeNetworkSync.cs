@@ -307,9 +307,13 @@ namespace GoodForBusiness.Slimes
             else if (NetworkObject.IsSpawned) NetworkObject.Despawn();
         }
 
-        /// <summary>The host decided these kinds are new to the crew. Every peer shows the tips.</summary>
+        /// <summary>A batch hatched. Every peer shows the first-hatch tip. The host also listed the kinds new to the crew (maybe none).</summary>
         [ClientRpc]
-        internal void NewKindTipClientRpc(int[] kinds) => Egg.NewKindTips.Show(kinds);
+        internal void HatchedClientRpc(int[] newKinds)
+        {
+            FirstTips.Show(FirstTip.Hatch);
+            if (newKinds != null && newKinds.Length > 0) Egg.NewKindTips.Show(newKinds);
+        }
 
         [ClientRpc]
         private void LeftBehindClientRpc(int kind)
@@ -883,6 +887,9 @@ namespace GoodForBusiness.Slimes
             try { GetComponent<BabySlime>()?.ShowEat(item, grewNow); }
             catch (System.Exception e) { ModLog.WarnEvery($"Eat show failed: {e.Message}"); }
             if (item != null) HeldItems.RemoveFromHolder(round!.allPlayerScripts[playerIndex], item);
+            var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+            if (round != null && local != null && playerIndex >= 0 && playerIndex < round.allPlayerScripts.Length && round.allPlayerScripts[playerIndex] == local)
+                FirstTips.Show(FirstTip.Feed);
             FedEvent?.Invoke(grewNow);
             GoodForBusinessAPI.RaiseFed(gameObject, itemName, amount);
             if (grewNow) GoodForBusinessAPI.RaiseGrew(gameObject, Goo != null ? 1 + Goo.SizeStage.Value : 1);

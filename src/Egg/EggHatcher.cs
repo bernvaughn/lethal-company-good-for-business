@@ -76,14 +76,13 @@ namespace GoodForBusiness.Egg
             if (kinds.Count == 0) return false;
             var (decisions, announced) = HatchNotice.Decide(aliveBefore, kinds, GoodForBusinessPlugin.ModConfig.AnnounceNewKind.Value);
             foreach (var d in decisions) ModLog.Debug(HatchNotice.LogLine(d));
-            if (announced.Count == 0) return false;
-            // Any new baby of the batch carries the RPC. Use the last one that is still spawned.
+            // Any baby of the batch carries the RPC. Use the last one that is still spawned.
             for (int i = syncs.Count - 1; i >= 0; i--)
             {
                 var sync = syncs[i];
                 if (sync == null || !sync.IsSpawned) continue;
-                sync.NewKindTipClientRpc(announced.Select(k => (int)k).ToArray());
-                return true;
+                sync.HatchedClientRpc(announced.Select(k => (int)k).ToArray());
+                return announced.Count > 0;
             }
             return false;
         }
