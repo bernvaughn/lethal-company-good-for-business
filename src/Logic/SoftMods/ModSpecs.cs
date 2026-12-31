@@ -60,6 +60,7 @@ namespace GoodForBusiness.Logic.SoftMods
             "No Casino Slime, no lucky chip, no casino reactions.",
             new TypeSpec("LethalCasino.Plugin", null, false, FP("Prefabs", true)),
             new TypeSpec("LethalCasino.Custom.CustomScrapController", null, true, F("destroyOnZeroValue", true)),
+            new TypeSpec("LethalCasino.Custom.CustomPlayerController", null, true, F("luckiness", true)),
             new TypeSpec("LethalCasino.Custom.CasinoBuilding", null, true),
             new TypeSpec("LethalCasino.Custom.SlotMachine", null, true),
             new TypeSpec("LethalCasino.Custom.Blackjack", null, true),

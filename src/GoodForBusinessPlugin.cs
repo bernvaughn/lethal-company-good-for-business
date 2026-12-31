@@ -59,6 +59,7 @@ namespace GoodForBusiness
             Compat.LethalGorilla.Init();
             Compat.JpogRaptor.Init(harmony);
             if (Compat.LethalCasino.Loaded || Compat.LethalCasinoPlusGames.Loaded) gameObject.AddComponent<Slimes.CasinoWatchTicker>();
+            if (Compat.LethalCasino.Loaded) gameObject.AddComponent<Slimes.LuckyCharmApplier>();
             TryRegisterInteractiveTerminal();
 
             var lethalLibVersion = typeof(LethalLib.Plugin).Assembly.GetName().Version;

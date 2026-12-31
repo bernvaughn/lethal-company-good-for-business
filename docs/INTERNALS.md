@@ -161,6 +161,7 @@ A DLL-metadata test (`Tests/LateJoinSnapshotTests.cs`) fails if a NetworkVariabl
 | Carried items (Porter, Forager, Scavenger, Rescue digest), chips bags | ClientRpc only, so `LateJoinResend` re-sends them to the joiner 4 s after connect (PR 352). Take-off ends the jobs, so in orbit nothing is carried. | none | `HostOnlyEffectsTests`; hand check |
 | Cooking contents | NV | `SlimeNetworkSync.CookHeld`, `SlimeNetworkSync.CookTarget`, `SlimeNetworkSync.CookBusy`, `SlimeNetworkSync.CookNoRecipe` | `CookingRulesTests` |
 | Lantern light and giant beacon | NV | `SlimeNetworkSync.LightFactor` | none (visual) |
+| Casino Slime lucky charm | NV | `SlimeNetworkSync.CharmTarget`, `SlimeNetworkSync.CharmLevel` | none (every peer reads the values each frame; a late joiner sees the sparkle and raises its own luck copy) |
 | Searchlight and door glow | NV | `BusinessGooAI.SearchTarget` | none (visual) |
 | Scout trail and mote cloud | NV serial; the joiner asks for the trail. A giant on a moon only. | `ScentTrailEffect._serial` | `ScentTrailSyncTests` |
 | Distraction beacon and beams | NV | `SlimeNetworkSync.Distracting`, `SlimeNetworkSync.DistractDancing`, `SlimeNetworkSync.BeamMonster`, `SlimeNetworkSync.BeamTurret0`, `SlimeNetworkSync.BeamTurret1`, `SlimeNetworkSync.BeamTurret2`, `SlimeNetworkSync.BeamTurret3` | `DistractBeamRulesTests` |
