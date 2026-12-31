@@ -56,6 +56,7 @@
   <ItemGroup>
     <Compile Include="src/GoodForBusinessPlugin.cs" />
     <Compile Include="src/Core/ModTips.cs" />
+    <Compile Include="src/Core/FirstTips.cs" />
     <Compile Include="src/PluginInfo.cs" />
     <Compile Include="src/Configuration/PluginConfig.cs" />
     <Compile Include="src/Patches/*.cs" />
