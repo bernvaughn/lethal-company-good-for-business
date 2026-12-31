@@ -8,6 +8,8 @@ namespace GoodForBusiness.Logic
 
     public enum HoldTakeoff { None, Release, LeaveBehind, ReleaseAndRecall }
 
+    public enum SpawnBabyVerdict { Ok, NotHost, NoRound, NoPrefab, BadPosition }
+
     public enum ImplicitAction { None, Start, End }
 
     /// <summary>What the host knows about a held slime when it asks whether the hold must end.</summary>
@@ -102,9 +104,14 @@ namespace GoodForBusiness.Logic
             return HoldEnd.None;
         }
 
-        /// <summary>Hostile: released aboard, left behind outside. Friendly: stays aboard, released and recalled outside.</summary>
-        public static HoldTakeoff AtTakeoff(HoldKind kind, bool inShip)
+        /// <summary>
+        /// Hostile: released aboard, left behind outside. Friendly: stays aboard, released and recalled outside.
+        /// Babies never produce a lost notice. A baby outside at take-off is an item left outside: no notice, nothing recorded
+        /// (it may be a loot bug nest baby that was never the crew's).
+        /// </summary>
+        public static HoldTakeoff AtTakeoff(HoldKind kind, bool inShip, bool isBaby)
         {
+            if (isBaby && !inShip) return HoldTakeoff.None;
             switch (kind)
             {
                 case HoldKind.Hostile:
@@ -114,6 +121,18 @@ namespace GoodForBusiness.Logic
                 default: return HoldTakeoff.None;
             }
         }
+
+        /// <summary>The only refusal order for SpawnBaby. A bad position has NaN or infinity.</summary>
+        public static SpawnBabyVerdict CheckSpawnBaby(bool isHost, bool hasRound, bool inShipPhase, bool hasPrefab, float x, float y, float z)
+        {
+            if (!isHost) return SpawnBabyVerdict.NotHost;
+            if (!hasRound || inShipPhase) return SpawnBabyVerdict.NoRound;
+            if (!hasPrefab) return SpawnBabyVerdict.NoPrefab;
+            if (!IsFinite(x) || !IsFinite(y) || !IsFinite(z)) return SpawnBabyVerdict.BadPosition;
+            return SpawnBabyVerdict.Ok;
+        }
+
+        private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
 
         /// <summary>A player may pick a baby up unless an explicit hostile hold has it.</summary>
         public static bool Grabbable(bool grown, HoldKind kind, bool isExplicit) =>
