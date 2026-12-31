@@ -17,7 +17,16 @@ namespace GoodForBusiness.Logic
         public const int SnareFleaMinDefault = 45, SnareFleaMaxDefault = 70;
         public const float FleaReachDefault = 4f, FleaReachMin = 1f, FleaReachMax = 20f;
         public const float AutoRescueDefault = 2f, AutoRescueMax = 60f;
-        public const float FleaComeDefault = 20f, FleaComeMax = 60f;
+        public const float FleaComeDefault = 60f, FleaComeMax = 150f;
+        public const float FleaStuckMinSeconds = 15f, FleaStuckMaxSeconds = 60f, FleaStuckSecondsPerMeter = 0.75f;
+
+        /// <summary>Seconds a coming slime may go without moving 0.5 m before it gives up. Grows with the route length.</summary>
+        public static float ComeStuckSeconds(float routeMeters)
+        {
+            if (float.IsNaN(routeMeters) || routeMeters < 0f) return FleaStuckMinSeconds;
+            float s = routeMeters * FleaStuckSecondsPerMeter;
+            return s < FleaStuckMinSeconds ? FleaStuckMinSeconds : s > FleaStuckMaxSeconds ? FleaStuckMaxSeconds : s;
+        }
 
         public static string Label(Clinger c) => c == Clinger.TulipSnake ? "Tulip Snake" : "Snare Flea";
 
