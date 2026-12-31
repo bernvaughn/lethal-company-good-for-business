@@ -126,6 +126,22 @@ namespace GoodForBusiness.Egg
 
         internal static float SpawnBaby(StartOfRound round, GameObject prefab, SlimeType kind, Vector3 spot, bool inShip, out SlimeNetworkSync sync)
         {
+            float factor = SlimeSize.Roll(GoodForBusinessPlugin.ModConfig.SizeVariation.Value, Random.value);
+            SpawnBabyCore(round, prefab, kind, 0, false, factor, spot, inShip, out sync);
+            return factor;
+        }
+
+        /// <summary>Spawns a baby with a full state (the API path). A kind that the settings turn off converts as a saved baby does.</summary>
+        internal static GameObject SpawnBabyWithState(StartOfRound round, GameObject prefab, int state, Vector3 spot, bool inShip)
+        {
+            BabySlimeSave.ReadState(state, out var kind, out var fed, out var grown, out var size);
+            KindConverter.TryConvertBaby(ref kind, ref fed, grown, state, spot);
+            return SpawnBabyCore(round, prefab, kind, fed, grown, size, spot, inShip, out _);
+        }
+
+        private static GameObject SpawnBabyCore(StartOfRound round, GameObject prefab, SlimeType kind, int fed, bool grown, float factor,
+            Vector3 spot, bool inShip, out SlimeNetworkSync sync)
+        {
             // Rest the flat bottom on the floor.
             var origin = spot + Vector3.up * 0.5f;
             if (Physics.Raycast(origin, Vector3.down, out var hit, 3f, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore))
@@ -141,13 +157,11 @@ namespace GoodForBusiness.Egg
             item.isInElevator = inShip;
             item.isInShipRoom = inShip;
             sync = go.GetComponent<SlimeNetworkSync>();
-            var cfg = GoodForBusinessPlugin.ModConfig;
-            float factor = SlimeSize.Roll(cfg.SizeVariation.Value, Random.value);
-            sync.Init(kind, factor);
+            sync.SetPendingSave(kind, fed, grown, factor);
             go.GetComponent<NetworkObject>().Spawn();
             if (inShip) item.PlaceInShipClientRpc(round.elevatorTransform.InverseTransformPoint(spot));
             else item.PlaceSpawnedClientRpc(spot, false);
-            return factor;
+            return go;
         }
 
         /// <summary>Host only. Spawns a random-kind baby in front of the player.</summary>

@@ -162,6 +162,7 @@ namespace GoodForBusiness.Slimes
                 HasBeenHeld = g.hasBeenHeld,
                 FromDropship = delivered,
                 IsBody = g is RagdollGrabbableObject || (SellBodies.Usable && SellBodies.IsBody(g)),
+                OnCompanyCounter = SellCounterWatch.Has(g),
                 IsDeadSlime = g is DeadSlimeItem,
                 IsSlime = g is BabySlimeItem || g.GetComponent<BabySlime>() != null,
                 IsEgg = g is Egg.SlimeEggItem,

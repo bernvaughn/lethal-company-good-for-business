@@ -17,11 +17,10 @@ namespace GoodForBusiness.Logic
     /// </summary>
     public static class LandingPlanSlices
     {
-        public const int MaxSlices = 16;
+        public const int MaxSlices = 48;
         public const int MaxReplans = 2;
         public const float ReplanDelay = 1f;
-        /// <summary>Most milliseconds one slice may search before it hands the frame back.</summary>
-        public const double SliceMs = 12.0;
+        /// <summary>The most one slice may search in a frame comes from the shared frame budget (WalkMapSliceMs). 48 slices of 4 ms keep the old total search time.</summary>
 
         public static PlanStep Next(RingSpots.SearchEnd end, int left, int slicesDone, int replansDone, float secondsLeft, float reserve)
         {

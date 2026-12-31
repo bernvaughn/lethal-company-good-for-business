@@ -68,6 +68,7 @@ namespace GoodForBusiness.Logic
                     long k = ((long)raw[i].Ix << 32) ^ (uint)raw[i].Iz;
                     if (!cells.TryGetValue(k, out var l)) cells[k] = l = new List<int>();
                     l.Add(i);
+                    if ((i + 1) % FloodEvery == 0) yield return null;
                 }
                 yield return null;
                 var width = new float[raw.Count];
@@ -86,9 +87,11 @@ namespace GoodForBusiness.Logic
                 float topCovered = float.NegativeInfinity;
                 for (int i = 0; i < raw.Count; i++)
                     if (keep[i] && raw[i].Kind == FloorKind.Ship && raw[i].Covered) topCovered = Math.Max(topCovered, raw[i].Y);
+                yield return null;
                 if (topCovered > float.NegativeInfinity)
                     for (int i = 0; i < raw.Count; i++)
                         if (keep[i] && raw[i].Kind == FloorKind.Ship && !raw[i].Covered && raw[i].Y > topCovered + maxStep) { keep[i] = false; stats.Roof++; }
+                yield return null;
 
                 var mid = new List<FloorNode>();
                 for (int i = 0; i < raw.Count; i++)
@@ -97,26 +100,40 @@ namespace GoodForBusiness.Logic
                     var n = raw[i];
                     n.Width = width[i];
                     mid.Add(n);
+                    if ((i + 1) % FloodEvery == 0) yield return null;
                 }
                 yield return null;
-                var g = WalkGraph.Unlinked(cell, mid);
+                var g = WalkGraph.Empty(cell, mid.Count);
+                var fill = g.Fill(mid);
+                while (fill.MoveNext()) yield return null;
+                yield return null;
                 var link = g.Link(maxStep, (a, b) => blocked != null && blocked(mid[a], mid[b]));
                 while (link.MoveNext()) yield return null;
+                yield return null;
                 int startNode = start.HasValue ? WalkSeed.Pick(g, start.Value.x, start.Value.y + 0.1f, start.Value.z) : -1;
                 bool anyCovered = false;
                 foreach (var n in mid) if (n.Covered) { anyCovered = true; break; }
                 var inKept = new bool[mid.Count];
                 var seen = new bool[mid.Count];
+                yield return null;
                 for (int i = 0; i < mid.Count; i++)
                 {
                     if (seen[i]) continue;
-                    var comp = g.Reachable(i);
+                    // The flood has its own stack, so a big component yields in the middle of it.
+                    var comp = new List<int> { i };
+                    var stack = new Stack<int>();
+                    stack.Push(i);
+                    seen[i] = true;
                     bool ok = !anyCovered && startNode < 0;
-                    foreach (int j in comp)
+                    int flood = 0;
+                    while (stack.Count > 0)
                     {
-                        seen[j] = true;
+                        int j = stack.Pop();
                         if (mid[j].Kind != FloorKind.Ship) ok = true;
                         else if (startNode >= 0 ? j == startNode : mid[j].Covered) ok = true;
+                        foreach (int m in g.Neighbours(j))
+                            if (!seen[m]) { seen[m] = true; comp.Add(m); stack.Push(m); }
+                        if (++flood % FloodEvery == 0) yield return null;
                     }
                     if (ok) foreach (int j in comp) inKept[j] = true;
                     if (++tick % SliceEvery == 0) yield return null;
@@ -134,7 +151,13 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>How many units of work a job does between two yields.</summary>
-        public const int SliceEvery = 256;
+        public const int SliceEvery = 16;
+
+        /// <summary>Work units a flood fill does between two yields.</summary>
+        public const int FloodEvery = 1024;
+
+        /// <summary>Nodes the link step joins between two yields. Each node costs several edge rays, so this is small.</summary>
+        public const int LinkEvery = 32;
 
         private static List<int>? Cell(Dictionary<long, List<int>> cells, int ix, int iz) =>
             cells.TryGetValue(((long)ix << 32) ^ (uint)iz, out var l) ? l : null;
@@ -235,11 +258,25 @@ namespace GoodForBusiness.Logic
             while (link.MoveNext()) { }
         }
 
-        private WalkGraph(float cellSize, IReadOnlyList<FloorNode> nodes)
+        private WalkGraph(float cellSize, IReadOnlyList<FloorNode> nodes) : this(cellSize, nodes.Count)
+        {
+            var fill = Fill(nodes);
+            while (fill.MoveNext()) { }
+        }
+
+        private WalkGraph(float cellSize, int count)
         {
             _cell = cellSize;
-            _nodes = new FloorNode[nodes.Count];
-            _adj = new List<int>[nodes.Count];
+            _nodes = new FloorNode[count];
+            _adj = new List<int>[count];
+        }
+
+        /// <summary>An empty graph for <paramref name="count"/> nodes. Run <see cref="Fill"/> to the end, then <see cref="Link"/>.</summary>
+        public static WalkGraph Empty(float cellSize, int count) => new WalkGraph(cellSize, count);
+
+        /// <summary>Takes the nodes in slices, so a big map does not make one long step.</summary>
+        public IEnumerator Fill(IReadOnlyList<FloorNode> nodes)
+        {
             for (int i = 0; i < nodes.Count; i++)
             {
                 _nodes[i] = nodes[i];
@@ -247,13 +284,14 @@ namespace GoodForBusiness.Logic
                 long key = Key(nodes[i].Ix, nodes[i].Iz);
                 if (!_cells.TryGetValue(key, out var list)) _cells[key] = list = new List<int>();
                 list.Add(i);
+                if ((i + 1) % FloorFilter.FloodEvery == 0) yield return null;
             }
         }
 
         /// <summary>A graph with its nodes and no edges yet. Run <see cref="Link"/> to the end before any query.</summary>
         public static WalkGraph Unlinked(float cellSize, IReadOnlyList<FloorNode> nodes) => new WalkGraph(cellSize, nodes);
 
-        /// <summary>Joins the neighbouring nodes. Yields every <see cref="FloorFilter.SliceEvery"/> nodes.</summary>
+        /// <summary>Joins the neighbouring nodes. Yields every <see cref="FloorFilter.LinkEvery"/> nodes.</summary>
         public IEnumerator Link(float maxStep, Func<int, int, bool> blocked)
         {
             for (int a = 0; a < _nodes.Length; a++)
@@ -271,7 +309,7 @@ namespace GoodForBusiness.Logic
                             _adj[b].Add(a);
                         }
                     }
-                if ((a + 1) % FloorFilter.SliceEvery == 0) yield return null;
+                if ((a + 1) % FloorFilter.LinkEvery == 0) yield return null;
             }
         }
 

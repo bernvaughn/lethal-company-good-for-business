@@ -71,5 +71,58 @@ namespace GoodForBusiness.Tests
             Assert.Equal(120, fed);
             Assert.Equal(1f, size);
         }
+
+        [Theory]
+        [InlineData(SlimeType.Equipment, 0, false, 1f)]
+        [InlineData(SlimeType.Medic, 80, true, 1f)]
+        [InlineData(SlimeType.Forager, 1234, false, 1.2f)]
+        public void ReadState_round_trips_live_kinds(SlimeType kind, int fed, bool grown, float size)
+        {
+            int data = BabySlimeSave.Pack(kind, fed, grown, size);
+            BabySlimeSave.ReadState(data, out var k, out var f, out var g, out var s);
+            Assert.Equal(kind, k);
+            Assert.Equal(fed, f);
+            Assert.Equal(grown, g);
+            Assert.InRange(s, 0.5f, 2f);
+        }
+
+        [Fact]
+        public void ReadState_old_value_without_size_bits_has_factor_one()
+        {
+            BabySlimeSave.ReadState((int)SlimeType.Medic | (7 << 5), out var k, out var f, out var g, out var s);
+            Assert.Equal(SlimeType.Medic, k);
+            Assert.Equal(7, f);
+            Assert.False(g);
+            Assert.Equal(1f, s);
+        }
+
+        [Theory]
+        [InlineData(6)]
+        [InlineData(7)]
+        [InlineData(8)]
+        public void ReadState_retired_kind_gives_plain_equipment(int id)
+        {
+            int data = id | (1 << 4) | (500 << 5) | (1 << 24);
+            BabySlimeSave.ReadState(data, out var k, out var f, out var g, out var s);
+            Assert.Equal(SlimeType.Equipment, k);
+            Assert.Equal(0, f);
+            Assert.False(g);
+            Assert.Equal(1f, s);
+        }
+
+        [Theory]
+        [InlineData(0)]
+        [InlineData(16)]
+        [InlineData(-1)]
+        [InlineData(int.MinValue)]
+        [InlineData(int.MaxValue)]
+        [InlineData(unchecked((int)0xFFFFFFF0))]
+        public void ReadState_garbage_never_throws_and_gives_a_real_kind(int data)
+        {
+            BabySlimeSave.ReadState(data, out var k, out var f, out _, out var s);
+            Assert.NotEqual(SlimeType.None, k);
+            Assert.InRange(f, 0, BabySlimeSave.MaxFed);
+            Assert.InRange(s, 0.1f, 5f);
+        }
     }
 }

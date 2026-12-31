@@ -444,7 +444,7 @@ namespace GoodForBusiness.Configuration
             // General
             EnableMod = Bind(config, "General", "EnableMod", true, "Enable the GoodForBusiness mod. Every player must use the same value: with it off, the mod adds no network prefabs, so that player cannot join a host that has it on.");
             DebugLogging = Bind(config, "General", "DebugLogging", true, "Writes detailed lines to the BepInEx log. On by default during the 0.x play test releases so problem reports are useful; set false for a slightly smaller log and a little less work per frame.");
-            ShowFirstTimeTips = Bind(config, "General", "ShowFirstTimeTips", true, "Shows one short HUD tip the first time you pick up a slime egg, see a hatch, feed a baby, see a grown slime and see a too-big slime. Each tip shows once per save. Your own setting decides for you.");
+            ShowFirstTimeTips = Bind(config, "General", "ShowFirstTimeTips", true, "Shows one short HUD tip the first time you pick up a slime egg, see a hatch, feed a baby, feed a grown Casino Slime a worthless item, see a grown slime and see a too-big slime. Each tip shows once per save. Your own setting decides for you.");
             ConvertUnavailableKinds = Bind(config, "General", "ConvertUnavailableKinds", true,
                 "When a save loads, a slime or egg whose kind is turned off or whose required mod is missing becomes a random available kind. False keeps the old behavior: the slime keeps its kind.");
 
@@ -951,7 +951,7 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("How far past the ship's hull box the walk map may reach, in metres.",
                     new AcceptableValueRange<float>(ConfigRules.WalkMapMetersMin, ConfigRules.WalkMapMetersMax)));
             WalkMapSliceMs = Bind(config, "Walk Map", "WalkMapSliceMs", ConfigRules.WalkMapSliceMsDefault,
-                new ConfigDescription("The most milliseconds per frame the landed walk map and the ground probe use while they build. Lower is smoother and slower.",
+                new ConfigDescription("The most milliseconds per frame that all sliced work shares: the walk map, the ground probe, the landing plan, the roof retry and the face texture upload. Lower is smoother and slower.",
                     new AcceptableValueRange<float>(ConfigRules.WalkMapSliceMsMin, ConfigRules.WalkMapSliceMsMax)));
             WalkMapWaitSeconds = Bind(config, "Walk Map", "WalkMapWaitSeconds", ConfigRules.WalkMapWaitDefault,
                 new ConfigDescription("After touchdown, slimes that need the landed walk map wait this many seconds for it, then start with what exists. 0 = never wait.",

@@ -10,7 +10,7 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 |---|---|---|
 | `EnableMod` | true | Turns the mod on. Needs a restart. Must match on all players. |
 | `DebugLogging` | true | Writes detailed lines to the log. On by default during the 0.x play test releases so problem reports are useful. Set false for a slightly smaller log. |
-| `ShowFirstTimeTips` | true | Shows one short HUD tip at your first egg, hatch, feed, grown slime and too-big slime. Each shows once per save. Each player's own setting decides for that player. A host keeps the record in the save. A client keeps its own record for each host. |
+| `ShowFirstTimeTips` | true | Shows one short HUD tip at your first egg, hatch, baby feed, lucky feed, grown slime and too-big slime. Each shows once per save. Each player's own setting decides for that player. A host keeps the record in the save. A client keeps its own record for each host. |
 | `ConvertUnavailableKinds` | true | When a save loads, a slime or egg of a kind that is turned off or whose required mod is missing becomes a random available kind. False keeps the old behavior (see Unavailable kinds in a save). |
 
 ### Slime Kinds
@@ -463,7 +463,7 @@ A door-size slime that grows inside the facility goes home. It walks to the near
 |---|---|---|
 | `WalkMapMaxNodes` | 20000 | The most ground and link nodes the landed walk map keeps (2000 to 200000). The nearest ground is kept first. |
 | `WalkMapMaxMeters` | 12 | How far past the ship's hull box the walk map may reach, in metres (2 to 60). |
-| `WalkMapSliceMs` | 4 | The most milliseconds per frame the walk map and the ground probe use while they build (1 to 16). Lower is smoother and slower. |
+| `WalkMapSliceMs` | 4 | The most milliseconds per frame that all sliced work shares: the walk map, the ground probe, the landing plan, the roof retry and the face texture upload (1 to 16). Lower is smoother and slower. |
 | `WalkMapWaitSeconds` | 2 | After touchdown, slimes that need the walk map wait this long for it, then start with what exists (0 to 10). 0 = never wait. |
 
 ### Testing

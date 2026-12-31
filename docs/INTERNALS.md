@@ -16,7 +16,7 @@ The target, landed, with 30 grown slimes (set in `FrameCost`, no setting):
 - `Frame window (host, N frames): ...` every 5 s: mod total average and maximum, and each system.
 - `Frame cost (host): ...` when a frame is over 50 ms, at most once per second.
 - `Long call <system> <ms> ms, step ...` for one mod call over 50 ms. `Long frame <ms> ms, mod <ms> ms, GC gen0 +a gen1 +b gen2 +c` for a real frame over 150 ms: a GC count change means a collection. The window line ends with `alloc N KB/frame`.
-- Per-frame cost rules: a resting slime sleeps (`WakeWheel`), plans go through `PlanQueue` (1 ms per frame) and `RouteFollow` (one plan per goal), scene scans go through `ItemSnapshot` (one per 2 s). `Tests/HerdBenchmarkTests.cs` guards the budget in CI.
+- Per-frame cost rules: a resting slime sleeps (`WakeWheel`), plans go through `PlanQueue` (1 ms per frame) and `RouteFollow` (one plan per goal), scene scans go through `ItemSnapshot` (one per 2 s). `Tests/HerdBenchmarkTests.cs` guards the counted work in CI (drive calls, A* expansions, plans, scans, bytes). It prints the time and never asserts it.
 - `Landing frames summary (host): slimes 30, frames 9000, mod avg 3.10 ms (budget 4), max 14.8 ms (budget 20), frames over 20 ms 0, frames over 4 ms 120; top: ...` once per landing, at take-off. The top three costs rank by own time; a timer with children reports its rest as "name other". Compare a friend's `client` line with the owner's `host` line.
 
 All work that may wait draws from one cap of 3 ms per frame (`ThinkBudget`): AI intervals, heavy searches, the timed checks (separate, under map, under hull, outside shut door, building clear) and the danger scan. A waiting job keeps its place; at least one job runs per frame; a job runs anyway after its longest wait: hop decision 6 frames, AI interval 3, danger scan 15, timed check 30. Each AI interval and search turn has a 4 ms deadline in its candidate loops. Motion (hop arcs, super jump charge-up, tumble, bounce, launch and ejection flights) never asks the budget, so thinking may be later but motion does not stutter.
@@ -184,3 +184,10 @@ A DLL-metadata test (`Tests/LateJoinSnapshotTests.cs`) fails if a NetworkVariabl
 - `Squeeze.SlipAllowed`: a PathBlocked or BodyBlocked refusal twice within 1.5 m, with a measured opening, a complete nav path of at most one hop and a clear segment, starts a scripted squeeze hop (the shaft hop RPC). `Squeeze.NeededOpening` is the number the log shows as "needs".
 - A shaft exit spot is free of players and slimes (`ShaftRoute.PickExit`, `RingCandidates`), and is re-checked while the slime is hidden. `ShaftRoute.OtherLevelLeg` sends a goal or climb on the other level to the shaft. `ScoutRoute.LegDistance` makes a Scout arrive only on the goal's level.
 
+
+## Sliced work and threads
+
+- `SliceTime` holds one `FrameBudget` for all sliced work. `WalkMapSliceMs` is the total per frame. Claimants: `walk map`, `probe`, `landing plan`, `roof retry`, `face upload`. A claimant alone gets the whole total. A claimant that was busy last frame keeps a fair share this frame. A step that has started still finishes, so each step must be small.
+- Code in `Task.Run` lives in `src/Logic` and uses no Unity call: `FaceTextureBuild.Build` and `WalkMapFinish.Compute`. The test project compiles that folder without game types, so a Unity call there breaks the build. The main thread reads every Unity value first and hands plain data over. The worker owns the walk graph until it ends; nothing is published before.
+- `FrameWatch` writes a `Long call` line for a mod call over 20 ms, once per step. A sliced job hands the longest step of its last pump to the open timer, so the line reads like `walk map refresh > walk map > floor filter`.
+- Face materials: a miss in `SlimeVisualFactory` queues the build once per key. A flat body shows until the face is ready. `FaceUploadDriver` makes one texture per frame.

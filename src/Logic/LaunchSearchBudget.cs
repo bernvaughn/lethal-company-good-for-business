@@ -110,6 +110,13 @@ namespace GoodForBusiness.Logic
         public string? Step { get; private set; }
         public double Longest { get; private set; }
 
+        /// <summary>Notes a step. The finest label wins: a child that has its own longest step passes that one up as a path ("walk map refresh > final step").</summary>
+        public void NoteChild(string child, double childMs, SlowCall inner)
+        {
+            if (inner.Step != null) Note(child + " > " + inner.Step, inner.Longest);
+            else Note(child, childMs);
+        }
+
         public void Note(string step, double ms)
         {
             if (ms <= Longest) return;

@@ -56,6 +56,18 @@ namespace GoodForBusiness
 
         // ---- Queries (every player's game) ----
 
+        /// <summary>
+        /// Everything about a baby in one int: kind, growth, grown flag and size (the same value the game saves with the item).
+        /// Returns 0 for null, a non-slime or a grown creature. A real baby is never 0. The bit layout only gains bits, never moves them.
+        /// </summary>
+        public static int GetBabyState(GameObject? baby) => Guard(() =>
+        {
+            var s = Resolve(baby);
+            var item = s != null ? s.GetComponent<BabySlimeItem>() : null;
+            return item != null ? item.GetItemDataToSave() : 0;
+        }, 0);
+        public static int GetBabyState(GrabbableObject? baby) => baby == null ? 0 : GetBabyState(baby.gameObject);
+
         public static bool IsSlime(GameObject? obj) => Guard(() => Resolve(obj) != null, false);
         public static bool IsSlime(GrabbableObject? obj) => obj != null && IsSlime(obj.gameObject);
         public static bool IsSlime(EnemyAI? obj) => obj != null && IsSlime(obj.gameObject);
@@ -277,10 +289,27 @@ namespace GoodForBusiness
         public static bool Release(GrabbableObject? slime, string? captorId) => slime != null && Release(slime.gameObject, captorId);
         public static bool Release(EnemyAI? slime, string? captorId) => slime != null && Release(slime.gameObject, captorId);
 
-        /// <summary>Plays the short happy wiggle on every player's game, for a holder that just landed from a leap. Host only. A grown rider ignores it.</summary>
+        /// <summary>Plays the short happy wiggle on every player's game. The holder mod calls it when its creature lands a leap. Host only. A grown rider ignores it.</summary>
         public static bool Wiggle(GameObject? slime) => Guard(() => { var s = Resolve(slime); return s != null && IsHost && s.HoldKind == HoldKind.Friendly && s.Wiggle(); }, false);
         public static bool Wiggle(GrabbableObject? slime) => slime != null && Wiggle(slime.gameObject);
         public static bool Wiggle(EnemyAI? slime) => slime != null && Wiggle(slime.gameObject);
+
+        /// <summary>
+        /// Host only. Spawns the baby described by a GetBabyState value at the position, by the normal spawn path.
+        /// Returns the new GameObject, or null when refused (not host, no round, in orbit, bad position) or on a fault.
+        /// A retired, unknown or garbage state gives a plain Equipment baby. A baby with the grown flag becomes a creature
+        /// by the normal path, as after a save load. OnHatched fires for the new object. Nothing depends on the old GameObject.
+        /// </summary>
+        public static GameObject? SpawnBaby(int state, Vector3 position) => Guard<GameObject?>(() =>
+        {
+            var round = StartOfRound.Instance;
+            var prefab = BabySlimeRegistration.Prefab;
+            var verdict = HoldRules.CheckSpawnBaby(IsHost, round != null, round != null && round.inShipPhase, prefab != null,
+                position.x, position.y, position.z);
+            if (verdict != SpawnBabyVerdict.Ok || round == null || prefab == null) return null;
+            bool inShip = round.elevatorTransform != null && round.shipInnerRoomBounds != null && ShipClearance.InShip(position);
+            return EggHatcher.SpawnBabyWithState(round, prefab, state, position, inShip);
+        }, null);
 
         // ---- Hooks ----
 
