@@ -108,7 +108,7 @@ Sell Bodies body items are scrap, so a slime also eats a dead monster body at it
 
 ## Store
 
-With `[Slime Egg] SoldInStore` on (the default), the Company store sells the **Slime Egg** for 100 credits (`StorePrice`). Type `buy slime egg` (the dropship brings it) or `info slime egg`. It is the same egg as a found one: it hatches into a random kind and sells for the egg's scrap `Value`, not its price. The store's quota sales can discount it like any item. An Equipment Slime never spits out an egg.
+With `[Slime Egg] SoldInStore` on (the default), the Company store sells the **Slime Egg** for 60 credits (`StorePrice`). Type `buy slime egg` (the dropship brings it) or `info slime egg`. It is the same egg as a found one: it hatches into a random kind and sells for the egg's scrap `Value`, not its price. The store's quota sales can discount it like any item. An Equipment Slime never spits out an egg.
 
 ## Terminal
 
@@ -145,7 +145,7 @@ The most useful settings:
 - `EnableMod` (default true): turns the mod on. It must match on all players.
 - `DebugLogging` (default true): writes detailed lines to the log.
 - `[Slime Kinds]`: the host turns each kind on or off.
-- `[Slime Egg]` `Rarity` (default 15) and `StorePrice` (default 100): how often eggs spawn and what the store charges.
+- `[Slime Egg]` `Rarity` (default 15) and `StorePrice` (default 60): how often eggs spawn and what the store charges.
 - `NeverEatNames` (default `Apparatus, Shopping Cart, Belt bag, Utility Belt, Key`): items a slime refuses.
 - `BounceOnSlimes` (default true): false gives the game's normal fall damage.
 - `SlimesWander` (default true): grown slimes wander near the ship.

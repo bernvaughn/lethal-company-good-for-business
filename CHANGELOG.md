@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The full settings list moved to docs/SETTINGS.md on GitHub. The store page now shows a short list of the most useful settings.
+- A slime egg costs 60 credits in the store by default (was 100), so a new crew can buy one with its starting credits.
 
 ## 0.1.0 - 2026-12-31
 

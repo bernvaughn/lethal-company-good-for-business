@@ -5,7 +5,7 @@ namespace GoodForBusiness.Tests
 {
     public class SlimeEggStoreTests
     {
-        [Fact] public void DefaultPriceIs100() => Assert.Equal(100, ConfigRules.StorePriceDefault);
+        [Fact] public void DefaultPriceIs60() => Assert.Equal(60, ConfigRules.StorePriceDefault);
 
         [Theory]
         [InlineData(100, 100)]
