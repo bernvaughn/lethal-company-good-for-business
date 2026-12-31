@@ -33,6 +33,29 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void Idle_StaysOnTheCompanyMoon()
+        {
+            var i = Base(ScavPhase.Idle);
+            Assert.Equal(ScavAction.GoToTarget, ScavengerTrip.Decide(i));
+            i.OnCompanyMoon = true;
+            Assert.Equal(ScavAction.Stay, ScavengerTrip.Decide(i));
+        }
+
+        [Fact]
+        public void RunningTrip_IgnoresTheCompanyFlag()
+        {
+            var i = Base(ScavPhase.ToTarget);
+            var before = ScavengerTrip.Decide(i);
+            i.OnCompanyMoon = true;
+            Assert.Equal(before, ScavengerTrip.Decide(i));
+        }
+
+        [Theory]
+        [InlineData(0, false, true)] [InlineData(1, false, false)] [InlineData(0, true, false)] [InlineData(2, true, false)]
+        public void LoadGone_OnlyWhenNothingIsLeft(int items, bool player, bool gone)
+            => Assert.Equal(gone, ScavengerTrip.LoadGone(items, player));
+
+        [Fact]
         public void Idle_StartsWhenLandedWithRoute()
         {
             Assert.Equal(ScavAction.GoToTarget, ScavengerTrip.Decide(Base(ScavPhase.Idle)));

@@ -33,6 +33,8 @@ namespace GoodForBusiness.Slimes
 
         private readonly BusinessGooAI _goo;
         private ScavPhase _phase = ScavPhase.Idle;
+        private ulong _bodyId;
+        private int _companyLogged = -1;
         private GrabbableObject? _body;           // a Sell Bodies body (grown trip)
         private DeathRecord? _death;              // a crewmate death
         private Vector3 _goal;
@@ -123,7 +125,23 @@ namespace GoodForBusiness.Slimes
                     GaveUp = _goo.TripGaveUp,
                     ReachSeconds = cfg.ScavengerReachSeconds.Value,
                     ReachElapsed = Time.time - _reachStart,
+                    OnCompanyMoon = ItemPool.IsCompanyScene(round.currentLevel != null ? round.currentLevel.sceneName : null),
                 };
+                if ((_phase == ScavPhase.Carry || _phase == ScavPhase.CarryOut) && !_spitting)
+                {
+                    _items.RemoveAll(it => it == null || it.NetworkObject == null || !it.NetworkObject.IsSpawned);
+                    if (ScavengerTrip.LoadGone(_items.Count, _carriedPlayer >= 0))
+                    {
+                        Log("the load is gone (despawned).");
+                        Finish(true, "load gone");
+                        return true;
+                    }
+                }
+                if (_phase == ScavPhase.Idle && i.OnCompanyMoon)
+                {
+                    if (_companyLogged != SlimeLaunch.LandingId) { _companyLogged = SlimeLaunch.LandingId; Log(ScavengerTrip.CompanyOffLine); }
+                    return false;
+                }
                 if (_phase == ScavPhase.Idle && _goo.ScavInFacility) return TickIdleInside(round, cfg, landed, i.RecallActive);
                 if (_phase == ScavPhase.Idle)
                 {
@@ -384,6 +402,7 @@ namespace GoodForBusiness.Slimes
             {
                 Name = g.itemProperties != null ? g.itemProperties.itemName : "",
                 InCart = PorterRun.InCart(g),
+                OnCompanyCounter = SellCounterWatch.Has(g),
             });
 
         private void LogSkipped(GrabbableObject g, ulong id, string reason)
@@ -400,7 +419,8 @@ namespace GoodForBusiness.Slimes
             _body = body;
             _death = null;
             _bodyName = body.itemProperties != null ? body.itemProperties.itemName : "body";
-            Claimed.Add(body.NetworkObject.NetworkObjectId);
+            _bodyId = body.NetworkObject.NetworkObjectId;
+            Claimed.Add(_bodyId);
             if (body is DeadSlimeItem ds) Log($"takes Dead Slime ({ds.SlimeKind}).");
         }
 
@@ -681,10 +701,11 @@ namespace GoodForBusiness.Slimes
 
         private void ReleaseCandidate(bool ignoreIt)
         {
-            if (_body != null && _body.NetworkObject != null)
+            if (_bodyId != 0)
             {
-                Claimed.Remove(_body.NetworkObject.NetworkObjectId);
-                if (ignoreIt) _ignore[_body.NetworkObject.NetworkObjectId] = Time.time + IgnoreSeconds;
+                Claimed.Remove(_bodyId);
+                if (ignoreIt && _body != null) _ignore[_bodyId] = Time.time + IgnoreSeconds;
+                _bodyId = 0;
             }
             if (_death != null) ScavengerDeaths.Release(_death);
             _body = null;
@@ -973,7 +994,8 @@ namespace GoodForBusiness.Slimes
             if (abort) { ReleaseCandidate(true); Log("trip ended: " + why + "."); }
             else
             {
-                if (_body != null && _body.NetworkObject != null) Claimed.Remove(_body.NetworkObject.NetworkObjectId);
+                if (_bodyId != 0) Claimed.Remove(_bodyId);
+                _bodyId = 0;
                 _body = null;
                 _death = null;
             }
