@@ -19,7 +19,12 @@ namespace GoodForBusiness.Tests
     public class HostOnlyEffectsTests
     {
         private static readonly Regex Sink = new Regex(
-            @"\b(PlayOneShot|PlayClipAtPoint|DisplayTip|SetFace|GooBurst\.Spawn|SpawnBurst)\s*\(|\bParticleSystem\b.*\.(Play|Emit)\(|\.Emit\(", RegexOptions.Compiled);
+            @"\b(PlayOneShot|PlayClipAtPoint|DisplayTip|SetFace|GooBurst\.Spawn|SpawnBurst)\s*\(" // sounds, tips, faces, bursts
+            + @"|\.Emit\(|\b\w*(particle|Particle|ps|Ps|burst|Burst)\w*\.Play\(" // particles
+            + @"|\b\w*([aA]udio|[sS]ource|[sS]fx|[sS]ound)\w*\.Play\(" // AudioSource.Play
+            + @"|\b\w*[lL]ight\w*\.(enabled|intensity|range|color)\s*=[^=]" // light writes
+            + @"|\bSlimeVisualFactory\.(SetEmotion|SetFace)\s*\(" // class-qualified: the sync has its own SetEmotion
+            + @"|\b(?!Show(Tip|Warning)\b)Show[A-Z]\w*\s*\(", RegexOptions.Compiled); // the mod's Show* visual methods
         private static readonly Regex Marker = new Regex(@"//\s*(client path:\s*(\w+)|host-only effect:\s*\S)", RegexOptions.Compiled);
         private static readonly Regex HostIf = new Regex(@"\bif\s*\(\s*(this\.)?(IsServer|IsHost)\b(?!\s*&&\s*!)(?![^)]*\|\|)", RegexOptions.Compiled);
         private static readonly Regex GuardReturn = new Regex(@"\bif\s*\(\s*!\s*(this\.)?(IsServer|IsHost)\b[^;{]*\)\s*(return|\{\s*return)", RegexOptions.Compiled);
@@ -34,7 +39,6 @@ namespace GoodForBusiness.Tests
             int depth = 0;
             bool pendingBlock = false;      // saw a host if or [ServerRpc]; the next { opens the region
             bool pendingClass = false;
-            bool inLambdaNone = true;
             for (int i = 0; i < lines.Length; i++)
             {
                 string raw = lines[i];
@@ -44,7 +48,7 @@ namespace GoodForBusiness.Tests
                 if (Regex.IsMatch(code, @"\bclass\s+\w+Host\b")) pendingClass = true;
                 if (GuardReturn.IsMatch(code) && depth > 0) hostUntil.Push(depth - 1); // to the end of the enclosing block
                 bool inHost = hostUntil.Count > 0;
-                if (inHost && inLambdaNone && Sink.IsMatch(code) && !ClientPath.IsMatch(code))
+                if (inHost && Sink.IsMatch(code) && !ClientPath.IsMatch(code))
                 {
                     string prev = i > 0 ? lines[i - 1] : "";
                     var m = Marker.Match(raw);
@@ -136,6 +140,21 @@ namespace GoodForBusiness.Tests
         public void Fixture_ClientRpcCallAndValueWritePass()
         {
             Assert.Empty(Scan("class A {\n void F() {\n  if (IsServer)\n  {\n   BoingClientRpc();\n   Emotion.Value = 2;\n   SetFace(1); Emotion.Value = 3;\n  }\n }\n}"));
+        }
+
+        [Theory]
+        [InlineData("audio.Play();")]
+        [InlineData("_source.Play();")]
+        [InlineData("burstParticles.Play();")]
+        [InlineData("glowLight.enabled = true;")]
+        [InlineData("lantern.light.intensity = 2f;")]
+        [InlineData("SlimeVisualFactory.SetEmotion(root, 2);")]
+        [InlineData("ShowBeam(target);")]
+        public void Fixture_EachSinkTypeFailsUnderAHostCheck(string call)
+        {
+            Assert.Single(Scan("class A {\n void F() {\n  if (IsServer)\n  {\n   " + call + "\n  }\n }\n}"));
+            Assert.Empty(Scan("class A {\n void F() {\n  if (IsServer)\n  {\n   " + call + " // host-only effect: test\n  }\n }\n}"));
+            Assert.Empty(Scan("class A {\n void F() {\n  " + call + "\n }\n}"));
         }
 
         [Fact]

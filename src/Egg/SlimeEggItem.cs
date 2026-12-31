@@ -33,6 +33,17 @@ namespace GoodForBusiness.Egg
             ApplyFixedLook();
         }
 
+        public override void EquipItem()
+        {
+            base.EquipItem();
+            try
+            {
+                var net = GameNetworkManager.Instance;
+                if (net != null && playerHeldBy != null && playerHeldBy == net.localPlayerController) FirstTips.Show(FirstTip.Egg);
+            }
+            catch (System.Exception e) { ModLog.WarnEvery("Could not show the egg tip: " + e.Message); }
+        }
+
         public override void Update()
         {
             base.Update();

@@ -247,6 +247,7 @@ namespace GoodForBusiness.Slimes
                 transform.SetParent(round.elevatorTransform, true);
             LogWhere(_recreated ? "spawned (recreated)" : "spawned");
             SlimeBounceLocal.Targets.Add(this);
+            FirstTips.Show(FirstTip.Grown, Kind);
             if (!IsServer) return;
             _plan.Rest(UnityEngine.Random.Range(2f, 6f));
             _nextRoll = Time.time + UnityEngine.Random.Range(10f, 30f);
@@ -355,8 +356,15 @@ namespace GoodForBusiness.Slimes
             finally { _explosionHitting = false; _pendingAttacker = null; _pendingCause = null; }
         }
 
+        private bool _tooBigTipChecked;
+
         public override void Update()
         {
+            if (!_tooBigTipChecked && IsSpawned && IsTooBig)
+            {
+                _tooBigTipChecked = true;
+                FirstTips.Show(FirstTip.TooBig);
+            }
             if (IsServer && IsSpawned)
             {
                 PublishGiantState();
