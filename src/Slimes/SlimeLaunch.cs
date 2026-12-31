@@ -28,6 +28,8 @@ namespace GoodForBusiness.Slimes
             /// <summary>A door flight: From, Via1 (inside the door), Via2 (outside the door), To. Leg times and peaks are set.</summary>
             public bool HasRoute, Started, ArcStarted, TouchedDown;
             public Vector3 Via1, Via2;
+            /// <summary>A shaft flight: From, a hop to the near column (Via1), then a rise or fall to To. The host shaft crossing owns the end.</summary>
+            public bool Shaft, ShaftDown;
             public float[] Legs = new float[0], Peaks = new float[0];
         }
 
@@ -107,7 +109,7 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Every peer. Starts the arc now.</summary>
         public static void Begin(SlimeNetworkSync sync, BusinessGooAI? goo, Vector3 from, Vector3 to, float duration, float peak,
-            float delay = 0f, bool local = false, bool route = false, Vector3 via1 = default, Vector3 via2 = default, float windUp = 0f, bool super = false, float strength = 0f, bool aboard = false)
+            float delay = 0f, bool local = false, bool route = false, Vector3 via1 = default, Vector3 via2 = default, float windUp = 0f, bool super = false, float strength = 0f, bool aboard = false, bool shaft = false, bool shaftDown = false)
         {
             if (sync == null) return;
             Cancel(sync);
@@ -120,7 +122,8 @@ namespace GoodForBusiness.Slimes
                 sync.transform.position = from;
                 from = ship.InverseTransformPoint(from);
                 to = ship.InverseTransformPoint(to);
-                if (route) { via1 = ship.InverseTransformPoint(via1); via2 = ship.InverseTransformPoint(via2); }
+                if (route || shaft) via1 = ship.InverseTransformPoint(via1);
+                if (route) via2 = ship.InverseTransformPoint(via2);
                 _localFlights++;
                 if (!aboard) HoldDoorView(round);
             }
@@ -140,6 +143,14 @@ namespace GoodForBusiness.Slimes
                 flight.Legs = DoorRoute.Durations((from.x, from.y, from.z), (via1.x, via1.y, via1.z), duration);
                 flight.Peaks = DoorRoute.Peaks(peak);
                 flight.Duration = DoorRoute.Total(flight.Legs);
+            }
+            if (shaft)
+            {
+                flight.Shaft = true;
+                flight.ShaftDown = shaftDown;
+                flight.Via1 = via1;
+                flight.Legs = ShaftJump.Durations((from.x, from.y, from.z), (via1.x, via1.y, via1.z), (to.x, to.y, to.z));
+                flight.Duration = ShaftJump.Total(flight.Legs);
             }
             Active.Add(flight);
             Members.Add(sync);
@@ -221,7 +232,9 @@ namespace GoodForBusiness.Slimes
                         f.Goo?.PlayBoing(f.Strength);
                         SuperJumpPuff.At(tr.position);
                     }
-                    if (f.HasRoute)
+                    if (f.Shaft)
+                        p = ShaftJump.Position((f.From.x, f.From.y, f.From.z), (f.Via1.x, f.Via1.y, f.Via1.z), (f.To.x, f.To.y, f.To.z), f.Legs, f.ShaftDown, Mathf.Max(0f, t));
+                    else if (f.HasRoute)
                     {
                         p = DoorRoute.Position(new[] { (f.From.x, f.From.y, f.From.z), (f.Via1.x, f.Via1.y, f.Via1.z), (f.Via2.x, f.Via2.y, f.Via2.z), (f.To.x, f.To.y, f.To.z) },
                             f.Legs, f.Peaks, t);
@@ -232,7 +245,7 @@ namespace GoodForBusiness.Slimes
                     else tr.position = new Vector3(p.x, p.y, p.z);
                     if (f.Super && t >= 0f && t < f.Duration) f.Visual?.SetFlightPose(SuperJumpPose.Flight(t / f.Duration), SuperJumpPose.TumbleDegrees(t), FlightDir(f, round));
                     if (host && f.Goo != null) f.Goo.serverPosition = tr.position;
-                    if (host && f.Goo != null)
+                    if (host && f.Goo != null && !f.Shaft)
                     {
                         if (!f.ArcStarted && t >= 0f) { f.ArcStarted = true; f.Goo.OnLaunchArcStart(); }
                         if (!f.TouchedDown && t >= f.Duration) { f.TouchedDown = true; f.Goo.OnLaunchTouchdown(); }
@@ -251,7 +264,7 @@ namespace GoodForBusiness.Slimes
                     Active.RemoveAt(i);
                     EndLocal(f);
                     Reparent(f.Sync);
-                    if (host && f.Goo != null) f.Goo.OnLaunchLanded();
+                    if (host && f.Goo != null && !f.Shaft) f.Goo.OnLaunchLanded();
                 }
             }
             catch (System.Exception faultEx)
