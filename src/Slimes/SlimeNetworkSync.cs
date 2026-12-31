@@ -976,6 +976,7 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         public void CarryItemClientRpc(NetworkObjectReference itemRef, bool take, Vector3 spot, bool aboardOrPull, ClientRpcParams rpcParams = default)
         {
+            _ = rpcParams; // read by the generated RPC code: targets one client
             try
             {
                 if (!itemRef.TryGet(out var obj)) return;
@@ -999,6 +1000,7 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         public void CarryBodyClientRpc(int playerId, bool take, Vector3 spot, bool aboardOrPull, ClientRpcParams rpcParams = default)
         {
+            _ = rpcParams; // read by the generated RPC code: targets one client
             try
             {
                 if (take) SlimeCarry.TakeBody(transform, playerId, aboardOrPull, spot);
@@ -1022,6 +1024,7 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         public void CasinoChipClientRpc(NetworkObjectReference itemRef, int value, ClientRpcParams rpcParams = default)
         {
+            _ = rpcParams; // read by the generated RPC code: targets one client
             if (IsServer && !IsHost) return;
             if (!itemRef.TryGet(out var obj)) return;
             var grab = obj.GetComponent<GrabbableObject>();

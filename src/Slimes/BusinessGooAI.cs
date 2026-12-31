@@ -1679,6 +1679,7 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         internal void PorterGrabClientRpc(NetworkObjectReference itemRef, int slot, int count, ClientRpcParams rpcParams = default)
         {
+            _ = rpcParams; // read by the generated RPC code: targets one client
             if (!itemRef.TryGet(out var obj)) return;
             var item = obj.GetComponent<GrabbableObject>();
             if (item == null) return;
