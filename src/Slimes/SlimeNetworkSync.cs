@@ -496,7 +496,7 @@ namespace GoodForBusiness.Slimes
             var goo = GetComponent<BusinessGooAI>();
             if (goo != null && goo.isEnemyDead) return false;
             bool grewNow = ApplyFed(amount, " (API)", true);
-            FedClientRpc(-1, default, grewNow, amount, "API");
+            FedClientRpc(-1, default, grewNow, amount, "API", FeedTipRules.None);
             return true;
         }
 
@@ -895,7 +895,7 @@ namespace GoodForBusiness.Slimes
                     string cookName = item.itemProperties != null ? item.itemProperties.itemName : "item";
                     if (pot != null && pot.Take(item))
                     {
-                        FedClientRpc((int)sender.playerClientId, itemRef, false, 0, cookName);
+                        FedClientRpc((int)sender.playerClientId, itemRef, false, 0, cookName, FeedTipRules.None);
                         if (itemObj.IsSpawned) itemObj.Despawn();
                         pot.AfterTake();
                     }
@@ -937,10 +937,11 @@ namespace GoodForBusiness.Slimes
                         chipPart = LuckyChips.Split(value, UnityEngine.Random.value).Chips;
                 }
                 int keptPart = value - chipPart;
+                bool grownBefore = Grown.Value;
                 bool grewNow = ApplyFed(keptPart, note, true, source);
 
                 string itemName = item.itemProperties != null ? item.itemProperties.itemName : "item";
-                FedClientRpc((int)sender.playerClientId, itemRef, grewNow, keptPart, itemName);
+                FedClientRpc((int)sender.playerClientId, itemRef, grewNow, keptPart, itemName, FeedTipRules.Pick(grownBefore, lucky, false));
                 if (itemObj.IsSpawned) itemObj.Despawn();
                 if (luckyLog != null && chipPart == 0 && !(chipPrefab != null && LuckyChips.Pays(GoodForBusinessPlugin.ModConfig.LuckyFeedPaysChips.Value, true, value)))
                     ModLog.Debug(luckyLog);
@@ -1138,13 +1139,13 @@ namespace GoodForBusiness.Slimes
                 ? (int)System.Math.Min(int.MaxValue, SizeStages.NextThreshold(Goo.SizeStage.Value, Cost.Value, SizeConfig.CostsFor(SlimeKind)) - Fed.Value)
                 : TestHotkeys.FeedToGrow(Fed.Value, Cost.Value);
             bool grewNow = ApplyFed(System.Math.Max(1, need), "", false);
-            FedClientRpc(-1, default, grewNow, 0, "test");
+            FedClientRpc(-1, default, grewNow, 0, "test", FeedTipRules.None);
             return true;
         }
 
         /// <summary>Runs on every peer. Starts the eat show, removes the item from the holder's slot and plays the sounds.</summary>
         [ClientRpc]
-        public void FedClientRpc(int playerIndex, NetworkObjectReference itemRef, bool grewNow, int amount, string itemName)
+        public void FedClientRpc(int playerIndex, NetworkObjectReference itemRef, bool grewNow, int amount, string itemName, int tip)
         {
             try
             {
@@ -1157,8 +1158,9 @@ namespace GoodForBusiness.Slimes
                 catch (System.Exception e) { ModLog.WarnEvery($"Eat show failed: {e.Message}"); }
                 if (item != null) HeldItems.RemoveFromHolder(round!.allPlayerScripts[playerIndex], item);
                 var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
-                if (round != null && local != null && playerIndex >= 0 && playerIndex < round.allPlayerScripts.Length && round.allPlayerScripts[playerIndex] == local)
-                    FirstTips.Show(FirstTip.Feed);
+                bool feederIsLocal = round != null && local != null && playerIndex >= 0 && playerIndex < round.allPlayerScripts.Length && round.allPlayerScripts[playerIndex] == local;
+                var tipToShow = FeedTipRules.ToShow(tip, feederIsLocal);
+                if (tipToShow.HasValue) FirstTips.Show(tipToShow.Value);
                 FedEvent?.Invoke(grewNow);
                 GoodForBusinessAPI.RaiseFed(gameObject, itemName, amount);
                 if (grewNow) GoodForBusinessAPI.RaiseGrew(gameObject, Goo != null ? 1 + Goo.SizeStage.Value : 1);
