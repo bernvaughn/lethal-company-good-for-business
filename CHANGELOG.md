@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: slimes that fly home at take-off no longer pile at the ship door (owner play test 2026-12-30, build cb4d557). In orbit and during take-off the doorway keep-out refuses no hop, and a hop out of the zone is never refused. Take-off arrivals land on claimed spots spread over the cabin. Crowd searches reach the whole cabin, and a slime on top of another is never held by crowd rest.
 - Casino Slimes super jump through the entrance and jump out if the walk home stalls. They share the floor scan, land farther past railings, avoid stalled routes and choose separate games when possible.
 
 - Fix: Slimes wait 5 to 10 seconds when the ship or ramp fills up. They retry sooner when a neighbour leaves. Heavy searches share a frame budget. Debug logging reports frame costs every five seconds. Terrain probes now avoid Unity collider warnings. In-game performance awaits a play test.

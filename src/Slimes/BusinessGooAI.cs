@@ -1979,17 +1979,17 @@ namespace GoodForBusiness.Slimes
         /// Host only. Moves the slime to a clear spot near "near" that differs from where it stands. Steps: a spot within 6 m,
         /// within 12 m, a safe floor point of the walk map, the inside of the door. Returns true when it moved.
         /// </summary>
-        private bool RescueNear(Vector3 near, string reason, bool keepFromDoor, SpotClaims? claims = null, bool crowd = false)
+        private bool RescueNear(Vector3 near, string reason, bool keepFromDoor, SpotClaims? claims = null, bool crowd = false, bool forceDoor = false)
         {
             float r = TargetRadius;
             float minMove = UnstickSteps.MinMoveFor(r);
-            float fromDoor = keepFromDoor ? ShipClearance.DoorKeepOut + r : 0f;
+            float fromDoor = keepFromDoor && (forceDoor || ShipClearance.KeepOutActive(StartOfRound.Instance)) ? ShipClearance.DoorKeepOut + r : 0f;
             var round = StartOfRound.Instance;
             Vector3 spot = default;
             var used = UnstickSteps.Run((step, search) =>
             {
                 // A crowd may only move to a free spot. Forced moves still have their safety fallbacks.
-                if (crowd && step != UnstickStep.Near) return false;
+                if (crowd && step != UnstickStep.Near && step != UnstickStep.Wide) return false;
                 switch (step)
                 {
                     case UnstickStep.Near:
@@ -2045,11 +2045,11 @@ namespace GoodForBusiness.Slimes
             bool solid = !ShipClearance.IsBodyClear(pos, pos.y, r * 0.85f, TargetProbe, transform, out var hit);
             if (solid)
                 reason = $"overlaps {(hit != null ? hit.name + " (layer " + LayerMask.LayerToName(hit.gameObject.layer) + ")" : "something")}";
+            else if (OverlapsOtherSlime(pos, r))
+                reason = "overlaps another slime"; // before crowd rest, so a stacked slime is never held where it is
             else if (CrowdResting(round)) return false;
             else if (_stuck.RescueDue(Time.time))
                 reason = $"no hop for {StuckWatch.RescueSeconds:0} s, last refusal {_stuck.LastRefusal}";
-            else if (OverlapsOtherSlime(pos, r))
-                reason = "overlaps another slime";
             if (reason == null) return false;
             if (!BeginSearch(out var turn))
             {
@@ -2060,10 +2060,32 @@ namespace GoodForBusiness.Slimes
             {
                 bool crowd = !solid && EligibleForCrowdRest(round);
                 bool moved = RescueNear(pos, reason, true, crowd: crowd);
+                if (!moved && crowd && !solid && OverlapsOtherSlime(pos, r)) moved = SeparatingHop(pos, r);
                 if (moved) _crowd.Success();
                 else if (crowd) CrowdFail();
                 return moved;
             }
+        }
+
+        /// <summary>A full cabin: a slime on top of another hops away from the bodies it overlaps. The hop rules allow a hop out of a pile.</summary>
+        private bool SeparatingHop(Vector3 pos, float r)
+        {
+            if (_hopper == null || _hopper.IsHopping) return false;
+            var overlapping = new List<(float x, float z)>();
+            foreach (var o in GooSpawner.Live.ToArray())
+            {
+                if (o == null || o == this || o.isEnemyDead || o.IsAway || o.InFacility || o.IsTooBig || o.Captured) continue;
+                if (Flat(o.transform.position, pos) < r + o.BodyRadius - Separation.Tolerance) overlapping.Add((o.transform.position.x, o.transform.position.z));
+            }
+            if (overlapping.Count == 0) return false;
+            float head = Separation.AwayHeading((pos.x, pos.z), overlapping, NetworkObjectId);
+            float hop = Mathf.Max(2f * r + 1f, 2f);
+            foreach (float off in new[] { 0f, 0.785f, -0.785f, 1.571f, -1.571f })
+            {
+                var goal = pos + new Vector3(Mathf.Sin(head + off), 0f, Mathf.Cos(head + off)) * hop;
+                if (_hopper.TryHopToward(goal, HopRules.Default(false))) return true;
+            }
+            return false;
         }
 
         private bool OverlapsOtherSlime(Vector3 pos, float r)
@@ -2087,6 +2109,7 @@ namespace GoodForBusiness.Slimes
         {
             if (!force)
             {
+                if (!ShipClearance.KeepOutActive(round)) return; // in orbit the doorway is free floor
                 if (!round.hangarDoorsClosed && !round.shipIsLeaving) return;
                 if (Time.time < _nextDoorwayCheck) return;
                 _nextDoorwayCheck = Time.time + 0.5f;
@@ -2095,7 +2118,7 @@ namespace GoodForBusiness.Slimes
             if (!ShipClearance.DoorZone(transform.position, BodyRadius)) return;
             if (force)
             {
-                RescueNear(transform.position, "cleared the doorway", true, claims);
+                RescueNear(transform.position, "cleared the doorway", true, claims, forceDoor: true);
                 return;
             }
             if (CrowdResting(round)) return;
@@ -2217,7 +2240,8 @@ namespace GoodForBusiness.Slimes
             if (!IsTooBig)
             {
                 float r = TargetRadius;
-                if (ShipClearance.FindClearSpot(home, r, TargetProbe, transform, ShipRecall.Active ? ShipRecall.Claims : null, ShipClearance.DoorKeepOut + r, out var spot, maxCandidates: ShipRecall.Active ? ShipRecall.SpotLimit() : int.MaxValue))
+                var seed = ShipRecall.Active && ShipRecall.NextAnchor(home.y) is Vector3 anchor ? anchor : home;
+                if (ShipClearance.FindClearSpot(seed, r, TargetProbe, transform, ShipRecall.Active ? ShipRecall.Claims : null, ShipClearance.DoorKeepOut + r, out var spot, maxCandidates: ShipRecall.Active ? ShipRecall.SpotLimit() : int.MaxValue))
                     home = spot;
             }
             if (ShipRecall.Active) _recallGen = ShipRecall.Generation;

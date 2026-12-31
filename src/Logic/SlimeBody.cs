@@ -63,6 +63,23 @@ namespace GoodForBusiness.Logic
         public const int CrowdLimit = 48;
 
         /// <summary>
+        /// The first candidate that passes the cheap check and the costly check. Only candidates that reach the costly check count
+        /// against the limit, so a crowd search sees far floor past many cheap rejects. Returns -1 when none passes.
+        /// </summary>
+        public static int Pick(IReadOnlyList<(float x, float z)> candidates, Func<(float x, float z), bool> cheapOk, Func<(float x, float z), bool> costlyOk, int limit)
+        {
+            int costly = 0;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                if (!cheapOk(candidates[i])) continue;
+                if (costly >= limit) return -1;
+                costly++;
+                if (costlyOk(candidates[i])) return i;
+            }
+            return -1;
+        }
+
+        /// <summary>
         /// A spiral of spots around start, nearest first. Every spot is inside the box shrunk by radius
         /// and outside the keep-out disc (door x, z, keep-out radius).
         /// </summary>

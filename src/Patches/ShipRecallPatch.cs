@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using GoodForBusiness.Logic;
 using GoodForBusiness.Slimes;
 using HarmonyLib;
@@ -33,6 +34,31 @@ namespace GoodForBusiness.Patches
             return ++_spotCount >= 10 ? ClearSpots.CrowdLimit : int.MaxValue;
         }
 
+        private static List<(float x, float z)> _anchors = new List<(float x, float z)>();
+        private static int _anchorCursor;
+
+        /// <summary>
+        /// The next landing anchor over the cabin floor, farthest from the door first, then around again.
+        /// Null when the cabin has none. A take-off arrival searches for a free spot from here, not from the door.
+        /// </summary>
+        internal static Vector3? NextAnchor(float y)
+        {
+            if (_anchors.Count == 0) return null;
+            var a = _anchors[_anchorCursor++ % _anchors.Count];
+            return new Vector3(a.x, y, a.z);
+        }
+
+        private static void BuildAnchors(StartOfRound round)
+        {
+            _anchors = new List<(float x, float z)>();
+            _anchorCursor = 0;
+            if (round.shipInnerRoomBounds == null || !ShipExit.TryThresholdWorld(round, out var thr)) return;
+            var b = round.shipInnerRoomBounds.bounds;
+            if (ShipWalkMap.ShipExtent(out var extent)) b.Encapsulate(extent);
+            const float r = 0.5f;
+            _anchors = ArrivalSpread.Anchors((b.min.x, b.min.z), (b.max.x, b.max.z), (thr.x, thr.z), r, ShipClearance.DoorKeepOut + r);
+        }
+
         public static void Begin()
         {
             if (Active) return;
@@ -43,6 +69,7 @@ namespace GoodForBusiness.Patches
             Claims.Clear();
             var round = StartOfRound.Instance;
             if (round == null || !IsHost) return;
+            BuildAnchors(round);
             if (DistractTally.Landing.Total > 0)
             {
                 ModLog.Debug(DistractTally.Landing.Summary());

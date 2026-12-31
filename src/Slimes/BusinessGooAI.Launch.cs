@@ -518,6 +518,12 @@ namespace GoodForBusiness.Slimes
             _hopper?.CancelForCapture();
             var from = transform.position;
             var to = InsideDoorPoint(r);
+            if (!IsTooBig && ShipRecall.NextAnchor(to.y) is Vector3 anchor)
+            {
+                float tr = TargetRadius;
+                // Claimed, so no two fliers land on one spot.
+                if (ShipClearance.FindClearSpot(anchor, tr, TargetProbe, transform, ShipRecall.Claims, ShipClearance.DoorKeepOut + tr, out var landing, maxSearch: UnstickSteps.WideSearch, maxCandidates: ShipRecall.SpotLimit())) to = landing;
+            }
             var cdoor = CasinoRoute(from);
             if (cdoor != null) distance = Vector3.Distance(cdoor.Outside, to);
             float peak = TakeOffFlight.Peak(distance);
