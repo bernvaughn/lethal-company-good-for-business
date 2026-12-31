@@ -1,3 +1,4 @@
+using GoodForBusiness.Logic;
 using UnityEngine;
 
 namespace GoodForBusiness.Slimes
@@ -14,12 +15,19 @@ namespace GoodForBusiness.Slimes
         private Renderer? _renderer;
         private readonly MaterialPropertyBlock _block = new MaterialPropertyBlock();
         private float _shown = -1f;
+        private Renderer? _coreRenderer;
+        private GameObject? _core;
+
+        public bool HaloVisible => _renderer != null && _renderer.isVisible;
+        public bool CoreVisible => _coreRenderer != null && _coreRenderer.isVisible;
+        public Renderer? HaloRenderer => _renderer;
 
         public void Run(Transform parent, bool on, float factor, float boost)
         {
             if (!on) { Off(); return; }
             if (_go == null || _pivot == null) Build(parent);
             if (!_go!.activeSelf) _go.SetActive(true);
+            if (_core != null && !_core.activeSelf) _core.SetActive(true);
             float s = BaseStrength * factor * boost;
             if (Mathf.Approximately(s, _shown)) return;
             _shown = s;
@@ -29,6 +37,7 @@ namespace GoodForBusiness.Slimes
             _block.SetColor(GlowMaterials.ColorId, c);
             _block.SetColor(GlowMaterials.EmissiveId, c);
             _renderer.SetPropertyBlock(_block);
+            if (_coreRenderer != null) GlowMaterials.SetCore(_coreRenderer, _block, GlowMaterials.Lantern * GlowCore.Level(s));
         }
 
         public bool IsOn => _go != null && _go.activeSelf;
@@ -36,6 +45,7 @@ namespace GoodForBusiness.Slimes
         public void Off()
         {
             if (_go != null && _go.activeSelf) _go.SetActive(false);
+            if (_core != null && _core.activeSelf) _core.SetActive(false);
             _shown = -1f;
             _aimed = false;
         }
@@ -66,6 +76,19 @@ namespace GoodForBusiness.Slimes
             _renderer.sharedMaterial = GlowMaterials.Additive();
             _renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             _renderer.receiveShadows = false;
+            var core = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            core.name = "LanternBeaconCore";
+            var ccol = core.GetComponent<Collider>();
+            if (ccol != null) Object.Destroy(ccol);
+            core.transform.SetParent(_pivot, false);
+            core.transform.localPosition = new Vector3(0f, Height * 0.5f, 0f);
+            float cw = GlowCore.Width(Width);
+            core.transform.localScale = new Vector3(cw, Height * 0.5f, cw);
+            _coreRenderer = core.GetComponent<Renderer>();
+            _coreRenderer.sharedMaterial = GlowMaterials.Core();
+            _coreRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _coreRenderer.receiveShadows = false;
+            _core = core;
         }
     }
 }

@@ -51,8 +51,62 @@ namespace GoodForBusiness.Slimes
 
         private void OnEnable() { All.Add(this); }
 
+        private int _beaconState = -1;
+        private string _beaconWeather = "";
+        private float _renderLogAt = -1f;
+
+        private static string WeatherName()
+        {
+            var tod = TimeOfDay.Instance;
+            return tod == null ? "unknown" : tod.currentLevelWeather.ToString();
+        }
+
+        private void LogBeacon(bool on, string reason)
+        {
+            int state = on ? 1 : 0;
+            string w = WeatherName();
+            if (state != _beaconState)
+            {
+                _beaconState = state;
+                if (ModLog.DebugOn) ModLog.Debug(GlowLog.Beacon(on, reason, _shownFactor < 0f ? 1f : _shownFactor, w));
+                _renderLogAt = on ? Time.time + 2f : -1f;
+                _beaconWeather = w;
+            }
+            else if (on && w != _beaconWeather)
+            {
+                _beaconWeather = w;
+                _renderLogAt = Time.time + 2f;
+            }
+            if (_renderLogAt > 0f && Time.time >= _renderLogAt)
+            {
+                _renderLogAt = -1f;
+                if (ModLog.DebugOn) LogRender(w);
+            }
+        }
+
+        private void LogRender(string weather)
+        {
+            try
+            {
+                bool fog = false, vol = false;
+                float mfp = 0f;
+                try
+                {
+                    var f = UnityEngine.Rendering.VolumeManager.instance.stack.GetComponent<Fog>();
+                    if (f != null) { fog = f.enabled.value; mfp = f.meanFreePath.value; vol = f.enableVolumetricFog.value; }
+                }
+                catch (System.Exception e) { ModLog.Debug("Glow render: fog read failed: " + e.Message); }
+                var d = GlowMaterials.Describe(GlowMaterials.Additive()).Split('|');
+                ModLog.Debug(GlowLog.Render(weather, fog, mfp, vol, d[0], d[1], GlowMaterials.Additive().renderQueue,
+                    _beacon.HaloVisible, _beacon.CoreVisible));
+            }
+            catch (System.Exception e) { ModLog.Debug("Glow render line failed: " + e.Message); }
+        }
+
         private void OnDisable()
         {
+            if (_beaconState == 1 && ModLog.DebugOn) ModLog.Debug(GlowLog.Beacon(false, "disabled", _shownFactor < 0f ? 1f : _shownFactor, WeatherName()));
+            _beaconState = -1;
             All.Remove(this);
             _beacon.Off();
             _search?.Off(_sync != null && _sync.IsServer);
@@ -99,6 +153,7 @@ namespace GoodForBusiness.Slimes
             if (goo == null) return;
             float boost = StageBonusConfig.GiantBoost(stage, goo.FirstGiantStage.Value);
             _beacon.Run(transform, cfg.GiantBeacon.Value, f, boost);
+            LogBeacon(cfg.GiantBeacon.Value, cfg.GiantBeacon.Value ? "giant on moon" : "GiantBeacon setting off");
             bool leader = IsLeader();
             bool host = _sync != null && _sync.IsServer;
             if (leader && cfg.GiantSearchlight.Value)
@@ -221,6 +276,8 @@ namespace GoodForBusiness.Slimes
                 if (giant) RunGiant(stage);
                 else
                 {
+                    if (_beaconState == 1)
+                        LogBeacon(false, _sync.SlimeKind != SlimeType.Lantern || !_sync.Grown.Value ? "not a grown Lantern" : "GiantOnMoon false");
                     _beacon.Off();
                     _search?.Off(_sync.IsServer);
                 }

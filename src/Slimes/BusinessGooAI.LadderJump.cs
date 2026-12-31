@@ -202,7 +202,7 @@ namespace GoodForBusiness.Slimes
                     if (many && cands.Count > 17) cands = cands.GetRange(0, 17);
                     var pick = LadderJump.PickLanding(T3(pos), t, cands, _climbReal,
                         c => { var f = FloorAt(round, c.x, c.y, c.z); return f.HasValue ? T3(f.Value) : ((float, float, float)?)null; },
-                        l => (!forced || LadderJump.IsEscape(T3(pos), l)) && LadderJump.FirstClearPeak(T3(pos), l, LadderJump.ArcPeaks(pos.y, l.y), p => ArcBlockedAt(round, p, arcR)) >= 0);
+                        l => (!forced || LadderJump.IsEscape(T3(pos), l)) ? LadderJump.ClearPeak(T3(pos), l, LadderJump.ArcPeaks(pos.y, l.y), p => ArcBlockedAt(round, p, arcR)) : null);
                     if (DriveDeadline.Expired) { _nextLadderTry = 0f; return false; }
                     tried += pick.Tried;
                     foreach (var tp in pick.TriedPoints) if (_refusedPoints.Count < LadderJump.MaxLoggedPoints) _refusedPoints.Add(tp);
@@ -210,7 +210,7 @@ namespace GoodForBusiness.Slimes
                     arcSeen |= pick.ArcRefused;
                     if (!pick.Found) continue;
                     landing = new Vector3(pick.Point.x, pick.Point.y, pick.Point.z);
-                    peak = LadderJump.ArcPeaks(pos.y, landing.y)[LadderJump.FirstClearPeak(T3(pos), pick.Point, LadderJump.ArcPeaks(pos.y, landing.y), p => ArcBlockedAt(round, p, arcR))];
+                    peak = pick.Peak;
                     reason = LadderRefusal.None;
                     break;
                 }

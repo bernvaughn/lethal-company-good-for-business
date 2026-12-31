@@ -318,7 +318,7 @@ namespace GoodForBusiness.Tests
         {
             var end = (-76f, -1.9f, -18f); // the climb end lies in the wall face
             var cands = LadderJump.LandingCandidates(Start, end, Route((-76f, -1.9f, -18f), (-90f, 2.8f, -18f), (-113.2f, 2.8f, -17.7f)));
-            var pick = LadderJump.PickLanding(Start, end, cands, true, TopOnly, l => true);
+            var pick = LadderJump.PickLanding(Start, end, cands, true, TopOnly, l => 1f);
             Assert.True(pick.Found);
             Assert.True(pick.Point.y - Start.y >= 1f);
         }
@@ -328,7 +328,7 @@ namespace GoodForBusiness.Tests
         {
             var end = (-76f, -1.9f, -18f);
             var cands = LadderJump.LandingCandidates(Start, end, Route((-76f, -1.9f, -18f), (-90f, 2.8f, -18f)));
-            var pick = LadderJump.PickLanding(Start, end, cands, true, c => (c.x, -2f, c.z), l => true);
+            var pick = LadderJump.PickLanding(Start, end, cands, true, c => (c.x, -2f, c.z), l => 1f);
             Assert.False(pick.Found);
             Assert.Equal(cands.Count, pick.Tried);
         }
@@ -365,11 +365,59 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void PickLandingCarriesThePeakFromOneSearch()
+        {
+            int calls = 0;
+            var pick = LadderJump.PickLanding((0f, 0f, 0f), (5f, 3f, 0f), new[] { (5f, 3f, 0f) }, false, c => c, l => { calls++; return 4.5f; });
+            Assert.True(pick.Found);
+            Assert.Equal(4.5f, pick.Peak);
+            Assert.Equal(1, calls);
+        }
+
+        [Fact]
+        public void DeadlineExpiringInsideTheArcSearchPicksNothingAndDoesNotThrow()
+        {
+            var saved = DriveDeadline.Current;
+            try
+            {
+                DriveDeadline.Current = new DriveDeadline(System.Diagnostics.Stopwatch.GetTimestamp(), System.Diagnostics.Stopwatch.Frequency * 60);
+                var from = (0f, 0f, 0f); var to = (5f, 3f, 0f);
+                var pick = LadderJump.PickLanding(from, to, new[] { to }, false, c => c,
+                    l => LadderJump.ClearPeak(from, l, LadderJump.ArcPeaks(0f, l.y), p =>
+                    {
+                        DriveDeadline.Current = new DriveDeadline(1, System.Diagnostics.Stopwatch.Frequency);
+                        return false;
+                    }));
+                Assert.False(pick.Found);
+            }
+            finally { DriveDeadline.Current = saved; }
+        }
+
+        [Fact]
+        public void DeadlineExpiringAfterASuccessfulSearchKeepsAValidPeak()
+        {
+            var saved = DriveDeadline.Current;
+            try
+            {
+                var from = (0f, 0f, 0f); var to = (5f, 3f, 0f);
+                var pick = LadderJump.PickLanding(from, to, new[] { to }, false, c => c, l =>
+                {
+                    var r = LadderJump.ClearPeak(from, l, LadderJump.ArcPeaks(0f, l.y), p => false);
+                    DriveDeadline.Current = new DriveDeadline(1, System.Diagnostics.Stopwatch.Frequency);
+                    return r;
+                });
+                Assert.True(pick.Found);
+                Assert.Equal(LadderJump.ArcPeaks(0f, 3f)[0], pick.Peak);
+            }
+            finally { DriveDeadline.Current = saved; }
+        }
+
+        [Fact]
         public void PickLandingRecordsTheFirstPointsTried()
         {
             var cands = new System.Collections.Generic.List<(float x, float y, float z)>();
             for (int k = 0; k < 10; k++) cands.Add((k, 0f, 0f));
-            var pick = LadderJump.PickLanding((0f, 0f, 0f), (5f, 1.1f, 0f), cands, false, c => null, c => true);
+            var pick = LadderJump.PickLanding((0f, 0f, 0f), (5f, 1.1f, 0f), cands, false, c => null, c => 1f);
             Assert.False(pick.Found);
             Assert.Equal(10, pick.Tried);
             Assert.Equal(LadderJump.MaxLoggedPoints, pick.TriedPoints.Count);
