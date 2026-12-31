@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Store page text corrected to match the mod: the super jump section, the monster attack table removed, the kinds table brought up to date, the optional mods table and known limits fixed, and wrong defaults (`FightBackKinds`, `MonstersToAlwaysKeepClearOf`) corrected. A test now checks the defaults in the most useful settings list.
+
 ## 0.1.1 - 2026-12-31
 
 - The full settings list moved to docs/SETTINGS.md on GitHub. The store page now shows a short list of the most useful settings.

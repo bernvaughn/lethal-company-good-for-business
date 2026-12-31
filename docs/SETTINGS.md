@@ -422,7 +422,7 @@ Flight time is `1.2 + 4.8 x (1 - e^(-m/120))` seconds for `m` metres (never over
 | `FightBackMinStage` | 2 | Smallest size stage that hits back. |
 | `ExplosionDamage` | 6 | Damage of one explosion (Old Bird missile, landmine, lightning, Boomba) on a grown or too-big slime in range. A baby is not hurt. 0 means never. |
 | `FightBackDamage` | 1 | Damage of a slime hit. 0 means never. |
-| `FightBackKinds` | `Equipment,BeeLover` | Kinds that may hit back. |
+| `FightBackKinds` | `Equipment,BeeLover,Lantern,Scout` | Kinds that may hit back. |
 | `DeadSlimeValueShare` | 0.8 | Share of everything a grown slime was fed that its Dead Slime is worth (0 to 1). 0 leaves no item. |
 
 ### Wander
@@ -449,7 +449,7 @@ A door-size slime that grows inside the facility goes home. It walks to the near
 | `CompanyMoonRangeMultiplier` | 2 | On the Company moon a grown slime's range is multiplied by this (1 to 10). |
 | `TurnBackDistancePerSizeStage` | `25,18,12,8` | Metres a monster may come before an idle wandering slime turns back. A slime on a trip uses the two settings below. |
 | `KeepClearMeters` | `10` | A slime on its way to a goal goes around a dangerous monster and keeps this far from it. |
-| `MonstersToAlwaysKeepClearOf` | `Stegosaurus,Red Locust Bees` | Monsters that hurt whatever is near without targeting it. A slime of any size, on a job or roaming, goes around them. The ignore lists still win. A Bee Lover Slime is never kept clear of bees. |
+| `MonstersToAlwaysKeepClearOf` | `Stegosaurus,Red Locust Bees,Turret` | Monsters that hurt whatever is near without targeting it. A slime of any size, on a job or roaming, goes around them. The ignore lists still win. A Bee Lover Slime is never kept clear of bees. |
 | `AlwaysKeepClearMeters` | `12` | How far a slime keeps from those monsters. If its goal is inside, it waits at the edge and retries. |
 | `FleeMeters` | `6` | A dangerous monster this close, or one that chases the slime, makes a slime on a trip flee and give up. |
 | `RetryAfterSeconds` | `15` | Seconds a slime on a trip that backed off from a monster waits before it checks its route again (1 to 120). |
