@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A player who joins late now sees what the Porter, Forager and Scavenger slimes carry, and the chips bags the Casino Slime made (with their scan node). The host sends them again to the new player only. A play test has not checked this.
+- A new test scans the code for a sound, particle, face or tip that starts only under a host check.
+- Save safety: the save has a format number. A bad, unknown or newer grown slime entry no longer breaks loading or erases data, and a save or load error in a slime item can no longer stop the game's own item loop. Tests now round-trip every kind and state.
 - New: one short HUD tip at the first egg, hatch, feed, grown slime and too-big slime, once per save for each player. `[General] ShowFirstTimeTips` (default true) turns them off.
 - Crash breadcrumbs. The mod keeps a ring of recent events (state changes, jobs, super jumps, spawns, RPCs) and writes it to the log with a `FAULT` line when mod code throws, on a scene unload, and with a 30 s heartbeat line. Every patch, RPC handler and update loop now catches and reports once instead of every frame, and a slime that keeps faulting rests for 30 s. The disk log is flushed after each dump. Works with `DebugLogging` off. No new setting. See docs/INTERNALS.md. Not play-tested.
 

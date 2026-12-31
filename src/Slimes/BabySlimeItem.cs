@@ -121,15 +121,32 @@ namespace GoodForBusiness.Slimes
 
         public override int GetItemDataToSave()
         {
-            var sync = Sync;
-            if (sync == null) return BabySlimeSave.Pack(SlimeType.Equipment, 0, false);
-            var kind = sync.SlimeKind == SlimeType.None ? SlimeType.Equipment : sync.SlimeKind;
-            return BabySlimeSave.Pack(kind, sync.Fed.Value, sync.Grown.Value, sync.PersonalSize);
+            try
+            {
+                var sync = Sync;
+                if (sync == null) return BabySlimeSave.Pack(SlimeType.Equipment, 0, false);
+                var kind = sync.SlimeKind == SlimeType.None ? SlimeType.Equipment : sync.SlimeKind;
+                return BabySlimeSave.Pack(kind, sync.Fed.Value, sync.Grown.Value, sync.PersonalSize);
+            }
+            catch (System.Exception e)
+            {
+                ModLog.Warn($"Could not save a baby slime: {e.Message}");
+                return BabySlimeSave.Pack(SlimeType.Equipment, 0, false);
+            }
         }
 
         public override void LoadItemSaveData(int saveData)
         {
             base.LoadItemSaveData(saveData);
+            try { LoadBabyData(saveData); }
+            catch (System.Exception e)
+            {
+                ModLog.Warn($"Could not load a baby slime (save data {saveData}): {e.Message}");
+            }
+        }
+
+        private void LoadBabyData(int saveData)
+        {
             var manager = NetworkManager.Singleton;
             if (manager == null || !manager.IsServer) return;
             if (BabySlimeSave.IsRemovedKind(saveData)) { DropRemovedKind(saveData); return; }

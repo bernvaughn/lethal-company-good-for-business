@@ -169,7 +169,11 @@ namespace GoodForBusiness.Slimes
             _pendingKind = kind;
             _pendingFed = fed;
             _pendingGrown = grown;
-            if (IsSpawned && IsServer) ApplyPending();
+            if (IsSpawned && IsServer)
+            {
+                try { ApplyPending(); }
+                catch (System.Exception e) { ModLog.Warn($"Could not apply saved slime data: {e.Message}"); }
+            }
         }
 
         public override void OnNetworkSpawn()
@@ -180,12 +184,18 @@ namespace GoodForBusiness.Slimes
             Emotion.OnValueChanged += OnEmotionValueChanged;
             Grown.OnValueChanged += OnGrownChanged;
             SetGrabbable(!Grown.Value && !IsCaptured);
-            if (IsServer && _hasPending) ApplyPending();
+            if (IsServer && _hasPending)
+            {
+                try { ApplyPending(); }
+                catch (System.Exception e) { ModLog.Warn($"Could not apply saved slime data: {e.Message}"); }
+            }
+            if (IsServer) LateJoinResend.Hook(NetworkManager);
         }
 
         public override void OnNetworkDespawn()
         {
             All.Remove(this);
+            if (IsServer && All.Count == 0) LateJoinResend.Unhook(NetworkManager);
             Captor.OnValueChanged -= OnCaptorChanged;
             Grown.OnValueChanged -= OnGrownChanged;
             Emotion.OnValueChanged -= OnEmotionValueChanged;
@@ -1093,8 +1103,9 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Runs on every peer. A Scavenger Slime takes or puts down an item. A take may first pull the item to a point.</summary>
         [ClientRpc]
-        public void CarryItemClientRpc(NetworkObjectReference itemRef, bool take, Vector3 spot, bool aboardOrPull)
+        public void CarryItemClientRpc(NetworkObjectReference itemRef, bool take, Vector3 spot, bool aboardOrPull, ClientRpcParams rpcParams = default)
         {
+            _ = rpcParams; // read by the generated RPC code: targets one client
             try
             {
                 try
@@ -1123,8 +1134,9 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Runs on every peer. A Scavenger Slime takes or puts down a player body.</summary>
         [ClientRpc]
-        public void CarryBodyClientRpc(int playerId, bool take, Vector3 spot, bool aboardOrPull)
+        public void CarryBodyClientRpc(int playerId, bool take, Vector3 spot, bool aboardOrPull, ClientRpcParams rpcParams = default)
         {
+            _ = rpcParams; // read by the generated RPC code: targets one client
             try
             {
                 try
@@ -1160,10 +1172,11 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Runs on every peer. Makes a casino chip bag vanish at value 0, as one bought at the ATM does. Makes sure a scan shows it.</summary>
         [ClientRpc]
-        public void CasinoChipClientRpc(NetworkObjectReference itemRef, int value)
+        public void CasinoChipClientRpc(NetworkObjectReference itemRef, int value, ClientRpcParams rpcParams = default)
         {
             try
             {
+                _ = rpcParams; // read by the generated RPC code: targets one client
                 if (IsServer && !IsHost) return;
                 if (!itemRef.TryGet(out var obj)) return;
                 var grab = obj.GetComponent<GrabbableObject>();

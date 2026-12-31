@@ -47,6 +47,38 @@ The host drops slimes with retired IDs 6, 7 and 8 when loading a save. It also d
 
 A kind is unavailable when its `Enable<Kind>` setting is false or the mod it needs is not installed. When the host loads a save, each egg, baby, grown and too-big slime of an unavailable kind (on the ship, in orbit or outside) becomes an available kind. The new kind is a weighted pick using the egg weights (`Weight` of each kind). It keeps its age, size stage, health fraction, position and fed progress. If the growth cost of the new kind is different, the fed total is set to the new kind's threshold for the same stage plus the same fraction of progress to the next stage. Cooking contents are reset unless the new kind holds them. The pick is seeded from the save, so it is the same on every load, and the result is written to the save. Turning a kind back on does not convert anything back. With no kind available, nothing changes. A setting changed during a session counts at the next load. The host sees one tip, such as "2 Casino slimes became other kinds", and the log names each slime (`Kind unavailable: Casino (required mod missing) -> Lantern, size stage 2`). Clients that join later do not see the tip. Dead Slimes keep their kind. Items held by a storage mod convert only if that mod restores them through the game's own item loader. This was not checked. With `ConvertUnavailableKinds` false, a baby or grown slime keeps its kind (a slime that is off by config still acts; one whose mod is missing has no ability), and an egg keeps its kind and picks a new one when it hatches. With no kind on, the egg stays an egg.
 
+## What the save holds
+
+All mod data lives in the current save slot, as ES3 keys and as the one int the game saves with each item.
+
+| Key or item | Holds |
+| --- | --- |
+| `GoodForBusiness_SaveFormat` | The save format number (now 1). A missing key means 1. The mod never lowers it. |
+| `GoodForBusiness_GrownSlimes` | One JSON string: `{"v":1,"slimes":[...]}`. One record per grown slime. |
+| `GoodForBusiness_GrownSlimes_Unreadable` | A copy of grown slime data this build could not read. The mod never reads it. It is deleted when the crew is fired. |
+| `GoodForBusiness_LoreScans` | The kinds the crew scanned, as names separated by commas. |
+| `GoodForBusiness_FirstTips` | Which first-time HUD tips the host saw. A joining client keeps its own record in the separate file `GoodForBusiness_ClientTips`. |
+| Egg item int | The kind id (the `SlimeType` number). |
+| Baby item int | Bits 0-3 kind, bit 4 grown, bits 5-23 fed total, bits 24-30 size code. Forager (15) fills the kind bits. A 16th kind needs a new format, and a test fails until it has one. |
+| Dead Slime item int | The kind id. |
+
+**Saved:** kind, fed total, lifetime fed total (grown slimes only), size stage, size factor, health, position (ship-local), whether the daily ability is used, Cooking contents and the scanned lore.
+
+**Not saved:**
+- The lifetime total of a baby. It reloads as the fed total.
+- A Rescue digest in progress.
+- Chain, trip, carry, job and emotion states. Only the position is saved. On load the slime appears aboard the ship, or on the deck when it is too big. A slime that is away on a trip or on the chain returns to the ship.
+- An item a Porter or Scavenger carries. The slime saves its own position. The item is a normal game item, so the base game saves it by its own rules. This was not checked in a running game.
+
+**Versions.** `SaveFormat.Current` and `GrownSlimeSave.Version` change together. Bump both when an older build could not read the new JSON.
+- A grown slime blob with a newer `v` is held untouched. No grown slime loads, and the mod writes no grown slime data for that session. One warning gives both numbers.
+- An entry whose kind name this build does not know (a newer build wrote it) is kept and written back unchanged. An entry that is corrupt is dropped. One warning counts both.
+- Data that is not JSON, or lacks `v` or `slimes`, is unreadable. It is copied once to the `_Unreadable` key before a save can replace it.
+- A grown slime that throws while it loads stays in the save and is written back.
+- Every item save and load override, and the load patch, catches its own exceptions. A mod error is a log line. It never stops the game's item loop.
+
+**After the mod is removed.** The extra ES3 keys are ignored by the plain game. Slime items keep their item IDs, which are past the end of the plain game's item list. The plain game's loop is not guarded in this repository's references (the reference assembly has no method bodies), so the claim below is **not proven**: it is expected that the plain game cannot build an item with an unknown ID, so slime eggs, babies and Dead Slimes are lost and the ID may stop the load loop for later items. This matches other mods that add items. Grown slimes are not items, so they are simply gone. No fix is made: the mod cannot run when it is removed. Make a copy of the save before you remove the mod.
+
 ## Enemy type names
 
 

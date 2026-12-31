@@ -161,6 +161,11 @@ namespace GoodForBusiness.Patches
     }
 
     /// <summary>The host keeps the scanned kinds by name, so a shifted bestiary index cannot lose them.</summary>
+    /// <remarks>
+    /// A joiner needs no extra message. On first terminal use vanilla calls SyncTerminalValuesServerRpc, and the host
+    /// replies with SyncTerminalValuesClientRpc carrying scannedEnemyIDs, which includes the ids added here.
+    /// Not play-tested yet. See MULTIPLAYER_TESTING.md, section 2.
+    /// </remarks>
     [HarmonyPatch(typeof(Terminal), "Start")]
     internal static class TerminalLoreStartPatch
     {

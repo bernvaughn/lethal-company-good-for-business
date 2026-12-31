@@ -26,27 +26,19 @@ namespace GoodForBusiness.Patches
         [HarmonyPrefix]
         private static void Prefix()
         {
-            try
-            {
-                KindConverter.BeginLoad();
-            }
-            catch (System.Exception faultEx)
-            {
-                ModFault.Report("GrownSlimeLoadPatch.Prefix", faultEx);
-            }
+            try { KindConverter.BeginLoad(); GrownSlimeStore.CheckFormat(); }
+            catch (System.Exception e) { ModFault.Report("GrownSlimeLoadPatch.Prefix", e); }
         }
 
         [HarmonyPostfix]
         private static void Postfix()
         {
-            try
+            try { GrownSlimeStore.Load(); }
+            catch (System.Exception e) { ModFault.Report("GrownSlimeLoadPatch.Postfix", e); }
+            finally
             {
-                GrownSlimeStore.Load();
-                KindConverter.EndLoad();
-            }
-            catch (System.Exception faultEx)
-            {
-                ModFault.Report("GrownSlimeLoadPatch.Postfix", faultEx);
+                try { KindConverter.EndLoad(); }
+                catch (System.Exception e) { ModFault.Report("GrownSlimeLoadPatch.Cleanup", e); }
             }
         }
     }

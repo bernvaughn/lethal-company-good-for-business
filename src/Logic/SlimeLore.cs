@@ -177,7 +177,7 @@ namespace GoodForBusiness.Logic
             var list = new List<SlimeType>();
             if (string.IsNullOrWhiteSpace(text)) return list;
             foreach (var part in text!.Split(','))
-                if (Enum.TryParse<SlimeType>(part.Trim(), true, out var k) && Enum.IsDefined(typeof(SlimeType), k) && !list.Contains(k)) list.Add(k);
+                { var name = part.Trim(); if (name.Length > 0 && !char.IsDigit(name[0]) && name[0] != '-' && Enum.TryParse<SlimeType>(name, true, out var k) && k != SlimeType.None && Enum.IsDefined(typeof(SlimeType), k) && !list.Contains(k)) list.Add(k); }
             return list;
         }
     }

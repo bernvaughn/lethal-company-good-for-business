@@ -34,18 +34,26 @@ namespace GoodForBusiness.Logic
         [JsonProperty("value")] public int Value { get; set; }
     }
 
+    public enum GrownLoadStatus { Ok, Empty, Unreadable, Newer }
+
     public sealed class GrownSlimeLoad
     {
         public GrownSlimeRecord[] Records { get; }
         public string? Warning { get; }
         /// <summary>Kind names of records dropped because the kind was removed, one per record.</summary>
         public IReadOnlyList<string> Removed { get; }
+        public GrownLoadStatus Status { get; }
+        /// <summary>Raw JSON of entries with a kind this build does not know (a newer build wrote them). Written back untouched.</summary>
+        public IReadOnlyList<string> Kept { get; }
 
-        public GrownSlimeLoad(GrownSlimeRecord[] records, string? warning, IReadOnlyList<string>? removed = null)
+        public GrownSlimeLoad(GrownSlimeRecord[] records, string? warning, IReadOnlyList<string>? removed = null,
+            GrownLoadStatus status = GrownLoadStatus.Ok, IReadOnlyList<string>? kept = null)
         {
             Records = records;
             Warning = warning;
             Removed = removed ?? Array.Empty<string>();
+            Status = status;
+            Kept = kept ?? Array.Empty<string>();
         }
     }
 
@@ -67,6 +75,7 @@ namespace GoodForBusiness.Logic
 
     public static class GrownSlimeSave
     {
+        /// <summary>The JSON format version. Bump it together with <see cref="SaveFormat.Current"/>.</summary>
         public const int Version = 1;
 
         private static readonly JsonSerializerSettings Settings = new JsonSerializerSettings
@@ -75,33 +84,58 @@ namespace GoodForBusiness.Logic
             MissingMemberHandling = MissingMemberHandling.Ignore,
         };
 
-        public static string Write(IReadOnlyList<GrownSlimeRecord> records)
+        public static string Write(IReadOnlyList<GrownSlimeRecord> records) => Write(records, null);
+
+        /// <summary>Writes the records, then the kept raw entries unchanged.</summary>
+        public static string Write(IReadOnlyList<GrownSlimeRecord> records, IReadOnlyList<string>? kept)
         {
+            var list = JArray.FromObject(records, JsonSerializer.Create(Settings));
+            if (kept != null)
+                foreach (var raw in kept)
+                {
+                    try { list.Add(JToken.Parse(raw)); }
+                    catch (Exception) { }
+                }
             var root = new JObject
             {
                 ["v"] = Version,
-                ["slimes"] = JArray.FromObject(records, JsonSerializer.Create(Settings)),
+                ["slimes"] = list,
             };
             return root.ToString(Formatting.None);
+        }
+
+        private static bool IsIdentifier(string? name)
+        {
+            if (string.IsNullOrEmpty(name) || name!.Length > 40 || !char.IsLetter(name[0])) return false;
+            foreach (var c in name) if (!char.IsLetterOrDigit(c)) return false;
+            return true;
         }
 
         /// <summary>Never throws. Null or blank means a slot with no slimes.</summary>
         public static GrownSlimeLoad Read(string? json)
         {
             var none = Array.Empty<GrownSlimeRecord>();
-            if (string.IsNullOrWhiteSpace(json)) return new GrownSlimeLoad(none, null);
+            if (string.IsNullOrWhiteSpace(json)) return new GrownSlimeLoad(none, null, null, GrownLoadStatus.Empty);
+            const string unreadable = "Grown slime save data could not be read. Loaded no slimes.";
             try
             {
                 var root = JsonConvert.DeserializeObject<JToken>(json!, new JsonSerializerSettings
                 {
                     Culture = CultureInfo.InvariantCulture,
                     DateParseHandling = DateParseHandling.None,
+                    MaxDepth = 64,
                 });
-                if (!(root is JObject obj) || !(obj["v"] is JValue) || !(obj["slimes"] is JArray list))
-                    return new GrownSlimeLoad(none, "Grown slime save data has an unknown format. Loaded no slimes.");
+                if (!(root is JObject obj) || !(obj["v"] is JValue vv) || vv.Type != JTokenType.Integer || !(obj["slimes"] is JArray list))
+                    return new GrownSlimeLoad(none, "Grown slime save data has an unknown format. Loaded no slimes.", null, GrownLoadStatus.Unreadable);
+                var version = vv.Value is long l ? l : 0;
+                if (version > Version)
+                    return new GrownSlimeLoad(none,
+                        $"Grown slime save data is version {version}, newer than this build's version {Version}. It stays untouched and no grown slimes load.",
+                        null, GrownLoadStatus.Newer);
 
                 var serializer = JsonSerializer.Create(Settings);
                 var records = new List<GrownSlimeRecord>();
+                var kept = new List<string>();
                 var dropped = 0;
                 var removed = new List<string>();
                 foreach (var item in list)
@@ -109,21 +143,32 @@ namespace GoodForBusiness.Logic
                     GrownSlimeRecord? rec = null;
                     try { rec = item.ToObject<GrownSlimeRecord>(serializer); }
                     catch (Exception) { }
-                    if (rec != null && RemovedKinds.IsRemoved(rec.Kind)) { removed.Add(rec.Kind!); continue; }
-                    if (rec == null || !SlimeKinds.TryParse(rec.Kind, out _)) { dropped++; continue; }
+                    if (rec == null)
+                    {
+                        dropped++;
+                        continue;
+                    }
+                    if (RemovedKinds.IsRemoved(rec.Kind)) { removed.Add(rec.Kind!); continue; }
+                    if (!SlimeKinds.TryParse(rec.Kind, out _))
+                    {
+                        // A well-formed kind name this build does not know: a newer build may know it. Keep the raw entry.
+                        if (item is JObject && IsIdentifier(rec.Kind) && rec.Kind != "None") kept.Add(item.ToString(Formatting.None));
+                        else dropped++;
+                        continue;
+                    }
                     if (rec.SizeStage < 0) rec.SizeStage = 0;
                     if (rec.LifetimeFed < 0) rec.LifetimeFed = 0;
                     rec.SizeFactor = SlimeSize.Sanitize(rec.SizeFactor);
                     records.Add(rec);
                 }
-                var warning = dropped > 0
-                    ? $"Dropped {dropped} grown slime(s) with an unknown kind in the save data."
-                    : null;
-                return new GrownSlimeLoad(records.ToArray(), warning, removed);
+                string? warning = null;
+                if (dropped > 0 || kept.Count > 0)
+                    warning = $"Grown slime save data: dropped {dropped} unreadable entr{(dropped == 1 ? "y" : "ies")}, kept {kept.Count} of an unknown kind untouched.";
+                return new GrownSlimeLoad(records.ToArray(), warning, removed, records.Count == 0 && dropped == 0 && kept.Count == 0 ? GrownLoadStatus.Empty : GrownLoadStatus.Ok, kept);
             }
             catch (Exception)
             {
-                return new GrownSlimeLoad(none, "Grown slime save data could not be read. Loaded no slimes.");
+                return new GrownSlimeLoad(none, unreadable, null, GrownLoadStatus.Unreadable);
             }
         }
     }

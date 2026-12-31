@@ -101,6 +101,7 @@ namespace GoodForBusiness.Slimes
         public bool Forager { get; }
 
         /// <summary>The run carries cargo to the ship and is on its way.</summary>
+        internal IReadOnlyList<GrabbableObject> CarriedList => _carried;
         public bool CarryingToShip => _phase == Phase.ToShip && _carried.Count > 0;
         private string Label => Forager ? "Forager" : "Porter";
 
