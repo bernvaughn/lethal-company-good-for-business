@@ -90,6 +90,43 @@ namespace GoodForBusiness.Slimes
             return Mathf.Abs(y - _doorIn.Value.y) < Mathf.Abs(y - _doorOut.Value.y);
         }
 
+        /// <summary>
+        /// Host only. True when a slime of a job kind stands in this turret's whole sweep, or a Porter hunts it or waits on it.
+        /// A hold on such a turret does not end. <paramref name="who"/> and <paramref name="meters"/> name the slime for the log.
+        /// </summary>
+        internal static bool TurretPinned(Turret t, out string who, out float meters)
+        {
+            who = ""; meters = 0f;
+            ulong id = TurretAuraDriver.IdOf(t);
+            var gt = MakeGuardTurret(t);
+            var zone = TurretCone.JobZone(gt.Pos, gt.Facing, gt.RotationRange, gt.State == TurretState.Berserk);
+            bool inside = TurretInside(t);
+            var round = StartOfRound.Instance;
+            foreach (var o in GooSpawner.Live)
+            {
+                if (o == null || !o.IsSpawned || o.isEnemyDead || o.Kind == SlimeType.Distraction || o.Captured || o.IsAway) continue;
+                if (round != null && o.IsAboard(round)) continue;
+                if (o.InFacility != inside) continue;
+                var at = Flat2(o.transform.position);
+                float d = Vector3.Distance(o.transform.position, t.transform.position);
+                bool hunting = o._porter != null && o._porter.TrapTurret == t;
+                if (hunting || HoldPin.Pinned(zone, o.TargetRadius, new[] { at }, false))
+                {
+                    who = o.Kind == SlimeType.Porter ? "Porter Slime" : o.Kind + " Slime";
+                    meters = d;
+                    return true;
+                }
+            }
+            if (TurretHoldWatch.Wanted(id)) { who = "a job slime waiting on it"; return true; }
+            return false;
+        }
+
+        internal static bool IsPinned(ulong turretId)
+        {
+            var t = TurretById(turretId);
+            return t != null && TurretPinned(t, out _, out _);
+        }
+
         private static Turret? TurretById(ulong id)
         {
             foreach (var t in TurretAuraDriver.Turrets) if (t != null && t.IsSpawned && TurretAuraDriver.IdOf(t) == id) return t;
@@ -179,7 +216,7 @@ namespace GoodForBusiness.Slimes
                 threats.Add(new DistractThreat
                 {
                     Kind = ThreatKind.Turret, Id = id, Name = "Turret", Pos = Flat2(p),
-                    Held = held, Wanted = TurretHoldWatch.Wanted(id),
+                    Held = held, Protects = held && IsPinned(id), Wanted = TurretHoldWatch.Wanted(id),
                     Taken = split && takenTurrets.Contains(id),
                     FiredRecently = TurretAuraDriver.Fire.FiredRecently(id),
                     ShotSlime = TurretAuraDriver.Fire.ShootsSlime(id, now),
@@ -239,7 +276,7 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
-        private GuardTurret MakeGuardTurret(Turret t)
+        private static GuardTurret MakeGuardTurret(Turret t)
         {
             var aim = t.aimPoint != null ? t.aimPoint : t.transform;
             var facingT = t.forwardFacingPos != null ? t.forwardFacingPos : aim;
@@ -338,9 +375,10 @@ namespace GoodForBusiness.Slimes
                 }
             }
             var at = _tgSpot.Value;
+            if (DistractDebug && !InRangeOfAll(range)) ModLog.DebugEvery($"Distraction Slime is past its range of a guarded turret: mode {_mode}, {DistractRoute.Dist(Flat2(transform.position), Flat2(at)):0.0} m from its spot.");
             float flat = DistractRoute.Dist(Flat2(transform.position), Flat2(at));
             if (flat > Mathf.Min(1.5f, range * 0.15f) || Mathf.Abs(transform.position.y - at.y) > 3f
-                || !InRangeOfAll(range))
+                || !InRangeOfAll(TurretGuardSpot.KeepMeters(range, _tgGroup.Count > 1, TargetRadius)))
             {
                 if (_mode != Mode.Out) { _mode = Mode.Out; _plan.Rest(0f); }
                 if (GoFast(round, at, HelperJump.Reason("guard", "Turret")) is string stuck && ModLog.DebugOn) ModLog.DebugEvery($"Distraction Slime cannot set off to the turret: {stuck}.");

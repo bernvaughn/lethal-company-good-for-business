@@ -49,5 +49,21 @@ namespace GoodForBusiness.Tests
             Assert.True(TurretGuardSpot.Pick((0f, 0f), (0f, 1f), (0f, 1f), 10f, TurretState.Detection, (-30f, -10f), 20f, 1f, out var spot, out _));
             Assert.True(spot.x < 0f && spot.z < 0f);
         }
+    
+        [Fact]
+        public void KeepMeters_AloneAndGroup()
+        {
+            Assert.Equal(15f, TurretGuardSpot.KeepMeters(20f, false, 1f), 3);
+            Assert.Equal(19f, TurretGuardSpot.KeepMeters(20f, true, 1f), 3);
+        }
+
+        [Fact]
+        public void MustReturn_WhenPastKeepOrOffSpot()
+        {
+            float keep = TurretGuardSpot.KeepMeters(20f, true, 1f);
+            Assert.True(TurretGuardSpot.MustReturn(new[] { 19.5f, 3.9f }, keep, 0f, 1.5f));
+            Assert.False(TurretGuardSpot.MustReturn(new[] { 3.4f, 3.9f }, keep, 0.5f, 1.5f));
+            Assert.True(TurretGuardSpot.MustReturn(new[] { 3.4f }, keep, 4f, 1.5f));
+        }
     }
 }

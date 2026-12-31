@@ -95,5 +95,15 @@ namespace GoodForBusiness.Tests
             Assert.Null(log.Note(1, 2, "turret", null, 6.3f, true));
             Assert.Contains("held", log.Note(1, 3, "turret", null, 2f, true)!);
         }
+    
+        [Fact]
+        public void AnUnlistedTrapNearTheDeliveryWaitsNear_AndStillDoesNotGo()
+        {
+            var i = Go(); i.Listed = false;
+            Assert.Equal("not listed yet", PorterTrapDecision.Decide(i));
+            Assert.True(PorterTrapDecision.WaitsNear(i));
+            i.NearMeters = 50f;
+            Assert.False(PorterTrapDecision.WaitsNear(i));
+        }
     }
 }

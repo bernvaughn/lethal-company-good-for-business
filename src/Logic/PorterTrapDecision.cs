@@ -50,7 +50,16 @@ namespace GoodForBusiness.Logic
         public const string SettlingReason = "still coming out of the dropship";
 
         /// <summary>True when a trap is the only thing in the way and it is still deploying: the Porter stays near and waits.</summary>
-        public static bool WaitsNear(TrapDecisionInput i) => Decide(i) == SettlingReason;
+        public static bool WaitsNear(TrapDecisionInput i)
+        {
+            var r = Decide(i);
+            if (r == SettlingReason) return true;
+            // A trap found near the delivery but not listed yet: stay near until it is listed, then decide.
+            if (r != "not listed yet") return false;
+            i.Listed = true;
+            var next = Decide(i);
+            return next == SettlingReason || next == null;
+        }
 
         private static string M(float m) => m.ToString("0.0", CultureInfo.InvariantCulture);
 

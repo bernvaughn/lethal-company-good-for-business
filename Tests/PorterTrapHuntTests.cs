@@ -123,5 +123,19 @@ namespace GoodForBusiness.Tests
             Assert.Equal("gave up on a trap (Landmine): no progress for 15 s, 12.0 m away; carries on with the items, tries again in 25 s or when it is held.", PorterTrapHunt.GiveUpLine("Landmine", 12f));
             Assert.Equal("turret fire cleared for 2 deferred item(s).", PorterTrapHunt.FreedLine(2));
         }
+    
+        [Fact]
+        public void TwoTurrets_HeldFirst_ThenClearApproach_ThenNearest()
+        {
+            var near = T(true, slime: 3f); near.ApproachClear = true;
+            var heldFar = T(true, slime: 9f); heldFar.Held = true; heldFar.ApproachClear = true;
+            Assert.Equal(1, Pick(near, heldFar));
+            var crossed = T(true, slime: 2f); crossed.ApproachClear = false;
+            var clearFar = T(true, slime: 8f); clearFar.ApproachClear = true;
+            Assert.Equal(1, Pick(crossed, clearFar));
+            var a = T(true, slime: 6f); a.ApproachClear = true;
+            var b = T(true, slime: 4f); b.ApproachClear = true;
+            Assert.Equal(1, Pick(a, b));
+        }
     }
 }

@@ -104,9 +104,14 @@ namespace GoodForBusiness.Slimes
                     contacts.Add(new AuraContact { Turret = id, Slime = goo.NetworkObjectId, Distance = d, Range = range });
                 }
             }
-            foreach (var ev in Book.Update(Time.time, contacts, cfg.TurretReenableSeconds.Value))
+            var pinned = new List<ulong>();
+            var pinWho = new Dictionary<ulong, (string who, float m)>();
+            foreach (var kv in Held)
+                if (kv.Value != null && kv.Value.IsSpawned && BusinessGooAI.TurretPinned(kv.Value, out var who, out var m)) { pinned.Add(kv.Key); pinWho[kv.Key] = (who, m); }
+            foreach (var ev in Book.Update(Time.time, contacts, cfg.TurretReenableSeconds.Value, pinned))
             {
-                if (ev.Kind == HoldEventKind.Hold) Hold(ev);
+                if (ev.Kind == HoldEventKind.Pin) { var w = pinWho.TryGetValue(ev.Turret, out var pw) ? pw : ("a slime", 0f); ModLog.Debug(TurretAura.PinLine(ev.Turret, w.Item1, w.Item2)); }
+                else if (ev.Kind == HoldEventKind.Hold) Hold(ev);
                 else Release(ev.Turret, ev.ReenableSeconds);
             }
             foreach (var id in new List<ulong>(Held.Keys))

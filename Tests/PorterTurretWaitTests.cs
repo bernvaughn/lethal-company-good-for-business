@@ -89,5 +89,16 @@ namespace GoodForBusiness.Tests
             Assert.Equal(TurretWaitStep.Drop, PorterTurretWait.WaitStep(settled: true, ready: false, turretActive: false));
             Assert.Equal(TurretWaitStep.Drop, PorterTurretWait.WaitStep(settled: false, ready: false, turretActive: false));
         }
+    
+        [Fact]
+        public void CanWalkIn_IsFalseWhenTheLegCrossesAnotherTurretsArc()
+        {
+            var a = TurretCone.Zone((0f, 0f), (0f, 1f), 45f, TurretState.Firing);
+            var b = TurretCone.Zone((0f, -20f), (0f, 1f), 45f, TurretState.Firing); // fires north over the walk-in leg to a
+            Assert.True(PorterTurretWait.CanWalkIn(a, (0f, -10f), 1f, null) == PorterTurretWait.CanWalkIn(a, (0f, -10f), 1f));
+            Assert.False(PorterTurretWait.CanWalkIn(a, (0f, -10f), 1f, new[] { b }));
+            var far = TurretCone.Zone((100f, 100f), (0f, 1f), 45f, TurretState.Firing);
+            Assert.True(PorterTurretWait.CanWalkIn(a, (0f, -10f), 1f, new[] { far }));
+        }
     }
 }
