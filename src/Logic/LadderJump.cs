@@ -171,6 +171,13 @@ namespace GoodForBusiness.Logic
             return -1;
         }
 
+        /// <summary>The height of the first clear arc, else null. One search: the index is never used again.</summary>
+        public static float? ClearPeak((float x, float y, float z) from, (float x, float y, float z) to, float[] peaks, Func<(float x, float y, float z), bool> blockedAt, int samples = 12)
+        {
+            int i = FirstClearPeak(from, to, peaks, blockedAt, samples);
+            return i >= 0 && i < peaks.Length ? peaks[i] : (float?)null;
+        }
+
         public static string StallLine(string kind, HopRefusal last, int count, string at, string choice) =>
             string.Format(CultureInfo.InvariantCulture, "Slime stalled ({0}): {1} x {2} at {3}, {4}", kind, count, last, at, choice);
 
@@ -260,6 +267,8 @@ namespace GoodForBusiness.Logic
             public float NearestFloor;
             public bool SawFloor;
             public bool ArcRefused;
+            /// <summary>The height of the clear arc found for Point.</summary>
+            public float Peak;
             /// <summary>The first points tried (at most MaxLoggedPoints), for the refusal line.</summary>
             public List<(float x, float y, float z)> TriedPoints;
         }
@@ -271,7 +280,7 @@ namespace GoodForBusiness.Logic
         /// Counts the points tried and how near the nearest floor was to the climb end.
         /// </summary>
         public static LandingPick PickLanding((float x, float y, float z) start, (float x, float y, float z) climbEnd, IReadOnlyList<(float x, float y, float z)> candidates, bool atClimb,
-            Func<(float x, float y, float z), (float x, float y, float z)?> floorAt, Func<(float x, float y, float z), bool> arcClear)
+            Func<(float x, float y, float z), (float x, float y, float z)?> floorAt, Func<(float x, float y, float z), float?> arcPeak)
         {
             var pick = new LandingPick { NearestFloor = float.MaxValue, TriedPoints = new List<(float x, float y, float z)>() };
             foreach (var c in candidates)
@@ -286,7 +295,9 @@ namespace GoodForBusiness.Logic
                 float d = Flat(land, climbEnd);
                 if (d < pick.NearestFloor) pick.NearestFloor = d;
                 if (!GainsClimb(land.y - start.y, atClimb)) continue;
-                if (!arcClear(land)) { pick.ArcRefused = true; continue; }
+                var peak = arcPeak(land);
+                if (!peak.HasValue) { pick.ArcRefused = true; continue; }
+                pick.Peak = peak.Value;
                 pick.Found = true;
                 pick.Point = land;
                 return pick;
