@@ -22,7 +22,7 @@ namespace GoodForBusiness.Configuration
         {
             var keep = new Dictionary<string, string>();
             foreach (var key in SettingsHandshake.ComparedKeys)
-                if (key.Scope == SettingScope.HostInMemory && host.TryGetValue(key.Id, out var v)) keep[key.Id] = v;
+                if (key.Scope == CompareScope.HostInMemory && host.TryGetValue(key.Id, out var v)) keep[key.Id] = v;
             _host = keep;
             Changed?.Invoke();
         }
