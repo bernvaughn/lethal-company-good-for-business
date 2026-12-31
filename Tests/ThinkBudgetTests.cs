@@ -113,7 +113,7 @@ namespace GoodForBusiness.Tests
                 c.EndFrame(f / 60f, f);
             }
             var line = c.EndLanding(30)!;
-            Assert.Equal("Landing frames (host): slimes 30, frames 100, mod avg 3.25 ms (budget 4), max 28.0 ms (budget 20), frames over 20 ms 1, frames over 4 ms 1; top: hop drive 1.50 ms, goo update other 1.00 ms, AI interval 0.50 ms", line);
+            Assert.Equal("Landing frames summary (host): slimes 30, frames 100, mod avg 3.25 ms (budget 4), max 28.0 ms (budget 20), frames over 20 ms 1, frames over 4 ms 1; top: hop drive 1.50 ms, goo update other 1.00 ms, AI interval 0.50 ms", line);
             Assert.Null(c.EndLanding(30));
         }
 
@@ -125,7 +125,7 @@ namespace GoodForBusiness.Tests
             c.Add("sync", 0.5);
             c.EndFrame(0f, 1);
             var line = c.EndLanding(30)!;
-            Assert.Contains("Landing frames (client)", line);
+            Assert.Contains("Landing frames summary (client)", line);
             Assert.Contains("(budget 1)", line);
             Assert.Contains("(budget 5)", line);
         }

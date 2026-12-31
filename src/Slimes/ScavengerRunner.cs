@@ -408,7 +408,7 @@ namespace GoodForBusiness.Slimes
         private void ScanBodies(List<ScavengerTrip.Body> list, List<GrabbableObject> objs)
         {
             _verdicts.Clear();
-            var all = UnityEngine.Object.FindObjectsOfType<GrabbableObject>();
+            var all = ItemSnapshot.Items;
             foreach (var g in all)
             {
                 if (DriveDeadline.Expired) break;

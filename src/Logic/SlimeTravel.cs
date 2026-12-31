@@ -62,6 +62,8 @@ namespace GoodForBusiness.Logic
             return false;
         }
 
+        [ThreadStatic] private static List<(float x, float y, float z)>? _hopPts;
+
         /// <summary>
         /// The point to hop toward along a path with heights: the point maxHop of path length ahead, or the end of the path.
         /// It stops early at a sharp turn once a minimum hop is covered, so a hop does not cut a doorway corner.
@@ -73,7 +75,10 @@ namespace GoodForBusiness.Logic
         {
             point = from;
             if (corners == null || corners.Count == 0) return false;
-            var pts = new List<(float x, float y, float z)> { from };
+            // One reused buffer per thread: a hop decision allocates nothing.
+            var pts = _hopPts ??= new List<(float x, float y, float z)>();
+            pts.Clear();
+            pts.Add(from);
             int first = 0;
             if (corners.Count >= 2 && Flat(from, corners[0]) < maxHop)
             {
@@ -170,6 +175,22 @@ namespace GoodForBusiness.Logic
         }
 
         public void HopStarted() => _hopInFlight = true;
+
+        /// <summary>
+        /// True when a resting slime sleeps this frame: its rest timer runs down and no drive call is needed. A slime that is not resting,
+        /// or whose rest ended and whose wake bucket has come, returns false and is driven as before.
+        /// </summary>
+        public bool Asleep(float dt, ulong id, int frame)
+        {
+            if (Mode != TravelMode.Resting || _hopInFlight) return false;
+            float left = _timer - dt;
+            if (WakeWheel.ShouldDrive(left, id, frame)) return false; // the drive call takes the dt itself
+            _timer = left;
+            return true;
+        }
+
+        /// <summary>Makes the next event wait at least this long (a backoff after a refused hop). It never shortens a wait.</summary>
+        public void Delay(float seconds) { if (seconds > _timer) _timer = seconds; }
 
         /// <summary>A hop ended at "at". Rests when the goal is reached. A goal on another deck is not reached by standing under it.</summary>
         public void HopLanded((float x, float z) at, float restSeconds, bool sameLevel = true)

@@ -97,7 +97,24 @@ namespace GoodForBusiness.Tests
             run.Pump(() => clock.Now, 2.0);
             run.Pump(() => clock.Now, 2.0);
             run.Pump(() => clock.Now, 2.0);
-            Assert.Equal("work 4 ms over 3 frame(s), longest slice 2.0 ms", run.Summary());
+            Assert.Equal("work 4 ms over 3 frame(s), longest slice 2.0 ms, longest step 1.0 ms (step 1)", run.Summary());
+        }
+
+        [Fact]
+        public void Summary_NamesTheLongestStep()
+        {
+            var clock = new Clock();
+            var run = new SliceRunner(Named(clock));
+            run.Pump(() => clock.Now, 100.0);
+            Assert.Equal(5.0, run.LongestStepMs, 6);
+            Assert.Equal("labels", run.LongestStep);
+        }
+
+        private static System.Collections.IEnumerator Named(Clock clock)
+        {
+            clock.Now += 1.0; yield return null;
+            clock.Now += 5.0; yield return "labels";
+            clock.Now += 2.0;
         }
     }
 }

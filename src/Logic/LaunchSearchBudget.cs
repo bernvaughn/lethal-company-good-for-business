@@ -161,6 +161,18 @@ namespace GoodForBusiness.Logic
         private readonly Dictionary<string, double> _frameOwn = new Dictionary<string, double>();
 
         public bool LandingActive => _landing;
+        /// <summary>The mod total of the last frame that ended, in ms.</summary>
+        public double LastFrameMs { get; private set; }
+
+        // The "name other" keys are built once per system name, so a nested timer allocates nothing per frame.
+        private readonly Dictionary<string, string> _otherKeys = new Dictionary<string, string>();
+        private readonly List<string> _lines = new List<string>();
+
+        private string OtherKey(string system)
+        {
+            if (!_otherKeys.TryGetValue(system, out var key)) _otherKeys[system] = key = system + " other";
+            return key;
+        }
 
         /// <param name="childMs">Time of timers nested directly inside this one. A timer with children reports its own rest as "name other".</param>
         public void Add(string system, double ms, bool nested = false, double childMs = 0)
@@ -168,7 +180,7 @@ namespace GoodForBusiness.Logic
             if (!nested) _total += ms;
             if (_landing)
             {
-                string key = childMs > 0 ? system + " other" : system;
+                string key = childMs > 0 ? OtherKey(system) : system;
                 _frameOwn.TryGetValue(key, out var o);
                 _frameOwn[key] = o + Math.Max(0.0, ms - childMs);
             }
@@ -180,10 +192,11 @@ namespace GoodForBusiness.Logic
             if (ms > st.Longest) st.Longest = ms;
         }
 
-        /// <summary>The lines to log for the frame that just ended, then resets. Empty when under the limit or inside the one-second gap.</summary>
+        /// <summary>The lines to log for the frame that just ended, then resets. Empty when under the limit or inside the one-second gap. The list is reused: read it before the next call.</summary>
         public List<string> EndFrame(float now, int frame)
         {
-            var lines = new List<string>();
+            var lines = _lines;
+            lines.Clear();
             if (_total > LimitMs && now - _lastLog >= 1f)
             {
                 var culture = System.Globalization.CultureInfo.InvariantCulture;
@@ -208,6 +221,7 @@ namespace GoodForBusiness.Logic
                 }
             }
             _frameOwn.Clear();
+            LastFrameMs = _total;
             _frames++;
             _sumTotal += _total;
             if (_total > _maxTotal) _maxTotal = _total;
@@ -240,7 +254,7 @@ namespace GoodForBusiness.Logic
             var parts = new List<string>();
             for (int i = 0; i < top.Count && i < 3; i++)
                 parts.Add(top[i].Key + " " + (top[i].Value / _landFrames).ToString("0.00", c) + " ms");
-            return "Landing frames (" + Role + "): slimes " + slimes.ToString(c) + ", frames " + _landFrames.ToString(c)
+            return "Landing frames summary (" + Role + "): slimes " + slimes.ToString(c) + ", frames " + _landFrames.ToString(c)
                 + ", mod avg " + (_landSum / _landFrames).ToString("0.00", c) + " ms (budget " + AvgBudget.ToString("0", c)
                 + "), max " + _landMax.ToString("0.0", c) + " ms (budget " + MaxBudget.ToString("0", c)
                 + "), frames over " + MaxBudget.ToString("0", c) + " ms " + _landOverMax.ToString(c)

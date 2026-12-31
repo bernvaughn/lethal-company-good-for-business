@@ -31,21 +31,28 @@ namespace GoodForBusiness.Slimes
             }
         }
 
+        private float _nextTurretEscape;
+
         // A true result from a step ends the host tick.
         private bool HostChoresTick([NotNullWhen(false)] out StartOfRound? round)
         {
             round = null;
             if (_shaft.Phase != ShaftPhase.None) return true;
-            if (Kind == SlimeType.Porter && StartOfRound.Instance != null) Porter?.WatchDropship(StartOfRound.Instance);
-            UpdateFace();
-            if (StartOfRound.Instance != null) TickScoutTrail(StartOfRound.Instance);
+            if (Kind == SlimeType.Porter && StartOfRound.Instance != null) { using (FrameWatch.Time("chores dropship")) Porter?.WatchDropship(StartOfRound.Instance); }
+            using (FrameWatch.Time("chores face")) UpdateFace();
+            if (StartOfRound.Instance != null) { using (FrameWatch.Time("chores scout trail")) TickScoutTrail(StartOfRound.Instance); }
             {
                 var r = StartOfRound.Instance;
-                if (r != null && r.elevatorTransform != null && TryDeckMove(r)) return true;
-                if (r != null && CheckRoom(r)) return true;
-                if (r != null) LeaveTick(r);
+                if (r != null && r.elevatorTransform != null) { using (FrameWatch.Time("chores deck move")) if (TryDeckMove(r)) return true; }
+                if (r != null) { using (FrameWatch.Time("chores check room")) if (CheckRoom(r)) return true; }
+                if (r != null) { using (FrameWatch.Time("chores leave")) LeaveTick(r); }
             }
-            if (TickTurretEscape(StartOfRound.Instance)) return true;
+            // The turret escape polls: it runs every 0.1 s per slime, and every frame while an escape is going.
+            if (_te.Active || Time.time >= _nextTurretEscape)
+            {
+                _nextTurretEscape = Time.time + HostChoreRates.TurretEscapeSeconds;
+                using (FrameWatch.Time("chores turret escape")) if (TickTurretEscape(StartOfRound.Instance)) return true;
+            }
             if (_fleeUntil > 0f)
             {
                 if (Time.time < _fleeUntil) return true;
@@ -56,9 +63,8 @@ namespace GoodForBusiness.Slimes
             round = StartOfRound.Instance;
             if (round == null || round.currentLevel == null) return true;
             if (_hopper != null && _hopper.IsHopping) return true;
-            if (TickIdleDanger(round)) return true;
-            if (FleaInsideTick()) return true;
-            if (FleaComeTick()) return true;
+            using (FrameWatch.Time("chores idle danger")) if (TickIdleDanger(round)) return true;
+            using (FrameWatch.Time("chores flea")) { if (FleaInsideTick()) return true; if (FleaComeTick()) return true; }
             return false;
         }
 

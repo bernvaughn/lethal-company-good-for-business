@@ -24,6 +24,10 @@ namespace GoodForBusiness.Logic
         /// <summary>How many pumps ran at least one step.</summary>
         public int Frames { get; private set; }
         public double LongestMs { get; private set; }
+        /// <summary>The longest single step (the work between two yields), in ms, and its label. A job can name a step by yielding a string; otherwise it is "step N".</summary>
+        public double LongestStepMs { get; private set; }
+        public string LongestStep { get; private set; } = "";
+        private int _steps;
 
         /// <summary>Runs steps until the budget is spent or the job ends. Returns true when the job is done. An exception ends the job and lands in <see cref="Error"/>.</summary>
         public bool Pump(Func<double> nowMs, double budgetMs)
@@ -35,7 +39,12 @@ namespace GoodForBusiness.Logic
             {
                 while (true)
                 {
-                    if (!_job.MoveNext()) { Done = true; break; }
+                    double t0 = nowMs();
+                    bool more = _job.MoveNext();
+                    double stepMs = nowMs() - t0;
+                    _steps++;
+                    if (stepMs > LongestStepMs) { LongestStepMs = stepMs; LongestStep = more ? (_job.Current as string ?? ("step " + _steps)) : "final step (after the last yield)"; }
+                    if (!more) { Done = true; break; }
                     if (ReferenceEquals(_job.Current, Pause) || nowMs() - start >= budgetMs) break;
                 }
             }
@@ -48,7 +57,7 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>The log fields: work, frames and the longest slice.</summary>
-        public string Summary() => FormattableString.Invariant($"work {TotalMs:0} ms over {Frames} frame(s), longest slice {LongestMs:0.0} ms");
+        public string Summary() => FormattableString.Invariant($"work {TotalMs:0} ms over {Frames} frame(s), longest slice {LongestMs:0.0} ms, longest step {LongestStepMs:0.0} ms ({LongestStep})");
     }
 
     /// <summary>One time budget per frame, shared by every job that runs in that frame.</summary>

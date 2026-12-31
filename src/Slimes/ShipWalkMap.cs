@@ -85,13 +85,7 @@ namespace GoodForBusiness.Slimes
                     NoRouteWhy = "building";
                 }
                 _job = new SliceRunner(BuildSteps(round, landed));
-                if (!landed)
-                {
-                    // The orbit map is the ship alone and small: build it at once.
-                    _job.Pump(SliceTime.NowMs, double.MaxValue);
-                    Finish();
-                    return;
-                }
+                // The orbit map is sliced like the landed one: the take-off frame no longer builds it at once (it took 239 ms).
             }
             Pump();
         }
@@ -185,7 +179,7 @@ namespace GoodForBusiness.Slimes
                         hi = Vector3.Max(hi, corner);
                     }
                 }
-                if ((c + 1) % 64 == 0) yield return null;
+                if ((c + 1) % 64 == 0) yield return "colliders";
             }
             if (!any) { _graph = null; NoRouteWhy = "ship has no colliders"; yield break; }
 
@@ -235,7 +229,7 @@ namespace GoodForBusiness.Slimes
                     bool covered = onShip && CeilingAbove(h.point, ship, floorMask);
                     nodes.Add(new FloorNode { Ix = ix, Iz = iz, X = l.x, Y = l.y, Z = l.z, Kind = kind, Covered = covered });
                 }
-                if ((c + 1) % 64 == 0) yield return null;
+                if ((c + 1) % 64 == 0) yield return "floor raycasts";
             }
             if (limits.Hit)
                 ModLog.Warn($"Walk map hit its cap of {cfg.WalkMapMaxNodes.Value} nodes: ground farthest from the ship was left out (WalkMapMaxNodes).");
@@ -253,11 +247,11 @@ namespace GoodForBusiness.Slimes
             var insideDoor = ship.InverseTransformPoint(InsideDoor(round));
             var filter = new FloorFilter.Job(nodes, Cell, MaxStep, Blocked, (insideDoor.x, insideDoor.y, insideDoor.z));
             var filterSteps = filter.Steps();
-            while (filterSteps.MoveNext()) yield return null;
+            while (filterSteps.MoveNext()) yield return "floor filter";
             var list = filter.Result;
             var graph = WalkGraph.Unlinked(Cell, list);
             var link = graph.Link(MaxStep, (a, b) => Blocked(list[a], list[b]));
-            while (link.MoveNext()) yield return null;
+            while (link.MoveNext()) yield return "link graph";
             edgeCache.Clear();
 
             // Labels, in the open: nothing is published until the whole map is ready.
@@ -271,9 +265,11 @@ namespace GoodForBusiness.Slimes
                 id++;
                 yield return null;
             }
-            yield return null;
-            var widths = ShipOpenings.FreeWidths(graph);
-            yield return null;
+            yield return "label components";
+            var widths = new float[graph.Count];
+            var widthSteps = ShipOpenings.FreeWidthsSteps(graph, widths);
+            while (widthSteps.MoveNext()) yield return widthSteps.Current;
+            yield return "free widths done";
 
             // Publish, route and log in one step, so no reader sees a half map.
             _stats = filter.Stats;
