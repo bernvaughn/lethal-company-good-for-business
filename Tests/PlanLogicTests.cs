@@ -189,16 +189,29 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void SliceCursorResumesWhereItStopped()
+        public void PileBuildResumesWhereItStoppedOverTheSameSnapshot()
         {
-            var cur = new SliceCursor();
-            var seen = new List<int>();
-            int budget = 3;
-            bool done = cur.Run(8, () => budget-- <= 0, seen.Add);
-            Assert.False(done); Assert.Equal(new[] { 0, 1, 2 }, seen);
-            budget = 100;
-            done = cur.Run(8, () => budget-- <= 0, seen.Add);
-            Assert.True(done); Assert.Equal(8, seen.Count);
+            var r = new PileResume();
+            var snap = new object();
+            Assert.False(r.TryResume(snap, true, 1f));       // first build starts at 0
+            r.Pause(snap, true, 1f, 7);
+            Assert.True(r.TryResume(snap, true, 1.1f));       // next turn resumes at 7
+            Assert.Equal(7, r.Index);
+            r.Finish();
+            Assert.False(r.TryResume(snap, true, 1.2f));
+        }
+
+        [Fact]
+        public void PileBuildStartsAgainForANewSnapshotOldPauseOrOtherMode()
+        {
+            var r = new PileResume();
+            var snap = new object();
+            r.Pause(snap, true, 1f, 7);
+            Assert.False(r.TryResume(new object(), true, 1.1f)); // a new snapshot
+            r.Pause(snap, true, 1f, 7);
+            Assert.False(r.TryResume(snap, false, 1.1f));         // another kind of build (keep list)
+            r.Pause(snap, true, 1f, 7);
+            Assert.False(r.TryResume(snap, true, 5f));            // too old
         }
     }
 }

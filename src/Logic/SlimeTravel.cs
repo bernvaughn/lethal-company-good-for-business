@@ -62,6 +62,8 @@ namespace GoodForBusiness.Logic
             return false;
         }
 
+        [ThreadStatic] private static List<(float x, float y, float z)>? _hopPts;
+
         /// <summary>
         /// The point to hop toward along a path with heights: the point maxHop of path length ahead, or the end of the path.
         /// It stops early at a sharp turn once a minimum hop is covered, so a hop does not cut a doorway corner.
@@ -73,7 +75,10 @@ namespace GoodForBusiness.Logic
         {
             point = from;
             if (corners == null || corners.Count == 0) return false;
-            var pts = new List<(float x, float y, float z)> { from };
+            // One reused buffer per thread: a hop decision allocates nothing.
+            var pts = _hopPts ??= new List<(float x, float y, float z)>();
+            pts.Clear();
+            pts.Add(from);
             int first = 0;
             if (corners.Count >= 2 && Flat(from, corners[0]) < maxHop)
             {

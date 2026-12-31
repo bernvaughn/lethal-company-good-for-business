@@ -1070,25 +1070,35 @@ namespace GoodForBusiness.Slimes
         private void BuildPile(bool company, List<GrabbableObject>? keep = null)
         {
             if (Forager) { BuildForagePile(keep); return; }
-            if (keep == null) ReleaseClaims();
-            SweepClaims();
-            _pile.Clear();
-            _leftOut.Clear();
-            _noted = 0;
+            var items = ItemSnapshot.Items;
+            bool resume = _pileResume.TryResume(items, keep == null, Time.time);
+            if (!resume)
+            {
+                if (keep == null) ReleaseClaims();
+                SweepClaims();
+                _pile.Clear();
+                _leftOut.Clear();
+                _noted = 0;
+            }
             var cfg = GoodForBusinessPlugin.ModConfig;
             Vector3? door = company ? null : _goo.PorterEntrance();
             float pick = cfg.PorterPickupMeters.Value;
             var delivered = DropshipOpenPatch.Delivered;
             delivered.RemoveWhere(d => d == null);
-            if (keep == null) _source.Clear();
-            var gone = new List<GrabbableObject>();
-            foreach (var k in SurfaceDrops.Keys) if (!k) gone.Add(k);
-            foreach (var k in gone) SurfaceDrops.Remove(k);
-            Dropped.RemoveWhere(d => d == null);
-            using var timer = FrameWatch.Time("porter candidates");
-            foreach (var g in ItemSnapshot.Items)
+            if (keep == null && !resume) _source.Clear();
+            if (!resume)
             {
-                if (DriveDeadline.Expired) break;
+                _goneBuf.Clear();
+                foreach (var k in SurfaceDrops.Keys) if (!k) _goneBuf.Add(k);
+                foreach (var k in _goneBuf) SurfaceDrops.Remove(k);
+                Dropped.RemoveWhere(d => d == null);
+            }
+            using var timer = FrameWatch.Time("porter candidates");
+            bool paused = false;
+            for (int gi = resume ? _pileResume.Index : 0; gi < items.Length; gi++)
+            {
+                if (DriveDeadline.Expired) { _pileResume.Pause(items, keep == null, Time.time, gi); paused = true; break; }
+                var g = items[gi];
                 if (g == null || (keep != null && keep.Contains(g))) continue;
                 bool fromShip = delivered.Contains(g) || Dropped.Contains(g);
                 if (fromShip) _noted++;
@@ -1116,9 +1126,15 @@ namespace GoodForBusiness.Slimes
                 if (playerDrop) _source[g] = PorterItemSource.Player;
                 _pile.Add(g);
             }
+            if (!paused) _pileResume.Finish();
             var here = _goo.transform.position;
             _pile.Sort((a, b) => Flat(a.transform.position, here).CompareTo(Flat(b.transform.position, here)));
         }
+
+        private readonly PileResume _pileResume = new PileResume();
+        private readonly List<GrabbableObject> _goneBuf = new List<GrabbableObject>();
+        private readonly List<string> _reasonsBuf = new List<string>();
+        private int _fgInRange;
 
         /// <summary>Host only: where a loose item lay when it was last seen, and since when it has lain still.</summary>
         private static readonly Dictionary<GrabbableObject, (Vector3 pos, float since)> ForageStill = new Dictionary<GrabbableObject, (Vector3, float)>();
@@ -1127,26 +1143,37 @@ namespace GoodForBusiness.Slimes
         /// <summary>The Forager's pile: loose items outdoors that no player held and the dropship did not bring.</summary>
         private void BuildForagePile(List<GrabbableObject>? keep)
         {
-            if (keep == null) ReleaseClaims();
-            SweepClaims();
-            _pile.Clear();
-            _leftOut.Clear();
-            _noted = 0;
+            var items = ItemSnapshot.Items;
+            bool resume = _pileResume.TryResume(items, keep == null, Time.time);
+            if (!resume)
+            {
+                if (keep == null) ReleaseClaims();
+                SweepClaims();
+                _pile.Clear();
+                _leftOut.Clear();
+                _noted = 0;
+                _fgInRange = 0;
+                _reasonsBuf.Clear();
+            }
             var cfg = GoodForBusinessPlugin.ModConfig;
             var never = SlimeCombat.ParseNamesCached(cfg.NeverTakes.Value);
             float range = ForageRules.RangeFor(_goo.IsTooBig, cfg.ForageRangeMeters.Value, cfg.ForageRangeMetersTooBig.Value);
             var delivered = DropshipOpenPatch.Delivered;
             delivered.RemoveWhere(d => d == null);
-            var gone = new List<GrabbableObject>();
-            foreach (var k in ForageStill.Keys) if (!k) gone.Add(k);
-            foreach (var k in gone) ForageStill.Remove(k);
-            int inRange = 0;
-            var reasons = new List<string>();
+            if (!resume)
+            {
+                _goneBuf.Clear();
+                foreach (var k in ForageStill.Keys) if (!k) _goneBuf.Add(k);
+                foreach (var k in _goneBuf) ForageStill.Remove(k);
+            }
+            var reasons = _reasonsBuf;
             float now = Time.time;
             using var timer = FrameWatch.Time("porter candidates");
-            foreach (var g in ItemSnapshot.Items)
+            bool paused = false;
+            for (int gi = resume ? _pileResume.Index : 0; gi < items.Length; gi++)
             {
-                if (DriveDeadline.Expired) break;
+                if (DriveDeadline.Expired) { _pileResume.Pause(items, keep == null, Time.time, gi); paused = true; break; }
+                var g = items[gi];
                 if (g == null || (keep != null && keep.Contains(g))) continue;
                 string name = g.itemProperties != null ? g.itemProperties.itemName : g.name;
                 bool atRest = false;
@@ -1168,7 +1195,7 @@ namespace GoodForBusiness.Slimes
                 string? why = ForageRules.LeftOutWhy(f, never, cfg.IgnoreZeroValueItems.Value);
                 // Count only what lies outdoors in range, so the ship's own scrap does not flood the log. An item that another carrier owns is listed with its reason.
                 bool relevant = !f.InShipRoom && !f.InFactory && !f.Held && !f.Pocketed && !f.HeldByEnemy && !f.HasParent && f.InRange;
-                if (relevant) inRange++;
+                if (relevant) _fgInRange++;
                 if (relevant && ForageRules.IsNotLootReason(why)) DiagLine(ForageRules.SkipLine(name, why!), "skip:" + g.GetInstanceID());
                 if (why != null) { if (relevant) reasons.Add(name + " (" + why + ")"); continue; }
                 int holder = Claimed.HolderOf(g);
@@ -1178,10 +1205,14 @@ namespace GoodForBusiness.Slimes
                 if (g.NetworkObject == null || !g.NetworkObject.IsSpawned) { reasons.Add(name + " (not spawned)"); continue; }
                 _pile.Add(g);
             }
-            _noted = inRange;
+            _noted = _fgInRange;
             _forageNoted = _pile.Count;
-            _leftOut.AddRange(reasons);
-            if (keep == null) DiagLine(ForageRules.InRangeLine(_pile.Count, reasons), "forage:" + SlimeLaunch.LandingId);
+            if (!paused)
+            {
+                _pileResume.Finish();
+                _leftOut.AddRange(reasons);
+                if (keep == null) DiagLine(ForageRules.InRangeLine(_pile.Count, reasons), "forage:" + SlimeLaunch.LandingId);
+            }
             var here = _goo.transform.position;
             _pile.Sort((a, b) => Flat(a.transform.position, here).CompareTo(Flat(b.transform.position, here)));
         }

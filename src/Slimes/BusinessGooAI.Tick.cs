@@ -31,6 +31,8 @@ namespace GoodForBusiness.Slimes
             }
         }
 
+        private float _nextTurretEscape;
+
         // A true result from a step ends the host tick.
         private bool HostChoresTick([NotNullWhen(false)] out StartOfRound? round)
         {
@@ -45,7 +47,12 @@ namespace GoodForBusiness.Slimes
                 if (r != null) { using (FrameWatch.Time("chores check room")) if (CheckRoom(r)) return true; }
                 if (r != null) { using (FrameWatch.Time("chores leave")) LeaveTick(r); }
             }
-            using (FrameWatch.Time("chores turret escape")) if (TickTurretEscape(StartOfRound.Instance)) return true;
+            // The turret escape polls: it runs every 0.1 s per slime, and every frame while an escape is going.
+            if (_te.Active || Time.time >= _nextTurretEscape)
+            {
+                _nextTurretEscape = Time.time + HostChoreRates.TurretEscapeSeconds;
+                using (FrameWatch.Time("chores turret escape")) if (TickTurretEscape(StartOfRound.Instance)) return true;
+            }
             if (_fleeUntil > 0f)
             {
                 if (Time.time < _fleeUntil) return true;

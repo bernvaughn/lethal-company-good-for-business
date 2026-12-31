@@ -73,23 +73,37 @@ namespace GoodForBusiness.Logic
         public void Invalidate() => _next = float.NegativeInfinity;
     }
 
-    /// <summary>A position in a list that a build resumes from, so a long build can span several turns without a restart.</summary>
-    public struct SliceCursor
+    /// <summary>
+    /// Where a pile build stopped when its time ran out. The next build over the same snapshot resumes there and keeps the
+    /// items found so far, so a long build finishes over several turns and never restarts from the first item.
+    /// </summary>
+    public sealed class PileResume
     {
-        public int Index;
-        public bool Active;
+        public const float MaxAgeSeconds = 1.5f;
+        private object? _items;
+        private bool _keepNull;
+        private float _at;
+        public int Index { get; private set; }
+        public bool Paused => _items != null;
 
-        /// <summary>Advances over a list. Stops when <paramref name="stop"/> says the time is gone. True when the list is finished.</summary>
-        public bool Run(int count, Func<bool> stop, Action<int> visit)
+        /// <summary>True when the build continues from <see cref="Index"/>. False: start fresh from 0.</summary>
+        public bool TryResume(object items, bool keepNull, float now)
         {
-            if (!Active) { Index = 0; Active = true; }
-            while (Index < count)
-            {
-                if (stop()) return false;
-                visit(Index++);
-            }
-            Active = false;
-            return true;
+            bool ok = _items != null && ReferenceEquals(_items, items) && _keepNull == keepNull && now - _at <= MaxAgeSeconds;
+            if (!ok) { Finish(); Index = 0; }
+            return ok;
         }
+
+        /// <summary>The time ran out before item <paramref name="index"/>.</summary>
+        public void Pause(object items, bool keepNull, float now, int index) { _items = items; _keepNull = keepNull; _at = now; Index = index; }
+
+        public void Finish() { _items = null; Index = 0; }
+    }
+
+    /// <summary>How often the per-slime host chores that only poll run.</summary>
+    public static class HostChoreRates
+    {
+        /// <summary>The turret escape check of a slime outdoors (it was the top polled step). It runs every frame while an escape is active.</summary>
+        public const float TurretEscapeSeconds = 0.1f;
     }
 }
