@@ -706,6 +706,7 @@ namespace GoodForBusiness.Slimes
             if (Compat.LethalGorilla.IsGorilla(monster)) return false; // a gorilla grabs with its own grab
             var round = StartOfRound.Instance;
             if (round == null || monster == null || monster.NetworkObject == null) return false;
+            DropRiders("base grabbed");
             string name = NameOf(monster);
             var point = AttachPoint(monster);
             if (monster == _dTarget) _lureContact = true;

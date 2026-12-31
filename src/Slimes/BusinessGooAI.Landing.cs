@@ -83,6 +83,7 @@ namespace GoodForBusiness.Slimes
         /// </summary>
         private void Teleport(Vector3 elevatorLocal, bool inside)
         {
+            DropRiders("base teleported");
             var round = StartOfRound.Instance;
             if (!inside && IsServer && round != null && round.elevatorTransform != null)
             {
