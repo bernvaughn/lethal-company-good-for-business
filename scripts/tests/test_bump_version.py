@@ -16,6 +16,32 @@ FILES = [
 ]
 VERSION_FILES = FILES[:4]
 
+FIXTURES = {
+    "src/PluginInfo.cs": (
+        "namespace GoodForBusiness\n{\n    public static class PluginInfo\n    {\n"
+        '        public const string Version = "0.1.0";\n    }\n}\n'
+    ),
+    "GoodForBusiness.csproj": (
+        "<Project>\n  <PropertyGroup>\n"
+        "    <Version>0.1.0</Version>\n"
+        "    <FileVersion>0.1.0</FileVersion>\n"
+        "    <AssemblyVersion>0.1.0.0</AssemblyVersion>\n"
+        "  </PropertyGroup>\n</Project>\n"
+    ),
+    "manifest.json": (
+        '{\n  "name": "GoodForBusiness",\n  "version_number": "0.1.0",\n'
+        '  "dependencies": [\n    "BepInEx-BepInExPack-5.4.2100"\n  ]\n}\n'
+    ),
+    "thunderstore.toml": (
+        '[package]\nnamespace = "bernvaughn"\nname = "GoodForBusiness"\n'
+        'versionNumber = "0.1.0"\n\n[package.dependencies]\n'
+        'BepInEx-BepInExPack = "5.4.2100"\n'
+    ),
+    "CHANGELOG.md": (
+        "# Changelog\n\n## Unreleased\n\n- New thing.\n\n## 0.1.0\n\nFirst build.\n"
+    ),
+}
+
 
 def run(script, *args):
     return subprocess.run(
@@ -30,13 +56,10 @@ class BumpTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp, True)
-        for f in FILES:
+        # Fixed fixtures at 0.1.0. The tests never read the live repo files.
+        for f, text in FIXTURES.items():
             (self.tmp / f).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy(REPO / f, self.tmp / f)
-        # Fixed changelog so tests do not depend on the live one.
-        (self.tmp / "CHANGELOG.md").write_text(
-            "# Changelog\n\n## Unreleased\n\n- New thing.\n\n## 0.1.0\n\nFirst build.\n"
-        )
+            (self.tmp / f).write_text(text)
         self.before = {f: (self.tmp / f).read_text() for f in FILES}
 
     def bump(self, kind):
@@ -84,9 +107,6 @@ class BumpTests(unittest.TestCase):
                 self.assertEqual(log.count("## Unreleased"), 1)
                 self.assertLess(log.index("## Unreleased"), log.index(f"## {expect}"))
                 self.assertLess(log.index(f"## {expect}"), log.index("- New thing."))
-                self.assertEqual(
-                    run("check_versions.py", "--print-version").returncode, 0
-                )
 
     def test_none_dates_existing_heading(self):
         r = self.bump("none")

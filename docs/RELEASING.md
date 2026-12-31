@@ -16,7 +16,7 @@ These steps are for the owner. You do them once, then tag each release.
 3. Approve the `thunderstore` deployment when the run asks.
 4. Check the GitHub release and the Thunderstore page.
 
-The run bumps and checks everything first. Then it pushes the commit and tag together, makes the GitHub release, and publishes the same zip. A missing `THUNDERSTORE_TOKEN` fails the publish job with a clear message.
+The run bumps and checks everything first. Then it pushes the commit and tag together, makes the GitHub release, and publishes the same zip. CI runs a release rehearsal on every push and pull request. It bumps `patch` and `minor` on a scratch checkout and runs every release check except the push. A missing `THUNDERSTORE_TOKEN` fails the publish job with a clear message.
 
 ## If publish fails
 
