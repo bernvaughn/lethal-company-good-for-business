@@ -1022,6 +1022,28 @@ namespace GoodForBusiness.Slimes
         private float _flightS = 1f, _flightTumble, _flightPoseAt = -100f, _landStart = -100f;
         private Vector3 _flightDir;
         private bool _flightTumbling;
+        private float _beamDegrees, _beamFrom, _beamEndAt = -100f;
+
+        /// <summary>The tumble the body shows ended: the sky beam eases back from where it is.</summary>
+        private void BeamSettle()
+        {
+            if (_beamDegrees == 0f) return;
+            _beamFrom = _beamDegrees;
+            _beamEndAt = Time.time;
+        }
+
+        /// <summary>The world rotation the super jump tumble adds to the body. Identity when the body shows no tumble.</summary>
+        internal Quaternion BeamTilt
+        {
+            get
+            {
+                if (_beamDegrees == 0f || _pivot == null || _body == null) return Quaternion.identity;
+                var w = _pivot.rotation * _bodyRotBase;
+                return w * Quaternion.Euler(_beamDegrees, 0f, 0f) * Quaternion.Inverse(w);
+            }
+        }
+
+        internal Vector3? BodyCentre => _body != null ? _body.position : (Vector3?)null;
 
         /// <summary>Visual only. The super jump pose for this frame: stretch factor, tumble in degrees and the way it faces.</summary>
         internal void SetFlightPose(float s, float tumbleDegrees, Vector3 dir, bool _ = false)
@@ -1035,16 +1057,20 @@ namespace GoodForBusiness.Slimes
             _flightPoseAt = -100f;
             if (land) _landStart = Time.time;
             else _landStart = -100f;
-            if (_flightTumbling) { _flightTumbling = false; if (_body != null) SetBodyRot(_bodyRotBase); }
+            if (_flightTumbling) { _flightTumbling = false; BeamSettle(); if (_body != null) SetBodyRot(_bodyRotBase); }
         }
 
         private bool ApplyFlightPose()
         {
+            if (!_flightTumbling && _beamDegrees != 0f)
+            {
+                _beamDegrees = SuperJumpPose.SettleDegrees(_beamFrom, Time.time - _beamEndAt);
+            }
             bool flying = Time.time - _flightPoseAt < 0.3f;
             bool landing = !flying && Time.time - _landStart < SuperJumpPose.WobbleSeconds;
             if (!flying && !landing)
             {
-                if (_flightTumbling) { _flightTumbling = false; if (_body != null) SetBodyRot(_bodyRotBase); }
+                if (_flightTumbling) { _flightTumbling = false; BeamSettle(); if (_body != null) SetBodyRot(_bodyRotBase); }
                 return false;
             }
             if (!GoodForBusinessPlugin.ModConfig.SlimeSquish.Value) return false;
@@ -1058,9 +1084,10 @@ namespace GoodForBusiness.Slimes
             if (_body != null && flying && Mathf.Abs(_flightTumble) > 0.01f)
             {
                 _flightTumbling = true;
+                _beamDegrees = _flightTumble;
                 SetBodyRot(_bodyRotBase * Quaternion.Euler(_flightTumble, 0f, 0f));
             }
-            else if (_flightTumbling) { _flightTumbling = false; SetBodyRot(_bodyRotBase); }
+            else if (_flightTumbling) { _flightTumbling = false; BeamSettle(); SetBodyRot(_bodyRotBase); }
             return true;
         }
 

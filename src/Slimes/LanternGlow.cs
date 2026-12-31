@@ -184,6 +184,17 @@ namespace GoodForBusiness.Slimes
             _body.SetPropertyBlock(_block);
         }
 
+        private BabySlime? _baby;
+
+        // After BabySlime.Update, so the beam turns with the pose the body shows this frame.
+        private void LateUpdate()
+        {
+            if (!_beacon.IsOn) return;
+            if (_baby == null) _baby = GetComponent<BabySlime>();
+            if (_baby == null) return;
+            _beacon.Aim(_baby.BodyCentre ?? transform.position, _baby.BeamTilt);
+        }
+
         private void Update()
         {
             if (_light == null || _sync == null) return;

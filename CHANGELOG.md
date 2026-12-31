@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fix: frame spikes up to 150 ms in one hop drive call (owner play test 2026-12-30, about 67 slimes). Each drive turn now has a 4 ms limit, checked in every candidate loop. A turn that runs out retries on the next turn and is not a refusal or a stuck event. The collider and feed box of a slime follow health in steps (5% and 3 s), while the drawn size stays smooth. Idle slimes aboard with no job goal no longer start the stuck timer or an aboard super jump. A call over 10 ms logs its slime and slowest step. No setting changed. In-game numbers await a play test.
+- New: the sky beam of a too-big Lantern Slime turns with the body's super jump tumble, same axis and direction, and eases back to straight up over 0.4 s after the tumble ends. Look only; range, color, settings and job are unchanged. Not play-tested.
 - Casino Slimes super jump through the entrance and jump out if the walk home stalls. They share the floor scan, land farther past railings, avoid stalled routes and choose separate games when possible.
 
 - Fix: Slimes wait 5 to 10 seconds when the ship or ramp fills up. They retry sooner when a neighbour leaves. Heavy searches share a frame budget. Debug logging reports frame costs every five seconds. Terrain probes now avoid Unity collider warnings. In-game performance awaits a play test.
