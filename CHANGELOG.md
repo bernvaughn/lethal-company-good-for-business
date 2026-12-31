@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Change: Thunderstore categories are Mods, BepInEx, Items, Monsters, Server-side, Client-side and AI Generated.
+- Fix: the Casino text in the 0.1.0 changelog and the README kinds table now matches what the Casino Slime does.
+
 ## 0.1.0
 
 First public release. It is an open play test: the owner has played it in single player across many moons. Expect rough edges, more so in multiplayer and with very large herds. Report problems on GitHub issues.
@@ -26,7 +29,7 @@ First public release. It is an open play test: the owner has played it in single
 - **Porter.** Carries scrap that a player has held, and the dropship deliveries, to the ship. A too-big one spits each item through the ship door.
 - **Distraction.** Draws chasing monsters away from the crew.
 - **Scavenger.** Hauls dead monster bodies and Dead Slimes to the ship. A too-big one brings back dead crewmates. Needs the Sell Bodies mod.
-- **Casino.** A grown one eats worthless items for a random amount of food. A too-big one spits out casino chips at the Company. Needs the Lethal Casino mod.
+- **Casino.** At the Company, a Casino Slime that fits through a door jumps into the casino, leaves a bag of casino chips inside the entrance, and tours the games. It watches a player, cheers a win and slumps at a loss, and stays until take-off. A too-big one waits outside and spits out a chips bag. Feed it a worthless item or a key and it rolls a value: part pays you as a chips bag, the rest feeds it. Needs the Lethal Casino mod.
 - **Forager.** Collects loose outdoor items that players have never held.
 - **Cooking.** A grown one cooks the ingredients you feed it. A too-big one brings back raw ingredients. Needs the Farming and Cooking mod.
 - **Medic.** A hurt player presses E on it and bites it to heal. The Medic gets smaller. Hurt slimes bite a too-big Medic too.
