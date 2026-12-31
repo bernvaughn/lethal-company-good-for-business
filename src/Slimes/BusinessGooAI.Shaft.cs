@@ -206,9 +206,10 @@ namespace GoodForBusiness.Slimes
                 case ShaftPhase.Hidden:
                     // Never pop out onto a player: wait up to 5 s.
                     if (PlayerWithin(_shaft.Exit, ShaftRoute.PlayerClearMeters) && Time.time - _shaft.HiddenSince < 5f) { _shaft.Until = Time.time + 0.5f; break; }
+                    bool wasHidden = _shaft.Phase == ShaftPhase.Hidden;
                     _shaft.Phase = ShaftPhase.Out;
                     _shaft.Until = Time.time + 1f;
-                    if (_shaft.Phase == ShaftPhase.Hidden) ShaftHideClientRpc(false, ship.InverseTransformPoint(_shaft.FarColumn));
+                    if (wasHidden) ShaftHideClientRpc(false, ship.InverseTransformPoint(_shaft.FarColumn));
                     PlayLaunchPop();
                     ShaftHopClientRpc(ship.InverseTransformPoint(_shaft.FarColumn), ship.InverseTransformPoint(_shaft.Exit));
                     break;
