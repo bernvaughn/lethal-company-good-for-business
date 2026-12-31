@@ -55,6 +55,8 @@ namespace GoodForBusiness.Slimes
         private int? _loggedFeedItem;
         private float _scale = 1f;
         private bool _dying;
+        /// <summary>True from the first frame of the death pose.</summary>
+        internal bool IsDying => _dying;
         private float _deathStart;
         private float _deathSeconds = 1f;
         private static AudioClip? _eatClip;
@@ -698,6 +700,9 @@ namespace GoodForBusiness.Slimes
                 + " stage " + CreatureStage + " scale " + _physicsScale.ToString("0.00") + ": size " + size.ToString("F2")
                 + " centre " + centre.ToString("F2") + " body radius " + FeedBox.BodyRadius(_physicsScale * RootScaleFix() * (_item != null ? transform.lossyScale.x : 1f)).ToString("F2") + " m");
         }
+
+        /// <summary>World radius of the drawn body in metres.</summary>
+        internal float WorldBodyRadius() => FeedBox.BodyRadius(_physicsScale * RootScaleFix() * (_item != null ? transform.lossyScale.x : 1f));
 
         /// <summary>1 divided by the world scale of the item root. Only items need it.</summary>
         private float RootScaleFix()

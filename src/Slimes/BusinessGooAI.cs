@@ -307,7 +307,32 @@ namespace GoodForBusiness.Slimes
             _leg = ScoutLeg.None;
             _fleeUntil = 0f;
             ClearTripHold(true);
+            DropJobsForCapture();
             _plan.Rest(1f);
+        }
+
+        /// <summary>
+        /// Host only. A captured slime drops its job. A load is put down, a monster is let go, an open trip is closed.
+        /// A Cooking Slime keeps its contents and a Lantern Slime keeps its light on: this method never touches them.
+        /// </summary>
+        private void DropJobsForCapture()
+        {
+            switch (CaptureRules.JobAction(Kind))
+            {
+                case CaptureJobAction.PutLoadDown:
+                    if (_porter != null && _porter.Active) _porter.End("slime captured");
+                    if (Scav != null && Scav.Active) Scav.OnFlee();
+                    break;
+                case CaptureJobAction.ReleaseMonster:
+                    if (DistractActive) EndDistraction("captured");
+                    break;
+            }
+            _jf.Active = false;
+            if (_tallyOpen)
+            {
+                _tallyOpen = false;
+                if (_tripCounted) _tripCounted = false; else JobCourage.Tally.Abandon(Kind.ToString(), "slime captured");
+            }
         }
 
         /// <summary>Host only. After a release, puts the slime at a world point and lets it resume.</summary>
@@ -316,6 +341,13 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (round == null || round.elevatorTransform == null) return;
             Teleport(round.elevatorTransform.InverseTransformPoint(world), false);
+            // Start fresh: nothing from before the capture carries on.
+            _mode = Mode.Idle;
+            _leg = ScoutLeg.None;
+            _fleeUntil = 0f;
+            _travelJump = false;
+            ClearTripHold(true);
+            _plan.Rest(1f);
         }
 
         /// <summary>Host only. A creature that grew off the ship. Sets inside or outside on every peer.</summary>
@@ -393,7 +425,6 @@ namespace GoodForBusiness.Slimes
             }
             if (Captured)
             {
-                if (IsServer && Porter != null && Porter.CarriedCount > 0) Porter.End("slime captured");
                 return; // the captor moves this slime
             }
             if (SlimeEjection.IsEjecting(_sync) || SlimeLaunch.IsLaunching(_sync)) return; // flying out of the ship
