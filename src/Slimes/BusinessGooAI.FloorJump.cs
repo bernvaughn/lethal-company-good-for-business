@@ -296,8 +296,15 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         private void JumpClientRpc(Vector3 fromLocal, Vector3 toLocal, float peak, float duration)
         {
-            SlimeLaunch.Cancel(_sync);
-            if (_hopper != null) _hopper.PlayScripted(fromLocal, toLocal, false, peak, duration);
+            try
+            {
+                SlimeLaunch.Cancel(_sync);
+                if (_hopper != null) _hopper.PlayScripted(fromLocal, toLocal, false, peak, duration);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.JumpClientRpc", faultEx, this);
+            }
         }
 
         /// <summary>Host only. When the next map node is taken by another slime, pick another node or wait. True when the hop is handled.</summary>

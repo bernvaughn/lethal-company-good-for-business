@@ -13,6 +13,7 @@
 - Every setting description starts with a scope tag (`[Host]`, `[Each player]` or `[All players must match]`), and settings read only at load also carry `[Restart]`. No default, key or range changed.
 - MoreCompany hardening for lobbies above four players: the Scavenger death check is bounds-checked and drops a dead player who left, and the Lethal Casino Plus game owner lookup skips slots with no player. A test covers 32 players.
 - COMPATIBILITY_TESTING.md has the code review notes and the exact owner steps for LethalConfig and MoreCompany. Neither is play tested yet.
+- Crash breadcrumbs. The mod keeps a ring of recent events (state changes, jobs, super jumps, spawns, RPCs) and writes it to the log with a `FAULT` line when mod code throws, on a scene unload, and with a 30 s heartbeat line. Every patch, RPC handler and update loop now catches and reports once instead of every frame, and a slime that keeps faulting rests for 30 s. The disk log is flushed after each dump. Works with `DebugLogging` off. No new setting. See docs/INTERNALS.md. Not play-tested.
 
 ## 0.1.2 - 2026-12-31
 

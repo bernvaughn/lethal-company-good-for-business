@@ -8,10 +8,17 @@ namespace GoodForBusiness.Patches
         [HarmonyPostfix]
         private static void Postfix(StartOfRound __instance)
         {
-            Slimes.NestBabyHost.Book.Clear();
-            Compat.FarmAndCook.Reset();
-            Compat.SoftMods.SelfCheck(__instance);
-            ModLog.Debug("Harmony patches active (StartOfRound.Start).");
+            try
+            {
+                Slimes.NestBabyHost.Book.Clear();
+                Compat.FarmAndCook.Reset();
+                Compat.SoftMods.SelfCheck(__instance);
+                ModLog.Debug("Harmony patches active (StartOfRound.Start).");
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("ShipStartLogPatch.Postfix", faultEx);
+            }
         }
     }
 }

@@ -47,13 +47,20 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
-            var nm = NetworkManager.Singleton;
-            var cfg = GoodForBusinessPlugin.ModConfig;
-            if (nm == null || !nm.IsServer || cfg == null) return;
-            if (Time.time < _nextScan) return;
-            _nextScan = Time.time + ScanSeconds;
-            try { Tick(cfg); }
-            catch (System.Exception e) { ModLog.WarnEvery($"Turret aura problem: {e.Message}"); }
+            try
+            {
+                var nm = NetworkManager.Singleton;
+                var cfg = GoodForBusinessPlugin.ModConfig;
+                if (nm == null || !nm.IsServer || cfg == null) return;
+                if (Time.time < _nextScan) return;
+                _nextScan = Time.time + ScanSeconds;
+                try { Tick(cfg); }
+                catch (System.Exception e) { ModLog.WarnEvery($"Turret aura problem: {e.Message}"); }
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("TurretAuraDriver.Update", faultEx);
+            }
         }
 
         private static void Tick(Configuration.PluginConfig cfg)

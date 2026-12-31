@@ -66,7 +66,14 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
-            if (Time.frameCount - _lastRun > 2) Destroy(gameObject);
+            try
+            {
+                if (Time.frameCount - _lastRun > 2) Destroy(gameObject);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("LanternDoorGlow.Update", faultEx);
+            }
         }
 
         private void OnDestroy() { if (_inst == this) _inst = null; }

@@ -189,43 +189,57 @@ namespace GoodForBusiness.Slimes
         // After BabySlime.Update, so the beam turns with the pose the body shows this frame.
         private void LateUpdate()
         {
-            if (!_beacon.IsOn) return;
-            if (_baby == null) _baby = GetComponent<BabySlime>();
-            if (_baby == null) return;
-            _beacon.Aim(_baby.BodyCentre ?? transform.position, _baby.BeamTilt);
+            try
+            {
+                if (!_beacon.IsOn) return;
+                if (_baby == null) _baby = GetComponent<BabySlime>();
+                if (_baby == null) return;
+                _beacon.Aim(_baby.BodyCentre ?? transform.position, _baby.BeamTilt);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("LanternGlow.LateUpdate", faultEx);
+            }
         }
 
         private void Update()
         {
-            if (_light == null || _sync == null) return;
-            bool giant = Giant(out int stage);
-            if (_sync.IsServer && Time.time >= _nextHostTick)
+            try
             {
-                _nextHostTick = Time.time + HostTick;
-                HostFactor(giant, stage);
+                if (_light == null || _sync == null) return;
+                bool giant = Giant(out int stage);
+                if (_sync.IsServer && Time.time >= _nextHostTick)
+                {
+                    _nextHostTick = Time.time + HostTick;
+                    HostFactor(giant, stage);
+                }
+                float target = LanternDim.Quantise(_sync.LightFactor.Value);
+                _shownFactor = _shownFactor < 0f ? target : LanternDim.Fade(_shownFactor, target, Time.deltaTime);
+                UpdateBody();
+                if (giant) RunGiant(stage);
+                else
+                {
+                    _beacon.Off();
+                    _search?.Off(_sync.IsServer);
+                }
+                var cfg = GoodForBusinessPlugin.ModConfig;
+                float mult = _sync.Grown.Value && _sync.Goo != null ? StageBonusConfig.Lantern(_sync.Goo.SizeStage.Value) : 1f;
+                var (intensity, range) = LanternLight.For(_sync.GrownFill, _sync.PersonalSize,
+                    cfg.LanternBabyLightIntensity.Value, cfg.LanternGrownLightIntensity.Value,
+                    cfg.LanternBabyLightRange.Value, cfg.LanternGrownLightRange.Value, mult);
+                bool on = _sync.SlimeKind == SlimeType.Lantern && intensity > 0f && range > 0f;
+                _light.enabled = on;
+                if (!on) return;
+                intensity *= _shownFactor;
+                range *= _shownFactor;
+                _light.range = range;
+                if (_hd != null) _hd.SetIntensity(intensity, UnityEngine.Rendering.HighDefinition.LightUnit.Lumen);
+                else _light.intensity = intensity;
             }
-            float target = LanternDim.Quantise(_sync.LightFactor.Value);
-            _shownFactor = _shownFactor < 0f ? target : LanternDim.Fade(_shownFactor, target, Time.deltaTime);
-            UpdateBody();
-            if (giant) RunGiant(stage);
-            else
+            catch (System.Exception faultEx)
             {
-                _beacon.Off();
-                _search?.Off(_sync.IsServer);
+                ModFault.Report("LanternGlow.Update", faultEx);
             }
-            var cfg = GoodForBusinessPlugin.ModConfig;
-            float mult = _sync.Grown.Value && _sync.Goo != null ? StageBonusConfig.Lantern(_sync.Goo.SizeStage.Value) : 1f;
-            var (intensity, range) = LanternLight.For(_sync.GrownFill, _sync.PersonalSize,
-                cfg.LanternBabyLightIntensity.Value, cfg.LanternGrownLightIntensity.Value,
-                cfg.LanternBabyLightRange.Value, cfg.LanternGrownLightRange.Value, mult);
-            bool on = _sync.SlimeKind == SlimeType.Lantern && intensity > 0f && range > 0f;
-            _light.enabled = on;
-            if (!on) return;
-            intensity *= _shownFactor;
-            range *= _shownFactor;
-            _light.range = range;
-            if (_hd != null) _hd.SetIntensity(intensity, UnityEngine.Rendering.HighDefinition.LightUnit.Lumen);
-            else _light.intensity = intensity;
         }
     }
 }

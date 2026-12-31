@@ -7,7 +7,17 @@ namespace GoodForBusiness.Patches
     internal static class GrownSlimeSaveItemsPatch
     {
         [HarmonyPostfix]
-        private static void Postfix() => GrownSlimeStore.Save();
+        private static void Postfix()
+        {
+            try
+            {
+                GrownSlimeStore.Save();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("GrownSlimeSaveItemsPatch.Postfix", faultEx);
+            }
+        }
     }
 
     [HarmonyPatch(typeof(StartOfRound), "LoadShipGrabbableItems")]
@@ -17,18 +27,18 @@ namespace GoodForBusiness.Patches
         private static void Prefix()
         {
             try { KindConverter.BeginLoad(); GrownSlimeStore.CheckFormat(); }
-            catch (System.Exception e) { ModLog.Warn($"Mod load setup failed: {e.Message}"); }
+            catch (System.Exception e) { ModFault.Report("GrownSlimeLoadPatch.Prefix", e); }
         }
 
         [HarmonyPostfix]
         private static void Postfix()
         {
             try { GrownSlimeStore.Load(); }
-            catch (System.Exception e) { ModLog.Warn($"Grown slime load failed: {e.Message}"); }
+            catch (System.Exception e) { ModFault.Report("GrownSlimeLoadPatch.Postfix", e); }
             finally
             {
                 try { KindConverter.EndLoad(); }
-                catch (System.Exception e) { ModLog.Warn($"Mod load cleanup failed: {e.Message}"); }
+                catch (System.Exception e) { ModFault.Report("GrownSlimeLoadPatch.Cleanup", e); }
             }
         }
     }
@@ -38,7 +48,17 @@ namespace GoodForBusiness.Patches
     internal static class GrownSlimeResetSavePatch
     {
         [HarmonyPostfix]
-        private static void Postfix() { GrownSlimeStore.Clear(true); GooBurst.ResetStatics(); Slimes.BusinessGooAI.HurtGate.Reset(); }
+        private static void Postfix()
+        {
+            try
+            {
+                GrownSlimeStore.Clear(true); GooBurst.ResetStatics(); Slimes.BusinessGooAI.HurtGate.Reset();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("GrownSlimeResetSavePatch.Postfix", faultEx);
+            }
+        }
     }
 
     [HarmonyPatch(typeof(StartOfRound), "ResetShip")]
@@ -47,9 +67,16 @@ namespace GoodForBusiness.Patches
         [HarmonyPostfix]
         private static void Postfix()
         {
-            GrownSlimeStore.Clear(false);
-            Slimes.SlimeEjection.Clear();
-            Slimes.SlimeLaunch.Clear();
+            try
+            {
+                GrownSlimeStore.Clear(false);
+                Slimes.SlimeEjection.Clear();
+                Slimes.SlimeLaunch.Clear();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("GrownSlimeResetShipPatch.Postfix", faultEx);
+            }
         }
     }
 }

@@ -584,37 +584,44 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         private void LureClientRpc(NetworkObjectReference monsterRef, Vector3 pos, bool siren, float meters, bool redirect)
         {
-            if (DistractCall.ShouldPlay(siren, HoldingTurret, Time.time - LastCallTime))
-                PlayCall();
             try
             {
-                var round = RoundManager.Instance;
-                if (round != null) round.PlayAudibleNoise(pos, meters, 0.9f, 0, false, 41871);
-                if (!monsterRef.TryGet(out var obj)) return;
-                var monster = obj.GetComponent<EnemyAI>();
-                if (monster == null || monster.isEnemyDead || !DrawsMonster(monster)) return;
-                if (_drawMonster != monster || Time.time > _drawUntil + 1f)
+                if (DistractCall.ShouldPlay(siren, HoldingTurret, Time.time - LastCallTime))
+                    PlayCall();
+                try
                 {
-                    _redirectWatch.ResetAll();
-                    _lastSetDestination = default;
+                    var round = RoundManager.Instance;
+                    if (round != null) round.PlayAudibleNoise(pos, meters, 0.9f, 0, false, 41871);
+                    if (!monsterRef.TryGet(out var obj)) return;
+                    var monster = obj.GetComponent<EnemyAI>();
+                    if (monster == null || monster.isEnemyDead || !DrawsMonster(monster)) return;
+                    if (_drawMonster != monster || Time.time > _drawUntil + 1f)
+                    {
+                        _redirectWatch.ResetAll();
+                        _lastSetDestination = default;
+                    }
+                    _drawMonster = monster;
+                    _drawPos = pos;
+                    _drawUntil = Time.time + 1.5f;
+                    _drawRedirect = redirect;
+                    if (!monster.IsOwner) return;
+                    if (monster is MouthDogAI dog)
+                    {
+                        if (dog.targetPlayer == null) dog.EnrageDogOnLocalClient(pos, 0f, false, false);
+                    }
+                    else if (monster is ForestGiantAI giant && giant.chasingPlayer == null)
+                    {
+                        giant.investigating = true;
+                        giant.hasBegunInvestigating = false;
+                        giant.investigatePosition = pos;
+                    }
                 }
-                _drawMonster = monster;
-                _drawPos = pos;
-                _drawUntil = Time.time + 1.5f;
-                _drawRedirect = redirect;
-                if (!monster.IsOwner) return;
-                if (monster is MouthDogAI dog)
-                {
-                    if (dog.targetPlayer == null) dog.EnrageDogOnLocalClient(pos, 0f, false, false);
-                }
-                else if (monster is ForestGiantAI giant && giant.chasingPlayer == null)
-                {
-                    giant.investigating = true;
-                    giant.hasBegunInvestigating = false;
-                    giant.investigatePosition = pos;
-                }
+                catch (System.Exception e) { ModLog.WarnEvery($"Lure problem: {e.Message}"); }
             }
-            catch (System.Exception e) { ModLog.WarnEvery($"Lure problem: {e.Message}"); }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.LureClientRpc", faultEx, this);
+            }
         }
 
         private AudioSource? _callAudio;
@@ -719,14 +726,21 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         private void HoldClientRpc(NetworkObjectReference monsterRef, float seconds)
         {
-            if (!monsterRef.TryGet(out var obj)) return;
-            var monster = obj.GetComponent<EnemyAI>();
-            var point = monster != null ? AttachPoint(monster) : null;
-            if (point == null) return;
-            _holdMonster = monster;
-            _holdPoint = point;
-            _holdEnd = Time.time + seconds;
-            _hopper?.CancelForCapture();
+            try
+            {
+                if (!monsterRef.TryGet(out var obj)) return;
+                var monster = obj.GetComponent<EnemyAI>();
+                var point = monster != null ? AttachPoint(monster) : null;
+                if (point == null) return;
+                _holdMonster = monster;
+                _holdPoint = point;
+                _holdEnd = Time.time + seconds;
+                _hopper?.CancelForCapture();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.HoldClientRpc", faultEx, this);
+            }
         }
 
         /// <summary>Owner of the drawn monster, each frame while the draw is live: pull it off a player and toward the slime.</summary>
@@ -761,13 +775,20 @@ namespace GoodForBusiness.Slimes
 
         private void LateUpdate()
         {
-            OrbitDrive();
-            BeamTick();
-            try { RedirectDrive(); }
-            catch (System.Exception e) { ModLog.WarnEvery($"Redirect problem: {e.Message}"); }
-            if (_holdPoint == null) return;
-            if (Time.time >= _holdEnd || _holdMonster == null || _holdMonster.isEnemyDead) { _holdPoint = null; return; }
-            transform.position = _holdPoint.position;
+            try
+            {
+                OrbitDrive();
+                BeamTick();
+                try { RedirectDrive(); }
+                catch (System.Exception e) { ModLog.WarnEvery($"Redirect problem: {e.Message}"); }
+                if (_holdPoint == null) return;
+                if (Time.time >= _holdEnd || _holdMonster == null || _holdMonster.isEnemyDead) { _holdPoint = null; return; }
+                transform.position = _holdPoint.position;
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.LateUpdate", faultEx, this);
+            }
         }
 
         /// <summary>Host only, from Update. Ends the hold when its time is up. Returns true while held.</summary>

@@ -366,7 +366,10 @@ namespace GoodForBusiness.Compat
         }
 
         private static void Fail(string game, string member, Exception e)
-            => CasinoWatch.Missing(game, member + " (" + e.GetType().Name + ")");
+        {
+            ModFault.Report("LethalCasinoGames." + game + "." + member, e);
+            CasinoWatch.Missing(game, member + " (" + e.GetType().Name + ")");
+        }
 
         // ---- Where the games stand ----
 

@@ -23,16 +23,23 @@ namespace GoodForBusiness.Patches
         {
             try
             {
-                if (__instance == null) return;
-                var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
-                if (__instance != local) return;
-                var slime = __instance.hoveringOverTrigger != null ? __instance.hoveringOverTrigger.GetComponentInParent<BabySlime>() : null;
-                if (slime == null) slime = RaySlime(__instance);
-                slime?.OnRefusePress(__instance);
+                try
+                {
+                    if (__instance == null) return;
+                    var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+                    if (__instance != local) return;
+                    var slime = __instance.hoveringOverTrigger != null ? __instance.hoveringOverTrigger.GetComponentInParent<BabySlime>() : null;
+                    if (slime == null) slime = RaySlime(__instance);
+                    slime?.OnRefusePress(__instance);
+                }
+                catch (System.Exception e)
+                {
+                    ModLog.WarnEvery($"Refuse press failed: {e.Message}");
+                }
             }
-            catch (System.Exception e)
+            catch (System.Exception faultEx)
             {
-                ModLog.WarnEvery($"Refuse press failed: {e.Message}");
+                ModFault.Report("RefusePressPatch.Postfix", faultEx);
             }
         }
 

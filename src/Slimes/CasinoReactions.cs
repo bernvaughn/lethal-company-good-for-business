@@ -123,9 +123,16 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
-            if (!CasinoWatch.IsHost) return;
-            CasinoWatch.Tick();
-            CasinoReactions.Tick();
+            try
+            {
+                if (!CasinoWatch.IsHost) return;
+                CasinoWatch.Tick();
+                CasinoReactions.Tick();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("CasinoWatchTicker.Update", faultEx);
+            }
         }
     }
 }

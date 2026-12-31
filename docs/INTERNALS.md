@@ -84,3 +84,21 @@ All mod data lives in the current save slot, as ES3 keys and as the one int the 
 
 A grown slime is an enemy type named `Business Goo`, with prefab name `GoodForBusiness_Goo`. Other mods match on these names. Keep both in the Orbit Enemy Purge keep list. The type is in no moon spawn list. It never hurts a player.
 
+
+## Crash breadcrumbs
+
+The mod keeps a ring of its latest events and writes it to the log when something fails. It works with `DebugLogging` off. It adds no setting.
+
+**Crumb kinds.** `State`, `JobStart`, `JobEnd`, `SuperJump`, `Spawn`, `Despawn`, `Rpc`, `Fault` and `Phase`. A crumb holds the time, the frame, the slime id, a fixed tag, two numbers and a position. It holds no text, so recording does not allocate (about 130 ns per record in the unit test). The shared ring keeps the last 256 crumbs. The last 8 state changes of each slime are also kept, and dropped on despawn. A slime records a `State` crumb only when its packed state key changes (mode, travel mode and job flags).
+
+**Fault line.** Every Harmony prefix, postfix and finalizer, every RPC handler and every `Update`, `LateUpdate`, `FixedUpdate` and `DoAIInterval` catches and calls `ModFault.Report`. `Tests/FaultGuardTests.cs` fails when one does not. The first fault of a site, exception type and first mod stack frame logs one `FAULT` error line with the slime kind, state and position (world and ship-local), the short stack, and the crumbs. Repeats only count. An exception that Unity logs from mod code (outside a guard) is reported the same way. A faulting `bool` prefix returns `true`, so the vanilla method runs.
+
+**Recovery and parking.** A slime that faults gives up its job, cancels its hop and rests 2 s. Three faults in 10 s park it for 30 s. The log shows one `parked` line and one `resumed` line.
+
+**Heartbeat.** Every 30 s (real time) one `heartbeat` line: phase, moon, players, slimes by state, slime loop ms (average and max per frame), crumb ms per frame and the fault count. Crumbs are also written on a scene unload.
+
+**Cost.** A record is a lock and a struct copy. The state key is a few field reads per slime per frame. Text is built only on a dump and for the heartbeat. The heartbeat prints the crumbs' own ms, so a play log shows the real cost. The target is under 0.05 ms per frame with 20 slimes.
+
+**How the BepInEx disk log flushes.** I read `BepInEx.Logging.DiskLogListener` in `BepInEx.BaseLib` 5.4.20 (the dependency of `BepInEx.Core` 5.4.21) and in `BepInEx.dll` of the Thunderstore `BepInExPack` 5.4.2305. Both are the same. The listener writes through a synchronized `StreamWriter`. A `Timer` calls `LogWriter.Flush()` every 2000 ms. No setting controls this: there is no `InstantFlushing` in either build. A hard crash can lose up to 2 s of log lines. The mod calls `ModLog.Flush()` (`DiskLogListener.LogWriter.Flush()`) after a fault dump, a scene-unload dump and each heartbeat. The `[Logging.Disk]` section of `BepInEx/config/BepInEx.cfg` only has `Enabled`, `LogLevels`, `WriteUnityLog` and `AppendLog`. For the crumbs to reach the file, keep `Enabled = true` and keep `LogLevels` on `Info`, `Warning` and `Error` (the default and `All` both do). The mod never changes the BepInEx config.
+
+The play test of this feature has not been done.

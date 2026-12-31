@@ -118,19 +118,27 @@ namespace GoodForBusiness.Compat
         {
             try
             {
-                if (!Link.Ready || !Held.TryGetValue(__instance, out var h)) return true;
-                if (__instance == null || __instance.isEnemyDead || h.slime == null || Time.time >= h.until)
+                try
                 {
-                    Held.Remove(__instance!);
-                    if (__instance != null && !__instance.isEnemyDead && __instance.IsOwner) _responding!.SetValue(__instance, false);
-                    return true;
+                    if (!Link.Ready || !Held.TryGetValue(__instance, out var h)) return true;
+                    if (__instance == null || __instance.isEnemyDead || h.slime == null || Time.time >= h.until)
+                    {
+                        Held.Remove(__instance!);
+                        if (__instance != null && !__instance.isEnemyDead && __instance.IsOwner) _responding!.SetValue(__instance, false);
+                        return true;
+                    }
+                    if (!__instance.IsOwner) return true;
+                    if (Logic.RaptorDraw.WhyNotSettable(__instance.currentBehaviourStateIndex) != null) return true;
+                    Steer(__instance, h.slime.position);
                 }
-                if (!__instance.IsOwner) return true;
-                if (Logic.RaptorDraw.WhyNotSettable(__instance.currentBehaviourStateIndex) != null) return true;
-                Steer(__instance, h.slime.position);
+                catch (Exception e) { Link.Fail("redirect failed (" + e.Message + ")"); }
+                return true;
             }
-            catch (Exception e) { Link.Fail("redirect failed (" + e.Message + ")"); }
-            return true;
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("JpogRaptor.Prefix", faultEx);
+                return true;
+            }
         }
 
         private static void Steer(EnemyAI r, Vector3 pos)

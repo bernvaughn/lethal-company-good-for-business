@@ -28,8 +28,15 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         internal void TurretHeldClientRpc(NetworkObjectReference turret, bool held)
         {
-            if (IsServer || !turret.TryGet(out var obj)) return;
-            TurretAuraHold.Set(obj.NetworkObjectId, held, false);
+            try
+            {
+                if (IsServer || !turret.TryGet(out var obj)) return;
+                TurretAuraHold.Set(obj.NetworkObjectId, held, false);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.TurretHeldClientRpc", faultEx, this);
+            }
         }
 
         internal bool GuardingTurret => _tgTurret != null;

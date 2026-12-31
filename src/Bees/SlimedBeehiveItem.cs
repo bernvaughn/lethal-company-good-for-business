@@ -12,13 +12,20 @@ namespace GoodForBusiness.Bees
         [ClientRpc]
         public void PlaceInShipClientRpc()
         {
-            isInElevator = true;
-            isInShipRoom = true;
-            fallTime = 1f;
-            hasHitGround = true;
-            reachedFloorTarget = true;
-            startFallingPosition = transform.localPosition;
-            targetFloorPosition = transform.localPosition;
+            try
+            {
+                isInElevator = true;
+                isInShipRoom = true;
+                fallTime = 1f;
+                hasHitGround = true;
+                reachedFloorTarget = true;
+                startFallingPosition = transform.localPosition;
+                targetFloorPosition = transform.localPosition;
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimedBeehiveItem.PlaceInShipClientRpc", faultEx);
+            }
         }
     }
 }

@@ -126,11 +126,18 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         private void LeapClientRpc(Vector3 fromLocal, Vector3 toLocal, float peak, float duration)
         {
-            SlimeLaunch.Cancel(_sync);
-            if (_hopper == null) return;
-            _hopper.PlayScripted(fromLocal, toLocal, false, peak, duration);
-            PlayEject(false);
-            StartCoroutine(LeapSounds(duration));
+            try
+            {
+                SlimeLaunch.Cancel(_sync);
+                if (_hopper == null) return;
+                _hopper.PlayScripted(fromLocal, toLocal, false, peak, duration);
+                PlayEject(false);
+                StartCoroutine(LeapSounds(duration));
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.LeapClientRpc", faultEx, this);
+            }
         }
 
         private IEnumerator LeapSounds(float duration)

@@ -57,43 +57,50 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
-            var round = StartOfRound.Instance;
-            if (round != _round)
+            try
             {
-                Clear();
-                _round = round;
-            }
-            if (round == null) return;
-            var edge = Watch.Update(round.inShipPhase, round.shipHasLanded, round.hangarDoorsClosed, round.shipIsLeaving);
-            if ((edge & ShipEdge.LandingStart) != 0)
-            {
-                BuildingProbe.ClearFactCache();
-                LandingId++;
-                LandingStartTime = Time.time;
-                ModLog.Debug(LandingLog.Line(LandingId, round.currentLevel != null ? round.currentLevel.PlanetName : null));
-            }
-            if ((edge & ShipEdge.LandingEnd) != 0 && LandingStartTime >= 0f)
-            {
-                LastDescentSeconds = Time.time - LandingStartTime;
-                if (ModLog.DebugOn)
-                    ModLog.Debug($"Ship descent took {LastDescentSeconds:0.0} s");
-            }
-            if ((edge & ShipEdge.DoorOpen) != 0) DoorOpenId++;
-            LandedShipPose.Update(round, edge);
-            var net = NetworkManager.Singleton;
-            if (net != null && net.IsServer)
-            {
+                var round = StartOfRound.Instance;
+                if (round != _round)
+                {
+                    Clear();
+                    _round = round;
+                }
+                if (round == null) return;
+                var edge = Watch.Update(round.inShipPhase, round.shipHasLanded, round.hangarDoorsClosed, round.shipIsLeaving);
                 if ((edge & ShipEdge.LandingStart) != 0)
                 {
-                    ProbedGround.BeginLanding();
-                    using (FrameWatch.Time("chain handoff")) ShipChainHost.SettleForLanding(round);
+                    BuildingProbe.ClearFactCache();
+                    LandingId++;
+                    LandingStartTime = Time.time;
+                    ModLog.Debug(LandingLog.Line(LandingId, round.currentLevel != null ? round.currentLevel.PlanetName : null));
                 }
-                using (FrameWatch.Time("landing plan")) LandingLaunchHost.Plan(round);
-                if (LandingLaunchHost.PlanDone && ProbedGround.Building)
+                if ((edge & ShipEdge.LandingEnd) != 0 && LandingStartTime >= 0f)
                 {
-                    using (FrameWatch.Time("probe grid")) ProbedGround.Pump();
+                    LastDescentSeconds = Time.time - LandingStartTime;
+                    if (ModLog.DebugOn)
+                        ModLog.Debug($"Ship descent took {LastDescentSeconds:0.0} s");
                 }
-                ProbedGround.LogColumnWrites(LandingLaunchHost.PlanDone || round.shipHasLanded || round.shipIsLeaving);
+                if ((edge & ShipEdge.DoorOpen) != 0) DoorOpenId++;
+                LandedShipPose.Update(round, edge);
+                var net = NetworkManager.Singleton;
+                if (net != null && net.IsServer)
+                {
+                    if ((edge & ShipEdge.LandingStart) != 0)
+                    {
+                        ProbedGround.BeginLanding();
+                        using (FrameWatch.Time("chain handoff")) ShipChainHost.SettleForLanding(round);
+                    }
+                    using (FrameWatch.Time("landing plan")) LandingLaunchHost.Plan(round);
+                    if (LandingLaunchHost.PlanDone && ProbedGround.Building)
+                    {
+                        using (FrameWatch.Time("probe grid")) ProbedGround.Pump();
+                    }
+                    ProbedGround.LogColumnWrites(LandingLaunchHost.PlanDone || round.shipHasLanded || round.shipIsLeaving);
+                }
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("Flight.Update", faultEx);
             }
         }
 
@@ -180,67 +187,74 @@ namespace GoodForBusiness.Slimes
 
         private void LateUpdate()
         {
-            if (Active.Count == 0) return;
-            var round = StartOfRound.Instance;
-            if (round == null) return;
-            bool host = NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
-            for (int i = Active.Count - 1; i >= 0; i--)
+            try
             {
-                var f = Active[i];
-                if (f.Sync == null || !f.Sync.IsSpawned)
+                if (Active.Count == 0) return;
+                var round = StartOfRound.Instance;
+                if (round == null) return;
+                bool host = NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
+                for (int i = Active.Count - 1; i >= 0; i--)
                 {
-                    if (f.Sync != null) Members.Remove(f.Sync);
-                    EndLocal(f);
+                    var f = Active[i];
+                    if (f.Sync == null || !f.Sync.IsSpawned)
+                    {
+                        if (f.Sync != null) Members.Remove(f.Sync);
+                        EndLocal(f);
+                        Active.RemoveAt(i);
+                        continue;
+                    }
+                    var tr = f.Sync.transform;
+                    float t0 = Time.time - f.Start - f.Delay;
+                    float t = t0 - f.WindUp;
+                    (float x, float y, float z) p;
+                    if (f.Super && f.WindUp > 0f && t0 >= 0f && t < 0f)
+                    {
+                        // Wind-up: squeezed small and wide, trembling, facing the target. The slime stays where it is.
+                        f.Visual?.SetFlightPose(SuperJumpPose.WindUp(t0 / f.WindUp, f.Strength), 0f, FlightDir(f, round));
+                        continue;
+                    }
+                    if (f.Super && t >= 0f && !f.Boinged)
+                    {
+                        f.Boinged = true;
+                        f.Goo?.PlayBoing(f.Strength);
+                        SuperJumpPuff.At(tr.position);
+                    }
+                    if (f.HasRoute)
+                    {
+                        p = DoorRoute.Position(new[] { (f.From.x, f.From.y, f.From.z), (f.Via1.x, f.Via1.y, f.Via1.z), (f.Via2.x, f.Via2.y, f.Via2.z), (f.To.x, f.To.y, f.To.z) },
+                            f.Legs, f.Peaks, t);
+                        if (!f.Started && t >= 0f) { f.Started = true; if (!f.Super) f.Goo?.PlayLaunchPop(); }
+                    }
+                    else p = LaunchPath.Position((f.From.x, f.From.y, f.From.z), (f.To.x, f.To.y, f.To.z), Mathf.Max(0f, t), f.Duration, f.Peak);
+                    if (f.Local) tr.localPosition = new Vector3(p.x, p.y, p.z);
+                    else tr.position = new Vector3(p.x, p.y, p.z);
+                    if (f.Super && t >= 0f && t < f.Duration) f.Visual?.SetFlightPose(SuperJumpPose.Flight(t / f.Duration), SuperJumpPose.TumbleDegrees(t), FlightDir(f, round));
+                    if (host && f.Goo != null) f.Goo.serverPosition = tr.position;
+                    if (host && f.Goo != null)
+                    {
+                        if (!f.ArcStarted && t >= 0f) { f.ArcStarted = true; f.Goo.OnLaunchArcStart(); }
+                        if (!f.TouchedDown && t >= f.Duration) { f.TouchedDown = true; f.Goo.OnLaunchTouchdown(); }
+                    }
+                    if (f.Super && t >= f.Duration && !f.Landed)
+                    {
+                        f.Landed = true;
+                        f.Visual?.EndFlightPose();
+                        f.Goo?.PlayThud();
+                        SuperJumpPuff.At(tr.position);
+                    }
+                    if (t < f.Duration) continue;
+                    // Down. Wait for the ship to land, then ride it again. A leaving ship ends the flight too.
+                    if (!f.Aboard && !round.shipHasLanded && !round.shipIsLeaving) continue;
+                    Members.Remove(f.Sync);
                     Active.RemoveAt(i);
-                    continue;
+                    EndLocal(f);
+                    Reparent(f.Sync);
+                    if (host && f.Goo != null) f.Goo.OnLaunchLanded();
                 }
-                var tr = f.Sync.transform;
-                float t0 = Time.time - f.Start - f.Delay;
-                float t = t0 - f.WindUp;
-                (float x, float y, float z) p;
-                if (f.Super && f.WindUp > 0f && t0 >= 0f && t < 0f)
-                {
-                    // Wind-up: squeezed small and wide, trembling, facing the target. The slime stays where it is.
-                    f.Visual?.SetFlightPose(SuperJumpPose.WindUp(t0 / f.WindUp, f.Strength), 0f, FlightDir(f, round));
-                    continue;
-                }
-                if (f.Super && t >= 0f && !f.Boinged)
-                {
-                    f.Boinged = true;
-                    f.Goo?.PlayBoing(f.Strength);
-                    SuperJumpPuff.At(tr.position);
-                }
-                if (f.HasRoute)
-                {
-                    p = DoorRoute.Position(new[] { (f.From.x, f.From.y, f.From.z), (f.Via1.x, f.Via1.y, f.Via1.z), (f.Via2.x, f.Via2.y, f.Via2.z), (f.To.x, f.To.y, f.To.z) },
-                        f.Legs, f.Peaks, t);
-                    if (!f.Started && t >= 0f) { f.Started = true; if (!f.Super) f.Goo?.PlayLaunchPop(); }
-                }
-                else p = LaunchPath.Position((f.From.x, f.From.y, f.From.z), (f.To.x, f.To.y, f.To.z), Mathf.Max(0f, t), f.Duration, f.Peak);
-                if (f.Local) tr.localPosition = new Vector3(p.x, p.y, p.z);
-                else tr.position = new Vector3(p.x, p.y, p.z);
-                if (f.Super && t >= 0f && t < f.Duration) f.Visual?.SetFlightPose(SuperJumpPose.Flight(t / f.Duration), SuperJumpPose.TumbleDegrees(t), FlightDir(f, round));
-                if (host && f.Goo != null) f.Goo.serverPosition = tr.position;
-                if (host && f.Goo != null)
-                {
-                    if (!f.ArcStarted && t >= 0f) { f.ArcStarted = true; f.Goo.OnLaunchArcStart(); }
-                    if (!f.TouchedDown && t >= f.Duration) { f.TouchedDown = true; f.Goo.OnLaunchTouchdown(); }
-                }
-                if (f.Super && t >= f.Duration && !f.Landed)
-                {
-                    f.Landed = true;
-                    f.Visual?.EndFlightPose();
-                    f.Goo?.PlayThud();
-                    SuperJumpPuff.At(tr.position);
-                }
-                if (t < f.Duration) continue;
-                // Down. Wait for the ship to land, then ride it again. A leaving ship ends the flight too.
-                if (!f.Aboard && !round.shipHasLanded && !round.shipIsLeaving) continue;
-                Members.Remove(f.Sync);
-                Active.RemoveAt(i);
-                EndLocal(f);
-                Reparent(f.Sync);
-                if (host && f.Goo != null) f.Goo.OnLaunchLanded();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("Flight.LateUpdate", faultEx);
             }
         }
     }

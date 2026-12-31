@@ -55,14 +55,22 @@ namespace GoodForBusiness.Patches
         {
             try
             {
-                var node = Resolve(Typed(__instance), __instance);
-                if (node == null) return true;
-                __result = node;
-                return false;
+                try
+                {
+                    var node = Resolve(Typed(__instance), __instance);
+                    if (node == null) return true;
+                    __result = node;
+                    return false;
+                }
+                catch (System.Exception e)
+                {
+                    ModLog.WarnEvery("Could not read the slime command: " + e.Message);
+                    return true;
+                }
             }
-            catch (System.Exception e)
+            catch (System.Exception faultEx)
             {
-                ModLog.WarnEvery("Could not read the slime command: " + e.Message);
+                ModFault.Report("TerminalSlimeCommandPatch.Prefix", faultEx);
                 return true;
             }
         }
@@ -73,12 +81,19 @@ namespace GoodForBusiness.Patches
         {
             try
             {
-                var node = Resolve(Typed(__instance), __instance);
-                if (node != null) __result = node;
+                try
+                {
+                    var node = Resolve(Typed(__instance), __instance);
+                    if (node != null) __result = node;
+                }
+                catch (System.Exception e)
+                {
+                    ModLog.WarnEvery("Could not read the slime command: " + e.Message);
+                }
             }
-            catch (System.Exception e)
+            catch (System.Exception faultEx)
             {
-                ModLog.WarnEvery("Could not read the slime command: " + e.Message);
+                ModFault.Report("TerminalSlimeCommandPatch.Postfix", faultEx);
             }
         }
     }
@@ -93,10 +108,17 @@ namespace GoodForBusiness.Patches
         [HarmonyPostfix]
         private static void Postfix(Terminal __instance)
         {
-            try { __instance.StartCoroutine(Run(__instance)); }
-            catch (System.Exception e)
+            try
             {
-                ModLog.WarnEvery("Could not start the terminal command check: " + e.Message);
+                try { __instance.StartCoroutine(Run(__instance)); }
+                catch (System.Exception e)
+                {
+                    ModLog.WarnEvery("Could not start the terminal command check: " + e.Message);
+                }
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("TerminalSlimeCommandCheck.Postfix", faultEx);
             }
         }
 

@@ -11,8 +11,15 @@ namespace GoodForBusiness.Patches
         [HarmonyPostfix]
         private static void Postfix(PlayerControllerB __instance)
         {
-            try { SlimeBounceLocal.Tick(__instance); }
-            catch (System.Exception e) { ModLog.WarnEvery($"Slime bounce check failed: {e.Message}"); }
+            try
+            {
+                try { SlimeBounceLocal.Tick(__instance); }
+                catch (System.Exception e) { ModLog.WarnEvery($"Slime bounce check failed: {e.Message}"); }
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeBounceUpdatePatch.Postfix", faultEx);
+            }
         }
     }
 
@@ -22,8 +29,15 @@ namespace GoodForBusiness.Patches
         [HarmonyPrefix]
         private static void Prefix(PlayerControllerB __instance)
         {
-            try { SlimeBounceLocal.BeforeHitGround(__instance); }
-            catch (System.Exception e) { ModLog.WarnEvery($"Slime bounce landing failed: {e.Message}"); }
+            try
+            {
+                try { SlimeBounceLocal.BeforeHitGround(__instance); }
+                catch (System.Exception e) { ModLog.WarnEvery($"Slime bounce landing failed: {e.Message}"); }
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeBounceHitGroundPatch.Prefix", faultEx);
+            }
         }
     }
 
@@ -36,10 +50,18 @@ namespace GoodForBusiness.Patches
         {
             try
             {
-                if (!fallDamage && causeOfDeath != CauseOfDeath.Gravity) return true;
-                return !SlimeBounceLocal.GraceActive(__instance);
+                try
+                {
+                    if (!fallDamage && causeOfDeath != CauseOfDeath.Gravity) return true;
+                    return !SlimeBounceLocal.GraceActive(__instance);
+                }
+                catch { return true; }
             }
-            catch { return true; }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeBounceDamagePatch.Prefix", faultEx);
+                return true;
+            }
         }
     }
 }

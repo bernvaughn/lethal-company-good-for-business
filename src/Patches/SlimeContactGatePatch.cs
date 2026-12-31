@@ -71,20 +71,38 @@ namespace GoodForBusiness.Patches
         [HarmonyPrefix]
         private static bool Prefix(EnemyAICollisionDetect __instance, Collider other, out NativeHits? __state)
         {
-            __state = null;
-            var monster = __instance.mainScript;
-            if (monster == null || other == null || monster is BusinessGooAI) return true;
-            var hit = other.GetComponent<EnemyAICollisionDetect>();
-            if (hit == null || !(hit.mainScript is BusinessGooAI goo)) return true;
-            // The dog already bites at its mouth once per lunge.
-            if (monster is MouthDogAI || monster.isEnemyDead || goo.isEnemyDead || goo.Captured || goo.IsFloating) return false;
-            __state = new NativeHits(monster, goo);
-            return true;
+            try
+            {
+                __state = null;
+                var monster = __instance.mainScript;
+                if (monster == null || other == null || monster is BusinessGooAI) return true;
+                var hit = other.GetComponent<EnemyAICollisionDetect>();
+                if (hit == null || !(hit.mainScript is BusinessGooAI goo)) return true;
+                // The dog already bites at its mouth once per lunge.
+                if (monster is MouthDogAI || monster.isEnemyDead || goo.isEnemyDead || goo.Captured || goo.IsFloating) return false;
+                __state = new NativeHits(monster, goo);
+                return true;
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeContactGatePatch.Prefix", faultEx);
+                __state = default!;
+                return true;
+            }
         }
 
         [HarmonyFinalizer]
         private static void Finalizer(NativeHits? __state, Exception? __exception)
-            => __state?.Close(__exception == null);
+        {
+            try
+            {
+                __state?.Close(__exception == null);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeContactGatePatch.Finalizer", faultEx);
+            }
+        }
     }
 
     // Stop network fan-out before the source context is lost. Direct calls are
@@ -94,7 +112,17 @@ namespace GoodForBusiness.Patches
     {
         [HarmonyPrefix]
         private static bool Prefix(EnemyAI __instance, int force)
-            => !NativeHits.Capture(__instance, nameof(EnemyAI.HitEnemyOnLocalClient), force);
+        {
+            try
+            {
+                return !NativeHits.Capture(__instance, nameof(EnemyAI.HitEnemyOnLocalClient), force);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("ContactHitPatch.Prefix", faultEx);
+                return true;
+            }
+        }
     }
 
     [HarmonyPatch(typeof(EnemyAI), nameof(EnemyAI.KillEnemyOnOwnerClient))]
@@ -102,6 +130,16 @@ namespace GoodForBusiness.Patches
     {
         [HarmonyPrefix]
         private static bool Prefix(EnemyAI __instance)
-            => !NativeHits.Capture(__instance, nameof(EnemyAI.KillEnemyOnOwnerClient), kill: true);
+        {
+            try
+            {
+                return !NativeHits.Capture(__instance, nameof(EnemyAI.KillEnemyOnOwnerClient), kill: true);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("ContactKillPatch.Prefix", faultEx);
+                return true;
+            }
+        }
     }
 }

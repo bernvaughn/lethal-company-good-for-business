@@ -246,6 +246,7 @@ namespace GoodForBusiness.Slimes
             if (round != null && round.elevatorTransform != null)
                 transform.SetParent(round.elevatorTransform, true);
             LogWhere(_recreated ? "spawned (recreated)" : "spawned");
+            ModFault.Crumb(CrumbKind.Spawn, this, _recreated ? "spawn recreated" : "spawn", (int)Kind);
             SlimeBounceLocal.Targets.Add(this);
             FirstTips.Show(FirstTip.Grown, Kind);
             if (!IsServer) return;
@@ -263,6 +264,9 @@ namespace GoodForBusiness.Slimes
 
         public override void OnNetworkDespawn()
         {
+            ModFault.Crumb(CrumbKind.Despawn, this, "despawn", (int)Kind);
+            Crumbs.Ring.Forget(NetworkObjectId);
+            Parks.Forget(NetworkObjectId);
             if (IsServer) Porter?.End("slime despawned");
             foreach (var renderers in _packed.Values) RestoreCargo(renderers);
             _packed.Clear();
@@ -360,6 +364,20 @@ namespace GoodForBusiness.Slimes
 
         public override void Update()
         {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                if (IsServer && IsSpawned && ParkedAfterFaults()) return;
+                UpdateBody();
+                if (IsServer && IsSpawned) TrackState();
+            }
+            catch (Exception e) { FaultRecover("slime update", e); }
+            finally { SlimeLoopCost.Add(t0); }
+        }
+
+        private void UpdateBody()
+        {
+
             if (!_tooBigTipChecked && IsSpawned && IsTooBig)
             {
                 _tooBigTipChecked = true;
@@ -426,7 +444,7 @@ namespace GoodForBusiness.Slimes
                     _aiWaited = 0;
                     long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                     try { using (job) using (FrameWatch.Time("AI interval", this)) DoAIInterval(); }
-                    catch (Exception e) { ModLog.WarnEvery($"Goo update problem: {e.Message}"); }
+                    catch (Exception e) { FaultRecover("slime AI", e); }
                     AiSpent += (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 }
                 else _aiWaited++;
@@ -1687,28 +1705,42 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         internal void PorterGrabClientRpc(NetworkObjectReference itemRef, int slot, int count, ClientRpcParams rpcParams = default)
         {
-            _ = rpcParams; // read by the generated RPC code: targets one client
-            if (!itemRef.TryGet(out var obj)) return;
-            var item = obj.GetComponent<GrabbableObject>();
-            if (item == null) return;
-            item.parentObject = CarryPoint(slot, count);
-            item.hasHitGround = false;
-            item.GrabItemFromEnemy(this);
-            item.isHeldByEnemy = true;
-            item.EnablePhysics(false);
-            Pack(item);
+            try
+            {
+                _ = rpcParams; // read by the generated RPC code: targets one client
+                if (!itemRef.TryGet(out var obj)) return;
+                var item = obj.GetComponent<GrabbableObject>();
+                if (item == null) return;
+                item.parentObject = CarryPoint(slot, count);
+                item.hasHitGround = false;
+                item.GrabItemFromEnemy(this);
+                item.isHeldByEnemy = true;
+                item.EnablePhysics(false);
+                Pack(item);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.PorterGrabClientRpc", faultEx, this);
+            }
         }
 
         /// <summary>Every peer. The item leaves the body and lands at a spot. With credit, the ship counts it.</summary>
         [ClientRpc]
         internal void PorterDropClientRpc(NetworkObjectReference itemRef, Vector3 landingLocal, bool aboard, bool credit)
         {
-            if (!itemRef.TryGet(out var obj)) return;
-            var item = obj.GetComponent<GrabbableObject>();
-            if (item == null) return;
-            ReleaseFromBody(item);
-            if (_sync != null) _sync.TossCarried(item, landingLocal, aboard);
-            if (credit && aboard) PorterShipCredit.Credit(item);
+            try
+            {
+                if (!itemRef.TryGet(out var obj)) return;
+                var item = obj.GetComponent<GrabbableObject>();
+                if (item == null) return;
+                ReleaseFromBody(item);
+                if (_sync != null) _sync.TossCarried(item, landingLocal, aboard);
+                if (credit && aboard) PorterShipCredit.Credit(item);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.PorterDropClientRpc", faultEx, this);
+            }
         }
 
         /// <summary>
@@ -1718,29 +1750,36 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         internal void PorterFallClientRpc(NetworkObjectReference itemRef, Vector3 spotLocal, bool aboard)
         {
-            if (!itemRef.TryGet(out var obj)) return;
-            var item = obj.GetComponent<GrabbableObject>();
-            if (item == null) return;
-            ReleaseFromBody(item);
             try
             {
-                var round = StartOfRound.Instance;
-                Transform? parent = aboard
-                    ? (round != null ? round.elevatorTransform : null)
-                    : (RoundManager.Instance != null ? RoundManager.Instance.spawnedScrapContainer : null);
-                if (parent != null) item.transform.SetParent(parent, true);
-                item.isInElevator = aboard;
-                item.isInShipRoom = aboard;
-                var spot = parent != null ? parent.TransformPoint(spotLocal) : spotLocal;
-                var floor = item.GetItemFloorPosition(spot + Vector3.up * 0.15f);
-                var startLocal = item.transform.localPosition;
-                item.startFallingPosition = startLocal;
-                item.targetFloorPosition = parent != null ? parent.InverseTransformPoint(floor) : floor;
-                item.fallTime = 0f;
-                item.hasHitGround = false;
-                item.reachedFloorTarget = false;
+                if (!itemRef.TryGet(out var obj)) return;
+                var item = obj.GetComponent<GrabbableObject>();
+                if (item == null) return;
+                ReleaseFromBody(item);
+                try
+                {
+                    var round = StartOfRound.Instance;
+                    Transform? parent = aboard
+                        ? (round != null ? round.elevatorTransform : null)
+                        : (RoundManager.Instance != null ? RoundManager.Instance.spawnedScrapContainer : null);
+                    if (parent != null) item.transform.SetParent(parent, true);
+                    item.isInElevator = aboard;
+                    item.isInShipRoom = aboard;
+                    var spot = parent != null ? parent.TransformPoint(spotLocal) : spotLocal;
+                    var floor = item.GetItemFloorPosition(spot + Vector3.up * 0.15f);
+                    var startLocal = item.transform.localPosition;
+                    item.startFallingPosition = startLocal;
+                    item.targetFloorPosition = parent != null ? parent.InverseTransformPoint(floor) : floor;
+                    item.fallTime = 0f;
+                    item.hasHitGround = false;
+                    item.reachedFloorTarget = false;
+                }
+                catch (Exception e) { ModLog.WarnEvery("Porter fall failed: " + e.Message); }
             }
-            catch (Exception e) { ModLog.WarnEvery("Porter fall failed: " + e.Message); }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.PorterFallClientRpc", faultEx, this);
+            }
         }
 
         /// <summary>Host only. The last hop refusal and the object that caused it, for the stuck line.</summary>
@@ -1764,71 +1803,92 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         internal void PorterCartLoadClientRpc(NetworkObjectReference cartRef, NetworkObjectReference itemRef, Vector3 cartLocal)
         {
-            if (!cartRef.TryGet(out var c) || !itemRef.TryGet(out var o)) return;
-            var item = o.GetComponent<GrabbableObject>();
-            if (item == null) return;
-            item.parentObject = null;
-            item.transform.SetParent(c.transform, false);
-            item.transform.localPosition = cartLocal;
-            item.startFallingPosition = cartLocal;
-            item.targetFloorPosition = cartLocal;
-            item.fallTime = 1f;
-            item.hasHitGround = true;
-            item.reachedFloorTarget = true;
+            try
+            {
+                if (!cartRef.TryGet(out var c) || !itemRef.TryGet(out var o)) return;
+                var item = o.GetComponent<GrabbableObject>();
+                if (item == null) return;
+                item.parentObject = null;
+                item.transform.SetParent(c.transform, false);
+                item.transform.localPosition = cartLocal;
+                item.startFallingPosition = cartLocal;
+                item.targetFloorPosition = cartLocal;
+                item.fallTime = 1f;
+                item.hasHitGround = true;
+                item.reachedFloorTarget = true;
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.PorterCartLoadClientRpc", faultEx, this);
+            }
         }
 
         /// <summary>Every peer. The cart rides in front of the slime, or is let go.</summary>
         [ClientRpc]
         internal void PorterPushClientRpc(NetworkObjectReference cartRef, bool on)
         {
-            if (!cartRef.TryGet(out var c)) return;
-            var cart = c.GetComponent<GrabbableObject>();
-            if (cart == null) return;
-            if (!on) { ReleaseFromBody(cart); return; }
-            if (_pushPoint == null)
+            try
             {
-                var go = new GameObject("PorterPush");
-                go.transform.SetParent(transform, false);
-                _pushPoint = go.transform;
+                if (!cartRef.TryGet(out var c)) return;
+                var cart = c.GetComponent<GrabbableObject>();
+                if (cart == null) return;
+                if (!on) { ReleaseFromBody(cart); return; }
+                if (_pushPoint == null)
+                {
+                    var go = new GameObject("PorterPush");
+                    go.transform.SetParent(transform, false);
+                    _pushPoint = go.transform;
+                }
+                float r = EquipmentDrop.BodyRadius(this);
+                _pushPoint.position = transform.position + transform.forward * (r + 0.9f);
+                cart.parentObject = _pushPoint;
+                cart.hasHitGround = false;
+                cart.GrabItemFromEnemy(this);
+                cart.isHeldByEnemy = true;
+                cart.EnablePhysics(false);
             }
-            float r = EquipmentDrop.BodyRadius(this);
-            _pushPoint.position = transform.position + transform.forward * (r + 0.9f);
-            cart.parentObject = _pushPoint;
-            cart.hasHitGround = false;
-            cart.GrabItemFromEnemy(this);
-            cart.isHeldByEnemy = true;
-            cart.EnablePhysics(false);
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.PorterPushClientRpc", faultEx, this);
+            }
         }
 
         /// <summary>Every peer plays the muffled bang when a too-big Porter eats a trap.</summary>
         [ClientRpc]
         internal void PorterBangClientRpc()
         {
-            if (_bang == null)
-            {
-                var data = PorterBang.Samples();
-                _bang = AudioClip.Create("GfbPorterBang", data.Length, 1, PorterBang.SampleRate, false);
-                _bang.SetData(data, 0);
-            }
             try
             {
-                if (_bangAudio == null)
+                if (_bang == null)
                 {
-                    var go = new GameObject("BangSFX");
-                    go.transform.SetParent(transform, false);
-                    _bangAudio = go.AddComponent<AudioSource>();
-                    _bangAudio.playOnAwake = false;
-                    _bangAudio.spatialBlend = 1f;
-                    _bangAudio.rolloffMode = AudioRolloffMode.Linear;
-                    _bangAudio.minDistance = PorterBang.MinDistance;
-                    _bangAudio.maxDistance = PorterBang.MaxDistance;
-                    _bangAudio.outputAudioMixerGroup = EnemySfxGroup();
+                    var data = PorterBang.Samples();
+                    _bang = AudioClip.Create("GfbPorterBang", data.Length, 1, PorterBang.SampleRate, false);
+                    _bang.SetData(data, 0);
                 }
-                _bangAudio.PlayOneShot(_bang, PorterBang.Volume);
+                try
+                {
+                    if (_bangAudio == null)
+                    {
+                        var go = new GameObject("BangSFX");
+                        go.transform.SetParent(transform, false);
+                        _bangAudio = go.AddComponent<AudioSource>();
+                        _bangAudio.playOnAwake = false;
+                        _bangAudio.spatialBlend = 1f;
+                        _bangAudio.rolloffMode = AudioRolloffMode.Linear;
+                        _bangAudio.minDistance = PorterBang.MinDistance;
+                        _bangAudio.maxDistance = PorterBang.MaxDistance;
+                        _bangAudio.outputAudioMixerGroup = EnemySfxGroup();
+                    }
+                    _bangAudio.PlayOneShot(_bang, PorterBang.Volume);
+                }
+                catch (System.Exception e)
+                {
+                    ModLog.WarnEvery($"Porter bang failed: {e.Message}");
+                }
             }
-            catch (System.Exception e)
+            catch (System.Exception faultEx)
             {
-                ModLog.WarnEvery($"Porter bang failed: {e.Message}");
+                ModFault.Report("BusinessGooAI.PorterBangClientRpc", faultEx, this);
             }
         }
 
@@ -1836,9 +1896,16 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         internal void DanceClientRpc(float seconds, int reason)
         {
-            GetComponent<BabySlime>()?.StartDance(seconds);
-            GetComponent<SlimeNetworkSync>()?.PlayCelebrateSound();
-            GoodForBusinessAPI.RaiseHappyDance(gameObject, GoodForBusinessAPI.ToApi(Kind), GoodForBusinessAPI.ToApi((DanceReason)reason));
+            try
+            {
+                GetComponent<BabySlime>()?.StartDance(seconds);
+                GetComponent<SlimeNetworkSync>()?.PlayCelebrateSound();
+                GoodForBusinessAPI.RaiseHappyDance(gameObject, GoodForBusinessAPI.ToApi(Kind), GoodForBusinessAPI.ToApi((DanceReason)reason));
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.DanceClientRpc", faultEx, this);
+            }
         }
 
         /// <summary>Host only. A short happy dance in place. No hops while it runs.</summary>
@@ -2333,30 +2400,37 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         private void PlaceClientRpc(Vector3 elevatorLocal, bool inside)
         {
-            SlimeLaunch.Cancel(_sync);
-            var round = StartOfRound.Instance;
-            if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
-                transform.SetParent(round.elevatorTransform, true);
-            transform.localPosition = elevatorLocal;
-            serverPosition = transform.position;
-            if (IsServer && InFacility != inside)
+            try
             {
-                _goal3 = null;
-                _ladderGoal = transform.position;
-                _plan.SetGoal(Flat2(transform.position), false);
-                _ladderStall.Reset();
-                _ladderTries.Reset();
-                _stallBackoffUntil = 0f;
-                _stallRepeats = 0;
-                _indoorFailures = 0;
+                SlimeLaunch.Cancel(_sync);
+                var round = StartOfRound.Instance;
+                if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
+                    transform.SetParent(round.elevatorTransform, true);
+                transform.localPosition = elevatorLocal;
+                serverPosition = transform.position;
+                if (IsServer && InFacility != inside)
+                {
+                    _goal3 = null;
+                    _ladderGoal = transform.position;
+                    _plan.SetGoal(Flat2(transform.position), false);
+                    _ladderStall.Reset();
+                    _ladderTries.Reset();
+                    _stallBackoffUntil = 0f;
+                    _stallRepeats = 0;
+                    _indoorFailures = 0;
+                }
+                InFacility = inside;
+                SetEnemyOutside(!inside);
+                _mode = inside ? Mode.Inside : Mode.Idle;
+                _hold = default;
+                if (!inside) _leg = ScoutLeg.None;
+                if (IsServer) _plan.Rest(1f);
+                LogWhere("teleported");
             }
-            InFacility = inside;
-            SetEnemyOutside(!inside);
-            _mode = inside ? Mode.Inside : Mode.Idle;
-            _hold = default;
-            if (!inside) _leg = ScoutLeg.None;
-            if (IsServer) _plan.Rest(1f);
-            LogWhere("teleported");
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.PlaceClientRpc", faultEx, this);
+            }
         }
 
         // ---- The deck (host decides, every peer plays) ----
@@ -2487,34 +2561,55 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         private void DoorSqueezeClientRpc(Vector3 fromLocal, Vector3 toLocal, Vector3 squeezedScale)
         {
-            SlimeLaunch.Cancel(_sync);
-            var round = StartOfRound.Instance;
-            if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
-                transform.SetParent(round.elevatorTransform, true);
-            if (_hopper != null) _hopper.PlayDoorSqueeze(fromLocal, toLocal, squeezedScale);
+            try
+            {
+                SlimeLaunch.Cancel(_sync);
+                var round = StartOfRound.Instance;
+                if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
+                    transform.SetParent(round.elevatorTransform, true);
+                if (_hopper != null) _hopper.PlayDoorSqueeze(fromLocal, toLocal, squeezedScale);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.DoorSqueezeClientRpc", faultEx, this);
+            }
         }
 
         [ClientRpc]
         private void DoorFadeClientRpc(Vector3 fromLocal, Vector3 toLocal)
         {
-            SlimeLaunch.Cancel(_sync);
-            var round = StartOfRound.Instance;
-            if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
-                transform.SetParent(round.elevatorTransform, true);
-            if (_hopper != null) _hopper.PlayDoorFade(fromLocal, toLocal);
+            try
+            {
+                SlimeLaunch.Cancel(_sync);
+                var round = StartOfRound.Instance;
+                if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
+                    transform.SetParent(round.elevatorTransform, true);
+                if (_hopper != null) _hopper.PlayDoorFade(fromLocal, toLocal);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.DoorFadeClientRpc", faultEx, this);
+            }
         }
 
         [ClientRpc]
         private void SqueezeClientRpc(Vector3 fromLocal, Vector3 toLocal, bool squeeze, bool teleportFirst)
         {
-            SlimeLaunch.Cancel(_sync);
-            var round = StartOfRound.Instance;
-            if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
-                transform.SetParent(round.elevatorTransform, true);
-            if (teleportFirst) { transform.localPosition = fromLocal; serverPosition = transform.position; }
-            _mode = Mode.Idle;
-            if (IsServer) _plan.Rest(1f);
-            if (_hopper != null) _hopper.PlayScripted(fromLocal, toLocal, squeeze);
+            try
+            {
+                SlimeLaunch.Cancel(_sync);
+                var round = StartOfRound.Instance;
+                if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
+                    transform.SetParent(round.elevatorTransform, true);
+                if (teleportFirst) { transform.localPosition = fromLocal; serverPosition = transform.position; }
+                _mode = Mode.Idle;
+                if (IsServer) _plan.Rest(1f);
+                if (_hopper != null) _hopper.PlayScripted(fromLocal, toLocal, squeeze);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.SqueezeClientRpc", faultEx, this);
+            }
         }
 
         /// <summary>Host only. Sad while floating outside the ship, excited on the way down, normal otherwise.</summary>
@@ -2843,17 +2938,31 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         private void DeathDoneClientRpc(NetworkObjectReference itemRef, bool hasItem, int kind)
         {
-            GameObject? item = null;
-            if (hasItem && itemRef.TryGet(out var no)) item = no.gameObject;
-            GoodForBusinessAPI.RaiseDeathFinished(gameObject, GoodForBusinessAPI.ToApi((SlimeType)kind), item);
+            try
+            {
+                GameObject? item = null;
+                if (hasItem && itemRef.TryGet(out var no)) item = no.gameObject;
+                GoodForBusinessAPI.RaiseDeathFinished(gameObject, GoodForBusinessAPI.ToApi((SlimeType)kind), item);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.DeathDoneClientRpc", faultEx, this);
+            }
         }
 
         [ClientRpc]
         public void DiedClientRpc(int kind, bool burst, bool explosive, Vector3 blastDir)
         {
-            ModTips.Show("Slime died", Growth.DeathMessage((SlimeType)kind), true);
-            GetComponent<BabySlime>()?.BeginDeath(DeathSeconds, burst, explosive, blastDir);
-            GoodForBusinessAPI.RaiseDied(gameObject, GoodForBusinessAPI.ToApi((SlimeType)kind));
+            try
+            {
+                ModTips.Show("Slime died", Growth.DeathMessage((SlimeType)kind), true);
+                GetComponent<BabySlime>()?.BeginDeath(DeathSeconds, burst, explosive, blastDir);
+                GoodForBusinessAPI.RaiseDied(gameObject, GoodForBusinessAPI.ToApi((SlimeType)kind));
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.DiedClientRpc", faultEx, this);
+            }
         }
 
         public GrownSlimeRecord ToRecord()

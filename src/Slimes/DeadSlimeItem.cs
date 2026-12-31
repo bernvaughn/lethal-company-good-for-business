@@ -128,7 +128,17 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Runs on every peer after the slime died. Sets the item down where it died, as a dropped item lands.</summary>
         [ClientRpc]
-        public void PlaceClientRpc(Vector3 position, bool inShip) => PlaceClientRpc_Local(position, inShip);
+        public void PlaceClientRpc(Vector3 position, bool inShip)
+        {
+            try
+            {
+                PlaceClientRpc_Local(position, inShip);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("DeadSlimeItem.PlaceClientRpc", faultEx);
+            }
+        }
 
         private void PlaceClientRpc_Local(Vector3 position, bool inShip)
         {
@@ -151,8 +161,15 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         public void ThrowClientRpc(Vector3 startWorld, Vector3 landingWorld, bool inShip)
         {
-            PlaceClientRpc_Local(startWorld, inShip);
-            StartCoroutine(ThrowArc(startWorld, landingWorld));
+            try
+            {
+                PlaceClientRpc_Local(startWorld, inShip);
+                StartCoroutine(ThrowArc(startWorld, landingWorld));
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("DeadSlimeItem.ThrowClientRpc", faultEx);
+            }
         }
 
         private System.Collections.IEnumerator ThrowArc(Vector3 start, Vector3 landing)
