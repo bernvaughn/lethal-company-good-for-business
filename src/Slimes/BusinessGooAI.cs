@@ -149,7 +149,7 @@ namespace GoodForBusiness.Slimes
         }
 
         private static int FullHealth(int stage)
-            => SlimeHealth.ForStage(SlimeHealth.Parse(GoodForBusinessPlugin.ModConfig.GrownSlimeHealthPerSizeStage.Value), stage);
+            => SlimeHealth.ForStage(SlimeHealth.Parse(Configuration.SessionSettings.Get(GoodForBusinessPlugin.ModConfig.GrownSlimeHealthPerSizeStage)), stage);
 
         /// <summary>Full health at the current size stage.</summary>
         internal int FullHealthNow => FullHealth(SizeStage.Value);

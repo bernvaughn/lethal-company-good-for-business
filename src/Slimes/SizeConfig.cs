@@ -13,7 +13,7 @@ namespace GoodForBusiness.Slimes
         {
             get
             {
-                var t = GoodForBusinessPlugin.ModConfig.StageGrowthCosts.Value;
+                var t = Configuration.SessionSettings.Get(GoodForBusinessPlugin.ModConfig.StageGrowthCosts);
                 if (!ReferenceEquals(t, _costText) && t != _costText) { _costText = t; _costs = SizeStages.ParseCosts(t); }
                 return _costs;
             }
@@ -41,7 +41,7 @@ namespace GoodForBusiness.Slimes
         {
             get
             {
-                var t = GoodForBusinessPlugin.ModConfig.SizePerSizeStage.Value;
+                var t = Configuration.SessionSettings.Get(GoodForBusinessPlugin.ModConfig.SizePerSizeStage);
                 int max = MaxStage;
                 if (t != _scaleText || _scales.Length != max + 1) { _scaleText = t; _scales = SizeStages.Effective(SizeStages.ParseScales(t), max); }
                 return _scales;
@@ -49,7 +49,7 @@ namespace GoodForBusiness.Slimes
         }
 
         public static int MaxStage => SizeStages.MaxStage(Costs);
-        public static int DoorLimit => GoodForBusinessPlugin.ModConfig.DoorLimitStage.Value;
+        public static int DoorLimit => Configuration.SessionSettings.Get(GoodForBusinessPlugin.ModConfig.DoorLimitStage);
         public static bool IsTooBig(int stage) => SizeStages.IsTooBig(stage, DoorLimit, MaxStage);
 
         /// <summary>Scale in baby sizes for a creature stage, before the personal factor and the door clamp.</summary>

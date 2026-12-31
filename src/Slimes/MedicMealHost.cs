@@ -44,7 +44,7 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             if (_landing != SlimeLaunch.LandingId) { _landing = SlimeLaunch.LandingId; Refused.Clear(); MedicNext.Clear(); }
 
-            int step = MedicBites.HealthStep(SlimeHealth.ForStage(SlimeHealth.Parse(cfg.GrownSlimeHealthPerSizeStage.Value), 0), cfg.MedicBiteSteps.Value);
+            int step = MedicBites.HealthStep(SlimeHealth.ForStage(SlimeHealth.Parse(Configuration.SessionSettings.Get(cfg.GrownSlimeHealthPerSizeStage)), 0), Configuration.SessionSettings.Get(cfg.MedicBiteSteps));
             Medics.Clear();
             bool on = cfg.SlimesEatGiantMedic.Value;
             foreach (var g in GooSpawner.Live)
@@ -157,7 +157,7 @@ namespace GoodForBusiness.Slimes
             if (MedicNext.TryGetValue(medic.NetworkObjectId, out var mdue) && Time.time < mdue) return;
             if (PlayerNear(round, medic.transform.position)) return; // players first
             var cfg = GoodForBusinessPlugin.ModConfig;
-            int step = MedicBites.HealthStep(SlimeHealth.ForStage(SlimeHealth.Parse(cfg.GrownSlimeHealthPerSizeStage.Value), 0), cfg.MedicBiteSteps.Value);
+            int step = MedicBites.HealthStep(SlimeHealth.ForStage(SlimeHealth.Parse(Configuration.SessionSettings.Get(cfg.GrownSlimeHealthPerSizeStage)), 0), Configuration.SessionSettings.Get(cfg.MedicBiteSteps));
             int medicBefore = medic.enemyHP;
             var verdict = MedicMeal.Check(medicBefore, step, eater.enemyHP, eater.FullHealthNow);
             if (verdict == SlimeBiteVerdict.Whole) { Drop(eater); return; }
