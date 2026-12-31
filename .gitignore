@@ -40,3 +40,7 @@ dist/
 # Untracked, they stop a finished task's working folder from being cleaned up.
 .codeherder/
 /~/
+
+# Python
+__pycache__/
+*.pyc
