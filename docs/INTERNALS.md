@@ -18,3 +18,37 @@ With `DebugLogging` on, a slime that goes around or waits for a monster logs the
 - `Slime ignores`, `Slime flees`, `Slime resumes`
 - `Slime keeps clear (<monster>, <kind>): <d> m, detour +<x> m`
 - `Slime flees (<monster>, <kind>): hit`
+
+## Optional mods: plugin GUIDs
+
+| Optional mod | Plugin GUID | What it adds | Without it |
+| --- | --- | --- | --- |
+| Lethal Gorilla | `bcs4313_Gorilla` | Distraction Slimes draw gorillas into the mod's enemy-fight state. | Gorillas are treated like any other monster. |
+| JPOG Raptor | `JPOGRaptor` | Distraction Slimes redirect raptors through their help-call mode. | Raptors are treated like any other monster. |
+| FairAI | `GoldenKitten.FairAI` | Slimes ignore FairAI quicksand. | Slimes can sink in FairAI quicksand (set `Quicksand Kill = false` in its config). |
+| Hung to Dry | `Militus.HungToDry` | The Rescue Slime and the Silk Bundle. | Neither is added. |
+| TooManyEmotes | `FlipMods.TooManyEmotes` | Slimes join a player's emote. | Slimes do not join emotes. |
+| Interactive Terminal API | `WhiteSpike.InteractiveTerminalAPI` | The interactive slime list on the terminal. | The plain terminal page is used. |
+| LethalLevelLoader | `imabatby.lethallevelloader` | Food tags for what slimes eat. | Item names decide. |
+| DawnLib | `com.github.teamxiaolan.dawnlib` | Food tags for what slimes eat. | Item names decide. |
+| Lethal Casino | `mrgrm7.LethalCasino` | The Casino Slime, its chips and its reaction to the games. | No Casino Slime. |
+| Lethal Casino Plus | `LittleMarkoG.LethalCasinoPlus` | The Casino Slime also reacts to the Plus games. | It reacts to the Lethal Casino games only. |
+| Sell Bodies | `Entity378.sellbodies` | The Scavenger Slime, which hauls monster bodies. | No Scavenger Slime. |
+| Farm and Cook | `MelanieMelicious.FarmAndCook` | The Cooking Slime and its recipes. | No Cooking Slime. |
+| RandomDelivery | `Timofey.RandomDelivery` | The Porter Slime reads the mod's trap list. | It finds traps by a turret or landmine near a delivered item. |
+| Shopping Cart | `com.github.WhiteSpike.ShoppingCart` | Slimes use shopping carts. | They do not use carts. |
+
+Each mod is read by reflection (Interactive Terminal API is the one hard link, kept behind a guard). With a mod missing, the log has one line, for example `Lethal Gorilla not installed; gorilla targeting off.` If an installed mod has been updated and a member this mod reads is gone, the log has one warning with the mod, its version and the missing member, for example `Lethal Gorilla 1.5.0: Gorilla.src.GorillaAI.anger not found; gorilla targeting off.` The feature stays off for that session. CI fails if the built DLL references any other optional mod.
+
+## Unavailable kinds in a save
+
+
+The host drops slimes with retired IDs 6, 7 and 8 when loading a save. It also drops eggs with ID 7. Each dropped item gets one log entry.
+
+A kind is unavailable when its `Enable<Kind>` setting is false or the mod it needs is not installed. When the host loads a save, each egg, baby, grown and too-big slime of an unavailable kind (on the ship, in orbit or outside) becomes an available kind. The new kind is a weighted pick using the egg weights (`Weight` of each kind). It keeps its age, size stage, health fraction, position and fed progress. If the growth cost of the new kind is different, the fed total is set to the new kind's threshold for the same stage plus the same fraction of progress to the next stage. Cooking contents are reset unless the new kind holds them. The pick is seeded from the save, so it is the same on every load, and the result is written to the save. Turning a kind back on does not convert anything back. With no kind available, nothing changes. A setting changed during a session counts at the next load. The host sees one tip, such as "2 Casino slimes became other kinds", and the log names each slime (`Kind unavailable: Casino (required mod missing) -> Lantern, size stage 2`). Clients that join later do not see the tip. Dead Slimes keep their kind. Items held by a storage mod convert only if that mod restores them through the game's own item loader. This was not checked. With `ConvertUnavailableKinds` false, a baby or grown slime keeps its kind (a slime that is off by config still acts; one whose mod is missing has no ability), and an egg keeps its kind and picks a new one when it hatches. With no kind on, the egg stays an egg.
+
+## Enemy type names
+
+
+A grown slime is an enemy type named `Business Goo`, with prefab name `GoodForBusiness_Goo`. Other mods match on these names. Keep both in the Orbit Enemy Purge keep list. The type is in no moon spawn list. It never hurts a player.
+

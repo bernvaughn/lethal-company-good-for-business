@@ -1,0 +1,25 @@
+# Slimes and monsters
+
+How slimes meet monsters, turrets, mines, explosions, water and quicksand. Part of the [player guide](https://github.com/bernvaughn/lethal-company-good-for-business/blob/main/docs/GUIDE.md).
+
+A slime never starts a fight and never draws a monster. It does take damage:
+
+- Explosions, shotgun pellets and stray attacks hurt a slime that is in the way.
+- **Slimes are hurt only by the game's own attacks.** The mod never walks a monster to a slime, turns it, plays its attack or deals a hit in its name. A monster hurts a slime only when its own code attacks a creature: a contact attack (`OnCollideWithEnemy`) or a target it picks itself. The hit takes health, never kills at once, and a hit slime has 2 s of grace. Vanilla monsters with such an attack: Eyeless Dog (see below), Baboon Hawk, Bush Wolf, Giant Kiwi, Sand Worm and the Old Bird (its missiles are explosions). A modded monster hurts a slime only if its own type overrides `OnCollideWithEnemy`. A touch from a monster that is not attacking does not hurt. A monster with no attack does not hurt a slime. Monsters on `CreaturesNotHostileToPlayers` never hurt a slime, and a slime is not afraid of them. Red Locust Bees never attack a Bee Lover Slime. A slime is afraid only of a monster that can really hurt it, and of hazards. The Stegosaurus always makes an idle wandering slime turn back. A slime on a trip or a job does not turn back for a monster on `MonstersToAlwaysKeepClearOf` (the Stegosaurus, Red Locust Bees and Turret by default): it goes around it at `AlwaysKeepClearMeters`.
+- **Eyeless Dog.** The dog is blind. It hears a slime noise (hop landing 8 m, spit 10 m, dance 12 m, hurt 14 m) through its own hearing, hunts with its own AI, lunges the normal way, and bites only the first slime it reaches in one lunge, for `MonsterHitDamage`. A hurt slime calls the dog. The host deals the bite and every client sees it.
+- A hit slime shows the hurt face. A small slime runs away with the scared face. A large slime (`FightBackMinStage`) of a kind in `FightBackKinds` hits back at a monster. It never hurts a player.
+- The host decides all damage.
+- Hoarding bugs take a baby slime as loot, like scrap (`HoardingBugsStealBabies`). The slime squeaks an alarm when taken. Take it back from the nest, as with other loot, and the bug gets angry. A baby on the ship is safe. A grown slime is never taken.
+
+Config section `Danger`: `CreaturesNotHostileToPlayers` (default `Manticoil, Docile Locust Bees, Tulip Snake, Jumping Spider, Crystal Ray, Stingray`), `HoardingBugsStealBabies` (default true), `MonsterHitDamage` (default 3), `ExplosionDamage` (default 6, 0 means never), `FightBackMinStage` (default 2), `FightBackDamage` (default 1, 0 means never), `FightBackKinds` (default `Equipment,BeeLover,Lantern,Scout`), `DeadSlimeValueShare` (default 0.8, 0 leaves no item).
+
+Turn on `DebugLogging` to log each monster name once, so you can check the names for the list.
+
+**Turret zone.** A slime keeps out of an active turret's real zone, read from the turret (mode, rotation range, facing), not a fixed distance: 17 m while it detects, 32 m while it charges or fires, all round in berserk. A slime in the zone, targeted by the turret or hit by it moves off at once, also on a job. FairAI's rays pass through walls within 15 m, so only leaving the cone is safe up close; farther out, cover also counts. Job targets keep out of the turret's whole sweep at 32 m: a Porter, Forager or Scavenger does not fetch a load there, and no trip lands there, for as long as the turret is active; the work resumes when it is off. A hit through FairAI is named `Turret` (or `Landmine`, `Seamine`, `Boomba`, `Quicksand`), never `Plugin`.
+
+**Mines and turrets** need no code from this mod. [FairAI](https://thunderstore.io/c/lethal-company/p/GoldenKitten/FairAI/) decides which enemies set off mines and get shot. FairAI writes `BepInEx/config/GoldenKitten.FairAI.cfg` after you host a lobby once. In section `[Mobs]` it adds these keys for `Business Goo` (FairAI strips spaces): `BusinessGoo.Mine`, `BusinessGoo.Turret Target`, `BusinessGoo.Turret Damage`, `BusinessGoo.Quicksand Kill`, and also `.Boomba`, `.Seamine` and `.Bertha`. All default to true. The master switches `ExplodeAllMobs`, `TurretTargetAllMobs` and `TurretDamageAllMobs` must stay true. `[ExplosionConfig] Damage` sets explosion damage to other enemies. It does not set slime damage: use `[Danger] ExplosionDamage`.
+
+**Explosions and Old Birds.** An explosion hurts each grown or too-big slime inside its damage range once, by `ExplosionDamage` (6). A baby is not hurt. The mod never makes an Old Bird target a slime: only the game's own target logic can pick one. The host decides the damage.
+
+**Water and quicksand.** Slimes float on water and rise with a flood. Vanilla quicksand does not touch them. With FairAI loaded, this mod skips FairAI's quicksand sink and kill for slimes, so no setting is needed. If the log warns that the FairAI hook failed, set `BusinessGoo.Quicksand Kill = false` under `[Mobs]` in `GoldenKitten.FairAI.cfg`. `QuicksandAllMobs = false` also works, but it affects every enemy.
+

@@ -47,6 +47,9 @@ namespace GoodForBusiness.Tests
         [InlineData("CHANGELOG.md")]
         [InlineData("README.md")]
         [InlineData("docs/SETTINGS.md")]
+        [InlineData("docs/GUIDE.md")]
+        [InlineData("docs/MONSTERS.md")]
+        [InlineData("docs/MULTIPLAYER.md")]
         public void PlayerTextNamesOnlyRealKinds(string file)
         {
             Assert.Empty(UnknownKindNames(File.ReadAllText(Path.Combine(Root(), file))));
