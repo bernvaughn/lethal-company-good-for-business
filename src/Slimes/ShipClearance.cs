@@ -91,6 +91,9 @@ namespace GoodForBusiness.Slimes
         /// True when the point is on the ship: in the room bounds, or standing on a ship floor.
         /// A second deck or a wider ship lies outside the room bounds, so the floor under the point decides.
         /// </summary>
+        /// <summary>True when the doorway keep-out applies now: on the descent and when landed, not in orbit or at take-off.</summary>
+        public static bool KeepOutActive(StartOfRound? round) => round != null && DoorKeepOutRule.Active(round.inShipPhase, round.shipIsLeaving);
+
         public static bool InShip(Vector3 p)
         {
             var round = StartOfRound.Instance;
@@ -116,24 +119,30 @@ namespace GoodForBusiness.Slimes
             if (hasStart) startFloor = sf;
             float lift = hasStart ? Mathf.Clamp(near.y - sf, 0f, 0.5f) : 0f;
             var discs = SlimeHopper.CollectDiscs(ignoreRoot);
-            var cands = ClearSpots.Candidates((near.x, near.z), ClearSpots.Step, maxSearch, (b.min.x, b.min.z), (b.max.x, b.max.z), radius, doorPos, minFromDoor, minMove, maxCandidates);
+            var cands = ClearSpots.Candidates((near.x, near.z), ClearSpots.Step, maxSearch, (b.min.x, b.min.z), (b.max.x, b.max.z), radius, doorPos, minFromDoor, minMove);
             for (int pass = 0; pass < 2; pass++)
             {
-                foreach (var c in cands)
-                {
-                    if (DriveDeadline.Expired) return false;
-                    if (!HopTargets.IsClear(c, radius, discs)) continue;
-                    if (claims != null && !claims.IsFree(c.x, c.z, radius)) continue;
-                    if (!FloorAt(new Vector3(c.x, near.y + 0.5f, c.z), ignoreRoot, out float fy, out bool onShip) || !onShip) continue;
-                    var cand = new Vector3(c.x, fy, c.z);
-                    if (ShipWalkMap.Ready && ShipWalkMap.OverlapsOpening(cand, radius)) continue; // never rest in a doorway
-                    if (ShipDoorGate.IsOuterSpot(cand) || ShipDoorGate.Blocks(round, near, cand, DoorCross.Nudge, false)) continue; // never across a shut door
-                    if (pass == 0 && hasStart && Mathf.Abs(fy - startFloor) > SameFloor) continue;
-                    if (!IsBodyClear(new Vector3(c.x, fy, c.z), fy, radius, probeHeight, ignoreRoot, out _)) continue;
-                    spot = new Vector3(c.x, fy + lift, c.z);
-                    claims?.Claim(c.x, c.z, radius);
-                    return true;
-                }
+                int pp = pass;
+                float fy = 0f;
+                // Cheap filters first (bodies, claims). The limit counts only the physics checks.
+                int idx = ClearSpots.Pick(cands,
+                    c => HopTargets.IsClear(c, radius, discs) && (claims == null || claims.IsFree(c.x, c.z, radius)),
+                    c =>
+                    {
+                        if (DriveDeadline.Expired) return false;
+                        if (!FloorAt(new Vector3(c.x, near.y + 0.5f, c.z), ignoreRoot, out fy, out bool onShip) || !onShip) return false;
+                        var cand = new Vector3(c.x, fy, c.z);
+                        if (ShipWalkMap.Ready && ShipWalkMap.OverlapsOpening(cand, radius)) return false; // never rest in a doorway
+                        if (ShipDoorGate.IsOuterSpot(cand) || ShipDoorGate.Blocks(round, near, cand, DoorCross.Nudge, false)) return false; // never across a shut door
+                        if (pp == 0 && hasStart && Mathf.Abs(fy - startFloor) > SameFloor) return false;
+                        return IsBodyClear(cand, fy, radius, probeHeight, ignoreRoot, out _);
+                    }, maxCandidates);
+                if (DriveDeadline.Expired) return false;
+                if (idx < 0) continue;
+                var found = cands[idx];
+                spot = new Vector3(found.x, fy + lift, found.z);
+                claims?.Claim(found.x, found.z, radius);
+                return true;
             }
             if (minMove > 0f) return false; // the caller widens the search or takes a safe floor point, and logs once
             if (hasStart && ShipWalkMap.NearestShipFloor(near, out var deckFloor, radius) && !ShipDoorGate.Blocks(round, near, deckFloor, DoorCross.Nudge, false))
