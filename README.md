@@ -100,7 +100,7 @@ A Tulip Snake latched onto you, or a Snare Flea on your head, can be fed to a sl
 
 A slime within reach of a Snare Flea takes it off by itself after `SnareFleaAutoRescueSeconds` (2 s). Set it to 0 to turn this off.
 
-When a Snare Flea is on a player, the nearest free slime within `SnareFleaComeMeters` (20 m, 0 = off) sets off for the player at once and calls as it goes and as it arrives. It must be on the same side of the door and have a walking route. A Rescue Slime goes first. A baby slime that is not held does not come. A too-big slime does not come inside. `SnareFleaAutoRescueSeconds` counts from when the slime is in reach. If no slime inside can come, a Rescue Slime from outside goes in for a Snare Flea (see Rescue Slime, `ComesInsideForSnareFlea`). Tulip Snakes are unchanged: walk up and press.
+When a Snare Flea is on a player, the nearest free slime within `SnareFleaComeMeters` (60 m, up to 150 m, 0 = off) sets off for the player at once and calls as it goes and as it arrives. The range is a straight line, and the slime must also have a walking route. It must be on the same side of the door. A slime gives up after 15 to 60 s with no move (longer for a longer route). A Rescue Slime goes first. A baby slime that is not held does not come. A too-big slime does not come inside. `SnareFleaAutoRescueSeconds` counts from when the slime is in reach. If no slime inside can come, a Rescue Slime from outside goes in for a Snare Flea (see Rescue Slime, `ComesInsideForSnareFlea`). Tulip Snakes are unchanged: walk up and press.
 
 The food is what the body would have sold for. With [Sell Bodies](https://thunderstore.io/c/lethal-company/p/Entity378/SellBodiesFixed/) installed, the mod reads its config as it is now: a roll between `Min price of Tulip Snake Bodies` and `Max price of Tulip Snake Bodies` (Snare Flea: the Centipede keys), with its `[Multiplier Options]` applied as it applies them to a body. Without it, the slime uses `TulipSnakeFoodMin/Max` (25 to 40) and `SnareFleaFoodMin/Max` (45 to 70). The food bonus does not apply. The host decides, and it works for every player.
 
@@ -472,7 +472,7 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | `SnareFleaFoodMin` / `SnareFleaFoodMax` | 45 / 70 | Food from a Snare Flea on the head. Used only without Sell Bodies. |
 | `SnareFleaAutoRescueSeconds` | 2 | A slime in reach takes a Snare Flea off after this long. 0 turns it off. |
 | `SnareFleaReachMeters` | 4 | How far a slime reaches for a Snare Flea, from its prompt box to the player's eye. |
-| `SnareFleaComeMeters` | 20 | A free slime within this distance walks to a player with a Snare Flea. 0 turns it off. |
+| `SnareFleaComeMeters` | 60 | A free slime within this distance walks to a player with a Snare Flea. 0 turns it off. |
 
 ### Food
 
