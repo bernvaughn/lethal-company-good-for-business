@@ -15,7 +15,12 @@ namespace GoodForBusiness.Slimes
     internal static class LandingLaunchHost
     {
         private static int _doneFor;
-        public static bool PlanDone => _doneFor == SlimeLaunch.LandingId;
+        private static LaunchQueue<(BusinessGooAI slime, Vector3 spot)>? _launches;
+        private static int _launchId;
+        private static float _launchPlanAt;
+        /// <summary>True while planned launches wait for a later frame. The end-of-landing report waits for them.</summary>
+        private static bool LaunchesPending => _launches != null && !_launches.Empty;
+        public static bool PlanDone => _doneFor == SlimeLaunch.LandingId && !LaunchesPending;
         private static bool _roofUsed;
         private const float RetrySeconds = 0.25f;
         private const float Margin = LaunchSpots.ApartExtra;
@@ -132,6 +137,7 @@ namespace GoodForBusiness.Slimes
             var net = NetworkManager.Singleton;
             if (net == null || !net.IsServer || round.elevatorTransform == null) return;
             ReleaseRoof(round);
+            using (FrameWatch.Time("launch spread")) TickLaunches(round);
             PendingSpits.Tick(round);
             TickSummary(round);
             if (_roofUsed && !round.inShipPhase && !round.shipIsLeaving && Time.realtimeSinceStartup >= _roofRetryAt && Time.frameCount > _roofRetryFrame + 1
@@ -144,9 +150,25 @@ namespace GoodForBusiness.Slimes
             if (!GoodForBusinessPlugin.ModConfig.LaunchOnLanding.Value) return;
             int id = SlimeLaunch.LandingId;
             if (id == 0 || round.inShipPhase || round.shipIsLeaving) return;
-            if (!PlanDone) return;
+            if (!PlanDone || LaunchesPending) return;
             if (round.shipHasLanded) LogEnd(round, id);
             else LateSweep(round, id);
+        }
+
+        /// <summary>Launches the planned slimes a few per frame, in order, while the shared budget lasts. At least one per frame. Each delay loses the time already passed.</summary>
+        private static void TickLaunches(StartOfRound round)
+        {
+            var queue = _launches;
+            if (queue == null || queue.Empty) return;
+            if (_launchId != SlimeLaunch.LandingId || round.inShipPhase || round.shipIsLeaving) { queue.Clear(); return; }
+            double grant = SliceTime.Grant(SliceTime.LandingPlan);
+            double t0 = SliceTime.NowMs();
+            while (queue.TryTake(Time.time - _launchPlanAt, out var entry, out float delay))
+            {
+                if (entry.slime != null && entry.slime.IsSpawned) entry.slime.LaunchFromDescent(round, _launchId, entry.spot, false, delay);
+                if (SliceTime.NowMs() - t0 >= grant) break;
+            }
+            SliceTime.Spend(SliceTime.LandingPlan, SliceTime.NowMs() - t0);
         }
 
         // One host tick per frame, independent of the individual slimes' animation and capture gates.
@@ -189,6 +211,7 @@ namespace GoodForBusiness.Slimes
             var waiting = new List<string>();
             _missed.Clear();
             _present = 0;
+            using (FrameWatch.Time("landing gate"))
             foreach (var g in GooSpawner.Live.ToArray())
             {
                 if (g == null || !g.IsSpawned) continue;
@@ -279,16 +302,20 @@ namespace GoodForBusiness.Slimes
 
             float scale = 1f;
             foreach (var g in list) scale = Mathf.Max(scale, g.HopScale);
-            ForeignStructures.Ensure(round);
-            var claimed = BusinessGooAI.OutsideDiscs(round, null, list);
+            using (FrameWatch.Time("landing setup structures")) ForeignStructures.Ensure(round);
+            List<(float x, float z, float r)> claimed;
+            using (FrameWatch.Time("landing setup discs")) claimed = BusinessGooAI.OutsideDiscs(round, null, list);
             LandingSpotCheck.EnsureFor(id);
             var tally = _planTally;
             var queries = BusinessGooAI.SearchBudget;
+            double searchGrant = SliceTime.Grant(SliceTime.LandingPlan);
+            double searchStart = SliceTime.NowMs();
             queries.Charge(3); // origin, probe activation and structure scan
             bool haveOrigin = NavMesh.SamplePosition(LandedShipPose.ToWorld(round, ship.InverseTransformPoint(GroundOrigin(round, lead))), out var o, 6f, NavMesh.AllAreas);
 
             // Dangers that exist now: no landing spot lies within the keep-clear distance of a hive, a listed monster or a turret's front.
-            var dangers = new List<DangerZone>(DangerScan.Zones(SlimeType.Equipment));
+            List<DangerZone> dangers;
+            using (FrameWatch.Time("landing setup dangers")) dangers = new List<DangerZone>(DangerScan.Zones(SlimeType.Equipment));
             if (dangers.Count > 0 && _slices == 0 && _replans == 0) ModLog.Debug(DangerZones.LandingLine(dangers.Count, DangerZones.Names(dangers)));
             var check = new LandingSpotCheck(round, lead, groundY, haveOrigin, o.position, scale, hmin, hmax, (lf.x, lf.z), (lane.x, lane.y), dangers, tally);
 
@@ -301,12 +328,14 @@ namespace GoodForBusiness.Slimes
                 var cw = LandedShipPose.ToLocal(round, new Vector3(cl.x, 0f, cl.z));
                 claimedLocal.Add((cw.x, cw.z, cl.r));
             }
-            var two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => check.Valid(c, r, false),
+            RingSpots.TwoPassResult two;
+            using (FrameWatch.Time("landing search")) two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => check.Valid(c, r, false),
                 (c, r) => check.Valid(c, r, true), minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap,
-                stop: () => queries.Exhausted || SliceTime.NowMs() - started > LandingPlanSlices.SliceMs, aims: AimsOf(round, list));
+                stop: () => queries.Exhausted || SliceTime.NowMs() - searchStart > searchGrant, aims: AimsOf(round, list));
             var plan = two.Strict;
             _frontier.Advance(plan.BandCompleted);
             double sliceMs = SliceTime.NowMs() - started;
+            SliceTime.Spend(SliceTime.LandingPlan, SliceTime.NowMs() - searchStart);
             _slices++;
             _sliceSumMs += sliceMs;
             _sliceMaxMs = System.Math.Max(_sliceMaxMs, sliceMs);
@@ -382,11 +411,11 @@ namespace GoodForBusiness.Slimes
             float planning = (float)(SliceTime.NowMs() - started) / 1000f;
             budget -= planning;
             var delays = DescentLaunch.Schedule(flights, cfg.LaunchStaggerSeconds.Value, budget, out float gap);
-            for (int k = 0; k < go; k++)
-            {
-                int i = order[k];
-                list[i].LaunchFromDescent(round, id, spots[i], false, delays[k]);
-            }
+            var launchList = new List<(BusinessGooAI slime, Vector3 spot)>(go);
+            for (int k = 0; k < go; k++) launchList.Add((list[order[k]], spots[order[k]]));
+            _launches = new LaunchQueue<(BusinessGooAI slime, Vector3 spot)>(launchList, delays);
+            _launchId = id;
+            _launchPlanAt = Time.time;
             _planned = go;
             _sumFor = id; _sumPlaced = go; _sumTotal = n; _sumLoose = looseCount;
             _roofCount = roof.Count;
@@ -461,11 +490,12 @@ namespace GoodForBusiness.Slimes
             for (int i = 0; i < radii.Length; i++) radii[i] = wait[i].LaunchRadius;
             var dangers = new List<DangerZone>(DangerScan.Zones(SlimeType.Equipment));
             var check = new LandingSpotCheck(round, lead, groundY, haveOrigin, o.position, scale, hmin, hmax, (lf.x, lf.z), (lane.x, lane.y), dangers, tally);
+            double roofGrant = SliceTime.Grant(SliceTime.RoofRetry);
             double sliceStart = SliceTime.NowMs();
             // The same two-pass rule as the first plan (strict, then probe-only), so a retry never places what the first plan could not.
             var two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => check.Valid(c, r, false),
                 (c, r) => check.Valid(c, r, true), minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap,
-                stop: () => queries.Exhausted || SliceTime.NowMs() - sliceStart > LandingPlanSlices.SliceMs, startBand: frontier.Searched, aims: AimsOf(round, wait));
+                stop: () => queries.Exhausted || SliceTime.NowMs() - sliceStart > roofGrant, startBand: frontier.Searched, aims: AimsOf(round, wait));
             frontier.Advance(two.Strict.BandCompleted);
             int moved = 0;
             var still = new List<int>();
