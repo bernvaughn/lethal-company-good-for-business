@@ -22,7 +22,13 @@ namespace GoodForBusiness.Slimes
     {
         public const string Key = "GoodForBusiness_GrownSlimes";
         private static readonly List<ISavedGrownSlime> Registered = new List<ISavedGrownSlime>();
+        public const string BackupKey = "GoodForBusiness_GrownSlimes_Unreadable";
         private static List<GrownSlimeRecord> _unspawned = new List<GrownSlimeRecord>();
+        /// <summary>Entries of a kind this build does not know. Written back untouched.</summary>
+        private static List<string> _kept = new List<string>();
+        /// <summary>True when the stored data is from a newer build. Save leaves the key alone.</summary>
+        private static bool _newer;
+        private static int? _storedFormat;
 
         /// <summary>Spawns one slime from a record. Returns false if it could not.</summary>
         public static Func<GrownSlimeRecord, bool>? Spawner { get; set; }
@@ -46,8 +52,11 @@ namespace GoodForBusiness.Slimes
             if (!IsHost()) return;
             try
             {
+                var file = GameNetworkManager.Instance.currentSaveFileName;
+                if (_newer) return; // the data belongs to a newer build: never overwrite it
                 var records = Registered.Select(s => s.ToRecord()).Concat(_unspawned).ToList();
-                ES3.Save<string>(Key, GrownSlimeSave.Write(records), GameNetworkManager.Instance.currentSaveFileName);
+                ES3.Save<string>(Key, GrownSlimeSave.Write(records, _kept), file);
+                ES3.Save<int>(SaveFormat.Key, SaveFormat.ToWrite(_storedFormat), file);
             }
             catch (Exception e)
             {
@@ -64,18 +73,48 @@ namespace GoodForBusiness.Slimes
             Save();
         }
 
+        /// <summary>Reads the format number. A newer one logs one warning.</summary>
+        public static void CheckFormat()
+        {
+            _storedFormat = null;
+            try
+            {
+                var file = GameNetworkManager.Instance.currentSaveFileName;
+                if (ES3.KeyExists(SaveFormat.Key, file)) _storedFormat = ES3.Load<int>(SaveFormat.Key, file, 1);
+                if (SaveFormat.IsNewer(_storedFormat))
+                    ModLog.Warn($"This save was written by a newer version of the mod (save format {_storedFormat}, this build reads {SaveFormat.Current}). Mod data stays untouched.");
+            }
+            catch (Exception e)
+            {
+                ModLog.Warn($"Could not read the mod save format: {e.Message}");
+            }
+        }
+
         public static void Load()
         {
             if (!IsHost()) return;
             Registered.Clear();
             _unspawned = new List<GrownSlimeRecord>();
+            _kept = new List<string>();
+            _newer = false;
             try
             {
                 var file = GameNetworkManager.Instance.currentSaveFileName;
                 if (!ES3.KeyExists(Key, file)) return;
-                var read = GrownSlimeSave.Read(ES3.Load<string>(Key, file, ""));
+                string raw;
+                try { raw = ES3.Load<string>(Key, file, ""); }
+                catch (Exception e)
+                {
+                    ModLog.Warn($"Could not read grown slime save data: {e.Message}");
+                    BackUp(file, null);
+                    return;
+                }
+                var read = GrownSlimeSave.Read(raw);
                 if (read.Warning != null)
                     ModLog.Warn(read.Warning);
+                if (read.Status == GrownLoadStatus.Unreadable) { BackUp(file, raw); return; }
+                if (read.Status == GrownLoadStatus.Newer) { _newer = true; return; }
+                _kept = read.Kept.ToList();
                 foreach (var name in read.Removed)
                     ModLog.Info(RemovedKinds.LogLine(name));
                 var spawned = 0;
@@ -83,13 +122,16 @@ namespace GoodForBusiness.Slimes
                 var index = 0;
                 foreach (var record in read.Records)
                 {
-                    if (KindConverter.TryConvertRecord(record, index++)) changed = true;
-                    if (RefreshStage(record)) changed = true;
                     var ok = false;
-                    try { ok = Spawner != null && Spawner(record); }
+                    try
+                    {
+                        if (KindConverter.TryConvertRecord(record, index++)) changed = true;
+                        if (RefreshStage(record)) changed = true;
+                        ok = Spawner != null && Spawner(record);
+                    }
                     catch (Exception e)
                     {
-                        ModLog.Warn($"Could not spawn a grown slime: {e.Message}");
+                        ModLog.Warn($"Could not spawn a grown slime ({record.Kind}): {e.Message}");
                     }
                     if (ok) spawned++;
                     else _unspawned.Add(record);
@@ -100,6 +142,20 @@ namespace GoodForBusiness.Slimes
             catch (Exception e)
             {
                 ModLog.Warn($"Could not load grown slimes: {e.Message}");
+            }
+        }
+
+        /// <summary>Copies unreadable save data to a backup key once, before any save can overwrite it.</summary>
+        private static void BackUp(string file, string? raw)
+        {
+            try
+            {
+                if (raw != null && !ES3.KeyExists(BackupKey, file)) ES3.Save<string>(BackupKey, raw, file);
+                ModLog.Warn($"Unreadable grown slime data is kept under the save key {BackupKey}.");
+            }
+            catch (Exception e)
+            {
+                ModLog.Warn($"Could not back up unreadable grown slime data: {e.Message}");
             }
         }
 
@@ -119,12 +175,15 @@ namespace GoodForBusiness.Slimes
         {
             Registered.Clear();
             _unspawned = new List<GrownSlimeRecord>();
+            _kept = new List<string>();
+            _newer = false;
             Cleared?.Invoke();
             if (!deleteKey || !IsHost()) return;
             try
             {
                 var file = GameNetworkManager.Instance.currentSaveFileName;
                 if (ES3.KeyExists(Key, file)) ES3.DeleteKey(Key, file);
+                if (ES3.KeyExists(BackupKey, file)) ES3.DeleteKey(BackupKey, file);
             }
             catch (Exception e)
             {
