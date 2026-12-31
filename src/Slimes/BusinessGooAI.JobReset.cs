@@ -18,7 +18,7 @@ namespace GoodForBusiness.Slimes
             if (DistractActive) { EndDistraction(reason); ended.Add("distraction"); }
             if (_hold.Active) { ClearTripHold(true); ended.Add("trip hold"); }
             if (_jf.Active) { _jf.Active = false; ended.Add("job flee"); }
-            if (_tallyOpen) { _tallyOpen = false; JobCourage.Tally.Abandon(Kind.ToString(), reason); LogTripEnd(reason); ended.Add("open trip"); }
+            if (_tallyOpen) { _tallyOpen = false; if (_tripCounted) _tripCounted = false; else JobCourage.Tally.Abandon(Kind.ToString(), reason); LogTripEnd(reason); ended.Add("open trip"); }
             if (_mode == Mode.Out || _mode == Mode.ToDoor || _mode == Mode.Returning || _leg != ScoutLeg.None)
             {
                 _mode = Mode.Idle;

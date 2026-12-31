@@ -242,7 +242,7 @@ namespace GoodForBusiness.Slimes
             ModLog.Debug(TripRetry.GiveUpLine(kind, why, retries));
             ClearTripHold(false);
             _sync?.ClearEmotion(SlimeEmotion.Scared);
-            if (_tallyOpen) { _tallyOpen = false; JobCourage.Tally.Abandon(kind, why.Text()); LogTripEnd(why.Text()); }
+            if (_tallyOpen) { _tallyOpen = false; if (_tripCounted) _tripCounted = false; else JobCourage.Tally.Abandon(kind, why.Text()); LogTripEnd(why.Text()); }
             if (why == TripGiveUp.Recall) return; // the recall already pulls the slime back
             _holdGaveUp = true;
             if (GrownHomeInside)

@@ -31,6 +31,8 @@ namespace GoodForBusiness.Slimes
         public bool Carrier;
         /// <summary>Inside the casino: the floor height. A landing must be on this floor, inside the casino. Null is off.</summary>
         public float? CasinoFloorY;
+        /// <summary>Indoors: the NetworkObjectId of a slime this hop passes through (its disc and reserved spot are skipped). 0 is none.</summary>
+        public ulong PassThrough;
 
         public static HopRules Default(bool outside) => new HopRules { KeepInBox = !outside, KeepFromDoor = !outside, Outside = outside };
     }
@@ -186,10 +188,19 @@ namespace GoodForBusiness.Slimes
         /// <summary>Why the last target search refused, and the collider that blocked the body. Host only.</summary>
         internal HopRefusal LastRefusal { get; private set; }
         internal string LastBlocker { get; private set; } = "";
+        /// <summary>The NetworkObjectId of the slime that refused the last hop (OtherSlime), 0 when none.</summary>
+        internal ulong LastSlimeBlocker { get; private set; }
+        /// <summary>True while this slime is hidden in a shaft crossing. Other slimes' hops ignore it.</summary>
+        internal bool InShaft => _ai != null && _ai.InShaftCross;
+        private BusinessGooAI? _ai;
         private readonly RefusalTally _tally = new RefusalTally();
 
         /// <summary>Flat discs of every other slime and its reserved landing spot. The excluded root is left out.</summary>
-        internal static List<(float x, float z, float r)> CollectDiscs(Transform? exclude, float? floor = null, Func<SlimeHopper, bool>? skip = null)
+        internal static List<(float x, float z, float r)> CollectDiscs(Transform? exclude, float? floor = null, Func<SlimeHopper, bool>? skip = null) =>
+            CollectDiscs(exclude, floor, skip, null);
+
+        /// <summary>As above, and <paramref name="owners"/> gets the NetworkObjectId of each disc's slime, in step with the list.</summary>
+        internal static List<(float x, float z, float r)> CollectDiscs(Transform? exclude, float? floor, Func<SlimeHopper, bool>? skip, List<ulong>? owners)
         {
             var list = new List<(float x, float z, float r)>();
             var elevator = StartOfRound.Instance != null ? StartOfRound.Instance.elevatorTransform : null;
@@ -199,14 +210,35 @@ namespace GoodForBusiness.Slimes
                 if (skip != null && skip(h)) continue;
                 var pos = h.transform.position;
                 float r = h.Radius;
-                if (!floor.HasValue || !FloorJump.OtherFloor(floor.Value, pos.y)) list.Add((pos.x, pos.z, r));
+                ulong id = h._ai != null ? h._ai.NetworkObjectId : 0UL;
+                if (!floor.HasValue || !FloorJump.OtherFloor(floor.Value, pos.y)) { list.Add((pos.x, pos.z, r)); owners?.Add(id); }
                 if (h._hasReserved && elevator != null)
                 {
                     var dest = elevator.TransformPoint(h._to);
-                    if (!floor.HasValue || !FloorJump.OtherFloor(floor.Value, dest.y)) list.Add((dest.x, dest.z, r));
+                    if (!floor.HasValue || !FloorJump.OtherFloor(floor.Value, dest.y)) { list.Add((dest.x, dest.z, r)); owners?.Add(id); }
                 }
             }
             return list;
+        }
+
+        /// <summary>Counts the disc owner nearest to the refused spot. The slime named most often in a search is the blocker.</summary>
+        private readonly Dictionary<ulong, int> _blockerVotes = new Dictionary<ulong, int>();
+
+        private void NoteSlimeBlocker((float x, float z) c, float radius, List<(float x, float z, float r)> discs, List<ulong> owners)
+        {
+            int best = -1;
+            float bestD = float.MaxValue;
+            for (int i = 0; i < discs.Count && i < owners.Count; i++)
+            {
+                float dx = c.x - discs[i].x, dz = c.z - discs[i].z, d = dx * dx + dz * dz, reach = radius + discs[i].r;
+                if (d < reach * reach && d < bestD) { bestD = d; best = i; }
+            }
+            if (best < 0 || owners[best] == 0UL) return;
+            _blockerVotes.TryGetValue(owners[best], out int n);
+            _blockerVotes[owners[best]] = n + 1;
+            int top = 0;
+            foreach (var kv in _blockerVotes)
+                if (kv.Value > top) { top = kv.Value; LastSlimeBlocker = kv.Key; }
         }
 
         /// <summary>This slime is idle and not hopping, so it gives way to a slime that carries a load home.</summary>
@@ -220,6 +252,7 @@ namespace GoodForBusiness.Slimes
         {
             _item = GetComponent<GrabbableObject>();
             _sync = GetComponent<SlimeNetworkSync>();
+            _ai = GetComponent<BusinessGooAI>();
             ApplyLocal = DefaultApply;
         }
 
@@ -462,6 +495,8 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             LastRefusal = HopRefusal.None;
             LastBlocker = "";
+            _blockerVotes.Clear();
+            LastSlimeBlocker = 0UL;
             if (!IsServer || !IsSpawned || _arcRunning || round == null || !CanHop(round)) return false;
             var d = worldGoal - transform.position;
             float heading = Mathf.Atan2(d.x, d.z);
@@ -625,6 +660,8 @@ namespace GoodForBusiness.Slimes
             _tally.Reset();
             _blockers.Clear();
             LastBlocker = "";
+            _blockerVotes.Clear();
+            LastSlimeBlocker = 0UL;
             _foundSqueeze = false;
             _narrowest = 0f;
             _squeezePass = false;
@@ -669,7 +706,13 @@ namespace GoodForBusiness.Slimes
 
             // A carrier in its last hops has the right of way: idle slimes in its path are not obstacles (they are asked to move aside).
             bool carrierNear = rules.Carrier && hasDoor && RightOfWay.InLastHops(Mathf.Sqrt((doorPos.x - worldFrom.x) * (doorPos.x - worldFrom.x) + (doorPos.z - worldFrom.z) * (doorPos.z - worldFrom.z)));
-            var slimeDiscs = CollectDiscs(transform, null, carrierNear ? (Func<SlimeHopper, bool>)(h => h.YieldsToCarrier()) : null);
+            // In the facility only slimes on this level count. A slime hidden in the shaft, or a slime this hop passes through, is no obstacle.
+            ulong passId = rules.PassThrough;
+            Func<SlimeHopper, bool>? slimeSkip = carrierNear ? (Func<SlimeHopper, bool>)(h => h.YieldsToCarrier()) : null;
+            if (rules.Facility) slimeSkip = h => h.InShaft || (passId != 0UL && h._ai != null && h._ai.NetworkObjectId == passId);
+            var discOwners = new List<ulong>();
+            var slimeDiscs = CollectDiscs(transform, rules.Facility ? worldFrom.y : (float?)null, slimeSkip, discOwners);
+            LastSlimeBlocker = 0UL;
             var playerDiscs = new List<(float x, float z, float r)>();
             if (round.allPlayerScripts != null)
                 foreach (var pl in round.allPlayerScripts)
@@ -706,7 +749,7 @@ namespace GoodForBusiness.Slimes
                 if (rules.KeepFromDoor && !carrierNear && hasDoor && DoorKeepOutRule.Refuses(DoorKeepOutRule.Active(round.inShipPhase, round.shipIsLeaving), (worldFrom.x, worldFrom.z), c, (doorPos.x, doorPos.z), DoorKeepOut * Mathf.Max(1f, scale * 0.5f))) { _tally.Add(HopRefusal.DoorKeepOut); return false; }
                 if (ShipDoorGate.Blocks(round, worldFrom, new Vector3(c.x, worldFrom.y, c.z), _squeezePass ? DoorCross.Squeeze : DoorCross.Hop, false)) { _tally.Add(HopRefusal.DoorShut); return false; }
                 if (rules.KeepOutOfRoom && !bounds.Contains(worldFrom) && bounds.Contains(new Vector3(c.x, bounds.center.y, c.z))) { _tally.Add(HopRefusal.OutsideShipBox); return false; }
-                if (!HopTargets.IsClearOrSeparating((worldFrom.x, worldFrom.z), c, radius, slimeDiscs)) { _tally.Add(HopRefusal.OtherSlime); return false; } // a slime in a pile may hop away
+                if (!HopTargets.IsClearOrSeparating((worldFrom.x, worldFrom.z), c, radius, slimeDiscs)) { _tally.Add(HopRefusal.OtherSlime); NoteSlimeBlocker(c, radius, slimeDiscs, discOwners); return false; } // a slime in a pile may hop away
                 if (!HopTargets.IsClear(c, radius, playerDiscs)) { _tally.Add(HopRefusal.Player); return false; }
                 // The floor this candidate should have: the start floor. A map leg limits the step to one map edge (see MaxRise),
                 // so a stair is walked one step at a time and the far next point does not bend the expected height.

@@ -57,6 +57,7 @@ namespace GoodForBusiness.Slimes
         {
             if (!_tallyOpen) return;
             _tallyOpen = false;
+            _tripCounted = false;
             JobCourage.Tally.Abandon(Kind.ToString(), why.Text());
             LogTripEnd(why.Text());
         }

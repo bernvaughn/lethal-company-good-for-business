@@ -839,6 +839,7 @@ namespace GoodForBusiness.Slimes
             rules.NoExitDoorSqueeze = IsTooBig;
             _lastNarrow = 0f;
             rules.Carrier = CarryingHome;
+            if (rules.Facility && _passThroughId != 0UL) { rules.PassThrough = _passThroughId; _passThroughId = 0UL; }
             bool hopped;
             using (FrameWatch.Time("drive hop test")) hopped = _hopper != null && _hopper.TryHopToward(hopGoal, rules);
             if (!hopped && DriveDeadline.Expired) return;
@@ -860,6 +861,8 @@ namespace GoodForBusiness.Slimes
             }
             if (hopped)
             {
+                _standoff.Hop();
+                _narrowCount = 0;
                 _indoorFailures = 0;
                 _indoorRetries = 0;
                 _stuck.NoteHop();
@@ -871,6 +874,12 @@ namespace GoodForBusiness.Slimes
             }
             if (DriveDeadline.Expired) return;
             var why = _hopper != null ? _hopper.LastRefusal : HopRefusal.None;
+            if (rules.Facility && !IsTooBig)
+            {
+                // Indoors: slimes that refuse each other sort it out in seconds, and a narrow opening is slipped through.
+                if (StandoffRefused(round, why)) return;
+                if (TrySlip(round, pos, hopGoal, maxHop, why)) return;
+            }
             if (CrowdEligible(round, why))
             {
                 // A crowd is not a stuck slime: no stuck timer, no super jump, no rescue. It rests, then asks again.
@@ -2086,7 +2095,7 @@ namespace GoodForBusiness.Slimes
             var local = round.elevatorTransform != null ? round.elevatorTransform.InverseTransformPoint(transform.position) : transform.position;
             string blocker = _hopper != null && _hopper.LastBlocker.Length > 0 ? $", blocker {_hopper.LastBlocker}" : "";
             if (why == HopRefusal.PathBlocked && _lastNarrow > 0f)
-                blocker += $", opening {_lastNarrow:0.00} m (needs {GoodForBusinessPlugin.ModConfig.SqueezeMinOpening.Value * 2f * (_hopper != null ? _hopper.Radius : 0f):0.00} m)";
+                blocker += $", opening {_lastNarrow:0.00} m (needs {Squeeze.NeededOpening(_hopper != null ? _hopper.Radius : 0f, GoodForBusinessPlugin.ModConfig.SqueezeMinOpening.Value):0.00} m)";
             ModLog.DebugRepeat("cannothop|" + NetworkObjectId + "|" + why,
                 $"Slime cannot hop: ship-local {local}, size stage {SizeStage.Value}, mode {_mode}, {place}, refused by {(why == HopRefusal.None ? "no hop allowed now" : why.ToString())}{blocker}. {_hopInfo}.");
         }

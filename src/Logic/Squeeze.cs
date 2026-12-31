@@ -18,6 +18,30 @@ namespace GoodForBusiness.Logic
         /// <summary>Half width of the path box, as a share of the body radius. The same box the strict check uses.</summary>
         public const float BoxShare = 0.9f;
 
+        /// <summary>Opening width (m) the hop box test needs: the box half width (BoxShare of the radius) times the factor, both sides. The log shows this.</summary>
+        public static float NeededOpening(float radius, float factor) => 2f * BoxShare * radius * ClampFactor(factor);
+
+        /// <summary>Refusals at one spot before the indoor slip passes a narrow opening.</summary>
+        public const int SlipRefusals = 2;
+        /// <summary>Narrowest opening (m) the indoor slip passes at all. Below it the way is shut.</summary>
+        public const float SlipMinOpening = 0.3f;
+
+        /// <summary>
+        /// The indoor slip: a scripted squeeze past a narrow opening the hop test refused. Only in the facility, only after
+        /// SlipRefusals PathBlocked or BodyBlocked refusals at one spot with a measured opening, on a complete nav path,
+        /// and only when the far spot is within maxHop and nothing stands on the segment or at the opening.
+        /// </summary>
+        public static bool SlipAllowed(bool inFacility, HopRefusal refusal, float narrowOpening, int narrowRefusalsHere, bool navSegmentComplete,
+            float segmentMeters, float maxHop, bool pathClear, bool openingFree)
+        {
+            if (!inFacility) return false;
+            if (refusal != HopRefusal.PathBlocked && refusal != HopRefusal.BodyBlocked) return false;
+            if (narrowOpening < SlipMinOpening) return false;
+            if (narrowRefusalsHere < SlipRefusals) return false;
+            if (!navSegmentComplete || segmentMeters <= 0.05f || segmentMeters > maxHop) return false;
+            return pathClear && openingFree;
+        }
+
         public static float ClampFactor(float factor) => Math.Min(MaxFactor, Math.Max(MinFactor, factor));
 
         /// <summary>Width (m) of an opening from its clear half width.</summary>
