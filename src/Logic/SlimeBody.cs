@@ -60,6 +60,7 @@ namespace GoodForBusiness.Logic
     public static class ClearSpots
     {
         public const float Step = 0.35f;
+        public const int CrowdLimit = 48;
 
         /// <summary>
         /// A spiral of spots around start, nearest first. Every spot is inside the box shrunk by radius
@@ -68,17 +69,17 @@ namespace GoodForBusiness.Logic
         public static List<(float x, float z)> Candidates(
             (float x, float z) start, float step, float maxDist,
             (float x, float z) boundsMin, (float x, float z) boundsMax, float radius,
-            (float x, float z)? door, float keepOut, float minDist = 0f)
+            (float x, float z)? door, float keepOut, float minDist = 0f, int maxCandidates = int.MaxValue)
         {
             var list = new List<(float d, float x, float z)>();
             if (step <= 0f) return new List<(float, float)>();
             int rings = (int)Math.Ceiling(maxDist / step);
-            for (int ring = 0; ring <= rings; ring++)
+            for (int ring = 0; ring <= rings && list.Count < maxCandidates; ring++)
             {
                 float d = ring * step;
                 if (d < minDist) continue; // the inner rings, so a rescue never picks the start point
                 int n = ring == 0 ? 1 : Math.Max(6, (int)Math.Ceiling(2.0 * Math.PI * d / step));
-                for (int i = 0; i < n; i++)
+                for (int i = 0; i < n && list.Count < maxCandidates; i++)
                 {
                     double a = 2.0 * Math.PI * i / n;
                     float x = start.x + (float)(Math.Sin(a) * d), z = start.z + (float)(Math.Cos(a) * d);

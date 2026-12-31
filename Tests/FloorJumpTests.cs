@@ -121,6 +121,16 @@ namespace GoodForBusiness.Tests
             Assert.Equal(FloorJump.MaxChecks, calls);
         }
 
+        [Fact]
+        public void CrowdedRetryLimitsBodyChecks()
+        {
+            int calls = 0;
+            int pick = FloorJump.Pick(Deck(Lower), StairTop, (-4f, -19f), 0.48f, FloorJump.Reach(0.48f),
+                None, None, _ => { calls++; return false; }, _ => true, new JumpTally(), maxChecks: 8);
+            Assert.Equal(-1, pick);
+            Assert.Equal(8, calls);
+        }
+
         [Fact] public void Rail_NarrowNodeRefused()
         {
             var t = new JumpTally();

@@ -97,6 +97,30 @@ namespace GoodForBusiness.Tests
             Assert.Equal(0, book.Count);
         }
 
-        [Fact] public void Lines_AreStable() => Assert.Equal("Distraction Slime holds Turret #7: 6.2 m (range 20).", TurretAura.HoldLine(7, 6.2f, 20f));
+        [Fact] public void Lines_AreStable() => Assert.Equal("Distraction Slime holds Turret #7: in reach at 6.2 m (range 20).", TurretAura.HoldLine(7, 6.2f, 20f));
+    
+        [Fact]
+        public void PinnedTurret_IsNotReleasedWithNoHolder_AndReleasedTheDelayAfterThePinEnds()
+        {
+            var book = new HoldBook();
+            Assert.Single(book.Update(0f, new[] { C(7, d: 5f) }, 3f));
+            var pin = new List<ulong> { 7 };
+            Assert.Equal(HoldEventKind.Pin, Assert.Single(book.Update(1f, new AuraContact[0], 3f, pin)).Kind);
+            Assert.Empty(book.Update(2f, new AuraContact[0], 3f, pin));
+            Assert.Empty(book.Update(30f, new AuraContact[0], 3f, pin));
+            Assert.True(book.IsHeld(7));
+            Assert.Empty(book.Update(31f, new AuraContact[0], 3f, new List<ulong>()));
+            Assert.Empty(book.Update(33.9f, new AuraContact[0], 3f, new List<ulong>()));
+            Assert.Equal(HoldEventKind.Release, Assert.Single(book.Update(34f, new AuraContact[0], 3f, new List<ulong>())).Kind);
+        }
+
+        [Fact]
+        public void HoldPin_SlimeInSweepOrUnderHold()
+        {
+            var zone = TurretCone.JobZone((0f, 0f), (0f, 1f), 45f, false);
+            Assert.True(HoldPin.Pinned(zone, 1f, new[] { (0f, 3.7f) }, false));
+            Assert.False(HoldPin.Pinned(zone, 1f, new[] { (0f, -20f) }, false));
+            Assert.True(HoldPin.Pinned(zone, 1f, new (float, float)[0], true));
+        }
     }
 }

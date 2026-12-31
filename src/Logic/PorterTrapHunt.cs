@@ -13,6 +13,10 @@ namespace GoodForBusiness.Logic
         public bool Spent;
         /// <summary>Still coming out of the dropship: not on the ground or still moving.</summary>
         public bool Settling;
+        /// <summary>A Distraction Slime holds this turret: the safest one to eat.</summary>
+        public bool Held;
+        /// <summary>The walk-in leg and the wait spot of this turret lie outside the sweep of every other live turret.</summary>
+        public bool ApproachClear;
     }
 
     /// <summary>Rules for a too-big Porter that goes to a delivered trap on purpose and eats it before the items.</summary>
@@ -21,7 +25,7 @@ namespace GoodForBusiness.Logic
         public const float ReachMeters = 10f;
         public const float GiveUpSeconds = 15f;
 
-        /// <summary>The trap to go for, or -1. Turrets come first, then landmines. A settling trap counts when <paramref name="includeWaiting"/> is set: the Porter waits and eats it first. The nearest to the slime wins within a kind.</summary>
+        /// <summary>The trap to go for, or -1. Turrets come first, then landmines. A settling trap counts when <paramref name="includeWaiting"/> is set: the Porter waits and eats it first. Within turrets: a held one first, then one whose approach is clear of the other arcs, then the nearest to the slime.</summary>
         public static int Pick(IReadOnlyList<TrapFacts> traps, float reach, bool includeWaiting = false)
         {
             int best = -1;
@@ -32,6 +36,11 @@ namespace GoodForBusiness.Logic
                 if (best < 0) { best = i; continue; }
                 var b = traps[best];
                 if (t.IsTurret != b.IsTurret) { if (t.IsTurret) best = i; continue; }
+                if (t.IsTurret)
+                {
+                    if (t.Held != b.Held) { if (t.Held) best = i; continue; }
+                    if (t.ApproachClear != b.ApproachClear) { if (t.ApproachClear) best = i; continue; }
+                }
                 if (t.SlimeMeters < b.SlimeMeters) best = i;
             }
             return best;

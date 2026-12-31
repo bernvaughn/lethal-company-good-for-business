@@ -103,7 +103,7 @@ namespace GoodForBusiness.Slimes
         /// Finds the nearest spot on the ship floor where the whole body fits and no other slime sits. With minMove, a spot closer than that to the start is skipped, and the search returns false when none is left.
         /// Spots on the same floor level come first. With claims, the spot is claimed. With no spot, falls back to the room centre.
         /// </summary>
-        public static bool FindClearSpot(Vector3 near, float radius, float probeHeight, Transform? ignoreRoot, SpotClaims? claims, float minFromDoor, out Vector3 spot, float minMove = 0f, float maxSearch = MaxSearch)
+        public static bool FindClearSpot(Vector3 near, float radius, float probeHeight, Transform? ignoreRoot, SpotClaims? claims, float minFromDoor, out Vector3 spot, float minMove = 0f, float maxSearch = MaxSearch, int maxCandidates = int.MaxValue)
         {
             spot = near;
             var round = StartOfRound.Instance;
@@ -116,7 +116,7 @@ namespace GoodForBusiness.Slimes
             if (hasStart) startFloor = sf;
             float lift = hasStart ? Mathf.Clamp(near.y - sf, 0f, 0.5f) : 0f;
             var discs = SlimeHopper.CollectDiscs(ignoreRoot);
-            var cands = ClearSpots.Candidates((near.x, near.z), ClearSpots.Step, maxSearch, (b.min.x, b.min.z), (b.max.x, b.max.z), radius, doorPos, minFromDoor, minMove);
+            var cands = ClearSpots.Candidates((near.x, near.z), ClearSpots.Step, maxSearch, (b.min.x, b.min.z), (b.max.x, b.max.z), radius, doorPos, minFromDoor, minMove, maxCandidates);
             for (int pass = 0; pass < 2; pass++)
             {
                 foreach (var c in cands)

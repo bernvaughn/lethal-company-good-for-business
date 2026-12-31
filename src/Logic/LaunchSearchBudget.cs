@@ -116,7 +116,6 @@ namespace GoodForBusiness.Logic
 
         private sealed class Stat { public double Sum, MaxFrame, Longest; public int Calls; }
         private readonly Dictionary<string, Stat> _stats = new Dictionary<string, Stat>();
-        private readonly Dictionary<string, double> _frameMs = new Dictionary<string, double>();
         private int _frames, _slowFrames;
         private double _sumTotal, _maxTotal;
         private float _windowStart = float.NaN;
@@ -130,8 +129,6 @@ namespace GoodForBusiness.Logic
             st.Sum += ms;
             st.Calls++;
             if (ms > st.Longest) st.Longest = ms;
-            _frameMs.TryGetValue(system, out var f);
-            _frameMs[system] = f + ms;
         }
 
         /// <summary>The lines to log for the frame that just ended, then resets. Empty when under the limit or inside the one-second gap.</summary>
@@ -152,9 +149,8 @@ namespace GoodForBusiness.Logic
             _sumTotal += _total;
             if (_total > _maxTotal) _maxTotal = _total;
             if (_total > SlowFrameMs) _slowFrames++;
-            foreach (var kv in _frameMs)
+            foreach (var kv in _ms)
                 if (_stats.TryGetValue(kv.Key, out var st) && kv.Value > st.MaxFrame) st.MaxFrame = kv.Value;
-            _frameMs.Clear();
             _total = 0;
             _ms.Clear();
             return lines;

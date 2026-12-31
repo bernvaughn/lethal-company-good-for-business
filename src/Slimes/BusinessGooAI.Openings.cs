@@ -32,6 +32,14 @@ namespace GoodForBusiness.Slimes
             float r = BodyRadius;
             if (ShipClearance.DoorZone(pos, r)) return; // the ship's exit door has its own rule (ClearDoorway)
             if (!ShipWalkMap.OverlapsOpening(pos, r, out float width)) { SetOpeningHold(0f); _noOpeningSpotLogged = false; return; }
+            if (CrowdResting(round)) { SetOpeningHold(width); return; }
+            if (!BeginSearch(out var turn))
+            {
+                _nextOpeningCheck = 0f;
+                SetOpeningHold(width);
+                return;
+            }
+            using var search = turn;
             var heading = _hopper.HopDirection;
             if (heading.sqrMagnitude < 0.01f && _goal3.HasValue) heading = _goal3.Value - pos;
             heading.y = 0f;
@@ -45,10 +53,18 @@ namespace GoodForBusiness.Slimes
                     out var spot)
                 && MoveTo(spot, "cleared an opening", suffix))
             {
+                _crowd.Success();
                 SetOpeningHold(0f);
                 return;
             }
-            if (RescueNear(pos, "cleared an opening", true)) { SetOpeningHold(0f); return; }
+            bool crowd = EligibleForCrowdRest(round);
+            if (RescueNear(pos, "cleared an opening", true, crowd: crowd))
+            {
+                _crowd.Success();
+                SetOpeningHold(0f);
+                return;
+            }
+            if (crowd) CrowdFail();
             if (!_noOpeningSpotLogged && ModLog.DebugOn)
                 ModLog.Debug($"Slime in an opening has no free spot ({Kind}){suffix}. It holds pass size.");
             _noOpeningSpotLogged = true;

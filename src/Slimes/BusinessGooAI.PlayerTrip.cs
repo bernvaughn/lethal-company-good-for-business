@@ -67,7 +67,7 @@ namespace GoodForBusiness.Slimes
         {
             RefreshDoors(round, true);
             var d = new Dictionary<int, float?>();
-            foreach (var e in _entrances) d[e.id] = NavLength(e.inside, player, out float len) ? len : (float?)null;
+            foreach (var e in _entrances) d[e.id] = RouteLength(e.inside, player, out float len) ? len : (float?)null;
             return d;
         }
 
@@ -222,7 +222,7 @@ namespace GoodForBusiness.Slimes
                         t.Entered = true;
                         t.EnteredAt = Time.time;
                         ScavEnter(round, t.DoorIn);
-                        ModLog.Debug(PlayerInsideTrip.InsideLine(Kind.ToString(), p.playerUsername, NavLength(t.DoorIn, p.transform.position, out float r) ? r : Flat(t.DoorIn, p.transform.position)));
+                        ModLog.Debug(PlayerInsideTrip.InsideLine(Kind.ToString(), p.playerUsername, RouteLength(t.DoorIn, p.transform.position, out float r) ? r : Flat(t.DoorIn, p.transform.position)));
                         return true;
                     }
                 case TripStep.ToPlayer:

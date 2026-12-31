@@ -40,11 +40,12 @@ namespace GoodForBusiness.Slimes
         {
             int f = UnityEngine.Time.frameCount;
             if (f == _frame) return;
+            if (_frame < 0) { _frame = f; return; }
             float now = UnityEngine.Time.realtimeSinceStartup;
             foreach (var line in Cost.EndFrame(now, _frame))
                 ModLog.Debug(line);
             if (Cost.WindowDue(now))
-                ModLog.Debug(Cost.WindowLine(now, "slimes " + SlimeHopper.All.Count + ", search turns waiting " + BusinessGooAI.Turns.Waiting));
+                ModLog.Debug(Cost.WindowLine(now, BusinessGooAI.CrowdCounts() + ", search turns waiting " + BusinessGooAI.Turns.Waiting));
             _frame = f;
         }
     }

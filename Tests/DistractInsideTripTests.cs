@@ -19,6 +19,7 @@ namespace GoodForBusiness.Tests
         [Fact] public void Inside_WithCrew_Stays() { var i = Base(); i.InFacility = true; Assert.Equal(InsideAction.Stay, DistractInsideTrip.Decide(i)); }
         [Fact] public void Inside_EmptyShortTime_Stays() { var i = Base(); i.InFacility = true; i.CrewInside = false; i.SecondsNoCrew = 3f; Assert.Equal(InsideAction.Stay, DistractInsideTrip.Decide(i)); }
         [Fact] public void Inside_EmptyFiveSeconds_GoesOut() { var i = Base(); i.InFacility = true; i.CrewInside = false; i.SecondsNoCrew = 5f; Assert.Equal(InsideAction.GoOut, DistractInsideTrip.Decide(i)); }
+        [Fact] public void Inside_FarFromDoor_WithCrew_Stays() { var i = Base(); i.InFacility = true; i.DistanceToDoor = 450f; Assert.Equal(InsideAction.Stay, DistractInsideTrip.Decide(i)); }
         [Fact] public void Inside_Recall_GoesOut() { var i = Base(); i.InFacility = true; i.RecallActive = true; Assert.Equal(InsideAction.GoOut, DistractInsideTrip.Decide(i)); }
     }
 }

@@ -137,5 +137,13 @@ namespace GoodForBusiness.Tests
             Assert.NotNull(eatenAt);
             Assert.True(eatenAt - huntStart <= PorterTrapHunt.GiveUpSeconds);
         }
+    
+        [Fact]
+        public void LinesNameTheSizeAndTheGrownDecision()
+        {
+            Assert.Equal("sees a delivered turret (too-big Porter): no pile, 7.2 m from the slime.", TrapWatch.SeenLine("turret", null, 7.2f, "too-big Porter"));
+            Assert.Equal("keeps out of its range (31.0 m): live, not held.", TrapWatch.GrownDecisionLine(false, true, 31f));
+            Assert.Equal("may fetch under the hold of a Distraction Slime.", TrapWatch.GrownDecisionLine(true, false, 31f));
+        }
     }
 }

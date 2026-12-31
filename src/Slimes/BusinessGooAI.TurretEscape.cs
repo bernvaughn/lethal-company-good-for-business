@@ -48,10 +48,12 @@ namespace GoodForBusiness.Slimes
             foreach (var z in zones)
             {
                 if (!DangerScan.IsZoneOf(z, turret)) continue;
+                var others = new List<DangerZone>();
+                foreach (var oz in zones) if (!DangerScan.IsZoneOf(oz, turret)) others.Add(oz);
                 side = PorterTurretWait.Side(z, here);
                 bool safe = DangerZones.Safe(zones, here, BodyRadius, Covered);
                 bool ready = PorterTurretWait.CanApproach(settled, targeted, safe);
-                if (ready && PorterTurretWait.CanWalkIn(z, here, BodyRadius)) return true;
+                if (ready && PorterTurretWait.CanWalkIn(z, here, BodyRadius, others)) return true;
                 if (Time.time >= nextSpot)
                 {
                     nextSpot = Time.time + 0.5f;

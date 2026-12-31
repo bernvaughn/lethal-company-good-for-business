@@ -485,7 +485,7 @@ namespace GoodForBusiness.Slimes
                 var legs = new List<(float? outside, float? inside)>();
                 for (int e = 0; e < ents.Count; e++)
                 {
-                    float? indoor = BusinessGooAI.NavLength(ents[e].inside, target, out float il) ? il : (float?)null;
+                    float? indoor = BusinessGooAI.RouteLength(ents[e].inside, target, out float il) ? il : (float?)null;
                     legs.Add((outLegs[e], indoor <= limit ? indoor : null));
                 }
                 int best = ScavengerTrip.PickEntrance(legs);
@@ -565,7 +565,7 @@ namespace GoodForBusiness.Slimes
                 GrabbableObject? pickObj = null;
                 foreach (var (obj, k) in InsideCandidates(pos))
                 {
-                    if (!BusinessGooAI.NavLength(pos, obj.transform.position, out float len) || len > cfg.ScavengerFacilityHaulMeters.Value) continue;
+                    if (!BusinessGooAI.RouteLength(pos, obj.transform.position, out float len) || len > cfg.ScavengerFacilityHaulMeters.Value) continue;
                     bool slime = obj is DeadSlimeItem;
                     if (best < 0 || (bestSlime && !slime) || (bestSlime == slime && len < bestD)) { best = k; bestD = len; bestSlime = slime; pickObj = obj; }
                 }
@@ -626,7 +626,7 @@ namespace GoodForBusiness.Slimes
             for (int e = 0; e < ents.Count; e++)
             {
                 if (ents[e].id == _entrance.id || _triedEntrances.Contains(ents[e].id)) { legs.Add((null, null)); continue; }
-                float? inside = BusinessGooAI.NavLength(ents[e].inside, target, out float il) ? il : (float?)null;
+                float? inside = BusinessGooAI.RouteLength(ents[e].inside, target, out float il) ? il : (float?)null;
                 legs.Add((Flat(_goo.transform.position, ents[e].outside), inside));
             }
             return ScavengerTrip.PickEntrance(legs);

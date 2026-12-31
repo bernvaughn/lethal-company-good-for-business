@@ -207,6 +207,9 @@ namespace GoodForBusiness.Slimes
         {
             spot = default;
             fallback = false;
+            deferred = true;
+            if (!SearchBudget.CanBegin(Time.frameCount) || !BeginSearch(out var turn)) return false;
+            using var search = turn;
             deferred = !SearchBudget.Begin(Time.frameCount);
             if (deferred) return false;
             using var _ = FrameWatch.Time("launch spot search");
@@ -858,7 +861,7 @@ namespace GoodForBusiness.Slimes
         /// </summary>
         private void FlyHomeTick(StartOfRound round)
         {
-            if (!WillFlyHome() || IsAway || Captured) return;
+            if (!WillFlyHome() || IsAway || Captured || CrowdResting(round)) return;
             if (!round.shipHasLanded || round.shipIsLeaving || IsAboard(round) || SlimeLaunch.IsLaunching(_sync)) return;
             if (_hopper != null && _hopper.IsHopping) return;
             float hull = ShipHullBox.Distance(round, transform.position);
@@ -925,7 +928,7 @@ namespace GoodForBusiness.Slimes
             if (!ModLog.DebugOn) return;
             string detail = reason switch
             {
-                ReturnReason.Range => $"{i.DistanceFromAnchor:0.0} m from {(i.Launched ? "its landing spot" : "the ramp")}, range {i.Range:0.0} m",
+                ReturnReason.Range => SlimeWander.RangeDetail(i.DistanceFromAnchor, i.Range, i.Launched),
                 ReturnReason.Monster => $"{(monster != null && monster.enemyType != null ? monster.enemyType.enemyName : "a monster")} {i.NearestMonsterDistance:0.0} m away, turn-back distance {i.TurnBackDistance:0.0} m",
                 ReturnReason.Recall => $"ship recall, {Mathf.Max(0f, i.RecallSecondsLeft):0.0} s left",
                 ReturnReason.Time => "head-home time",

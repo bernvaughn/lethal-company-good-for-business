@@ -71,11 +71,27 @@ namespace GoodForBusiness.Logic
         /// <summary>True when this slime may search now. Turns go in asking order. At least one search runs per frame, so nothing starves.</summary>
         public bool TryBegin(ulong id, int frame)
         {
-            if (frame != _frame) { _frame = frame; _ranThisFrame = 0; }
-            // A slime that stopped asking (it left or got what it wanted) must not hold the line.
-            _queue.RemoveAll(e => frame - e.seen > StaleFrames);
-            int pos = _queue.FindIndex(e => e.id == id);
-            if (pos < 0) { _queue.Add((id, frame)); pos = _queue.Count - 1; }
+            if (frame != _frame)
+            {
+                _frame = frame;
+                _ranThisFrame = 0;
+                // Evict slimes that left the queue without another drive tick.
+                for (int i = _queue.Count - 1; i >= 0; i--)
+                    if (frame - _queue[i].seen > StaleFrames) _queue.RemoveAt(i);
+            }
+            // Avoid allocating predicates in the per-hop path.
+            int pos = -1;
+            for (int i = 0; i < _queue.Count; i++)
+            {
+                if (_queue[i].id != id) continue;
+                pos = i;
+                break;
+            }
+            if (pos < 0)
+            {
+                _queue.Add((id, frame));
+                pos = _queue.Count - 1;
+            }
             else _queue[pos] = (id, frame);
             bool canRun = _ranThisFrame == 0 || _budget.Remaining(frame, BudgetMs) > 0.0;
             if (pos != 0 || !canRun) return false;
@@ -88,7 +104,15 @@ namespace GoodForBusiness.Logic
         public void End(int frame, double ms) => _budget.Spend(frame, ms);
 
         /// <summary>A slime that no longer wants to search leaves the queue.</summary>
-        public void Cancel(ulong id) => _queue.RemoveAll(e => e.id == id);
+        public void Cancel(ulong id)
+        {
+            for (int i = 0; i < _queue.Count; i++)
+            {
+                if (_queue[i].id != id) continue;
+                _queue.RemoveAt(i);
+                return;
+            }
+        }
     }
 
     /// <summary>Spreads the AI intervals of slimes over frames.</summary>

@@ -27,6 +27,44 @@ namespace GoodForBusiness.Tests
             Assert.Equal(WanderAction.KeepWandering, SlimeWander.Decide(i, out var reason));
             Assert.Equal(ReturnReason.None, reason);
         }
+        [Fact] public void JobHolds_NoRangeTurnBack()
+        {
+            var i = Outside(); i.Range = 40f; i.DistanceFromAnchor = 450f; i.Goal = WanderGoal.Idle; i.JobHolds = true;
+            Assert.Equal(WanderAction.KeepWandering, SlimeWander.Decide(i, out var reason));
+            Assert.Equal(ReturnReason.None, reason);
+        }
+        [Fact] public void JobHolds_NoNoJobTurnBack()
+        {
+            var i = Outside(); i.OutsideSecondsLeft = 0f; i.JobHolds = true;
+            Assert.Equal(WanderAction.KeepWandering, SlimeWander.Decide(i, out _));
+            i.JobHolds = false;
+            Assert.Equal(ReturnReason.NoJob, Reason(i));
+        }
+        [Fact] public void JobHolds_StillEndsOnTimeMonsterRecallClosed()
+        {
+            var i = Outside(); i.JobHolds = true; i.HeadHomeTime = true;
+            Assert.Equal(ReturnReason.Time, Reason(i));
+            i = Outside(); i.JobHolds = true; i.NearestMonsterDistance = 1f;
+            Assert.Equal(ReturnReason.Monster, Reason(i));
+            i = Outside(); i.JobHolds = true; i.RecallActive = true;
+            Assert.Equal(ReturnReason.Recall, Reason(i));
+            i = Outside(); i.JobHolds = true; i.DoorOpen = false;
+            Assert.Equal(ReturnReason.ShipClosed, Reason(i));
+        }
+        private static ReturnReason Reason(WanderInput i) { SlimeWander.Decide(i, out var r); return r; }
+        [Theory]
+        [InlineData(false, true, false, false, true)]
+        [InlineData(true, false, false, true, true)]
+        [InlineData(true, false, false, false, false)]
+        [InlineData(true, true, true, true, false)]
+        [InlineData(false, false, false, true, false)]
+        public void JobHolds_Rule(bool inside, bool toDoor, bool home, bool stays, bool expected) =>
+            Assert.Equal(expected, SlimeWander.JobHolds(inside, toDoor, home, stays));
+        [Fact] public void RangeDetail_Text()
+        {
+            Assert.Equal("457.0 m from the ramp, range 40.0 m", SlimeWander.RangeDetail(457f, 40f, false));
+            Assert.Equal("457.0 m from its landing spot, range 40.0 m", SlimeWander.RangeDetail(457f, 40f, true));
+        }
         [Fact] public void Range_TurnsBackAnIdleSlime()
         {
             var i = Outside(); i.Range = 30f; i.DistanceFromAnchor = 36f; i.Goal = WanderGoal.Idle;

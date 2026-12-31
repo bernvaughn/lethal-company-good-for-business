@@ -12,11 +12,12 @@ namespace GoodForBusiness.Slimes
     {
         private Vector3? _startGoal;
 
-        private void SetLeg(ScoutLeg leg) { _leg = leg; _legSince = Time.time; }
+        private void SetLeg(ScoutLeg leg) { _scoutOwnLevel = false; _ownLevelGoal = null; _leg = leg; _legSince = Time.time; }
 
         /// <summary>The inside point the current leg walks to. The start leg goes to the fire exit, or the far side of the facility when there is none.</summary>
         private Vector3? ScoutGoal(ScoutLeg leg)
         {
+            if (_scoutOwnLevel) { var own = ScoutOwnLevelGoal(); if (own.HasValue) return own; }
             if (leg == ScoutLeg.ToStart)
             {
                 if (_hasFire) return _fireIn;

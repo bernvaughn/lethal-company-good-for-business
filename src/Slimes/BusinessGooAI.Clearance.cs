@@ -89,6 +89,12 @@ namespace GoodForBusiness.Slimes
             var pos = transform.position;
             if (!ProbedGround.Sample(pos, 4f, out var ground)) ground = pos;
             if (!BuildingProbe.Blocked(ground, BuildingTestRadius, transform, out var hit) || hit == null) { _noClearLogged = false; return; }
+            if (!BeginSearch(out var turn))
+            {
+                _buildingCheckAt = 0f;
+                return;
+            }
+            using var search = turn;
             if (!NearestClearSpot(pos, out var spot))
             {
                 if (!_noClearLogged && ModLog.DebugOn)

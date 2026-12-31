@@ -21,9 +21,22 @@ namespace GoodForBusiness.Patches
         /// <summary>Counts recalls. A slime teleports once per generation.</summary>
         public static int Generation { get; private set; }
 
+        private static int _spotFrame = -1, _spotCount;
+
+        internal static int SpotLimit()
+        {
+            if (_spotFrame != Time.frameCount)
+            {
+                _spotFrame = Time.frameCount;
+                _spotCount = 0;
+            }
+            return ++_spotCount >= 10 ? ClearSpots.CrowdLimit : int.MaxValue;
+        }
+
         public static void Begin()
         {
             if (Active) return;
+            BuildingProbe.ClearFactCache();
             Active = true;
             StartedAt = Time.time;
             Generation++;

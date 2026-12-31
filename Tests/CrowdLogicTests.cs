@@ -7,11 +7,21 @@ namespace GoodForBusiness.Tests
     public class CrowdBackoffTests
     {
         [Fact]
+        public void CrowdLimitKeepsTheNearestCandidates()
+        {
+            var spots = ClearSpots.Candidates((0, 0), ClearSpots.Step, 6, (-8, -8), (8, 8), 0.25f, null, 0);
+            var limited = ClearSpots.Candidates((0, 0), ClearSpots.Step, 6, (-8, -8), (8, 8), 0.25f, null, 0,
+                maxCandidates: ClearSpots.CrowdLimit);
+            Assert.Equal(ClearSpots.CrowdLimit, limited.Count);
+            Assert.Equal(spots.GetRange(0, limited.Count), limited);
+        }
+
+        [Fact]
         public void FirstWaitIsFiveToSixSecondsAndGrowsToTenAtMost()
         {
             var b = new CrowdBackoff();
             double w1 = b.Fail(0, 0.5, 3);
-            Assert.InRange(w1, 5.0, 10.0);
+            Assert.InRange(w1, 5.0, 6.0);
             double last = w1;
             for (int i = 0; i < 20; i++) last = b.Fail(0, 1.0, 3);
             Assert.InRange(last, 5.0, 10.0);
@@ -56,6 +66,8 @@ namespace GoodForBusiness.Tests
         [InlineData(true, false, false, false, false, false, HopRefusal.DoorKeepOut, true)]
         [InlineData(true, false, false, false, false, false, HopRefusal.FloorStep, false)]   // other refusal
         [InlineData(true, false, false, false, true, true, HopRefusal.OtherSlime, true)]     // returning at the ramp
+        [InlineData(false, false, false, false, true, true, HopRefusal.OtherSlime, true)]
+        [InlineData(false, false, false, false, true, true, HopRefusal.DoorKeepOut, true)]
         [InlineData(false, false, false, false, false, true, HopRefusal.OtherSlime, false)]  // returning far away
         [InlineData(true, true, false, false, false, false, HopRefusal.OtherSlime, false)]   // too big
         [InlineData(true, false, false, true, false, false, HopRefusal.OtherSlime, false)]   // has a job
@@ -84,9 +96,21 @@ namespace GoodForBusiness.Tests
             Assert.True(t.TryBegin(1, 1)); t.End(1, 4);
             Assert.False(t.TryBegin(2, 1));
             Assert.False(t.TryBegin(3, 1));
-            Assert.False(t.TryBegin(3, 2) && false);
+            Assert.False(t.TryBegin(3, 2));
             Assert.False(t.TryBegin(3, 3)); // 2 is ahead of 3
             Assert.True(t.TryBegin(2, 3));
+        }
+
+        [Fact]
+        public void DespawnReleasesTheNextTurn()
+        {
+            var t = new SearchTurns();
+            Assert.True(t.TryBegin(1, 10));
+            t.End(10, 4);
+            Assert.False(t.TryBegin(2, 10));
+            Assert.False(t.TryBegin(3, 10));
+            t.Cancel(2);
+            Assert.True(t.TryBegin(3, 11));
         }
 
         [Fact]
@@ -135,10 +159,16 @@ namespace GoodForBusiness.Tests
 
     public class CrowdSimTests
     {
+        private readonly Xunit.Abstractions.ITestOutputHelper _output;
+
+        public CrowdSimTests(Xunit.Abstractions.ITestOutputHelper output) => _output = output;
+
         [Fact]
         public void FullShipSearchesStayWithinBudgetAndBackOff()
         {
             const int slimes = 36; const double dt = 1.0 / 60.0; const double searchMs = 2.0;
+            var before = new FrameCost();
+            var after = new FrameCost();
             var turns = new SearchTurns(3.0);
             var back = new CrowdBackoff[slimes];
             var rnd = new Random(7);
@@ -149,24 +179,33 @@ namespace GoodForBusiness.Tests
             double minGap = double.MaxValue;
             for (int f = 0; f < 120 * 60; f++)
             {
-                double now = f * dt; int ran = 0;
+                double now = f * dt;
+                int ran = 0;
+                if (f % 60 == 0)
+                    for (int i = 0; i < slimes; i++) before.Add("room check", searchMs);
+                before.EndFrame((float)now, f);
                 for (int i = 0; i < slimes; i++)
                 {
                     if (now < next[i]) continue;
                     if (back[i].Blocks(now, slimes)) { next[i] = now + 1.0; continue; }
                     if (!turns.TryBegin((ulong)i + 1, f)) continue;
-                    turns.End(f, searchMs); ran++; total++;
+                    turns.End(f, searchMs);
+                    after.Add("room check", searchMs);
+                    ran++;
+                    total++;
                     minGap = Math.Min(minGap, now - lastSearch[i]); lastSearch[i] = now;
                     back[i].Fail(now, rnd.NextDouble(), slimes);
                     next[i] = now + 1.0;
                 }
+                after.EndFrame((float)now, f);
                 worstFrame = Math.Max(worstFrame, ran);
             }
+            _output.WriteLine("Before " + before.WindowLine(120f));
+            _output.WriteLine("After " + after.WindowLine(120f));
+            Assert.InRange(total, slimes * 10, slimes * 120 / 3);
             // The budget of 3 ms with 2 ms searches: at most 2 per frame.
             Assert.True(worstFrame <= 2, "worst frame ran " + worstFrame);
             Assert.True(minGap >= 4.99, "min gap " + minGap);
-            // Before: one search per slime per second = 36 * 120. After: far fewer.
-            Assert.True(total < slimes * 120 / 3, "searches " + total);
         }
 
         [Fact]
@@ -175,7 +214,9 @@ namespace GoodForBusiness.Tests
             var b = new CrowdBackoff();
             b.Fail(0, 0.5, 36);
             Assert.True(b.Blocks(1, 36));
-            Assert.False(b.Blocks(1, 35));
+            var turns = new SearchTurns();
+            bool searched = !b.Blocks(1, 35) && turns.TryBegin(1, 60);
+            Assert.True(searched);
         }
     }
 

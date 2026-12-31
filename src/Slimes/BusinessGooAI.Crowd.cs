@@ -1,4 +1,5 @@
 using GoodForBusiness.Logic;
+using GoodForBusiness.Patches;
 using UnityEngine;
 
 namespace GoodForBusiness.Slimes
@@ -7,12 +8,29 @@ namespace GoodForBusiness.Slimes
     {
         // A full ship, or a queue at the ramp, is a normal state. A slime that finds no place rests, and tries again later.
         private readonly CrowdBackoff _crowd = new CrowdBackoff();
-        private int _crowdNeighbours;
         internal static readonly SearchTurns Turns = new SearchTurns();
         private int _aiWaited;
         private bool _aiPhased;
         private static int _aiFrame = -1;
-        internal static double AiSpent;
+        private static double AiSpent;
+
+        internal static string CrowdCounts()
+        {
+            int idle = 0, returning = 0, outside = 0, bigOutside = 0;
+            var round = StartOfRound.Instance;
+            foreach (var slime in GooSpawner.Live)
+            {
+                if (slime == null || round == null) continue;
+                if (slime._mode == Mode.Returning) returning++;
+                if (slime._mode == Mode.Out) outside++;
+                if (slime.IsAboard(round))
+                {
+                    if (slime._mode == Mode.Idle) idle++;
+                }
+                else if (slime.IsTooBig) bigOutside++;
+            }
+            return $"slimes {GooSpawner.Live.Count}, idle aboard {idle}, returning {returning}, out {outside}, too big outside {bigOutside}";
+        }
 
         private static double AiSpentFor(int frame)
         {
@@ -43,10 +61,12 @@ namespace GoodForBusiness.Slimes
         {
             if (IsTooBig || InFacility) return false;
             bool aboard = IsAboard(round);
-            bool returning = _mode == Mode.Returning;
-            bool atRamp = returning && (Flat(transform.position, RampFoot(round)) < 4f || (ShipWalkMap.Ready && ShipWalkMap.OnMap(transform.position, out _)));
+            bool returning = _mode == Mode.Returning || ShipRecall.Active;
+            bool atRamp = returning && (aboard || Flat(transform.position, RampFoot(round)) < 4f
+                || (ShipWalkMap.Ready && ShipWalkMap.OnMap(transform.position, out var floor) && floor != FloorKind.Ground));
             bool wantsOut = _mode == Mode.Out || _mode == Mode.ToDoor || _mode == Mode.ToDeck;
-            return CrowdRules.IsCrowdRefusal(aboard, IsTooBig, wantsOut, JobBusy || (Porter != null && Porter.Active), atRamp, returning, refusal);
+            bool working = BusyNow || HasTravelJob();
+            return CrowdRules.IsCrowdRefusal(aboard, IsTooBig, wantsOut, working, atRamp, returning, refusal);
         }
 
         private bool EligibleForCrowdRest(StartOfRound round) => CrowdEligible(round, HopRefusal.OtherSlime);
@@ -55,7 +75,11 @@ namespace GoodForBusiness.Slimes
         private bool CrowdResting(StartOfRound round)
         {
             if (_crowd.Streak == 0) return false;
-            if (!CrowdEligible(round, HopRefusal.OtherSlime)) { _crowd.Success(); return false; }
+            if (!EligibleForCrowdRest(round))
+            {
+                _crowd.Success();
+                return false;
+            }
             return _crowd.Blocks(Time.time, CrowdNeighbours());
         }
 
@@ -63,16 +87,45 @@ namespace GoodForBusiness.Slimes
         {
             _crowd.Fail(Time.time, _rng.NextDouble(), CrowdNeighbours());
             _stuck.Reset();
+            _stall.Reset();
+            _gate.Reset();
+            _ladderStall.Reset();
+            _wrongFloor.Reset();
+            _plan.Rest(0f);
         }
 
-        /// <summary>Runs a heavy search only when the shared per-frame budget has a turn. Charges the time to the frame.</summary>
-        private bool SearchWithTurn(System.Func<bool> search)
+        // Nested floor and super jump searches belong to the drive turn that started them.
+        private bool _searchActive;
+        private bool _roomPending;
+
+        private bool BeginSearch(out SearchScope scope)
         {
-            int frame = Time.frameCount;
-            if (!Turns.TryBegin(NetworkObjectId, frame)) return false;
-            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            try { return search(); }
-            finally { Turns.End(frame, (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency); }
+            scope = default;
+            if (_searchActive) return true;
+            if (!Turns.TryBegin(NetworkObjectId, Time.frameCount)) return false;
+            _searchActive = true;
+            scope = new SearchScope(this);
+            return true;
+        }
+
+        private readonly struct SearchScope : System.IDisposable
+        {
+            private readonly BusinessGooAI _owner;
+            private readonly long _start;
+
+            public SearchScope(BusinessGooAI owner)
+            {
+                _owner = owner;
+                _start = System.Diagnostics.Stopwatch.GetTimestamp();
+            }
+
+            public void Dispose()
+            {
+                if (_owner == null) return;
+                _owner._searchActive = false;
+                long elapsed = System.Diagnostics.Stopwatch.GetTimestamp() - _start;
+                Turns.End(Time.frameCount, elapsed * 1000.0 / System.Diagnostics.Stopwatch.Frequency);
+            }
         }
     }
 }

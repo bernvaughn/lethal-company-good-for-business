@@ -14,18 +14,21 @@ namespace GoodForBusiness.Slimes
         public override void DoAIInterval()
         {
             if (!IsServer || isEnemyDead || Captured || _holdHost) return;
-            if (HostChoresTick(out var round)) return;
-            var tick = ReadTickValues(round);
+            StartOfRound? round;
+            using (FrameWatch.Time("host chores")) if (HostChoresTick(out round)) return;
+            TickValues tick;
+            using (FrameWatch.Time("read tick values")) tick = ReadTickValues(round);
             if (BraveJobTick(ref tick)) return;
             if (ShipGateTick(ref tick)) return;
-            if (RunKindJob(in tick)) return;
-            WanderTick(in tick);
+            using (FrameWatch.Time("kind job")) if (RunKindJob(in tick)) return;
+            using (FrameWatch.Time("wander")) WanderTick(in tick);
         }
 
         // A true result from a step ends the host tick.
         private bool HostChoresTick([NotNullWhen(false)] out StartOfRound? round)
         {
             round = null;
+            if (_shaft.Phase != ShaftPhase.None) return true;
             if (Kind == SlimeType.Porter && StartOfRound.Instance != null) Porter?.WatchDropship(StartOfRound.Instance);
             UpdateFace();
             if (StartOfRound.Instance != null) TickScoutTrail(StartOfRound.Instance);
@@ -38,7 +41,7 @@ namespace GoodForBusiness.Slimes
             if (Time.time >= _nextScan)
             {
                 _nextScan = Time.time + SlimeCombat.ScanSeconds;
-                try { SlimeDangers.Scan(this); }
+                try { using (FrameWatch.Time("danger scan")) SlimeDangers.Scan(this); }
                 catch (Exception e) { ModLog.WarnEvery($"Goo danger scan problem: {e.Message}"); }
                 if (isEnemyDead) return true;
             }
@@ -227,6 +230,7 @@ namespace GoodForBusiness.Slimes
                 Launched = tick.Launched,
                 HeadHomeTime = LaunchEnabled && HeadHomeNow(),
                 Goal = CurrentGoal(round, tick.HomeNow),
+                JobHolds = SlimeWander.JobHolds(InFacility, _mode == Mode.ToDoor, _gh.Active, InsideJobStays()),
             };
             var action = SlimeWander.Decide(wanderIn, out var turnReason);
             ApplyWanderAction(action, turnReason, wanderIn, round, tick.MonsterWho);
@@ -255,7 +259,15 @@ namespace GoodForBusiness.Slimes
                 case WanderAction.KeepWandering:
                     break; // the travel plan picks the next spot when its rest ends
                 case WanderAction.Return:
-                    if (InFacility) { BeginIndoorHome(round, turnReason.ToString()); break; }
+                    if ((turnReason == ReturnReason.Range || turnReason == ReturnReason.NoJob)
+                        && (SlimeLaunch.IsLaunching(_sync) || (_hopper != null && _hopper.IsHopping))) break;
+                    if (InFacility)
+                    {
+                        BeginIndoorHome(round, turnReason == ReturnReason.Range
+                            ? "Range, " + SlimeWander.RangeDetail(wanderIn.DistanceFromAnchor, wanderIn.Range, wanderIn.Launched)
+                            : turnReason.ToString());
+                        break;
+                    }
                     if (_mode != Mode.Returning || _plan.Mode == TravelMode.Resting)
                     {
                         if (_mode != Mode.Returning) LogTurnBack(turnReason, wanderIn, monsterWho);

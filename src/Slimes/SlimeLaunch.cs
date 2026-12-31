@@ -67,6 +67,7 @@ namespace GoodForBusiness.Slimes
             var edge = Watch.Update(round.inShipPhase, round.shipHasLanded, round.hangarDoorsClosed, round.shipIsLeaving);
             if ((edge & ShipEdge.LandingStart) != 0)
             {
+                BuildingProbe.ClearFactCache();
                 LandingId++;
                 LandingStartTime = Time.time;
                 ModLog.Debug(LandingLog.Line(LandingId, round.currentLevel != null ? round.currentLevel.PlanetName : null));

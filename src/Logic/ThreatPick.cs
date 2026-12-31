@@ -13,6 +13,8 @@ namespace GoodForBusiness.Logic
         public ulong Id;
         public bool Wanted;
         public bool Held;
+        /// <summary>The turret is held and a slime is in its fire or on its way under the hold. The holder keeps it.</summary>
+        public bool Protects;
         /// <summary>Another Distraction Slime already guards this turret or leads this monster.</summary>
         public bool Taken;
         /// <summary>A turret that fired in the last 30 s of not being held.</summary>
@@ -130,6 +132,12 @@ namespace GoodForBusiness.Logic
                 bi = ri; bd = Dist(player.pos, threats[ri].Pos); reason = "a slime is being shot";
             }
             var pick = threats[bi];
+            if (current.HasValue && !(current.Value.Kind == pick.Kind && current.Value.Id == pick.Id))
+            {
+                foreach (var t in threats)
+                    if (t.Kind == ThreatKind.Turret && t.Id == current.Value.Id && current.Value.Kind == ThreatKind.Turret && t.Protects && !t.Taken)
+                        return new ThreatChoice { Found = true, Threat = t, Player = player.pos, PlayerName = player.name, DistanceToPlayer = Dist(player.pos, t.Pos), Reason = "keeps the turret: a slime is in its fire" };
+            }
             if (current.HasValue && !(current.Value.Kind == pick.Kind && current.Value.Id == pick.Id))
             {
                 int ci = -1;

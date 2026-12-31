@@ -23,6 +23,18 @@ namespace GoodForBusiness.Logic
 
         public static bool CanApproach(bool settled, bool targeted, bool safe) => settled && !targeted && safe;
 
+        /// <summary>The walk-in leg also stays out of every zone in <paramref name="others"/> (the other live turrets).</summary>
+        public static bool CanWalkIn(DangerZone turret, (float x, float z) here, float body, IReadOnlyList<DangerZone>? others)
+        {
+            if (!CanWalkIn(turret, here, body)) return false;
+            if (others == null || others.Count == 0) return true;
+            float dx = here.x - turret.Pos.x, dz = here.z - turret.Pos.z;
+            float distance = (float)Math.Sqrt(dx * dx + dz * dz);
+            float reach = body + PorterRules.LoadMeters;
+            var end = distance <= reach ? here : (turret.Pos.x + dx * reach / distance, turret.Pos.z + dz * reach / distance);
+            return TurretCone.SamplesInside(here, end, others, body) == 0;
+        }
+
         public static bool CanWalkIn(DangerZone turret, (float x, float z) here, float body)
         {
             float dx = here.x - turret.Pos.x, dz = here.z - turret.Pos.z;

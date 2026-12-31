@@ -17,6 +17,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>True when a sphere of the test radius, lifted off the ground at this point, overlaps a counted collider.</summary>
         public static bool Blocked(Vector3 ground, float testRadius, Transform? self, out Collider? hit)
         {
+            using var timer = FrameWatch.Time("building probe");
             hit = null;
             var round = StartOfRound.Instance;
             if (round == null) return false;
@@ -42,6 +43,7 @@ namespace GoodForBusiness.Slimes
         /// </summary>
         public static bool CasinoBlocked(Vector3 ground, float bodyRadius, Transform? self, out Collider? hit)
         {
+            using var timer = FrameWatch.Time("building probe");
             hit = null;
             var round = StartOfRound.Instance;
             if (round == null) return false;
@@ -72,6 +74,7 @@ namespace GoodForBusiness.Slimes
         /// </summary>
         public static bool ColumnBlocked(Vector3 ground, float bodyRadius, float margin, Transform? self, out Collider? hit)
         {
+            using var timer = FrameWatch.Time("building probe");
             hit = null;
             var round = StartOfRound.Instance;
             if (round == null) return false;

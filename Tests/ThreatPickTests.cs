@@ -147,5 +147,25 @@ namespace GoodForBusiness.Tests
             var chaser = T(3, 40, 0, ThreatKind.Monster); chaser.ChasesPlayer = true;
             Assert.Equal(3UL, ThreatPick.Choose((0, 0), players, new[] { near, shot, chaser }, null, 0f).Threat.Id);
         }
+    
+        [Fact]
+        public void AProtectingTurretIsKeptAgainstANearerMonsterAndTurret()
+        {
+            var cur = T(1, 20, 0); cur.Held = true; cur.Protects = true;
+            var other = T(2, 3, 0);
+            var monster = T(3, 2, 0, ThreatKind.Monster);
+            var player = P((0, 0, "Bo"));
+            var c = ThreatPick.Choose((0, 0), player, new[] { cur, other, monster }, cur, 60f);
+            Assert.Equal(1UL, c.Threat.Id);
+        }
+
+        [Fact]
+        public void AMonsterWithAVictimStillBeatsAProtectingTurret()
+        {
+            var cur = T(1, 20, 0); cur.Held = true; cur.Protects = true;
+            var attacker = T(2, 400, 0, ThreatKind.Monster);
+            attacker.ChasesPlayer = true; attacker.HasVictim = true; attacker.Victim = (390, 0); attacker.VictimName = "Vahn";
+            Assert.Equal(2UL, ThreatPick.Choose((0, 0), P((0, 0, "Bo")), new[] { cur, attacker }, cur, 60f).Threat.Id);
+        }
     }
 }

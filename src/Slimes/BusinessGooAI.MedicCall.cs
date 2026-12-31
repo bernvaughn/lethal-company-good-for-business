@@ -40,7 +40,8 @@ namespace GoodForBusiness.Slimes
             if (_medicPlayer == null) { _plan.Rest(1f); return; }
             var p = _medicPlayer.transform.position;
             if (Flat(transform.position, p) <= RescueRoute.ArriveRadius + TargetRadius) { _plan.Rest(RestSeconds()); return; }
-            _plan.SetGoal((p.x, p.z), false);
+            if (InFacility) SetGoal3(p, false);
+            else _plan.SetGoal((p.x, p.z), false);
         }
 
         /// <summary>Host only. True while the Medic call runs, so the normal wander rules skip this tick.</summary>

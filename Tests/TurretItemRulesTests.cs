@@ -41,5 +41,14 @@ namespace GoodForBusiness.Tests
             Assert.Equal(TurretItemAction.Wait, TurretItemRules.Decide(F(true)).Action);
             Assert.Equal(TurretItemAction.Take, TurretItemRules.Decide(F(false)).Action);
         }
+    
+        [Fact]
+        public void ALiveDeliveredTurretNearMakesTheItemWaitForTheHunt_EvenOutsideTheSweep()
+        {
+            var v = TurretItemRules.Decide(new TurretItemFacts { Covered = false, LiveTrapNear = true });
+            Assert.Equal(TurretItemAction.Hunt, v.Action);
+            Assert.Equal(TurretItemRules.LiveTrapReason, v.Reason);
+            Assert.Equal(TurretItemAction.Take, TurretItemRules.Decide(new TurretItemFacts { Covered = false, LiveTrapNear = false }).Action);
+        }
     }
 }
