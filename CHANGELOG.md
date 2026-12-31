@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- A player who joins late now sees what the Porter, Forager and Scavenger slimes carry, and the chips bags the Casino Slime made (with their scan node). The host sends them again to the new player only. A play test has not checked this.
+- A new test scans the code for a sound, particle, face or tip that starts only under a host check.
+
 ## 0.1.2 - 2026-12-31
 
 - Store page shortened to about 8,000 characters. The detail moved to docs/GUIDE.md, docs/MONSTERS.md, docs/MULTIPLAYER.md and docs/INTERNALS.md. Store page text corrected to match the mod: the super jump section, the monster attack table removed, the kinds table brought up to date, the optional mods table and known limits fixed, and wrong defaults (`FightBackKinds`, `MonstersToAlwaysKeepClearOf`) corrected. A test now checks the defaults in the most useful settings list.

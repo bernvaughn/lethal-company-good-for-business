@@ -1473,6 +1473,24 @@ namespace GoodForBusiness.Slimes
             }
         }
         private PorterRun? _porter;
+
+        /// <summary>Host. Sends the carried items to one late client. Returns how many. Safe to repeat on that client.</summary>
+        internal int ResendCarryTo(SlimeNetworkSync sync, ClientRpcParams target)
+        {
+            int sent = 0;
+            if (_porter != null)
+            {
+                int slot = 0, limit = System.Math.Max(_porter.CarriedList.Count, 1);
+                foreach (var item in _porter.CarriedList)
+                {
+                    if (item == null || item.NetworkObject == null || !item.NetworkObject.IsSpawned) continue;
+                    PorterGrabClientRpc(item.NetworkObject, slot++, limit, target);
+                    sent++;
+                }
+            }
+            if (Scav != null) sent += Scav.ResendTo(sync, target);
+            return sent;
+        }
         private static AudioClip? _bang;
         private AudioSource? _bangAudio;
         private readonly List<Transform> _carryPoints = new List<Transform>();
@@ -1659,7 +1677,7 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Every peer. The item rides in the body, the way a Hoarding Bug carries one.</summary>
         [ClientRpc]
-        internal void PorterGrabClientRpc(NetworkObjectReference itemRef, int slot, int count)
+        internal void PorterGrabClientRpc(NetworkObjectReference itemRef, int slot, int count, ClientRpcParams rpcParams = default)
         {
             if (!itemRef.TryGet(out var obj)) return;
             var item = obj.GetComponent<GrabbableObject>();

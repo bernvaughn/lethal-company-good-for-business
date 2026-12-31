@@ -181,11 +181,13 @@ namespace GoodForBusiness.Slimes
             Grown.OnValueChanged += OnGrownChanged;
             SetGrabbable(!Grown.Value && !IsCaptured);
             if (IsServer && _hasPending) ApplyPending();
+            if (IsServer) LateJoinResend.Hook(NetworkManager);
         }
 
         public override void OnNetworkDespawn()
         {
             All.Remove(this);
+            if (IsServer && All.Count == 0) LateJoinResend.Unhook(NetworkManager);
             Captor.OnValueChanged -= OnCaptorChanged;
             Grown.OnValueChanged -= OnGrownChanged;
             Emotion.OnValueChanged -= OnEmotionValueChanged;
@@ -972,7 +974,7 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Runs on every peer. A Scavenger Slime takes or puts down an item. A take may first pull the item to a point.</summary>
         [ClientRpc]
-        public void CarryItemClientRpc(NetworkObjectReference itemRef, bool take, Vector3 spot, bool aboardOrPull)
+        public void CarryItemClientRpc(NetworkObjectReference itemRef, bool take, Vector3 spot, bool aboardOrPull, ClientRpcParams rpcParams = default)
         {
             try
             {
@@ -995,7 +997,7 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Runs on every peer. A Scavenger Slime takes or puts down a player body.</summary>
         [ClientRpc]
-        public void CarryBodyClientRpc(int playerId, bool take, Vector3 spot, bool aboardOrPull)
+        public void CarryBodyClientRpc(int playerId, bool take, Vector3 spot, bool aboardOrPull, ClientRpcParams rpcParams = default)
         {
             try
             {
@@ -1018,7 +1020,7 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Runs on every peer. Makes a casino chip bag vanish at value 0, as one bought at the ATM does. Makes sure a scan shows it.</summary>
         [ClientRpc]
-        public void CasinoChipClientRpc(NetworkObjectReference itemRef, int value)
+        public void CasinoChipClientRpc(NetworkObjectReference itemRef, int value, ClientRpcParams rpcParams = default)
         {
             if (IsServer && !IsHost) return;
             if (!itemRef.TryGet(out var obj)) return;
