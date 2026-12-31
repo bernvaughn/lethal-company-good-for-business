@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Crash breadcrumbs. The mod keeps a ring of recent events (state changes, jobs, super jumps, spawns, RPCs) and writes it to the log with a `FAULT` line when mod code throws, on a scene unload, and with a 30 s heartbeat line. Every patch, RPC handler and update loop now catches and reports once instead of every frame, and a slime that keeps faulting rests for 30 s. The disk log is flushed after each dump. Works with `DebugLogging` off. No new setting. See docs/INTERNALS.md. Not play-tested.
+
 ## 0.1.2 - 2026-12-31
 
 - Store page shortened to about 8,000 characters. The detail moved to docs/GUIDE.md, docs/MONSTERS.md, docs/MULTIPLAYER.md and docs/INTERNALS.md. Store page text corrected to match the mod: the super jump section, the monster attack table removed, the kinds table brought up to date, the optional mods table and known limits fixed, and wrong defaults (`FightBackKinds`, `MonstersToAlwaysKeepClearOf`) corrected. A test now checks the defaults in the most useful settings list.

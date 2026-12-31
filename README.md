@@ -99,6 +99,7 @@ The detail is in these pages. The in-game terminal entries (`slime <kind>`) also
 - [Multiplayer](https://github.com/bernvaughn/lethal-company-good-for-business/blob/main/docs/MULTIPLAYER.md): which settings must match.
 - [All settings](https://github.com/bernvaughn/lethal-company-good-for-business/blob/main/docs/SETTINGS.md)
 - [Internals](https://github.com/bernvaughn/lethal-company-good-for-business/blob/main/docs/INTERNALS.md) and the [API for other mods](https://github.com/bernvaughn/lethal-company-good-for-business/blob/main/API.md): plugin GUIDs, save conversion, log lines.
+- After a crash, send the `BepInEx/LogOutput.log` file. The "Crash breadcrumbs" section of the Internals page says what the last lines hold.
 - [Changelog](https://github.com/bernvaughn/lethal-company-good-for-business/blob/main/CHANGELOG.md)
 
 ## License

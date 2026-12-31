@@ -58,6 +58,7 @@ namespace GoodForBusiness.Slimes
         private void SendLaunch(Vector3 from, Vector3 to, float duration, float peak, float delay, bool local, bool route, Vector3 via1, Vector3 via2, SuperJumpCharge charge, string reason, bool travel = false, bool aboard = false)
         {
             // Only a travel jump carries on from where it lands. Any other flight clears a stale flag, so it never skips its own landing rules.
+            ModFault.Crumb(CrumbKind.SuperJump, this, SuperJumpOn ? "launch super" : "launch plain", SizeStage.Value, (int)(Vector3.Distance(from, to) * 10f));
             _lastWindUp = charge.Seconds;
             _travelJump = travel;
             _travelUntil = Time.time + delay + charge.Seconds + duration + 3f;
@@ -77,6 +78,7 @@ namespace GoodForBusiness.Slimes
         {
             try
             {
+                ModFault.Crumb(CrumbKind.Rpc, this, "SuperJumpClientRpc", (int)(Vector3.Distance(from, to) * 10f));
                 _boingHz = hz;
                 SlimeLaunch.Begin(_sync!, this, from, to, duration, peak, delay, local, route, via1, via2, windUp, true, strength, aboard);
             }
