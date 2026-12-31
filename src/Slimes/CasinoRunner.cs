@@ -76,6 +76,12 @@ namespace GoodForBusiness.Slimes
         public bool Watches(Vector3 game) => Active && ((_gamePos.HasValue && Vector3.Distance(_gamePos.Value, game) <= 1f) || (_watchGame.HasValue && Vector3.Distance(_watchGame.Value, game) <= 1f));
         private Vector3? _watchGame;
         public Vector3 Goal => _goal;
+        /// <summary>Where this slime rests when no game can be watched (null when it does not rest). Other slimes keep apart from it.</summary>
+        public Vector3? RestSpot => _restSpot;
+        public bool Resting => Active && _restSpot.HasValue;
+        private Vector3? _restSpot;
+        private float _restRetryAt;
+        private List<(float x, float y, float z)>? _floorCells;
 
         private static bool Debug => ModLog.DebugOn;
         private static void Log(string m) { if (Debug) ModLog.Debug("Casino Slime: " + m); }
@@ -170,6 +176,7 @@ namespace GoodForBusiness.Slimes
             _failedHops = 0;
             _gamePos = null;
             _crossings = null; _noCrossingLogged = false;
+            _floorCells = null; _restSpot = null; _restRetryAt = 0f;
             _hold = false;
             _nextPick = 0f;
             _leg = Leg.Door;
@@ -463,10 +470,9 @@ namespace GoodForBusiness.Slimes
             }
             if (!game.HasValue)
             {
-                // Resting, or no game: stand here, facing the room.
+                // No game to watch: rest 3 m inside the door, off the door lane and the chips bag spot, never in the doorway.
                 _gamePos = null;
-                _goal = pos;
-                _hold = true;
+                RestStep(pos);
                 FaceGame();
                 return true;
             }
@@ -496,6 +502,7 @@ namespace GoodForBusiness.Slimes
                 if (PickSpot(game.Value, player, touring, out var spot, out string line))
                 {
                     _gamePos = game.Value;
+                    _restSpot = null;
                     _goal = spot;
                     _goalSince = Time.time;
                     _sightTried = false;
@@ -510,10 +517,12 @@ namespace GoodForBusiness.Slimes
                 }
                 else if (_gamePos == null || forced)
                 {
-                    _gamePos = game.Value; // no free spot: watch from here, and look again later
+                    _gamePos = game.Value; // no free spot: watch from here (not from the doorway), and look again later
                     _goal = pos;
                     _hold = true;
                     Log(line + "; watching from here.");
+                    var restDoor = CasinoWatch.Door();
+                    if (restDoor != null && !RestOk(pos) && PickRestSpot(restDoor, pos) is Vector3 away) { _goal = away; _hold = false; }
                 }
             }
             if (!_gamePos.HasValue) { _hold = true; return true; }
@@ -641,7 +650,7 @@ namespace GoodForBusiness.Slimes
                 if (CasinoSpot.InCone(playerXZ, (game.x, game.z), (x, z))) return;
                 foreach (var o in others) if (Mathf.Sqrt((o.x - x) * (o.x - x) + (o.z - z) * (o.z - z)) < o.r + myR + LaunchSpots.ApartExtra) return;
                 var gp = FloorAt(new Vector3(x, pos.y, z), pos.y);
-                if (!gp.HasValue || !CasinoFloor.Accept(pos.y, gp.Value.y, CasinoWatch.Inside(gp.Value)) || !_goo.BodyFitsAt(gp.Value)) return;
+                if (!gp.HasValue || !CasinoFloor.Accept(pos.y, gp.Value.y, CasinoWatch.Inside(gp.Value)) || !CasinoBodyFits(gp.Value, out _)) return;
                 var from = gp.Value + Vector3.up * (0.5f + myR);
                 var to = new Vector3(game.x, game.y + 1f, game.z);
                 var dir = to - from;
@@ -795,7 +804,8 @@ namespace GoodForBusiness.Slimes
             {
                 if (s == null || s == _goo.Sync || s.SlimeKind != SlimeType.Casino || !s.Grown.Value) continue;
                 var other = s.GetComponent<BusinessGooAI>();
-                var op = other != null && other.Casino != null && other.Casino.Active && other.Casino.Waiting ? other.Casino.Goal : s.transform.position;
+                var op = other != null && other.Casino != null && other.Casino.Active && other.Casino.RestSpot.HasValue ? other.Casino.RestSpot.Value
+                    : other != null && other.Casino != null && other.Casino.Active && other.Casino.Waiting ? other.Casino.Goal : s.transform.position;
                 others.Add((op.x, op.z, EquipmentDrop.BodyRadius(other != null ? other : _goo)));
             }
             return others;
@@ -828,7 +838,7 @@ namespace GoodForBusiness.Slimes
                     foreach (var o in others) if (Mathf.Sqrt((o.x - ds.x) * (o.x - ds.x) + (o.z - ds.z) * (o.z - ds.z)) < o.r + myR + LaunchSpots.ApartExtra) { free = false; break; }
                     if (!free) continue;
                     var gp = FloorAt(new Vector3(ds.x, pp.y, ds.z), pp.y);
-                    if (!gp.HasValue || !CasinoWatch.Inside(gp.Value) || !_goo.BodyFitsAt(gp.Value)) continue;
+                    if (!gp.HasValue || !CasinoWatch.Inside(gp.Value) || !CasinoBodyFits(gp.Value, out _)) continue;
                     spot = gp.Value;
                     line = $"small room: watching from the doorway at ({spot.x:0.0}, {spot.y:0.0}, {spot.z:0.0}), {Mathf.Sqrt((ds.x - room.Threshold.x) * (ds.x - room.Threshold.x) + (ds.z - room.Threshold.z) * (ds.z - room.Threshold.z)):0.0} m back, opening {room.OpeningWidth:0.0} m (search {watch.Elapsed.TotalMilliseconds:0.0} ms)";
                     return true;
@@ -848,11 +858,9 @@ namespace GoodForBusiness.Slimes
                 if (CasinoSpot.InCone(playerXZ, (game.x, game.z), c)) { why.Cone++; continue; }
                 if (Mathf.Sqrt((c.x - game.x) * (c.x - game.x) + (c.z - game.z) * (c.z - game.z)) - gameR - myR < CasinoSpot.MinFromGameEdge) { why.NearGame++; continue; }
                 if (watch.Elapsed.TotalMilliseconds > 8.0) break; // spread nothing over frames: stop and use what we have
-                var gp = FloorAt(new Vector3(c.x, pp.y, c.z), pp.y);
                 probed++;
-                if (!gp.HasValue) { why.NoFloor++; continue; }
-                if (!CasinoFloor.Accept(pp.y, gp.Value.y, CasinoWatch.Inside(gp.Value))) { why.WrongLevel++; continue; }
-                if (!_goo.BodyFitsAt(gp.Value)) { why.NoRoom++; continue; }
+                if (!CheckGround(c.x, c.z, pp.y, why, out var gpv)) continue;
+                var gp = (Vector3?)gpv;
                 var from = gp.Value + Vector3.up * 0.5f;
                 var to = new Vector3(game.x, gp.Value.y + 0.5f, game.z);
                 var dir = to - from;
@@ -865,7 +873,13 @@ namespace GoodForBusiness.Slimes
             double ms = watch.Elapsed.TotalMilliseconds;
             if (!res.Found)
             {
-                line = $"no watch spot for {who} at ({game.x:0.0}, {game.z:0.0}): {res.RefusalText()}, {cands.Count} of {probed} points on the floor; refused: {why.Text()} (search {ms:0.0} ms)";
+                if (FallbackSpot(game, gameR, playerXZ, pp, others, myR, out var fb, out string fbLine))
+                {
+                    spot = fb;
+                    line = $"no ring spot for {who} at ({game.x:0.0}, {game.z:0.0}) ({res.RefusalText()}, {cands.Count} of {probed} points on the floor; refused: {why.Text()}{BlockerSuffix(why)}); {fbLine} (search {watch.Elapsed.TotalMilliseconds:0.0} ms)";
+                    return true;
+                }
+                line = $"no watch spot for {who} at ({game.x:0.0}, {game.z:0.0}): {res.RefusalText()}, {cands.Count} of {probed} points on the floor; refused: {why.Text()}{BlockerSuffix(why)}; {fbLine} (search {ms:0.0} ms)";
                 return false;
             }
             spot = ground[res.Spot];
@@ -878,10 +892,26 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
+        private static string BlockerSuffix(SpotRefusals why) { string t = why.BlockerText(); return t.Length == 0 ? "" : "; blockers: " + t; }
+
+        /// <summary>The floor under a game: the nearest floor cell within 2.5 m that is closest in height, else the game's own height.</summary>
+        private float FloorYOf(Vector3 game, Vector3 pos)
+        {
+            var cells = ReadFloorCells(pos);
+            float best = game.y, bestDy = float.MaxValue;
+            foreach (var c in cells)
+            {
+                float dx = c.x - game.x, dz = c.z - game.z;
+                if (dx * dx + dz * dz > 6.25f) continue;
+                float dy = Mathf.Abs(c.y - game.y);
+                if (dy < bestDy) { bestDy = dy; best = c.y; }
+            }
+            return best;
+        }
+
         private bool PickTourSpot(Vector3 game, float gameR, List<(float x, float z, float r)> others, float myR, out Vector3 spot, out string line)
         {
             spot = default;
-            line = $"no free spot at the game at ({game.x:0.0}, {game.z:0.0})";
             var g2 = (game.x, game.z);
             (float x, float z)? interact = null;
             var interactPos = NearestInteract(game, game);
@@ -889,22 +919,196 @@ namespace GoodForBusiness.Slimes
             var cands = new List<(float x, float z)>();
             var ground = new Dictionary<(float, float), Vector3>();
             var why = new SpotRefusals();
-            foreach (var c in CasinoSpot.Candidates(g2))
+            float floorY = FloorYOf(game, _lastInside ?? game);
+            float lo = CasinoSpot.MinEdgeDistance(gameR, myR);
+            foreach (var c in CasinoSpot.WatchRings(g2, gameR, myR))
             {
                 if (Mathf.Sqrt((c.x - game.x) * (c.x - game.x) + (c.z - game.z) * (c.z - game.z)) - gameR - myR < CasinoSpot.MinFromGameEdge) { why.NearGame++; continue; }
-                var gp = FloorAt(new Vector3(c.x, game.y, c.z), game.y);
                 why.Checked++;
-                if (!gp.HasValue) { why.NoFloor++; continue; }
-                if (!CasinoFloor.Accept(game.y, gp.Value.y, CasinoWatch.Inside(gp.Value))) { why.WrongLevel++; continue; }
-                if (!_goo.BodyFitsAt(gp.Value)) { why.NoRoom++; continue; } // a spot against a wall puts the body into the wall
-                cands.Add(c);
-                ground[c] = gp.Value;
+                if (!CheckGround(c.x, c.z, floorY, why, out var gp)) continue;
+                cands.Add((c.x, c.z));
+                ground[(c.x, c.z)] = gp;
             }
-            line = $"no free spot at the game at ({game.x:0.0}, {game.z:0.0}): {cands.Count} of {why.Checked} points on the floor; refused: {why.Text()}; {others.Count} other bodies";
-            if (!CasinoSpot.Pick(g2, interact, null, cands, others, myR, new System.Random(), out var pick, out _)) return false;
-            spot = ground[pick];
-            line = $"touring: watching a game at ({game.x:0.0}, {game.z:0.0}), spot ({spot.x:0.0}, {spot.z:0.0})";
+            string tail = $"{cands.Count} of {why.Checked} points on the floor; {CasinoSpot.RingText(gameR, myR)}; refused: {why.Text()}{BlockerSuffix(why)}; {others.Count} other bodies";
+            if (CasinoSpot.Pick(g2, interact, null, cands, others, myR, lo, lo + CasinoSpot.RingSpanMeters, new System.Random(), out var pick, out _))
+            {
+                spot = ground[pick];
+                line = $"touring: watching a game at ({game.x:0.0}, {game.z:0.0}), spot ({spot.x:0.0}, {spot.z:0.0}), {Mathf.Sqrt((spot.x - game.x) * (spot.x - game.x) + (spot.z - game.z) * (spot.z - game.z)):0.0} m from the game";
+                return true;
+            }
+            if (FallbackSpot(game, gameR, g2, game, others, myR, out var fb, out string fbLine, floorY))
+            {
+                spot = fb;
+                line = $"touring: no ring spot at the game at ({game.x:0.0}, {game.z:0.0}) ({tail}); {fbLine}";
+                return true;
+            }
+            line = $"no free spot at the game at ({game.x:0.0}, {game.z:0.0}): {tail}; {fbLine}";
+            return false;
+        }
+
+        /// <summary>
+        /// The last resort for a watch spot: the nearest floor cell of the casino at or beyond the minimum distance from the centre (the game, or
+        /// the player) with room for the body and a clear line to the game or the player. Budget 40 cells or 8 ms.
+        /// </summary>
+        private bool FallbackSpot(Vector3 game, float gameR, (float x, float z) center, Vector3 centerPos, List<(float x, float z, float r)> others, float myR,
+            out Vector3 spot, out string line, float? floorY = null)
+        {
+            spot = default;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var cells = ReadFloorCells(centerPos);
+            bool forPlayer = Mathf.Abs(center.x - game.x) > 0.01f || Mathf.Abs(center.z - game.z) > 0.01f;
+            float level = floorY ?? centerPos.y;
+            var order = CasinoSpot.Fallback(cells, center, forPlayer ? 0f : gameR, myR, others, 400);
+            var mask = StartOfRound.Instance != null ? StartOfRound.Instance.collidersAndRoomMaskAndDefault : Physics.DefaultRaycastLayers;
+            int checkedCells = 0, noRoom = 0, noSight = 0, otherLevel = 0;
+            foreach (var c in order)
+            {
+                if (checkedCells >= 40 || watch.Elapsed.TotalMilliseconds > 8.0) break;
+                if (!CasinoFloor.Accept(level, c.y, true)) { otherLevel++; continue; }
+                var g = new Vector3(c.x, c.y, c.z);
+                if (forPlayer && CasinoSpot.NeedsBackOff((c.x, c.z), myR, center, (game.x, game.z))) continue;
+                checkedCells++;
+                if (!CasinoBodyFits(g, out _)) { noRoom++; continue; }
+                var from = g + Vector3.up * 1.2f;
+                bool seesGame = !Physics.Linecast(from, new Vector3(game.x, game.y + 1f, game.z), mask, QueryTriggerInteraction.Ignore);
+                bool seesPlayer = forPlayer && !Physics.Linecast(from, centerPos + Vector3.up * 1.2f, mask, QueryTriggerInteraction.Ignore);
+                if (!seesGame && !seesPlayer) { noSight++; continue; }
+                spot = g;
+                line = $"fallback: floor cell ({g.x:0.0}, {g.z:0.0}), {Flat(g, centerPos):0.0} m from the {(forPlayer ? "player" : "game")}, sight to the {(seesGame ? "game" : "player")} ({checkedCells} cells checked)";
+                return true;
+            }
+            line = $"fallback: none of {cells.Count} floor cells ({order.Count} in reach, {checkedCells} checked: {noRoom} no room, {noSight} no sight, {otherLevel} other level)";
+            return false;
+        }
+
+        // ---- Resting ----
+
+        /// <summary>True when a body at pos may rest: 3 m inside, off the lane, off the bag spot.</summary>
+        private bool RestOk(Vector3 pos)
+        {
+            var door = CasinoWatch.Door();
+            if (door == null) return true;
+            return CasinoRest.Qualifies((pos.x, pos.z), EquipmentDrop.BodyRadius(_goo), (door.Center.x, door.Center.z), (door.NormalX, door.NormalZ), LaneHalf(door),
+                (door.Inside.x, door.Inside.z), null!);
+        }
+
+        /// <summary>No game to watch: walk to a rest spot and wait there. Never rests in the doorway.</summary>
+        private void RestStep(Vector3 pos)
+        {
+            var door = CasinoWatch.Door();
+            if (door == null) { _goal = pos; _hold = true; return; }
+            if (!_restSpot.HasValue && Time.time >= _restRetryAt)
+            {
+                _restRetryAt = Time.time + 10f;
+                _restSpot = PickRestSpot(door, pos);
+            }
+            if (!_restSpot.HasValue)
+            {
+                _goal = pos; _hold = true; // no spot passes: stay, and look again in 10 s
+                return;
+            }
+            _goal = _restSpot.Value;
+            bool onLevel = !CasinoLevel.NeedsChange(pos.y, _goal.y);
+            if (Flat(pos, _goal) <= SpotReach && onLevel) { _hold = true; return; }
+            _hold = false;
+            if (!LevelStep(pos)) _goo.ScavGoal(_goal, false);
+        }
+
+        private Vector3? PickRestSpot(CasinoDoor door, Vector3 pos)
+        {
+            float myR = EquipmentDrop.BodyRadius(_goo);
+            var cells = ReadFloorCells(pos);
+            var others = OtherSlimes();
+            foreach (var r in _refused) others.Add((r.x, r.z, myR));
+            var order = CasinoRest.Order(cells, (door.Center.x, door.Center.z), (door.NormalX, door.NormalZ), LaneHalf(door), (door.Inside.x, door.Inside.z), myR, others, (pos.x, pos.z));
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            int checkedCells = 0;
+            foreach (int pass in new[] { 0, 1 })
+                foreach (var c in order)
+                {
+                    bool same = CasinoFloor.Accept(pos.y, c.y, true);
+                    if ((pass == 0) != same) continue;
+                    if (++checkedCells > 40 || watch.Elapsed.TotalMilliseconds > 8.0) break;
+                    var g = new Vector3(c.x, c.y, c.z);
+                    if (!CasinoWatch.Inside(g) || !CasinoBodyFits(g, out _)) continue;
+                    Log(CasinoRest.Line((g.x, g.z), (door.Center.x, door.Center.z), (door.NormalX, door.NormalZ), LaneHalf(door)) + $" ({order.Count} cells qualify, {watch.Elapsed.TotalMilliseconds:0.0} ms).");
+                    return g;
+                }
+            Log($"no rest spot: {cells.Count} floor cells, {order.Count} qualify, {checkedCells} checked; staying at ({pos.x:0.0}, {pos.z:0.0}).");
+            return null;
+        }
+
+        // ---- Floor and body ----
+
+        private static readonly RaycastHit[] RayBuffer = new RaycastHit[24];
+
+        /// <summary>The casino body test: the real door-size radius, no extra clearance, narrow props ignored. Other slimes count by position.</summary>
+        private bool CasinoBodyFits(Vector3 ground, out Collider? blocker)
+            => !BuildingProbe.CasinoBlocked(ground, EquipmentDrop.BodyRadius(_goo), _goo.transform, out blocker);
+
+        /// <summary>One watch-spot point: the floor ray (all hits, top down) and the body test. Counts the reason in why when it refuses.</summary>
+        private bool CheckGround(float x, float z, float floorY, SpotRefusals why, out Vector3 ground)
+        {
+            ground = default;
+            var round = StartOfRound.Instance;
+            int mask = round != null ? round.collidersAndRoomMaskAndDefault : Physics.DefaultRaycastLayers;
+            int n = Physics.RaycastNonAlloc(new Vector3(x, floorY + 2.5f, z), Vector3.down, RayBuffer, 6f, mask, QueryTriggerInteraction.Ignore);
+            var hits = new List<(float dist, float y, float ny, string name)>();
+            for (int i = 0; i < n; i++)
+            {
+                var h = RayBuffer[i];
+                if (h.collider == null || h.collider.transform.IsChildOf(_goo.transform) || h.collider.GetComponentInParent<BusinessGooAI>() != null) continue;
+                hits.Add((h.distance, h.point.y, h.normal.y, h.collider.name));
+            }
+            hits.Sort((a, b) => a.dist.CompareTo(b.dist));
+            var list = new List<(float y, float normalY, string name)>(hits.Count);
+            foreach (var h in hits) list.Add((h.y, h.ny, h.name));
+            var pick = CasinoFloorPick.Pick(list, floorY);
+            switch (pick.Kind)
+            {
+                case CasinoFloorKind.NoFloor: why.NoFloor++; return false;
+                case CasinoFloorKind.OnProp: why.OnProp++; why.Blocker(pick.Name); return false;
+                case CasinoFloorKind.OtherLevel: why.WrongLevel++; return false;
+            }
+            ground = new Vector3(x, pick.Y, z);
+            if (!CasinoWatch.Inside(ground)) { why.WrongLevel++; return false; }
+            if (!CasinoBodyFits(ground, out var blocker)) { why.NoRoom++; why.Blocker(blocker != null ? blocker.name : ""); return false; }
             return true;
+        }
+
+        /// <summary>
+        /// The floor cells of the casino, read once per visit on a 0.75 m grid. The heights that hold at least 10 % of the flat top hits are the
+        /// floor levels (carpet, lowered pit, entrance landing); a cell is floor when its top hit lies on one. Table tops and railings are not.
+        /// </summary>
+        private List<(float x, float y, float z)> ReadFloorCells(Vector3 pos)
+        {
+            if (_floorCells != null) return _floorCells;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var flat = new List<(float x, float y, float z)>();
+            var fp = CasinoWatch.Footprint;
+            if (fp.HasValue)
+            {
+                var f = fp.Value;
+                var round = StartOfRound.Instance;
+                int mask = round != null ? round.collidersAndRoomMaskAndDefault : Physics.DefaultRaycastLayers;
+                var door = CasinoWatch.Door();
+                float top = Mathf.Max(pos.y, door != null ? door.Inside.y : pos.y) + 2.5f;
+                for (float x = f.MinX + 0.4f; x <= f.MaxX; x += 0.75f)
+                    for (float z = f.MinZ + 0.4f; z <= f.MaxZ; z += 0.75f)
+                    {
+                        if (!Physics.Raycast(new Vector3(x, top, z), Vector3.down, out var hit, 8f, mask, QueryTriggerInteraction.Ignore) || hit.normal.y < CasinoFloorPick.FlatNormalY) continue;
+                        if (hit.collider != null && hit.collider.GetComponentInParent<BusinessGooAI>() != null) continue;
+                        if (!CasinoWatch.InFootprint(hit.point, 0f)) continue;
+                        flat.Add((hit.point.x, hit.point.y, hit.point.z));
+                    }
+            }
+            var ys = new List<float>(flat.Count);
+            foreach (var c in flat) ys.Add(c.y);
+            var levels = CasinoFloorCells.Levels(ys);
+            _floorCells = new List<(float x, float y, float z)>();
+            foreach (var c in flat) if (CasinoFloorCells.OnLevel(levels, c.y)) _floorCells.Add(c);
+            Log($"floor cells: {_floorCells.Count} of {flat.Count} flat hits on {levels.Count} level(s) ({string.Join(", ", levels.ConvertAll(l => l.ToString("0.00")))}) ({watch.Elapsed.TotalMilliseconds:0.0} ms).");
+            return _floorCells;
         }
 
         /// <summary>The room round a game, read once per game from horizontal rays at 1 m height.</summary>
@@ -970,6 +1174,7 @@ namespace GoodForBusiness.Slimes
             _goo.NoteLeftDoor("casino entrance");
             _phase = CasinoVisitPhase.Idle;
             _hold = false;
+            _restSpot = null;
             _gamePos = null;
             _tourPos = null;
             _block = CasinoBlock.None;

@@ -36,6 +36,28 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
+        /// <summary>
+        /// The casino body test for a door-size slime: a sphere of the real body radius with no extra clearance, 0.1 m above the floor.
+        /// Narrow props, items, creatures and slimes do not count (other slimes are tested by position in the runner).
+        /// </summary>
+        public static bool CasinoBlocked(Vector3 ground, float bodyRadius, Transform? self, out Collider? hit)
+        {
+            hit = null;
+            var round = StartOfRound.Instance;
+            if (round == null) return false;
+            var center = new Vector3(ground.x, ground.y + bodyRadius + 0.1f, ground.z);
+            int n = Physics.OverlapSphereNonAlloc(center, bodyRadius, Buffer, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            NoteFull(n);
+            for (int i = 0; i < n; i++)
+            {
+                var c = Buffer[i];
+                if (c == null || !BuildingClearance.CasinoCounts(FactsOf(c, self, round, ground))) continue;
+                hit = c;
+                return true;
+            }
+            return false;
+        }
+
         private static void NoteFull(int n)
         {
             if (n < Buffer.Length || _fullLogged) return;
@@ -104,6 +126,7 @@ namespace GoodForBusiness.Slimes
                 IsCreature = c.GetComponentInParent<EnemyAI>() is EnemyAI e && !(e is BusinessGooAI) || c.GetComponentInParent<GameNetcodeStuff.PlayerControllerB>() != null,
                 IsSlime = c.GetComponentInParent<BusinessGooAI>() != null,
                 LargestExtent = Mathf.Max(size.x, Mathf.Max(size.y, size.z)),
+                LargestFlatExtent = Mathf.Max(size.x, size.z),
                 IsTerrain = c is TerrainCollider || c.name.IndexOf("terrain", System.StringComparison.OrdinalIgnoreCase) >= 0,
                 RiseAboveFloor = RiseOf(c, self, floorRef),
             };

@@ -145,5 +145,20 @@ namespace GoodForBusiness.Tests
             Assert.False(CasinoReaction.IsNearestGame(20f, 20f, 8f, false, false));
             Assert.False(CasinoReaction.IsNearestGame(20f, 5f, 8f, false, true)); // a nearer game runs
         }
+
+        [Fact]
+        public void ReactLineNamesEachSlimeAndItsDistance()
+        {
+            var line = CasinoReaction.ReactLine(new[] { new ReactingSlime(4.2f, false, true), new ReactingSlime(11f, true, false) });
+            Assert.Equal("2 slime(s) react (4.2 m resting, 11.0 m seen)", line);
+            Assert.Equal("0 slime(s) react", CasinoReaction.ReactLine(new ReactingSlime[0]));
+        }
+
+        [Fact]
+        public void AWatchingOrRestingSlimeReactsWhenInRange()
+        {
+            Assert.True(CasinoReaction.IsNearestGame(5f, 5f, 8f, false, false));
+            Assert.True(CasinoReaction.IsNearestGame(15f, 15f, 8f, false, true));
+        }
     }
 }

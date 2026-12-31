@@ -14,6 +14,8 @@ namespace GoodForBusiness.Logic
         public bool IsSlime;
         /// <summary>The longest side of the collider's bounding box, in metres.</summary>
         public float LargestExtent;
+        /// <summary>The longest horizontal side of the collider's bounding box, in metres.</summary>
+        public float LargestFlatExtent;
         /// <summary>The collider is ground: a TerrainCollider, or a name with "terrain" in it.</summary>
         public bool IsTerrain;
         /// <summary>How far the collider's nearest point rises above the floor under the body, in metres.</summary>
@@ -44,6 +46,12 @@ namespace GoodForBusiness.Logic
         public static bool Counts(ColliderFacts f) =>
             !(f.IsTrigger || f.IsOwn || f.IsShip || f.IsItem || f.IsCreature || f.IsSlime || f.LargestExtent < SmallPropMeters
               || (f.IsTerrain && f.RiseAboveFloor <= TerrainWallMeters));
+
+        /// <summary>Props narrower than this (stools, chips, poles) are not walls to a slime inside the casino.</summary>
+        public const float CasinoNarrowPropMeters = 0.8f;
+
+        /// <summary>What a door-size slime inside the casino treats as a wall: as Counts, minus narrow props (largest horizontal side under 0.8 m).</summary>
+        public static bool CasinoCounts(ColliderFacts f) => Counts(f) && f.LargestFlatExtent >= CasinoNarrowPropMeters;
 
         /// <summary>True when the body at this ground spot overlaps nothing. The callback gets the lifted sphere centre and the test radius.</summary>
         public static bool IsSpotClear(float x, float z, float floorY, float testRadius, Func<(float x, float y, float z), float, bool> overlaps) =>
