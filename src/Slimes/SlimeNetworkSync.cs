@@ -83,9 +83,30 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<float> SizeFactor = new NetworkVariable<float>(
             1f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
-        /// <summary>The plugin GUID of the mod that holds this slime. Empty when free. Only the host writes it. Never saved.</summary>
-        public readonly NetworkVariable<FixedString128Bytes> Captor = new NetworkVariable<FixedString128Bytes>(
+        /// <summary>
+        /// The hold on this slime, one value so every peer sees kind and holder together: empty for none, else H (hostile) or F (friendly)
+        /// followed by the holder id. An id of "" is the unannounced carry of a baby by a creature. Only the host writes it. Never saved.
+        /// </summary>
+        public readonly NetworkVariable<FixedString128Bytes> Hold = new NetworkVariable<FixedString128Bytes>(
             default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        /// <summary>The network object a grown rider in a friendly hold sits on, and its seat in that object's space. Empty means not pinned.</summary>
+        public readonly NetworkVariable<ulong> SeatHostId = new NetworkVariable<ulong>(
+            0UL, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        public readonly NetworkVariable<float> SeatX = new NetworkVariable<float>(0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        public readonly NetworkVariable<float> SeatY = new NetworkVariable<float>(0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        public readonly NetworkVariable<float> SeatZ = new NetworkVariable<float>(0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        /// <summary>The seat host object on this peer, or null when there is no seat or it is not spawned here. Vector3 and object references are not allowed in NetworkVariables.</summary>
+        internal NetworkObject? SeatObject
+        {
+            get
+            {
+                ulong id = SeatHostId.Value;
+                var nm = NetworkManager.Singleton;
+                return id != 0UL && nm != null && nm.SpawnManager != null && nm.SpawnManager.SpawnedObjects.TryGetValue(id, out var no) ? no : null;
+            }
+        }
 
         /// <summary>The host's capture verdict for a free slime, as a CaptureVerdict byte. Clients read it for CanCapture. Busy until the host publishes.</summary>
         public readonly NetworkVariable<byte> CaptureBlock = new NetworkVariable<byte>(
@@ -94,8 +115,14 @@ namespace GoodForBusiness.Slimes
         /// <summary>Every spawned slime on this peer. Used by the public API.</summary>
         internal static readonly List<SlimeNetworkSync> All = new List<SlimeNetworkSync>();
 
-        public bool IsCaptured => Captor.Value.Length > 0;
-        public string CaptorId => Captor.Value.ToString();
+        public HoldKind HoldKind { get { var v = Hold.Value; return v.Length == 0 ? HoldKind.None : HoldRules.Decode(v.ToString(), out _); } }
+        public string HolderId { get { HoldRules.Decode(Hold.Value.ToString(), out var id); return id; } }
+
+        /// <summary>Any hold, including the unannounced carry of a baby.</summary>
+        public bool IsHeldAny => Hold.Value.Length > 0;
+
+        /// <summary>An explicit hold (an API call named a holder) of either kind. The mod must not drive this slime.</summary>
+        public bool IsCaptured => Hold.Value.Length > 1;
 
         /// <summary>
         /// Personal size factor, always 0.5 to 1.5. The wander story reads it through SlimeSize.Bravery.
@@ -184,10 +211,10 @@ namespace GoodForBusiness.Slimes
         {
             base.OnNetworkSpawn();
             if (!All.Contains(this)) All.Add(this);
-            Captor.OnValueChanged += OnCaptorChanged;
+            Hold.OnValueChanged += OnHoldChanged;
             Emotion.OnValueChanged += OnEmotionValueChanged;
             Grown.OnValueChanged += OnGrownChanged;
-            SetGrabbable(!Grown.Value && !IsCaptured);
+            SetGrabbable(HoldRules.Grabbable(Grown.Value, HoldKind, IsCaptured));
             if (IsServer && _hasPending)
             {
                 try { ApplyPending(); }
@@ -200,7 +227,7 @@ namespace GoodForBusiness.Slimes
         {
             All.Remove(this);
             if (IsServer && All.Count == 0) LateJoinResend.Unhook(NetworkManager);
-            Captor.OnValueChanged -= OnCaptorChanged;
+            Hold.OnValueChanged -= OnHoldChanged;
             Grown.OnValueChanged -= OnGrownChanged;
             Emotion.OnValueChanged -= OnEmotionValueChanged;
             base.OnNetworkDespawn();
@@ -208,18 +235,29 @@ namespace GoodForBusiness.Slimes
 
         // ---- Public API support ----
 
-        private Transform? _captorParent;
-        private bool _captorParentSeen;
+        private Transform? _holderParent;
+        private bool _holderParentSeen;
+        private bool _carrySeen;
 
-        private void OnCaptorChanged(FixedString128Bytes previous, FixedString128Bytes current)
+        private void OnHoldChanged(FixedString128Bytes previous, FixedString128Bytes current)
         {
-            SetGrabbable(current.Length == 0 && !Grown.Value);
-            if (current.Length > 0) GoodForBusinessAPI.RaiseCaptured(gameObject, current.ToString());
-            else if (previous.Length > 0) GoodForBusinessAPI.RaiseReleased(gameObject, previous.ToString());
+            var pk = HoldRules.Decode(previous.ToString(), out var pid);
+            var ck = HoldRules.Decode(current.ToString(), out var cid);
+            SetGrabbable(HoldRules.Grabbable(Grown.Value, ck, HoldRules.IsExplicit(ck, cid)));
+            if (pk != HoldKind.None)
+            {
+                GoodForBusinessAPI.RaiseHoldReleased(gameObject, pid, pk);
+                if (pk == HoldKind.Hostile) GoodForBusinessAPI.RaiseReleased(gameObject, pid);
+            }
+            if (ck != HoldKind.None)
+            {
+                GoodForBusinessAPI.RaiseHeld(gameObject, cid, ck);
+                if (ck == HoldKind.Hostile) GoodForBusinessAPI.RaiseCaptured(gameObject, cid);
+            }
         }
 
         /// <summary>A grown slime is never grabbable, even in the gap before it becomes a creature.</summary>
-        private void OnGrownChanged(bool previous, bool current) => SetGrabbable(!current && !IsCaptured);
+        private void OnGrownChanged(bool previous, bool current) => SetGrabbable(HoldRules.Grabbable(current, HoldKind, IsCaptured));
 
         private void OnEmotionValueChanged(int previous, int current) =>
             GoodForBusinessAPI.RaiseEmotionChanged(gameObject, GoodForBusinessAPI.ToApi((SlimeEmotion)current));
@@ -271,37 +309,62 @@ namespace GoodForBusiness.Slimes
             if (CaptureBlock.Value != v) CaptureBlock.Value = v;
         }
 
-        /// <summary>Host only. The API asks to capture this slime. Returns false when refused.</summary>
-        internal bool TryCapture(string captorId)
+        /// <summary>True when TryHold would succeed. A client follows the host's published verdict.</summary>
+        internal bool CanHold(HoldKind kind)
         {
-            var facts = ReadCaptureFacts();
+            bool baby = GetComponent<BusinessGooAI>() == null;
+            var item = GetComponent<BabySlimeItem>();
+            var facts = IsServer ? ReadCaptureFacts() : new CaptureFacts();
+            bool ok = HoldRules.CanHold(IsSpawned && SlimeKind != SlimeType.None, kind, baby, facts, HoldKind, HolderId);
+            if (!ok || IsServer) return ok;
+            var state = CaptureState;
+            return state == CaptureVerdict.Ok || (baby && state == CaptureVerdict.Busy && item != null && item.isHeldByEnemy && !item.isHeld);
+        }
+
+        /// <summary>Host only. The API asks to hold this slime. Returns false when refused.</summary>
+        internal bool TryHold(HoldKind kind, string holderId, GameObject? seatHost = null, Vector3 seatLocal = default)
+        {
             var goo = GetComponent<BusinessGooAI>();
-            var verdict = CaptureRules.CheckCapture(IsServer, IsSpawned && SlimeKind != SlimeType.None, facts, CaptorId, captorId);
+            var item = GetComponent<BabySlimeItem>();
+            var verdict = HoldRules.CheckHold(IsServer, IsSpawned && SlimeKind != SlimeType.None, kind, goo == null, ReadCaptureFacts(), HoldKind, HolderId, holderId);
             if (verdict != CaptureVerdict.Ok) return false;
-            Captor.Value = new FixedString128Bytes(captorId);
-            _captorParent = null;
-            _captorParentSeen = false;
-            SetEmotion(SlimeEmotion.Scared);
+            NetworkObject? seat = null;
+            if (kind == HoldKind.Friendly && goo != null && seatHost != null)
+            {
+                seat = seatHost.GetComponentInParent<NetworkObject>();
+                if (seat == null || !seat.IsSpawned) return false;
+            }
+            Hold.Value = new FixedString128Bytes(HoldRules.Encode(kind, holderId));
+            _holderParent = null;
+            _holderParentSeen = false;
+            _carrySeen = item != null && item.isHeldByEnemy;
+            if (seat != null) { SeatX.Value = seatLocal.x; SeatY.Value = seatLocal.y; SeatZ.Value = seatLocal.z; SeatHostId.Value = seat.NetworkObjectId; }
+            if (kind == HoldKind.Hostile) SetEmotion(SlimeEmotion.Scared);
+            else { ClearEmotion(SlimeEmotion.Scared); HoldHappy(HoldFaceSeconds); }
             if (goo != null) goo.HoldForCapture();
             GetComponent<SlimeHopper>()?.CancelForCapture();
             return true;
         }
 
-        /// <summary>Host only. Only the captor's id releases the slime.</summary>
-        internal bool TryRelease(string captorId)
+        private const float HoldFaceSeconds = 1f;
+
+        /// <summary>Host only. Only the holder's id releases the slime. <paramref name="hostileOnly"/> is the old Release name.</summary>
+        internal bool TryRelease(string holderId, bool hostileOnly)
         {
-            if (CaptureRules.CheckRelease(IsServer, CaptorId, captorId) != CaptureVerdict.Ok) return false;
+            if (HoldRules.CheckRelease(IsServer, HoldKind, HolderId, holderId, hostileOnly) != CaptureVerdict.Ok) return false;
             ForceRelease();
             return true;
         }
 
-        /// <summary>Host only. Gives the slime back: un-parents it, snaps it to the floor and clears the capture.</summary>
+        /// <summary>Host only. Gives the slime back: ends any carry, un-parents it, snaps it to the floor and clears the hold.</summary>
         internal void ForceRelease()
         {
-            if (!IsServer || !IsSpawned || !IsCaptured) return;
+            if (!IsServer || !IsSpawned || !IsHeldAny) return;
             var round = StartOfRound.Instance;
             try
             {
+                var item = GetComponent<BabySlimeItem>();
+                if (item != null && (item.isHeldByEnemy || item.parentObject != null)) DropHeldClientRpc(false);
                 var no = NetworkObject;
                 var parent = transform.parent;
                 if (parent != null && (round == null || parent != round.elevatorTransform) && parent.GetComponentInParent<NetworkObject>() != null)
@@ -311,7 +374,7 @@ namespace GoodForBusiness.Slimes
                 var goo = GetComponent<BusinessGooAI>();
                 var point = SnapPoint(goo != null);
                 bool inShip = InShipBounds(point);
-                Captor.Value = default;
+                ClearHoldValues();
                 ClearEmotion(SlimeEmotion.Scared);
                 if (goo != null) goo.PlaceAfterRelease(point);
                 else GetComponent<BabySlimeItem>()?.PlaceAtClientRpc(
@@ -320,8 +383,33 @@ namespace GoodForBusiness.Slimes
             catch (System.Exception e)
             {
                 ModLog.WarnEvery($"Release problem: {e.Message}");
-                if (IsCaptured) Captor.Value = default;
+                if (IsHeldAny) ClearHoldValues();
             }
+        }
+
+        private Vector3 _leapPos;
+        private float _leapSpeed, _leapTime;
+
+        /// <summary>Host only. Plays the wiggle when the holder lands from a fast move.</summary>
+        private void TickLeap(Transform? holder)
+        {
+            if (holder == null) { _leapTime = 0f; return; }
+            float now = Time.time;
+            if (_leapTime > 0f && now > _leapTime)
+            {
+                float speed = (holder.position - _leapPos).magnitude / (now - _leapTime);
+                if (HoldRules.LandedFromLeap(_leapSpeed, speed)) WiggleClientRpc();
+                _leapSpeed = speed;
+            }
+            _leapPos = holder.position;
+            _leapTime = now;
+        }
+
+        private void ClearHoldValues()
+        {
+            Hold.Value = default;
+            if (SeatHostId.Value != 0UL) SeatHostId.Value = 0UL;
+            _carrySeen = false;
         }
 
         private Vector3 SnapPoint(bool creature)
@@ -338,14 +426,18 @@ namespace GoodForBusiness.Slimes
             return pos;
         }
 
-        /// <summary>Host only. Called at take-off. A captured slime aboard is released. One left outside is left behind.</summary>
+        /// <summary>
+        /// Host only. Called at take-off. A hostile hold aboard is released and one outside is left behind.
+        /// A friendly hold aboard stays. One outside is released and the recall brings it home like any slime.
+        /// </summary>
         internal void ResolveCaptureAtTakeoff()
         {
             if (!IsServer || !IsSpawned || !IsCaptured) return;
-            var outcome = CaptureRules.AtTakeoff(IsCaptured, InShipBounds(transform.position));
-            if (outcome == TakeoffOutcome.Release) { ForceRelease(); return; }
             var kind = SlimeKind;
-            Captor.Value = default;
+            var outcome = HoldRules.AtTakeoff(HoldKind, InShipBounds(transform.position));
+            if (outcome == HoldTakeoff.None) return;
+            if (outcome != HoldTakeoff.LeaveBehind) { ForceRelease(); return; }
+            ClearHoldValues();
             ModLog.Info($"Slime left behind: {Growth.KindName(kind)}.");
             LeftBehindClientRpc((int)kind);
             var goo = GetComponent<BusinessGooAI>();
@@ -398,7 +490,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Adds growth as if scrap of that value was fed. Returns false when refused.</summary>
         internal bool FeedFromApi(int amount)
         {
-            if (!IsServer || !IsSpawned || amount <= 0 || IsFull || IsCaptured || SlimeKind == SlimeType.None) return false;
+            if (!IsServer || !IsSpawned || amount <= 0 || IsFull || !HoldRules.FeedAllowed(HoldKind, IsCaptured) || SlimeKind == SlimeType.None) return false;
             var goo = GetComponent<BusinessGooAI>();
             if (goo != null && goo.isEnemyDead) return false;
             bool grewNow = ApplyFed(amount, " (API)", true);
@@ -406,24 +498,52 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
-        /// <summary>Host only. Watches the captor's parent. When it is gone the slime is released so it is never lost.</summary>
-        private void WatchCaptor()
+        /// <summary>
+        /// Host only, every frame while held. Starts and ends the unannounced carry of a baby, watches the holder,
+        /// and ends the hold when a rule says so, so the slime is never lost.
+        /// </summary>
+        private void WatchHold()
         {
+            var item = GetComponent<BabySlimeItem>();
+            var goo = GetComponent<BusinessGooAI>();
+            bool carried = item != null && item.isHeldByEnemy;
+            if (carried) _carrySeen = true;
+            var step = HoldRules.ImplicitStep(goo == null, carried, HoldKind, HolderId);
+            if (step == ImplicitAction.Start) { Hold.Value = new FixedString128Bytes(HoldRules.Encode(HoldKind.Hostile, "")); _carrySeen = true; return; }
+            if (step == ImplicitAction.End) { Hold.Value = default; _carrySeen = false; return; }
+            if (!IsHeldAny) return;
             var parent = transform.parent;
             var round = StartOfRound.Instance;
             if (parent != null && (round == null || parent != round.elevatorTransform))
             {
-                _captorParent = parent;
-                _captorParentSeen = true;
+                _holderParent = parent;
+                _holderParentSeen = true;
             }
-            if (!_captorParentSeen) return;
-            bool gone = _captorParent == null;
-            if (!gone)
+            bool gone = _holderParentSeen && _holderParent == null;
+            if (_holderParentSeen && !gone)
             {
-                var no = _captorParent!.GetComponentInParent<NetworkObject>();
+                var no = _holderParent!.GetComponentInParent<NetworkObject>();
                 gone = no != null && !no.IsSpawned;
             }
-            if (gone) ForceRelease();
+            if (!gone && SeatHostId.Value != 0UL) { var seat = SeatObject; gone = seat == null || !seat.IsSpawned; }
+            if (HoldKind == HoldKind.Friendly)
+                TickLeap(item != null && item.parentObject != null ? item.parentObject : _holderParent ?? SeatObject?.transform);
+            var end = HoldRules.ShouldEnd(new HoldFacts
+            {
+                Kind = HoldKind, Explicit = IsCaptured, IsBaby = goo == null, Grown = Grown.Value,
+                SlimeDead = (goo != null && goo.isEnemyDead) || (GetComponent<BabySlime>()?.IsDying ?? false),
+                RoundEnded = false, HolderGone = gone,
+                HeldByPlayer = item != null && item.isHeld, CarriedByEnemy = carried, CarrySeen = _carrySeen,
+            });
+            if (end == HoldEnd.None) return;
+            if (end == HoldEnd.PlayerPickup)
+            {
+                // The player's hand took it. Clear the creature's carry and the hold without moving the slime.
+                DropHeldClientRpc(true);
+                ClearHoldValues();
+                return;
+            }
+            ForceRelease();
         }
 
         private void ApplyPending()
@@ -512,6 +632,7 @@ namespace GoodForBusiness.Slimes
             if (SlimeEjection.FiredFearActive && OnShip(round))
                 _emotions.Set(SlimeEmotion.Scared, Time.time, SlimeEmotions.FiredScaredRefreshSeconds);
             TickBugFear();
+            if (HoldKind == HoldKind.Friendly) { ClearEmotion(SlimeEmotion.Scared); HoldHappy(HoldFaceSeconds); }
             TickEmoteDance();
             PublishEmotion();
         }
@@ -575,7 +696,7 @@ namespace GoodForBusiness.Slimes
                 }
                 if (best < float.MaxValue) dist = best;
             }
-            bool scared = SlimeEmotions.BugScared(item.isHeld, item.isHeldByEnemy, dist);
+            bool scared = HoldKind != HoldKind.Friendly && SlimeEmotions.BugScared(item.isHeld, item.isHeldByEnemy, dist);
             if (scared) _emotions.Set(SlimeEmotion.Scared, Time.time, SlimeEmotions.BugScaredRefreshSeconds);
             if (scared != _bugScared)
             {
@@ -606,7 +727,7 @@ namespace GoodForBusiness.Slimes
             try
             {
                 if (!IsServer || !IsSpawned) return;
-                if (IsCaptured) WatchCaptor();
+                if (IsHeldAny || GetComponent<BabySlimeItem>() != null) WatchHold();
                 PublishCaptureBlock();
                 TickEmotion();
                 ClingerSafe.Run(ClingerRescueHost.Tick, "rescue host");
@@ -616,6 +737,7 @@ namespace GoodForBusiness.Slimes
                 if (Cost.Value != cost) Cost.Value = cost;
                 if (!Grown.Value && Growth.IsGrown(Fed.Value, Cost.Value))
                     Grown.Value = true;
+                if (IsHeldAny) WatchHold();
                 TryBecomeCreature();
                 if (Goo != null) Goo.TickRegrow();
             }
@@ -663,7 +785,7 @@ namespace GoodForBusiness.Slimes
             var verdict = Growth.CheckBecome(Grown.Value, IsCaptured, SlimeEjection.IsEjecting(this), item.isHeld, item.isHeldByEnemy);
             if (verdict == Growth.BecomeVerdict.Wait) return;
             if (!_growRetry.CanTry(Time.time)) return;
-            if (verdict == Growth.BecomeVerdict.DropFirst) DropHeldClientRpc();
+            if (verdict == Growth.BecomeVerdict.DropFirst) DropHeldClientRpc(false);
             if (GooSpawner.FromBaby(this, out var error)) return;
             _growRetry.RecordFailure(Time.time);
             string next = _growRetry.GaveUp
@@ -674,15 +796,18 @@ namespace GoodForBusiness.Slimes
 
         private readonly GrowRetry _growRetry = new GrowRetry();
 
-        /// <summary>Runs on every peer. Takes a grown baby out of a player's hand or a hoarding bug's grip before it despawns.</summary>
+        /// <summary>
+        /// Runs on every peer. Takes a baby out of a player's hand or a creature's grip: a grown baby before it despawns,
+        /// a released one before it is placed. <paramref name="playerHasIt"/> means a player took it, so only the creature's grip is cleared.
+        /// </summary>
         [ClientRpc]
-        private void DropHeldClientRpc()
+        private void DropHeldClientRpc(bool playerHasIt)
         {
             try
             {
                 var item = GetComponent<GrabbableObject>();
                 if (item == null) return;
-                if (item.isHeld) HeldItems.RemoveFromHolder(item.playerHeldBy, item);
+                if (item.isHeld && !playerHasIt) HeldItems.RemoveFromHolder(item.playerHeldBy, item);
                 if (item.isHeldByEnemy)
                 {
                     foreach (var bug in FindObjectsOfType<HoarderBugAI>())
@@ -690,12 +815,32 @@ namespace GoodForBusiness.Slimes
                         if (bug.heldItem != null && bug.heldItem.itemGrabbableObject == item) bug.heldItem = null;
                     }
                     item.isHeldByEnemy = false;
+                    if (!playerHasIt)
+                    {
+                        item.parentObject = null;
+                        item.EnablePhysics(true);
+                    }
                 }
             }
             catch (System.Exception faultEx)
             {
                 ModFault.Report("SlimeNetworkSync.DropHeldClientRpc", faultEx);
             }
+        }
+
+        /// <summary>Host only. Asks every peer to play the short happy wiggle (a baby; a grown rider just keeps its pose).</summary>
+        internal bool Wiggle()
+        {
+            if (!IsServer || !IsSpawned) return false;
+            WiggleClientRpc();
+            return true;
+        }
+
+        [ClientRpc]
+        private void WiggleClientRpc()
+        {
+            try { GetComponent<BabySlime>()?.Wiggle(); }
+            catch (System.Exception faultEx) { ModFault.Report("SlimeNetworkSync.WiggleClientRpc", faultEx); }
         }
 
         /// <summary>
@@ -736,7 +881,7 @@ namespace GoodForBusiness.Slimes
                     if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
                 }
                 if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) { LogRefused(act, "sender missing or dead", -1f, 0f); return; }
-                if (IsCaptured) { LogRefused(act, "slime is captured", -1f, 0f); return; }
+                if (!HoldRules.FeedAllowed(HoldKind, IsCaptured)) { LogRefused(act, "slime is captured", -1f, 0f); return; }
                 if (sender.currentlyHeldObjectServer != item) { LogRefused(act, "item not in hand", -1f, 0f); return; }
                 if (!InReach(sender, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
                 if (!_eating.Add(itemObj.NetworkObjectId)) { LogRefused(act, "already eating this item", dist, limit); return; }
@@ -889,7 +1034,7 @@ namespace GoodForBusiness.Slimes
                 var round = StartOfRound.Instance;
                 const string act = "Bite";
                 if (round == null) return;
-                if (IsCaptured) { LogRefused(act, "slime is captured", -1f, 0f); return; }
+                if (!HoldRules.FeedAllowed(HoldKind, IsCaptured)) { LogRefused(act, "slime is captured", -1f, 0f); return; }
                 if (Time.time < _nextBite) { LogRefused(act, "bite cooldown", -1f, 0f); return; }
                 PlayerControllerB? sender = null;
                 foreach (var p in round.allPlayerScripts)

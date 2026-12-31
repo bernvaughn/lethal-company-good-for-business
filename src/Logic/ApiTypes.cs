@@ -9,7 +9,7 @@ namespace GoodForBusiness
     public static partial class GoodForBusinessAPI
     {
         /// <summary>Goes up by one when a later version adds to the API. A property, so a calling mod reads the installed value.</summary>
-        public static int ApiVersion => 2;
+        public static int ApiVersion => 3;
 
         /// <summary>The kind of a slime. None (0) means the object is not a slime.</summary>
         public enum SlimeKind
@@ -49,6 +49,17 @@ namespace GoodForBusiness
         }
 
         internal static DanceReason ToApi(Logic.DanceReason reason) => (DanceReason)(int)reason;
+
+        /// <summary>The kind of hold on a slime. The numbers are a promise.</summary>
+        public enum SlimeHold
+        {
+            None = 0,
+            Hostile = 1,
+            Friendly = 2
+        }
+
+        internal static SlimeHold ToApi(Logic.HoldKind kind) => (SlimeHold)(int)kind;
+        internal static Logic.HoldKind FromApi(SlimeHold kind) => (Logic.HoldKind)(int)kind;
 
         /// <summary>The face a slime shows.</summary>
         public enum SlimeEmotion

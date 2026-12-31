@@ -77,6 +77,9 @@ public class LateJoinSnapshotTests
     {
         Assert.False(CaptureRules.ValidCaptorId(""));
         Assert.False(CaptureRules.ValidCaptorId(null));
+        // One value carries kind and holder, so a late joiner sees both at once.
+        Assert.Equal(HoldKind.Friendly, HoldRules.Decode(HoldRules.Encode(HoldKind.Friendly, "mod.a"), out var id));
+        Assert.Equal("mod.a", id);
     }
 
     [Fact]
