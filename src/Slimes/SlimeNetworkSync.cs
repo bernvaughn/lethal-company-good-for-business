@@ -429,12 +429,14 @@ namespace GoodForBusiness.Slimes
         /// <summary>
         /// Host only. Called at take-off. A hostile hold aboard is released and one outside is left behind.
         /// A friendly hold aboard stays. One outside is released and the recall brings it home like any slime.
+        /// Babies never produce a lost notice: a baby outside is an item left outside (no notice, nothing recorded).
+        /// The "left behind" notice is only for a grown slime in a hostile hold.
         /// </summary>
         internal void ResolveCaptureAtTakeoff()
         {
             if (!IsServer || !IsSpawned || !IsCaptured) return;
             var kind = SlimeKind;
-            var outcome = HoldRules.AtTakeoff(HoldKind, InShipBounds(transform.position));
+            var outcome = HoldRules.AtTakeoff(HoldKind, InShipBounds(transform.position), GetComponent<BusinessGooAI>() == null);
             if (outcome == HoldTakeoff.None) return;
             if (outcome != HoldTakeoff.LeaveBehind) { ForceRelease(); return; }
             ClearHoldValues();
