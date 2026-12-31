@@ -116,8 +116,15 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             int limit = SizeConfig.DoorLimit;
             FirstGiantStage.Value = SizeConfig.IsTooBig(limit) ? limit : -1;
+            bool was = GiantOnMoon.Value;
             GiantOnMoon.Value = round != null && TooBigAbility.GiantOnMoon(IsTooBig, round.shipHasLanded,
                 round.shipIsLeaving, round.inShipPhase, IsFloating, isEnemyDead, Captured);
+            if (was != GiantOnMoon.Value && ModLog.DebugOn && round != null)
+            {
+                var tod = TimeOfDay.Instance;
+                ModLog.Debug(GlowLog.GiantOnMoon(GiantOnMoon.Value, IsTooBig, round.shipHasLanded, round.shipIsLeaving,
+                    round.inShipPhase, IsFloating, isEnemyDead, Captured, tod == null ? "unknown" : tod.currentLevelWeather.ToString()));
+            }
             if (_trail != null && !GiantOnMoon.Value && _trail.Active)
             {
                 _trail.HostStop();
