@@ -247,6 +247,24 @@ namespace GoodForBusiness.Logic
         /// <summary>The tumble angle in degrees after <paramref name="seconds"/> in the air.</summary>
         public static float TumbleDegrees(float seconds) => 360f * TurnsPerSecond * Math.Max(0f, seconds) * 0.25f % 360f;
 
+        /// <summary>The way the sky beam points for a tumble of <paramref name="tumbleDegrees"/> about the body's X axis. 0 is straight up, 180 is straight down.</summary>
+        public static (float X, float Y, float Z) BeamDirection(float tumbleDegrees)
+        {
+            double r = tumbleDegrees * Math.PI / 180.0;
+            return (0f, (float)Math.Cos(r), (float)Math.Sin(r));
+        }
+
+        /// <summary>The beam angle after the tumble ends: eases from <paramref name="fromDegrees"/> to 0 over <see cref="WobbleSeconds"/>, the short way round.</summary>
+        public static float SettleDegrees(float fromDegrees, float secondsSinceEnd)
+        {
+            float a = fromDegrees % 360f;
+            if (a > 180f) a -= 360f;
+            else if (a < -180f) a += 360f;
+            if (secondsSinceEnd >= WobbleSeconds) return 0f;
+            float u = Math.Max(0f, secondsSinceEnd) / WobbleSeconds;
+            return a * (1f - u * u * (3f - 2f * u));
+        }
+
         /// <summary>The factor after landing. A squash to 0.6, then a damped wobble over 0.4 s. 1 once done.</summary>
         public static float Land(float seconds)
         {

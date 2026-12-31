@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: the sky beam of a too-big Lantern Slime turns with the body's super jump tumble, same axis and direction, and eases back to straight up over 0.4 s after the tumble ends. Look only; range, color, settings and job are unchanged. Not play-tested.
 - Casino Slimes super jump through the entrance and jump out if the walk home stalls. They share the floor scan, land farther past railings, avoid stalled routes and choose separate games when possible.
 
 - Fix: Slimes wait 5 to 10 seconds when the ship or ramp fills up. They retry sooner when a neighbour leaves. Heavy searches share a frame budget. Debug logging reports frame costs every five seconds. Terrain probes now avoid Unity collider warnings. In-game performance awaits a play test.
