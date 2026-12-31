@@ -492,22 +492,69 @@ namespace GoodForBusiness.Logic
         /// <summary>The cheapest path from start to any node the predicate accepts. Returns null when there is none.</summary>
         public List<int>? FindPath(int start, Func<int, bool> isGoal) => start < 0 ? null : Search(start, isGoal, _ => 0f, 0f);
 
+        // Search buffers are reused. A stamp marks a slot as used in this search, so nothing is cleared per call.
+        private float[]? _g;
+        private int[]? _from, _stamp, _closedStamp;
+        private int _gen;
+        private (float f, int n)[] _heap = new (float f, int n)[256];
+        private int _heapCount;
+        /// <summary>Nodes taken off the open list by the last search. The benchmark counts them.</summary>
+        public int LastExpanded { get; private set; }
+
+        private static bool HeapLess((float f, int n) p, (float f, int n) q) => p.f != q.f ? p.f < q.f : p.n < q.n;
+
+        private void HeapPush((float f, int n) item)
+        {
+            if (_heapCount == _heap.Length) Array.Resize(ref _heap, _heapCount * 2);
+            int i = _heapCount++;
+            while (i > 0)
+            {
+                int parent = (i - 1) >> 1;
+                if (!HeapLess(item, _heap[parent])) break;
+                _heap[i] = _heap[parent];
+                i = parent;
+            }
+            _heap[i] = item;
+        }
+
+        private (float f, int n) HeapPop()
+        {
+            var top = _heap[0];
+            var last = _heap[--_heapCount];
+            int i = 0;
+            while (true)
+            {
+                int c = 2 * i + 1;
+                if (c >= _heapCount) break;
+                if (c + 1 < _heapCount && HeapLess(_heap[c + 1], _heap[c])) c++;
+                if (!HeapLess(_heap[c], last)) break;
+                _heap[i] = _heap[c];
+                i = c;
+            }
+            if (_heapCount > 0) _heap[i] = last;
+            return top;
+        }
+
         private List<int>? Search(int start, Func<int, bool> isGoal, Func<int, float> heuristic, float minWidth)
         {
-            var g = new float[_nodes.Length];
-            var from = new int[_nodes.Length];
-            var closed = new bool[_nodes.Length];
-            for (int i = 0; i < g.Length; i++) { g[i] = float.MaxValue; from[i] = -1; }
-            g[start] = 0f;
-            var open = new SortedSet<(float f, int n)>(Comparer<(float f, int n)>.Create((p, q) => p.f != q.f ? p.f.CompareTo(q.f) : p.n.CompareTo(q.n)));
-            open.Add((heuristic(start), start));
-            while (open.Count > 0)
+            int count = _nodes.Length;
+            if (_g == null)
             {
-                var top = open.Min;
-                open.Remove(top);
-                int n = top.n;
-                if (closed[n]) continue;
-                closed[n] = true;
+                _g = new float[count]; _from = new int[count]; _stamp = new int[count]; _closedStamp = new int[count];
+            }
+            var g = _g; var from = _from!; var stamp = _stamp!; var closed = _closedStamp!;
+            if (++_gen == int.MaxValue) { Array.Clear(stamp, 0, count); Array.Clear(closed, 0, count); _gen = 1; }
+            int gen = _gen;
+            LastExpanded = 0;
+            stamp[start] = gen; g[start] = 0f; from[start] = -1;
+            _heapCount = 0;
+            HeapPush((heuristic(start), start));
+            while (_heapCount > 0)
+            {
+                int n = HeapPop().n;
+                if (closed[n] == gen) continue;
+                closed[n] = gen;
+                LastExpanded++;
                 if (isGoal(n))
                 {
                     var path = new List<int>();
@@ -515,14 +562,15 @@ namespace GoodForBusiness.Logic
                     path.Reverse();
                     return path;
                 }
-                foreach (int m in _adj[n])
+                var adj = _adj[n];
+                for (int k = 0; k < adj.Count; k++)
                 {
-                    if (closed[m] || TooThin(m, minWidth)) continue;
+                    int m = adj[k];
+                    if (closed[m] == gen || TooThin(m, minWidth)) continue;
                     float ng = g[n] + Dist(n, m);
-                    if (ng >= g[m]) continue;
-                    g[m] = ng;
-                    from[m] = n;
-                    open.Add((ng + heuristic(m), m));
+                    if (stamp[m] == gen && ng >= g[m]) continue;
+                    stamp[m] = gen; g[m] = ng; from[m] = n;
+                    HeapPush((ng + heuristic(m), m));
                 }
             }
             return null;

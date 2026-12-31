@@ -21,17 +21,30 @@ namespace GoodForBusiness.Logic
         public static float[] FreeWidths(WalkGraph g)
         {
             var result = new float[g.Count];
+            var steps = FreeWidthsSteps(g, result);
+            while (steps.MoveNext()) { }
+            return result;
+        }
+
+        /// <summary>The same measure in slices: yields every <see cref="SliceEvery"/> nodes, so a big map does not take one long frame.</summary>
+        public static System.Collections.IEnumerator FreeWidthsSteps(WalkGraph g, float[] result)
+        {
             float cell = g.CellSize;
             int cap = Math.Max(1, (int)(MaxWidth / cell));
             for (int i = 0; i < g.Count; i++)
             {
                 var n = g[i];
-                if (n.Kind != FloorKind.Ship || !n.Covered) { result[i] = MaxWidth; continue; }
-                int rx = Run(g, i, 1, 0, cap), rz = Run(g, i, 0, 1, cap);
-                result[i] = Math.Min(MaxWidth, Math.Min(rx, rz) * cell);
+                if (n.Kind != FloorKind.Ship || !n.Covered) result[i] = MaxWidth;
+                else
+                {
+                    int rx = Run(g, i, 1, 0, cap), rz = Run(g, i, 0, 1, cap);
+                    result[i] = Math.Min(MaxWidth, Math.Min(rx, rz) * cell);
+                }
+                if ((i + 1) % SliceEvery == 0) yield return "free widths";
             }
-            return result;
         }
+
+        public const int SliceEvery = 512;
 
         /// <summary>Nodes in the linked run through node i along one grid axis, itself included.</summary>
         private static int Run(WalkGraph g, int i, int ax, int az, int cap)

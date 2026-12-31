@@ -32,7 +32,7 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void BenchCurrentPlanner()
+        public void BenchPlannerAfterPooling()
         {
             var g = SyntheticMap(out var nodes);
             var rng = new Random(7);
@@ -58,7 +58,7 @@ namespace GoodForBusiness.Tests
             }
             long bytes = GC.GetAllocatedBytesForCurrentThread() - bytes0;
             _out.WriteLine(FormattableString.Invariant(
-                $"BEFORE: nodes {nodes.Count}, slimes {slimes}, searches {searches}, avg {sum / perFrame.Length:0.000} ms/frame, worst frame {worst:0.00} ms, {bytes / (double)perFrame.Length / 1024.0:0.0} KB/frame"));
+                $"AFTER pooled A* (before was avg 0.652 ms/frame, 47.6 KB/frame): nodes {nodes.Count}, slimes {slimes}, searches {searches}, avg {sum / perFrame.Length:0.000} ms/frame, worst frame {worst:0.00} ms, {bytes / (double)perFrame.Length / 1024.0:0.0} KB/frame"));
             Assert.True(searches > 0);
         }
     }

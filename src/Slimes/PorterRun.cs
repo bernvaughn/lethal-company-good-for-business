@@ -598,9 +598,9 @@ namespace GoodForBusiness.Slimes
             if (DropshipOpenPatch.Delivered.Count > 0)
             {
                 float r2 = PorterRules.TrapFallbackMeters * PorterRules.TrapFallbackMeters;
-                foreach (var tu in UnityEngine.Object.FindObjectsOfType<Turret>())
+                foreach (var tu in ItemSnapshot.Turrets)
                     if (tu != null && tu.NetworkObject != null && NearDelivered(tu.transform.position, r2) && ids.Add(TrapId(tu.NetworkObject))) all.Add((tu.NetworkObject, false));
-                foreach (var m in UnityEngine.Object.FindObjectsOfType<Landmine>())
+                foreach (var m in ItemSnapshot.Mines)
                     if (m != null && m.NetworkObject != null && NearDelivered(m.transform.position, r2) && ids.Add(TrapId(m.NetworkObject))) all.Add((m.NetworkObject, false));
             }
             return all;
@@ -732,7 +732,7 @@ namespace GoodForBusiness.Slimes
             try { path = _goo.agent != null ? _goo.agent.pathStatus.ToString() : "no agent"; } catch (Exception) { }
             string other = "none";
             float best = float.MaxValue;
-            foreach (var o in UnityEngine.Object.FindObjectsOfType<BusinessGooAI>())
+            foreach (var o in GooSpawner.Live)
             {
                 if (o == null || o == _goo || o.Kind == _goo.Kind) continue;
                 float m = Flat(here, o.transform.position);
@@ -1086,7 +1086,7 @@ namespace GoodForBusiness.Slimes
             foreach (var k in gone) SurfaceDrops.Remove(k);
             Dropped.RemoveWhere(d => d == null);
             using var timer = FrameWatch.Time("porter candidates");
-            foreach (var g in UnityEngine.Object.FindObjectsOfType<GrabbableObject>())
+            foreach (var g in ItemSnapshot.Items)
             {
                 if (DriveDeadline.Expired) break;
                 if (g == null || (keep != null && keep.Contains(g))) continue;
@@ -1133,7 +1133,7 @@ namespace GoodForBusiness.Slimes
             _leftOut.Clear();
             _noted = 0;
             var cfg = GoodForBusinessPlugin.ModConfig;
-            var never = SlimeCombat.ParseNames(cfg.NeverTakes.Value);
+            var never = SlimeCombat.ParseNamesCached(cfg.NeverTakes.Value);
             float range = ForageRules.RangeFor(_goo.IsTooBig, cfg.ForageRangeMeters.Value, cfg.ForageRangeMetersTooBig.Value);
             var delivered = DropshipOpenPatch.Delivered;
             delivered.RemoveWhere(d => d == null);
@@ -1144,7 +1144,7 @@ namespace GoodForBusiness.Slimes
             var reasons = new List<string>();
             float now = Time.time;
             using var timer = FrameWatch.Time("porter candidates");
-            foreach (var g in UnityEngine.Object.FindObjectsOfType<GrabbableObject>())
+            foreach (var g in ItemSnapshot.Items)
             {
                 if (DriveDeadline.Expired) break;
                 if (g == null || (keep != null && keep.Contains(g))) continue;
@@ -1517,7 +1517,7 @@ namespace GoodForBusiness.Slimes
             if (DropshipOpenPatch.Delivered.Count > 0)
             {
                 float r2 = PorterRules.TrapFallbackMeters * PorterRules.TrapFallbackMeters;
-                foreach (var tu in UnityEngine.Object.FindObjectsOfType<Turret>())
+                foreach (var tu in ItemSnapshot.Turrets)
                     if (tu != null && NearDelivered(tu.transform.position, r2)) Add(tu);
             }
             return _gates;

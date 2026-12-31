@@ -416,10 +416,15 @@ namespace GoodForBusiness.Slimes
             if (isEnemyDead) return;
             using (FrameWatch.Time("to deck")) ToDeckTick(round);
             ShaftTick(round);
-            using (FrameWatch.Time("landing launch tick")) LandingLaunchHost.Tick(round);
-            using (FrameWatch.Time("ship chain tick")) ShipChainHost.Tick(round);
-            using (FrameWatch.Time("orbit float tick")) OrbitFloatHost.Tick(round);
-            MedicMealHost.Tick(round);
+            // These ticks look at the whole herd, not at this slime: one run per frame, by the first slime that gets here.
+            if (_hostTickFrame != Time.frameCount)
+            {
+                _hostTickFrame = Time.frameCount;
+                using (FrameWatch.Time("landing launch tick")) LandingLaunchHost.Tick(round);
+                using (FrameWatch.Time("ship chain tick")) ShipChainHost.Tick(round);
+                using (FrameWatch.Time("orbit float tick")) OrbitFloatHost.Tick(round);
+                MedicMealHost.Tick(round);
+            }
             using (FrameWatch.Time("launch tick")) LaunchTick(round);
             if (SlimeLaunch.IsLaunching(_sync)) return;
             UpdateFace();
@@ -461,7 +466,9 @@ namespace GoodForBusiness.Slimes
                 using (FrameWatch.Time("building clear")) if (ThinkCheck(ThinkKind.BuildingClear, _buildingCheckAt, out var bldTurn)) using (bldTurn) BuildingClearTick(round);
                 using (FrameWatch.Time("off bridge")) OffBridgeTick();
             }
-            using (FrameWatch.Time("hop drive", this)) DriveTick(Time.deltaTime);
+            // A resting slime sleeps: its rest timer runs down and it is driven again in its wake bucket (WakeWheel).
+            if (IsAway || !_plan.Asleep(Time.deltaTime, NetworkObjectId, Time.frameCount))
+                using (FrameWatch.Time("hop drive", this)) DriveTick(Time.deltaTime);
         }
 
         private void WatchShip(StartOfRound round)
@@ -595,7 +602,24 @@ namespace GoodForBusiness.Slimes
             var c = GoodForBusinessPlugin.ModConfig;
             float lo = Mathf.Min(c.IdleMinSeconds.Value, c.IdleMaxSeconds.Value), hi = Mathf.Max(c.IdleMinSeconds.Value, c.IdleMaxSeconds.Value);
             if (Kind == SlimeType.Scout && InFacility && _fleeUntil <= 0f) return StageBonus.ScoutPause(c.ScoutHopPauseSeconds.Value, StageBonusConfig.ScoutSpeed(SizeStage.Value)) * _plan.PauseScale;
-            return _fleeUntil > 0f ? 0f : UnityEngine.Random.Range(lo, hi) * _plan.PauseScale;
+            float rest = _fleeUntil > 0f ? 0f : UnityEngine.Random.Range(lo, hi) * _plan.PauseScale;
+            // A big herd on the ship wanders less often: the rest grows with the number of idle slimes aboard.
+            return _mode == Mode.Idle && !InFacility ? rest * IdleScale.RestScale(IdleAboardCount()) : rest;
+        }
+
+        private static int _idleCount, _idleCountFrame = -1;
+
+        /// <summary>How many slimes idle aboard. One count per second is shared by every slime.</summary>
+        private static int IdleAboardCount()
+        {
+            if (Time.frameCount - _idleCountFrame < 60 && _idleCountFrame >= 0) return _idleCount;
+            _idleCountFrame = Time.frameCount;
+            int n = 0;
+            var round = StartOfRound.Instance;
+            if (round != null)
+                foreach (var slime in GooSpawner.Live)
+                    if (slime != null && slime._mode == Mode.Idle && slime.IsAboard(round)) n++;
+            return _idleCount = n;
         }
 
         internal void LogSlowCall(string system, double ms, SlowCall call)
@@ -756,8 +780,12 @@ namespace GoodForBusiness.Slimes
             else _plan.Rest(RestSeconds());
         }
 
+        private static int _hostTickFrame = -1;
+        private readonly HopBackoff _backoff = new HopBackoff();
+
         private void TryNextHop(StartOfRound round)
         {
+            if (_backoff.Waiting(Time.time)) { _plan.Delay(_backoff.Left(Time.time)); return; } // a refused hop waits longer each time
             var pos = transform.position;
             bool aboard = IsAboard(round);
             bool onGround = ShipWalkMap.OnMap(pos, out var floorKind) && floorKind == FloorKind.Ground;
@@ -775,7 +803,9 @@ namespace GoodForBusiness.Slimes
             Vector3 hopGoal;
             System.Collections.Generic.List<Vector3>? leg;
             HopRules legRules;
+            _planDeferred = false;
             using (FrameWatch.Time("drive map path")) leg = MapLeg(pos, aboard, onGround, out legRules);
+            if (_planDeferred) { _plan.Delay(0.03f); return; } // the frame's plan cap is spent: the hop waits
             if (DriveDeadline.Expired) return;
             var floorTarget = FloorTarget(round, pos, aboard, ref leg, ref legRules);
             if (floorTarget.HasValue)
@@ -786,7 +816,8 @@ namespace GoodForBusiness.Slimes
             else { _stall.Reset(); _wrongFloor.Reset(); }
             if (leg != null)
             {
-                var c3 = new System.Collections.Generic.List<(float x, float y, float z)>();
+                var c3 = _hopCorners;
+                c3.Clear();
                 foreach (var c in leg) c3.Add((c.x, c.y, c.z));
                 if (!SlimeTravel.NextHopPoint3((pos.x, pos.y, pos.z), c3, maxHop, out var n3)) { NoHop(pos); return; }
                 hopGoal = new Vector3(n3.x, n3.y, n3.z);
@@ -832,7 +863,7 @@ namespace GoodForBusiness.Slimes
             if (IsTooBig && !rules.Leg && rules.Outside) rules.BuildingClearance = Mathf.Max(0.01f, BuildingProbe.Clearance);
             rules.Facility = place == HopPlace.Facility;
             if (rules.Facility) rules.Outside = false;
-            _hopInfo = $"goal ({_plan.Goal.x:0.0}, {_plan.Goal.z:0.0}), next point {hopGoal}, {Flat(pos, new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z)):0.0} m to goal, {Flat(pos, hopGoal):0.0} m to next point, " +
+            if (ModLog.DebugOn) _hopInfo = $"goal ({_plan.Goal.x:0.0}, {_plan.Goal.z:0.0}), next point {hopGoal}, {Flat(pos, new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z)):0.0} m to goal, {Flat(pos, hopGoal):0.0} m to next point, " +
                 $"{(leg != null ? "map leg" : "nav mesh")}, rules box {rules.KeepInBox} door {rules.KeepFromDoor} rise {rules.MaxRise:0.00}, {HopTargets.CandidateCount} candidates";
             if (DriveDeadline.Expired) return;
             if (leg != null && ShareNode(pos, ref hopGoal)) return;
@@ -860,6 +891,7 @@ namespace GoodForBusiness.Slimes
             }
             if (hopped)
             {
+                _backoff.Hopped();
                 _indoorFailures = 0;
                 _indoorRetries = 0;
                 _stuck.NoteHop();
@@ -871,6 +903,7 @@ namespace GoodForBusiness.Slimes
             }
             if (DriveDeadline.Expired) return;
             var why = _hopper != null ? _hopper.LastRefusal : HopRefusal.None;
+            if (why == HopRefusal.OtherSlime || why == HopRefusal.NoFloor) _backoff.Refused(Time.time);
             if (CrowdEligible(round, why))
             {
                 // A crowd is not a stuck slime: no stuck timer, no super jump, no rescue. It rests, then asks again.
@@ -966,7 +999,7 @@ namespace GoodForBusiness.Slimes
             if (_mode == Mode.Out || _mode == Mode.ToDoor)
             {
                 // Out through the door while aboard. Once on the ground the nav mesh takes over.
-                if (!aboard || onGround || !ShipWalkMap.TryRouteOut(pos, out corners)) return null;
+                if (!aboard || onGround || !LegCorners(0, pos, default, out corners)) return null;
                 rules = new HopRules { Outside = true, Leg = true };
                 return corners;
             }
@@ -975,7 +1008,7 @@ namespace GoodForBusiness.Slimes
             {
                 // A too-big slime in the room walks the ship map to the inside door point. From upstairs it takes the floor change.
                 if (!ShipWalkMap.OnMap(pos, out var kind) || kind == FloorKind.Ground) return null;
-                if (!ShipWalkMap.TryPath(pos, goal, out corners, BodyRadius)) return null;
+                if (!LegCorners(1, pos, goal, out corners)) return null;
                 rules = new HopRules { Outside = true, Leg = true };
                 return corners;
             }
@@ -984,13 +1017,54 @@ namespace GoodForBusiness.Slimes
                 // In through the door from the ground, or across the deck to the home point.
                 if (!ShipWalkMap.OnMap(pos, out _)) return null;
                 if (ShipClearance.FloorAt(goal, null, out float gy, out _)) goal.y = gy;
-                if (!ShipWalkMap.TryPath(pos, goal, out corners, BodyRadius)) return null;
+                if (!LegCorners(2, pos, goal, out corners)) return null;
                 rules = new HopRules { Outside = true, Leg = true };
                 return corners;
             }
-            if (!aboard || onGround || !ShipWalkMap.TryPath(pos, goal, out corners, BodyRadius)) return null;
+            if (!aboard || onGround || !LegCorners(3, pos, goal, out corners)) return null;
             rules = new HopRules { KeepFromDoor = true, Leg = true };
             return corners;
+        }
+
+        private readonly RouteFollow _route = new RouteFollow();
+        private readonly System.Collections.Generic.List<(float x, float y, float z)> _view = new System.Collections.Generic.List<(float x, float y, float z)>();
+        private readonly System.Collections.Generic.List<Vector3> _legBuf = new System.Collections.Generic.List<Vector3>();
+        private readonly System.Collections.Generic.List<(float x, float y, float z)> _hopCorners = new System.Collections.Generic.List<(float x, float y, float z)>();
+        private static readonly PlanQueue Plans = new PlanQueue();
+        private bool _planDeferred;
+
+        /// <summary>
+        /// The walk-map corners for this leg. The slime plans once per goal and walks the stored route; it plans again only when the goal
+        /// moved, the map was rebuilt or it left the route. Planning goes through the shared queue with a cap per frame. When the frame has
+        /// no room, <see cref="_planDeferred"/> is set and the hop waits a frame.
+        /// </summary>
+        private bool LegCorners(int kind, Vector3 pos, Vector3 goal, out System.Collections.Generic.List<Vector3> corners)
+        {
+            corners = _legBuf;
+            int build = ShipWalkMap.BuildId;
+            var g = (goal.x, goal.y, goal.z);
+            if (_route.TryFollow(build, kind, g, (pos.x, pos.y, pos.z), _view)) { FillLeg(); return true; }
+            if (_route.RecentlyFailed(build, kind, g, Time.time)) return false;
+            int frame = Time.frameCount;
+            if (!Plans.TryBegin(frame, NetworkObjectId)) { _planDeferred = true; return false; }
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            System.Collections.Generic.List<Vector3> list;
+            bool ok = kind == 0 ? ShipWalkMap.TryRouteOut(pos, out list) : ShipWalkMap.TryPath(pos, goal, out list, BodyRadius);
+            double planMs = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            Plans.End(frame, NetworkObjectId, planMs);
+            Think.Budget.Spend(frame, planMs); // plans draw on the same frame cap as the other searches
+            if (!ok) { _route.NoteNoRoute(build, kind, g, Time.time); return false; }
+            _view.Clear();
+            foreach (var c in list) _view.Add((c.x, c.y, c.z));
+            _route.Set(build, kind, g, _view);
+            FillLeg();
+            return true;
+        }
+
+        private void FillLeg()
+        {
+            _legBuf.Clear();
+            foreach (var c in _view) _legBuf.Add(new Vector3(c.x, c.y, c.z));
         }
 
         /// <summary>The nav mesh is only a path query. With no path the goal is a straight line, which the hopper checks per hop.</summary>

@@ -171,6 +171,22 @@ namespace GoodForBusiness.Logic
 
         public void HopStarted() => _hopInFlight = true;
 
+        /// <summary>
+        /// True when a resting slime sleeps this frame: its rest timer runs down and no drive call is needed. A slime that is not resting,
+        /// or whose rest ended and whose wake bucket has come, returns false and is driven as before.
+        /// </summary>
+        public bool Asleep(float dt, ulong id, int frame)
+        {
+            if (Mode != TravelMode.Resting || _hopInFlight) return false;
+            float left = _timer - dt;
+            if (WakeWheel.ShouldDrive(left, id, frame)) return false; // the drive call takes the dt itself
+            _timer = left;
+            return true;
+        }
+
+        /// <summary>Makes the next event wait at least this long (a backoff after a refused hop). It never shortens a wait.</summary>
+        public void Delay(float seconds) { if (seconds > _timer) _timer = seconds; }
+
         /// <summary>A hop ended at "at". Rests when the goal is reached. A goal on another deck is not reached by standing under it.</summary>
         public void HopLanded((float x, float z) at, float restSeconds, bool sameLevel = true)
         {

@@ -69,5 +69,23 @@ namespace GoodForBusiness.Tests
             Assert.All(plan, s => Assert.True(s.Fly));
             Assert.Empty(TakeOffFlight.Plan(new float[0], 0f));
         }
+
+        [Fact]
+        public void AFlightThatCanArriveStillFliesWithAHerdOf48()
+        {
+            // 48 slimes within 30 m of the hull, the recall at the start of the take-off: every one flies, none is teleported.
+            var d = Enumerable.Range(0, 48).Select(i => 3f + i * 0.5f).ToArray();
+            var plan = TakeOffFlight.Plan(d, 0f);
+            Assert.All(plan, s => Assert.True(s.Fly, s.Reason));
+        }
+
+        [Fact]
+        public void AStalledFirstFrameDoesNotTeleportTheHerd()
+        {
+            // The old walk-map rebuild took 0.25 s in the take-off frame. Even then the near slimes fly.
+            var d = Enumerable.Range(0, 20).Select(i => 3f + i).ToArray();
+            var plan = TakeOffFlight.Plan(d, 0.25f);
+            Assert.True(plan.Count(s => s.Fly) >= 15, "flying " + plan.Count(s => s.Fly));
+        }
     }
 }

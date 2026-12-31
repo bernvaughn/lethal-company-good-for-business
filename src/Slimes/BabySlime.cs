@@ -51,6 +51,8 @@ namespace GoodForBusiness.Slimes
         private ScanNodeProperties? _scan;
         private BeeLoverAbility? _bee;
         private AudioSource? _audio;
+        private static Sprite? _sharedIcon, _sharedDisabledIcon;
+        private static float _sharedIconAt = -100f;
         private bool _iconTried;
         private int? _loggedFeedItem;
         private float _scale = 1f;
@@ -579,15 +581,21 @@ namespace GoodForBusiness.Slimes
                 if (!_iconTried && _trigger.hoverIcon == null)
                 {
                     _iconTried = true;
-                    foreach (var t in FindObjectsOfType<InteractTrigger>())
+                    // One scene lookup for the whole herd, never one per slime (it was a 398 ms call on a mineshaft level).
+                    if (_sharedIcon == null && Time.time - _sharedIconAt > 5f)
                     {
-                        if (t != _trigger && t.hoverIcon != null)
+                        _sharedIconAt = Time.time;
+                        foreach (var t in FindObjectsOfType<InteractTrigger>())
                         {
-                            _trigger.hoverIcon = t.hoverIcon;
-                            _trigger.disabledHoverIcon = t.disabledHoverIcon;
-                            break;
+                            if (t != _trigger && t.hoverIcon != null)
+                            {
+                                _sharedIcon = t.hoverIcon;
+                                _sharedDisabledIcon = t.disabledHoverIcon;
+                                break;
+                            }
                         }
                     }
+                    if (_sharedIcon != null) { _trigger.hoverIcon = _sharedIcon; _trigger.disabledHoverIcon = _sharedDisabledIcon; }
                 }
             }
             if (_scan != null)
