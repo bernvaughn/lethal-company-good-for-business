@@ -32,6 +32,9 @@ namespace GoodForBusiness.Slimes
         internal bool IsNapping => _napping;
         internal void NoteFed() => _napFedAt = Time.time;
 
+        /// <summary>Only these kinds read "a player within the watch distance" in their job step.</summary>
+        private bool NapReadsPlayerNear => !IsTooBig && (Kind == SlimeType.Scout || Kind == SlimeType.Lantern || Kind == SlimeType.Rescue || Kind == SlimeType.Scavenger);
+
         private NapClock NapClockNow => _napClock ??= new NapClock(NetworkObjectId + 1UL);
 
         /// <summary>Called by a step of the AI interval that found nothing to do: the slime is idle this tick.</summary>
@@ -100,7 +103,7 @@ namespace GoodForBusiness.Slimes
             _napVersion = NapSignals.VersionFor(Kind, IsTooBig, NapHost.FreshSignals());
             _napTooBig = IsTooBig;
             _napKind = Kind;
-            _napNear = PlayerNearby(LanternTrip.WatchDistance);
+            _napNear = NapReadsPlayerNear && PlayerNearby(LanternTrip.WatchDistance);
             // Spread the backstops of a herd over the period by slime id.
             _napBackstopAt = Time.time + NapRules.BackstopSeconds * (1f + NapWheel.Phase(NetworkObjectId));
             _napRestEnd = Time.time + NapRules.RestSeconds(UnityEngine.Random.value);
@@ -142,7 +145,7 @@ namespace GoodForBusiness.Slimes
             if (NapSignals.VersionFor(Kind, IsTooBig, NapHost.Signals) != _napVersion) { reason = WakeReason.Job; return true; }
             if (now >= _napRestEnd) { reason = WakeReason.Rested; return true; }
             // Scout, Lantern, Rescue and Scavenger read "a player within the watch distance": checked here, not in the shared signals.
-            if (PlayerNearby(LanternTrip.WatchDistance) != _napNear) { reason = WakeReason.Job; return true; }
+            if (NapReadsPlayerNear && PlayerNearby(LanternTrip.WatchDistance) != _napNear) { reason = WakeReason.Job; return true; }
             if (now >= _napBackstopAt)
             {
                 _napBackstopAt = now + NapRules.BackstopSeconds;

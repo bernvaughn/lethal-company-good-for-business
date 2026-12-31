@@ -114,6 +114,7 @@ namespace GoodForBusiness.Slimes
             s.TurretEaten = TurretRiskSlots.EatenGeneration;
             s.CasinoPresent = CasinoWatch.Present ? 1 : 0;
             s.LandingId = SlimeLaunch.LandingId;
+            s.CasinoInside = s.CasinoPresent == 1 && any(SlimeType.Casino) ? CasinoWatch.PlayersInside().Count : 0;
             s.DoorState = round.hangarDoorsClosed ? 1 : 0;
             s.Landed = (round.shipHasLanded ? 1 : 0) + (round.inShipPhase ? 2 : 0);
             if (any(SlimeType.Rescue)) RescueWatch.Tick(round);

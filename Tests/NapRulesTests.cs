@@ -160,6 +160,20 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void DoorAndLandedChangeEveryKindsVersion()
+        {
+            var a = new NapSignals();
+            var door = a; door.DoorState = 1;
+            var landed = a; landed.Landed = 1;
+            foreach (bool big in new[] { false, true })
+                foreach (Core.SlimeType k in System.Enum.GetValues(typeof(Core.SlimeType)))
+                {
+                    Assert.NotEqual(NapSignals.VersionFor(k, big, a), NapSignals.VersionFor(k, big, door));
+                    Assert.NotEqual(NapSignals.VersionFor(k, big, a), NapSignals.VersionFor(k, big, landed));
+                }
+        }
+
+        [Fact]
         public void MonsterBandWakesEveryKind()
         {
             var a = new NapSignals();

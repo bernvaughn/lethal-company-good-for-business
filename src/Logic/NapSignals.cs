@@ -10,36 +10,40 @@ namespace GoodForBusiness.Logic
     public struct NapSignals
     {
         public int ItemGeneration, DropshipIncoming, ScavengerDeaths, TurretEaten;
-        public int CasinoPresent, LandingId;
+        public int CasinoPresent, LandingId, CasinoInside;
         public int DoorState, Landed, AnyInFacility;
         public int AnyWrapped, AnyHurtPlayer;
         public int HeadHome, WanderSwitch;
         public int MonsterBand;
 
-        /// <summary>Folds the counters a kind reads into one number. The same inputs give the same number.</summary>
+        /// <summary>
+        /// Folds the counters a kind reads into one number. The hangar door state and the landed flag are in every kind: each job
+        /// needs the door open and the ship landed. The same inputs give the same number.
+        /// </summary>
         public static int VersionFor(SlimeType kind, bool tooBig, in NapSignals s)
         {
-            if (tooBig) return Fold(s.Landed, s.HeadHome, s.WanderSwitch, s.MonsterBand);
+            int common = Fold(s.DoorState, s.Landed, s.MonsterBand);
+            if (tooBig) return Fold(common, s.HeadHome, s.WanderSwitch);
             switch (kind)
             {
                 case SlimeType.Porter:
                 case SlimeType.Forager:
-                    return Fold(s.ItemGeneration, s.DropshipIncoming, s.MonsterBand);
+                    return Fold(common, s.ItemGeneration, s.DropshipIncoming);
                 case SlimeType.Scavenger:
-                    return Fold(s.ItemGeneration, s.ScavengerDeaths, s.TurretEaten, s.MonsterBand);
+                    return Fold(common, s.ItemGeneration, s.ScavengerDeaths, s.TurretEaten);
                 case SlimeType.Casino:
-                    return Fold(s.CasinoPresent, s.LandingId, s.MonsterBand);
+                    return Fold(common, s.CasinoPresent, s.LandingId, s.CasinoInside);
                 case SlimeType.Distraction:
-                    return Fold(s.MonsterBand, s.Landed);
+                    return common;
                 case SlimeType.Scout:
                 case SlimeType.Lantern:
-                    return Fold(s.DoorState + 7 * s.Landed, s.AnyInFacility, s.MonsterBand);
+                    return Fold(common, s.AnyInFacility);
                 case SlimeType.Rescue:
-                    return Fold(s.AnyWrapped, s.MonsterBand);
+                    return Fold(common, s.AnyWrapped);
                 case SlimeType.Medic:
-                    return Fold(s.AnyHurtPlayer, s.MonsterBand);
+                    return Fold(common, s.AnyHurtPlayer);
                 default:
-                    return Fold(s.Landed, s.HeadHome, s.WanderSwitch, s.MonsterBand);
+                    return Fold(common, s.HeadHome, s.WanderSwitch);
             }
         }
 
