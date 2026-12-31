@@ -40,12 +40,19 @@ One evening. Two players. Tick each box. Write the result at the end.
 - [ ] The second player joins now. They see every slime, its size and its fed count.
 - [ ] They can feed a slime.
 - [ ] Bestiary scans: the host saved a slime scan in an earlier session and reloads that save in orbit. The client joins late and does not scan anything. The client opens the terminal and types `slimes`, then `info` for the scanned kind. The kind shows as scanned with the full page. Then the client leaves, rejoins and repeats this. (Not play-tested. Vanilla `SyncTerminalValuesClientRpc` should send the ids. If this fails, send `SlimeLore.WriteScans` from the host in a named message.)
+- [ ] They open the terminal bestiary. Scanned slime entries are unlocked as on the host. (See the late-join table in `docs/INTERNALS.md`.)
+- [ ] A Dead Slime on the ship shows the same scrap value on the joiner's scanner.
+- [ ] Too-big slimes float or hang in the chain at the same spots on the joiner's screen. A Bee Lover Slime that is away is hidden for the joiner. A held or captured slime cannot be grabbed again.
+- [ ] Eggs on the ship show the right kind. Cooking, Lantern and Medic slimes show the right contents, light and size.
+- [ ] Rejoin after a disconnect: the player sees the same state as a first-time late joiner.
 
 ## 3. Client disconnects while holding an egg
 
 - [ ] The client holds an egg. Close their game.
 - [ ] The egg drops or is gone. The host game keeps running. No red errors loop in the host log.
 - [ ] The client rejoins. It sees the slimes and can pick up eggs.
+- [ ] Repeat with a baby slime in hand. The baby drops or is gone, and the host log has no looping errors.
+- [ ] The host quits to the menu. The client returns to the menu with no loop of red errors, and can join a new lobby.
 
 ## 4. Save and reload
 

@@ -121,3 +121,45 @@ The mod keeps a ring of its latest events and writes it to the log when somethin
 **How the BepInEx disk log flushes.** I read `BepInEx.Logging.DiskLogListener` in `BepInEx.BaseLib` 5.4.20 (the dependency of `BepInEx.Core` 5.4.21) and in `BepInEx.dll` of the Thunderstore `BepInExPack` 5.4.2305. Both are the same. The listener writes through a synchronized `StreamWriter`. A `Timer` calls `LogWriter.Flush()` every 2000 ms. No setting controls this: there is no `InstantFlushing` in either build. A hard crash can lose up to 2 s of log lines. The mod calls `ModLog.Flush()` (`DiskLogListener.LogWriter.Flush()`) after a fault dump, a scene-unload dump and each heartbeat. The `[Logging.Disk]` section of `BepInEx/config/BepInEx.cfg` only has `Enabled`, `LogLevels`, `WriteUnityLog` and `AppendLog`. For the crumbs to reach the file, keep `Enabled = true` and keep `LogLevels` on `Info`, `Warning` and `Error` (the default and `All` both do). The mod never changes the BepInEx config.
 
 The play test of this feature has not been done.
+
+## Late join and rejoin
+
+A player joins only in orbit. The mod has no join hook. A joiner gets slime state in one of three ways:
+
+- **NV**: a NetworkVariable. Netcode sends the current value when the object spawns for the joiner, and the slime code reads it in `Update` or on the first value.
+- **Vanilla**: the game's own join sync (item spawn transform, held items, ship scrap values). Unproven until a play test.
+- **Moon**: a ClientRpc only. Take-off ends the job (`EndLeftoverJobs`, `PublishGiantState`), so a joiner in orbit sees the default.
+
+A DLL-metadata test (`Tests/LateJoinSnapshotTests.cs`) fails if a NetworkVariable or NetworkList field in the built mod has no `Class.Field` name in this section. Add a row when you add a field.
+
+| State | How a late joiner gets it | Fields | Test |
+| --- | --- | --- | --- |
+| Kind, baby or grown | NV; the baby's look is rebuilt from `Kind` on spawn | `SlimeNetworkSync.Kind`, `SlimeNetworkSync.Grown` | `LateJoinSnapshotTests.BabySnapshotRoundTrips` |
+| Size stage, health, size | NV | `BusinessGooAI.SizeStage`, `BusinessGooAI.Health`, `BusinessGooAI.MaxHealth`, `SlimeNetworkSync.SizeFactor` | `LateJoinSnapshotTests.HealthFillFromSyncedValues` |
+| Fed total, growth cost | NV | `SlimeNetworkSync.Fed`, `SlimeNetworkSync.Cost` | `BabySlimeSaveTests` |
+| Emotion, emote dance | NV | `SlimeNetworkSync.Emotion`, `SlimeNetworkSync.EmoteDancing` | none (cosmetic) |
+| Position: ship and deck | Vanilla spawn transform; grown slimes re-parent to the ship on every peer in `OnNetworkSpawn` | none | hand check |
+| Position: chain and floating in orbit | NV | `BusinessGooAI.OrbitAngle0`, `BusinessGooAI.OrbitDistance`, `BusinessGooAI.OrbitPhase`, `BusinessGooAI.OrbitStart`, `BusinessGooAI.OrbitFromX`, `BusinessGooAI.OrbitFromY`, `BusinessGooAI.OrbitFromZ`, `BusinessGooAI.OrbitHeight`, `BusinessGooAI.OrbitBobSpeed`, `BusinessGooAI.OrbitOutYaw`, `BusinessGooAI.OrbitTilt`, `BusinessGooAI.OrbitTiltYaw`, `BusinessGooAI.OrbitSpeed`, `BusinessGooAI.OrbitOutPitch`, `BusinessGooAI.ChainState`, `BusinessGooAI.ChainDepth`, `BusinessGooAI.ChainStrand`, `BusinessGooAI.ChainHingeX`, `BusinessGooAI.ChainHingeZ`, `BusinessGooAI.ChainFoldStart`, `BusinessGooAI.ChainFoldDir`, `BusinessGooAI.ChainStart`, `BusinessGooAI.ChainDuration`, `BusinessGooAI.ChainFromX`, `BusinessGooAI.ChainFromY`, `BusinessGooAI.ChainFromZ` | `ChainStrandsTests`; hand check in `MULTIPLAYER_TESTING.md` |
+| Held or captured | NV; `OnValueChanged` and the first value both call `SetGrabbable` | `SlimeNetworkSync.Captor` | `LateJoinSnapshotTests.CaptorSnapshot` |
+| Bee Lover away | NV; `Phase` drives hide and colliders on the first value | `BeeLoverAbility.Phase` | `LateJoinSnapshotTests.BeeLoverPhaseSnapshot` |
+| Slimes on jobs (trip) | NV for the trip flag. The job itself ends at take-off. | `SlimeHopper.OnTrip`, `SlimeHopper.OpeningHoldWidth` | `BeeTripTests` |
+| Giant on a moon, giant ship effects | NV; reset at take-off | `BusinessGooAI.FirstGiantStage`, `BusinessGooAI.GiantOnMoon` | `LateJoinSnapshotTests.GiantSnapshot` |
+| Carried items (Porter, Forager, Scavenger, Rescue digest), chips bags | ClientRpc only, so `LateJoinResend` re-sends them to the joiner 4 s after connect (PR 352). Take-off ends the jobs, so in orbit nothing is carried. | none | `HostOnlyEffectsTests`; hand check |
+| Cooking contents | NV | `SlimeNetworkSync.CookHeld`, `SlimeNetworkSync.CookTarget`, `SlimeNetworkSync.CookBusy`, `SlimeNetworkSync.CookNoRecipe` | `CookingRulesTests` |
+| Lantern light and giant beacon | NV | `SlimeNetworkSync.LightFactor` | none (visual) |
+| Searchlight and door glow | NV | `BusinessGooAI.SearchTarget` | none (visual) |
+| Scout trail and mote cloud | NV serial; the joiner asks for the trail. A giant on a moon only. | `ScentTrailEffect._serial` | `ScentTrailSyncTests` |
+| Distraction beacon and beams | NV | `SlimeNetworkSync.Distracting`, `SlimeNetworkSync.DistractDancing`, `SlimeNetworkSync.BeamMonster`, `SlimeNetworkSync.BeamTurret0`, `SlimeNetworkSync.BeamTurret1`, `SlimeNetworkSync.BeamTurret2`, `SlimeNetworkSync.BeamTurret3` | `DistractBeamRulesTests` |
+| Medic size | NV (`SizeFactor`, `Health`) | see size | `LateJoinSnapshotTests.HealthFillFromSyncedValues` |
+| Casino visit state | Moon: the visit ends at take-off | none | `CasinoVisitTests` |
+| Eggs and their kinds | NV; the egg item spawns with vanilla item sync | `SlimeEggItem._kind` | `LateJoinSnapshotTests.EggKindFromSave` |
+| Dead Slime kind | NV | `DeadSlimeItem.Kind` | none |
+| Dead Slime and chip scrap values | Vanilla `SyncShipUnlockablesClientRpc` carries scrap values. Unproven until a play test. | none | hand check |
+| Bestiary unlocks | Vanilla: on first terminal use the game calls `SyncTerminalValuesServerRpc` and the host replies with `scannedEnemyIDs`, which includes the saved slime scans added by `TerminalLoreStartPatch`. Bug 01a2ccac-8e75-7541-8c96-f08f043cbcac closed this as a comment only. Unproven until a play test. | none | `LateJoinSnapshotTests.ScanListRoundTrips` covers the save format |
+
+### Disconnect and rejoin
+
+- A client that leaves while holding an egg or a baby: the game drops the items. `HeldItems.RemoveFromHolder` and `EggHatcher` check for a missing holder, so a hatch with no holder does not throw.
+- On `GameNetworkManager.Disconnect`, `LeaveSavePatch` clears the per-session statics: spawner, orbit, chain, ejection, launch, Scavenger deaths, landing launch, the grown slime store, Casino watch and the host helpers.
+- Other statics (tip "seen" sets, ship walk map caches) are rebuilt when a ship loads. This was not proven by a play test.
+- The host leaving ends the session for every client. Clients run `OnNetworkDespawn` cleanups, which only remove list entries.

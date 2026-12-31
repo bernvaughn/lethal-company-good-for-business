@@ -6,6 +6,75 @@ namespace GoodForBusiness.Tests
 {
     public class ShaftRouteTests
     {
+        private static readonly (float x, float y, float z) JFrom = (-21.5f, -292.8f, 73.5f);
+        private static readonly (float x, float y, float z) JNearTop = (-22f, -292.8f, 74f);
+        private static readonly (float x, float y, float z) JFarBottom = (-22f, -330.2f, 74f);
+
+        [Fact]
+        public void ShaftJumpStartsAtFromAndEndsAtFar()
+        {
+            var legs = ShaftJump.Durations(JFrom, JNearTop, JFarBottom);
+            var start = ShaftJump.Position(JFrom, JNearTop, JFarBottom, legs, true, 0f);
+            Assert.Equal(JFrom.x, start.x, 3);
+            Assert.Equal(JFrom.y, start.y, 3);
+            var mid = ShaftJump.Position(JFrom, JNearTop, JFarBottom, legs, true, legs[0]);
+            Assert.Equal(JNearTop.x, mid.x, 3);
+            Assert.Equal(JNearTop.y, mid.y, 3);
+            Assert.Equal(JFarBottom, ShaftJump.Position(JFrom, JNearTop, JFarBottom, legs, true, ShaftJump.Total(legs)));
+            Assert.Equal(JFarBottom, ShaftJump.Position(JFrom, JNearTop, JFarBottom, legs, true, 99f));
+        }
+
+        [Fact]
+        public void ShaftJumpStaysInColumnOnShaftLeg()
+        {
+            var legs = ShaftJump.Durations(JFrom, JNearTop, JFarBottom);
+            for (float t = legs[0]; t <= ShaftJump.Total(legs); t += 0.1f)
+            {
+                var p = ShaftJump.Position(JFrom, JNearTop, JFarBottom, legs, true, t);
+                Assert.Equal(-22f, p.x, 3);
+                Assert.Equal(74f, p.z, 3);
+            }
+        }
+
+        [Fact]
+        public void ShaftJumpUpRisesAndSlowsDown()
+        {
+            var legs = ShaftJump.Durations(JFrom, JFarBottom, JNearTop);
+            float h = legs[0], step = legs[1] / 10f, prevY = JFarBottom.y, prevStep = float.MaxValue;
+            for (int i = 1; i <= 10; i++)
+            {
+                float y = ShaftJump.Position(JFrom, JFarBottom, JNearTop, legs, false, h + step * i).y;
+                Assert.True(y > prevY);
+                Assert.True(y - prevY <= prevStep + 1e-4f);
+                prevStep = y - prevY;
+                prevY = y;
+            }
+        }
+
+        [Fact]
+        public void ShaftJumpDownFallsAndSpeedsUp()
+        {
+            var legs = ShaftJump.Durations(JFrom, JNearTop, JFarBottom);
+            float h = legs[0], step = legs[1] / 10f, prevY = JNearTop.y, prevStep = 0f;
+            for (int i = 1; i <= 10; i++)
+            {
+                float y = ShaftJump.Position(JFrom, JNearTop, JFarBottom, legs, true, h + step * i).y;
+                Assert.True(y < prevY);
+                Assert.True(prevY - y >= prevStep - 1e-4f);
+                prevStep = prevY - y;
+                prevY = y;
+            }
+        }
+
+        [Fact]
+        public void ShaftJumpClampsBadTimeAndStaysShort()
+        {
+            var legs = ShaftJump.Durations(JFrom, JNearTop, JFarBottom);
+            Assert.Equal(JFrom, ShaftJump.Position(JFrom, JNearTop, JFarBottom, legs, true, float.NaN));
+            Assert.Equal(JFrom, ShaftJump.Position(JFrom, JNearTop, JFarBottom, legs, true, -5f));
+            Assert.True(ShaftJump.Total(legs) < 3f);
+        }
+
         [Fact]
         public void DirectRouteWins()
         {
