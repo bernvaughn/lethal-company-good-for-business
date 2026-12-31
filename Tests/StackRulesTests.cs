@@ -1,0 +1,196 @@
+using System.Collections.Generic;
+using GoodForBusiness.Logic;
+using Xunit;
+
+namespace GoodForBusiness.Tests
+{
+    public class StackRulesTests
+    {
+        private static StackFacts Idle(ulong id = 1, float size = 1f, bool giant = false) => new StackFacts
+        {
+            Grown = true, TooBig = giant, ShipLanded = true, Resting = true, Size = size, Id = id,
+        };
+
+        private static StackCandidate Cand(StackFacts f, int riders = 0, float d = 2f) => new StackCandidate(f, riders, d);
+
+        [Fact] public void Idle_grown_may_ride() => Assert.True(StackRules.MayRide(Idle()));
+        [Fact] public void Giant_never_rides() => Assert.False(StackRules.MayRide(Idle(giant: true)));
+
+        [Fact] public void Baby_never_rides() { var f = Idle(); f.Grown = false; Assert.False(StackRules.MayRide(f)); }
+        [Fact] public void Job_refuses() { var f = Idle(); f.HasJob = true; Assert.False(StackRules.MayRide(f)); }
+        [Fact] public void Monster_refuses() { var f = Idle(); f.MonsterNear = true; Assert.False(StackRules.MayRide(f)); }
+        [Fact] public void Facility_refuses() { var f = Idle(); f.InFacility = true; Assert.False(StackRules.MayRide(f)); }
+        [Fact] public void Aboard_refuses() { var f = Idle(); f.Aboard = true; Assert.False(StackRules.MayRide(f)); }
+        [Fact] public void Hull_refuses() { var f = Idle(); f.InHull = true; Assert.False(StackRules.MayRide(f)); }
+        [Fact] public void Ship_not_landed_refuses() { var f = Idle(); f.ShipLanded = false; Assert.False(StackRules.MayRide(f)); }
+        [Fact] public void Recall_refuses() { var f = Idle(); f.Recall = true; Assert.False(StackRules.MayRide(f)); }
+        [Fact] public void Walking_refuses() { var f = Idle(); f.Resting = false; Assert.False(StackRules.MayRide(f)); }
+        [Fact] public void Hopping_refuses() { var f = Idle(); f.Hopping = true; Assert.False(StackRules.MayRide(f)); }
+        [Fact] public void Floating_chain_launch_held_refuse()
+        {
+            var a = Idle(); a.Floating = true; Assert.False(StackRules.MayRide(a));
+            var b = Idle(); b.InChain = true; Assert.False(StackRules.MayRide(b));
+            var c = Idle(); c.Launching = true; Assert.False(StackRules.MayRide(c));
+            var d = Idle(); d.Held = true; Assert.False(StackRules.MayRide(d));
+        }
+        [Fact] public void Scared_hurt_fed_refuse()
+        {
+            var a = Idle(); a.Scared = true; Assert.False(StackRules.MayRide(a));
+            var b = Idle(); b.HurtRecent = true; Assert.False(StackRules.MayRide(b));
+            var c = Idle(); c.Fed = true; Assert.False(StackRules.MayRide(c));
+        }
+
+        [Fact] public void Grown_base_takes_three_riders() { Assert.True(StackRules.MayBeBase(Idle(), 2)); Assert.False(StackRules.MayBeBase(Idle(), 3)); }
+        [Fact] public void Giant_base_takes_three_riders() { Assert.True(StackRules.MayBeBase(Idle(giant: true), 2)); Assert.False(StackRules.MayBeBase(Idle(giant: true), 3)); }
+        [Fact] public void Giant_at_the_deck_or_in_the_hull_is_no_base()
+        {
+            var a = Idle(giant: true); a.Aboard = true; Assert.False(StackRules.MayBeBase(a, 0));
+            var b = Idle(giant: true); b.InHull = true; Assert.False(StackRules.MayBeBase(b, 0));
+        }
+        [Fact] public void Busy_giant_is_no_base() { var g = Idle(giant: true); g.Hopping = true; Assert.False(StackRules.MayBeBase(g, 0)); }
+
+        [Fact]
+        public void Picks_a_larger_base_in_reach()
+        {
+            var self = Idle(1, 1f);
+            var list = new List<StackCandidate> { Cand(Idle(2, 0.5f)), Cand(Idle(3, 2f)) };
+            Assert.Equal(1, StackRules.PickBase(self, list));
+        }
+
+        [Fact] public void No_base_when_all_smaller() => Assert.Equal(-1, StackRules.PickBase(Idle(1, 2f), new List<StackCandidate> { Cand(Idle(2, 1f)) }));
+        [Fact] public void No_base_out_of_reach() => Assert.Equal(-1, StackRules.PickBase(Idle(1, 1f), new List<StackCandidate> { Cand(Idle(2, 2f), 0, 9f) }));
+        [Fact] public void No_base_when_full() => Assert.Equal(-1, StackRules.PickBase(Idle(1, 1f), new List<StackCandidate> { Cand(Idle(2, 2f), 3) }));
+        [Fact] public void Equal_size_lower_id_is_base()
+        {
+            Assert.Equal(0, StackRules.PickBase(Idle(5, 1f), new List<StackCandidate> { Cand(Idle(2, 1f)) }));
+            Assert.Equal(-1, StackRules.PickBase(Idle(2, 1f), new List<StackCandidate> { Cand(Idle(5, 1f)) }));
+        }
+        [Fact] public void Giant_wins_over_a_larger_grown_base()
+        {
+            var list = new List<StackCandidate> { Cand(Idle(2, 3f)), Cand(Idle(3, 8f, true)) };
+            Assert.Equal(1, StackRules.PickBase(Idle(1, 1f), list));
+        }
+        [Fact] public void Giant_smaller_than_nothing_is_still_a_base() =>
+            Assert.Equal(0, StackRules.PickBase(Idle(1, 3f), new List<StackCandidate> { Cand(Idle(2, 2f, true)) }));
+        [Fact] public void Refused_slime_finds_no_base()
+        {
+            var self = Idle(1, 1f); self.HasJob = true;
+            Assert.Equal(-1, StackRules.PickBase(self, new List<StackCandidate> { Cand(Idle(2, 2f)) }));
+        }
+        [Fact] public void Prefers_the_stack_with_riders()
+        {
+            var list = new List<StackCandidate> { Cand(Idle(2, 2f), 0, 1f), Cand(Idle(3, 2f), 1, 4f) };
+            Assert.Equal(1, StackRules.PickBase(Idle(1, 1f), list));
+        }
+
+        [Theory]
+        [InlineData(3f, 0)] [InlineData(2f, 1)] [InlineData(1.5f, 2)] [InlineData(1f, 3)] [InlineData(0.5f, 3)] [InlineData(0.1f, 3)]
+        public void Newcomer_goes_in_by_size(float size, int expected)
+        {
+            var riders = new List<StackSlot> { new StackSlot(2.5f, 1), new StackSlot(1.8f, 2), new StackSlot(1.2f, 3) };
+            int at = StackRules.SeatFor(size, 9, riders);
+            Assert.True(at >= 0 && at <= 3);
+            if (size == 3f) Assert.Equal(0, at);
+            if (size == 2f) Assert.Equal(1, at);
+            if (size == 1.5f) Assert.Equal(2, at);
+            if (size == 1f || size == 0.5f || size == 0.1f) Assert.Equal(3, at);
+            Assert.Equal(expected, at == 3 ? 3 : at);
+        }
+
+        [Fact]
+        public void Insert_keeps_largest_first()
+        {
+            var riders = new List<StackSlot> { new StackSlot(2f, 1), new StackSlot(1f, 2) };
+            var r = StackRules.Insert(riders, new StackSlot(1.5f, 3));
+            Assert.Equal(new[] { 1UL, 3UL, 2UL }, new[] { r[0].Id, r[1].Id, r[2].Id });
+        }
+
+        [Fact]
+        public void Heights_rise_by_overlapped_body_heights()
+        {
+            var y = StackRules.SeatHeights(2f, new List<StackSlot> { new StackSlot(2f, 1), new StackSlot(1f, 2) });
+            Assert.Equal(2f, y[0]);
+            Assert.Equal(2f + 2f * StackRules.Overlap, y[1], 4);
+        }
+
+        private static StackLeave Break(StackFacts rider, StackFacts? b = null, bool gone = false, bool moved = false)
+            => StackRules.BreakReason(rider, b ?? Idle(9, 3f), gone, moved);
+
+        [Fact] public void Stable_stack_holds() => Assert.Equal(StackLeave.None, Break(Idle()));
+        [Fact] public void Held_breaks() { var f = Idle(); f.Held = true; Assert.Equal(StackLeave.Held, Break(f)); }
+        [Fact] public void Recall_breaks() { var f = Idle(); f.Recall = true; Assert.Equal(StackLeave.Recall, Break(f)); }
+        [Fact] public void Takeoff_breaks() { var f = Idle(); f.ShipLanded = false; Assert.Equal(StackLeave.ShipTakeoff, Break(f)); }
+        [Fact] public void Scared_breaks() { var f = Idle(); f.Scared = true; Assert.Equal(StackLeave.Scared, Break(f)); }
+        [Fact] public void Hurt_breaks() { var f = Idle(); f.HurtRecent = true; Assert.Equal(StackLeave.Hurt, Break(f)); }
+        [Fact] public void Fed_breaks() { var f = Idle(); f.Fed = true; Assert.Equal(StackLeave.Fed, Break(f)); }
+        [Fact] public void Monster_breaks() { var f = Idle(); f.MonsterNear = true; Assert.Equal(StackLeave.Monster, Break(f)); }
+        [Fact] public void Job_breaks() { var f = Idle(); f.HasJob = true; Assert.Equal(StackLeave.Job, Break(f)); }
+        [Fact] public void Bad_place_breaks()
+        {
+            var a = Idle(); a.Aboard = true; Assert.Equal(StackLeave.BadPlace, Break(a));
+            var b = Idle(); b.InHull = true; Assert.Equal(StackLeave.BadPlace, Break(b));
+            var c = Idle(); c.InFacility = true; Assert.Equal(StackLeave.BadPlace, Break(c));
+        }
+        [Fact] public void Base_gone_breaks() => Assert.Equal(StackLeave.BaseLeft, Break(Idle(), gone: true));
+        [Fact] public void Base_dead_breaks() { var b = Idle(9, 3f); b.Dead = true; Assert.Equal(StackLeave.BaseDied, Break(Idle(), b)); }
+        [Fact] public void Base_job_breaks() { var b = Idle(9, 3f); b.HasJob = true; Assert.Equal(StackLeave.BaseJob, Break(Idle(), b)); }
+        [Fact] public void Base_moved_breaks() => Assert.Equal(StackLeave.BaseMoved, Break(Idle(), moved: true));
+        [Fact] public void Base_hopping_breaks() { var b = Idle(9, 3f); b.Hopping = true; Assert.Equal(StackLeave.BaseMoved, Break(Idle(), b)); }
+        [Fact] public void Base_launch_chain_float_break()
+        {
+            var a = Idle(9, 3f); a.Launching = true; Assert.Equal(StackLeave.BaseMoved, Break(Idle(), a));
+            var b = Idle(9, 3f); b.InChain = true; Assert.Equal(StackLeave.BaseMoved, Break(Idle(), b));
+            var c = Idle(9, 3f); c.Floating = true; Assert.Equal(StackLeave.BaseMoved, Break(Idle(), c));
+        }
+        [Fact]
+        public void Busy_giant_says_giant_busy()
+        {
+            var a = Idle(9, 8f, true); a.Hopping = true; Assert.Equal(StackLeave.GiantBusy, Break(Idle(), a));
+            var b = Idle(9, 8f, true); b.Launching = true; Assert.Equal(StackLeave.GiantBusy, Break(Idle(), b));
+            var c = Idle(9, 8f, true); c.Scared = true; Assert.Equal(StackLeave.GiantBusy, Break(Idle(), c));
+            var d = Idle(9, 8f, true); d.Floating = true; Assert.Equal(StackLeave.GiantBusy, Break(Idle(), d));
+            var e = Idle(9, 8f, true); e.InChain = true; Assert.Equal(StackLeave.GiantBusy, Break(Idle(), e));
+        }
+        [Fact] public void Base_recall_breaks() { var b = Idle(9, 3f); b.Recall = true; Assert.Equal(StackLeave.BaseMoved, Break(Idle(), b)); }
+
+        [Fact]
+        public void Rebase_when_a_larger_lone_slime_is_near()
+        {
+            var b = Idle(2, 1f);
+            Assert.True(StackRules.Rebase(b, 1, new List<StackCandidate> { Cand(Idle(3, 2f)) }));
+            Assert.False(StackRules.Rebase(b, 0, new List<StackCandidate> { Cand(Idle(3, 2f)) }));
+            Assert.False(StackRules.Rebase(b, 1, new List<StackCandidate> { Cand(Idle(3, 0.5f)) }));
+            Assert.False(StackRules.Rebase(b, 1, new List<StackCandidate> { Cand(Idle(3, 2f), 1) }));
+            Assert.False(StackRules.Rebase(b, 3, new List<StackCandidate> { Cand(Idle(3, 2f)) }));
+            Assert.False(StackRules.Rebase(Idle(2, 8f, true), 1, new List<StackCandidate> { Cand(Idle(3, 9f)) }));
+        }
+
+        [Fact]
+        public void Hop_interval_stays_in_six_to_fifteen()
+        {
+            Assert.Equal(6f, StackRules.NextHop(0f));
+            Assert.Equal(15f, StackRules.NextHop(1f));
+            Assert.Equal(6f, StackRules.NextHop(-3f));
+            Assert.Equal(15f, StackRules.NextHop(7f));
+        }
+
+        [Fact]
+        public void Arcs_are_zero_outside_and_rise_inside()
+        {
+            Assert.Equal(0f, StackRules.HopOffset(0f));
+            Assert.Equal(0f, StackRules.HopOffset(StackRules.HopSeconds));
+            Assert.True(StackRules.HopOffset(StackRules.HopSeconds / 2f) > 0.3f);
+            Assert.Equal(0f, StackRules.JoinArc(StackRules.JoinSeconds + 1f));
+            Assert.True(StackRules.JoinArc(StackRules.JoinSeconds / 2f) > 0.5f);
+        }
+
+        [Fact]
+        public void Sway_is_small_and_the_bottom_does_not_sway()
+        {
+            Assert.Equal(0f, StackRules.Sway(0, 3f, 4));
+            for (float t = 0; t < 20f; t += 0.3f) Assert.True(System.Math.Abs(StackRules.Sway(3, t, 7)) <= StackRules.SwayMeters + 1e-5f);
+        }
+
+        [Fact] public void Retry_and_lease_bounds() { Assert.Equal(4f, StackRules.NextTry(0f)); Assert.Equal(8f, StackRules.NextTry(1f)); Assert.Equal(45f, StackRules.Lease(0f)); Assert.Equal(90f, StackRules.Lease(1f)); }
+    }
+}

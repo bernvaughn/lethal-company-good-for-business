@@ -41,6 +41,8 @@ int v = GoodForBusinessAPI.ApiVersion; // 3
 | `CanHold(slime, kind)` | True when `HoldHostile` or `HoldFriendly` (by `SlimeHold` kind) would succeed now. Same rule as the call. |
 | `GetHold(slime)` | `SlimeHold.None`, `Hostile` or `Friendly`. |
 | `GetHolder(slime)` | The holder id. `""` for a creature carrying a baby with no call. null when not held. |
+
+Note: an idle grown slime may ride on another slime by itself. It then reads as a friendly hold whose holder id is this mod's GUID (`com.bernvaughn.GoodForBusiness`). `HoldHostile` or `HoldFriendly` from your mod takes such a rider: it hops off first. Do not use that id as your own.
 | `CanCapture(slime)` | Old name of `CanHold(slime, Hostile)`. True when `Capture` would succeed now. No side effect. It uses the same rule as `Capture`. False for a captured slime, a non-slime and every refused state below. On a client it follows the host by about one network tick, and it says no until the host has sent its first answer. |
 | `GetRadius(slime)` | World radius of the slime's body in metres, so you can fit something round it. 0 for a non-slime. It changes as the slime grows or shrinks. |
 | `GetGrowthProgress(slime, out fed, out cost)` | True for a slime. `fed` and `cost` are the host's numbers. |

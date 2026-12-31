@@ -401,6 +401,7 @@ namespace GoodForBusiness.Slimes
                 return false;
             }
             SuperJumpCooldown.GateAllow(SuperJumpStarts, Time.time); // the start takes a slot
+            DropRiders("base super jump");
             float flat = Flat(pos, landing);
             float duration = SuperJumpArc.Duration(flat);
             var charge = ChargeFor(round, flat, rescue || forced || urgent, input.MaxMeters);
