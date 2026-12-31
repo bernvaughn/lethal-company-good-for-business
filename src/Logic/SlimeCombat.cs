@@ -26,6 +26,8 @@ namespace GoodForBusiness.Logic
         public const string TurretName = "Turret";
         public const string RedLocustBees = "Red Locust Bees";
         /// <summary>Hung to Dry spiders. The Jumping Spider is left out: the crew can adopt it as a pet.</summary>
+        // "Old Tarantula" is deprecated in Hung to Dry: it is never placed on a moon any more. "Tarantula Wolf Spider" is the
+        // one that matters. The name stays for old versions (Hung to Dry author, PR 366, 2026-12-31).
         public const string HungToDrySpiders = "Old Tarantula,Orb Weaver,Ogre-faced Spider,Trapdoor Spider,Tarantula Wolf Spider";
         public const float ScaredRefreshSeconds = 1f;
         public const string DefaultKinds = "Equipment,BeeLover,Lantern,Scout";

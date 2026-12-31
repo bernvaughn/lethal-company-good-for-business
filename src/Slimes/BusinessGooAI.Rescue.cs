@@ -40,7 +40,7 @@ namespace GoodForBusiness.Slimes
                 {
                     Id = (ulong)index,
                     Hung = HungToDryApi.IsHung(p),
-                    OnGround = HungToDryApi.IsOnGround(p) || RescueRules.IsBittenTarget(HungToDryApi.VenomState(p), HungToDryApi.InTarantulaJaws(p)),
+                    OnGround = HungToDryApi.IsOnGround(p) || RescueRules.IsBittenTarget(HungToDryApi.VenomState(p), HungToDryApi.InTarantulaJaws(p), IsTooBig),
                     Buried = HungToDryApi.IsBuried(p),
                     Dormant = HungToDryApi.IsDormant(p),
                     SpiderDistance = NearestMonsterTo(cocoon, out var guard),
