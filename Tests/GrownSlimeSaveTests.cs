@@ -75,24 +75,26 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void UnknownAndNoneKinds_AreDroppedWithOneWarning()
+        public void UnknownAndNoneKinds_AreDroppedOrKeptWithOneWarning()
         {
             var load = GrownSlimeSave.Read(
                 "{\"v\":1,\"slimes\":[{\"kind\":\"Dragon\"},{\"kind\":\"None\"},{\"kind\":\"2\"},{\"x\":1},{\"kind\":\"Equipment\",\"fed\":4}]}");
             Assert.Single(load.Records);
             Assert.Equal(4, load.Records[0].Fed);
             Assert.NotNull(load.Warning);
-            Assert.Contains("4", load.Warning);
+            Assert.Contains("dropped 3", load.Warning);
+            Assert.Contains("kept 1", load.Warning);
+            Assert.Single(load.Kept);
         }
 
         [Fact]
-        public void NewerVersionWithExtraFields_Loads()
+        public void NewerVersion_LoadsNothingAndWarnsOnce()
         {
             var load = GrownSlimeSave.Read(
                 "{\"v\":2,\"extra\":[1],\"slimes\":[{\"kind\":\"BeeLover\",\"sizeStage\":-3,\"mood\":{\"a\":1}}]}");
-            Assert.Null(load.Warning);
-            Assert.Single(load.Records);
-            Assert.Equal(0, load.Records[0].SizeStage);
+            Assert.NotNull(load.Warning);
+            Assert.Equal(GrownLoadStatus.Newer, load.Status);
+            Assert.Empty(load.Records);
         }
 
         [Fact]

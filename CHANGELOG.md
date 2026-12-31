@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Change: frame budget and one shared think cap (story "Frame budget for big herds"). Budget, landed, 30 grown slimes: host mod average at most 4 ms and no frame over 20 ms; client at most 1 ms and 5 ms (docs/INTERNALS.md). AI intervals, searches, the timed checks and the danger scan now share one 3 ms cap per frame, where before the AI cap (2 ms) and the search cap (3 ms) added up and one AI interval could run 30 ms. Each AI interval has the 4 ms limit. A waiting job runs after at most 6 frames (hop decision), 3 (AI interval), 15 (danger scan) or 30 (timed check). Motion code is not deferred. The danger scan no longer allocates a list and parsed name sets on every call. The frame timers now run on clients too, every line names `host` or `client`, and one `Landing frames` line is written per landing with the top three costs. No setting changed. The numbers come from a model run (30 slimes: average 4.16 to 3.21 ms, longest frame 35.6 to 14.4 ms, frames over 20 ms 353 to 0; 70 slimes: 9.31 to 6.93 ms, longest 45.1 to 16.7 ms), not from a play test. Not play-tested.
+- Save safety: the save has a format number. A bad, unknown or newer grown slime entry no longer breaks loading or erases data, and a save or load error in a slime item can no longer stop the game's own item loop. Tests now round-trip every kind and state.
 - New: one short HUD tip at the first egg, hatch, feed, grown slime and too-big slime, once per save for each player. `[General] ShowFirstTimeTips` (default true) turns them off.
 
 ## 0.1.2 - 2026-12-31
