@@ -53,6 +53,15 @@ namespace GoodForBusiness.Logic
         /// </summary>
         public static bool IsTarget(RescueCandidate c) => !c.Dormant && (c.Hung || c.OnGround || c.Buried);
 
+        /// <summary>
+        /// Hung to Dry's tarantula does not hang or drop its victim, so the bite state says whether they can be reached:
+        /// let go, held at the burrow, or collapsed and not yet picked up. One it is dragging counts as carried.
+        /// A grown slime waits like a crewmate while the player is held at the burrow. A too-big one is stronger and
+        /// frees them there (owner, 2026-12-31).
+        /// </summary>
+        public static bool IsBittenTarget(string? venomState, bool inJaws, bool tooBig)
+            => venomState == "LetGo" || (venomState == "HeldAtBurrow" && tooBig) || (venomState == "Collapsed" && !inJaws);
+
         /// <summary>The range for this slime: a too-big one has its own, longer range.</summary>
         public static float RangeFor(bool tooBig, float range, float rangeTooBig) => tooBig ? rangeTooBig : range;
 

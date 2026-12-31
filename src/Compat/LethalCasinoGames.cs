@@ -74,7 +74,8 @@ namespace GoodForBusiness.Compat
             }
             catch (Exception e)
             {
-                ModLog.Warn($"Casino Slime game reading is off ({e.GetType().Name}: {e.Message}).");
+                _patched = false;
+                LethalCasino.Link.Fail($"patching the games failed ({e.GetType().Name}: {e.Message})");
             }
         }
 
@@ -134,7 +135,7 @@ namespace GoodForBusiness.Compat
                 if (_stage == null) return false;
                 return Convert.ToInt32(_stage.GetValue(instance)) == _execute;
             }
-            catch (Exception) { return false; }
+            catch (Exception e) { LethalCasino.Link.Fail($"reading the RPC stage failed ({e.GetType().Name}: {e.Message})"); return false; }
         }
 
         private static Vector3? Pos(object instance, PlayerControllerB? player)

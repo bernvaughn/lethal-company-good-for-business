@@ -81,6 +81,7 @@ namespace GoodForBusiness.Tests
         public void HiveAndCartHaveNoCarrier(string name)
         {
             var f = Outside(name); f.MadeBySlime = true;
+            Assert.NotNull(LooseItemCarrier.NeverCarryWhy(f));
             Assert.Equal(ItemCarrier.None, LooseItemCarrier.For(f, out string why));
             Assert.Contains("never carried", why);
         }
@@ -94,6 +95,21 @@ namespace GoodForBusiness.Tests
             egg.InFactory = true; egg.HasBeenHeld = previouslyHeld;
             Assert.Equal(ItemCarrier.None, LooseItemCarrier.For(egg, out string why));
             Assert.Equal("in the facility", why);
+        }
+
+        [Theory]
+        [InlineData("Dead Thumper", true, false)]
+        [InlineData("Dead Slime", false, true)]
+        [InlineData("Shovel", false, false)]
+        public void AllCarriersLeaveCartContentsAlone(string name, bool body, bool deadSlime)
+        {
+            var f = Outside(name);
+            f.IsBody = body;
+            f.IsDeadSlime = deadSlime;
+            Assert.Null(LooseItemCarrier.NeverCarryWhy(f));
+            f.InCart = true;
+            Assert.Equal("in a shopping cart", LooseItemCarrier.NeverCarryWhy(f));
+            Assert.Equal(ItemCarrier.None, LooseItemCarrier.For(f));
         }
 
         [Fact]

@@ -57,7 +57,6 @@ With `DebugLogging` on, a slime that goes around or waits for a monster logs the
 | Sell Bodies | `Entity378.sellbodies` | The Scavenger Slime, which hauls monster bodies. | No Scavenger Slime. |
 | Farm and Cook | `MelanieMelicious.FarmAndCook` | The Cooking Slime and its recipes. | No Cooking Slime. |
 | RandomDelivery | `Timofey.RandomDelivery` | The Porter Slime reads the mod's trap list. | It finds traps by a turret or landmine near a delivered item. |
-| Shopping Cart | `com.github.WhiteSpike.ShoppingCart` | Slimes use shopping carts. | They do not use carts. |
 
 Each mod is read by reflection (Interactive Terminal API is the one hard link, kept behind a guard). With a mod missing, the log has one line, for example `Lethal Gorilla not installed; gorilla targeting off.` If an installed mod has been updated and a member this mod reads is gone, the log has one warning with the mod, its version and the missing member, for example `Lethal Gorilla 1.5.0: Gorilla.src.GorillaAI.anger not found; gorilla targeting off.` The feature stays off for that session. CI fails if the built DLL references any other optional mod.
 
@@ -105,6 +104,16 @@ All mod data lives in the current save slot, as ES3 keys and as the one int the 
 
 A grown slime is an enemy type named `Business Goo`, with prefab name `GoodForBusiness_Goo`. Other mods match on these names. Keep both in the Orbit Enemy Purge keep list. The type is in no moon spawn list. It never hurts a player.
 
+
+## Hung to Dry facts from its author
+
+Source: the Hung to Dry author (Militus1), PR 366 comments, 2026-12-31.
+
+- A despawned tarantula (for example one eaten by a too-big Rescue Slime within `EatRangeMeters`) releases whoever it has, dragged or held at the burrow. The player lies free, a crewmate can pull them out, and they get up alone after about 30 s. No `LetGo` call is needed before the eat. Not tested in game by either side.
+- Burrows are outdoors and shared between trapdoor spiders and tarantulas (Hung to Dry settings `TrapdoorSpiderMoons`, burrow spacing). A too-big slime can reach them.
+- "Old Tarantula" is deprecated: it is never placed on a moon any more. "Tarantula Wolf Spider" is the one that matters. The name stays in our lists, harmless, for old versions.
+
+Size rule: a grown Rescue Slime waits while a player is held at a burrow, like a crewmate. A too-big one frees them (owner, 2026-12-31).
 
 ## Crash breadcrumbs
 

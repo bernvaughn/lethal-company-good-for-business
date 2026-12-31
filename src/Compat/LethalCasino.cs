@@ -54,9 +54,8 @@ namespace GoodForBusiness.Compat
             }
             catch (Exception e)
             {
-                if (!_looked)
-                    ModLog.Warn($"Lethal Casino {Link.Version}: could not read the chips ({e.GetType().Name}: {e.Message}). Casino chips are off.");
                 _looked = true;
+                Link.Fail($"reading the chips failed ({e.GetType().Name}: {e.Message})");
             }
             _looked = _chip != null || _looked;
             return _chip;
@@ -83,8 +82,9 @@ namespace GoodForBusiness.Compat
                 field.SetValue(comp, true);
                 return true;
             }
-            catch (Exception)
+            catch (Exception e)
             {
+                Link.Fail($"marking a chip failed ({e.GetType().Name}: {e.Message})");
                 return false;
             }
         }

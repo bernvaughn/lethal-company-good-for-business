@@ -15,9 +15,12 @@ namespace GoodForBusiness.Compat
     internal static class HungToDryApi
     {
         private const string TypeName = "HungToDry.HungToDryAPI";
+        private const string TarantulaTypeName = TypeName + "+Tarantula";
         private static bool _tried;
         private static bool _broken;
         private static MethodInfo? _wrapped, _hung, _ground, _buried, _dormant, _cocoon, _cut, _list;
+        /// <summary>Optional: null with a Hung to Dry that has no tarantula calls.</summary>
+        private static MethodInfo? _venom, _captor, _letGo;
 
         /// <summary>True when the mod is loaded and every call we need was found.</summary>
         public static bool Available
@@ -45,6 +48,9 @@ namespace GoodForBusiness.Compat
                 _cocoon = Need("GetCocoonPosition");
                 _cut = Need("CutDown");
                 _list = Need("GetWrappedPlayers");
+                _venom = Maybe("GetVenomState");
+                _captor = Maybe("GetCaptor");
+                _letGo = Maybe("LetGo");
                 GoodForBusiness.Slimes.RescueWatch.LogVersion(type);
             }
             catch (Exception e)
@@ -55,6 +61,8 @@ namespace GoodForBusiness.Compat
 
         private static MethodInfo Need(string name)
             => HungToDry.Link.Member(TypeName, name) as MethodInfo ?? throw new MissingMethodException(TypeName, name);
+
+        private static MethodInfo? Maybe(string name) => HungToDry.Link.Member(TarantulaTypeName, name) as MethodInfo;
 
         private static void Break(string why)
         {
@@ -96,6 +104,30 @@ namespace GoodForBusiness.Compat
                 return true;
             }
             catch (Exception e) { Break($"{e.GetType().Name}: {e.Message}"); return false; }
+        }
+
+        /// <summary>The tarantula bite state by name ("Collapsed", "HeldAtBurrow", "LetGo"...), or null without the tarantula calls.</summary>
+        public static string? VenomState(PlayerControllerB p)
+        {
+            if (!Available || _venom == null || p == null) return null;
+            try { return _venom.Invoke(null, new object[] { p })?.ToString(); }
+            catch (Exception e) { Break($"{e.GetType().Name}: {e.Message}"); return null; }
+        }
+
+        /// <summary>A tarantula has the player in its jaws (dragging or holding them).</summary>
+        public static bool InTarantulaJaws(PlayerControllerB p)
+        {
+            if (!Available || _captor == null || p == null) return false;
+            try { return _captor.Invoke(null, new object[] { p }) is UnityEngine.Object o && o != null; }
+            catch (Exception e) { Break($"{e.GetType().Name}: {e.Message}"); return false; }
+        }
+
+        /// <summary>Host only. The tarantula that bit the player drops them and backs off. Does nothing when none has them.</summary>
+        public static void TarantulaLetGo(PlayerControllerB p)
+        {
+            if (!Available || _letGo == null || p == null) return;
+            try { _letGo.Invoke(null, new object[] { p }); }
+            catch (Exception e) { Break($"{e.GetType().Name}: {e.Message}"); }
         }
 
         /// <summary>Host only. Asks the mod to free the player. True means the mod sent it.</summary>

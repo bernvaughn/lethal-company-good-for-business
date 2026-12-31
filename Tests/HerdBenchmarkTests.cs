@@ -81,7 +81,6 @@ namespace GoodForBusiness.Tests
                         continue;
                     }
                     if (s.Backoff.Waiting(now)) { s.Plan.Delay(s.Backoff.Left(now)); continue; }
-                    var target = (s.Plan.Goal.x, 0f, s.Plan.Goal.z);
                     int gi = g.NearestNode(s.Plan.Goal.x, -0.5f, s.Plan.Goal.z, 6f);
                     if (gi < 0) { s.Plan.Rest(2f); continue; }
                     var goalNode = g[gi];

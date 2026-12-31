@@ -132,9 +132,12 @@ namespace GoodForBusiness.Compat
             return CookingRules.ForagePool(cands, recipes);
         }
 
+        private static bool _stationsBroken, _toolBroken;
+
         private static List<Item> OtherStationProducts()
         {
             var list = new List<Item>();
+            if (_stationsBroken) return list;
             try
             {
                 foreach (var name in new[] { "oven", "grill" })
@@ -147,20 +150,30 @@ namespace GoodForBusiness.Compat
                                 if (p is Item it) list.Add(it);
                 }
             }
-            catch (Exception) { }
+            catch (Exception e)
+            {
+                _stationsBroken = true;
+                ModLog.Warn($"Farm and Cook {Link.Version}: reading the other stations failed ({e.GetType().Name}: {e.Message}); their products are skipped.");
+            }
             return list;
         }
 
         private static int ToolOf(Item item)
         {
+            if (_toolBroken) return -1;
             try
             {
                 var comp = item.spawnPrefab.GetComponent(_ingredientType);
-                var f = _ingredientType?.GetField("tool", Reflect.All);
+                var f = Link.Member("MelMelCraft.Ingredient", "tool") as FieldInfo;
                 if (comp == null || f == null) return -1;
                 return Convert.ToInt32(f.GetValue(comp));
             }
-            catch (Exception) { return -1; }
+            catch (Exception e)
+            {
+                _toolBroken = true;
+                ModLog.Warn($"Farm and Cook {Link.Version}: reading an ingredient tool failed ({e.GetType().Name}: {e.Message}); tools are ignored.");
+                return -1;
+            }
         }
 
         private static void Resolve()

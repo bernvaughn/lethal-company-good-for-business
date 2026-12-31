@@ -32,14 +32,21 @@ namespace GoodForBusiness.Logic.SoftMods
         public static readonly ModSpec HungToDry = new ModSpec("Militus.HungToDry", "Hung to Dry", "Rescue Slimes",
             "The Rescue Slime and the silk bundle are not added.",
             new TypeSpec("HungToDry.HungToDryAPI", "HungToDry", false, M("IsWrapped"), M("IsHung"), M("IsOnGround"), M("IsBuried"), M("IsDormant"),
-                M("GetCocoonPosition"), M("CutDown"), M("GetWrappedPlayers")));
+                M("GetCocoonPosition"), M("CutDown"), M("GetWrappedPlayers")),
+            // Optional: the tarantula calls came with API version 3. Without them the rest still works.
+            new TypeSpec("HungToDry.HungToDryAPI+Tarantula", "HungToDry", true, M("GetVenomState", true), M("GetCaptor", true), M("LetGo", true)));
 
         public static readonly ModSpec TooManyEmotes = new ModSpec("FlipMods.TooManyEmotes", "TooManyEmotes", "emote detection",
             "Slimes do not join a player's emote.",
             new TypeSpec("EmoteControllerPlayer", "TooManyEmotes", false, F("allPlayerEmoteControllers"), FP("isPerformingEmote")));
 
         public static readonly ModSpec InteractiveTerminal = new ModSpec("WhiteSpike.InteractiveTerminalAPI", "Interactive Terminal API", "the interactive slime list",
-            "The plain terminal page is used.");
+            "The plain terminal page is used.",
+            new TypeSpec("InteractiveTerminalAPI.UI.InteractiveTerminalManager", "InteractiveTerminalAPI", false, M("RegisterApplication")),
+            new TypeSpec("InteractiveTerminalAPI.UI.Cursor.CursorElement", "InteractiveTerminalAPI", false, M("Create")),
+            new TypeSpec("InteractiveTerminalAPI.UI.Screen.BoxedScreen", "InteractiveTerminalAPI", false, M("Create")),
+            new TypeSpec("InteractiveTerminalAPI.UI.TextElement", "InteractiveTerminalAPI", false, M("Create")),
+            new TypeSpec("InteractiveTerminalAPI.UI.Application.PageApplication`1", "InteractiveTerminalAPI", false, F("initialPage"), F("currentPage")));
 
         public static readonly ModSpec LethalLevelLoader = new ModSpec("imabatby.lethallevelloader", "LethalLevelLoader", "LethalLevelLoader food tags",
             "Food tags are not read; item names decide what slimes eat.",
@@ -76,16 +83,10 @@ namespace GoodForBusiness.Logic.SoftMods
             "The Porter Slime finds traps by a turret or landmine near a delivered item.",
             new TypeSpec("RandomDelivery.DeliveryTracker", "RandomDelivery", true, F("_traps", true)));
 
-        public static readonly ModSpec ShoppingCart = new ModSpec("com.github.WhiteSpike.ShoppingCart", "Shopping Cart", "the shopping cart link",
-            "Slimes do not use shopping carts.",
-            new TypeSpec("CustomItemBehaviourLibrary.AbstractItems.ContainerBehaviour", "CustomItemBehaviourLibrary", false,
-                F("restriction"), F("maximumAmountItems"), M("GetCurrentAmountItems"), F("maximumWeightAllowed", true), F("weightReduceMultiplier", true),
-                M("GetTotalWeight", true), M("DecrementStoredItems", true)));
-
         public static readonly IReadOnlyList<ModSpec> All = new[]
         {
             Gorilla, Raptor, FairAi, HungToDry, TooManyEmotes, InteractiveTerminal, LethalLevelLoader, DawnLib,
-            LethalCasino, CasinoPlus, SellBodies, FarmAndCook, RandomDelivery, ShoppingCart,
+            LethalCasino, CasinoPlus, SellBodies, FarmAndCook, RandomDelivery,
         };
     }
 }

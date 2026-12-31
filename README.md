@@ -64,7 +64,6 @@ None of these is needed. Each one adds something when it is installed.
 | Sell Bodies | The Scavenger Slime. |
 | Farm and Cook | The Cooking Slime and its recipes. |
 | RandomDelivery | The Porter Slime reads the mod's trap list. |
-| Shopping Cart | Slimes use shopping carts. |
 
 ## The most useful settings
 

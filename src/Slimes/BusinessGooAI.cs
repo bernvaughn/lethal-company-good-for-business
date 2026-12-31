@@ -1604,7 +1604,6 @@ namespace GoodForBusiness.Slimes
         private static AudioClip? _bang;
         private AudioSource? _bangAudio;
         private readonly List<Transform> _carryPoints = new List<Transform>();
-        private Transform? _pushPoint;
 
         private bool RunPorter(StartOfRound round, float monster, float turnBack)
         {
@@ -1881,60 +1880,6 @@ namespace GoodForBusiness.Slimes
             try { item.DiscardItemFromEnemy(); } catch (Exception e) { ModLog.WarnEvery("Porter release failed: " + e.Message); }
             item.isHeldByEnemy = false;
             item.EnablePhysics(true);
-        }
-
-        /// <summary>Every peer. A cart item sits in the cart as a child, the way a player puts it there.</summary>
-        [ClientRpc]
-        internal void PorterCartLoadClientRpc(NetworkObjectReference cartRef, NetworkObjectReference itemRef, Vector3 cartLocal)
-        {
-            try
-            {
-                if (!cartRef.TryGet(out var c) || !itemRef.TryGet(out var o)) return;
-                var item = o.GetComponent<GrabbableObject>();
-                if (item == null) return;
-                item.parentObject = null;
-                item.transform.SetParent(c.transform, false);
-                item.transform.localPosition = cartLocal;
-                item.startFallingPosition = cartLocal;
-                item.targetFloorPosition = cartLocal;
-                item.fallTime = 1f;
-                item.hasHitGround = true;
-                item.reachedFloorTarget = true;
-            }
-            catch (System.Exception faultEx)
-            {
-                ModFault.Report("BusinessGooAI.PorterCartLoadClientRpc", faultEx, this);
-            }
-        }
-
-        /// <summary>Every peer. The cart rides in front of the slime, or is let go.</summary>
-        [ClientRpc]
-        internal void PorterPushClientRpc(NetworkObjectReference cartRef, bool on)
-        {
-            try
-            {
-                if (!cartRef.TryGet(out var c)) return;
-                var cart = c.GetComponent<GrabbableObject>();
-                if (cart == null) return;
-                if (!on) { ReleaseFromBody(cart); return; }
-                if (_pushPoint == null)
-                {
-                    var go = new GameObject("PorterPush");
-                    go.transform.SetParent(transform, false);
-                    _pushPoint = go.transform;
-                }
-                float r = EquipmentDrop.BodyRadius(this);
-                _pushPoint.position = transform.position + transform.forward * (r + 0.9f);
-                cart.parentObject = _pushPoint;
-                cart.hasHitGround = false;
-                cart.GrabItemFromEnemy(this);
-                cart.isHeldByEnemy = true;
-                cart.EnablePhysics(false);
-            }
-            catch (System.Exception faultEx)
-            {
-                ModFault.Report("BusinessGooAI.PorterPushClientRpc", faultEx, this);
-            }
         }
 
         /// <summary>Every peer plays the muffled bang when a too-big Porter eats a trap.</summary>

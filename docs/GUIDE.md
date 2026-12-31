@@ -32,7 +32,6 @@ None of these is needed. Each one adds something when it is installed.
 | Sell Bodies | `Entity378.sellbodies` | The Scavenger Slime, which hauls monster bodies. | No Scavenger Slime. |
 | Farm and Cook | `MelanieMelicious.FarmAndCook` | The Cooking Slime and its recipes. | No Cooking Slime. |
 | RandomDelivery | `Timofey.RandomDelivery` | The Porter Slime reads the mod's trap list. | It finds traps by a turret or landmine near a delivered item. |
-| Shopping Cart | `com.github.WhiteSpike.ShoppingCart` | Slimes use shopping carts. | They do not use carts. |
 
 
 Plugin GUIDs and how each mod is read are in [docs/INTERNALS.md](https://github.com/bernvaughn/lethal-company-good-for-business/blob/main/docs/INTERNALS.md).
@@ -52,7 +51,7 @@ Plugin GUIDs and how each mod is read are in [docs/INTERNALS.md](https://github.
 | Forager | A tan wicker basket with an arched handle, berries and a leaf on top | 100 | Collects loose outdoor items that no player has held, within 350 m of the ship (500 m too big). It skips items worth 0 and items on `NeverTakes` (Beer, Chips, Pipe by default). A too-big one carries several per trip. |
 | Cooking | Purple pot with side handles, a chef hat and a little steam | 100 | Needs the Farming and Cooking mod. A grown one is a living crockpot: feed it ingredients and it spits out the cooked dish. A too-big one brings back raw ingredients on each landing (`ForageCountPerSizeStage`, default 0,0,2,4 for stages 0 to 3). |
 | Medic | A party cake with drips, sprinkles and a cherry | 100 | A hurt player presses E on it with empty hands. A bite heals 20 health and costs the Medic health, so it looks smaller. It never kills the Medic. A grown or too-big Medic outside goes to a player under 50 health (`GoesToHurtPlayers`, within 350 m, 500 m too big) by super jump, lands beside them and waits 30 s. A door-size one also comes into the facility for a hurt player there; a too-big one waits at the entrance. |
-| Rescue | Pale silver-white, with a darker silk stripe, in a red helmet with a lamp | 100 | Needs the mod Hung to Dry. A grown one super jumps to a wrapped or hanging teammate within 350 m and cuts them down after 8 seconds beside them. It goes into the facility for a teammate there (`GoesInside`), and comes in for a Snare Flea on a player (`ComesInsideForSnareFlea`). A too-big one goes too, within 500 m, stays outside, and eats a spider that attacks it or comes within 4 m, digests for 120 seconds, then spits out a Silk Bundle (scrap, 40 to 90). |
+| Rescue | Pale silver-white, with a darker silk stripe, in a red helmet with a lamp | 100 | Needs the mod Hung to Dry. A grown one super jumps to a wrapped or hanging teammate within 350 m and cuts them down after 8 seconds beside them. It also frees a tarantula victim who lies collapsed or was let go, and waits while the tarantula holds the player at the burrow. A too-big one frees a player held at the burrow too. It goes into the facility for a teammate there (`GoesInside`), and comes in for a Snare Flea on a player (`ComesInsideForSnareFlea`). A too-big one goes too, within 500 m, stays outside, and eats a spider that attacks it or comes within 4 m, digests for 120 seconds, then spits out a Silk Bundle (scrap, 40 to 90). |
 
 Every kind grows when it has eaten 100 in total. Its size stages follow at 300, 500 and 900 in total (see Size stages).
 

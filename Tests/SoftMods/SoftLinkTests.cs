@@ -44,7 +44,7 @@ public class SoftLinkTests
     }
 
     [Theory, MemberData(nameof(Specs))]
-    public void Absent_logs_one_debug_line_and_looks_nothing_up(string guid)
+    public void Absent_logs_one_info_line_and_looks_nothing_up(string guid)
     {
         var spec = Spec(guid);
         var env = new FakeEnvironment();
@@ -131,6 +131,49 @@ public class SoftLinkTests
         Assert.Null(link.Member(type, member));
     }
 
+    [Theory, MemberData(nameof(RequiredMembers))]
+    public void With_a_member_gone_the_feature_is_off_and_nothing_runs(string guid, string type, string member)
+    {
+        var spec = Spec(guid);
+        var env = EmitFakes.Installed(spec, "9.9.9", omitMember: (type, member));
+        var link = env.Link(spec);
+        Assert.False(link.Ready);
+        Assert.Equal(LinkState.Broken, link.State);
+        Assert.Null(link.TypeOf(type));
+        Assert.Null(link.Member(type, member));
+        int runs = 0;
+        for (int i = 0; i < 50; i++) Assert.Equal(7, link.Guard(() => { runs++; return 1; }, 7, "reading"));
+        Assert.Equal(0, runs);
+        Assert.Equal(1, env.Warnings);
+        Assert.Single(env.Lines);
+    }
+
+    [Theory, MemberData(nameof(RequiredTypes))]
+    public void With_a_type_gone_the_feature_is_off_and_nothing_runs(string guid, string type)
+    {
+        var spec = Spec(guid);
+        var env = EmitFakes.Installed(spec, "9.9.9", omitType: type);
+        var link = env.Link(spec);
+        Assert.False(link.Ready);
+        Assert.Null(link.TypeOf(type));
+        Assert.False(link.Guard(() => true, false, "reading"));
+        Assert.Equal(1, env.Warnings);
+        Assert.Single(env.Lines);
+    }
+
+    [Fact]
+    public void Every_mod_names_at_least_one_type_it_reads()
+        => Assert.All(ModSpecs.All, s => Assert.NotEmpty(s.Types));
+
+    [Fact]
+    public void Interactive_Terminal_API_has_type_and_member_specs()
+    {
+        var spec = ModSpecs.InteractiveTerminal;
+        Assert.All(spec.Types, t => Assert.Equal("InteractiveTerminalAPI", t.Assembly));
+        Assert.Contains(spec.Types, t => t.FullName.EndsWith("InteractiveTerminalManager") && t.Members.Any(m => m.Name == "RegisterApplication"));
+        Assert.Contains(spec.Types, t => t.FullName.EndsWith("PageApplication`1") && t.Members.Any(m => m.Name == "currentPage"));
+    }
+
     [Fact]
     public void A_call_that_throws_every_frame_logs_one_warning_and_runs_once()
     {
@@ -149,12 +192,12 @@ public class SoftLinkTests
     }
 
     [Fact]
-    public void A_full_start_with_no_optional_mod_logs_one_debug_line_per_mod_and_nothing_else()
+    public void A_full_start_with_no_optional_mod_logs_one_info_line_per_mod_and_nothing_else()
     {
         var env = new FakeEnvironment();
         foreach (var s in ModSpecs.All) env.Link(s).Resolve();
         Assert.Equal(ModSpecs.All.Count, env.Lines.Count);
-        Assert.All(env.Lines, l => Assert.Equal(SoftLogLevel.Debug, l.Level));
+        Assert.All(env.Lines, l => Assert.Equal(SoftLogLevel.Info, l.Level));
         Assert.Empty(env.Lookups);
     }
 

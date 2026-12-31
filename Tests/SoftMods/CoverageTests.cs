@@ -17,6 +17,17 @@ public class CoverageTests
     private static string Read(string rel) => File.ReadAllText(Path.Combine(Root(), rel));
 
     [Fact]
+    public void Shopping_cart_has_no_mod_link()
+    {
+        foreach (var file in Directory.GetFiles(Path.Combine(Root(), "src"), "*.cs", SearchOption.AllDirectories))
+        {
+            var source = File.ReadAllText(file);
+            Assert.DoesNotContain("WhiteSpike.ShoppingCart", source);
+            Assert.DoesNotContain("ShoppingCart.", source);
+        }
+    }
+
+    [Fact]
     public void Every_link_has_a_lobby_probe()
     {
         var probes = Regex.Matches(Read("src/Compat/SoftMods.cs"), @"For\(ModSpecs\.(\w+)\)\.Check\(")
@@ -83,5 +94,33 @@ public class CoverageTests
             if (allowed.Contains(name) || f.Contains("/InteractiveTerminal/")) continue;
             Assert.DoesNotContain("PluginInfos", File.ReadAllText(f));
         }
+    }
+
+    /// <summary>Catches that may stay quiet: they guard a lookup that is not a call into the other mod, or they build diagnostic text.</summary>
+    private static readonly string[] QuietCatchFiles = { "Reflect.cs", "SoftMods.cs" };
+    private static readonly string[] QuietCatchBodies = { "a dynamic assembly may refuse", "Station diagnostics failed" };
+
+    [Fact]
+    public void Every_catch_in_Compat_turns_its_feature_off()
+    {
+        // A catch must fail the link, break the call, record a missing member, or set a flag. A silent catch retries every frame.
+        var turnsOff = new Regex(@"\b(Fail|Break\w*|Missing|Off|ConfigFailed|ModFault\.Report)\(|\b_\w*(Broken|off|Off)\b\s*=|\b_\w+\s*=\s*null\s*;");
+        var bad = new List<string>();
+        foreach (var f in Directory.GetFiles(Path.Combine(Root(), "src/Compat"), "*.cs", SearchOption.AllDirectories))
+        {
+            var text = File.ReadAllText(f);
+            var name = Path.GetFileName(f);
+            foreach (Match m in Regex.Matches(text, @"\bcatch\b\s*(\([^)]*\))?\s*\{"))
+            {
+                int depth = 1, i = m.Index + m.Length;
+                while (i < text.Length && depth > 0) { if (text[i] == '{') depth++; else if (text[i] == '}') depth--; i++; }
+                var body = text.Substring(m.Index, i - m.Index);
+                if (turnsOff.IsMatch(body)) continue;
+                int line = text.Take(m.Index).Count(c => c == '\n') + 1;
+                if (QuietCatchFiles.Contains(name) || QuietCatchBodies.Any(q => body.Contains(q))) continue;
+                bad.Add($"{name}:{line}");
+            }
+        }
+        Assert.True(bad.Count == 0, "silent catch in src/Compat: " + string.Join(", ", bad));
     }
 }

@@ -8,7 +8,7 @@ namespace GoodForBusiness.Logic.SoftMods
     public enum LinkState { Unresolved, Absent, Ready, Broken }
 
     /// <summary>
-    /// The one way this mod talks to an optional mod. Absent: the plugin is not loaded, nothing is looked up, one Debug line.
+    /// The one way this mod talks to an optional mod. Absent: the plugin is not loaded, nothing is looked up, one Info line.
     /// Ready: every required type and member was found. Broken: one was not (a changed version) or a call threw; one Warning, then off for good.
     /// </summary>
     public sealed class SoftLink
@@ -48,7 +48,7 @@ namespace GoodForBusiness.Logic.SoftMods
             State = LinkState.Absent;
             if (!_env.TryGetPlugin(Spec.Guid, out var version))
             {
-                _log(SoftLogLevel.Debug, $"{Spec.Name} not installed; {Spec.Feature} off.");
+                _log(SoftLogLevel.Info, $"{Spec.Name} not installed; {Spec.Feature} off.");
                 return;
             }
             Version = version ?? "";

@@ -4,6 +4,28 @@ Nothing here is tested yet. The owner runs it with the Steam Machine modpack and
 
 Setup: host plus one client, same modpack and same config file. Turn on `DebugLogging`.
 
+## Tested versions
+
+The version of each optional mod that the code was written against. "Checked by" says how the names in `ModSpecs` were confirmed. "Play-tested" is "No" unless a person ran the mod in a game. Nobody has play-tested the mods marked "No" against this release.
+
+| Mod | GUID | Version | Checked by | Play-tested |
+|-----|------|---------|------------|-------------|
+| Lethal Gorilla | bcs4313_Gorilla | 1.4.1 | read from the mod's code when the link was written | No |
+| JPOG Raptor | JPOGRaptor | 1.1.0 | read from the mod's code when the link was written | No |
+| FairAI | GoldenKitten.FairAI | 1.6.2 | read from the mod's code when the link was written | No |
+| Hung to Dry | Militus.HungToDry | 1.25.2 | read from the mod's code when the link was written | No |
+| TooManyEmotes | FlipMods.TooManyEmotes | 2.3.17 | read from the mod's code when the link was written | No |
+| Interactive Terminal API | WhiteSpike.InteractiveTerminalAPI | 1.3.3 | compiled against the pinned DLL; every spec name checked by reflection on 2026-12-31 | No |
+| LethalLevelLoader | imabatby.lethallevelloader | 1.7.13 | checked by decompile on 2026-12-31 (Thunderstore package) | No |
+| DawnLib | com.github.teamxiaolan.dawnlib | 0.9.27 | checked by decompile on 2026-12-31 (Thunderstore package) | No |
+| Lethal Casino | mrgrm7.LethalCasino | 1.1.3 | read from the mod's code when the link was written | No |
+| Lethal Casino Plus | LittleMarkoG.LethalCasinoPlus | 1.8.34 | read from the mod's code when the link was written | No |
+| Sell Bodies | Entity378.sellbodies | 1.14.1 | read from the mod's code when the link was written (SellBodiesFixed) | No |
+| Farm and Cook | MelanieMelicious.FarmAndCook | 1.6.1 | read from the mod's code when the link was written (Craft Core 1.2.8) | No |
+| RandomDelivery | Timofey.RandomDelivery | 1.5.5 | checked by decompile on 2026-12-31 (Thunderstore package) | No |
+
+Each mod also has a unit test with a fake assembly that lacks each name in turn (`Tests/SoftMods/SoftLinkTests.cs`). A missing mod logs one Info line. A missing name logs one Warning and turns the feature off.
+
 ## LethalLevelLoader
 
 - [ ] The game starts and the mod loads with no errors in the log.
@@ -65,7 +87,10 @@ With the mod installed (owner play test):
 3. Grow it to a too-big stage. Spawn a Bunker Spider (or a Hung to Dry spider) by it, and check that every player sees the spider pulled in and shrink. Check that a second spider is not eaten for `DigestSeconds`, and that the slime can be hurt while it digests.
 4. After the digest, check that it spits a Silk Bundle, and that the bundle sells at the Company desk for a value in `SilkBundleValueRange`.
 5. Edit `EatsMonsters` and check that only the listed names are eaten.
-6. Turn on `DebugLogging` and check that each rescue and each spider eaten writes one log line.
+6. With `DebugLogging` on, get bitten by a Hung to Dry tarantula near a grown Rescue Slime. Check that the slime waits while you are dragged and while you are held at the burrow, and that it frees you once you are let go.
+7. Do the same with a too-big Rescue Slime. Check that it frees you while you are held at the burrow, or eats the tarantula first and you end up free.
+8. After step 6 or 7, check that you can move and are not stuck in the burrow.
+9. Turn on `DebugLogging` and check that each rescue and each spider eaten writes one log line.
 
 Remove Hung to Dry and check that the game starts with no error, the log says the Rescue kind needs Hung to Dry, and eggs never hatch into it.
 ## Lethal Casino (Casino Slime)

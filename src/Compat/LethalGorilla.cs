@@ -89,7 +89,7 @@ namespace GoodForBusiness.Compat
             {
                 var enemies = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
                 if (enemies == null) return list;
-                float range = _alertRange?.GetValue(null) is float r && r > 0f ? r : DefaultAlertRange;
+                float range = _alertRange is { IsStatic: true } && _alertRange.GetValue(null) is float r && r > 0f ? r : DefaultAlertRange;
                 var others = new List<EnemyAI>();
                 var spots = new List<(float x, float z)>();
                 foreach (var e in enemies)

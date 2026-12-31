@@ -80,7 +80,7 @@ namespace GoodForBusiness.Compat
                 if (!IsRaptor(r)) return "not a raptor";
                 return Logic.RaptorDraw.WhyNotTaken(r.currentBehaviourStateIndex, r.targetPlayer != null, _responding!.GetValue(r) is true, Held.ContainsKey(r));
             }
-            catch (Exception e) { return e.Message; }
+            catch (Exception e) { Link.Fail("reading raptor state failed (" + e.Message + ")"); return e.Message; }
         }
 
         /// <summary>Owner only. Holds the raptor on the slime: it answers a help call at the slime. Only a pounce in progress cannot be steered.</summary>
@@ -104,15 +104,13 @@ namespace GoodForBusiness.Compat
         /// <summary>Each lure tick: keep the hold alive.</summary>
         public static void KeepTarget(EnemyAI r, Transform slime)
         {
-            try { if (IsRaptor(r) && Held.ContainsKey(r)) Held[r] = (slime, Time.time + HoldSeconds); }
-            catch { }
+            if (IsRaptor(r) && Held.ContainsKey(r)) Held[r] = (slime, Time.time + HoldSeconds);
         }
 
         /// <summary>The lure ended: the raptor goes back to its own behavior at its next tick.</summary>
         public static void Release(EnemyAI r)
         {
-            try { if (r != null && Held.ContainsKey(r)) Held[r] = (Held[r].slime, 0f); }
-            catch { }
+            if (r != null && Held.ContainsKey(r)) Held[r] = (Held[r].slime, 0f);
         }
 
         // Runs before the raptor's own AI tick. Never throws.
@@ -166,7 +164,11 @@ namespace GoodForBusiness.Compat
                     return;
                 }
             }
-            catch { }
+            catch (Exception e)
+            {
+                _stateHelper = null;
+                ModLog.Debug("JPOG Raptor state helper failed; using the previous-state field instead (" + (e.InnerException?.Message ?? e.Message) + ").");
+            }
             r.previousBehaviourStateIndex = (int)Logic.RaptorState.Searching;
         }
 

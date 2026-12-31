@@ -20,7 +20,6 @@ namespace GoodForBusiness
     [BepInDependency(Compat.FarmAndCook.CraftCoreGuid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.FarmAndCook.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.RandomDelivery.Guid, BepInDependency.DependencyFlags.SoftDependency)]
-    [BepInDependency(Compat.ShoppingCart.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.SellBodies.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class GoodForBusinessPlugin : BaseUnityPlugin
     {
@@ -71,11 +70,13 @@ namespace GoodForBusiness
 #if GFB_ITAPI
             try
             {
-                if (BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey(Compat.InteractiveTerminalBridge.Guid)) RegisterInteractiveTerminal();
+                var link = Compat.SoftMods.For(Logic.SoftMods.ModSpecs.InteractiveTerminal);
+                if (link.Ready) RegisterInteractiveTerminal();
             }
             catch (System.Exception e)
             {
-                ModLog.Warn("Could not add the interactive slime list. The plain page still works: " + e.Message);
+                Compat.InteractiveTerminalBridge.AppRegistered = false;
+                Compat.SoftMods.For(Logic.SoftMods.ModSpecs.InteractiveTerminal).Fail("registering the slime list failed (" + e.GetType().Name + ": " + e.Message + ")");
             }
 #endif
         }

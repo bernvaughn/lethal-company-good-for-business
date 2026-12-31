@@ -25,6 +25,32 @@ namespace GoodForBusiness.Tests
             Assert.Equal("turned off in config", KindConversion.Reason(KindState.OffByConfig));
         }
 
+        public static IEnumerable<object[]> ModGatedKinds() => SlimeKindTable.All.Where(d => d.RequiredModGuid != null).Select(d => new object[] { d.Kind });
+
+        [Fact]
+        public void The_mod_gated_kinds_are_rescue_scavenger_casino_and_cooking()
+            => Assert.Equal(new[] { SlimeType.Rescue, SlimeType.Scavenger, SlimeType.Casino, SlimeType.Cooking },
+                SlimeKindTable.All.Where(d => d.RequiredModGuid != null).Select(d => d.Kind).ToArray());
+
+        [Theory, MemberData(nameof(ModGatedKinds))]
+        public void A_kind_whose_mod_is_gone_is_unavailable_and_never_picked(SlimeType kind)
+        {
+            var def = SlimeKindTable.All.Single(d => d.Kind == kind);
+            foreach (bool configOn in new[] { true, false })
+            {
+                var state = SlimeKindTable.State(def, configOn, _ => false);
+                Assert.Equal(KindState.OffMissingMod, state);
+                Assert.True(KindConversion.IsUnavailable(state));
+            }
+            var rows = SlimeKindTable.All
+                .Select(d => (d.Kind, !KindConversion.IsUnavailable(SlimeKindTable.State(d, true, _ => false)), 10))
+                .ToList();
+            Assert.False(rows.Single(r => r.Kind == kind).Item2);
+            for (int roll = 0; roll < 500; roll++) Assert.NotEqual(kind, KindConversion.PickReplacement(rows, roll));
+            // With the mod back, the same kind is available again.
+            Assert.False(KindConversion.IsUnavailable(SlimeKindTable.State(def, true, _ => true)));
+        }
+
         [Fact]
         public void PickSkipsUnavailableAndZeroWeight()
         {

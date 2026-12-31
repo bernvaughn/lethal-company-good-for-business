@@ -13,6 +13,22 @@ namespace GoodForBusiness.Tests
         public void HeldBeforeScrapMayBeCarried() => Assert.Null(PorterRules.LeftOutWhy(Ok()));
 
         [Fact]
+        public void FreshDeliveryInACartStaysThere()
+        {
+            var f = new PorterItemFacts { Name = "Flashlight", FromDropship = true, HasParent = true, InContainer = true };
+            Assert.Null(PorterRules.LeftOutWhy(f));
+            f.InCart = true;
+            Assert.Equal("in a shopping cart", PorterRules.LeftOutWhy(f));
+        }
+
+        [Fact]
+        public void FreshlyDeliveredCartIsNeverCarried()
+        {
+            var f = new PorterItemFacts { Name = "shopping cart", FromDropship = true };
+            Assert.Equal("never carried (shopping cart)", PorterRules.LeftOutWhy(f));
+        }
+
+        [Fact]
         public void DeliveredItemMayBeCarried()
         {
             var f = new PorterItemFacts { Name = "Flashlight", FromDropship = true };
@@ -124,16 +140,6 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void CartRoomObeysCountWeightAndTheHardCap()
-        {
-            Assert.Equal(4, PorterRules.CartRoom(2, 6, 0f, 0f, 0f, true, false));
-            Assert.Equal(0, PorterRules.CartRoom(6, 6, 0f, 0f, 0f, true, false));
-            Assert.Equal(3, PorterRules.CartRoom(0, 99, 10f, 40f, 10f, true, true));
-            Assert.Equal(PorterRules.MaxCarry - 28, PorterRules.CartRoom(28, 999, 0f, 0f, 0f, false, false));
-            Assert.Equal(0, PorterRules.CartRoom(0, 0, 0f, 0f, 0f, true, false));
-        }
-
-        [Fact]
         public void CarrySlotsDifferAndStayInTheBody()
         {
             var seen = new System.Collections.Generic.HashSet<(float, float, float)>();
@@ -220,7 +226,7 @@ namespace GoodForBusiness.Tests
         [InlineData("ship", "in the ship (1.5 m from the ship)")]
         [InlineData("factory", "in the facility")]
         [InlineData("counter", "on the Company counter")]
-        [InlineData("cart", "in a container")]
+        [InlineData("cart", "in a shopping cart")]
         public void PlayerDropLocationsAreRefused(string kind, string why)
         {
             var f = new PorterItemFacts { Name = "Cup", HasBeenHeld = true };
@@ -228,7 +234,7 @@ namespace GoodForBusiness.Tests
             if (kind == "ship") { f.InShipRoom = true; f.ShipMeters = 1.5f; }
             if (kind == "factory") f.InFactory = true;
             if (kind == "counter") f.OnCompanyCounter = true;
-            if (kind == "cart") f.InContainer = true;
+            if (kind == "cart") f.InCart = true;
             Assert.Equal(why, PorterRules.LeftOutWhy(f));
         }
 
