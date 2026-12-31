@@ -147,7 +147,7 @@ Each changes a default only. No old value moves or rewrites (`CLAUDE.md`, config
 | # | Setting | Now | Proposed | Reason |
 |---|---|---|---|---|
 | 1 | `Slime Egg` `Rarity` | 15 | 25 | Brings the first egg from 5 to 10 landings on a W 1000 to 1500 moon to about 3 to 6. Section 2. |
-| 2 | `Danger` `DeadSlimeValueShare` | 0.8 | 0.6 | Cuts the savings-box effect, and the food profit from 1.6 to 1.2 times. Section 5. |
+| 2 | `Danger` `DeadSlimeValueShare` | 0.8 | 0.6 (not adopted) | Cuts the savings-box effect, and the food profit from 1.6 to 1.2 times. Section 5. |
 | 3 | `Grown Slime` `StageGrowthCosts` | 200,200,400 | keep | Growth is fast already. Do not lower. Section 3. |
 | 4 | `Slime Egg` `StorePrice` | 60 | keep | A fair long-term buy. Section 6. |
 | 5 | `Danger` `FightBackMinStage` | 2 | keep | Combat needs a play test first. Section 7. |
@@ -157,7 +157,11 @@ Proposals 1 and 2 need a check of the vanilla numbers first. A follow-up task sh
 
 ## 10. Owner decision
 
-Pending. The owner question is asked after this PR opens. The answer goes here.
+Answered 2026-12-31 by the owner: **egg only.**
+
+- **Adopt:** egg `Rarity` default 15 to 25. A follow-up task changes the default only. No existing config value is changed or reinterpreted.
+- **Keep:** `DeadSlimeValueShare` stays 0.8. The food bonus stays as it is. A Dead Slime worth more than the scrap that fed it is **intended, not a bug**. It rewards players who prepare food: they get more scrap back if the slime dies. This replaces the "risk" reading in section 5 and proposal 2.
+- **Keep:** growth costs, egg store price, fight-back and damage defaults.
 
 ## 11. Not play tested
 
