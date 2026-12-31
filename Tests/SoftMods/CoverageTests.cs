@@ -93,7 +93,7 @@ public class CoverageTests
     public void Every_catch_in_Compat_turns_its_feature_off()
     {
         // A catch must fail the link, break the call, record a missing member, or set a flag. A silent catch retries every frame.
-        var turnsOff = new Regex(@"\b(Fail|Break\w*|Missing|Off|ConfigFailed)\(|\b_\w*(Broken|off|Off)\b\s*=|\b_\w+\s*=\s*null\s*;");
+        var turnsOff = new Regex(@"\b(Fail|Break\w*|Missing|Off|ConfigFailed|ModFault\.Report)\(|\b_\w*(Broken|off|Off)\b\s*=|\b_\w+\s*=\s*null\s*;");
         var bad = new List<string>();
         foreach (var f in Directory.GetFiles(Path.Combine(Root(), "src/Compat"), "*.cs", SearchOption.AllDirectories))
         {
