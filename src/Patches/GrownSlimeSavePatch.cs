@@ -14,13 +14,22 @@ namespace GoodForBusiness.Patches
     internal static class GrownSlimeLoadPatch
     {
         [HarmonyPrefix]
-        private static void Prefix() => KindConverter.BeginLoad();
+        private static void Prefix()
+        {
+            try { KindConverter.BeginLoad(); GrownSlimeStore.CheckFormat(); }
+            catch (System.Exception e) { ModLog.Warn($"Mod load setup failed: {e.Message}"); }
+        }
 
         [HarmonyPostfix]
         private static void Postfix()
         {
-            GrownSlimeStore.Load();
-            KindConverter.EndLoad();
+            try { GrownSlimeStore.Load(); }
+            catch (System.Exception e) { ModLog.Warn($"Grown slime load failed: {e.Message}"); }
+            finally
+            {
+                try { KindConverter.EndLoad(); }
+                catch (System.Exception e) { ModLog.Warn($"Mod load cleanup failed: {e.Message}"); }
+            }
         }
     }
 

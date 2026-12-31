@@ -5,6 +5,7 @@
 - A missing optional mod now logs one Info line (it was Debug). Interactive Terminal API has type and member checks, and its slime list only registers when the link is ready.
 - Calls into Lethal Casino, Casino Plus, JPOG Raptor, Shopping Cart, Sell Bodies and Farm and Cook turn their feature off with one log line on the first failure. They no longer fail again every frame. A test rejects a silent catch in `src/Compat`.
 - COMPATIBILITY_TESTING.md lists the tested version of each optional mod.
+- Save safety: the save has a format number. A bad, unknown or newer grown slime entry no longer breaks loading or erases data, and a save or load error in a slime item can no longer stop the game's own item loop. Tests now round-trip every kind and state.
 - New: one short HUD tip at the first egg, hatch, feed, grown slime and too-big slime, once per save for each player. `[General] ShowFirstTimeTips` (default true) turns them off.
 
 ## 0.1.2 - 2026-12-31

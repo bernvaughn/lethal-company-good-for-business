@@ -39,6 +39,7 @@ One evening. Two players. Tick each box. Write the result at the end.
 - [ ] Host hatches and feeds slimes, then goes to orbit.
 - [ ] The second player joins now. They see every slime, its size and its fed count.
 - [ ] They can feed a slime.
+- [ ] Bestiary scans: the host saved a slime scan in an earlier session and reloads that save in orbit. The client joins late and does not scan anything. The client opens the terminal and types `slimes`, then `info` for the scanned kind. The kind shows as scanned with the full page. Then the client leaves, rejoins and repeats this. (Not play-tested. Vanilla `SyncTerminalValuesClientRpc` should send the ids. If this fails, send `SlimeLore.WriteScans` from the host in a named message.)
 
 ## 3. Client disconnects while holding an egg
 
