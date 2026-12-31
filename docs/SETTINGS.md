@@ -41,7 +41,7 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 
 | Key | Default | Meaning |
 |---|---|---|
-| `Rarity` | 15 | How often the egg spawns as scrap on every moon. 0 turns it off. |
+| `Rarity` | 25 | How often the egg spawns as scrap on every moon. 0 turns it off. |
 | `RarityOverrides` | empty | Per-moon rarity, for example `Titan:40,Rend:0`. |
 | `Value` | 5 | Scrap value of the egg. A bought egg sells for the same value. |
 | `StorePrice` | 60 | Price in the Company store, 0 to 9999. Needs a restart. |

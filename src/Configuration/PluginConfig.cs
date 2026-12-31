@@ -452,7 +452,7 @@ namespace GoodForBusiness.Configuration
             BindKinds(config);
 
             // Slime egg
-            EggRarity = Bind(config, "Slime Egg", "Rarity", 15,
+            EggRarity = Bind(config, "Slime Egg", "Rarity", 25,
                 new ConfigDescription("How often the egg spawns as scrap, on every moon. Higher is more often. 0 turns it off.",
                     new AcceptableValueRange<int>(ConfigRules.RarityMin, int.MaxValue)));
             EggRarityOverrides = Bind(config, "Slime Egg", "RarityOverrides", "",

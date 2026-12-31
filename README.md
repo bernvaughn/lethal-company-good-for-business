@@ -73,7 +73,7 @@ The most useful settings:
 - `EnableMod` (default true): turns the mod on. It must match on all players.
 - `DebugLogging` (default true): writes detailed lines to the log.
 - `[Slime Kinds]`: the host turns each kind on or off.
-- `[Slime Egg]` `Rarity` (default 15) and `StorePrice` (default 60): how often eggs spawn and what the store charges.
+- `[Slime Egg]` `Rarity` (default 25) and `StorePrice` (default 60): how often eggs spawn and what the store charges.
 - `NeverEatNames` (default `Apparatus, Shopping Cart, Belt bag, Utility Belt, Key`): items a slime refuses.
 - `SuperJumpEnabled` (default true): false makes slimes walk and use plain launches instead of super jumps.
 - `BounceOnSlimes` (default true): false gives the game's normal fall damage.
