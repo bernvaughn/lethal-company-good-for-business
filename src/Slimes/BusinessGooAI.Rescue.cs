@@ -40,7 +40,7 @@ namespace GoodForBusiness.Slimes
                 {
                     Id = (ulong)index,
                     Hung = HungToDryApi.IsHung(p),
-                    OnGround = HungToDryApi.IsOnGround(p),
+                    OnGround = HungToDryApi.IsOnGround(p) || RescueRules.IsBittenTarget(HungToDryApi.VenomState(p), HungToDryApi.InTarantulaJaws(p)),
                     Buried = HungToDryApi.IsBuried(p),
                     Dormant = HungToDryApi.IsDormant(p),
                     SpiderDistance = NearestMonsterTo(cocoon, out var guard),
@@ -294,10 +294,13 @@ namespace GoodForBusiness.Slimes
                 case RescueAction.Free:
                     {
                         bool still = target != null && HungToDryApi.IsWrapped(target);
+                        if (still) HungToDryApi.TarantulaLetGo(target!); // or its tarantula keeps hold of them
                         bool sent = still && HungToDryApi.CutDown(target!);
+                        // The host applies the cut at once. A player still wrapped here sprang a mask trap, so no dance yet.
+                        bool freed = sent && !target!.isPlayerDead && !HungToDryApi.IsWrapped(target);
                         if (DebugOn)
-                            ModLog.Debug($"Rescue Slime cut down {(target != null ? target.playerUsername : "nobody")} after {cfg.RescueSeconds.Value:0} s, {(_rInsideTarget ? "inside" : "outside")}: {(sent ? "sent" : "already free or refused")}.");
-                        if (sent) Celebrate(DanceReason.Rescued);
+                            ModLog.Debug($"Rescue Slime cut down {(target != null ? target.playerUsername : "nobody")} after {cfg.RescueSeconds.Value:0} s, {(_rInsideTarget ? "inside" : "outside")}: {(freed ? "free" : sent ? "sent, still wrapped" : "already free or refused")}.");
+                        if (freed) Celebrate(DanceReason.Rescued);
                         _rHoldUntil = Time.time + SlimeDance.Seconds + 0.5f;
                         _rNextPick = Time.time + 2f;
                         _rTarget = -1;

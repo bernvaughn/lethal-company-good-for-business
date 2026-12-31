@@ -13,6 +13,18 @@ namespace GoodForBusiness.Tests
         private static RescueCandidate Cand(float route, RescueRouteWhy why = RescueRouteWhy.Nav) =>
             new RescueCandidate { Id = 1, Distance = route, Straight = route * 0.8f, Hung = true, RouteOk = true, RouteWhy = why, SpiderDistance = 100f };
 
+        [Theory]
+        [InlineData("LetGo", false, true)]
+        [InlineData("HeldAtBurrow", true, true)]
+        [InlineData("Collapsed", false, true)]
+        [InlineData("Collapsed", true, false)]
+        [InlineData("Stumbling", false, false)]
+        [InlineData("PulledOut", false, false)]
+        [InlineData("None", false, false)]
+        [InlineData(null, false, false)]
+        public void TarantulaVictimsAreTargetsWhenNotBeingDragged(string? state, bool inJaws, bool target)
+            => Assert.Equal(target, RescueRules.IsBittenTarget(state, inJaws));
+
         [Fact] public void DefaultsAre350And500() { Assert.Equal(350f, RescueRules.DefaultRescueRange); Assert.Equal(500f, RescueRules.DefaultRescueRangeTooBig); }
 
         [Fact] public void RangeForUsesTheTooBigRange() { Assert.Equal(80f, RescueRules.RangeFor(false, 80f, 150f)); Assert.Equal(150f, RescueRules.RangeFor(true, 80f, 150f)); }

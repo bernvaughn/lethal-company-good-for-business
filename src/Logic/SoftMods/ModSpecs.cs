@@ -32,7 +32,9 @@ namespace GoodForBusiness.Logic.SoftMods
         public static readonly ModSpec HungToDry = new ModSpec("Militus.HungToDry", "Hung to Dry", "Rescue Slimes",
             "The Rescue Slime and the silk bundle are not added.",
             new TypeSpec("HungToDry.HungToDryAPI", "HungToDry", false, M("IsWrapped"), M("IsHung"), M("IsOnGround"), M("IsBuried"), M("IsDormant"),
-                M("GetCocoonPosition"), M("CutDown"), M("GetWrappedPlayers")));
+                M("GetCocoonPosition"), M("CutDown"), M("GetWrappedPlayers")),
+            // Optional: the tarantula calls came with API version 3. Without them the rest still works.
+            new TypeSpec("HungToDry.HungToDryAPI+Tarantula", "HungToDry", true, M("GetVenomState", true), M("GetCaptor", true), M("LetGo", true)));
 
         public static readonly ModSpec TooManyEmotes = new ModSpec("FlipMods.TooManyEmotes", "TooManyEmotes", "emote detection",
             "Slimes do not join a player's emote.",
