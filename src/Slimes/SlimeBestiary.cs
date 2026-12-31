@@ -72,7 +72,7 @@ namespace GoodForBusiness.Slimes
                 case "DistractionCost": return N(c.GrowthCostFor(SlimeType.Distraction));
                 case "NoticeMeters": return N(c.DistractionNoticeMeters.Value);
                 case "CookingCost": return N(c.GrowthCostFor(SlimeType.Cooking));
-                case "DoorLimitStage": return N(c.DoorLimitStage.Value);
+                case "DoorLimitStage": return N(Configuration.SessionSettings.Get(c.DoorLimitStage));
                 case "TripSeconds": return N(c.BeeLoverTripSeconds.Value);
                 case "BeehiveValue": return N(c.SlimedBeehiveValue.Value);
                 case "GrownLightMeters": return N(c.LanternGrownLightRange.Value);

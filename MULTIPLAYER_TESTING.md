@@ -146,3 +146,10 @@ With a host and one client: type `slimes list` on both. Check that both see the 
 - Orbit: the links let go from the bottom; each slime drifts to its own orbit. Compare two screens: each slime is at the same spot in its orbit.
 - Landing: the slimes gather into the chain and drop off near the ground. Check the log for the `Ship chain: take-off` and `Ship chain: landing` lines and any `could not reach the chain in time` line.
 6. Kill a grown slime with a client watching: the client sees it swell and pop, sees goo blobs land and fade, and hears the splat. The Dead Slime is grabbable at once. Repeat with a rocket or landmine: a bigger burst, and the Dead Slime lands a few metres away.
+
+## Version and settings check
+
+- [ ] Both players use the same config and version: no tip. The host log says the player has the host's version and settings.
+- [ ] The client changes `[Feeding] NeverEatNames`: the client sees the settings tip. The client log lists the key with both values. The host log names the player.
+- [ ] A 0.1.2 client joins: the host log names the player after 20 seconds. The client sees no crash.
+- [ ] After the client leaves and loads a game alone, its own `NeverEatNames` applies again and its config file is unchanged.

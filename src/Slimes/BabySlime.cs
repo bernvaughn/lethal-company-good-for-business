@@ -66,7 +66,7 @@ namespace GoodForBusiness.Slimes
 
         private float TargetScale()
         {
-            if (_item != null) return BabySizeRules.ItemScale(_sync!.PersonalSize, GoodForBusinessPlugin.ModConfig.BabySize.Value, SlimeBody.BabyBoost);
+            if (_item != null) return BabySizeRules.ItemScale(_sync!.PersonalSize, Configuration.SessionSettings.Get(GoodForBusinessPlugin.ModConfig.BabySize), SlimeBody.BabyBoost);
             return SlimeBody.Scale(SizeConfig.StageScale(CreatureStage), _sync!.PersonalSize, _sync.SizeFill);
         }
 
@@ -128,7 +128,7 @@ namespace GoodForBusiness.Slimes
             if (_sync == null || local == null) return BiteVerdict.Dead;
             var cfg = GoodForBusinessPlugin.ModConfig;
             var goo = _sync.Goo;
-            int step = MedicBites.HealthStep(SlimeHealth.ForStage(SlimeHealth.Parse(cfg.GrownSlimeHealthPerSizeStage.Value), 0), cfg.MedicBiteSteps.Value);
+            int step = MedicBites.HealthStep(SlimeHealth.ForStage(SlimeHealth.Parse(Configuration.SessionSettings.Get(cfg.GrownSlimeHealthPerSizeStage)), 0), Configuration.SessionSettings.Get(cfg.MedicBiteSteps));
             int hp = goo != null ? (int)Mathf.Floor(goo.Health.Value + 0.001f) : 0;
             return MedicBites.Check(_sync.SlimeKind, _sync.Grown.Value && goo != null, hp, step, local.health, MedicBites.MaxPlayerHealth, local.isPlayerDead);
         }
@@ -554,7 +554,7 @@ namespace GoodForBusiness.Slimes
                     _lastVerdict = verdict;
                     _lastBabyInHand = babyInHand;
                     int feedValue = HeldItems.FeedValue(heldNow);
-                    int mult = GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value;
+                    int mult = Configuration.SessionSettings.Get(GoodForBusinessPlugin.ModConfig.FoodMultiplier);
                     bool food = FoodCheck.IsFood(heldNow);
                     int fedValue = FoodRules.FedAmount(feedValue, food, mult);
                     var goo = _sync.Goo;
@@ -592,7 +592,7 @@ namespace GoodForBusiness.Slimes
             }
             if (_scan != null)
             {
-                if (grown && _sync.SlimeKind == SlimeType.Scout) _scan.maxRange = (int)GoodForBusinessPlugin.ModConfig.ScoutScanRange.Value;
+                if (grown && _sync.SlimeKind == SlimeType.Scout) _scan.maxRange = (int)Configuration.SessionSettings.Get(GoodForBusinessPlugin.ModConfig.ScoutScanRange);
                 _scan.headerText = (grown ? "" : "Baby ") + Growth.KindName(_sync.SlimeKind);
                 _scan.creatureScanID = SlimeBestiary.FileId(_sync.SlimeKind);
                 bool plainScan = _item != null || !grown;
@@ -676,7 +676,7 @@ namespace GoodForBusiness.Slimes
         {
             if (!ModLog.DebugOn) return;
             bool baby = _item != null || !_sync!.Grown.Value;
-            float setting = baby ? GoodForBusinessPlugin.ModConfig.BabySize.Value : SizeConfig.StageScale(CreatureStage);
+            float setting = baby ? Configuration.SessionSettings.Get(GoodForBusinessPlugin.ModConfig.BabySize) : SizeConfig.StageScale(CreatureStage);
             var goo = _sync!.Goo;
             float health = goo != null ? goo.Health.Value : 0f;
             string details = goo == null ? "" : $", health {health:F4}, max health {goo.MaxHealth.Value}, carry {health - Mathf.Floor(health):F4}";

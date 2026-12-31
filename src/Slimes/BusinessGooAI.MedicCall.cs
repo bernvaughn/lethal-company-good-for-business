@@ -29,7 +29,7 @@ namespace GoodForBusiness.Slimes
         private bool MedicCanBite(PlayerControllerB p)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
-            int step = MedicBites.HealthStep(SlimeHealth.ForStage(SlimeHealth.Parse(cfg.GrownSlimeHealthPerSizeStage.Value), 0), cfg.MedicBiteSteps.Value);
+            int step = MedicBites.HealthStep(SlimeHealth.ForStage(SlimeHealth.Parse(Configuration.SessionSettings.Get(cfg.GrownSlimeHealthPerSizeStage)), 0), Configuration.SessionSettings.Get(cfg.MedicBiteSteps));
             var v = MedicBites.Check(SlimeType.Medic, true, (int)Mathf.Floor(enemyHP + 0.001f), step, p.health, MedicBites.MaxPlayerHealth, p.isPlayerDead);
             return v != BiteVerdict.TooSmall;
         }

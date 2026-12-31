@@ -58,6 +58,8 @@
     <Compile Include="src/Core/ModTips.cs" />
     <Compile Include="src/PluginInfo.cs" />
     <Compile Include="src/Configuration/PluginConfig.cs" />
+    <Compile Include="src/Configuration/SessionSettings.cs" />
+    <Compile Include="src/Core/HostSettingsCheck.cs" />
     <Compile Include="src/Patches/*.cs" />
     <Compile Include="src/Bees/*.cs" />
     <Compile Include="src/Api/*.cs" />
