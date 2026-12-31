@@ -1,6 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
+using System;
+using System.Runtime.CompilerServices;
 using GoodForBusiness.Logic;
+using GoodForBusiness.Logic.SoftMods;
 using GoodForBusiness.Slimes;
 using InteractiveTerminalAPI.UI;
 using InteractiveTerminalAPI.UI.Application;
@@ -13,7 +16,21 @@ namespace GoodForBusiness.Compat.InteractiveTerminal
     /// <summary>The slime list as an Interactive Terminal API app. Only compiled when that mod's DLL is present.</summary>
     internal sealed class SlimeListApp : PageApplication<CursorElement>
     {
-        public override void Initialization() => ShowList(0);
+        public override void Initialization() => Safe(() => ShowList(0));
+
+        /// <summary>A throw inside the other mod's screen turns the list off and returns to the plain page, once.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private void Safe(Action body)
+        {
+            try { body(); }
+            catch (Exception e)
+            {
+                InteractiveTerminalBridge.AppRegistered = false;
+                SoftMods.For(ModSpecs.InteractiveTerminal).Fail("the slime list screen failed (" + e.GetType().Name + ": " + e.Message + ")");
+                try { ScreenExit(); }
+                catch (Exception) { SoftMods.For(ModSpecs.InteractiveTerminal).Fail("leaving the slime list failed"); }
+            }
+        }
 
         /// <summary>Keeps the slime order: the F key would sort by name.</summary>
         protected override void ChangeSorting() { }
@@ -32,7 +49,7 @@ namespace GoodForBusiness.Compat.InteractiveTerminal
                 {
                     var lines = SlimeRoster.RowLines(row);
                     var captured = row;
-                    elements.Add(CursorElement.Create(lines[0], string.Join("\n", lines.Skip(1)), () => ShowDetail(captured)));
+                    elements.Add(CursorElement.Create(lines[0], string.Join("\n", lines.Skip(1)), () => Safe(() => ShowDetail(captured))));
                 }
                 if (elements.Count == 0) elements.Add(CursorElement.Create("Close", "", () => ScreenExit()));
                 var menu = CursorMenu<CursorElement>.Create(0, '>', elements.ToArray());
@@ -62,7 +79,7 @@ namespace GoodForBusiness.Compat.InteractiveTerminal
             string text = lore == null
                 ? ""
                 : IsScanned(row.Kind) ? lore.Text(SlimeBestiary.Values(GoodForBusinessPlugin.ModConfig), GoodForBusinessPlugin.ModConfig.ClassicLooks.Value) : SlimeLore.LockedText(lore);
-            var menu = CursorMenu<CursorElement>.Create(0, '>', new[] { CursorElement.Create("Back", "", () => ShowList(listPage)) });
+            var menu = CursorMenu<CursorElement>.Create(0, '>', new[] { CursorElement.Create("Back", "", () => Safe(() => ShowList(listPage))) });
             var elements = new ITextElement[] { TextElement.Create(SlimeRoster.DetailText(row, text).TrimEnd()), TextElement.Create(" "), menu };
             SwitchScreen(BoxedScreen.Create(SlimeRoster.NameOf(row.Kind).ToUpperInvariant(), elements), menu, false);
         }

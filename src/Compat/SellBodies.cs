@@ -37,8 +37,7 @@ namespace GoodForBusiness.Compat
         public static bool IsBody(GrabbableObject item)
         {
             if (item == null || !Usable) return false;
-            try { return item.GetComponent(_syncer!) != null; }
-            catch (Exception) { return false; }
+            return Link.Guard(() => item.GetComponent(_syncer!) != null, false, "checking a body");
         }
 
         /// <summary>Sell Bodies' price multiplier settings, read live from its config.</summary>
@@ -48,9 +47,18 @@ namespace GoodForBusiness.Compat
             public float Value;
         }
 
+        private static bool _configBroken;
+
+        private static void ConfigFailed(string what, Exception e)
+        {
+            if (_configBroken) return;
+            _configBroken = true;
+            ModLog.Warn($"Sell Bodies {Link.Version}: {what} failed ({e.GetType().Name}: {e.Message}); live prices are off.");
+        }
+
         private static ConfigFile? LiveConfig()
         {
-            if (!Loaded) return null;
+            if (!Loaded || _configBroken) return null;
             return Chainloader.PluginInfos.TryGetValue(Guid, out var info) && info.Instance != null ? info.Instance.Config : null;
         }
 
@@ -66,7 +74,7 @@ namespace GoodForBusiness.Compat
                     if (def.Section == section && def.Key == key) { value = cfg[def].BoxedValue; return value != null; }
                 }
             }
-            catch (Exception) { /* a changed or broken config reads as missing */ }
+            catch (Exception e) { ConfigFailed("reading its config", e); }
             return false;
         }
 
@@ -76,7 +84,7 @@ namespace GoodForBusiness.Compat
             min = max = 0;
             if (!TryRead("Body Values", $"Min price of {bodyName} Bodies", out var lo) || !TryRead("Body Values", $"Max price of {bodyName} Bodies", out var hi)) return false;
             try { min = Convert.ToInt32(lo, System.Globalization.CultureInfo.InvariantCulture); max = Convert.ToInt32(hi, System.Globalization.CultureInfo.InvariantCulture); return true; }
-            catch (Exception) { return false; }
+            catch (Exception e) { ConfigFailed("reading a body price", e); return false; }
         }
 
         /// <summary>Reads the [Multiplier Options] live. False when the keys are missing.</summary>
@@ -92,7 +100,7 @@ namespace GoodForBusiness.Compat
                 settings.VanillaOn = TryRead("Multiplier Options", "Vanilla Multiplier", out var va) && Convert.ToBoolean(va, System.Globalization.CultureInfo.InvariantCulture);
                 return true;
             }
-            catch (Exception) { return false; }
+            catch (Exception e) { ConfigFailed("reading the multiplier", e); return false; }
         }
     }
 }

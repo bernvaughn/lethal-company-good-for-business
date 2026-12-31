@@ -130,7 +130,7 @@ namespace GoodForBusiness.Compat
                 if (_machines == null) { CasinoWatch.Missing("Casino Plus", "CasinoWorld.Machines"); return null; }
                 return _machines.GetValue(world) is Transform[] arr && id >= 0 && id < arr.Length ? arr[id] : null;
             }
-            catch (Exception) { return null; }
+            catch (Exception e) { Link.Fail("reading the hall failed (" + e.GetType().Name + ": " + e.Message + ")"); return null; }
         }
 
         /// <summary>
@@ -166,7 +166,7 @@ namespace GoodForBusiness.Compat
                 var tr = v as Transform ?? (v as Component)?.transform ?? (v as GameObject)?.transform;
                 return tr != null ? Tup(tr.position) : null;
             }
-            catch (Exception) { return null; }
+            catch (Exception e) { Link.Fail("reading the hall failed (" + e.GetType().Name + ": " + e.Message + ")"); return null; }
         }
 
         private static Vector3? PlayerPos(ulong? owner)
@@ -243,6 +243,7 @@ namespace GoodForBusiness.Compat
             catch (Exception e)
             {
                 CasinoWatch.Missing("Casino Plus", "snapshot (" + e.GetType().Name + ")");
+                Link.Fail("reading the snapshot failed (" + e.GetType().Name + ": " + e.Message + ")");
             }
         }
 

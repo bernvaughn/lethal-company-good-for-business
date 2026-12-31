@@ -67,6 +67,16 @@ namespace GoodForBusiness.Compat
         private static string _interiorText = "";
         private static readonly RaycastHit[] RayHits = new RaycastHit[24];
 
+        /// <summary>Set after the first failure in the watch itself. The watch then logs once and stays off.</summary>
+        private static bool _off;
+
+        private static void Off(string what, Exception ex)
+        {
+            if (_off) return;
+            _off = true;
+            ModLog.Warn($"Casino watch: {what} failed ({ex.GetType().Name}: {ex.Message}); casino reactions are off.");
+        }
+
         /// <summary>Logs a missing member once. The game then stops reacting (it is still watched).</summary>
         public static void Missing(string game, string member)
         {
@@ -88,6 +98,7 @@ namespace GoodForBusiness.Compat
         /// <summary>Called by a game reader on the host. Updates the active games, then raises the event. Never throws.</summary>
         public static void Report(string key, CasinoGameEvent e)
         {
+            if (_off) return;
             try
             {
                 if (!IsHost) return;
@@ -109,12 +120,12 @@ namespace GoodForBusiness.Compat
                 }
                 if (e.Kind == CasinoEventKind.Result && Members.IsBroken(e.Game)) { Active.Remove(key); return; }
                 try { OnEvent?.Invoke(e); }
-                catch (Exception ex) { ModLog.WarnEvery($"Casino event handler failed: {ex.Message}"); }
+                catch (Exception ex) { Off("an event handler", ex); }
                 if (e.Kind == CasinoEventKind.Result || e.Kind == CasinoEventKind.End) Active.Remove(key);
             }
             catch (Exception ex)
             {
-                ModLog.WarnEvery($"Casino event failed: {ex.Message}");
+                Off("reading a game event", ex);
             }
         }
 
@@ -147,7 +158,7 @@ namespace GoodForBusiness.Compat
         /// <summary>Called every frame on the host. Polls Plus, drops expired games.</summary>
         public static void Tick()
         {
-            if (!IsHost) return;
+            if (!IsHost || _off) return;
             try
             {
                 float now = Time.time;
@@ -159,7 +170,7 @@ namespace GoodForBusiness.Compat
             }
             catch (Exception ex)
             {
-                ModLog.WarnEvery($"Casino tick failed: {ex.Message}");
+                Off("the tick", ex);
             }
         }
 
@@ -190,7 +201,7 @@ namespace GoodForBusiness.Compat
 
         private static void Look()
         {
-            if (Time.time < _nextLook) return;
+            if (_off || Time.time < _nextLook) return;
             _nextLook = Time.time + 2f;
             try
             {
@@ -243,8 +254,7 @@ namespace GoodForBusiness.Compat
             }
             catch (Exception ex)
             {
-                if (Members.ShouldLog("Casino building", ex.GetType().Name))
-                    ModLog.Warn($"Could not read the casino building ({ex.GetType().Name}: {ex.Message}).");
+                Off("reading the casino building", ex);
             }
         }
 
@@ -414,8 +424,7 @@ namespace GoodForBusiness.Compat
             catch (Exception ex)
             {
                 _nextDoorTry = Time.time + 10f;
-                if (Members.ShouldLog("Casino door", ex.GetType().Name))
-                    ModLog.Warn($"Could not find the casino door ({ex.GetType().Name}: {ex.Message}).");
+                Off("finding the casino door", ex);
             }
             return _door;
         }
@@ -639,7 +648,7 @@ namespace GoodForBusiness.Compat
                     LethalCasinoGames.CollectGames(list);
                     LethalCasinoPlusGames.CollectGames(list);
                 }
-                catch (Exception) { /* keep what we have */ }
+                catch (Exception ex) { Off("listing the games", ex); }
                 _games = list;
             }
             return _games;

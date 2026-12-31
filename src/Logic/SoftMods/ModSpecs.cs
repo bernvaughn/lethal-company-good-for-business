@@ -39,7 +39,12 @@ namespace GoodForBusiness.Logic.SoftMods
             new TypeSpec("EmoteControllerPlayer", "TooManyEmotes", false, F("allPlayerEmoteControllers"), FP("isPerformingEmote")));
 
         public static readonly ModSpec InteractiveTerminal = new ModSpec("WhiteSpike.InteractiveTerminalAPI", "Interactive Terminal API", "the interactive slime list",
-            "The plain terminal page is used.");
+            "The plain terminal page is used.",
+            new TypeSpec("InteractiveTerminalAPI.UI.InteractiveTerminalManager", "InteractiveTerminalAPI", false, M("RegisterApplication")),
+            new TypeSpec("InteractiveTerminalAPI.UI.Cursor.CursorElement", "InteractiveTerminalAPI", false, M("Create")),
+            new TypeSpec("InteractiveTerminalAPI.UI.Screen.BoxedScreen", "InteractiveTerminalAPI", false, M("Create")),
+            new TypeSpec("InteractiveTerminalAPI.UI.TextElement", "InteractiveTerminalAPI", false, M("Create")),
+            new TypeSpec("InteractiveTerminalAPI.UI.Application.PageApplication`1", "InteractiveTerminalAPI", false, F("initialPage"), F("currentPage")));
 
         public static readonly ModSpec LethalLevelLoader = new ModSpec("imabatby.lethallevelloader", "LethalLevelLoader", "LethalLevelLoader food tags",
             "Food tags are not read; item names decide what slimes eat.",
