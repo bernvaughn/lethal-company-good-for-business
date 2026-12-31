@@ -17,7 +17,7 @@ namespace GoodForBusiness.Logic
         public float ShipMeters;
         /// <summary>The item's own ship flags are set. The rule ignores this: position decides "in the ship".</summary>
         public bool FlaggedInShip;
-        /// <summary>The item lies on or near the Company counter.</summary>
+        /// <summary>The item is on a sell counter list, under the desk container, or inside the counter trigger. True on every moon.</summary>
         public bool OnCompanyCounter;
         /// <summary>A Sell Bodies body or a player's ragdoll.</summary>
         public bool IsBody;

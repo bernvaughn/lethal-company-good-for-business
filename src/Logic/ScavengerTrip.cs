@@ -80,11 +80,18 @@ namespace GoodForBusiness.Logic
         public bool PlayerNearby;
         /// <summary>Another entrance has not been tried yet this trip.</summary>
         public bool HasOtherEntrance;
+        /// <summary>The moon is the Company. The Scavenger job is off there.</summary>
+        public bool OnCompanyMoon;
     }
 
     /// <summary>Pure rules for the Scavenger Slime trip. The game code only reads the answer.</summary>
     public static class ScavengerTrip
     {
+        public const string CompanyOffLine = "Scavenger job is off on the Company moon.";
+
+        /// <summary>The whole load was despawned (a desk sold it): nothing is left to bring.</summary>
+        public static bool LoadGone(int liveItems, bool carriesPlayer) => liveItems == 0 && !carriesPlayer;
+
         public const float DefaultHaulRangeMeters = 350f;
         public const float DefaultHaulRangeMetersTooBig = 500f;
 
@@ -146,6 +153,7 @@ namespace GoodForBusiness.Logic
             if (i.SlimeDead) return i.Phase == ScavPhase.Idle ? ScavAction.Stay : ScavAction.Abort;
             if (i.Phase == ScavPhase.Idle)
             {
+                if (i.OnCompanyMoon) return ScavAction.Stay;
                 if (!i.HasCandidate || !i.ShipLanded || i.RecallActive || i.Fleeing || i.MonsterNear || i.GaveUp) return ScavAction.Stay;
                 return i.RouteOk ? ScavAction.GoToTarget : ScavAction.NoRoute;
             }
