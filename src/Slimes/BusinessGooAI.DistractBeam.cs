@@ -51,6 +51,18 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Every peer, from LateUpdate. Host also publishes the turret slots about 4 times a second.</summary>
+        private int _beamLogState = -1;
+
+        private void LogBeam(bool on, string reason, int targets)
+        {
+            int state = on ? 1 : 0;
+            if (state == _beamLogState) return;
+            _beamLogState = state;
+            if (!ModLog.DebugOn) return;
+            var tod = TimeOfDay.Instance;
+            ModLog.Debug(GlowLog.Beam(on, reason, targets, tod == null ? "unknown" : tod.currentLevelWeather.ToString()));
+        }
+
         private void BeamTick()
         {
             if (Kind != SlimeType.Distraction || _sync == null) { _beams?.Off(); return; }
@@ -63,9 +75,12 @@ namespace GoodForBusiness.Slimes
             if (DistractCall.ShouldPlay(false, HoldingTurret, Time.time - LastCallTime))
                 PlayCall();
             bool show = GoodForBusinessPlugin.ModConfig.ShowBeam.Value;
-            if (!show) { _beams?.Off(); return; }
+            if (!show) { LogBeam(false, "ShowBeam setting off", 0); _beams?.Off(); return; }
             bool any = _sync.BeamMonster.Value != 0UL || _sync.BeamTurret0.Value != 0UL || _sync.BeamTurret1.Value != 0UL
                 || _sync.BeamTurret2.Value != 0UL || _sync.BeamTurret3.Value != 0UL;
+            int targets = (_sync.BeamMonster.Value != 0UL ? 1 : 0) + (_sync.BeamTurret0.Value != 0UL ? 1 : 0) + (_sync.BeamTurret1.Value != 0UL ? 1 : 0)
+                + (_sync.BeamTurret2.Value != 0UL ? 1 : 0) + (_sync.BeamTurret3.Value != 0UL ? 1 : 0);
+            LogBeam(any && !isEnemyDead, isEnemyDead ? "dead" : any ? "target held" : "no target", targets);
             if (!any && (_beams == null || !_beams.Active)) return;
             _beams ??= new DistractBeams(this);
             _beams.Run(_sync, isEnemyDead);
