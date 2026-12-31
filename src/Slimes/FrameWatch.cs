@@ -7,7 +7,7 @@ using UnityEngine;
 namespace GoodForBusiness.Slimes
 {
     /// <summary>
-    /// Times the mod's own systems per frame, on the host and on clients. With debug logging on, a system over 50 ms is named in the log,
+    /// Times the mod's own systems per frame, on the host and on clients. With debug logging on, a system over 20 ms is named in the log,
     /// once per second, a 5 s window summary is written, and one summary line is written per landing. Every line names the role.
     /// </summary>
     internal static class FrameWatch
@@ -20,7 +20,7 @@ namespace GoodForBusiness.Slimes
         private static double[] _childMs = new double[16];
 
         /// <summary>A single call over this many ms is named in the log with its longest step.</summary>
-        public const double LongCallMs = 50.0;
+        public const double LongCallMs = 20.0;
         /// <summary>A frame over this many real ms writes the Long frame line with the GC counts.</summary>
         public const float LongFrameSeconds = 0.15f;
 
@@ -80,15 +80,22 @@ namespace GoodForBusiness.Slimes
                 _depth--;
                 double ms = (Stopwatch.GetTimestamp() - _start) * 1000.0 / Stopwatch.Frequency;
                 Cost.Add(_system, ms, _depth > 0, _childMs[_depth]);
-                if (_depth > 0) { _steps[_depth - 1].Note(_system, ms); _childMs[_depth - 1] += ms; }
+                if (_depth > 0) { _steps[_depth - 1].NoteChild(_system, ms, _steps[_depth]); _childMs[_depth - 1] += ms; }
                 if (_slime != null && ms > 10) _slime.LogSlowCall(_system, ms, _steps[_depth]);
                 if (_depth == 0 && ms > LongCallMs)
                 {
                     var step = _steps[0];
-                    ModLog.DebugRepeat("longcall|" + _system,
+                    ModLog.DebugRepeat("longcall|" + _system + "|" + (step.Step ?? ""),
                         FormattableString.Invariant($"Long call ({"mod"}) {_system} {ms:0.0} ms, step {step.Step ?? _system} {(step.Step == null ? ms : step.Longest):0.0} ms{(_slime != null ? ", " + _slime.Kind + " #" + _slime.NetworkObjectId : "")}."));
                 }
             }
+        }
+
+        /// <summary>Hands the longest step of a sliced job's last pump to the open scope as a nested step, so the Long call line names it.</summary>
+        public static void NoteStep(string label, double ms)
+        {
+            if (_depth == 0 || string.IsNullOrEmpty(label)) return;
+            _steps[_depth - 1].Note(label, ms);
         }
 
         /// <summary>Called by the frame driver every frame, so a client with no other timer still writes its window.</summary>

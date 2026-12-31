@@ -10,7 +10,7 @@ namespace GoodForBusiness.Tests
     {
         private static readonly string[] Allowed =
         {
-            "HerdBenchmarkTests.cs", "HopPlanBenchTests.cs", "CrumbsTests.cs", "DriveDeadlineTests.cs", "LadderJumpTests.cs", "NoWallClockAssertTests.cs",
+            "HerdBenchmarkTests.cs", "WalkMapBenchTests.cs", "LadderJumpTests.cs", "HopPlanBenchTests.cs", "CrumbsTests.cs", "DriveDeadlineTests.cs", "NoWallClockAssertTests.cs",
         };
         private static readonly string[] Clocks = { "Stopwatch", "DateTime.Now", "DateTime.UtcNow", "Environment.TickCount" };
 

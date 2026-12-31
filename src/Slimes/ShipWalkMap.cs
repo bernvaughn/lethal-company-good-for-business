@@ -112,7 +112,7 @@ namespace GoodForBusiness.Slimes
             if (_job == null || _pumpedFrame == Time.frameCount) return;
             _pumpedFrame = Time.frameCount;
             ProbedGround.Pump();
-            SliceTime.Run(_job);
+            SliceTime.Run(_job, SliceTime.WalkMap);
             if (_job.Done) Finish();
         }
 
@@ -195,7 +195,7 @@ namespace GoodForBusiness.Slimes
                         hi = Vector3.Max(hi, corner);
                     }
                 }
-                if ((c + 1) % 64 == 0) yield return "colliders";
+                if ((c + 1) % 8 == 0) yield return "colliders";
             }
             if (!any) { _graph = null; NoRouteWhy = "ship has no colliders"; yield break; }
 
@@ -245,7 +245,7 @@ namespace GoodForBusiness.Slimes
                     bool covered = onShip && CeilingAbove(h.point, ship, floorMask);
                     nodes.Add(new FloorNode { Ix = ix, Iz = iz, X = l.x, Y = l.y, Z = l.z, Kind = kind, Covered = covered });
                 }
-                if ((c + 1) % 64 == 0) yield return "floor raycasts";
+                if ((c + 1) % 8 == 0) yield return "floor raycasts";
             }
             if (limits.Hit)
                 ModLog.Warn($"Walk map hit its cap of {cfg.WalkMapMaxNodes.Value} nodes: ground farthest from the ship was left out (WalkMapMaxNodes).");
@@ -265,45 +265,33 @@ namespace GoodForBusiness.Slimes
             var filterSteps = filter.Steps();
             while (filterSteps.MoveNext()) yield return "floor filter";
             var list = filter.Result;
-            var graph = WalkGraph.Unlinked(Cell, list);
+            var graph = WalkGraph.Empty(Cell, list.Count);
+            var fillSteps = graph.Fill(list);
+            while (fillSteps.MoveNext()) yield return "graph nodes";
             var link = graph.Link(MaxStep, (a, b) => Blocked(list[a], list[b]));
             while (link.MoveNext()) yield return "link graph";
             edgeCache.Clear();
 
-            // Labels, in the open: nothing is published until the whole map is ready.
-            var comp = new int[graph.Count];
-            for (int i = 0; i < comp.Length; i++) comp[i] = -1;
-            int id = 0;
-            for (int i = 0; i < comp.Length; i++)
-            {
-                if (comp[i] >= 0) continue;
-                foreach (int j in graph.Reachable(i)) comp[j] = id;
-                id++;
-                yield return null;
-            }
-            yield return "label components";
-            var widths = new float[graph.Count];
-            var widthSteps = ShipOpenings.FreeWidthsSteps(graph, widths);
-            while (widthSteps.MoveNext()) yield return widthSteps.Current;
-            yield return "free widths done";
+            // Everything after the link is pure data work (components, widths, route, ground bridge). It runs on a worker thread
+            // from a graph the worker owns until it ends. Nothing is published before. The job waits here without using the frame budget.
+            var seed = (insideDoor.x, insideDoor.y, insideDoor.z);
+            var worker = System.Threading.Tasks.Task.Run(() => WalkMapFinish.Compute(graph, list, seed, withGround, Margin));
+            while (!worker.IsCompleted) yield return SliceRunner.Pause;
+            if (worker.IsFaulted) throw worker.Exception!.GetBaseException(); // the job ends in Error, so "Walk map problem" still logs
+            var fin = worker.Result;
+            yield return "publish";
 
-            // Publish, route and log in one step, so no reader sees a half map.
+            // Publish, route and log in one step, so no reader sees a half map. It only assigns and logs.
             _stats = filter.Stats;
             _graph = graph;
-            _freeWidth = widths;
+            _freeWidth = fin.Widths;
             Regions.Clear();
             BuildId++;
-            _hasExtent = false;
-            foreach (var n in list)
-            {
-                if (n.Kind != FloorKind.Ship) continue;
-                var v = new Vector3(n.X, n.Y, n.Z);
-                _shipLo = _hasExtent ? Vector3.Min(_shipLo, v) : v;
-                _shipHi = _hasExtent ? Vector3.Max(_shipHi, v) : v;
-                _hasExtent = true;
-            }
-            LabelComponents(graph, comp);
-            RouteAtBuild(round, graph, withGround, list, limits.Hit);
+            _hasExtent = fin.HasExtent;
+            _shipLo = new Vector3(fin.ShipLo.X, fin.ShipLo.Y, fin.ShipLo.Z);
+            _shipHi = new Vector3(fin.ShipHi.X, fin.ShipHi.Y, fin.ShipHi.Z);
+            LabelComponents(fin);
+            RouteAtBuild(round, graph, withGround, list, limits.Hit, fin, insideDoor);
         }
 
         private static FilterStats _stats;
@@ -327,20 +315,15 @@ namespace GoodForBusiness.Slimes
             return Solid(ship.TransformPoint(new Vector3(a.X, y, a.Z)), ship.TransformPoint(new Vector3(b.X, y, b.Z)), mask);
         }
 
-        private static void LabelComponents(WalkGraph g, int[] comp)
+        private static void LabelComponents(WalkMapFinishResult fin)
         {
-            _comp = comp;
+            _comp = fin.Comp;
             _underDeck = null;
             _levelNode = null;
             ShipByComp.Clear();
             DeckNodes.Clear();
-            for (int i = 0; i < _comp.Length; i++)
-            {
-                if (g[i].Kind != FloorKind.Ship || g.Degree(i) < 6) continue;
-                if (!ShipByComp.TryGetValue(_comp[i], out var l)) ShipByComp[_comp[i]] = l = new List<int>();
-                l.Add(i);
-                DeckNodes.Add(i);
-            }
+            foreach (var kv in fin.ShipByComp) ShipByComp[kv.Key] = kv.Value;
+            DeckNodes.AddRange(fin.DeckNodes);
             OpeningClaims.Shared.Clear();
             _exit = null;
         }
@@ -422,22 +405,20 @@ namespace GoodForBusiness.Slimes
             return p;
         }
 
-        private static void RouteAtBuild(StartOfRound round, WalkGraph g, bool withGround, List<FloorNode> list, bool capped)
+        private static void RouteAtBuild(StartOfRound round, WalkGraph g, bool withGround, List<FloorNode> list, bool capped, WalkMapFinishResult fin, Vector3 seedAt)
         {
             HasRoute = false;
-            var seedAt = round.elevatorTransform.InverseTransformPoint(InsideDoor(round));
-            int start = SeedNode(seedAt);
-            int ship = 0, ground = 0;
-            foreach (var n in list) { if (n.Kind == FloorKind.Ship) ship++; else if (n.Kind == FloorKind.Ground) ground++; }
+            int start = fin.Start;
+            int ship = fin.ShipNodes, ground = fin.GroundNodes;
             if (withGround) LastGroundNodes = ground;
-            string head = $"Walk map built ({(withGround ? "landed" : "orbit")}): {list.Count} nodes ({ship} ship, {ground} ground), {g.DeckCount()} deck(s), dropped {_stats.Thin} thin, {_stats.Roof} roof, {_stats.CutOff} cut off{(capped ? ", capped" : "")},";
+            string head = $"Walk map built ({(withGround ? "landed" : "orbit")}): {list.Count} nodes ({ship} ship, {ground} ground), {fin.Decks} deck(s), dropped {_stats.Thin} thin, {_stats.Roof} roof, {_stats.CutOff} cut off{(capped ? ", capped" : "")},";
             _logHead = head;
             _logTail = "";
             if (start >= 0 && Log) ModLog.Debug($"Walk map seed: ship-local ({g[start].X:0.0}, {g[start].Y:0.0}, {g[start].Z:0.0}) from inside door ({seedAt.x:0.0}, {seedAt.y:0.0}, {seedAt.z:0.0}).");
             Thin = false;
             if (withGround)
             {
-                int area = ProbedGround.CountIn(_graphMinX(list), _graphMaxX(list), _graphMinZ(list), _graphMaxZ(list), round) * 4;
+                int area = ProbedGround.CountIn(fin.MinX, fin.MaxX, fin.MinZ, fin.MaxZ, round) * 4;
                 var why0 = WalkMapHealth.Check(_stats.RawShip, ship, ground, area, ProbedGround.Active(round));
                 if (why0 != null)
                 {
@@ -446,18 +427,13 @@ namespace GoodForBusiness.Slimes
                 }
             }
             if (!withGround) { NoRouteWhy = "in orbit"; return; }
-            var path = g.RouteOut(start, out var why);
+            var path = fin.Path;
+            var why = fin.Why;
             string bridge = "";
-            if (path == null && why == NoRouteReason.GroundUnreachable && start >= 0)
+            if (fin.BridgeTried)
             {
-                // The ground is there but no walk joins it (a sand bank, a step, a gap). Look wider: bridge the nearest gap of up to 4 m.
-                if (g.FindGroundBridge(start, Margin, 2f, out int from, out int gnd, out float nearest, 3f))
-                {
-                    g.AddEdge(from, gnd);
-                    path = g.RouteOut(start, out why);
-                    bridge = $" Bridged a gap from ship-local ({g[from].X:0.0}, {g[from].Y:0.0}, {g[from].Z:0.0}) to ground ({g[gnd].X:0.0}, {g[gnd].Y:0.0}, {g[gnd].Z:0.0}).";
-                }
-                else bridge = $" No ground within {Margin:0} m of the walkable floor (nearest {nearest:0.0} m).";
+                if (fin.Bridged) bridge = $" Bridged a gap from ship-local ({g[fin.BridgeFrom].X:0.0}, {g[fin.BridgeFrom].Y:0.0}, {g[fin.BridgeFrom].Z:0.0}) to ground ({g[fin.BridgeGround].X:0.0}, {g[fin.BridgeGround].Y:0.0}, {g[fin.BridgeGround].Z:0.0}).";
+                else bridge = $" No ground within {Margin:0} m of the walkable floor (nearest {fin.BridgeNearest:0.0} m).";
             }
             if (path == null)
             {
@@ -497,10 +473,6 @@ namespace GoodForBusiness.Slimes
         /// <summary>True when the last landed walk map was far thinner than the ship and the probed ground.</summary>
         public static bool Thin;
 
-        private static float _graphMinX(List<FloorNode> l) { float m = float.MaxValue; foreach (var n in l) m = Mathf.Min(m, n.X); return m; }
-        private static float _graphMaxX(List<FloorNode> l) { float m = float.MinValue; foreach (var n in l) m = Mathf.Max(m, n.X); return m; }
-        private static float _graphMinZ(List<FloorNode> l) { float m = float.MaxValue; foreach (var n in l) m = Mathf.Min(m, n.Z); return m; }
-        private static float _graphMaxZ(List<FloorNode> l) { float m = float.MinValue; foreach (var n in l) m = Mathf.Max(m, n.Z); return m; }
 
         private static int SeedNode(Vector3 local) => _graph != null ? WalkSeed.Pick(_graph, local.x, local.y + 0.1f, local.z) : -1;
 

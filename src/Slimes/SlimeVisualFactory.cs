@@ -10,7 +10,6 @@ namespace GoodForBusiness.Slimes
     {
         public const float Diameter = DeadSlimeBox.Diameter; // soccer ball
         private const float FloorY = DeadSlimeBox.FloorY; // in unit-sphere space, where the bottom is cut flat
-        private const int TexW = 1024, TexH = 512;
 
         private static Mesh? _mesh;
         private static float _faceU = 0.5f;
@@ -27,7 +26,8 @@ namespace GoodForBusiness.Slimes
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = GetMesh();
             var rend = go.AddComponent<MeshRenderer>();
-            rend.sharedMaterial = GetMaterial(kind, emotion, donor);
+            if (TryGetMaterial(kind, emotion, false, donor, out var mat)) rend.sharedMaterial = mat;
+            else { rend.sharedMaterial = mat; Waiting[rend] = new WaitingFace(kind, emotion, false); }
             go.transform.localScale = Vector3.one * Diameter;
             // The mesh is built about its centre. Lift it so the flat bottom sits on the parent's origin.
             go.transform.localPosition = new Vector3(0f, -FloorY * Diameter, 0f);
@@ -185,33 +185,29 @@ namespace GoodForBusiness.Slimes
         /// <summary>Swap the face, with the mouth open or closed. An open mouth shows the Happy eyes.</summary>
         public static void SetFace(Renderer r, SlimeType kind, SlimeEmotion emotion, bool open, Material? donor)
         {
-            r.sharedMaterial = GetMaterial(kind, emotion, donor, open);
-            var view = r.GetComponent<SlimeDecorView>();
-            if (view != null) view.SetDead(emotion == SlimeEmotion.Dead);
+            // The old face stays until the new one is ready. A later call for the same renderer replaces the wait.
+            if (TryGetMaterial(kind, emotion, open, donor, out var mat))
+            {
+                Waiting.Remove(r);
+                r.sharedMaterial = mat;
+                var view = r.GetComponent<SlimeDecorView>();
+                if (view != null) view.SetDead(emotion == SlimeEmotion.Dead);
+            }
+            else Waiting[r] = new WaitingFace(kind, emotion, open);
         }
 
-        /// <summary>Build the open-mouth material once, because a face texture is slow to make.</summary>
+        /// <summary>Queue the open-mouth and the Asleep material, because a face texture is slow to make. It only queues. A nap never builds a face: it shows the Asleep face only when it is ready.</summary>
         public static void Prewarm(SlimeType kind, Material? donor)
         {
-            GetMaterial(kind, SlimeEmotion.Happy, donor, true);
+            Queue(MakeKey(kind, SlimeEmotion.Happy, true), donor);
             PrewarmAsleep(kind, donor);
         }
 
-        /// <summary>A nap never builds a face texture: the Asleep face is built here, when the slime is built.</summary>
-        public static void PrewarmAsleep(SlimeType kind, Material? donor) => GetMaterial(kind, SlimeEmotion.Asleep, donor);
+        public static void PrewarmAsleep(SlimeType kind, Material? donor) => Queue(MakeKey(kind, SlimeEmotion.Asleep, false), donor);
 
         /// <summary>True when the face for this emotion is already built, so a swap costs nothing.</summary>
         public static bool FaceReady(SlimeType kind, SlimeEmotion emotion, bool open = false)
-        {
-            if (open && emotion != SlimeEmotion.Hurt && emotion != SlimeEmotion.Scared && emotion != SlimeEmotion.Dead && emotion != SlimeEmotion.Watching && emotion != SlimeEmotion.Asleep) emotion = SlimeEmotion.Happy;
-            else open = false;
-            bool classic = Classic;
-            var style = GoodForBusinessPlugin.ModConfig.EyeStyle.Value;
-            bool recess = style == EyeStyle.Recess;
-            float brightness = recess ? SlimeFace.ClampBrightness(GoodForBusinessPlugin.ModConfig.EyeBrightness.Value) : 0f;
-            float depth = recess ? SlimeFace.ClampDepth(GoodForBusinessPlugin.ModConfig.EyeDepth.Value) : 0f;
-            return Materials.TryGetValue((kind, emotion, open, style, classic, brightness, depth), out var m) && m != null;
-        }
+            => Materials.TryGetValue(MakeKey(kind, emotion, open), out var m) && m != null;
 
         private static Vector3 _mouthLocal = new Vector3(0f, 0.15f, 0.98f);
 
@@ -254,189 +250,223 @@ namespace GoodForBusiness.Slimes
             return mesh;
         }
 
-        private static Material GetMaterial(SlimeType kind, SlimeEmotion emotion, Material? donor, bool open = false)
+        private readonly struct FaceKey : System.IEquatable<FaceKey>
+        {
+            public readonly (SlimeType, SlimeEmotion, bool, EyeStyle, bool, float, float) Id;
+            public FaceKey((SlimeType, SlimeEmotion, bool, EyeStyle, bool, float, float) id) { Id = id; }
+            public bool Equals(FaceKey o) => Id.Equals(o.Id);
+            public override bool Equals(object? o) => o is FaceKey k && Equals(k);
+            public override int GetHashCode() => Id.GetHashCode();
+        }
+
+        /// <summary>One face on its way: pixels on a worker, then one texture per frame on the main thread.</summary>
+        private sealed class PendingFace
+        {
+            public (SlimeType, SlimeEmotion, bool, EyeStyle, bool, float, float) Key;
+            public System.Threading.Tasks.Task<FaceTextureData> Task = null!;
+            public SlimeType Kind;
+            public SlimeEmotion Emotion;
+            public bool Open, Classic, Recess;
+            public float Depth;
+            public Material? Mat, Donor;
+            public int Stage;
+        }
+
+        private readonly struct WaitingFace
+        {
+            public readonly SlimeType Kind;
+            public readonly SlimeEmotion Emotion;
+            public readonly bool Open;
+            public WaitingFace(SlimeType kind, SlimeEmotion emotion, bool open) { Kind = kind; Emotion = emotion; Open = open; }
+        }
+
+        private static readonly List<PendingFace> Building = new List<PendingFace>();
+        private static readonly Dictionary<(SlimeType, SlimeEmotion, bool, EyeStyle, bool, float, float), PendingFace> Queued = new Dictionary<(SlimeType, SlimeEmotion, bool, EyeStyle, bool, float, float), PendingFace>();
+        private static readonly Dictionary<Renderer, WaitingFace> Waiting = new Dictionary<Renderer, WaitingFace>();
+        private static readonly Dictionary<(SlimeType, bool), Material> Placeholders = new Dictionary<(SlimeType, bool), Material>();
+        private static GameObject? _driver;
+
+        /// <summary>The open mouth only shows with the Happy eyes. This is the key the cache uses.</summary>
+        private static (SlimeType, SlimeEmotion, bool, EyeStyle, bool, float, float) MakeKey(SlimeType kind, SlimeEmotion emotion, bool open)
         {
             if (open && emotion != SlimeEmotion.Hurt && emotion != SlimeEmotion.Scared && emotion != SlimeEmotion.Dead && emotion != SlimeEmotion.Watching && emotion != SlimeEmotion.Asleep) emotion = SlimeEmotion.Happy;
             else open = false;
-            bool classic = Classic;
             var style = GoodForBusinessPlugin.ModConfig.EyeStyle.Value;
             bool recess = style == EyeStyle.Recess;
             float brightness = recess ? SlimeFace.ClampBrightness(GoodForBusinessPlugin.ModConfig.EyeBrightness.Value) : 0f;
             float depth = recess ? SlimeFace.ClampDepth(GoodForBusinessPlugin.ModConfig.EyeDepth.Value) : 0f;
-            var key = (kind, emotion, open, style, classic, brightness, depth);
-            if (Materials.TryGetValue(key, out var cached) && cached != null) return cached;
+            return (kind, emotion, open, style, Classic, brightness, depth);
+        }
+
+        /// <summary>
+        /// The finished face material, or false when it is not ready. A miss queues the build once: the pixels are made on a worker thread
+        /// and the textures follow one per frame. Nothing here waits.
+        /// </summary>
+        private static bool TryGetMaterial(SlimeType kind, SlimeEmotion emotion, bool open, Material? donor, out Material mat)
+        {
+            var key = MakeKey(kind, emotion, open);
+            if (Materials.TryGetValue(key, out var cached) && cached != null) { mat = cached; return true; }
+            Queue(key, donor);
+            mat = Placeholder(kind, key.Item5);
+            return false;
+        }
+
+        private static void Queue((SlimeType, SlimeEmotion, bool, EyeStyle, bool, float, float) key, Material? donor)
+        {
+            if (Queued.ContainsKey(key)) return;
             GetMesh(); // sets the face U
-            var shader = Shader.Find("HDRP/Lit");
-            Material mat = shader != null ? new Material(shader) : (donor != null ? new Material(donor) : new Material(Shader.Find("Standard")));
-            var coverage = MakeCoverage(emotion, open, recess);
-            Texture2D tex;
-            Color32[]? faceGlow = null;
-            if (recess)
+            bool recess = key.Item4 == EyeStyle.Recess;
+            var input = new FaceTextureInput(key.Item1, key.Item2, key.Item3, key.Item5, recess, key.Item6, key.Item7, _faceU);
+            var p = new PendingFace
             {
-                if (kind == SlimeType.Lantern) faceGlow = new Color32[TexW * TexH];
-                tex = MakeRecessTexture(kind, emotion, open, coverage, classic, brightness, depth, faceGlow, out var relief);
-                if (depth > 0f) SetNormalMap(mat, MakeNormalTexture(kind, emotion, relief, depth));
-            }
-            else tex = MakeTexture(kind, emotion, coverage, classic);
-            foreach (var n in new[] { "_BaseColorMap", "_MainTex" })
-                if (mat.HasProperty(n)) mat.SetTexture(n, tex);
-            foreach (var n in new[] { "_BaseColor", "_Color" })
-                if (mat.HasProperty(n)) mat.SetColor(n, Color.white);
-            // Soft, slightly glossy jelly. No mirror-like band under the ship lights.
-            // The mask map keeps the face matte: smoothness 0 on eyes and mouth, so they read as holes.
-            if (mat.HasProperty("_MaskMap"))
-            {
-                mat.SetTexture("_MaskMap", MakeMaskTexture(kind, emotion, coverage));
-                mat.EnableKeyword("_MASKMAP");
-                if (mat.HasProperty("_SmoothnessRemapMin")) mat.SetFloat("_SmoothnessRemapMin", 0f);
-                if (mat.HasProperty("_SmoothnessRemapMax")) mat.SetFloat("_SmoothnessRemapMax", 0.35f);
-            }
-            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.35f);
-            if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.35f);
-            if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
-            if (kind == SlimeType.Lantern)
-            {
-                if (mat.HasProperty("_EmissiveColorMap"))
-                    mat.SetTexture("_EmissiveColorMap", MakeGlowEmissiveTexture(kind, emotion, coverage, classic, faceGlow));
-                if (mat.HasProperty("_UseEmissiveIntensity")) mat.SetFloat("_UseEmissiveIntensity", 0f);
-                if (mat.HasProperty("_EmissiveColor")) mat.SetColor("_EmissiveColor", LanternFull());
-                mat.EnableKeyword("_EMISSIVE_COLOR_MAP");
-                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
-            }
-            if (SlimeShape.IsSeeThrough(kind, classic)) MakeSeeThrough(mat);
-            mat.name = "GoodForBusiness_Slime_" + kind + "_" + emotion + (open ? "_open" : "") + (classic ? "_classic" : "");
-            Materials[key] = mat;
-            return mat;
-        }
-
-        // The face covers 0.3 of the texture width, centred on the forward vertex.
-        private const float FaceWidth = SlimeShape.FaceWidth, FaceV0 = SlimeShape.FaceV0, FaceV1 = SlimeShape.FaceV1;
-
-        /// <summary>Face coverage 0..1 for a texel, anti-aliased.</summary>
-        private static float Coverage(int x, int y, SlimeEmotion emotion, bool open, bool highlight = true)
-        {
-            float u = (x + 0.5f) / TexW, v = (y + 0.5f) / TexH;
-            float du = u - _faceU;
-            if (du > 0.5f) du -= 1f;
-            if (du < -0.5f) du += 1f;
-            float fu = du / FaceWidth + 0.5f;
-            float fv = (v - FaceV0) / (FaceV1 - FaceV0);
-            return SlimeShape.FaceCoverage(fu, fv, 0.5f / TexW / FaceWidth, 0.5f / TexH / (FaceV1 - FaceV0), emotion, open, highlight);
-        }
-
-        private static float[] MakeCoverage(SlimeEmotion emotion, bool open, bool recess = false)
-        {
-            var cov = new float[TexW * TexH];
-            for (int y = 0; y < TexH; y++)
-                for (int x = 0; x < TexW; x++)
-                    cov[y * TexW + x] = Coverage(x, y, emotion, open, !recess);
-            return cov;
-        }
-
-        private static Texture2D MakeTexture(SlimeType kind, SlimeEmotion emotion, float[] coverage, bool classic)
-        {
-            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
-            {
-                wrapModeU = TextureWrapMode.Repeat,
-                wrapModeV = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Trilinear,
-                name = "GoodForBusiness_SlimeTex_" + kind + "_" + emotion
+                Key = key, Donor = donor, Kind = key.Item1, Emotion = key.Item2, Open = key.Item3, Classic = key.Item5, Recess = recess, Depth = key.Item7,
+                Task = System.Threading.Tasks.Task.Run(() => FaceTextureBuild.Build(input))
             };
-            var px = new Color32[TexW * TexH];
-            for (int y = 0; y < TexH; y++)
+            Queued[key] = p;
+            Building.Add(p);
+            EnsureDriver();
+        }
+
+        /// <summary>A cheap flat body in the kind's main colour. It shows until the face is ready.</summary>
+        private static Material Placeholder(SlimeType kind, bool classic)
+        {
+            if (Placeholders.TryGetValue((kind, classic), out var m) && m != null) return m;
+            var c = SlimeFace.MainBodyColor(kind, classic);
+            m = FlatMaterial("GoodForBusiness_SlimeFlat_" + kind, new Color(c.R, c.G, c.B, 1f));
+            Placeholders[(kind, classic)] = m;
+            return m;
+        }
+
+        private static void EnsureDriver()
+        {
+            if (_driver != null) return;
+            _driver = new GameObject("GoodForBusiness_FaceUpload") { hideFlags = HideFlags.HideAndDontSave };
+            Object.DontDestroyOnLoad(_driver);
+            _driver.AddComponent<FaceUploadDriver>();
+        }
+
+        /// <summary>Once per frame. Swaps in the faces that are ready, then makes one more texture of the first finished build, within its share of the frame budget.</summary>
+        internal static void Tick()
+        {
+            if (Waiting.Count > 0)
             {
-                float v = (y + 0.5f) / TexH;
-                for (int x = 0; x < TexW; x++)
+                List<Renderer>? done = null;
+                foreach (var kv in Waiting)
                 {
-                    float u = (x + 0.5f) / TexW;
-                    var c = SlimeShape.BodyColor(kind, v, u, emotion, classic);
-                    float a = coverage[y * TexW + x];
-                    px[y * TexW + x] = new Color32(
-                        (byte)(c.R * 255 + (15 - c.R * 255) * a),
-                        (byte)(c.G * 255 + (10 - c.G * 255) * a),
-                        (byte)(c.B * 255 + (10 - c.B * 255) * a), (byte)(SlimeShape.Opacity(kind, u, v, a, classic) * 255));
+                    var r = kv.Key;
+                    if (r == null) { (done ??= new List<Renderer>()).Add(r!); continue; }
+                    var w = kv.Value;
+                    if (!Materials.TryGetValue(MakeKey(w.Kind, w.Emotion, w.Open), out var mat) || mat == null) continue;
+                    r.sharedMaterial = mat;
+                    var view = r.GetComponent<SlimeDecorView>();
+                    if (view != null) view.SetDead(w.Emotion == SlimeEmotion.Dead);
+                    (done ??= new List<Renderer>()).Add(r);
                 }
+                if (done != null) foreach (var r in done) Waiting.Remove(r);
             }
-            tex.SetPixels32(px);
-            tex.Apply(true);
-            return tex;
-        }
-
-        /// <summary>Albedo with the face as a recess: a deep shade of the body colour, shadowed at the top, with a light lower lip and a dark upper rim.</summary>
-        private static Texture2D MakeRecessTexture(SlimeType kind, SlimeEmotion emotion, bool open, float[] coverage, bool classic,
-            float brightness, float depth, Color32[]? faceGlow, out SlimeFace.Relief relief)
-        {
-            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
+            if (Building.Count == 0) return;
+            double grant = SliceTime.Grant(SliceTime.FaceUpload);
+            if (grant <= 0.0) return;
+            for (int i = 0; i < Building.Count; i++)
             {
-                wrapModeU = TextureWrapMode.Repeat,
-                wrapModeV = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Trilinear,
-                name = "GoodForBusiness_SlimeTex_" + kind + "_" + emotion
-            };
-            var deep = new bool[TexW * TexH];
-            if (open)
-                for (int y = 0; y < TexH; y++)
-                    for (int x = 0; x < TexW; x++)
-                        if (coverage[y * TexW + x] > 0f) deep[y * TexW + x] = SlimeFace.IsDeepTexel(FaceU(x), FaceV(y), true);
-            relief = SlimeFace.Relief.Build(coverage, TexW, TexH, deep);
-            var eye = SlimeFace.EyeBase(kind, emotion, false, classic, brightness);
-            var mouth = SlimeFace.EyeBase(kind, emotion, true, classic, brightness);
-            var px = new Color32[TexW * TexH];
-            for (int y = 0; y < TexH; y++)
-            {
-                float v = (y + 0.5f) / TexH;
-                for (int x = 0; x < TexW; x++)
+                var p = Building[i];
+                if (!p.Task.IsCompleted) continue;
+                double t0 = SliceTime.NowMs();
+                using (FrameWatch.Time("face upload"))
                 {
-                    int i = y * TexW + x;
-                    float u = (x + 0.5f) / TexW;
-                    var body = SlimeShape.BodyColor(kind, v, u, emotion, classic);
-                    float a = coverage[i];
-                    var feature = deep[i] ? mouth : eye;
-                    var rgb = SlimeFace.ToBytes(SlimeFace.RecessTexel(body, feature, a, relief.Shadow[i], relief.Rim[i], relief.Lip[i], depth));
-                    if (faceGlow != null && a > 0f)
+                    if (p.Task.IsFaulted || p.Task.IsCanceled)
                     {
-                        var glow = LanternDim.FaceEmissive(feature, SlimeFace.Value(body), a);
-                        // The emissive texture stores sRGB. Encode the linear glow before Unity samples it.
-                        faceGlow[i] = new Color(glow.R, glow.G, glow.B).gamma;
+                        ModLog.WarnOnce("slime-face-build", "A slime face could not be built, the flat body stays: " + p.Task.Exception?.GetBaseException().Message);
+                        Materials[p.Key] = Placeholder(p.Kind, p.Classic);
+                        Building.RemoveAt(i);
                     }
-                    px[i] = new Color32(rgb.R, rgb.G, rgb.B, (byte)(SlimeShape.Opacity(kind, u, v, a, classic) * 255));
+                    else if (Upload(p, p.Task.Result))
+                    {
+                        Materials[p.Key] = p.Mat!;
+                        Building.RemoveAt(i);
+                    }
                 }
+                SliceTime.Spend(SliceTime.FaceUpload, SliceTime.NowMs() - t0);
+                return; // one texture per frame
             }
-            tex.SetPixels32(px);
-            tex.Apply(true);
-            return tex;
         }
 
-        private static float FaceU(int x)
+        private static Texture2D MakeTex(byte[] rgba, bool linear, string name)
         {
-            float du = (x + 0.5f) / TexW - _faceU;
-            if (du > 0.5f) du -= 1f;
-            if (du < -0.5f) du += 1f;
-            return du / FaceWidth + 0.5f;
-        }
-
-        private static float FaceV(int y) => ((y + 0.5f) / TexH - FaceV0) / (FaceV1 - FaceV0);
-
-        /// <summary>Tangent-space normal map (linear) that slopes inward round each eye and the mouth.</summary>
-        private static Texture2D MakeNormalTexture(SlimeType kind, SlimeEmotion emotion, SlimeFace.Relief relief, float depth)
-        {
-            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true, true)
+            var tex = new Texture2D(FaceTextureBuild.W, FaceTextureBuild.H, TextureFormat.RGBA32, true, linear)
             {
                 wrapModeU = TextureWrapMode.Repeat,
                 wrapModeV = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Trilinear,
-                name = "GoodForBusiness_SlimeNormal_" + kind + "_" + emotion
+                name = name
             };
-            var px = new Color32[TexW * TexH];
-            for (int y = 0; y < TexH; y++)
-                for (int x = 0; x < TexW; x++)
-                {
-                    var e = SlimeFace.EncodeNormal(SlimeFace.NormalAt(relief.HeightMap, x, y, TexW, TexH, SlimeFace.NormalStrength * depth));
-                    px[y * TexW + x] = new Color32(e.R, e.G, e.B, e.A);
-                }
-            tex.SetPixels32(px);
+            // The texture has a mip chain. LoadRawTextureData wants bytes for every level, so it would read past our base-level bytes.
+            // SetPixelData(rgba, 0) sets level 0 only, and Apply(true) builds the other levels, as SetPixels32 did before.
+            tex.SetPixelData(rgba, 0);
             tex.Apply(true);
             return tex;
+        }
+
+        /// <summary>Makes the next texture of a face. True when the material is finished.</summary>
+        private static bool Upload(PendingFace p, FaceTextureData data)
+        {
+            string tail = p.Kind + "_" + p.Emotion;
+            while (true)
+            {
+                switch (p.Stage++)
+                {
+                    case 0:
+                    {
+                        var shader = Shader.Find("HDRP/Lit");
+                        var mat = shader != null ? new Material(shader) : (p.Donor != null ? new Material(p.Donor) : new Material(Shader.Find("Standard")));
+                        p.Mat = mat;
+                        var tex = MakeTex(data.Albedo, false, "GoodForBusiness_SlimeTex_" + tail);
+                        foreach (var n in new[] { "_BaseColorMap", "_MainTex" })
+                            if (mat.HasProperty(n)) mat.SetTexture(n, tex);
+                        foreach (var n in new[] { "_BaseColor", "_Color" })
+                            if (mat.HasProperty(n)) mat.SetColor(n, Color.white);
+                        if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.35f);
+                        if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", 0.35f);
+                        if (mat.HasProperty("_Metallic")) mat.SetFloat("_Metallic", 0f);
+                        return false;
+                    }
+                    case 1:
+                        if (data.Normal == null) continue;
+                        SetNormalMap(p.Mat!, MakeTex(data.Normal, true, "GoodForBusiness_SlimeNormal_" + tail));
+                        return false;
+                    case 2:
+                        if (p.Mat!.HasProperty("_MaskMap"))
+                        {
+                            // The mask map keeps the face matte: smoothness 0 on eyes and mouth, so they read as holes.
+                            p.Mat.SetTexture("_MaskMap", MakeTex(data.Mask, true, "GoodForBusiness_SlimeMask_" + tail));
+                            p.Mat.EnableKeyword("_MASKMAP");
+                            if (p.Mat.HasProperty("_SmoothnessRemapMin")) p.Mat.SetFloat("_SmoothnessRemapMin", 0f);
+                            if (p.Mat.HasProperty("_SmoothnessRemapMax")) p.Mat.SetFloat("_SmoothnessRemapMax", 0.35f);
+                            return false;
+                        }
+                        continue;
+                    case 3:
+                        if (data.Emissive != null)
+                        {
+                            var mat = p.Mat!;
+                            if (mat.HasProperty("_EmissiveColorMap"))
+                                mat.SetTexture("_EmissiveColorMap", MakeTex(data.Emissive, false, "GoodForBusiness_SlimeEmissive_" + tail));
+                            if (mat.HasProperty("_UseEmissiveIntensity")) mat.SetFloat("_UseEmissiveIntensity", 0f);
+                            if (mat.HasProperty("_EmissiveColor")) mat.SetColor("_EmissiveColor", LanternFull());
+                            mat.EnableKeyword("_EMISSIVE_COLOR_MAP");
+                            mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeEmissive;
+                            return false;
+                        }
+                        continue;
+                    default:
+                    {
+                        var mat = p.Mat!;
+                        if (SlimeShape.IsSeeThrough(p.Kind, p.Classic)) MakeSeeThrough(mat);
+                        mat.name = "GoodForBusiness_Slime_" + p.Kind + "_" + p.Emotion + (p.Open ? "_open" : "") + (p.Classic ? "_classic" : "");
+                        return true;
+                    }
+                }
+            }
         }
 
         /// <summary>Sets the normal map on an HDRP Lit material. If the material refuses it, the painted look stays and one warning is logged.</summary>
@@ -462,53 +492,15 @@ namespace GoodForBusiness.Slimes
             var e = LanternDim.BodyEmissive(GoodForBusinessPlugin.ModConfig.LanternGlowStrength.Value);
             return new Color(e.R, e.G, e.B);
         }
+    }
 
-        /// <summary>Glow emissive map (Lantern): keep a dark margin between body glow and the optional recess glow.</summary>
-        private static Texture2D MakeGlowEmissiveTexture(SlimeType kind, SlimeEmotion emotion, float[] coverage, bool classic, Color32[]? faceGlow)
+    /// <summary>Calls the face upload once per frame.</summary>
+    internal sealed class FaceUploadDriver : MonoBehaviour
+    {
+        private void Update()
         {
-            var mask = LanternDim.EmissiveFaceMask(coverage, TexW, TexH, 6);
-            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true)
-            {
-                wrapModeU = TextureWrapMode.Repeat,
-                wrapModeV = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Trilinear,
-                name = "GoodForBusiness_SlimeEmissive_" + kind + "_" + emotion
-            };
-            var px = faceGlow ?? new Color32[TexW * TexH];
-            for (int y = 0; y < TexH; y++)
-            {
-                float v = (y + 0.5f) / TexH;
-                for (int x = 0; x < TexW; x++)
-                {
-                    int i = y * TexW + x;
-                    if (faceGlow != null && coverage[i] > 0f) continue;
-                    var c = SlimeShape.BodyColor(kind, v, (x + 0.5f) / TexW, emotion, classic);
-                    float m = mask[i];
-                    px[i] = new Color32((byte)(c.R * 255 * m), (byte)(c.G * 255 * m), (byte)(c.B * 255 * m), 255);
-                }
-            }
-            tex.SetPixels32(px);
-            tex.Apply(true);
-            return tex;
-        }
-
-        /// <summary>HDRP mask map (linear): R metallic 0, G occlusion 1, B detail 0, A smoothness. Face texels get smoothness 0.</summary>
-        private static Texture2D MakeMaskTexture(SlimeType kind, SlimeEmotion emotion, float[] coverage)
-        {
-            var tex = new Texture2D(TexW, TexH, TextureFormat.RGBA32, true, true)
-            {
-                wrapModeU = TextureWrapMode.Repeat,
-                wrapModeV = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Trilinear,
-                name = "GoodForBusiness_SlimeMask_" + kind + "_" + emotion
-            };
-            var px = new Color32[TexW * TexH];
-            for (int y = 0; y < TexH; y++)
-                for (int x = 0; x < TexW; x++)
-                    px[y * TexW + x] = new Color32(0, 255, 0, (byte)(255 * (1f - coverage[y * TexW + x])));
-            tex.SetPixels32(px);
-            tex.Apply(true);
-            return tex;
+            try { SlimeVisualFactory.Tick(); }
+            catch (System.Exception e) { ModFault.Report("FaceUploadDriver.Update", e); }
         }
     }
 }

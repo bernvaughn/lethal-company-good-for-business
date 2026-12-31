@@ -81,7 +81,7 @@ namespace GoodForBusiness.Tests
         [Theory]
         [InlineData(SearchEnd.AllPlaced, 0, 1, 0, 10f, "all placed", PlanAction.Launch)]
         [InlineData(SearchEnd.Budget, 5, 1, 0, 10f, "budget", PlanAction.Continue)]
-        [InlineData(SearchEnd.Budget, 5, 16, 0, 10f, "slice cap", PlanAction.Launch)]
+        [InlineData(SearchEnd.Budget, 5, 48, 0, 10f, "slice cap", PlanAction.Launch)]
         [InlineData(SearchEnd.Budget, 5, 3, 0, 1.0f, "launch time", PlanAction.Launch)]
         [InlineData(SearchEnd.Budget, 5, 3, 0, 0.5f, "launch time", PlanAction.Launch)]
         [InlineData(SearchEnd.Limit, 5, 2, 0, 10f, "limit", PlanAction.Replan)]
