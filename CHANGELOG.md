@@ -45,6 +45,6 @@ None is needed. Each adds something when installed: Lethal Gorilla, JPOG Raptor,
 
 Every player needs the mod. Every player must use the host's config file. Every setting is listed in the README.
 
-- Change: Thunderstore categories are Mods, BepInEx, Items, Monsters, Server-side, Client-side and AI Generated.
-- Fix: the Casino text in the 0.1.0 changelog and the README kinds table now matches what the Casino Slime does.
-- Debug logging is on by default during the 0.x play test, so a shared `LogOutput.log` helps find faults. Set `DebugLogging = false` for a slightly smaller log. A config file that already has a value keeps it.
+### Reporting problems
+
+Debug logging is on by default during the 0.x play test. Attach your `LogOutput.log` (in the BepInEx folder) to each report. Set `DebugLogging = false` for a slightly smaller log.

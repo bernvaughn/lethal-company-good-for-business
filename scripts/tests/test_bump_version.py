@@ -102,6 +102,34 @@ class BumpTests(unittest.TestCase):
         self.assertLess(log.index("First build."), log.index("- New thing."))
         self.assertLess(log.index("## Unreleased"), log.index("## 0.1.0"))
 
+    def test_none_puts_folded_lines_under_late_changes(self):
+        (self.tmp / "CHANGELOG.md").write_text(
+            "# Changelog\n\n## Unreleased\n\n- Late one.\n- Late two.\n\n"
+            "## 0.1.0\n\nFirst build.\n\n### Multiplayer\n\nNeeds the mod.\n"
+        )
+        r = self.bump("none")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        log = (self.tmp / "CHANGELOG.md").read_text()
+        self.assertEqual(log.count("### Late changes"), 1)
+        i = log.index("### Late changes")
+        self.assertLess(log.index("Needs the mod."), i)
+        self.assertLess(i, log.index("- Late one."))
+        self.assertLess(log.index("- Late one."), log.index("- Late two."))
+        section = log[log.index("## 0.1.0 - ") :]
+        self.assertEqual(
+            re.findall(r"^### .*", section, re.MULTILINE)[-1], "### Late changes"
+        )
+
+    def test_none_with_empty_unreleased_adds_no_late_changes(self):
+        (self.tmp / "CHANGELOG.md").write_text(
+            "# Changelog\n\n## Unreleased\n\n## 0.1.0\n\nFirst build.\n"
+        )
+        r = self.bump("none")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        log = (self.tmp / "CHANGELOG.md").read_text()
+        self.assertNotIn("Late changes", log)
+        self.assertIn("## 0.1.0 - 2030-01-02", log)
+
     def test_empty_unreleased_fails(self):
         (self.tmp / "CHANGELOG.md").write_text(
             "# Changelog\n\n## Unreleased\n\n## 0.1.0\n\nFirst build.\n"

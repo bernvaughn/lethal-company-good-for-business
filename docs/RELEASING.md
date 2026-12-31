@@ -12,7 +12,7 @@ These steps are for the owner. You do them once, then tag each release.
 ## Each release
 
 1. Write notes under `## Unreleased` in `CHANGELOG.md` in each pull request.
-2. Open Actions, pick Release, click Run workflow on `main`, and pick the bump (`patch`, `minor`, `major`). Use `none` only for the first release: it releases the version in the files.
+2. Open Actions, pick Release, click Run workflow on `main`, and pick the bump (`patch`, `minor`, `major`). Use `none` only for the first release: it releases the version in the files. Unreleased lines go under `### Late changes` at the end of that section.
 3. Approve the `thunderstore` deployment when the run asks.
 4. Check the GitHub release and the Thunderstore page.
 

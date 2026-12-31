@@ -6,6 +6,8 @@ Authors write entries under "## Unreleased" in CHANGELOG.md. This script turns t
 heading into "## X.Y.Z - DATE" and adds a new empty "## Unreleased" above it.
 With "none" the files keep their version. An undated "## X.Y.Z" heading that
 already exists (the first release) takes the Unreleased entries and the date.
+Those entries go at the end under a "### Late changes" subheading. An empty
+Unreleased adds no subheading.
 The last line of stdout is the new version.
 """
 
@@ -98,7 +100,9 @@ def update_changelog(text: str, version: str, date: str, kind: str) -> str:
             merged_tail.pop()
         while merged_tail and not merged_tail[0].strip():
             merged_tail.pop(0)
-        new_body = e_body + ([""] if merged_tail and e_body else []) + merged_tail
+        new_body = e_body + (
+            ["", "### Late changes", ""] + merged_tail if merged_tail else []
+        )
         # Rebuild: header, new empty Unreleased, dated section, then the rest without the old Unreleased.
         head = lines[:unreleased]
         rest = [l for k, l in enumerate(lines) if k >= e_end]
