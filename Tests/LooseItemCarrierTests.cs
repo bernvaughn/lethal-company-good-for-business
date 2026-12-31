@@ -45,7 +45,7 @@ namespace GoodForBusiness.Tests
         [MemberData(nameof(Kinds))]
         public void EachKindHasExactlyTheExpectedCarrier(string label, PorterItemFacts f, ItemCarrier expected)
         {
-            Assert.Equal(expected, LooseItemCarrier.For(f));
+            Assert.Equal((label, expected), (label, LooseItemCarrier.For(f)));
             Assert.NotEqual(ItemCarrier.None, LooseItemCarrier.For(f));
             // The three carriers' own tests agree: exactly one accepts it.
             bool forager = ForageRules.LeftOutWhy(f, NoNever) == null;

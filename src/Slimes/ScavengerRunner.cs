@@ -427,7 +427,7 @@ namespace GoodForBusiness.Slimes
                 bool skip = taken;
                 if (!taken && !held && !inShip && !inside)
                 {
-                    var v = TurretVerdict(g, p);
+                    var v = TurretVerdict(p);
                     _verdicts[objs.Count] = v;
                     skip = v.Action == TurretItemAction.Wait;
                 }
@@ -441,7 +441,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>The Porter's verdict for a load in a turret's fire. A Scavenger never hunts the turret.</summary>
-        private TurretItemVerdict TurretVerdict(GrabbableObject g, Vector3 pos)
+        private TurretItemVerdict TurretVerdict(Vector3 pos)
         {
             var turret = DangerScan.TurretFireAt(pos, 0f);
             var verdict = TurretItemRules.Decide(new TurretItemFacts { Covered = turret != null });

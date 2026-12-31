@@ -42,7 +42,7 @@ namespace GoodForBusiness.Tests
                         p.Run.Clear();
                         continue;
                     }
-                    claims.Sweep(o => porters.Find(x => x.Id == o).Run.Count > 0);
+                    claims.Sweep(o => porters.Find(x => x.Id == o) is { } p2 && p2.Run.Count > 0);
                     var pile = new List<Item>();
                     foreach (var it in items)
                     {

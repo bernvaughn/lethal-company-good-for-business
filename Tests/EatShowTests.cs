@@ -180,7 +180,7 @@ namespace GoodForBusiness.Tests
             Assert.True(s.TryBeginRefuse(0f));
             Assert.False(s.TryBeginRefuse(0.1f));
             Assert.False(s.TryBeginRefuse(0.5f));
-            Assert.Single(s.Cues(float.NegativeInfinity, 0.6f).Where(c => c == EatCue.No));
+            Assert.Single(s.Cues(float.NegativeInfinity, 0.6f), c => c == EatCue.No);
             Assert.True(s.TryBeginRefuse(EatShow.RefuseSeconds + 0.01f));
         }
 

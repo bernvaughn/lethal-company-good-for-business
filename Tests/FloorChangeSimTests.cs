@@ -27,7 +27,6 @@ namespace GoodForBusiness.Tests
             public LastResortGate Gate = new LastResortGate();
             public float NextTry;
             public float LastChange = float.NegativeInfinity;
-            public int Jumps;
         }
 
         [Fact]

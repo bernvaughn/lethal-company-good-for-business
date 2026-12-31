@@ -35,12 +35,12 @@ jobs:
       # The two flags stop MSBuild and the compiler from leaving background servers running.
       - name: Build the mod (Release)
         timeout-minutes: 10
-        run: dotnet build GoodForBusiness.csproj --configuration Release --no-restore -nodeReuse:false -p:UseSharedCompilation=false
+        run: dotnet build GoodForBusiness.csproj --configuration Release --no-restore -nodeReuse:false -p:UseSharedCompilation=false -p:TreatWarningsAsErrors=true
 
       # Proves the mod builds with no Interactive Terminal API. The plain slimes list page is all that remains.
       - name: Build the mod without Interactive Terminal API
         timeout-minutes: 10
-        run: dotnet build GoodForBusiness.csproj --configuration Release --no-restore -nodeReuse:false -p:UseSharedCompilation=false -p:UseInteractiveTerminalApi=false
+        run: dotnet build GoodForBusiness.csproj --configuration Release --no-restore -nodeReuse:false -p:UseSharedCompilation=false -p:UseInteractiveTerminalApi=false -p:TreatWarningsAsErrors=true
 
       # The DLL without Interactive Terminal API must reference no optional mod either.
       - name: Check the DLL without Interactive Terminal API
@@ -49,7 +49,7 @@ jobs:
       # Rebuild with it, so the DLL checked below and packaged is the full one.
       - name: Build the mod again (Release)
         timeout-minutes: 10
-        run: dotnet build GoodForBusiness.csproj --configuration Release --no-restore -nodeReuse:false -p:UseSharedCompilation=false
+        run: dotnet build GoodForBusiness.csproj --configuration Release --no-restore -nodeReuse:false -p:UseSharedCompilation=false -p:TreatWarningsAsErrors=true
 
       # Proves the soft-dependency example in API.md compiles against the API.
       - name: Build the API example
@@ -68,7 +68,7 @@ jobs:
       # Runs the xUnit tests. A failing test makes `dotnet test` exit non-zero and fails the job.
       - name: Test
         timeout-minutes: 10
-        run: dotnet test Tests/GoodForBusiness.Tests.csproj --configuration Release -nodeReuse:false -p:UseSharedCompilation=false
+        run: dotnet test Tests/GoodForBusiness.Tests.csproj --configuration Release -nodeReuse:false -p:UseSharedCompilation=false -p:TreatWarningsAsErrors=true
 
       - name: Python unit tests
         run: python3 -I -m unittest discover -s scripts/tests -t .
@@ -126,7 +126,7 @@ jobs:
         run: dotnet restore GoodForBusiness.csproj
 
       - name: Build the mod (Release)
-        run: dotnet build GoodForBusiness.csproj --configuration Release --no-restore -nodeReuse:false -p:UseSharedCompilation=false
+        run: dotnet build GoodForBusiness.csproj --configuration Release --no-restore -nodeReuse:false -p:UseSharedCompilation=false -p:TreatWarningsAsErrors=true
 
       - name: Check the versions agree
         run: |

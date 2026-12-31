@@ -762,7 +762,7 @@ namespace GoodForBusiness.Slimes
             _gatesAt = -1f;
             var slimeAt = _goo.transform.position;
             foreach (var kv in TurretDeferred)
-                if (kv.Key == null || (!DangerScan.ActiveTurretCovers(kv.Key.transform.position)
+                if (!kv.Key || (!DangerScan.ActiveTurretCovers(kv.Key.transform.position)
                     && !LiveTurretNear(kv.Key.transform.position)
                     && !GrownLegBlocked(slimeAt, kv.Key.transform.position, out _, out _)
                     && !MineHolds(kv.Key.transform.position))) free.Add(kv.Key);
@@ -1081,7 +1081,7 @@ namespace GoodForBusiness.Slimes
             delivered.RemoveWhere(d => d == null);
             if (keep == null) _source.Clear();
             var gone = new List<GrabbableObject>();
-            foreach (var k in SurfaceDrops.Keys) if (k == null) gone.Add(k);
+            foreach (var k in SurfaceDrops.Keys) if (!k) gone.Add(k);
             foreach (var k in gone) SurfaceDrops.Remove(k);
             Dropped.RemoveWhere(d => d == null);
             using var timer = FrameWatch.Time("porter candidates");
@@ -1137,7 +1137,7 @@ namespace GoodForBusiness.Slimes
             var delivered = DropshipOpenPatch.Delivered;
             delivered.RemoveWhere(d => d == null);
             var gone = new List<GrabbableObject>();
-            foreach (var k in ForageStill.Keys) if (k == null) gone.Add(k);
+            foreach (var k in ForageStill.Keys) if (!k) gone.Add(k);
             foreach (var k in gone) ForageStill.Remove(k);
             int inRange = 0;
             var reasons = new List<string>();
@@ -1469,7 +1469,7 @@ namespace GoodForBusiness.Slimes
             if (TurretDeferred.Count > 0)
             {
                 var old = new List<GrabbableObject>();
-                foreach (var kv in TurretDeferred) if (kv.Key == null || !PorterRules.Deferred(kv.Value, Time.time)) old.Add(kv.Key);
+                foreach (var kv in TurretDeferred) if (!kv.Key || !PorterRules.Deferred(kv.Value, Time.time)) old.Add(kv.Key);
                 foreach (var k in old) TurretDeferred.Remove(k);
             }
         }

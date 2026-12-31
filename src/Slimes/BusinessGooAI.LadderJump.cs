@@ -435,8 +435,11 @@ namespace GoodForBusiness.Slimes
             _ladderGaveUpLanding = SlimeLaunch.LandingId;
             ModLog.Debug(refusedLine("home (stays home this landing)"));
             _mode = Mode.Returning;
-            var g = HomeGoal(round);
-            _plan.SetGoal((g.x, g.z), true);
+            if (round != null)
+            {
+                var g = HomeGoal(round);
+                _plan.SetGoal((g.x, g.z), true);
+            }
             return true;
         }
     }

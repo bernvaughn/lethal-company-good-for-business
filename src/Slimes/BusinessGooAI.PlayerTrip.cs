@@ -26,7 +26,7 @@ namespace GoodForBusiness.Slimes
             public float Since;
             public float EnteredAt = -1f;
             public float AtPlayerSince = -1f;
-            public float NextJump, NextDoorPick, NextLog;
+            public float NextJump, NextDoorPick;
             public bool Entered, ForcedJump, AtDoorLogged;
             public string How = "on foot";
             public Vector3 GoalFor;

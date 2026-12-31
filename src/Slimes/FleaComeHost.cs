@@ -123,7 +123,7 @@ namespace GoodForBusiness.Slimes
                 {
                     bool moved = g != null && (g.Hopping || Vector3.Distance(g.transform.position, cur.LastPos) > 0.5f);
                     if (moved) { cur.LastPos = g!.transform.position; cur.LastMove = Time.time; }
-                    bool elig = g != null && TripEligible(g, fleaId, player, true);
+                    bool elig = g != null && TripEligible(g, player, true);
                     var end = FleaInsideTrip.Check(State(cur, elig, insideOn, g != null && g.FleaTripArrivedInside ? Time.time - cur.LastMove : 0f, false));
                     if (end == null) return;
                     if (g != null && (end == FleaTripEnd.NoProgress || end == FleaTripEnd.NoWayToDoor || end == FleaTripEnd.SlimeBusy)) GaveUp.Add((fleaId, g.NetworkObjectId));
@@ -218,7 +218,7 @@ namespace GoodForBusiness.Slimes
                     IsRescue = true,
                     TooBig = g.IsTooBig,
                     Inside = g.InFacility,
-                    Free = TripEligible(g, fleaId, player, false),
+                    Free = TripEligible(g, player, false),
                     GaveUp = GaveUp.Contains((fleaId, g.NetworkObjectId)),
                     Entrance = -1,
                 };
@@ -257,7 +257,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>A Rescue Slime that can go in for the flea: grown, free, door size, not busy, not on another job.</summary>
-        private static bool TripEligible(BusinessGooAI g, ulong fleaId, PlayerControllerB player, bool current)
+        private static bool TripEligible(BusinessGooAI g, PlayerControllerB player, bool current)
         {
             var sync = g.Sync;
             if (sync == null || !g.IsSpawned || g.isEnemyDead || !sync.Grown.Value || g.Kind != SlimeType.Rescue || g.IsTooBig) return false;

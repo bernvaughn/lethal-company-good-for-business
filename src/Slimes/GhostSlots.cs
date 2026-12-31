@@ -26,13 +26,15 @@ namespace GoodForBusiness.Slimes
                 for (int i = 0; i < slots.Length; i++)
                 {
                     var item = slots[i];
-                    if (!HeldSlots.IsGhost((object?)item != null, item != null)) continue;
+                    bool alive = item != null;
+                    if (item is null || !HeldSlots.IsGhost(true, alive)) continue;
                     slots[i] = null;
                     Clear(player, item, i);
                 }
             }
             var util = player.ItemOnlySlot;
-            if (HeldSlots.IsGhost((object?)util != null, util != null))
+            bool utilAlive = util != null;
+            if (util is not null && HeldSlots.IsGhost(true, utilAlive))
             {
                 player.ItemOnlySlot = null;
                 Clear(player, util, HeldSlots.UtilitySlot);

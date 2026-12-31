@@ -615,6 +615,7 @@ namespace GoodForBusiness.Slimes
         {
             k = 1f;
             var elevator = round.elevatorTransform;
+            if (elevator is null || !elevator) return false; // no ship, so no ship-local hop target
             bool outside = rules.Outside || rules.Facility;
             float floorY;
             if (rules.Facility)
@@ -641,7 +642,7 @@ namespace GoodForBusiness.Slimes
                 }
 
             float tolerance = Mathf.Max(rules.MaxRise, outside ? HopLanding.OutsideStepLimit(scale) : FloorTolerance);
-            bool mapGate = ShipWalkMap.Ready && elevator != null;
+            bool mapGate = ShipWalkMap.Ready; // the elevator is not null here
             float goalDist = goal.HasValue ? Mathf.Sqrt((goal.Value.x - worldFrom.x) * (goal.Value.x - worldFrom.x) + (goal.Value.z - worldFrom.z) * (goal.Value.z - worldFrom.z)) : 0f;
             float multiplier = GoodForBusinessPlugin.ModConfig.HopLengthMultiplier.Value;
             // Hops of every size are longer by the multiplier. With a goal, a hop never reaches past it, so it does not bounce around the goal.

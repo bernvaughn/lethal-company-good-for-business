@@ -174,7 +174,7 @@ namespace GoodForBusiness.Slimes
             var round = tick.Round;
             if (!tick.JobsOff && (Kind == SlimeType.Porter || Kind == SlimeType.Forager) && RunPorter(round, tick.TripMonster, tick.TripTurn)) return true;
             if (tick.HomeNow && Casino != null && Casino.Active) Casino.OnRecall();
-            if (!tick.JobsOff && Kind == SlimeType.Casino && RunCasino(round, tick.TripMonster, tick.TripTurn)) return true;
+            if (!tick.JobsOff && Kind == SlimeType.Casino && RunCasino(round)) return true;
             if (!tick.JobsOff && Kind == SlimeType.Scavenger && RunScavenger(round, tick.TripMonster, tick.TripTurn)) return true;
             if (!tick.JobsOff && Kind == SlimeType.Distraction && RunDistraction(round)) return true;
             if (!tick.JobsOff && Kind == SlimeType.Scout && !IsTooBig && RunScout(round, tick.TripMonster, tick.TripTurn)) return true;

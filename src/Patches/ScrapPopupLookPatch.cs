@@ -14,6 +14,13 @@ namespace GoodForBusiness.Patches
         public static void Tilt(Transform pivot) => pivot.localRotation = Quaternion.Euler(PopupTilt, 0f, 0f) * pivot.localRotation;
     }
 
+    /// <summary>The item and box index that the prefix saves for the postfix.</summary>
+    internal sealed class PopupState
+    {
+        public GrabbableObject? Item;
+        public int Box;
+    }
+
     /// <summary>
     /// The vanilla "collected" pop-up copies the item prefab and draws only the renderers it has. Our code-built items
     /// have none on the prefab, so the frame was empty. After vanilla runs, build the item's look into the copy.
@@ -24,28 +31,30 @@ namespace GoodForBusiness.Patches
         private const int HologramLayer = 5;
 
         [HarmonyPrefix]
-        private static void Prefix(HUDManager __instance, int ___nextBoxIndex, out (GrabbableObject? item, int box) __state)
+        private static void Prefix(HUDManager __instance, int ___nextBoxIndex, out PopupState __state)
         {
-            __state = (null, ___nextBoxIndex);
+            __state = new PopupState { Box = ___nextBoxIndex };
             try
             {
                 if (__instance.itemsToBeDisplayed != null && __instance.itemsToBeDisplayed.Count > 0)
-                    __state.item = __instance.itemsToBeDisplayed[0];
+                    __state.Item = __instance.itemsToBeDisplayed[0];
             }
             catch (Exception e) { ModLog.WarnEvery("Scrap pop-up look (prefix) failed: " + e.Message); }
         }
 
         [HarmonyPostfix]
-        private static void Postfix(HUDManager __instance, (GrabbableObject? item, int box) __state)
+        private static void Postfix(HUDManager __instance, PopupState __state)
         {
             try
             {
-                if (__state.item == null || !(__state.item is IPopupLook look)) return;
-                var prefab = __state.item.itemProperties != null ? __state.item.itemProperties.spawnPrefab : null;
+                var item = __state.Item;
+                int box = __state.Box;
+                if (item == null || !(item is IPopupLook look)) return;
+                var prefab = item.itemProperties != null ? item.itemProperties.spawnPrefab : null;
                 if (prefab == null) return;
                 var boxes = __instance.ScrapItemBoxes;
-                if (boxes == null || __state.box < 0 || __state.box >= boxes.Length) return;
-                var container = boxes[__state.box].itemObjectContainer;
+                if (boxes == null || box < 0 || box >= boxes.Length) return;
+                var container = boxes[box].itemObjectContainer;
                 if (container == null || container.childCount == 0) return;
                 var copy = container.GetChild(container.childCount - 1);
                 if (copy.GetComponentInChildren<Renderer>(true) != null) return; // the prefab has its own look

@@ -1187,11 +1187,11 @@ namespace GoodForBusiness.Slimes
 
         internal int PlanFailedHops => _plan.FailedHops;
 
-        private bool RunCasino(StartOfRound round, float monster, float turnBack)
+        private bool RunCasino(StartOfRound round)
         {
             if (!IsServer) return false;
             Casino ??= new CasinoRunner(this);
-            return Casino.Tick(round, monster, turnBack);
+            return Casino.Tick(round);
         }
 
         private bool RunScavenger(StartOfRound round, float monster, float turnBack)

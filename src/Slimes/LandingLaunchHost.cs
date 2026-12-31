@@ -488,7 +488,7 @@ namespace GoodForBusiness.Slimes
             {
                 var stuck = new List<BusinessGooAI>();
                 foreach (int i in still) stuck.Add(wait[i]);
-                LastResort(round, stuck, hmin, hmax, (lf.x, lf.z), (lane.x, lane.y), groundY);
+                LastResort(round, stuck, hmin, hmax, (lf.x, lf.z), (lane.x, lane.y));
                 still.Clear(); // every one of them came down or launched
                 _roofUsed = false;
             }
@@ -506,7 +506,7 @@ namespace GoodForBusiness.Slimes
         /// (the hull band and the search limit do not apply). With no ground at all it glides to the deck.
         /// </summary>
         private static void LastResort(StartOfRound round, List<BusinessGooAI> stuck, (float x, float z) hmin, (float x, float z) hmax,
-            (float x, float z) lf, (float x, float z) lane, float groundY)
+            (float x, float z) lf, (float x, float z) lane)
         {
             ProbedGround.Ensure(round);
             ForeignStructures.Ensure(round);

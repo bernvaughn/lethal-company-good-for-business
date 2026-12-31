@@ -79,7 +79,7 @@ namespace GoodForBusiness.Tests
         {
             var b = OrbitShells.AssignBand(Radii(32), Clear, Min, Max, Spread, 4);
             Assert.True(b.Orbits.Select(o => o.Tilt).Distinct().Count() > 3);
-            Assert.True(b.Orbits.Any(o => o.Tilt >= 30f * Math.PI / 180));
+            Assert.Contains(b.Orbits, o => o.Tilt >= 30f * Math.PI / 180);
             bool up = false, down = false, px = false, nx = false, pz = false, nz = false;
             for (int t = 0; t < 3000; t += 7)
                 foreach (var o in b.Orbits)

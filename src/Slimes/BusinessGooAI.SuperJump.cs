@@ -153,7 +153,7 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
-        private (float? y, SpotReject why) AboardSpotProbe(StartOfRound round, (float x, float z) p, float guessY, float r)
+        private (float? y, SpotReject why) AboardSpotProbe((float x, float z) p, float guessY, float r)
         {
             if (!ShipWalkMap.Ready || !ShipWalkMap.FloorAt(new Vector3(p.x, guessY, p.z), guessY, 1f, out float y)) return (null, SpotReject.NoFloor);
             var g = new Vector3(p.x, y, p.z);
@@ -352,7 +352,7 @@ namespace GoodForBusiness.Slimes
             }
 
             // Check the arc as each rescue spot passes, so blocked arcs cannot exhaust the six normal picks.
-            var pick = SuperJumpSpots.Pick(cands, r, discs, p => aboardJump ? AboardSpotProbe(round, p, dest.y, r) : SpotProbe(round, p, dest.y, r, mines, rescue),
+            var pick = SuperJumpSpots.Pick(cands, r, discs, p => aboardJump ? AboardSpotProbe(p, dest.y, r) : SpotProbe(round, p, dest.y, r, mines, rescue),
                 rescueSlimes: rescue ? slimes : null, clearArc: rescue ? ClearArc : null);
             if (DriveDeadline.Expired) return false;
             if (!pick.Found && misses.Count == 0)

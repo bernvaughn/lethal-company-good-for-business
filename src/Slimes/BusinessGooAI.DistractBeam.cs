@@ -9,7 +9,6 @@ namespace GoodForBusiness.Slimes
     public partial class BusinessGooAI
     {
         private DistractBeams? _beams;
-        private readonly List<ulong> _beamTurretIds = new List<ulong>(4);
         private readonly List<(ulong id, float meters)> _beamTurretCandidates = new List<(ulong id, float meters)>(8);
         private readonly List<Turret> _heldTurrets = new List<Turret>(8);
         private float _nextTurretPublish;

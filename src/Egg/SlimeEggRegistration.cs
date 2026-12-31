@@ -107,7 +107,7 @@ namespace GoodForBusiness.Egg
             info.clearPreviousText = true;
             info.maxCharactersToType = 25;
             UnityEngine.Object.DontDestroyOnLoad(info);
-            Items.RegisterShopItem(item, null, null, info, price);
+            Items.RegisterShopItem(item, itemInfo: info, price: price);
             ShopRegistered = true;
             ModLog.Debug($"Slime Egg in the store at {price} credits.");
         }

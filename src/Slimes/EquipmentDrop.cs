@@ -71,7 +71,7 @@ namespace GoodForBusiness.Slimes
                 if (pos < 0) return false;
                 var picked = pool.Items[pos];
                 var item = _items![picked.Index];
-                DropOnFloor(goo, item, round, cfg, pool.Items.Count, mode);
+                DropOnFloor(goo, item, round, pool.Items.Count, mode);
                 return true;
             }
             catch (Exception e)
@@ -82,7 +82,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>The floor path: the item lands beside the slime.</summary>
-        internal static void DropOnFloor(BusinessGooAI goo, Item item, StartOfRound round, Configuration.PluginConfig cfg, int poolCount, SelectionMode mode)
+        internal static void DropOnFloor(BusinessGooAI goo, Item item, StartOfRound round, int poolCount, SelectionMode mode)
         {
             if (MadeItemSpit.TrySpit(goo, item, 0, "Equipment Slime", round))
             {

@@ -158,7 +158,7 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             float range = TurretAura.RangeFor(cfg.DisablesTurrets.Value, IsTooBig, InFacility, cfg.TurretDisableRangeTooBig.Value, cfg.TurretDisableRange.Value);
             if (range <= 0f) { EndGuard("no turret aura here"); return false; }
-            if (_tgLeft != null) ReturnToLeft(round);
+            if (_tgLeft != null) ReturnToLeft();
             bool lost = _tgThreat.HasValue && _tgThreat.Value.Kind == ThreatKind.Turret && (_tgTurret == null || !_tgTurret.IsSpawned);
             if (Time.time >= _tgNext || lost)
             {
@@ -170,7 +170,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>After a lure, goes straight back to the group it left, with no new target pick.</summary>
-        private void ReturnToLeft(StartOfRound round)
+        private void ReturnToLeft()
         {
             if (_dTarget != null) _tgLured = true;
             if (!GuardLeave.ReturnNow(true, _dTarget != null, _tgLured, Time.time - _tgLeftAt)) return;

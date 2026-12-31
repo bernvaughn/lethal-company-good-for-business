@@ -118,16 +118,16 @@ namespace GoodForBusiness.Slimes
 
         private LureFacts FactsOf(EnemyAI m, ISet<string> never)
         {
-            bool exists = m != null;
+            if (m == null) return new LureFacts { Exists = false }; // a destroyed monster is Unity-null
             return new LureFacts
             {
-                Exists = exists,
-                Spawned = exists && m.NetworkObject != null && m.NetworkObject.IsSpawned,
-                Dead = exists && m.isEnemyDead,
-                AiEnabled = exists && m.enabled,
-                Active = exists && m.gameObject.activeInHierarchy,
-                Drawn = exists && DistractRoute.Draws(NameOf(m), never) && m.isOutside == !InFacility,
-                Angry = exists ? AngerOf(m) : null,
+                Exists = true,
+                Spawned = m.NetworkObject != null && m.NetworkObject.IsSpawned,
+                Dead = m.isEnemyDead,
+                AiEnabled = m.enabled,
+                Active = m.gameObject.activeInHierarchy,
+                Drawn = DistractRoute.Draws(NameOf(m), never) && m.isOutside == !InFacility,
+                Angry = AngerOf(m),
             };
         }
         private string DrawLine(EnemyAI m, string verb)
@@ -222,9 +222,9 @@ namespace GoodForBusiness.Slimes
                 _dNextRepick = Time.time + 1f;
                 _mode = Mode.Out;
                 _plan.Rest(0f);
-                if (DistractDebug) ModLog.Debug(DrawLine(_dTarget, "draws"));
-                DanceStart(_dTarget);
-                _lureProgress.Begin(Time.time, DistractRoute.Dist3(Flat2(transform.position), transform.position.y, Flat2(_dTarget.transform.position), _dTarget.transform.position.y));
+                if (DistractDebug) ModLog.Debug(DrawLine(pick, "draws"));
+                DanceStart(pick);
+                _lureProgress.Begin(Time.time, DistractRoute.Dist3(Flat2(transform.position), transform.position.y, Flat2(pick.transform.position), pick.transform.position.y));
                 _lureContact = false;
                 NoteGorillaDraw();
                 BeginOutcome();
@@ -248,31 +248,35 @@ namespace GoodForBusiness.Slimes
                     BeginOutcome();
                 }
             }
+            var target = _dTarget;
+            if (target is null || !target) return false;
+            var elevator = round.elevatorTransform; // the gate above checked it, so a null here ends the tick
+            if (elevator is null) return false;
             // A chase beyond the lure reach: jump to the distraction distance first, then lure as usual.
-            _dApproach = JumpReach > 0f && DistractRoute.Dist3(Flat2(transform.position), transform.position.y, Flat2(_dTarget.transform.position), _dTarget.transform.position.y) > cfg.DistractionNoticeMeters.Value;
+            _dApproach = JumpReach > 0f && DistractRoute.Dist3(Flat2(transform.position), transform.position.y, Flat2(target.transform.position), target.transform.position.y) > cfg.DistractionNoticeMeters.Value;
             if (_dApproach) { DistractApproach(round, cfg.DistractionNoticeMeters.Value); return true; }
             // Quiet while the slime is near the crew or the ship, or the monster would pass a player to reach it.
-            bool chasing = IsChasing(_dTarget);
-            bool redirect = chasing && DistractRoute.CanRedirect(Flat2(transform.position), Flat2(_dTarget.transform.position), PlayerSpots(InFacility), Flat2(round.elevatorTransform.position), cfg.DistractionNoticeMeters.Value, DistractRoute.SafeMeters);
-            bool holdCall = DistractRoute.CanCallFromHere(Flat2(transform.position), Flat2(_dTarget.transform.position), PlayerSpots(InFacility), IsTooBig, DistractRoute.SafeMeters);
+            bool chasing = IsChasing(target);
+            bool redirect = chasing && DistractRoute.CanRedirect(Flat2(transform.position), Flat2(target.transform.position), PlayerSpots(InFacility), Flat2(elevator.position), cfg.DistractionNoticeMeters.Value, DistractRoute.SafeMeters);
+            bool holdCall = DistractRoute.CanCallFromHere(Flat2(transform.position), Flat2(target.transform.position), PlayerSpots(InFacility), IsTooBig, DistractRoute.SafeMeters);
             if (holdCall) redirect = chasing;
-            if (Time.time >= _dNextLure && _dTarget.NetworkObject != null
-                && (redirect || holdCall || !chasing && DistractRoute.CanLure(Flat2(transform.position), Flat2(_dTarget.transform.position), PlayerSpots(InFacility), Flat2(round.elevatorTransform.position), DistractRoute.SafeMeters)))
+            if (Time.time >= _dNextLure && target.NetworkObject != null
+                && (redirect || holdCall || !chasing && DistractRoute.CanLure(Flat2(transform.position), Flat2(target.transform.position), PlayerSpots(InFacility), Flat2(elevator.position), DistractRoute.SafeMeters)))
             {
                 _outcomeBlock = null;
-                if (Compat.LethalGorilla.IsGorilla(_dTarget)) LeadGorillas(round, never);
-                else if (Compat.JpogRaptor.IsRaptor(_dTarget)) LeadRaptor(_dTarget);
+                if (Compat.LethalGorilla.IsGorilla(target)) LeadGorillas(round, never);
+                else if (Compat.JpogRaptor.IsRaptor(target)) LeadRaptor(target);
                 _outcomeLured = true;
                 bool siren = Time.time >= _dNextCall;
                 _dNextLure = Time.time + 1f;
                 if (siren) _dNextCall = Time.time + DistractCall.RepeatSeconds;
-                LureClientRpc(new NetworkObjectReference(_dTarget.NetworkObject), transform.position, siren, cfg.DistractionNoticeMeters.Value, redirect && !Compat.LethalGorilla.IsGorilla(_dTarget) && !Compat.JpogRaptor.IsRaptor(_dTarget)); // a gorilla and a raptor are steered by their own states
+                LureClientRpc(new NetworkObjectReference(target.NetworkObject), transform.position, siren, cfg.DistractionNoticeMeters.Value, redirect && !Compat.LethalGorilla.IsGorilla(target) && !Compat.JpogRaptor.IsRaptor(target)); // a gorilla and a raptor are steered by their own states
             }
             if (!_outcomeLured && Time.time >= _dNextLure) _outcomeBlock = chasing ? "the slime stayed quiet: too near the crew or a player is in the way" : "the slime stayed quiet: too near the crew or the ship";
-            if (!_outcomeLured && _outcomeBlock != null && Time.time >= _dNextLure && Compat.LethalGorilla.IsGorilla(_dTarget) && !Compat.LethalGorilla.TargetsSlime(_dTarget, this) && !_gateShutLogged)
+            if (!_outcomeLured && _outcomeBlock != null && Time.time >= _dNextLure && Compat.LethalGorilla.IsGorilla(target) && !Compat.LethalGorilla.TargetsSlime(target, this) && !_gateShutLogged)
             {
                 _gateShutLogged = true;
-                ModLog.Debug(GorillaDraw.NotSettable(NameOf(_dTarget), "lure gate shut: " + _outcomeBlock));
+                ModLog.Debug(GorillaDraw.NotSettable(NameOf(target), "lure gate shut: " + _outcomeBlock));
             }
             if (_mode != Mode.Out && !_holdHost) _mode = Mode.Out;
             return true;
@@ -531,14 +535,14 @@ namespace GoodForBusiness.Slimes
             if (i >= 0 && DistractDebug && DistractRoute.Dist3(here, transform.position.y, ms[i].Pos, ms[i].Y) > notice && _farLogged.Add(IdOf(enemies[i])))
             {
                 var m = enemies[i];
-                var victim = m.targetPlayer != null ? m.targetPlayer : HawkVictim(m, scripts, hawkMenace, i) ?? FoxStare(m);
+                var victim = m.targetPlayer != null ? m.targetPlayer : HawkVictim(scripts, hawkMenace, i) ?? FoxStare(m);
                 bool jump = SuperJumpOn && !InFacility;
                 ModLog.Debug(DistractStart.FarLine(SizeText(), NameOf(m), victim != null ? victim.playerUsername : "a player", DistractRoute.Dist3(here, transform.position.y, ms[i].Pos, ms[i].Y), jump, ms[i].Chasing));
             }
             return i < 0 ? null : enemies[i];
         }
 
-        private static PlayerControllerB? HawkVictim(EnemyAI m, List<PlayerControllerB> scripts, Dictionary<int, (int victim, int size)> menace, int index)
+        private static PlayerControllerB? HawkVictim(List<PlayerControllerB> scripts, Dictionary<int, (int victim, int size)> menace, int index)
             => menace.TryGetValue(index, out var v) && v.victim >= 0 && v.victim < scripts.Count ? scripts[v.victim] : null;
 
         private static readonly HashSet<ulong> _hawkLogged = new HashSet<ulong>();

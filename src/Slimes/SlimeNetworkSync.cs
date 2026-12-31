@@ -1330,6 +1330,7 @@ namespace GoodForBusiness.Slimes
             try
             {
                 EnsureSpitAudio();
+                if (_spitAudio == null) return;
                 if (_bloop == null)
                 {
                     var data = SpitBloop.Samples();
