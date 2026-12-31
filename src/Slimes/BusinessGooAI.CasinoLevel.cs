@@ -54,6 +54,7 @@ namespace GoodForBusiness.Slimes
         private bool CasinoLastResort(StartOfRound round, Vector3 pos)
         {
             if (round.elevatorTransform == null || !IndoorLastResort.Due(++_indoorFailures, Time.time, _lastIndoorMove)) return false;
+            if (!LastResortAllowed(round)) return true;
             Vector3? target = null;
             string via = "route point";
             var corners = NavCorners3(pos, _ladderGoal, out _);

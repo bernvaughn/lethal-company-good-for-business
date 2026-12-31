@@ -70,7 +70,7 @@ namespace GoodForBusiness.Slimes
             var list = new List<EntranceOption>();
             foreach (var e in _entrances)
             {
-                float? nav = NavLength(pos, e.inside, out float len) ? len : (float?)null;
+                float? nav = RouteLength(pos, e.inside, out float len) ? len : (float?)null;
                 list.Add(new EntranceOption(e.id, nav, Flat(pos, e.inside)));
             }
             int id = prefer >= 0 && TryEntrance(prefer, out _) ? prefer : GrownHome.PickNearest(list, exclude);
@@ -91,7 +91,7 @@ namespace GoodForBusiness.Slimes
         private float DoorDistance(Vector3 pos)
         {
             if (!TryEntrance(_gh.Door, out var e)) return 1e9f;
-            return NavLength(pos, e.inside, out float len) ? len : Flat(pos, e.inside) + 20f;
+            return RouteLength(pos, e.inside, out float len) ? len : Flat(pos, e.inside) + 20f;
         }
 
         private float NearestInsideDoor(Vector3 pos, out int id)
@@ -217,6 +217,7 @@ namespace GoodForBusiness.Slimes
         private bool IndoorStalled(StartOfRound round, bool force = false)
         {
             if (!IndoorLastResort.Due(++_indoorFailures, Time.time, _lastIndoorMove) && !force) return false;
+            if (!LastResortAllowed(round)) return true;
             var pos = transform.position;
             var corners = NavCorners3(pos, _ladderGoal, out _);
             Vector3? target = null;

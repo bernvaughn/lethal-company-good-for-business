@@ -382,6 +382,7 @@ namespace GoodForBusiness.Slimes
             if (!isEnemyDead) { ClearDoorway(round, false); ClearOpening(round); ClearDoorTooBig(round); }
             if (isEnemyDead) return;
             ToDeckTick(round);
+            ShaftTick(round);
             using (FrameWatch.Time("landing launch tick")) LandingLaunchHost.Tick(round);
             using (FrameWatch.Time("ship chain tick")) ShipChainHost.Tick(round);
             using (FrameWatch.Time("orbit float tick")) OrbitFloatHost.Tick(round);
@@ -600,7 +601,7 @@ namespace GoodForBusiness.Slimes
             if (Kind == SlimeType.Rescue && _rGoal.HasValue && (_mode == Mode.Out || _mode == Mode.Inside))
             {
                 var g = _rGoal.Value;
-                if (Flat(pos, g) > RescueRoute.ArriveRadius + TargetRadius) _plan.SetGoal((g.x, g.z), false);
+                if (Flat(pos, g) > RescueRoute.ArriveRadius + TargetRadius) { if (InFacility) SetGoal3(g, false); else _plan.SetGoal((g.x, g.z), false); }
                 else _plan.Rest(RestSeconds());
                 return;
             }
@@ -628,13 +629,13 @@ namespace GoodForBusiness.Slimes
             if (_mode == Mode.Inside && Kind == SlimeType.Scout && _leg != ScoutLeg.None)
             {
                 var g = _leg == ScoutLeg.Waiting ? null : ScoutGoal(_leg);
-                if (g.HasValue) _plan.SetGoal((g.Value.x, g.Value.z), false);
+                if (g.HasValue) SetGoal3(g.Value, false);
                 else _plan.Rest(RestSeconds());
                 return;
             }
             if (_mode == Mode.Inside)
             {
-                if (TryPickInsideNode(out var node)) _plan.SetGoal((node.x, node.z), false);
+                if (TryPickInsideNode(out var node)) SetGoal3(node, false);
                 else _plan.Rest(RestSeconds());
                 return;
             }
@@ -712,6 +713,7 @@ namespace GoodForBusiness.Slimes
                 // A slime on a job never flies in (FlyHomeTick skips it), so it walks to the foot of the ramp like any other walker.
                 bool flyHome = WillFlyHome();
                 if (HomeWalk.AimsAtRampFoot(_mode == Mode.Returning, aboard, flyHome, ShipWalkMap.HasRoute, IsTooBig && ShipWalkMap.OnMap(pos, out _))) to = ShipWalkMap.GroundEnd;
+                if (InFacility && !IsTooBig && ShaftLegStep(round, pos, ref to)) return;
                 var bridge = BridgeStep(round, pos, to, maxHop, rules.Outside, out var bridgeGoal);
                 if (bridge == BridgeStepResult.Handled) return;
                 if (bridge == BridgeStepResult.None && !IsTooBig && TryLadderJump(round, pos, to, false)) return;

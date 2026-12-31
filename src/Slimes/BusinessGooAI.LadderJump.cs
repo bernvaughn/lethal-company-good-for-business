@@ -158,6 +158,7 @@ namespace GoodForBusiness.Slimes
             if (!FindRouteClimb(pos, to, forced, out var climb)) { _ladderTries.Reset(); return forced && LadderFailed(new Climb { Foot = T3(pos), Top = T3(to) }, noClimb, true); }
             if (FacilitySide.Crosses(InFacility, GooSpawner.InFacilityAt(new Vector3(climb.Top.x, climb.Top.y, climb.Top.z))))
                 return RefuseFacilityClimb(round, climb, forced);
+            if (ShaftOwnsClimb(new Vector3(climb.Foot.x, climb.Foot.y, climb.Foot.z), new Vector3(climb.Top.x, climb.Top.y, climb.Top.z))) { _ladderTries.Reset(); return false; }
             string goalName = LadderGoalName();
             if (_ladderRepeat.Blocked(climb.Top, Time.time, SlimeLaunch.LandingId))
             {

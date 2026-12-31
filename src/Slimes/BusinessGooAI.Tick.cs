@@ -26,6 +26,7 @@ namespace GoodForBusiness.Slimes
         private bool HostChoresTick([NotNullWhen(false)] out StartOfRound? round)
         {
             round = null;
+            if (_shaft.Phase != ShaftPhase.None) return true;
             if (Kind == SlimeType.Porter && StartOfRound.Instance != null) Porter?.WatchDropship(StartOfRound.Instance);
             UpdateFace();
             if (StartOfRound.Instance != null) TickScoutTrail(StartOfRound.Instance);

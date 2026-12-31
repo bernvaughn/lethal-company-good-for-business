@@ -72,7 +72,7 @@ namespace GoodForBusiness.Slimes
                 else
                 {
                     // On the ground, or a too-big slime on the deck. With no nav path the straight line counts, and the stuck jump covers a bad path.
-                    if (NavLength(pos, cocoon, out float len)) { c.Distance = len; c.RouteWhy = RescueRouteWhy.Nav; }
+                    if (RouteLength(pos, cocoon, out float len)) { c.Distance = len; c.RouteWhy = RescueRouteWhy.Nav; }
                     else { c.Distance = c.Straight; c.RouteWhy = RescueRouteWhy.StraightNoNav; }
                     c.RouteOk = true;
                 }
