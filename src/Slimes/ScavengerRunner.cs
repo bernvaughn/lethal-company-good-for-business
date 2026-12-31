@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using GoodForBusiness.Compat;
 using GoodForBusiness.Logic;
+using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -859,6 +860,20 @@ namespace GoodForBusiness.Slimes
             if (_body != null && !how.StartsWith("delivered") && !_pulled) Log($"left {_bodyName} ({how}).");
             _carriedPlayer = -1;
             Finish(false, how);
+        }
+
+        /// <summary>Host. Sends the carried items and body to one late client. Returns how many.</summary>
+        internal int ResendTo(SlimeNetworkSync sync, ClientRpcParams target)
+        {
+            int sent = 0;
+            foreach (var it in _items)
+            {
+                if (it == null || it.NetworkObject == null || !it.NetworkObject.IsSpawned) continue;
+                sync.CarryItemClientRpc(it.NetworkObject, true, default, false, target);
+                sent++;
+            }
+            if (_carriedPlayer >= 0) { sync.CarryBodyClientRpc(_carriedPlayer, true, default, false, target); sent++; }
+            return sent;
         }
 
         private string Load() => ScavengerLoad.Describe(_carriedPlayer >= 0, _body != null, _items.Count - (_body != null ? 1 : 0), _body is DeadSlimeItem);

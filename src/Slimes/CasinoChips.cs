@@ -133,6 +133,7 @@ namespace GoodForBusiness.Slimes
                 if (!isCasino || goo.Sync == null) return;
                 LethalCasino.MarkChip(grab);
                 SlimeNetworkSync.EnsureChipScan(grab, value);
+                LateJoinResend.RecordChip(grab);
                 goo.Sync.CasinoChipClientRpc(grab.NetworkObject, value);
             }, mark: false, startOverride: startOverride);
             if (isCasino && rule != ChipSpotRule.None && goo.Sync != null)
@@ -232,6 +233,7 @@ namespace GoodForBusiness.Slimes
             {
                 LethalCasino.MarkChip(grab);
                 SlimeNetworkSync.EnsureChipScan(grab, chips);
+                LateJoinResend.RecordChip(grab);
                 goo.Sync.CasinoChipClientRpc(grab.NetworkObject, chips);
             }, mark: false, happy: true);
             LuckyBags.Add(new LuckyChips.RecentBag(spat.NetworkObject.NetworkObjectId, goo.NetworkObjectId, now, spot.x, spot.z));

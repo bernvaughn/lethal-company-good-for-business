@@ -147,3 +147,11 @@ With a host and one client: type `slimes list` on both. Check that both see the 
 - Orbit: the links let go from the bottom; each slime drifts to its own orbit. Compare two screens: each slime is at the same spot in its orbit.
 - Landing: the slimes gather into the chain and drop off near the ground. Check the log for the `Ship chain: take-off` and `Ship chain: landing` lines and any `could not reach the chain in time` line.
 6. Kill a grown slime with a client watching: the client sees it swell and pop, sees goo blobs land and fade, and hears the splat. The Dead Slime is grabbable at once. Repeat with a rocket or landmine: a bigger burst, and the Dead Slime lands a few metres away.
+
+## Late join: carried items and chips bags
+
+Not yet play tested.
+
+1. Host with a Porter, a Forager and a Scavenger Slime, each carrying items (and a body for the Scavenger). Let a Casino Slime spit a chips bag.
+2. A second player joins now. After about 4 seconds, they see the carried items packed in each slime, and the chips bag shows its scan node and value.
+3. The host log has one `Late join: sent N carried items and M chips bags` line.
