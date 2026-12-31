@@ -59,6 +59,21 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void LuckyTextAsWritten()
+        {
+            Assert.Equal("Feeling lucky!", FirstTipText.Header(FirstTip.Lucky));
+            Assert.Equal("A worthless item or a key gets a random value. Part can come out as chips; the rest feeds the slime.", FirstTipText.Body(FirstTip.Lucky, SlimeType.None));
+        }
+
+        [Fact]
+        public void RecordWithLuckyReadsBack()
+        {
+            var back = FirstTipRecord.Read("Egg,Lucky");
+            Assert.True(back.Has(FirstTip.Lucky));
+            Assert.False(back.Has(FirstTip.Feed));
+        }
+
+        [Fact]
         public void EggAndHatchTextAsWritten()
         {
             Assert.Equal("A slime egg. Keep it on the ship: it hatches when the next quota starts.", FirstTipText.Body(FirstTip.Egg, SlimeType.None));

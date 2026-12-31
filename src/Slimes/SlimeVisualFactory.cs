@@ -390,7 +390,9 @@ namespace GoodForBusiness.Slimes
                 filterMode = FilterMode.Trilinear,
                 name = name
             };
-            tex.LoadRawTextureData(rgba);
+            // The texture has a mip chain. LoadRawTextureData wants bytes for every level, so it would read past our base-level bytes.
+            // SetPixelData(rgba, 0) sets level 0 only, and Apply(true) builds the other levels, as SetPixels32 did before.
+            tex.SetPixelData(rgba, 0);
             tex.Apply(true);
             return tex;
         }
