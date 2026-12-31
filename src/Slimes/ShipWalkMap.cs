@@ -164,6 +164,7 @@ namespace GoodForBusiness.Slimes
             bool any = false;
             Vector3 lo = Vector3.zero, hi = Vector3.zero;
             var colliders = ship.GetComponentsInChildren<Collider>();
+            yield return "ship collider list"; // the list call is one step of its own, so a slow one is named
             for (int c = 0; c < colliders.Length; c++)
             {
                 var col = colliders[c];
@@ -196,6 +197,7 @@ namespace GoodForBusiness.Slimes
             if (withGround)
             {
                 ProbedGround.Ensure(round);
+                yield return "ground probe start";
                 while (ProbedGround.Building) yield return SliceRunner.Pause;
             }
             int mask = ShipClearance.BodyMask(round);
@@ -286,9 +288,17 @@ namespace GoodForBusiness.Slimes
                 _shipHi = _hasExtent ? Vector3.Max(_shipHi, v) : v;
                 _hasExtent = true;
             }
+            long p0 = System.Diagnostics.Stopwatch.GetTimestamp();
             LabelComponents(graph, comp);
+            long p1 = System.Diagnostics.Stopwatch.GetTimestamp();
             RouteAtBuild(round, graph, withGround, list, limits.Hit);
+            long p2 = System.Diagnostics.Stopwatch.GetTimestamp();
+            double toMs = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+            // This step cannot be cut: its parts are timed so a slow publish names its part (it was a 319 ms frame at touchdown).
+            _logTail += System.FormattableString.Invariant($" Publish step {(p2 - p0) * toMs:0.0} ms: labels {(p1 - p0) * toMs:0.0}, ground count {_routeCountMs:0.0}, route search {_routeSearchMs:0.0}.");
         }
+
+        private static double _routeCountMs, _routeSearchMs;
 
         private static FilterStats _stats;
 
@@ -421,7 +431,9 @@ namespace GoodForBusiness.Slimes
             Thin = false;
             if (withGround)
             {
+                long c0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 int area = ProbedGround.CountIn(_graphMinX(list), _graphMaxX(list), _graphMinZ(list), _graphMaxZ(list), round) * 4;
+                _routeCountMs = (System.Diagnostics.Stopwatch.GetTimestamp() - c0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 var why0 = WalkMapHealth.Check(_stats.RawShip, ship, ground, area, ProbedGround.Active(round));
                 if (why0 != null)
                 {
@@ -430,6 +442,7 @@ namespace GoodForBusiness.Slimes
                 }
             }
             if (!withGround) { NoRouteWhy = "in orbit"; return; }
+            long r0 = System.Diagnostics.Stopwatch.GetTimestamp();
             var path = g.RouteOut(start, out var why);
             string bridge = "";
             if (path == null && why == NoRouteReason.GroundUnreachable && start >= 0)
@@ -443,6 +456,7 @@ namespace GoodForBusiness.Slimes
                 }
                 else bridge = $" No ground within {Margin:0} m of the walkable floor (nearest {nearest:0.0} m).";
             }
+            _routeSearchMs = (System.Diagnostics.Stopwatch.GetTimestamp() - r0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             if (path == null)
             {
                 NoRouteWhy = why.ToString();

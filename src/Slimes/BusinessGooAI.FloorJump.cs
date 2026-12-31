@@ -14,6 +14,8 @@ namespace GoodForBusiness.Slimes
         private Vector3 _stallTarget;
         private float _lastStallNote = -100f;
         private float _nextFloorTry;
+        private readonly FloorSearchBackoff _floorBackoff = new FloorSearchBackoff();
+        private static readonly FloorSearchGate FloorGate = new FloorSearchGate();
         private string _lastJumpRefusal = "";
         private Vector3? _floorJumpBlockedGoal;
         private int _nodeWaits;
@@ -61,7 +63,7 @@ namespace GoodForBusiness.Slimes
         {
             if (_hopper == null || _hopper.IsHopping) return false;
             if (CrowdResting(round)) return false;
-            if (Time.time - _lastStallNote > 20f || Flat(target, _stallTarget) > 1.5f) _stall.Reset();
+            if (Time.time - _lastStallNote > 20f || Flat(target, _stallTarget) > 1.5f) { _stall.Reset(); _floorBackoff.Reset(); }
             _stallTarget = target;
             _lastStallNote = Time.time;
             bool progress = _stall.Note(Flat(pos, target), Time.time);
@@ -70,16 +72,25 @@ namespace GoodForBusiness.Slimes
             bool due = _stall.Due(Time.time, GoodForBusinessPlugin.ModConfig.FloorJumpAfterSeconds.Value);
             if (!due && Time.time < _nextFloorTry) return false;
             if (DriveDeadline.Expired) return true;
-            _nextFloorTry = Time.time + 1f;
+            // The whole herd starts at most a few floor searches per frame. A slime turned away tries again in a moment.
+            if (!FloorGate.TryBegin(Time.frameCount)) { _nextFloorTry = Time.time + FloorSearchGate.RetrySeconds; return false; }
+            _nextFloorTry = Time.time + FloorSearchBackoff.First;
             if (!due)
             {
                 if (TryFloorJump(round, pos, target, FloorJumpReason.Route) || DriveDeadline.Expired) return true;
+                // Nothing found: wait longer each time before the next search.
+                _nextFloorTry = Time.time + _floorBackoff.Failed();
                 return (LastResortDue() && TryLastResort(round, pos, target)) || TryWrongFloorFallback(round, pos, target);
             }
             if (TryFloorJump(round, pos, target, FloorJumpReason.Stuck) || DriveDeadline.Expired) return true;
             if (DriveDeadline.Expired || (LastResortDue() && TryLastResort(round, pos, target)) || DriveDeadline.Expired) return true;
             if (TryWrongFloorFallback(round, pos, target) || DriveDeadline.Expired) return true;
-            // No clear landing for this size: keep the floor and wander on it.
+            return KeepFloor(round, pos, target);
+        }
+
+        /// <summary>No clear landing for this size: the slime keeps its floor and wanders on it.</summary>
+        private bool KeepFloor(StartOfRound round, Vector3 pos, Vector3 target)
+        {
             if (!_floorJumpBlockedGoal.HasValue || Flat(_floorJumpBlockedGoal.Value, target) > 1.5f)
             {
                 _floorJumpBlockedGoal = target;
@@ -170,6 +181,7 @@ namespace GoodForBusiness.Slimes
             _plan.HopStarted();
             _stall.Reset();
             _wrongFloor.Reset();
+            _floorBackoff.Reset();
             NoteMove(pos, to, stuck ? DoorCross.StuckJump : DoorCross.FloorJump);
             JumpClientRpc(local, ship.InverseTransformPoint(to), FloorJump.Peak(pos.y, to.y), FloorJump.Duration(Flat(pos, to), rise));
             return true;

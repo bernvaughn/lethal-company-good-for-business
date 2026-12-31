@@ -747,13 +747,17 @@ namespace GoodForBusiness.Slimes
                 {
                     if (_sync.SlimeKind == SlimeType.None) return;
                     Build();
+                    FrameWatch.Mark("baby build");
                 }
 
                 UpdateFeedState();
+                FrameWatch.Mark("baby feed state");
                 FleaPrompt.Tick();
                 TickEat();
+                FrameWatch.Mark("baby eat");
                 UpdateEmotion();
                 DebugLog(round);
+                FrameWatch.Mark("baby emotion");
 
                 if (_pivot == null) return;
                 bool held = HeldPosed;

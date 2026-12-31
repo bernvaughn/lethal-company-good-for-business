@@ -213,7 +213,7 @@ namespace GoodForBusiness.Logic
                 _landSum += _total;
                 if (_total > _landMax) _landMax = _total;
                 if (_total > MaxBudget) _landOverMax++;
-                if (_total > AvgBudget) _landOverAvg++;
+                if (_total > (_phase == "Orbit" ? OrbitAvgMs : AvgBudget)) _landOverAvg++;
                 foreach (var kv in _frameOwn)
                 {
                     _landOwn.TryGetValue(kv.Key, out var v);
@@ -234,8 +234,9 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>Starts counting the frames of one landing. Clears the previous count.</summary>
-        public void StartLanding()
+        public void StartLanding(string phase = "Landing")
         {
+            _phase = phase;
             _landing = true;
             _landFrames = _landOverMax = _landOverAvg = 0;
             _landSum = _landMax = 0;
@@ -243,6 +244,10 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>Ends the landing and returns the one summary line, or null when no landing was counting or no frame ran.</summary>
+        private string _phase = "Landing";
+        /// <summary>The orbit budget: 48 floating slimes must cost under this many ms on average.</summary>
+        public const double OrbitAvgMs = 1;
+
         public string? EndLanding(int slimes)
         {
             if (!_landing) return null;
@@ -252,13 +257,15 @@ namespace GoodForBusiness.Logic
             var top = new List<KeyValuePair<string, double>>(_landOwn);
             top.Sort((a, b) => b.Value.CompareTo(a.Value));
             var parts = new List<string>();
-            for (int i = 0; i < top.Count && i < 3; i++)
+            bool orbit = _phase == "Orbit";
+            for (int i = 0; i < top.Count && i < (orbit ? 6 : 3); i++)
                 parts.Add(top[i].Key + " " + (top[i].Value / _landFrames).ToString("0.00", c) + " ms");
-            return "Landing frames summary (" + Role + "): slimes " + slimes.ToString(c) + ", frames " + _landFrames.ToString(c)
-                + ", mod avg " + (_landSum / _landFrames).ToString("0.00", c) + " ms (budget " + AvgBudget.ToString("0", c)
+            double avgBudget = orbit ? OrbitAvgMs : AvgBudget;
+            return _phase + " frames summary (" + Role + "): slimes " + slimes.ToString(c) + ", frames " + _landFrames.ToString(c)
+                + ", mod avg " + (_landSum / _landFrames).ToString("0.00", c) + " ms (budget " + avgBudget.ToString("0", c)
                 + "), max " + _landMax.ToString("0.0", c) + " ms (budget " + MaxBudget.ToString("0", c)
                 + "), frames over " + MaxBudget.ToString("0", c) + " ms " + _landOverMax.ToString(c)
-                + ", frames over " + AvgBudget.ToString("0", c) + " ms " + _landOverAvg.ToString(c)
+                + ", frames over " + avgBudget.ToString("0", c) + " ms " + _landOverAvg.ToString(c)
                 + (parts.Count > 0 ? "; top: " + string.Join(", ", parts) : "");
         }
 

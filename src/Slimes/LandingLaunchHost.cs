@@ -185,6 +185,7 @@ namespace GoodForBusiness.Slimes
                 }
             }
             if (_replanAt > 0f && !round.shipHasLanded && Time.realtimeSinceStartup < _replanAt) return; // waiting to plan again
+            FrameWatch.Mark("landing start");
             var ready = new List<BusinessGooAI>();
             var waiting = new List<string>();
             _missed.Clear();
@@ -197,6 +198,7 @@ namespace GoodForBusiness.Slimes
                 if (step == LaunchGateStep.Ready) ready.Add(g);
                 else if (step == LaunchGateStep.Wait) { _missed[g.NetworkObjectId] = why; waiting.Add(why); }
             }
+            FrameWatch.Mark("landing gate loop");
             if (ready.Count == 0)
             {
                 _doneFor = id;
@@ -212,6 +214,7 @@ namespace GoodForBusiness.Slimes
             var foot = LandedShipPose.ToWorld(round, round.elevatorTransform.InverseTransformPoint(ready[0].RampFootWorld(round)));
             bool mesh = NavMesh.SamplePosition(foot, out _, 12f, NavMesh.AllAreas);
             bool ground = mesh || ProbedGround.Sample(foot, 12f, out _);
+            FrameWatch.Mark("landing ramp sample");
             if (LandingProbeWait.ShouldWait(mesh, ProbedGround.Building, ground, budget, ready.Count, round.shipHasLanded))
             {
                 if (_probeWaitSince < 0f) _probeWaitSince = Time.time;
@@ -279,8 +282,11 @@ namespace GoodForBusiness.Slimes
 
             float scale = 1f;
             foreach (var g in list) scale = Mathf.Max(scale, g.HopScale);
+            FrameWatch.Mark("landing run setup");
             ForeignStructures.Ensure(round);
+            FrameWatch.Mark("landing structures");
             var claimed = BusinessGooAI.OutsideDiscs(round, null, list);
+            FrameWatch.Mark("landing discs");
             LandingSpotCheck.EnsureFor(id);
             var tally = _planTally;
             var queries = BusinessGooAI.SearchBudget;
@@ -288,7 +294,9 @@ namespace GoodForBusiness.Slimes
             bool haveOrigin = NavMesh.SamplePosition(LandedShipPose.ToWorld(round, ship.InverseTransformPoint(GroundOrigin(round, lead))), out var o, 6f, NavMesh.AllAreas);
 
             // Dangers that exist now: no landing spot lies within the keep-clear distance of a hive, a listed monster or a turret's front.
+            FrameWatch.Mark("landing origin sample");
             var dangers = new List<DangerZone>(DangerScan.Zones(SlimeType.Equipment));
+            FrameWatch.Mark("landing dangers");
             if (dangers.Count > 0 && _slices == 0 && _replans == 0) ModLog.Debug(DangerZones.LandingLine(dangers.Count, DangerZones.Names(dangers)));
             var check = new LandingSpotCheck(round, lead, groundY, haveOrigin, o.position, scale, hmin, hmax, (lf.x, lf.z), (lane.x, lane.y), dangers, tally);
 
@@ -304,6 +312,7 @@ namespace GoodForBusiness.Slimes
             var two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => check.Valid(c, r, false),
                 (c, r) => check.Valid(c, r, true), minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap,
                 stop: () => queries.Exhausted || SliceTime.NowMs() - started > LandingPlanSlices.SliceMs, aims: AimsOf(round, list));
+            FrameWatch.Mark("landing ring search");
             var plan = two.Strict;
             _frontier.Advance(plan.BandCompleted);
             double sliceMs = SliceTime.NowMs() - started;

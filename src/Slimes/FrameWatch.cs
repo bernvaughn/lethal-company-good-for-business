@@ -28,6 +28,7 @@ namespace GoodForBusiness.Slimes
         private static double _allocBytes;
         private static int _allocFrames;
         private static int _gc0, _gc1, _gc2;
+        private static int _rootGc; // GC count when the outermost timer started: a long call with a change is a collection
 
         private static int _gateFrame = -1;
         private static bool _gate;
@@ -61,10 +62,27 @@ namespace GoodForBusiness.Slimes
         {
             if (!On) return default;
             Flush();
+            if (_depth == 0) _rootGc = GC.CollectionCount(0) + GC.CollectionCount(1) + GC.CollectionCount(2);
             if (_depth == _steps.Length) { System.Array.Resize(ref _steps, _depth * 2); System.Array.Resize(ref _childMs, _depth * 2); }
             _steps[_depth] = default;
             _childMs[_depth++] = 0.0;
-            return new Scope(system, Stopwatch.GetTimestamp(), slime);
+            long now = Stopwatch.GetTimestamp();
+            _mark = now;
+            return new Scope(system, now, slime);
+        }
+
+        private static long _mark;
+
+        /// <summary>
+        /// Names the code that ran since the last mark (or since the timer started) as a step of the open timer. It costs one clock read and no
+        /// dictionary work, so it goes in a path that runs for every slime every frame. The step shows in the slow-call and long-call lines.
+        /// </summary>
+        public static void Mark(string step)
+        {
+            if (_depth == 0 || !_gate) return;
+            long now = Stopwatch.GetTimestamp();
+            _steps[_depth - 1].Note(step, (now - _mark) * 1000.0 / Stopwatch.Frequency);
+            _mark = now;
         }
 
         public readonly struct Scope : System.IDisposable
@@ -78,7 +96,9 @@ namespace GoodForBusiness.Slimes
                 if (_start == 0) return;
                 // A nested timer names part of its parent. Count the elapsed time only once.
                 _depth--;
-                double ms = (Stopwatch.GetTimestamp() - _start) * 1000.0 / Stopwatch.Frequency;
+                long end = Stopwatch.GetTimestamp();
+                _mark = end;
+                double ms = (end - _start) * 1000.0 / Stopwatch.Frequency;
                 Cost.Add(_system, ms, _depth > 0, _childMs[_depth]);
                 if (_depth > 0) { _steps[_depth - 1].Note(_system, ms); _childMs[_depth - 1] += ms; }
                 if (_slime != null && ms > 10) _slime.LogSlowCall(_system, ms, _steps[_depth]);
@@ -86,9 +106,15 @@ namespace GoodForBusiness.Slimes
                 {
                     var step = _steps[0];
                     ModLog.DebugRepeat("longcall|" + _system,
-                        FormattableString.Invariant($"Long call ({"mod"}) {_system} {ms:0.0} ms, step {step.Step ?? _system} {(step.Step == null ? ms : step.Longest):0.0} ms{(_slime != null ? ", " + _slime.Kind + " #" + _slime.NetworkObjectId : "")}."));
+                        FormattableString.Invariant($"Long call ({"mod"}) {_system} {ms:0.0} ms, step {step.Step ?? _system} {(step.Step == null ? ms : step.Longest):0.0} ms{(_slime != null ? ", " + _slime.Kind + " #" + _slime.NetworkObjectId : "")}{GcNote()}."));
                 }
             }
+        }
+
+        private static string GcNote()
+        {
+            int d = GC.CollectionCount(0) + GC.CollectionCount(1) + GC.CollectionCount(2) - _rootGc;
+            return d > 0 ? $", a garbage collection ran during it ({d})" : ", no collection";
         }
 
         /// <summary>Called by the frame driver every frame, so a client with no other timer still writes its window.</summary>
@@ -97,18 +123,21 @@ namespace GoodForBusiness.Slimes
         /// <summary>The frame driver calls it when the gate is off. Drops any open window.</summary>
         public static void Idle() { _gateFrame = -1; Drop(); }
 
-        /// <summary>Starts or ends the landing count. The driver calls it once per frame.</summary>
-        public static void Landing(bool landed, int slimes)
+        /// <summary>Starts or ends the count of one phase: the landed stretch ("Landing") or the stretch in orbit ("Orbit"). The driver calls it once per frame.</summary>
+        public static void Landing(bool landed, int slimes, bool orbit = false)
         {
             if (!On) return;
-            if (landed && !Cost.LandingActive) Cost.StartLanding();
-            else if (!landed && Cost.LandingActive)
+            string phase = landed ? "Landing" : orbit ? "Orbit" : "";
+            if (Cost.LandingActive && (phase.Length == 0 || phase != _phaseNow))
             {
-                Flush(); // the last landed frame
+                Flush(); // the last frame of the old phase
                 var line = Cost.EndLanding(slimes);
                 if (line != null) ModLog.Debug(line);
             }
+            if (phase.Length > 0 && !Cost.LandingActive) { Cost.StartLanding(phase); _phaseNow = phase; }
         }
+
+        private static string _phaseNow = "";
 
         // The previous frame's totals are written when the first timer of the next frame starts.
         private static void Flush()
@@ -172,7 +201,7 @@ namespace GoodForBusiness.Slimes
                 FrameWatch.Tick();
                 FrameWatch.SampleAlloc();
                 FrameWatch.CheckLongFrame(Time.unscaledDeltaTime);
-                FrameWatch.Landing(landed, GooSpawner.Live.Count);
+                FrameWatch.Landing(landed, GooSpawner.Live.Count, round != null && round.inShipPhase && !round.shipIsLeaving);
             }
             catch (System.Exception faultEx)
             {
