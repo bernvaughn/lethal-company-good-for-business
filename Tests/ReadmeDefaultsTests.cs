@@ -62,7 +62,7 @@ namespace GoodForBusiness.Tests
                 foreach (Match m in matches)
                 {
                     var key = m.Groups[1].Value;
-                    var bind = Regex.Match(source, "Bind\\(\"[^\"]+\",\\s*\"" + key + "\",\\s*([^,\\r\\n]+),");
+                    var bind = Regex.Match(source, "Bind\\((?:config,\\s*)?\"[^\"]+\",\\s*\"" + key + "\",\\s*([^,\\r\\n]+),");
                     Assert.True(bind.Success, "PluginConfig.cs has no setting " + key);
                     Assert.True(Same(m.Groups[2].Value, Resolve(bind.Groups[1].Value)),
                         $"README says {key} defaults to {m.Groups[2].Value}; the code says {bind.Groups[1].Value}");

@@ -6,6 +6,9 @@
 - A new test scans the code for a sound, particle, face or tip that starts only under a host check.
 - Save safety: the save has a format number. A bad, unknown or newer grown slime entry no longer breaks loading or erases data, and a save or load error in a slime item can no longer stop the game's own item loop. Tests now round-trip every kind and state.
 - New: one short HUD tip at the first egg, hatch, feed, grown slime and too-big slime, once per save for each player. `[General] ShowFirstTimeTips` (default true) turns them off.
+- Every setting description starts with a scope tag (`[Host]`, `[Each player]` or `[All players must match]`), and settings read only at load also carry `[Restart]`. No default, key or range changed.
+- MoreCompany hardening for lobbies above four players: the Scavenger death check is bounds-checked and drops a dead player who left, and the Lethal Casino Plus game owner lookup skips slots with no player. A test covers 32 players.
+- COMPATIBILITY_TESTING.md has the code review notes and the exact owner steps for LethalConfig and MoreCompany. Neither is play tested yet.
 - Crash breadcrumbs. The mod keeps a ring of recent events (state changes, jobs, super jumps, spawns, RPCs) and writes it to the log with a `FAULT` line when mod code throws, on a scene unload, and with a 30 s heartbeat line. Every patch, RPC handler and update loop now catches and reports once instead of every frame, and a slime that keeps faulting rests for 30 s. The disk log is flushed after each dump. Works with `DebugLogging` off. No new setting. See docs/INTERNALS.md. Not play-tested.
 
 ## 0.1.2 - 2026-12-31

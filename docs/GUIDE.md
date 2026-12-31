@@ -133,7 +133,7 @@ With Interactive Terminal API (WhiteSpike) installed, the list is interactive: m
 - No Equipment item on the Company moon.
 - Every player needs the mod and the host's config.
 - Rescue Slime: a rescue frees the player the same way a teammate does, so a mask-trap cocoon still springs its Masked. A player a live spider carries is skipped. The digest is not saved, so a reload ends it and the Silk Bundle is not spat.
-- Compatibility with MoreCompany and LethalConfig is not tested.
+- MoreCompany and LethalConfig: the code and harness tests are reviewed, but nobody has play tested them yet. LethalConfig marks every setting "may require a restart"; read the `[Host]`, `[Each player]`, `[All players must match]` and `[Restart]` tags at the start of each description instead.
 - Test hotkeys work for the host only.
 - The Cooking Slime cooks in creature form only. It reads the other mod by reflection, so an update of Farming and Cooking that renames its fields turns the recipe match into the 3-ingredient rule.
 - A baby slime does not save its lifetime total of food. After a reload it counts from what it holds now. A baby never leaves a Dead Slime, so this only matters once it grows.

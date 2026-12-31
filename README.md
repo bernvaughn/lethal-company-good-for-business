@@ -86,7 +86,7 @@ The most useful settings:
 - Multiplayer is still being tested. Expect rough edges, more so with very large herds.
 - The look is built in code from simple shapes. There are no 3D models. The slimes have their own sounds.
 - No Equipment item on the Company moon.
-- Compatibility with MoreCompany and LethalConfig is not tested.
+- MoreCompany and LethalConfig: the code and harness tests are reviewed, but nobody has play tested them yet. LethalConfig marks every setting "may require a restart"; read the `[Host]`, `[Each player]`, `[All players must match]` and `[Restart]` tags at the start of each description instead.
 - Test hotkeys work for the host only.
 - Slimes cross bridges and mineshaft elevator shafts by jumping or squeezing through. This is new and not yet play-tested.
 
