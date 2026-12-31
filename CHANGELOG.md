@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Fix: the Rescue Slime now frees players bitten by Hung to Dry's tarantula. It goes to one who lies collapsed, is held at the burrow or was let go, and leaves one who is being dragged. It makes the tarantula let go before it cuts them free.
+- Fix: the Rescue Slime now frees players bitten by Hung to Dry's tarantula. It goes to one who lies collapsed or was let go, and leaves one who is being dragged. A grown slime waits while the tarantula holds the player at the burrow, like a crewmate, and goes when they are let go. A too-big one also frees a player held at the burrow. The tarantula rescue came from the Hung to Dry author (Militus1).
 - Fix: the Rescue Slime no longer dances when its cut springs a Hung to Dry mask trap and the player is still wrapped.
 - Removed the Shopping Cart link. Slimes leave shopping carts alone.
 - A missing optional mod now logs one Info line (it was Debug). Interactive Terminal API has type and member checks, and its slime list only registers when the link is ready.

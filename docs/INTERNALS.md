@@ -103,6 +103,16 @@ All mod data lives in the current save slot, as ES3 keys and as the one int the 
 A grown slime is an enemy type named `Business Goo`, with prefab name `GoodForBusiness_Goo`. Other mods match on these names. Keep both in the Orbit Enemy Purge keep list. The type is in no moon spawn list. It never hurts a player.
 
 
+## Hung to Dry facts from its author
+
+Source: the Hung to Dry author (Militus1), PR 366 comments, 2026-12-31.
+
+- A despawned tarantula (for example one eaten by a too-big Rescue Slime within `EatRangeMeters`) releases whoever it has, dragged or held at the burrow. The player lies free, a crewmate can pull them out, and they get up alone after about 30 s. No `LetGo` call is needed before the eat. Not tested in game by either side.
+- Burrows are outdoors and shared between trapdoor spiders and tarantulas (Hung to Dry settings `TrapdoorSpiderMoons`, burrow spacing). A too-big slime can reach them.
+- "Old Tarantula" is deprecated: it is never placed on a moon any more. "Tarantula Wolf Spider" is the one that matters. The name stays in our lists, harmless, for old versions.
+
+Size rule: a grown Rescue Slime waits while a player is held at a burrow, like a crewmate. A too-big one frees them (owner, 2026-12-31).
+
 ## Crash breadcrumbs
 
 The mod keeps a ring of its latest events and writes it to the log when something fails. It works with `DebugLogging` off. It adds no setting.

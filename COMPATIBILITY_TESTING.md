@@ -87,8 +87,10 @@ With the mod installed (owner play test):
 3. Grow it to a too-big stage. Spawn a Bunker Spider (or a Hung to Dry spider) by it, and check that every player sees the spider pulled in and shrink. Check that a second spider is not eaten for `DigestSeconds`, and that the slime can be hurt while it digests.
 4. After the digest, check that it spits a Silk Bundle, and that the bundle sells at the Company desk for a value in `SilkBundleValueRange`.
 5. Edit `EatsMonsters` and check that only the listed names are eaten.
-6. With `DebugLogging` on, get bitten by a Hung to Dry tarantula near a Rescue Slime that does not eat it first. Check that the slime waits while you are dragged, then frees you at the burrow, that you can move and are not stuck in the burrow, and that the tarantula backs off.
-7. Turn on `DebugLogging` and check that each rescue and each spider eaten writes one log line.
+6. With `DebugLogging` on, get bitten by a Hung to Dry tarantula near a grown Rescue Slime. Check that the slime waits while you are dragged and while you are held at the burrow, and that it frees you once you are let go.
+7. Do the same with a too-big Rescue Slime. Check that it frees you while you are held at the burrow, or eats the tarantula first and you end up free.
+8. After step 6 or 7, check that you can move and are not stuck in the burrow.
+9. Turn on `DebugLogging` and check that each rescue and each spider eaten writes one log line.
 
 Remove Hung to Dry and check that the game starts with no error, the log says the Rescue kind needs Hung to Dry, and eggs never hatch into it.
 ## Lethal Casino (Casino Slime)
