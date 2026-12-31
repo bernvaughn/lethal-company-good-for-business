@@ -16,6 +16,8 @@ namespace GoodForBusiness.Logic
         public const float SqueezePenalty = 4f;
         public const float PauseSeconds = 1.5f;
         public const float PlayerClearMeters = 1.5f;
+        /// <summary>Extra gap (m) between a landing body and a slime standing near the exit spot.</summary>
+        public const float SlimeClearMeters = 0.2f;
 
         public static float ShaftMeters(float topY, float bottomY) => Math.Abs(topY - bottomY) + SqueezePenalty;
 
@@ -41,7 +43,7 @@ namespace GoodForBusiness.Logic
         /// The exit spot beside a landing. Candidates are given in order of preference (left, right, ...).
         /// Refuses a spot in the column (grown by body radius + 0.3 m) and a spot within 1.5 m of a player. Index or -1.
         /// </summary>
-        public static int PickExit(IList<(float x, float z)> candidates, float minX, float minZ, float maxX, float maxZ, float bodyRadius, IList<(float x, float z)> players)
+        public static int PickExit(IList<(float x, float z)> candidates, float minX, float minZ, float maxX, float maxZ, float bodyRadius, IList<(float x, float z)> players, IList<(float x, float z, float r)>? slimes = null)
         {
             for (int i = 0; i < candidates.Count; i++)
             {
@@ -53,6 +55,12 @@ namespace GoodForBusiness.Logic
                     float dx = p.x - c.x, dz = p.z - c.z;
                     if (dx * dx + dz * dz < PlayerClearMeters * PlayerClearMeters) { near = true; break; }
                 }
+                if (!near && slimes != null)
+                    foreach (var s in slimes)
+                    {
+                        float dx = s.x - c.x, dz = s.z - c.z, reach = bodyRadius + s.r + SlimeClearMeters;
+                        if (dx * dx + dz * dz < reach * reach) { near = true; break; }
+                    }
                 if (!near) return i;
             }
             return -1;
@@ -71,6 +79,35 @@ namespace GoodForBusiness.Logic
                 (landX + dz * d, landZ - dx * d),
                 (landX + dx * d, landZ + dz * d),
             };
+        }
+
+        /// <summary>Eight spots at bodyRadius + 1 m and eight at twice that around the landing. Used after SideCandidates when they are taken.</summary>
+        public static List<(float x, float z)> RingCandidates(float landX, float landZ, float bodyRadius)
+        {
+            var list = new List<(float x, float z)>();
+            for (int ring = 1; ring <= 2; ring++)
+            {
+                float d = ring * (bodyRadius + 1f);
+                for (int k = 0; k < 8; k++)
+                {
+                    double a = k * Math.PI / 4.0;
+                    list.Add((landX + (float)Math.Cos(a) * d, landZ + (float)Math.Sin(a) * d));
+                }
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// The shaft leg for a goal on the other level when the nav mesh gave no route. Down or Up when the goal is nearer the other
+        /// landing's level and the height difference is above maxRise. Else None.
+        /// </summary>
+        public static ShaftLeg OtherLevelLeg(float posY, float goalY, float topY, float bottomY, float maxRise)
+        {
+            if (Math.Abs(goalY - posY) <= maxRise) return ShaftLeg.None;
+            bool goalLow = Math.Abs(goalY - bottomY) < Math.Abs(goalY - topY);
+            bool posLow = Math.Abs(posY - bottomY) < Math.Abs(posY - topY);
+            if (goalLow == posLow) return ShaftLeg.None;
+            return goalLow ? ShaftLeg.Down : ShaftLeg.Up;
         }
 
         private static string P((float x, float y, float z) p) =>

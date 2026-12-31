@@ -165,3 +165,11 @@ A DLL-metadata test (`Tests/LateJoinSnapshotTests.cs`) fails if a NetworkVariabl
 - On `GameNetworkManager.Disconnect`, `LeaveSavePatch` clears the per-session statics: spawner, orbit, chain, ejection, launch, Scavenger deaths, landing launch, the grown slime store, Casino watch and the host helpers.
 - Other statics (tip "seen" sets, ship walk map caches) are rebuilt when a ship loads. This was not proven by a play test.
 - The host leaving ends the session for every client. Clients run `OnNetworkDespawn` cleanups, which only remove list entries.
+
+## Indoor standoff and slip
+
+- `SlimeStandoff` and `StandoffWatch` (src/Logic) handle hops refused by other slimes in the facility. The slime on a job, else the lower id, has the right of way and passes through the blocker for one hop after 2 s or 2 refusals. The other backs off 0.5, 1, 2, 4 s (cap 4 s) and passes through when its waits would pass 6 s. Six seconds of refusals by slimes alone count as one failed try for `IndoorLastResort`.
+- The facility hop test counts only slimes on the slime's own level, and skips a slime hidden in a shaft crossing.
+- `Squeeze.SlipAllowed`: a PathBlocked or BodyBlocked refusal twice within 1.5 m, with a measured opening, a complete nav path of at most one hop and a clear segment, starts a scripted squeeze hop (the shaft hop RPC). `Squeeze.NeededOpening` is the number the log shows as "needs".
+- A shaft exit spot is free of players and slimes (`ShaftRoute.PickExit`, `RingCandidates`), and is re-checked while the slime is hidden. `ShaftRoute.OtherLevelLeg` sends a goal or climb on the other level to the shaft. `ScoutRoute.LegDistance` makes a Scout arrive only on the goal's level.
+

@@ -135,4 +135,18 @@ namespace GoodForBusiness.Logic
     {
         public static readonly CrumbRing Ring = new CrumbRing();
     }
+
+    public enum DumpLevel { None, Info, Warn }
+
+    /// <summary>When the crumb dump is written on a scene unload.</summary>
+    public static class CrumbDump
+    {
+        /// <summary>Never for an empty ring. Warn only after a fault since the last dump. Info only with DebugLogging on.</summary>
+        public static DumpLevel OnSceneUnload(int faultsSinceDump, int events, bool debugOn)
+        {
+            if (events <= 0) return DumpLevel.None;
+            if (faultsSinceDump > 0) return DumpLevel.Warn;
+            return debugOn ? DumpLevel.Info : DumpLevel.None;
+        }
+    }
 }

@@ -76,5 +76,23 @@ namespace GoodForBusiness.Tests
             Assert.Equal(0.25f, Squeeze.ArcRadius(0.5f, 1f), 5);
             Assert.Equal(0.165f, Squeeze.ArcRadius(0.5f, 0.33f), 5);
         }
+    
+        [Fact]
+        public void NeededOpeningMatchesBoxShare() =>
+            Assert.Equal(2f * Squeeze.BoxShare * 1f * 0.89f, Squeeze.NeededOpening(1f, 0.89f), 4);
+
+        [Fact]
+        public void SlipNeedsTwoRefusalsAndAMeasuredOpening()
+        {
+            Assert.False(Squeeze.SlipAllowed(true, HopRefusal.PathBlocked, 0.6f, 1, true, 2f, 3f, true, true));
+            Assert.True(Squeeze.SlipAllowed(true, HopRefusal.PathBlocked, 0.6f, 2, true, 2f, 3f, true, true));
+            Assert.True(Squeeze.SlipAllowed(true, HopRefusal.BodyBlocked, 0.4f, 2, true, 2f, 3f, true, true));
+            Assert.False(Squeeze.SlipAllowed(true, HopRefusal.PathBlocked, 0f, 5, true, 2f, 3f, true, true));
+            Assert.False(Squeeze.SlipAllowed(false, HopRefusal.PathBlocked, 0.6f, 5, true, 2f, 3f, true, true));
+            Assert.False(Squeeze.SlipAllowed(true, HopRefusal.OtherSlime, 0.6f, 5, true, 2f, 3f, true, true));
+            Assert.False(Squeeze.SlipAllowed(true, HopRefusal.PathBlocked, 0.6f, 2, false, 2f, 3f, true, true));
+            Assert.False(Squeeze.SlipAllowed(true, HopRefusal.PathBlocked, 0.6f, 2, true, 5f, 3f, true, true));
+            Assert.False(Squeeze.SlipAllowed(true, HopRefusal.PathBlocked, 0.6f, 2, true, 2f, 3f, false, true));
+        }
     }
 }

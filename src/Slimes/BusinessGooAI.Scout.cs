@@ -56,7 +56,7 @@ namespace GoodForBusiness.Slimes
             {
                 IsScout = true,
                 Leg = _leg,
-                DistanceToGoal = goal.HasValue ? Flat(transform.position, goal.Value) : 0f,
+                DistanceToGoal = goal.HasValue ? ScoutRoute.LegDistance(Flat(transform.position, goal.Value), goal.Value.y - transform.position.y) : 0f,
                 SecondsInLeg = Time.time - _legSince,
                 WaitSeconds = cfg.ScoutWaitSeconds.Value,
                 PlayerNearby = PlayerNearby(LanternTrip.WatchDistance),
@@ -133,7 +133,7 @@ namespace GoodForBusiness.Slimes
                         LogWhere("scouting to the main entrance");
                         SetLeg(ScoutLeg.ToMain);
                         _mode = Mode.Inside;
-                        if (_doorIn.HasValue) _plan.SetGoal((_doorIn.Value.x, _doorIn.Value.z), false);
+                        if (_doorIn.HasValue) SetGoal3(_doorIn.Value, false);
                     }
                     return true;
                 case ScoutAction.Wait:
@@ -141,6 +141,8 @@ namespace GoodForBusiness.Slimes
                     {
                         LogWhere("waiting at the main entrance");
                         SetLeg(ScoutLeg.Waiting);
+                        // The Scout's work is done at the main entrance: count the trip as finished once.
+                        if (_tallyOpen && !_tripCounted) { _tripCounted = true; JobCourage.Tally.Finish(Kind.ToString()); }
                         _mode = Mode.Inside;
                         _plan.Rest(1f);
                         Celebrate(DanceReason.ScoutReachedMain);
@@ -154,7 +156,7 @@ namespace GoodForBusiness.Slimes
                         _startGoal = null;
                         _mode = Mode.Inside;
                         var g = ScoutGoal(ScoutLeg.ToStart);
-                        if (g.HasValue) _plan.SetGoal((g.Value.x, g.Value.z), false);
+                        if (g.HasValue) SetGoal3(g.Value, false);
                     }
                     return true;
                 case ScoutAction.TeleportToGoal:

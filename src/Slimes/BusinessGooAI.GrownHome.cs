@@ -223,7 +223,13 @@ namespace GoodForBusiness.Slimes
             var corners = NavCorners3(pos, _ladderGoal, out _);
             Vector3? target = null;
             string via = "route point";
-            if (corners != null)
+            if (ShaftExitFor(pos, _ladderGoal, out string shaftLevel) is Vector3 shaftSpot)
+            {
+                // The goal is on the other shaft level: never a door on this level. The free spot beside the far landing.
+                target = shaftSpot;
+                via = "shaft exit (" + shaftLevel + ")";
+            }
+            if (!target.HasValue && corners != null)
             {
                 foreach (var corner in corners)
                 {
@@ -241,6 +247,8 @@ namespace GoodForBusiness.Slimes
                 if (!target.HasValue && NearestInsideDoor(pos, out id) < float.MaxValue && TryEntrance(id, out var door))
                     target = door.inside;
                 if (!target.HasValue) return false;
+                // A door on another level than the goal is no route: only a door with a way to the goal counts.
+                if (MineShaft.TryGet(out _) && !RouteLength(target.Value, _ladderGoal, out _)) return false;
                 via = GrownHome.Label(id);
             }
             ModLog.Debug(IndoorLastResort.Line(Kind.ToString(), via, target.Value.ToString("F1"), _indoorFailures));

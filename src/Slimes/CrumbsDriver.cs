@@ -45,7 +45,7 @@ namespace GoodForBusiness.Slimes
                 }
                 if (Time.realtimeSinceStartup < _next) return;
                 _next = Time.realtimeSinceStartup + HeartbeatSeconds;
-                WriteHeartbeat(round);
+                if (round != null) WriteHeartbeat(round);
             }
             catch (Exception e) { ModFault.Report("CrumbsDriver.Update", e); }
         }
@@ -82,7 +82,12 @@ namespace GoodForBusiness.Slimes
 
         private static void OnSceneUnloaded(Scene scene)
         {
-            try { ModFault.DumpCrumbs("scene unload " + scene.name); }
+            try
+            {
+                var level = CrumbDump.OnSceneUnload(ModFault.FaultsSinceDump, Crumbs.Ring.Count, ModLog.DebugOn);
+                if (level == DumpLevel.None) return;
+                ModFault.DumpCrumbs("scene unload " + scene.name, level == DumpLevel.Warn);
+            }
             catch { }
         }
 

@@ -29,7 +29,32 @@ namespace GoodForBusiness.Slimes
         private static int _allocFrames;
         private static int _gc0, _gc1, _gc2;
 
-        private static bool On => ModLog.DebugOn;
+        private static int _gateFrame = -1;
+        private static bool _gate;
+
+        // The gate is read once per frame, so Time() stays cheap.
+        private static bool On
+        {
+            get
+            {
+                if (!ModLog.DebugOn) { Drop(); return false; }
+                int f = UnityEngine.Time.frameCount;
+                if (f == _gateFrame) return _gate;
+                _gateFrame = f;
+                var net = NetworkManager.Singleton;
+                _gate = FrameGate.Active(true, net != null && net.IsListening, StartOfRound.Instance != null);
+                if (!_gate) Drop();
+                return _gate;
+            }
+        }
+
+        // The session ended or never began: forget the open frame and window, so no stale line comes later.
+        private static void Drop()
+        {
+            if (_frame < 0 && _depth == 0 && !Cost.LandingActive) return;
+            _frame = -1;
+            Cost.ResetWindow();
+        }
 
         /// <summary>Starts a timer. Dispose it (a using) to add the time to the system.</summary>
         public static Scope Time(string system, BusinessGooAI? slime = null)
@@ -69,6 +94,9 @@ namespace GoodForBusiness.Slimes
         /// <summary>Called by the frame driver every frame, so a client with no other timer still writes its window.</summary>
         public static void Tick() { if (On) Flush(); }
 
+        /// <summary>The frame driver calls it when the gate is off. Drops any open window.</summary>
+        public static void Idle() { _gateFrame = -1; Drop(); }
+
         /// <summary>Starts or ends the landing count. The driver calls it once per frame.</summary>
         public static void Landing(bool landed, int slimes)
         {
@@ -89,7 +117,7 @@ namespace GoodForBusiness.Slimes
             if (f == _frame) return;
             if (_frame < 0) { _frame = f; return; }
             var net = NetworkManager.Singleton;
-            Cost.Role = net != null && !net.IsServer ? "client" : "host";
+            Cost.Role = FrameGate.Role(net != null && net.IsServer);
             float now = UnityEngine.Time.realtimeSinceStartup;
             foreach (var line in Cost.EndFrame(now, _frame))
                 ModLog.Debug(line);
@@ -134,6 +162,11 @@ namespace GoodForBusiness.Slimes
             try
             {
                 if (!ModLog.DebugOn) return;
+                if (!FrameGate.Active(true, NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening, StartOfRound.Instance != null))
+                {
+                    FrameWatch.Idle();
+                    return;
+                }
                 var round = StartOfRound.Instance;
                 bool landed = round != null && round.shipHasLanded && !round.inShipPhase && !round.shipIsLeaving;
                 FrameWatch.Tick();

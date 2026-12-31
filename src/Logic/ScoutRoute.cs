@@ -24,6 +24,11 @@ namespace GoodForBusiness.Logic
     public static class ScoutRoute
     {
         public const float ArriveRadius = 3f;
+        /// <summary>A Scout on another level than its goal has not arrived, however near the flat distance is.</summary>
+        public const float SameLevelMeters = 2.5f;
+
+        /// <summary>The distance the route reads for arrival: the flat distance, or never when the levels differ.</summary>
+        public static float LegDistance(float flat, float dy) => System.Math.Abs(dy) > SameLevelMeters ? float.MaxValue : flat;
         /// <summary>A leg that does not end in this time is stuck.</summary>
         public const float StuckSeconds = 240f;
 

@@ -80,3 +80,19 @@ namespace GoodForBusiness.Tests
         }
     }
 }
+
+namespace GoodForBusiness.Tests
+{
+    public class CrumbDumpRuleTests
+    {
+        [Theory]
+        [InlineData(0, 0, false, DumpLevel.None)]
+        [InlineData(3, 0, true, DumpLevel.None)]
+        [InlineData(1, 5, false, DumpLevel.Warn)]
+        [InlineData(1, 5, true, DumpLevel.Warn)]
+        [InlineData(0, 5, true, DumpLevel.Info)]
+        [InlineData(0, 5, false, DumpLevel.None)]
+        public void SceneUnloadRule(int faults, int events, bool debug, DumpLevel expected)
+            => Assert.Equal(expected, CrumbDump.OnSceneUnload(faults, events, debug));
+    }
+}

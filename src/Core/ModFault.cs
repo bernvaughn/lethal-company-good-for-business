@@ -16,11 +16,17 @@ namespace GoodForBusiness
         private static readonly FaultBook Book = new FaultBook();
         [ThreadStatic] private static bool _inside;
 
+        private static int _faultsSinceDump;
+
+        /// <summary>Faults reported since the last crumb dump, repeats included.</summary>
+        public static int FaultsSinceDump => System.Threading.Volatile.Read(ref _faultsSinceDump);
+
         public static string Summary() => Book.Summary();
 
         /// <summary>Reports a fault. True when this is the first of its kind (the full line was logged).</summary>
         public static bool Report(string site, Exception e, BusinessGooAI? slime = null)
         {
+            System.Threading.Interlocked.Increment(ref _faultsSinceDump);
             if (_inside) return false;
             _inside = true;
             try
@@ -46,6 +52,7 @@ namespace GoodForBusiness
         /// <summary>Reports a fault for an unhandled exception that Unity logged. The key comes from its stack text.</summary>
         public static void ReportUnity(string message, string stack)
         {
+            System.Threading.Interlocked.Increment(ref _faultsSinceDump);
             if (_inside) return;
             _inside = true;
             try
@@ -65,19 +72,21 @@ namespace GoodForBusiness
         }
 
         /// <summary>Writes the ring and each slime's recent changes to the log, then flushes it.</summary>
-        public static void DumpCrumbs(string why)
+        public static void DumpCrumbs(string why, bool warn = true)
         {
+            System.Threading.Interlocked.Exchange(ref _faultsSinceDump, 0);
+            Action<string> write = warn ? (Action<string>)ModLog.Warn : ModLog.Debug;
             try
             {
                 var lines = Crumbs.Ring.Dump();
-                ModLog.Warn($"crumbs ({why}): last {lines.Count} events, oldest first");
+                write($"crumbs ({why}): last {lines.Count} events, oldest first");
                 var sb = new StringBuilder(2048);
                 foreach (var line in lines)
                 {
-                    if (sb.Length + line.Length > 3500) { ModLog.Warn(sb.ToString().TrimEnd()); sb.Clear(); }
+                    if (sb.Length + line.Length > 3500) { write(sb.ToString().TrimEnd()); sb.Clear(); }
                     sb.Append("  ").Append(line).Append('\n');
                 }
-                if (sb.Length > 0) ModLog.Warn(sb.ToString().TrimEnd());
+                if (sb.Length > 0) write(sb.ToString().TrimEnd());
             }
             catch { }
             ModLog.Flush();
