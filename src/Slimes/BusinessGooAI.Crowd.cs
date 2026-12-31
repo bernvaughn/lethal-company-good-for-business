@@ -57,9 +57,16 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>The slime that waits its turn: idle and aboard with no job, or door-size and Returning at the ramp.</summary>
+        private bool IdleAboard(StartOfRound round) =>
+            CrowdRules.IdleAboard(_mode == Mode.Idle, IsAboard(round), HasTravelJob(),
+                BusyNow || _pt.Active || _gh.Active || _rGoal.HasValue || _jf.Active);
+
         private bool CrowdEligible(StartOfRound round, HopRefusal refusal)
         {
-            if (IsTooBig || InFacility) return false;
+            if (InFacility) return false;
+            if (IdleAboard(round))
+                return CrowdRules.IsCrowdRefusal(true, false, false, false, false, false, refusal);
+            if (IsTooBig) return false;
             bool aboard = IsAboard(round);
             bool returning = _mode == Mode.Returning || ShipRecall.Active;
             bool atRamp = returning && (aboard || Flat(transform.position, RampFoot(round)) < 4f
@@ -98,7 +105,7 @@ namespace GoodForBusiness.Slimes
         private bool _searchActive;
         private bool _roomPending;
 
-        private bool BeginSearch(out SearchScope scope)
+        internal bool BeginSearch(out SearchScope scope)
         {
             scope = default;
             if (_searchActive) return true;
@@ -108,20 +115,24 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
-        private readonly struct SearchScope : System.IDisposable
+        internal readonly struct SearchScope : System.IDisposable
         {
             private readonly BusinessGooAI _owner;
             private readonly long _start;
+            private readonly DriveDeadline _previous;
 
             public SearchScope(BusinessGooAI owner)
             {
                 _owner = owner;
                 _start = System.Diagnostics.Stopwatch.GetTimestamp();
+                _previous = DriveDeadline.Current;
+                DriveDeadline.Current = new DriveDeadline(_start, System.Diagnostics.Stopwatch.Frequency);
             }
 
             public void Dispose()
             {
                 if (_owner == null) return;
+                DriveDeadline.Current = _previous;
                 _owner._searchActive = false;
                 long elapsed = System.Diagnostics.Stopwatch.GetTimestamp() - _start;
                 Turns.End(Time.frameCount, elapsed * 1000.0 / System.Diagnostics.Stopwatch.Frequency);

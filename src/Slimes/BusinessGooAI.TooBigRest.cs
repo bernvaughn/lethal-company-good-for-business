@@ -61,6 +61,7 @@ namespace GoodForBusiness.Slimes
             float widen = Mathf.Min(RestWiden.MaxMeters, _restFails * RestWiden.StepMeters);
             if (!TryPickLaunchedSpot(round, true, out var spot, tally, p => DoorClearLocal(round, p, r), widen))
             {
+                if (DriveDeadline.Expired) { _nextRestCheck = 0f; return false; }
                 _restFails++;
                 if (_restLanding != id) _noRestLogged = false;
                 _restLanding = id;

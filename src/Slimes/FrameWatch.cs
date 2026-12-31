@@ -10,28 +10,36 @@ namespace GoodForBusiness.Slimes
         private static readonly FrameCost Cost = new FrameCost();
         private static int _frame = -1, _depth;
 
+        // Scopes nest synchronously on Unity's main thread. Reuse the depth slots every frame.
+        private static SlowCall[] _steps = new SlowCall[16];
+
         private static bool On => ModLog.DebugOn;
 
         /// <summary>Starts a timer. Dispose it (a using) to add the time to the system.</summary>
-        public static Scope Time(string system)
+        public static Scope Time(string system, BusinessGooAI? slime = null)
         {
             if (!On) return default;
             Flush();
-            _depth++;
-            return new Scope(system, Stopwatch.GetTimestamp());
+            if (_depth == _steps.Length) System.Array.Resize(ref _steps, _depth * 2);
+            _steps[_depth++] = default;
+            return new Scope(system, Stopwatch.GetTimestamp(), slime);
         }
 
         public readonly struct Scope : System.IDisposable
         {
             private readonly string _system;
             private readonly long _start;
-            public Scope(string system, long start) { _system = system; _start = start; }
+            private readonly BusinessGooAI? _slime;
+            public Scope(string system, long start, BusinessGooAI? slime) { _system = system; _start = start; _slime = slime; }
             public void Dispose()
             {
                 if (_start == 0) return;
                 // A nested timer names part of its parent. Count the elapsed time only once.
                 _depth--;
-                Cost.Add(_system, (Stopwatch.GetTimestamp() - _start) * 1000.0 / Stopwatch.Frequency, _depth > 0);
+                double ms = (Stopwatch.GetTimestamp() - _start) * 1000.0 / Stopwatch.Frequency;
+                Cost.Add(_system, ms, _depth > 0);
+                if (_depth > 0) _steps[_depth - 1].Note(_system, ms);
+                if (_slime != null && ms > 10) _slime.LogSlowCall(_system, ms, _steps[_depth]);
             }
         }
 

@@ -95,6 +95,7 @@ namespace GoodForBusiness.Slimes
             var flat = new List<(float x, float z)>();
             foreach (var c in cands)
             {
+                if (DriveDeadline.Expired) return false;
                 if (!NavMesh.SamplePosition(new Vector3(c.x, farLand.y, c.z), out var hit, 1.5f, NavMesh.AllAreas) || Mathf.Abs(hit.position.y - farLand.y) > 1.5f) continue;
                 spots.Add(hit.position);
                 flat.Add((hit.position.x, hit.position.z));

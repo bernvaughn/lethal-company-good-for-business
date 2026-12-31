@@ -162,9 +162,10 @@ namespace GoodForBusiness.Logic
         {
             for (int i = 0; i < peaks.Count; i++)
             {
+                if (DriveDeadline.Expired) return -1;
                 bool clear = true;
                 foreach (var s in ArcSamples(from, to, peaks[i], samples))
-                    if (blockedAt(s)) { clear = false; break; }
+                    if (DriveDeadline.Expired || blockedAt(s)) { clear = false; break; }
                 if (clear) return i;
             }
             return -1;
@@ -275,6 +276,7 @@ namespace GoodForBusiness.Logic
             var pick = new LandingPick { NearestFloor = float.MaxValue, TriedPoints = new List<(float x, float y, float z)>() };
             foreach (var c in candidates)
             {
+                if (DriveDeadline.Expired) break;
                 pick.Tried++;
                 if (pick.TriedPoints.Count < MaxLoggedPoints) pick.TriedPoints.Add(c);
                 var f = floorAt(c);

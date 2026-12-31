@@ -593,7 +593,7 @@ namespace GoodForBusiness.Slimes
             _squeezePass = false;
             bool found = SearchTarget(round, heading, goal, rules, scale, radius, probe, worldFrom, ref fromLocal, ref toLocal, out k);
             float factor = Squeeze.ClampFactor(GoodForBusinessPlugin.ModConfig.SqueezeMinOpening.Value);
-            if (!found && !rules.NoSqueeze && factor < 1f)
+            if (!found && !DriveDeadline.Expired && !rules.NoSqueeze && factor < 1f)
             {
                 // Second pass: a hop through a narrow opening is allowed when the far side has room for the whole body.
                 _tally.Reset();
@@ -603,6 +603,7 @@ namespace GoodForBusiness.Slimes
                 _squeezePass = false;
             }
             LastNarrowOpening = _narrowest;
+            if (!found && DriveDeadline.Expired) return false;
             LastRefusal = found ? HopRefusal.None : _tally.Top;
             // The blocker belongs to the refusal that is named, not to whichever candidate failed first.
             LastBlocker = !found && _blockers.TryGetValue(LastRefusal, out var named) ? named : "";
@@ -656,6 +657,7 @@ namespace GoodForBusiness.Slimes
             // Candidates run at full length first. A hop with no room is shortened (tiers in HopLength) before it is refused.
             bool Try((float x, float z) c)
             {
+                if (DriveDeadline.Expired) return false;
                 squeezed = false;
                 if (goal.HasValue && !rules.Leg) // a map leg may turn or climb away from its point, so progress is the path's job
                 {
@@ -676,6 +678,7 @@ namespace GoodForBusiness.Slimes
                 float stepLimit = rules.Leg && rules.MaxRise > 0f ? Mathf.Max(tolerance, HopLanding.LegStepLimit(flatHop)) : tolerance;
                 var top = new Vector3(c.x, HopLanding.ProbeTop(floorY, expected, stepLimit), c.z);
                 float span = HopLanding.ProbeSpan(floorY, expected, stepLimit);
+                using var roomTimer = FrameWatch.Time("hop room test");
                 var surfaces = rules.Facility ? FacilitySurfaces(top, span, expected, stepLimit) : FloorSurfaces(top, span);
                 var cc = c;
                 _casinoHop = rules.CasinoFloorY.HasValue;
@@ -685,6 +688,8 @@ namespace GoodForBusiness.Slimes
                     y => ShipWalkMap.FloorAt(new Vector3(cc.x, y, cc.z), y, 0.3f, out _),
                     y =>
                     {
+                        if (DriveDeadline.Expired) return true;
+                        using var sweep = FrameWatch.Time("hop path sweep");
                         var lo = worldFrom + Vector3.up * 0.3f * scale;
                         var hi = new Vector3(cc.x, y + 0.3f * scale, cc.z);
                         if (rules.MaxRise > 0f) lo.y = hi.y = Mathf.Max(lo.y, hi.y); // level sweep, so a stair riser does not block it
@@ -697,6 +702,7 @@ namespace GoodForBusiness.Slimes
                             float lw = 0f, hw = factor;
                             for (int i = 0; i < 3; i++)
                             {
+                                if (DriveDeadline.Expired) return true;
                                 float mw = (lw + hw) * 0.5f;
                                 if (BlockedPath(lo, hi, radius, scale, mask, Mathf.Max(0.05f, mw))) hw = mw; else lw = mw;
                             }
@@ -707,6 +713,7 @@ namespace GoodForBusiness.Slimes
                         float loF = factor, hiF = 1f;
                         for (int i = 0; i < 4; i++)
                         {
+                            if (DriveDeadline.Expired) return true;
                             float mid = (loF + hiF) * 0.5f;
                             if (BlockedPath(lo, hi, radius, scale, mask, mid)) hiF = mid; else loF = mid;
                         }
@@ -717,6 +724,8 @@ namespace GoodForBusiness.Slimes
                     },
                     (y, factor) =>
                     {
+                        if (DriveDeadline.Expired) return true;
+                        using var overlap = FrameWatch.Time("hop overlap");
                         Collider? blocker;
                         if (outside)
                         {
@@ -732,6 +741,7 @@ namespace GoodForBusiness.Slimes
                         return true;
                     },
                     out float cFloor, rules.Leg && ShipExit.Side(round, new Vector3(c.x, floorY, c.z)) > 0f);
+                if (DriveDeadline.Expired) return false;
                 if (landing != Landing.Ok)
                 {
                     Refuse(ToRefusal(landing), c, expected, cFloor, rules);

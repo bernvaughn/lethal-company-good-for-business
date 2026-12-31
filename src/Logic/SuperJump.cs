@@ -393,6 +393,7 @@ namespace GoodForBusiness.Logic
             var res = new SuperJumpPick { Spots = new List<(float x, float y, float z)>() };
             foreach (var c in candidates)
             {
+                if (DriveDeadline.Expired) break;
                 if (res.Spots.Count >= max) break;
                 res.Tried++;
                 if (!HopTargets.IsClear(c, bodyRadius, discs)) { res.Slime++; continue; }

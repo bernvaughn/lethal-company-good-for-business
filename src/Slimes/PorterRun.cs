@@ -1084,8 +1084,10 @@ namespace GoodForBusiness.Slimes
             foreach (var k in SurfaceDrops.Keys) if (k == null) gone.Add(k);
             foreach (var k in gone) SurfaceDrops.Remove(k);
             Dropped.RemoveWhere(d => d == null);
+            using var timer = FrameWatch.Time("porter candidates");
             foreach (var g in UnityEngine.Object.FindObjectsOfType<GrabbableObject>())
             {
+                if (DriveDeadline.Expired) break;
                 if (g == null || (keep != null && keep.Contains(g))) continue;
                 bool fromShip = delivered.Contains(g) || Dropped.Contains(g);
                 if (fromShip) _noted++;
@@ -1140,8 +1142,10 @@ namespace GoodForBusiness.Slimes
             int inRange = 0;
             var reasons = new List<string>();
             float now = Time.time;
+            using var timer = FrameWatch.Time("porter candidates");
             foreach (var g in UnityEngine.Object.FindObjectsOfType<GrabbableObject>())
             {
+                if (DriveDeadline.Expired) break;
                 if (g == null || (keep != null && keep.Contains(g))) continue;
                 string name = g.itemProperties != null ? g.itemProperties.itemName : g.name;
                 bool atRest = false;

@@ -47,6 +47,9 @@ namespace GoodForBusiness.Logic
     /// <summary>Which refusals count as a crowd, not as a stuck slime.</summary>
     public static class CrowdRules
     {
+        public static bool IdleAboard(bool idle, bool aboard, bool travelJob, bool hasJobGoal) =>
+            idle && aboard && !travelJob && !hasJobGoal;
+
         public static bool IsCrowdRefusal(bool aboard, bool tooBig, bool hasGoalOutside, bool hasJob, bool atRamp, bool returning, HopRefusal refusal)
         {
             if (tooBig || hasJob) return false;
@@ -54,6 +57,23 @@ namespace GoodForBusiness.Logic
             if (returning) return atRamp;
             return aboard && !hasGoalOutside;
         }
+    }
+
+    /// <summary>One synchronous search on the host. Nested probes share the caller's deadline.</summary>
+    public readonly struct DriveDeadline
+    {
+        public const double LimitMs = 4;
+        private readonly long _end;
+        public DriveDeadline(long start, long frequency)
+        {
+            _end = start + (long)(frequency * LimitMs / 1000);
+        }
+
+        public bool Over(long now) => _end != 0 && now >= _end;
+
+        [ThreadStatic] private static DriveDeadline _current;
+        public static DriveDeadline Current { get => _current; set => _current = value; }
+        public static bool Expired => _current.Over(System.Diagnostics.Stopwatch.GetTimestamp());
     }
 
     /// <summary>One time budget per frame for heavy searches, shared by all slimes. A waiting slime keeps its place in the queue.</summary>

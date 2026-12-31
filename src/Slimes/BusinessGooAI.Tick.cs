@@ -20,7 +20,7 @@ namespace GoodForBusiness.Slimes
             using (FrameWatch.Time("read tick values")) tick = ReadTickValues(round);
             if (BraveJobTick(ref tick)) return;
             if (ShipGateTick(ref tick)) return;
-            using (FrameWatch.Time("kind job")) if (RunKindJob(in tick)) return;
+            using (FrameWatch.Time("kind job", this)) if (RunKindJob(in tick)) return;
             using (FrameWatch.Time("wander")) WanderTick(in tick);
         }
 
@@ -249,12 +249,20 @@ namespace GoodForBusiness.Slimes
                     }
                     break;
                 case WanderAction.GoOut:
+                    if (!BeginSearch(out var moonTurn)) return;
+                    using (moonTurn)
+                    {
+                        if (TryPickMoonSpot(out var spot)) _plan.SetGoal((spot.x, spot.z), false);
+                        else
+                        {
+                            if (!DriveDeadline.Expired) { _mode = Mode.Idle; _plan.Rest(RestSeconds()); }
+                            return;
+                        }
+                    }
                     _mode = Mode.Out;
                     _outsideUntil = Time.time + UnityEngine.Random.Range(40f, 90f);
                     _nextRoll = Time.time + UnityEngine.Random.Range(30f, 90f);
                     LogWhere("leaving the ship");
-                    if (TryPickMoonSpot(out var spot)) _plan.SetGoal((spot.x, spot.z), false);
-                    else { _mode = Mode.Idle; _plan.Rest(RestSeconds()); }
                     break;
                 case WanderAction.KeepWandering:
                     break; // the travel plan picks the next spot when its rest ends

@@ -409,12 +409,15 @@ namespace GoodForBusiness.Slimes
             if (_aiTimer >= aiInterval)
             {
                 // Slimes share frames: when this frame's AI time is spent, a due interval waits a frame or two.
-                if (AiStagger.RunNow(AiSpentFor(Time.frameCount), _aiWaited))
+                SearchScope job = default;
+                bool needsSearch = Kind == SlimeType.Casino || Kind == SlimeType.Scavenger ||
+                    Kind == SlimeType.Porter || Kind == SlimeType.Forager || IsTooBig;
+                if (AiStagger.RunNow(AiSpentFor(Time.frameCount), _aiWaited) && (!needsSearch || BeginSearch(out job)))
                 {
                     _aiTimer = 0f;
                     _aiWaited = 0;
                     long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-                    try { using (FrameWatch.Time("AI interval")) DoAIInterval(); }
+                    try { using (job) using (FrameWatch.Time("AI interval", this)) DoAIInterval(); }
                     catch (Exception e) { ModLog.WarnEvery($"Goo update problem: {e.Message}"); }
                     AiSpent += (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 }
@@ -431,7 +434,7 @@ namespace GoodForBusiness.Slimes
                 using (FrameWatch.Time("building clear")) BuildingClearTick(round);
                 using (FrameWatch.Time("off bridge")) OffBridgeTick();
             }
-            using (FrameWatch.Time("hop drive")) DriveTick(Time.deltaTime);
+            using (FrameWatch.Time("hop drive", this)) DriveTick(Time.deltaTime);
         }
 
         private void WatchShip(StartOfRound round)
@@ -568,6 +571,17 @@ namespace GoodForBusiness.Slimes
             return _fleeUntil > 0f ? 0f : UnityEngine.Random.Range(lo, hi) * _plan.PauseScale;
         }
 
+        internal void LogSlowCall(string system, double ms, SlowCall call)
+        {
+            var round = StartOfRound.Instance;
+            var pos = transform.position;
+            bool ground = ShipWalkMap.OnMap(pos, out var floor) && floor == FloorKind.Ground;
+            var place = HopLocation.Of(InFacility, round != null && IsAboard(round), ground, CasinoIndoors(pos));
+            string slime = $"{Kind} #{NetworkObjectId} stage {SizeStage.Value}, form {(IsTooBig ? "TooBig" : "grown")}, place {place}, mode {_mode}";
+            var line = call.Line(system, ms, slime, _hopInfo);
+            if (line != null) ModLog.DebugRepeat($"slow|{NetworkObjectId}|{system}|{call.Step}", line);
+        }
+
         /// <summary>Host only. Rests, picks a spot, then sends one hop at a time toward it.</summary>
         private void DriveTick(float dt)
         {
@@ -578,13 +592,16 @@ namespace GoodForBusiness.Slimes
             _plan.PauseScale = TravelPace.PauseScale(IsTravelPace(), GoodForBusinessPlugin.ModConfig.TravelPauseMultiplier.Value);
             var ev = _plan.Tick(dt);
             if (ev == TravelEvent.None) return;
-            if (CrowdResting(round)) return;
+            using (FrameWatch.Time("drive crowd")) if (CrowdResting(round)) return;
             if (!BeginSearch(out var turn)) return;
             using (turn)
             {
-                if (!IsAboard(round) || InFacility || _mode == Mode.Out || IsTooBig) _stuck.Reset();
+                if (!IsAboard(round) || InFacility || _mode == Mode.Out || IsTooBig || IdleAboard(round)) _stuck.Reset();
                 else _stuck.NoteWant(Time.time);
-                if (ev == TravelEvent.NeedDestination) PickDestination(round);
+                if (ev == TravelEvent.NeedDestination)
+                {
+                    using (FrameWatch.Time("drive pick spot")) PickDestination(round);
+                }
                 else TryNextHop(round);
             }
         }
@@ -595,6 +612,7 @@ namespace GoodForBusiness.Slimes
 
         private void PickDestination(StartOfRound round)
         {
+            _hopInfo = "picking destination";
             var pos = transform.position;
             if (InFacility && _mode == Mode.Returning) { BeginIndoorHome(round, "returning"); return; }
             if (_mode == Mode.ToDeck)
@@ -647,7 +665,7 @@ namespace GoodForBusiness.Slimes
             if (_mode == Mode.Out)
             {
                 if (IsTooBig ? TryPickRoamSpot(out var spot) : TryPickMoonSpot(out spot)) _plan.SetGoal((spot.x, spot.z), false);
-                else _plan.Rest(RestSeconds());
+                else if (!DriveDeadline.Expired) _plan.Rest(RestSeconds());
                 return;
             }
             if (_mode == Mode.ToDoor)
@@ -667,7 +685,7 @@ namespace GoodForBusiness.Slimes
             if (_mode == Mode.Inside)
             {
                 if (TryPickInsideNode(out var node)) SetGoal3(node, false);
-                else _plan.Rest(RestSeconds());
+                else if (!DriveDeadline.Expired) _plan.Rest(RestSeconds());
                 return;
             }
             if (_mode == Mode.Returning)
@@ -692,6 +710,7 @@ namespace GoodForBusiness.Slimes
             (float, float)? doorPos = hasThr ? (thrAt.x, thrAt.z) : ((float, float)?)null;
             if (ShipWalkMap.Ready)
             {
+                using var deck = FrameWatch.Time("drive deck spot");
                 // An idle slime keeps its floor. About one goal in six is on another floor, so the stairs still get used.
                 var doorAt = hasThr ? thrAt : (Vector3?)null;
                 bool other = FloorJump.WantsOtherFloor(_rng.NextDouble());
@@ -702,6 +721,7 @@ namespace GoodForBusiness.Slimes
                     return;
                 }
             }
+            if (DriveDeadline.Expired) return;
             if (SlimeTravel.PickShipSpot((pos.x, pos.z), (b.min.x, b.min.z), (b.max.x, b.max.z), 0.6f, 1.5f, doorPos, 2f, _rng, out var s)
                 && !(ShipWalkMap.Ready && ShipWalkMap.OverlapsOpening(new Vector3(s.Item1, pos.y, s.Item2), BodyRadius)))
                 _plan.SetGoal(s, false);
@@ -723,12 +743,19 @@ namespace GoodForBusiness.Slimes
                 maxHop = Mathf.Min(maxHop, Mathf.Max(0.5f, MineKeepClear.LastStep(Flat(pos, eatingMine.transform.position), PorterRules.LoadMeters + EquipmentDrop.BodyRadius(this))));
             bool superJumped;
             using (FrameWatch.Time("super jump search")) superJumped = TrySuperJumpTravel(round, pos);
-            if (superJumped) return;
+            if (superJumped || DriveDeadline.Expired) return;
             var rules = IsTooBig ? new HopRules { Outside = true, KeepOutOfRoom = _mode == Mode.Out } : HopRules.Default(outside);
             Vector3 hopGoal;
-            var leg = MapLeg(pos, aboard, onGround, out var legRules);
+            System.Collections.Generic.List<Vector3>? leg;
+            HopRules legRules;
+            using (FrameWatch.Time("drive map path")) leg = MapLeg(pos, aboard, onGround, out legRules);
+            if (DriveDeadline.Expired) return;
             var floorTarget = FloorTarget(round, pos, aboard, ref leg, ref legRules);
-            if (floorTarget.HasValue) { if (TryFloorTarget(round, pos, floorTarget.Value)) return; }
+            if (floorTarget.HasValue)
+            {
+                using var floor = FrameWatch.Time("drive floor target");
+                if (TryFloorTarget(round, pos, floorTarget.Value) || DriveDeadline.Expired) return;
+            }
             else { _stall.Reset(); _wrongFloor.Reset(); }
             if (leg != null)
             {
@@ -747,14 +774,20 @@ namespace GoodForBusiness.Slimes
                 // A slime on a job never flies in (FlyHomeTick skips it), so it walks to the foot of the ramp like any other walker.
                 bool flyHome = WillFlyHome();
                 if (HomeWalk.AimsAtRampFoot(_mode == Mode.Returning, aboard, flyHome, ShipWalkMap.HasRoute, IsTooBig && ShipWalkMap.OnMap(pos, out _))) to = ShipWalkMap.GroundEnd;
+                using var pathTimer = FrameWatch.Time("drive path");
                 if (InFacility && !IsTooBig && ShaftLegStep(round, pos, ref to)) return;
+                if (DriveDeadline.Expired) return;
                 var bridge = BridgeStep(round, pos, to, maxHop, rules.Outside, out var bridgeGoal);
+                if (DriveDeadline.Expired) return;
                 if (bridge == BridgeStepResult.Handled) return;
                 if (bridge == BridgeStepResult.None && !IsTooBig && TryLadderJump(round, pos, to, false)) return;
+                if (DriveDeadline.Expired) return;
                 _ladderGoal = to;
                 var corners = PathCorners(pos, to);
+                if (DriveDeadline.Expired) return;
                 if (!aboard && !InFacility) corners = KeepOffHull(round, corners);
                 if (outside) corners = AvoidMonsters(round, corners, to);
+                if (DriveDeadline.Expired) return;
                 if (bridge == BridgeStepResult.Clamp) hopGoal = bridgeGoal;
                 else
                 {
@@ -774,13 +807,16 @@ namespace GoodForBusiness.Slimes
             if (rules.Facility) rules.Outside = false;
             _hopInfo = $"goal ({_plan.Goal.x:0.0}, {_plan.Goal.z:0.0}), next point {hopGoal}, {Flat(pos, new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z)):0.0} m to goal, {Flat(pos, hopGoal):0.0} m to next point, " +
                 $"{(leg != null ? "map leg" : "nav mesh")}, rules box {rules.KeepInBox} door {rules.KeepFromDoor} rise {rules.MaxRise:0.00}, {HopTargets.CandidateCount} candidates";
+            if (DriveDeadline.Expired) return;
             if (leg != null && ShareNode(pos, ref hopGoal)) return;
             rules.NoExitDoorSqueeze = IsTooBig;
             _lastNarrow = 0f;
             rules.Carrier = CarryingHome;
-            bool hopped = _hopper != null && _hopper.TryHopToward(hopGoal, rules);
+            bool hopped;
+            using (FrameWatch.Time("drive hop test")) hopped = _hopper != null && _hopper.TryHopToward(hopGoal, rules);
+            if (!hopped && DriveDeadline.Expired) return;
             if (!hopped && rules.Carrier && _hopper != null && _hopper.LastRefusal == HopRefusal.OtherSlime) MakeWayForCarrier();
-            if (!hopped && _hopper != null && (_hopper.LastRefusal == HopRefusal.BodyBlocked || _hopper.LastRefusal == HopRefusal.PathBlocked))
+            if (!hopped && !DriveDeadline.Expired && _hopper != null && (_hopper.LastRefusal == HopRefusal.BodyBlocked || _hopper.LastRefusal == HopRefusal.PathBlocked))
             {
                 // The next point can sit inside a doorway, where the whole body never fits. Aim past it, onto the far side.
                 var dir = hopGoal - pos;
@@ -791,7 +827,7 @@ namespace GoodForBusiness.Slimes
                     float narrow = _hopper.LastNarrowOpening;
                     var farRules = rules;
                     farRules.Leg = true; // the goal is only a heading and a reach, not a place to arrive at
-                    hopped = _hopper.TryHopToward(far, farRules);
+                    using (FrameWatch.Time("drive far hop test")) hopped = _hopper.TryHopToward(far, farRules);
                     if (!hopped) { _lastNarrow = Mathf.Max(narrow, _hopper.LastNarrowOpening); }
                 }
             }
@@ -806,6 +842,7 @@ namespace GoodForBusiness.Slimes
                 _plan.HopStarted();
                 return;
             }
+            if (DriveDeadline.Expired) return;
             var why = _hopper != null ? _hopper.LastRefusal : HopRefusal.None;
             if (CrowdEligible(round, why))
             {
@@ -814,7 +851,7 @@ namespace GoodForBusiness.Slimes
                 LogBlocked(round, why);
                 return;
             }
-            _stuck.NoteRefusal(why, Time.time);
+            if (!IdleAboard(round)) _stuck.NoteRefusal(why, Time.time);
             LogBlocked(round, why);
             NoteNoFloor(round, why, pos);
             // A return route can use the ship map even while its first hops are still in the casino.
@@ -955,6 +992,7 @@ namespace GoodForBusiness.Slimes
 
         private bool TryPickMoonSpot(out Vector3 spot)
         {
+            using var timer = FrameWatch.Time("drive moon spot");
             spot = default;
             var round = StartOfRound.Instance;
             if (!ShipExit.TryOutsideWorld(round, out var ramp) || round == null) return false;
@@ -965,6 +1003,7 @@ namespace GoodForBusiness.Slimes
             bool hull = ShipHullBox.TryGet(round, out var hmin, out var hmax);
             for (int i = 0; i < 6; i++)
             {
+                if (DriveDeadline.Expired) return false;
                 var (x, z) = SlimeWander.PickTarget((center.x, center.z), range, _rng);
                 if (!ProbedGround.Sample(new Vector3(x, ramp.y, z), 3f, out var hit)) return false;
                 if (GoodForBusinessAPI.IsWanderBlocked(hit)) continue;
@@ -990,6 +1029,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. A ground spot near the ship ramp, clear of the ramp, the door, the ship room and other roaming slimes.</summary>
         private bool TryPickRoamSpot(out Vector3 spot)
         {
+            using var timer = FrameWatch.Time("drive roam spot");
             spot = default;
             var round = StartOfRound.Instance;
             if (!ShipExit.TryOutsideWorld(round, out var ramp) || round == null) return false;
@@ -1008,6 +1048,7 @@ namespace GoodForBusiness.Slimes
             ShipExit.TryThresholdWorld(round, out var doorPos);
             for (int i = 0; i < 6; i++)
             {
+                if (DriveDeadline.Expired) return false;
                 if (!TooBigRoam.PickSpot((ramp.x, ramp.z), (doorPos.x, doorPos.z), RoamRange(round), keep, keep, others, radius, _rng, out var p)) return false;
                 if (!ProbedGround.Sample(new Vector3(p.x, ramp.y, p.z), 3f, out var hit)) continue;
                 if (GoodForBusinessAPI.IsWanderBlocked(hit)) continue;
@@ -1056,6 +1097,10 @@ namespace GoodForBusiness.Slimes
                     if (_mode != Mode.Idle) { _mode = Mode.Idle; _plan.Rest(1f); }
                     break;
                 case RoamAction.GoOut:
+                {
+                    if (!BeginSearch(out var roamTurn)) return;
+                    using var roamSearch = roamTurn;
+                    if (DriveDeadline.Expired) return;
                     _mode = Mode.Out;
                     if (TryPickRoamSpot(out var spot))
                     {
@@ -1065,10 +1110,12 @@ namespace GoodForBusiness.Slimes
                     else
                     {
                         _mode = Mode.Idle;
+                        if (DriveDeadline.Expired) return;
                         _cooldownUntil = Time.time + UnityEngine.Random.Range(SlimeWander.CooldownMin, SlimeWander.CooldownMax);
                         _plan.Rest(RestSeconds());
                     }
                     break;
+                }
                 case RoamAction.KeepRoaming:
                     break; // the travel plan picks the next spot when its rest ends
                 case RoamAction.ToDeck:
@@ -1378,11 +1425,13 @@ namespace GoodForBusiness.Slimes
         /// <summary>A random inside AI node, within 30 m of the slime when one is. Null when there are none.</summary>
         private bool TryPickInsideNode(out Vector3 node)
         {
+            using var timer = FrameWatch.Time("drive inside node");
             node = default;
             var nodes = RoundManager.Instance != null ? RoundManager.Instance.insideAINodes : null;
             if (nodes == null || nodes.Length == 0) return false;
             for (int i = 0; i < 6; i++)
             {
+                if (DriveDeadline.Expired) return false;
                 var n = nodes[_rng.Next(nodes.Length)];
                 if (n == null) continue;
                 if (i < 5 && (n.transform.position - transform.position).sqrMagnitude > 30f * 30f) continue;
@@ -1986,8 +2035,10 @@ namespace GoodForBusiness.Slimes
             float fromDoor = keepFromDoor ? ShipClearance.DoorKeepOut + r : 0f;
             var round = StartOfRound.Instance;
             Vector3 spot = default;
+            using var timer = FrameWatch.Time("room search");
             var used = UnstickSteps.Run((step, search) =>
             {
+                if (DriveDeadline.Expired) return false;
                 // A crowd may only move to a free spot. Forced moves still have their safety fallbacks.
                 if (crowd && step != UnstickStep.Near) return false;
                 switch (step)
@@ -2006,6 +2057,7 @@ namespace GoodForBusiness.Slimes
                         return Flat(spot, transform.position) >= minMove || Mathf.Abs(spot.y - transform.position.y) >= minMove;
                 }
             });
+            if (DriveDeadline.Expired) return false;
             if (used == null || !MoveTo(spot, reason))
             {
                 if (!_noSpotLogged && ModLog.DebugOn)
@@ -2046,7 +2098,7 @@ namespace GoodForBusiness.Slimes
             if (solid)
                 reason = $"overlaps {(hit != null ? hit.name + " (layer " + LayerMask.LayerToName(hit.gameObject.layer) + ")" : "something")}";
             else if (CrowdResting(round)) return false;
-            else if (_stuck.RescueDue(Time.time))
+            else if (!IdleAboard(round) && _stuck.RescueDue(Time.time))
                 reason = $"no hop for {StuckWatch.RescueSeconds:0} s, last refusal {_stuck.LastRefusal}";
             else if (OverlapsOtherSlime(pos, r))
                 reason = "overlaps another slime";
@@ -2061,7 +2113,7 @@ namespace GoodForBusiness.Slimes
                 bool crowd = !solid && EligibleForCrowdRest(round);
                 bool moved = RescueNear(pos, reason, true, crowd: crowd);
                 if (moved) _crowd.Success();
-                else if (crowd) CrowdFail();
+                else if (crowd && !DriveDeadline.Expired) CrowdFail();
                 return moved;
             }
         }
@@ -2108,7 +2160,7 @@ namespace GoodForBusiness.Slimes
             {
                 bool crowd = EligibleForCrowdRest(round);
                 if (RescueNear(transform.position, "cleared the doorway", true, crowd: crowd)) _crowd.Success();
-                else if (crowd) CrowdFail();
+                else if (crowd && !DriveDeadline.Expired) CrowdFail();
             }
         }
 
@@ -2212,7 +2264,7 @@ namespace GoodForBusiness.Slimes
                 if (decision == TakeOffTeleportDecision.Skip) { ShipChainHost.LogRefusal(this, "held by the chain or in orbit"); return; }
             }
             if (Kind == SlimeType.Casino && ModLog.DebugOn && !IsAboard(round)) ModLog.Debug($"Casino Slime: aboard for take-off (teleport: {reason}).");
-            LogWhere($"teleport ({reason}; too big {IsTooBig}, stage {SizeStage.Value}, radius {OrbitRadius:0.0} m, chain {ChainState.Value})");
+            LogWhere($"teleport ({reason}; form {(IsTooBig ? "TooBig" : "grown")}, stage {SizeStage.Value}, radius {OrbitRadius:0.0} m, chain {ChainState.Value})");
             var home = HomePoint(round);
             if (!IsTooBig)
             {

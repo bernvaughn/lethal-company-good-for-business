@@ -69,15 +69,16 @@ namespace GoodForBusiness.Slimes
             if (progress) _wrongFloor.Reset(); // walking the stairs counts as getting there
             bool due = _stall.Due(Time.time, GoodForBusinessPlugin.ModConfig.FloorJumpAfterSeconds.Value);
             if (!due && Time.time < _nextFloorTry) return false;
+            if (DriveDeadline.Expired) return true;
             _nextFloorTry = Time.time + 1f;
             if (!due)
             {
-                if (TryFloorJump(round, pos, target, FloorJumpReason.Route)) return true;
+                if (TryFloorJump(round, pos, target, FloorJumpReason.Route) || DriveDeadline.Expired) return true;
                 return (LastResortDue() && TryLastResort(round, pos, target)) || TryWrongFloorFallback(round, pos, target);
             }
-            if (TryFloorJump(round, pos, target, FloorJumpReason.Stuck)) return true;
-            if (LastResortDue() && TryLastResort(round, pos, target)) return true;
-            if (TryWrongFloorFallback(round, pos, target)) return true;
+            if (TryFloorJump(round, pos, target, FloorJumpReason.Stuck) || DriveDeadline.Expired) return true;
+            if (DriveDeadline.Expired || (LastResortDue() && TryLastResort(round, pos, target)) || DriveDeadline.Expired) return true;
+            if (TryWrongFloorFallback(round, pos, target) || DriveDeadline.Expired) return true;
             // No clear landing for this size: keep the floor and wander on it.
             if (!_floorJumpBlockedGoal.HasValue || Flat(_floorJumpBlockedGoal.Value, target) > 1.5f)
             {
@@ -103,7 +104,7 @@ namespace GoodForBusiness.Slimes
             float r = TargetRadius;
             var ship = round.elevatorTransform;
             var spots = ShipWalkMap.LandingSpots(pos, target, r);
-            int behindDoor = spots.RemoveAll(s => ShipDoorGate.Blocks(round, pos, new Vector3(s.X, s.Y, s.Z), stuck ? DoorCross.StuckJump : DoorCross.FloorJump, false));
+            int behindDoor = spots.RemoveAll(s => !DriveDeadline.Expired && ShipDoorGate.Blocks(round, pos, new Vector3(s.X, s.Y, s.Z), stuck ? DoorCross.StuckJump : DoorCross.FloorJump, false));
             var slimes = SlimeHopper.CollectDiscs(transform, target.y);
             var players = new List<(float x, float z, float r)>();
             if (round.allPlayerScripts != null)
@@ -120,6 +121,7 @@ namespace GoodForBusiness.Slimes
                 float peak = FloorJump.Peak(pos.y, s.Y);
                 for (int k = 1; k <= 12; k++)
                 {
+                    if (DriveDeadline.Expired) return false;
                     float t = k / 13f;
                     if (t < 0.1f || t > 0.9f) continue;
                     var p = Vector3.Lerp(pos, land, t) + Vector3.up * (FloorJump.ArcHeight(t, peak) + arcR);
@@ -141,6 +143,7 @@ namespace GoodForBusiness.Slimes
                 stuck ? float.MaxValue : FloorJump.Reach(r), players, slimes, Body, Arc, tally, stuck, squeezeFactor, _lastFloorCrowded ? 8 : FloorJump.MaxChecks);
             bool log = ModLog.DebugOn;
             var local = ship.InverseTransformPoint(pos);
+            if (DriveDeadline.Expired) { _nextFloorTry = 0f; return false; }
             if (pick < 0)
             {
                 _lastFloorCrowded = tally.Top == JumpRefusal.Slime;
@@ -185,7 +188,7 @@ namespace GoodForBusiness.Slimes
             var ship = round.elevatorTransform;
             float r = TargetRadius;
             var spots = ShipWalkMap.LandingSpots(pos, target, r);
-            spots.RemoveAll(s => ShipDoorGate.Blocks(round, pos, new Vector3(s.X, s.Y, s.Z), DoorCross.StuckJump, false));
+            spots.RemoveAll(s => !DriveDeadline.Expired && ShipDoorGate.Blocks(round, pos, new Vector3(s.X, s.Y, s.Z), DoorCross.StuckJump, false));
             var slimes = SlimeHopper.CollectDiscs(transform, target.y);
             var players = new List<(float x, float z, float r)>();
             if (round.allPlayerScripts != null)
@@ -194,6 +197,7 @@ namespace GoodForBusiness.Slimes
                         players.Add((pl.transform.position.x, pl.transform.position.z, SlimeHopper.PlayerRadius));
             int pick = FloorJump.FallbackSpot(spots, (pos.x, pos.y, pos.z), r, slimes, players,
                 s => ShipClearance.IsBodyClear(new Vector3(s.X, s.Y, s.Z), s.Y, r, TargetProbe, transform, out _, ShipWalkMap.StepAllowance));
+            if (DriveDeadline.Expired) { _nextFloorTry = 0f; return false; }
             if (pick < 0)
             {
                 if (!_fallbackLogged && ModLog.DebugOn)
@@ -228,7 +232,7 @@ namespace GoodForBusiness.Slimes
             var ship = round.elevatorTransform;
             float r = TargetRadius;
             var spots = ShipWalkMap.LandingSpots(pos, target, r);
-            spots.RemoveAll(s => ShipDoorGate.Blocks(round, pos, new Vector3(s.X, s.Y, s.Z), DoorCross.StuckJump, false));
+            spots.RemoveAll(s => !DriveDeadline.Expired && ShipDoorGate.Blocks(round, pos, new Vector3(s.X, s.Y, s.Z), DoorCross.StuckJump, false));
             bool down = target.y < pos.y;
             Vector3 anchor = pos;
             if (!down && ShipWalkMap.StairEnd(pos, _floorDest, out var top)) anchor = top;
@@ -241,6 +245,7 @@ namespace GoodForBusiness.Slimes
                         players.Add((pl.transform.position.x, pl.transform.position.z, SlimeHopper.PlayerRadius));
             int pick = FloorJump.LastResort(spots, (pos.x, pos.y, pos.z), (anchor.x, anchor.z), r, slimes, players,
                 s => ShipClearance.IsBodyClear(new Vector3(s.X, s.Y, s.Z), s.Y, r, TargetProbe, transform, out _, ShipWalkMap.StepAllowance), _rng);
+            if (DriveDeadline.Expired) { _nextFloorTry = 0f; return false; }
             if (pick < 0)
             {
                 if (!_lastResortLogged)

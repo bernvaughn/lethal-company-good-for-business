@@ -127,8 +127,10 @@ namespace GoodForBusiness.Slimes
                 if (_phase == ScavPhase.Idle)
                 {
                     if (!landed || i.RecallActive || i.MonsterNear || Time.time < _nextScan) return false;
+                    using var scan = FrameWatch.Time("scavenger candidates");
                     if (!PickCandidate(round, cfg))
                     {
+                        if (DriveDeadline.Expired) return true;
                         if (TryPickInside(round, cfg, landed, i.RecallActive)) { BeginInside(); return true; }
                         _nextScan = Time.time + ScanSeconds;
                         return false;
@@ -403,6 +405,7 @@ namespace GoodForBusiness.Slimes
             var all = UnityEngine.Object.FindObjectsOfType<GrabbableObject>();
             foreach (var g in all)
             {
+                if (DriveDeadline.Expired) break;
                 if (g == null || g.deactivated || FinishedCargo.Contains(g)) continue;
                 bool slime = g is DeadSlimeItem;
                 bool sellBody = SellBodies.Usable && SellBodies.IsBody(g);
@@ -512,7 +515,11 @@ namespace GoodForBusiness.Slimes
                 ScavengerDeaths.Release(death);
                 return false;
             }
-            foreach (var (obj, k) in cand) AddRoute(k, obj.transform.position, obj is DeadSlimeItem);
+            foreach (var (obj, k) in cand)
+            {
+                if (DriveDeadline.Expired) break;
+                AddRoute(k, obj.transform.position, obj is DeadSlimeItem);
+            }
             int pick = ScavengerTrip.PickInside(res, cfg.ScavengerFacilityHaulMeters.Value);
             if (pick < 0) return false;
             var chosen = cand.Find(c => c.k == pick).obj;

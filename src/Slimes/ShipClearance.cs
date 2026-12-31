@@ -121,6 +121,7 @@ namespace GoodForBusiness.Slimes
             {
                 foreach (var c in cands)
                 {
+                    if (DriveDeadline.Expired) return false;
                     if (!HopTargets.IsClear(c, radius, discs)) continue;
                     if (claims != null && !claims.IsFree(c.x, c.z, radius)) continue;
                     if (!FloorAt(new Vector3(c.x, near.y + 0.5f, c.z), ignoreRoot, out float fy, out bool onShip) || !onShip) continue;

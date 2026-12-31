@@ -584,6 +584,7 @@ namespace GoodForBusiness.Slimes
             var ys = new List<float>(DeckNodes.Count);
             foreach (int i in DeckNodes)
             {
+                if (DriveDeadline.Expired) return spots;
                 var n = _graph[i];
                 if (n.Covered) highest = Mathf.Max(highest, n.Y);
                 ys.Add(_ship.TransformPoint(new Vector3(n.X, n.Y, n.Z)).y);
@@ -594,6 +595,7 @@ namespace GoodForBusiness.Slimes
                 var cells = new List<(int, int, float)>(_graph.Count);
                 for (int i = 0; i < _graph.Count; i++)
                 {
+                    if (DriveDeadline.Expired) return spots;
                     var n = _graph[i];
                     bool roof = !n.Covered && n.Y > highest + MaxStep;
                     cells.Add((n.Ix, n.Iz, roof ? float.NegativeInfinity : n.Y));
@@ -605,6 +607,7 @@ namespace GoodForBusiness.Slimes
             var picked = new List<int>();
             foreach (int i in DeckNodes)
             {
+                if (DriveDeadline.Expired) return spots;
                 var n = _graph[i];
                 var w = _ship.TransformPoint(new Vector3(n.X, n.Y, n.Z));
                 if (!FloorJump.OtherFloor(from.y, w.y) || Mathf.Abs(w.y - level) > FloorJump.LevelBin) continue;
@@ -772,10 +775,16 @@ namespace GoodForBusiness.Slimes
             if (pick != FloorPick.Any)
             {
                 EnsureLevelNodes();
-                var fit = new List<Vector3>();
+                // Draw without replacement. A full scan does doorway and body tests for every deck node.
+                int left = list.Count;
+                var swaps = new Dictionary<int, int>();
                 float localY = _ship.InverseTransformPoint(from).y;
-                foreach (int idx in list)
+                while (left > 0)
                 {
+                    if (DriveDeadline.Expired) return false;
+                    int draw = rng.Next(left--);
+                    int idx = list[swaps.TryGetValue(draw, out int slot) ? slot : draw];
+                    swaps[draw] = swaps.TryGetValue(left, out int tail) ? tail : left;
                     if (!_levelNode![idx]) continue; // a stair node is never a goal
                     var n = _graph[idx];
                     if (ShipDoorGate.IsOuterSpot(_ship.TransformPoint(new Vector3(n.X, n.Y, n.Z)))) continue; // never the deck outside a shut door
@@ -786,14 +795,14 @@ namespace GoodForBusiness.Slimes
                     if (Flat(w, from) < minDist) continue;
                     if (door.HasValue && Flat(w, door.Value) < keepOut) continue;
                     if (radius > 0f && (OverlapsOpening(w, radius) || (!other && !InRegion(from, w, radius)))) continue;
-                    fit.Add(w);
+                    spot = w;
+                    return true;
                 }
-                if (fit.Count == 0) return false;
-                spot = fit[rng.Next(fit.Count)];
-                return true;
+                return false;
             }
             for (int i = 0; i < 12; i++)
             {
+                if (DriveDeadline.Expired) return false;
                 var n = _graph[list[rng.Next(list.Count)]];
                 var w = _ship.TransformPoint(new Vector3(n.X, n.Y, n.Z));
                 if (sameFloorOnly && Mathf.Abs(w.y - from.y) > 0.7f) continue;

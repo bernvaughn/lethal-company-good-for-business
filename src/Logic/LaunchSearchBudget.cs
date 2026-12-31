@@ -104,6 +104,24 @@ namespace GoodForBusiness.Logic
         public static ChainHandoff Decide(ChainSlot slot) => slot == ChainSlot.OnShell ? ChainHandoff.KeepOrbit : ChainHandoff.ToOrbit;
     }
 
+    /// <summary>Longest direct child of one timed call. Nested work stays in the child that owns it.</summary>
+    public struct SlowCall
+    {
+        public string? Step { get; private set; }
+        public double Longest { get; private set; }
+
+        public void Note(string step, double ms)
+        {
+            if (ms <= Longest) return;
+            Step = step;
+            Longest = ms;
+        }
+
+        public string? Line(string system, double ms, string slime, string goal) =>
+            ms <= 10 ? null : FormattableString.Invariant(
+                $"Slow {system} {ms:0.00} ms, {slime}, step {Step ?? system} {(Step == null ? ms : Longest):0.00} ms, {goal}");
+    }
+
     /// <summary>
     /// The mod's own cost per frame, by system. At the frame end it names the systems over the limit, at most once per second.
     /// </summary>

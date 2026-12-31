@@ -222,6 +222,7 @@ namespace GoodForBusiness.Slimes
                 return false;
             }
             Vector3 result = FindLaunchSpot(round, minD, maxD, keepOffShip, pendingGrid, out bool found, out bool refused);
+            if (DriveDeadline.Expired) { deferred = true; return false; }
             if (refused) return false;
             if (!found)
             {
@@ -280,6 +281,7 @@ namespace GoodForBusiness.Slimes
             {
                 foreach (var c in ShipHull.RingPoints(hmin, hmax, minD, maxD, 16, keepOffShip ? 8 : 4))
                 {
+                    if (DriveDeadline.Expired) break;
                     if (SearchBudget.Remaining < FinishReserve || SearchBudget.Exhausted) break;
                     var w = ShipWorld(round, new Vector3(c.x, 0f, c.z));
                     w.y = groundY;
@@ -304,7 +306,7 @@ namespace GoodForBusiness.Slimes
             {
                 var list = new List<(float x, float z)>(valid);
                 var crowd = pass == 0 ? others : new List<(float x, float z, float r)>();
-                for (int tries = 0; tries < 8 && list.Count > 0; tries++)
+                for (int tries = 0; tries < 8 && list.Count > 0 && !DriveDeadline.Expired; tries++)
                 {
                     if (!LaunchSpots.Pick(dist, minD, maxD, list, crowd, radius, _rng, out var spot, aim)) break;
                     list.Remove(spot);
@@ -327,7 +329,7 @@ namespace GoodForBusiness.Slimes
                 float[] offsets = keepOffShip ? new[] { side, -side } : new[] { 0f };
                 foreach (float off in offsets)
                 {
-                    for (float t = 0f; t <= 60f && SearchBudget.Remaining >= FinishReserve; t += 1f)
+                    for (float t = 0f; t <= 60f && !DriveDeadline.Expired && SearchBudget.Remaining >= FinishReserve; t += 1f)
                     {
                         var w = ShipWorld(round, new Vector3(lf.x + dir.x * t - dir.y * off, 0f, lf.z + dir.y * t + dir.x * off));
                         w.y = groundY;
@@ -362,7 +364,7 @@ namespace GoodForBusiness.Slimes
                 {
                     var w = ShipWorld(round, new Vector3(c.x, 0f, c.z));
                     if (DoorLane.Blocks(c, (lf2.x, lf2.z), (dir2.x, dir2.y), r) || !HopTargets.IsClear((w.x, w.z), r, taken)) return true;
-                    if (SearchBudget.Remaining < FinishReserve || !SearchBudget.Charge(LaunchSearchBudget.SampleCost)) return true;
+                    if (DriveDeadline.Expired || SearchBudget.Remaining < FinishReserve || !SearchBudget.Charge(LaunchSearchBudget.SampleCost)) return true;
                     bool hasCell = ProbedGround.Sample(w, 6f, out var sp);
                     if (hasCell && !SearchBudget.Charge(LaunchSearchBudget.BodyClearCost)) return true;
                     if (hasCell && !SpotUsable(round, sp, SearchBudget)) return true;
@@ -735,9 +737,13 @@ namespace GoodForBusiness.Slimes
             if (!near) _nearSet = false;
             else if (!_nearSet)
             {
+                if (!BeginSearch(out var nearTurn)) return true;
+                using var nearSearch = nearTurn;
                 _nearSet = true;
                 if (TooBigRestSpot(round, out var spot)) _plan.SetGoal((spot.x, spot.z), false);
+                else if (DriveDeadline.Expired) _nearSet = false;
                 else if (TryPickLaunchedSpot(round, true, out spot)) _plan.SetGoal((spot.x, spot.z), false);
+                else if (DriveDeadline.Expired) _nearSet = false;
             }
             return true;
         }
@@ -749,6 +755,9 @@ namespace GoodForBusiness.Slimes
         private bool TryPickLaunchedSpot(StartOfRound round, bool nearShip, out Vector3 spot, TooBigRest.RejectTally? tally = null, Func<Vector3, bool>? extra = null, float widen = 0f)
         {
             spot = default;
+            if (!BeginSearch(out var turn)) return false;
+            using var search = turn;
+            using var timer = FrameWatch.Time("launched spot search");
             var foot = RampFoot(round);
             float radius = BodyRadius;
             var valid = new List<(float x, float z)>();
@@ -778,6 +787,7 @@ namespace GoodForBusiness.Slimes
             }
             foreach (var c in cand)
             {
+                if (DriveDeadline.Expired) break;
                 if (!ProbedGround.Sample(new Vector3(c.x, foot.y, c.z), 3f, out var p)) { if (tally != null) tally.NoGround++; continue; }
                 if (GoodForBusinessAPI.IsWanderBlocked(p) || WaterSurface.TryFind(p, p.y, out _)) { if (tally != null) tally.Water++; continue; }
                 if (InDoorLane(round, p, radius) || (extra != null && !extra(p))) { if (tally != null) tally.Lane++; continue; }

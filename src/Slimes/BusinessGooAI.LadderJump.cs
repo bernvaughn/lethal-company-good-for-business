@@ -185,11 +185,13 @@ namespace GoodForBusiness.Slimes
                 bool arcSeen = false;
                 foreach (var t in ends)
                 {
+                    if (DriveDeadline.Expired) return false;
                     var cands = LadderJump.LandingCandidates(T3(pos), t, many ? new List<(float x, float y, float z)>() : _routeCorners);
                     if (many && cands.Count > 17) cands = cands.GetRange(0, 17);
                     var pick = LadderJump.PickLanding(T3(pos), t, cands, _climbReal,
                         c => { var f = FloorAt(round, c.x, c.y, c.z); return f.HasValue ? T3(f.Value) : ((float, float, float)?)null; },
                         l => (!forced || LadderJump.IsEscape(T3(pos), l)) && LadderJump.FirstClearPeak(T3(pos), l, LadderJump.ArcPeaks(pos.y, l.y), p => ArcBlockedAt(round, p, arcR)) >= 0);
+                    if (DriveDeadline.Expired) { _nextLadderTry = 0f; return false; }
                     tried += pick.Tried;
                     foreach (var tp in pick.TriedPoints) if (_refusedPoints.Count < LadderJump.MaxLoggedPoints) _refusedPoints.Add(tp);
                     if (pick.NearestFloor < nearest) nearest = pick.NearestFloor;

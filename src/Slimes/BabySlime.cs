@@ -61,8 +61,8 @@ namespace GoodForBusiness.Slimes
 
         private int CreatureStage => _item == null && _sync != null && _sync.Goo != null ? _sync.Goo.SizeStage.Value : 0;
 
-        /// <summary>The drawn scale now. A hop or spawn check uses it as the body size.</summary>
-        internal float BodyScale => _scale;
+        /// <summary>The collider scale now. A hop or spawn check uses it as the body size.</summary>
+        internal float BodyScale => _physicsScale > 0f ? _physicsScale : _scale;
 
         private float TargetScale()
         {
@@ -504,7 +504,7 @@ namespace GoodForBusiness.Slimes
                 if (_feedCol != null) _feedCol.enabled = false;
                 if (_scan != null) foreach (var c in _scan.GetComponents<Collider>()) if (c.enabled) c.enabled = false;
                 _scale = Mathf.MoveTowards(_scale, TargetScale(), 100f * Time.deltaTime);
-                ApplyScale();
+                ApplyScale(_scale, true);
                 return;
             }
             bool grown = _sync.Grown.Value;
@@ -609,8 +609,7 @@ namespace GoodForBusiness.Slimes
             float factor = _sync.PersonalSize;
             float target = TargetScale();
             _scale = Mathf.MoveTowards(_scale, target, Mathf.Max(1f, target - 1f) * factor * Time.deltaTime);
-            LogSizeChange(target);
-            ApplyScale();
+            ApplyScale(target, grown);
         }
 
         private void LogLuckyLook(GrabbableObject? item)
@@ -628,14 +627,28 @@ namespace GoodForBusiness.Slimes
 
         private float _appliedScale = float.NaN;
 
-        /// <summary>Grow the look and the colliders. The item root keeps its scale, because vanilla restores it.</summary>
-        private void ApplyScale()
+        private float _physicsScale, _lastStepAt;
+        private int _physicsStage = -1;
+        private bool _wasGrown;
+
+        // The pivot contains the mesh. The grab, hit, feed and scan objects sit on or under the prefab root.
+        private void ApplyScale(float target, bool grown)
         {
-            // The cloned donor prefab may have a small root scale. Undo it so _scale is the size in the world.
-            float k = BodyPose.PivotScale(_scale, RootScaleFix(), _dying, _dying ? DeathFactor() : 1f);
-            // UpdateFeedState runs every frame. Avoid dirtying settled colliders in the physics scene.
-            if (k == _appliedScale) return;
-            if (_pivot != null) _pivot.localScale = Vector3.one * k;
+            float fix = RootScaleFix();
+            float drawn = BodyPose.PivotScale(_scale, fix, _dying, _dying ? DeathFactor() : 1f);
+            if (_pivot != null && drawn != _appliedScale) _pivot.localScale = Vector3.one * drawn;
+            _appliedScale = drawn;
+
+            bool changed = CreatureStage != _physicsStage || grown != _wasGrown;
+            if (!_dying && _item == null && !SizeStep.ShouldApply(_physicsScale, target, _lastStepAt, Time.time, changed)) return;
+            float k = _dying || _item != null ? drawn : target * fix;
+            if (k == _boxScale && !changed) return;
+            using var timer = FrameWatch.Time("scale apply");
+            _boxScale = k;
+            _physicsScale = _dying || _item != null ? _scale : target;
+            _lastStepAt = Time.time;
+            _physicsStage = CreatureStage;
+            _wasGrown = grown;
             if (_grab != null)
             {
                 _grab.size = BabySlimeRegistration.GrabSize * k;
@@ -650,40 +663,40 @@ namespace GoodForBusiness.Slimes
             }
             if (_trigger != null) _trigger.transform.localScale = Vector3.one * k;
             if (_scan != null) _scan.transform.localScale = Vector3.one * k;
-            _appliedScale = k;
-            LogFeedBox();
+            if (!_dying)
+            {
+                LogSizeChange(_physicsScale);
+                LogFeedBox();
+            }
         }
 
-        private float _loggedSizeTarget = -1f;
+        private float _boxScale = float.NaN;
 
-        /// <summary>Debug log, once per change of the target size: stage, setting, variation and world radius.</summary>
         private void LogSizeChange(float target)
         {
-            if (Mathf.Abs(target - _loggedSizeTarget) < 0.001f) return;
-            _loggedSizeTarget = target;
             if (!ModLog.DebugOn) return;
             bool baby = _item != null || !_sync!.Grown.Value;
             float setting = baby ? GoodForBusinessPlugin.ModConfig.BabySize.Value : SizeConfig.StageScale(CreatureStage);
-            ModLog.Debug(SlimeBody.SizeLine(_sync!.SlimeKind + (baby ? " baby" : ""), CreatureStage, setting, _sync.PersonalSize, SlimeBody.Radius(target)));
+            var goo = _sync!.Goo;
+            float health = goo != null ? goo.Health.Value : 0f;
+            string details = goo == null ? "" : $", health {health:F4}, max health {goo.MaxHealth.Value}, carry {health - Mathf.Floor(health):F4}";
+            ModLog.Debug(SlimeBody.SizeLine(_sync!.SlimeKind + (baby ? " baby" : ""), CreatureStage, setting, _sync.PersonalSize, SlimeBody.Radius(target)) + details);
         }
 
-        private float _loggedBoxScale = -1f;
 
         /// <summary>Debug log: the prompt box in world units, once per settled size.</summary>
         private void LogFeedBox()
         {
             if (_trigger == null || !ModLog.DebugOn) return;
-            if (Mathf.Abs(_scale - _loggedBoxScale) <= 0.01f || Mathf.Abs(_scale - TargetScale()) >= 0.01f) return;
             var box = _feedCol as BoxCollider;
             if (box == null) return;
-            _loggedBoxScale = _scale;
             var t = box.transform;
             var ls = t.lossyScale;
             var size = Vector3.Scale(box.size, ls);
             var centre = t.TransformPoint(box.center);
             ModLog.Debug("Feed box " + (_sync != null ? _sync.SlimeKind.ToString() : "baby") + " " + Form
-                + " stage " + CreatureStage + " scale " + _scale.ToString("0.00") + ": size " + size.ToString("F2")
-                + " centre " + centre.ToString("F2") + " body radius " + FeedBox.BodyRadius(_scale * RootScaleFix() * (_item != null ? transform.lossyScale.x : 1f)).ToString("F2") + " m");
+                + " stage " + CreatureStage + " scale " + _physicsScale.ToString("0.00") + ": size " + size.ToString("F2")
+                + " centre " + centre.ToString("F2") + " body radius " + FeedBox.BodyRadius(_physicsScale * RootScaleFix() * (_item != null ? transform.lossyScale.x : 1f)).ToString("F2") + " m");
         }
 
         /// <summary>1 divided by the world scale of the item root. Only items need it.</summary>

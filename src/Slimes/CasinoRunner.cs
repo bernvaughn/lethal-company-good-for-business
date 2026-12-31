@@ -663,7 +663,7 @@ namespace GoodForBusiness.Slimes
             var playerXZ = (pp.x, pp.z);
             void Try(float x, float z)
             {
-                if (watch.Elapsed.TotalMilliseconds > 12.0 || StalledRoute(x, z)) return;
+                if (DriveDeadline.Expired || StalledRoute(x, z)) return;
                 float dg = Mathf.Sqrt((x - game.x) * (x - game.x) + (z - game.z) * (z - game.z));
                 if (dg - gameR - myR < CasinoSpot.MinFromGameEdge) return;
                 if (CasinoSpot.InCone(playerXZ, (game.x, game.z), (x, z))) return;
@@ -908,7 +908,7 @@ namespace GoodForBusiness.Slimes
                 // Cheap rules first, so the physics checks run only for points that can win.
                 if (CasinoSpot.InCone(playerXZ, (game.x, game.z), c)) { why.Cone++; continue; }
                 if (Mathf.Sqrt((c.x - game.x) * (c.x - game.x) + (c.z - game.z) * (c.z - game.z)) - gameR - myR < CasinoSpot.MinFromGameEdge) { why.NearGame++; continue; }
-                if (watch.Elapsed.TotalMilliseconds > 8.0) break; // spread nothing over frames: stop and use what we have
+                if (DriveDeadline.Expired) break; // spread nothing over frames: stop and use what we have
                 probed++;
                 if (StalledRoute(c.x, c.z)) { why.Stalled++; continue; }
                 if (!CheckGround(_goo, c.x, c.z, pp.y, why, out var gpv)) continue;
@@ -975,6 +975,7 @@ namespace GoodForBusiness.Slimes
             float lo = CasinoSpot.MinEdgeDistance(gameR, myR);
             foreach (var c in CasinoSpot.WatchRings(g2, gameR, myR))
             {
+                if (DriveDeadline.Expired) break;
                 if (Mathf.Sqrt((c.x - game.x) * (c.x - game.x) + (c.z - game.z) * (c.z - game.z)) - gameR - myR < CasinoSpot.MinFromGameEdge) { why.NearGame++; continue; }
                 why.Checked++;
                 if (StalledRoute(c.x, c.z)) { why.Stalled++; continue; }
@@ -1016,7 +1017,7 @@ namespace GoodForBusiness.Slimes
             int checkedCells = 0, noRoom = 0, noSight = 0, otherLevel = 0, stalled = 0;
             foreach (var c in order)
             {
-                if (checkedCells >= 40 || watch.Elapsed.TotalMilliseconds > 8.0) break;
+                if (checkedCells >= 40 || DriveDeadline.Expired) break;
                 if (!CasinoFloor.Accept(level, c.y, true)) { otherLevel++; continue; }
                 var g = new Vector3(c.x, c.y, c.z);
                 if (forPlayer && CasinoSpot.NeedsBackOff((c.x, c.z), myR, center, (game.x, game.z))) continue;
@@ -1083,7 +1084,7 @@ namespace GoodForBusiness.Slimes
                     bool same = CasinoFloor.Accept(pos.y, c.y, true);
                     if ((pass == 0) != same) continue;
                     if (StalledRoute(c.x, c.z)) continue;
-                    if (++checkedCells > 40 || watch.Elapsed.TotalMilliseconds > 8.0) break;
+                    if (++checkedCells > 40 || DriveDeadline.Expired) break;
                     var g = new Vector3(c.x, c.y, c.z);
                     if (!CasinoWatch.Inside(g) || !CasinoBodyFits(g, out _)) continue;
                     Log(CasinoRest.Line((g.x, g.z), (door.Center.x, door.Center.z), (door.NormalX, door.NormalZ), LaneHalf(door)) + $" ({order.Count} cells qualify, {watch.Elapsed.TotalMilliseconds:0.0} ms).");

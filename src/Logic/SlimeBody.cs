@@ -3,6 +3,13 @@ using System.Collections.Generic;
 
 namespace GoodForBusiness.Logic
 {
+    public static class SizeStep
+    {
+        public static bool ShouldApply(float applied, float target, float lastAt, float now, bool formChanged = false) =>
+            formChanged || applied <= 0f ||
+            (now - lastAt >= 3f && Math.Abs(target - applied) >= applied * 0.05f);
+    }
+
     /// <summary>The size of a slime's body for room checks. One rule for hops, spawns, growth and recall. No Unity types.</summary>
     public static class SlimeBody
     {

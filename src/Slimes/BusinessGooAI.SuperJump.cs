@@ -202,7 +202,7 @@ namespace GoodForBusiness.Slimes
             using var search = turn;
             bool started = TrySuperJumpCore(round, destination, reason, routeBlocked, beeTrip, candidates, extraDiscs, forced, maxMeters, rescue, urgent);
             if (started) _refusals.Clear(destination.x, destination.z);
-            else NoteRefusal(destination);
+            else if (!DriveDeadline.Expired) NoteRefusal(destination);
             return started;
         }
 
@@ -341,7 +341,7 @@ namespace GoodForBusiness.Slimes
                 var land = landing;
                 idx = LadderJump.FirstClearPeak(T3(pos), (landing.x, landing.y, landing.z), peaks, q =>
                 {
-                    if (++overlapChecks > SuperJumpArc.MaxOverlapChecks) { blocker = "arc check budget"; return true; }
+                    if (DriveDeadline.Expired || ++overlapChecks > SuperJumpArc.MaxOverlapChecks) { blocker = "arc check budget"; return true; }
                     bool b = SuperJumpArcBlocked(round, q, arcR, pos, land, aboard, out string name);
                     if (b) blocker = name;
                     return b;
@@ -354,6 +354,7 @@ namespace GoodForBusiness.Slimes
             // Check the arc as each rescue spot passes, so blocked arcs cannot exhaust the six normal picks.
             var pick = SuperJumpSpots.Pick(cands, r, discs, p => aboardJump ? AboardSpotProbe(round, p, dest.y, r) : SpotProbe(round, p, dest.y, r, mines, rescue),
                 rescueSlimes: rescue ? slimes : null, clearArc: rescue ? ClearArc : null);
+            if (DriveDeadline.Expired) return false;
             if (!pick.Found && misses.Count == 0)
             {
                 _superJumpWhy = "no clear landing spot";
@@ -365,8 +366,9 @@ namespace GoodForBusiness.Slimes
             if (!rescue)
             {
                 foreach (var spot in pick.Spots)
-                    if (ClearArc(spot)) break;
+                    if (DriveDeadline.Expired || ClearArc(spot)) break;
             }
+            if (DriveDeadline.Expired) return false;
             if (idx < 0)
             {
                 string details = string.Join("; ", misses.GetRange(0, Mathf.Min(misses.Count, SuperJumpSpots.MaxPicks)));
@@ -431,7 +433,7 @@ namespace GoodForBusiness.Slimes
         private bool TrySuperJumpTravel(StartOfRound round, Vector3 pos)
         {
             if (!SuperJumpOn || InFacility || CasinoIndoors(pos) || ShipRecall.Active || _plan.Mode == TravelMode.Resting || Time.time < _superJumpReadyAt) return false;
-            if (CrowdResting(round)) return false;
+            if (IdleAboard(round) || CrowdResting(round)) return false;
             // The job supplies its own landing ring. Never retry with a point on top of its target.
             if (_medicPlayer != null || _dTarget != null || _rGoal.HasValue && !_rInsideTarget) return false;
             // Jobs own the target and its claim. Never retry a veto through generic travel.

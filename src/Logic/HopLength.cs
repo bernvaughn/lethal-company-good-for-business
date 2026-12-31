@@ -73,6 +73,7 @@ namespace GoodForBusiness.Logic
                 int n = t == 0 ? cands.Count : Math.Min(ShortCandidateCount, cands.Count);
                 for (int i = 0; i < n; i++)
                 {
+                    if (DriveDeadline.Expired) return false;
                     if (!ok(cands[i])) continue;
                     spot = cands[i];
                     k = m * share;

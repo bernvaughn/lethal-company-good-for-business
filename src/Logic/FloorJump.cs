@@ -105,6 +105,7 @@ namespace GoodForBusiness.Logic
             var order = new List<(float d, int i)>();
             for (int i = 0; i < spots.Count; i++)
             {
+                if (DriveDeadline.Expired) return -1;
                 var s = spots[i];
                 if (!OtherFloor(from.y, s.Y) || s.UnderDeck || s.Roof || !s.InShip || !s.Open) continue;
                 if (s.Width < 2f * radius + 0.4f) continue;
@@ -115,7 +116,7 @@ namespace GoodForBusiness.Logic
             order.Sort((a, b) => a.d.CompareTo(b.d));
             var clear = new List<int>();
             for (int k = 0; k < order.Count && k < MaxChecks && clear.Count < LastResortCandidates; k++)
-                if (bodyClear(spots[order[k].i])) clear.Add(order[k].i);
+                if (!DriveDeadline.Expired && bodyClear(spots[order[k].i])) clear.Add(order[k].i);
             return clear.Count == 0 ? -1 : clear[rng.Next(clear.Count)];
         }
 
@@ -129,6 +130,7 @@ namespace GoodForBusiness.Logic
             var order = new List<(float d, int i)>();
             for (int i = 0; i < spots.Count; i++)
             {
+                if (DriveDeadline.Expired) return -1;
                 var s = spots[i];
                 if (!OtherFloor(from.y, s.Y) || s.Roof || !s.InShip || !s.Open) continue;
                 if (s.Width < 2f * radius + 0.4f) continue;
@@ -137,7 +139,7 @@ namespace GoodForBusiness.Logic
             }
             order.Sort((a, b) => a.d.CompareTo(b.d));
             for (int k = 0; k < order.Count && k < MaxChecks; k++)
-                if (bodyClear(spots[order[k].i])) return order[k].i;
+                if (!DriveDeadline.Expired && bodyClear(spots[order[k].i])) return order[k].i;
             return -1;
         }
 
@@ -156,6 +158,7 @@ namespace GoodForBusiness.Logic
             var order = new List<(float distance, int index)>();
             for (int i = 0; i < spots.Count; i++)
             {
+                if (DriveDeadline.Expired) return -1;
                 var s = spots[i];
                 if (!OtherFloor(from.y, s.Y)) tally.Add(JumpRefusal.SameFloor);
                 else if (DistanceSquared((from.x, from.z), s.Flat) > reach * reach) tally.Add(JumpRefusal.TooFar);
@@ -184,10 +187,11 @@ namespace GoodForBusiness.Logic
             int fallback = -1;
             for (int i = 0; i < order.Count && i < maxChecks; i++)
             {
+                if (DriveDeadline.Expired) return -1;
                 int index = order[i].index;
                 var s = spots[index];
                 if (!bodyClear(s)) tally.Add(JumpRefusal.Furniture);
-                else if (arcClear(s)) return index;
+                else if (!DriveDeadline.Expired && arcClear(s)) return index;
                 else
                 {
                     tally.Add(JumpRefusal.Arc);
