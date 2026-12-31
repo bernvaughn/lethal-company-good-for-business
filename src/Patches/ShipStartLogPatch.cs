@@ -10,6 +10,7 @@ namespace GoodForBusiness.Patches
         {
             try
             {
+                Slimes.SessionGateHost.StartSession();
                 Slimes.NestBabyHost.Book.Clear();
                 Compat.FarmAndCook.Reset();
                 Compat.SoftMods.SelfCheck(__instance);

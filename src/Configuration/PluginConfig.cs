@@ -13,6 +13,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> DebugLogging { get; }
         public ConfigEntry<bool> ShowFirstTimeTips { get; }
         public ConfigEntry<bool> ConvertUnavailableKinds { get; }
+        public ConfigEntry<bool> WaitForFirstLanding { get; }
 
         // Slime egg
         public ConfigEntry<int> EggRarity { get; }
@@ -447,6 +448,8 @@ namespace GoodForBusiness.Configuration
             ShowFirstTimeTips = Bind(config, "General", "ShowFirstTimeTips", true, "Shows one short HUD tip the first time you pick up a slime egg, see a hatch, feed a baby, feed a grown Casino Slime a worthless item, see a grown slime and see a too-big slime. Each tip shows once per save. Your own setting decides for you.");
             ConvertUnavailableKinds = Bind(config, "General", "ConvertUnavailableKinds", true,
                 "When a save loads, a slime or egg whose kind is turned off or whose required mod is missing becomes a random available kind. False keeps the old behavior: the slime keeps its kind.");
+            WaitForFirstLanding = Bind(config, "General", "WaitForFirstLanding", true,
+                "Host only. Until the ship lands for the first time in a session, slimes do not eat, grow or hatch. This keeps slime state still while players join. False lets slimes eat in orbit from the start.");
 
             // Slime kinds
             BindKinds(config);
