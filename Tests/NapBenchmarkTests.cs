@@ -25,7 +25,7 @@ namespace GoodForBusiness.Tests
             public readonly TravelPlan Plan = new TravelPlan();
             public NapClock Clock = null!;
             public bool Napping;
-            public float RestEnd, NextBackstop, HopEnds = -1f, NextAi, OtherUntil = -1f;
+            public float RestEnd, HopEnds = -1f, NextAi, OtherUntil = -1f;
             public int Version;
             public float NextFloorSearch;
         }
