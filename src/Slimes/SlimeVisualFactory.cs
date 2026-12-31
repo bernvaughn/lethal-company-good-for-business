@@ -196,8 +196,18 @@ namespace GoodForBusiness.Slimes
             else Waiting[r] = new WaitingFace(kind, emotion, open);
         }
 
-        /// <summary>Queue the open-mouth material, because a face texture is slow to make. It only queues.</summary>
-        public static void Prewarm(SlimeType kind, Material? donor) => Queue(MakeKey(kind, SlimeEmotion.Happy, true), donor);
+        /// <summary>Queue the open-mouth and the Asleep material, because a face texture is slow to make. It only queues. A nap never builds a face: it shows the Asleep face only when it is ready.</summary>
+        public static void Prewarm(SlimeType kind, Material? donor)
+        {
+            Queue(MakeKey(kind, SlimeEmotion.Happy, true), donor);
+            PrewarmAsleep(kind, donor);
+        }
+
+        public static void PrewarmAsleep(SlimeType kind, Material? donor) => Queue(MakeKey(kind, SlimeEmotion.Asleep, false), donor);
+
+        /// <summary>True when the face for this emotion is already built, so a swap costs nothing.</summary>
+        public static bool FaceReady(SlimeType kind, SlimeEmotion emotion, bool open = false)
+            => Materials.TryGetValue(MakeKey(kind, emotion, open), out var m) && m != null;
 
         private static Vector3 _mouthLocal = new Vector3(0f, 0.15f, 0.98f);
 
@@ -279,7 +289,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>The open mouth only shows with the Happy eyes. This is the key the cache uses.</summary>
         private static (SlimeType, SlimeEmotion, bool, EyeStyle, bool, float, float) MakeKey(SlimeType kind, SlimeEmotion emotion, bool open)
         {
-            if (open && emotion != SlimeEmotion.Hurt && emotion != SlimeEmotion.Scared && emotion != SlimeEmotion.Dead && emotion != SlimeEmotion.Watching) emotion = SlimeEmotion.Happy;
+            if (open && emotion != SlimeEmotion.Hurt && emotion != SlimeEmotion.Scared && emotion != SlimeEmotion.Dead && emotion != SlimeEmotion.Watching && emotion != SlimeEmotion.Asleep) emotion = SlimeEmotion.Happy;
             else open = false;
             var style = GoodForBusinessPlugin.ModConfig.EyeStyle.Value;
             bool recess = style == EyeStyle.Recess;

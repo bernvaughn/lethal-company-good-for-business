@@ -22,6 +22,9 @@ namespace GoodForBusiness.Patches
         internal static bool OpenedByPorter;
         private static float _landedAt = -1f;
 
+        /// <summary>Counts the announce and the landing of a dropship. A napping Porter or Forager wakes on a change.</summary>
+        internal static int EventCount { get; private set; }
+
         /// <summary>The dropships of this landing: seen, who opened them, which left shut.</summary>
         internal static readonly GoodForBusiness.Logic.DropshipTally Tally = new GoodForBusiness.Logic.DropshipTally();
         private static float? _read, _observed;
@@ -83,6 +86,7 @@ namespace GoodForBusiness.Patches
                         Claim.Reset();
                         _landedAt = -1f;
                         _announcedAt = Time.time;
+                        EventCount++;
                         Tally.NoteSeen();
                         Say("dropship announced (stays " + StaySeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s)");
                         GoodForBusiness.Slimes.PorterRun.DispatchDropship(__instance);
@@ -148,6 +152,7 @@ namespace GoodForBusiness.Patches
                 try
                 {
                     _landedAt = Time.time;
+                    EventCount++;
                     Say("dropship landed (" + (_announcedAt >= 0f ? (Time.time - _announcedAt).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s after it was announced" : "not announced") + ")");
                     if (!Claim.Owner.HasValue) Claim.Reset();
                 }
