@@ -32,7 +32,6 @@ None of these is needed. Each one adds something when it is installed.
 | Sell Bodies | `Entity378.sellbodies` | The Scavenger Slime, which hauls monster bodies. | No Scavenger Slime. |
 | Farm and Cook | `MelanieMelicious.FarmAndCook` | The Cooking Slime and its recipes. | No Cooking Slime. |
 | RandomDelivery | `Timofey.RandomDelivery` | The Porter Slime reads the mod's trap list. | It finds traps by a turret or landmine near a delivered item. |
-| Shopping Cart | `com.github.WhiteSpike.ShoppingCart` | Slimes use shopping carts. | They do not use carts. |
 
 
 Plugin GUIDs and how each mod is read are in [docs/INTERNALS.md](https://github.com/bernvaughn/lethal-company-good-for-business/blob/main/docs/INTERNALS.md).

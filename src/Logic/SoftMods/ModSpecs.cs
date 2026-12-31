@@ -81,16 +81,10 @@ namespace GoodForBusiness.Logic.SoftMods
             "The Porter Slime finds traps by a turret or landmine near a delivered item.",
             new TypeSpec("RandomDelivery.DeliveryTracker", "RandomDelivery", true, F("_traps", true)));
 
-        public static readonly ModSpec ShoppingCart = new ModSpec("com.github.WhiteSpike.ShoppingCart", "Shopping Cart", "the shopping cart link",
-            "Slimes do not use shopping carts.",
-            new TypeSpec("CustomItemBehaviourLibrary.AbstractItems.ContainerBehaviour", "CustomItemBehaviourLibrary", false,
-                F("restriction"), F("maximumAmountItems"), M("GetCurrentAmountItems"), F("maximumWeightAllowed", true), F("weightReduceMultiplier", true),
-                M("GetTotalWeight", true), M("DecrementStoredItems", true)));
-
         public static readonly IReadOnlyList<ModSpec> All = new[]
         {
             Gorilla, Raptor, FairAi, HungToDry, TooManyEmotes, InteractiveTerminal, LethalLevelLoader, DawnLib,
-            LethalCasino, CasinoPlus, SellBodies, FarmAndCook, RandomDelivery, ShoppingCart,
+            LethalCasino, CasinoPlus, SellBodies, FarmAndCook, RandomDelivery,
         };
     }
 }

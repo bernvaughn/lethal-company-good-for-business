@@ -44,6 +44,7 @@ namespace GoodForBusiness.Tests
             Check(f => { f.Pocketed = true; return f; }, "pocketed");
             Check(f => { f.Deactivated = true; return f; }, "deactivated");
             Check(f => { f.HasParent = true; return f; }, "on a parent");
+            Check(f => { f.InCart = true; return f; }, "in a shopping cart");
             Check(f => { f.InContainer = true; return f; }, "in a container");
             Check(f => { f.InShipRoom = true; return f; }, "in the ship (30.0 m from the ship)");
             Check(f => { f.OnCompanyCounter = true; return f; }, "on the Company counter");

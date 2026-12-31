@@ -9,6 +9,8 @@ namespace GoodForBusiness.Logic
     public struct PorterItemFacts
     {
         public string Name;
+        /// <summary>An ancestor item is a Shopping Cart.</summary>
+        public bool InCart;
         public bool Held, HeldByEnemy, Pocketed, Deactivated, HasParent, InContainer, InShipRoom, InFactory;
         public bool HasBeenHeld, FromDropship;
         /// <summary>Metres from the item to the ship. Only the pile line reads it.</summary>
@@ -46,7 +48,7 @@ namespace GoodForBusiness.Logic
     /// <summary>Where a pile item came from. The pick-up log names it.</summary>
     public enum PorterItemSource { Dropship, Porter, Player }
 
-    /// <summary>Pure rules for the Porter Slime: what it may carry, how many, the cart room and the next step.</summary>
+    /// <summary>Pure rules for the Porter Slime: what it may carry, how many, and the next step.</summary>
     public static class PorterRules
     {
         public const string DefaultCarryCounts = "2,3,5,8";
@@ -110,20 +112,6 @@ namespace GoodForBusiness.Logic
             var defaults = StageBonus.Parse(defaultList, defaultList, 1f, MaxCarry);
             int n = (int)Math.Round(StageBonus.ForStage(table, defaults, stage));
             return Math.Max(1, Math.Min(MaxCarry, n));
-        }
-
-        /// <summary>How many more items a cart takes. Limits less than 0 are off. A missing limit set is "none".</summary>
-        public static int CartRoom(int stored, int maxItems, float weight, float maxWeight, float nextItemWeight, bool useCount, bool useWeight, int hardCap = MaxCarry)
-        {
-            int room = Math.Max(0, hardCap - stored);
-            if (useCount) room = Math.Min(room, Math.Max(0, maxItems - stored));
-            if (useWeight)
-            {
-                if (nextItemWeight <= 0f) return room;
-                int byWeight = (int)Math.Floor(Math.Max(0f, maxWeight - weight) / nextItemWeight + 1e-4f);
-                room = Math.Min(room, byWeight);
-            }
-            return room;
         }
 
         /// <summary>

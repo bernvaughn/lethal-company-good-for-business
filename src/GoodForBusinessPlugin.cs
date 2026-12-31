@@ -20,7 +20,6 @@ namespace GoodForBusiness
     [BepInDependency(Compat.FarmAndCook.CraftCoreGuid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.FarmAndCook.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.RandomDelivery.Guid, BepInDependency.DependencyFlags.SoftDependency)]
-    [BepInDependency(Compat.ShoppingCart.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.SellBodies.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class GoodForBusinessPlugin : BaseUnityPlugin
     {

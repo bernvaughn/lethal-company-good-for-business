@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Reflection;
-using GoodForBusiness.Logic;
 using System.Collections.Generic;
 using System.Linq;
 using BepInEx.Bootstrap;
@@ -72,8 +71,6 @@ namespace GoodForBusiness.Compat
             For(ModSpecs.SellBodies).Check("body items", () => Prefabs(items, ModSpecs.SellBodies));
             For(ModSpecs.RandomDelivery).Check("trap lists (DeliveryTracker._traps)", () =>
                 StaticValue(ModSpecs.RandomDelivery, "_traps") is IEnumerable ? 1 : 0);
-            For(ModSpecs.ShoppingCart).Check("cart prefabs", () => ShoppingCart.Usable
-                ? Prefabs(items.Where(i => i != null && string.Equals(i.itemName, PorterRules.CartName, StringComparison.OrdinalIgnoreCase)), ModSpecs.ShoppingCart) : 0);
             For(ModSpecs.Gorilla).Check("gorilla enemy prefabs", () => Enemies(round, ModSpecs.Gorilla));
             For(ModSpecs.Raptor).Check("raptor enemy prefabs", () => Enemies(round, ModSpecs.Raptor));
             For(ModSpecs.InteractiveTerminal).Check("registered slime lists", () => InteractiveTerminalBridge.AppRegistered ? 1 : 0);

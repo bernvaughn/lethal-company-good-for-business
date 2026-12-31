@@ -13,7 +13,7 @@ namespace GoodForBusiness.Logic
         public bool IsTurret;
         /// <summary>Another live run already hunts this trap.</summary>
         public bool ClaimedByOther;
-        /// <summary>This Porter carries items or is on its way to the ship or the cart.</summary>
+        /// <summary>This Porter carries items or is on its way to the ship.</summary>
         public bool BusyCarrying;
         /// <summary>A Distraction Slime holds the turret. It never blocks: a held turret is the safest to eat.</summary>
         public bool Held;

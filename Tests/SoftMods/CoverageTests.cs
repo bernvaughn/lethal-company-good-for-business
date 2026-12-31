@@ -17,6 +17,17 @@ public class CoverageTests
     private static string Read(string rel) => File.ReadAllText(Path.Combine(Root(), rel));
 
     [Fact]
+    public void Shopping_cart_has_no_mod_link()
+    {
+        foreach (var file in Directory.GetFiles(Path.Combine(Root(), "src"), "*.cs", SearchOption.AllDirectories))
+        {
+            var source = File.ReadAllText(file);
+            Assert.DoesNotContain("WhiteSpike.ShoppingCart", source);
+            Assert.DoesNotContain("ShoppingCart.", source);
+        }
+    }
+
+    [Fact]
     public void Every_link_has_a_lobby_probe()
     {
         var probes = Regex.Matches(Read("src/Compat/SoftMods.cs"), @"For\(ModSpecs\.(\w+)\)\.Check\(")

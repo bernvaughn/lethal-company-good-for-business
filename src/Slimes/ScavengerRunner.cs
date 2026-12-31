@@ -379,12 +379,17 @@ namespace GoodForBusiness.Slimes
             }
         }
 
-        /// <summary>Logs once per landing that a body made by a slime is left to a Forager.</summary>
-        private void LogMade(GrabbableObject g, ulong id)
+        private static string? NeverCarryWhy(GrabbableObject g)
+            => LooseItemCarrier.NeverCarryWhy(new PorterItemFacts
+            {
+                Name = g.itemProperties != null ? g.itemProperties.itemName : "",
+                InCart = PorterRun.InCart(g),
+            });
+
+        private void LogSkipped(GrabbableObject g, ulong id, string reason)
         {
             if (!Debug) return;
             if (_leftLanding != SlimeLaunch.LandingId) { _leftLogged.Clear(); _leftLanding = SlimeLaunch.LandingId; }
-            string reason = LooseItemCarrier.OtherCarrierWhy(ItemCarrier.Forager, "made by a slime");
             if (_leftLogged.TryGetValue(id, out var last) && last == reason) return;
             _leftLogged[id] = reason;
             Log(ScavengerTrip.SkipLine(g.itemProperties != null ? g.itemProperties.itemName : g.name, reason));
@@ -413,11 +418,17 @@ namespace GoodForBusiness.Slimes
                 if (!slime && !sellBody) continue;
                 var no = g.NetworkObject;
                 if (no == null || !no.IsSpawned) continue;
+                string? reason = NeverCarryWhy(g);
+                if (reason != null)
+                {
+                    LogSkipped(g, no.NetworkObjectId, reason);
+                    continue;
+                }
                 // The one carrier rule: a body that a slime made is a Forager's.
                 var kind = new PorterItemFacts { IsBody = sellBody, IsDeadSlime = slime, MadeBySlime = SlimeMade.Has(g) };
                 if (!LooseItemCarrier.IsScavengerKind(kind))
                 {
-                    LogMade(g, no.NetworkObjectId);
+                    LogSkipped(g, no.NetworkObjectId, LooseItemCarrier.OtherCarrierWhy(ItemCarrier.Forager, "made by a slime"));
                     continue;
                 }
                 bool taken = Claimed.Contains(no.NetworkObjectId) || (_ignore.TryGetValue(no.NetworkObjectId, out var until) && Time.time < until);
@@ -697,18 +708,17 @@ namespace GoodForBusiness.Slimes
         private bool TargetAvailable()
         {
             if (_body != null)
-                return !_body.deactivated && !_body.isHeld && !_body.isHeldByEnemy && !_body.isInShipRoom && !_body.isInElevator;
+                return !_body.deactivated && !_body.isHeld && !_body.isHeldByEnemy && !_body.isInShipRoom && !_body.isInElevator
+                    && NeverCarryWhy(_body) == null;
             if (_death != null)
             {
                 var scripts = StartOfRound.Instance.allPlayerScripts;
                 if (_death.Player < 0 || _death.Player >= scripts.Length) return false;
                 var p = scripts[_death.Player];
                 if (p == null || !p.isPlayerDead || p.disconnectedMidGame) return false;
-                if (_phase == ScavPhase.ToDoor || _phase == ScavPhase.Inside)
-                {
-                    var body = SlimeCarry.BodyOf(_death.Player);
-                    if (body == null || body.deactivated) return false;
-                }
+                var body = SlimeCarry.BodyOf(_death.Player);
+                if (body != null && body.grabBodyObject != null && NeverCarryWhy(body.grabBodyObject) != null) return false;
+                if ((_phase == ScavPhase.ToDoor || _phase == ScavPhase.Inside) && (body == null || body.deactivated)) return false;
                 return true;
             }
             return false;
@@ -765,7 +775,7 @@ namespace GoodForBusiness.Slimes
                 foreach (var it in _death.Items)
                 {
                     if (it == null || it.isHeld || it.isHeldByEnemy || it.isInShipRoom || it.isInElevator || it.deactivated || FinishedCargo.Contains(it)) continue;
-                    if (it.NetworkObject == null || !it.NetworkObject.IsSpawned) continue;
+                    if (it.NetworkObject == null || !it.NetworkObject.IsSpawned || NeverCarryWhy(it) != null) continue;
                     if (pull ? !it.isInFactory : Flat(pos, it.transform.position) > 10f) continue;
                     _items.Add(it);
                     sync.CarryItemClientRpc(it.NetworkObject, true, pullTo, pull);

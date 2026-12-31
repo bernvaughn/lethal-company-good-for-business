@@ -15,6 +15,13 @@ namespace GoodForBusiness.Logic
     /// </summary>
     public static class LooseItemCarrier
     {
+        /// <summary>Applies even to fresh deliveries and gear a Scavenger collects at a death.</summary>
+        public static string? NeverCarryWhy(PorterItemFacts f)
+        {
+            if (f.InCart) return "in a shopping cart";
+            return PorterRules.IsNeverCarried(f.Name) ? "never carried (" + f.Name + ")" : null;
+        }
+
         /// <summary>The place and state checks. Null when the item is a loose item on the surface. Otherwise the reason it is not.</summary>
         public static string? NotLooseWhy(PorterItemFacts f)
         {
@@ -23,6 +30,8 @@ namespace GoodForBusiness.Logic
             if (f.HeldByEnemy) return "held by a monster";
             if (f.Pocketed) return "pocketed";
             if (f.Deactivated) return "deactivated";
+            var never = NeverCarryWhy(f);
+            if (never != null) return never;
             // A fresh delivery that nobody has held may carry a parent link or sit under a modded container (seeds, tools); that is not a reason to leave it.
             bool fresh = f.FromDropship && !f.HasBeenHeld;
             if (f.HasParent && !fresh) return "on a parent";
@@ -31,7 +40,6 @@ namespace GoodForBusiness.Logic
             if (f.OnCompanyCounter) return "on the Company counter";
             if (f.InFactory && !fresh) return "in the facility";
             if (f.IsSlime) return "slime";
-            if (PorterRules.IsNeverCarried(f.Name)) return "never carried (" + f.Name + ")";
             return null;
         }
 
