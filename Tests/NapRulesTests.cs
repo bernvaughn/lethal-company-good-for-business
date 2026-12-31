@@ -1,0 +1,401 @@
+using GoodForBusiness.Logic;
+using Xunit;
+
+namespace GoodForBusiness.Tests
+{
+    public class NapRulesTests
+    {
+        private static NapInput Calm() => new NapInput { GrownOrTooBig = true, Alive = true, PlanResting = true };
+
+        [Fact]
+        public void CalmGrownSlimeMayNap() => Assert.True(NapRules.MayNap(Calm()));
+
+        [Fact]
+        public void EachBlockerStopsTheNap()
+        {
+            var cases = new System.Func<NapInput, NapInput>[]
+            {
+                i => { i.GrownOrTooBig = false; return i; }, i => { i.Alive = false; return i; },
+                i => { i.Captured = true; return i; }, i => { i.Held = true; return i; }, i => { i.SeatRider = true; return i; },
+                i => { i.EatShow = true; return i; }, i => { i.FedRecently = true; return i; },
+                i => { i.PlanResting = false; return i; }, i => { i.HopInFlight = true; return i; },
+                i => { i.HasJobOrTrip = true; return i; }, i => { i.Fleeing = true; return i; }, i => { i.Launching = true; return i; },
+                i => { i.InShaft = true; return i; }, i => { i.Recall = true; return i; }, i => { i.ShipInTransit = true; return i; },
+                i => { i.Dancing = true; return i; }, i => { i.CasinoOrCookingBusy = true; return i; },
+                i => { i.MonsterInside = true; return i; }, i => { i.PlayerInside = true; return i; },
+            };
+            foreach (var c in cases) Assert.False(NapRules.MayNap(c(Calm())));
+        }
+
+        [Fact]
+        public void PlayerWakeUsesBodySurface()
+        {
+            Assert.True(NapRules.PlayerWakes(4f, 0f, 0f));
+            Assert.False(NapRules.PlayerWakes(4.5f, 0f, 0f));
+            Assert.True(NapRules.PlayerWakes(6f, 0f, 2f));
+            Assert.False(NapRules.PlayerWakes(6.5f, 0f, 2f));
+        }
+
+        [Fact]
+        public void NapStartBlockerIsWiderThanWake()
+        {
+            Assert.True(NapRules.PlayerBlocksNap(5f, 0f, 0f));
+            Assert.False(NapRules.PlayerWakes(5f, 0f, 0f));
+        }
+
+        [Fact]
+        public void LandedOnTestsFlatDiscs()
+        {
+            Assert.True(NapRules.LandedOn(1f, 1f, 1f, 1f));
+            Assert.False(NapRules.LandedOn(3f, 0f, 1f, 1f));
+        }
+
+        [Fact]
+        public void MonsterWakeAtTurnBackDistance()
+        {
+            Assert.True(NapRules.MonsterWakes(10f, 12f));
+            Assert.False(NapRules.MonsterWakes(13f, 12f));
+        }
+
+        [Fact]
+        public void RestSecondsStaysInRange()
+        {
+            Assert.Equal(NapRules.RestMin, NapRules.RestSeconds(-1f));
+            Assert.Equal(NapRules.RestMax, NapRules.RestSeconds(2f));
+        }
+
+        [Fact]
+        public void ClockThresholdIsPerSlimeAndInRange()
+        {
+            var set = new System.Collections.Generic.HashSet<float>();
+            for (ulong id = 1; id <= 50; id++)
+            {
+                var c = new NapClock(id);
+                Assert.InRange(c.Threshold, NapRules.IdleMin, NapRules.IdleMax);
+                set.Add(c.Threshold);
+            }
+            Assert.True(set.Count > 40);
+        }
+
+        [Fact]
+        public void ClockDueAfterThresholdAndResetByBusy()
+        {
+            var c = new NapClock(7);
+            Assert.False(c.Due(1000f));
+            c.NoteIdle(10f);
+            c.NoteIdle(15f); // a repeat keeps the first time
+            Assert.False(c.Due(10f + c.Threshold - 0.1f));
+            Assert.True(c.Due(10f + c.Threshold + 0.1f));
+            c.NoteBusy();
+            Assert.False(c.Due(1000f));
+        }
+
+        [Fact]
+        public void WakeReasonsHaveText()
+        {
+            foreach (WakeReason r in System.Enum.GetValues(typeof(WakeReason))) Assert.False(string.IsNullOrEmpty(NapRules.Text(r)));
+        }
+    }
+
+    public class NapWheelTests
+    {
+        [Fact]
+        public void EachNapperGetsOneCheckPerPeriod()
+        {
+            const float dt = 1f / 60f;
+            for (ulong id = 1; id <= 20; id++)
+            {
+                int checks = 0;
+                for (int f = 0; f < 600; f++) if (NapWheel.Due(id, f * dt, (f + 1) * dt, 0.5f)) checks++;
+                Assert.InRange(checks, 19, 21); // 10 s at one per 0.5 s
+            }
+        }
+
+        [Fact]
+        public void ChecksPerFrameStayNearTheMean()
+        {
+            const float dt = 1f / 60f;
+            int n = 48, worst = 0; long total = 0;
+            for (int f = 0; f < 1200; f++)
+            {
+                int c = 0;
+                for (ulong id = 100; id < 100 + (ulong)n; id++) if (NapWheel.Due(id, f * dt, (f + 1) * dt, 0.5f)) c++;
+                total += c; worst = System.Math.Max(worst, c);
+            }
+            Assert.True(total / 1200.0 <= n / 30.0 + 0.2);
+            Assert.True(worst <= 6);
+        }
+    }
+
+    public class NapSignalsTests
+    {
+        [Fact]
+        public void SameInputsSameVersion()
+        {
+            var s = new NapSignals { ItemGeneration = 3 };
+            Assert.Equal(NapSignals.VersionFor(Core.SlimeType.Porter, false, s), NapSignals.VersionFor(Core.SlimeType.Porter, false, s));
+        }
+
+        [Fact]
+        public void KindReadsItsOwnSignalsOnly()
+        {
+            var a = new NapSignals();
+            var items = a; items.ItemGeneration = 1;
+            Assert.NotEqual(NapSignals.VersionFor(Core.SlimeType.Porter, false, a), NapSignals.VersionFor(Core.SlimeType.Porter, false, items));
+            Assert.Equal(NapSignals.VersionFor(Core.SlimeType.Rescue, false, a), NapSignals.VersionFor(Core.SlimeType.Rescue, false, items));
+            var wrapped = a; wrapped.AnyWrapped = 1;
+            Assert.NotEqual(NapSignals.VersionFor(Core.SlimeType.Rescue, false, a), NapSignals.VersionFor(Core.SlimeType.Rescue, false, wrapped));
+            var hurt = a; hurt.AnyHurtPlayer = 1;
+            Assert.NotEqual(NapSignals.VersionFor(Core.SlimeType.Medic, false, a), NapSignals.VersionFor(Core.SlimeType.Medic, false, hurt));
+        }
+
+        [Fact]
+        public void TooBigReadsHomeAndLanding()
+        {
+            var a = new NapSignals();
+            var b = a; b.Landed = 1;
+            Assert.NotEqual(NapSignals.VersionFor(Core.SlimeType.Porter, true, a), NapSignals.VersionFor(Core.SlimeType.Porter, true, b));
+            var c = a; c.ItemGeneration = 9;
+            Assert.Equal(NapSignals.VersionFor(Core.SlimeType.Porter, true, a), NapSignals.VersionFor(Core.SlimeType.Porter, true, c));
+        }
+
+        [Fact]
+        public void MonsterBandWakesEveryKind()
+        {
+            var a = new NapSignals();
+            var m = a; m.MonsterBand = 2;
+            foreach (Core.SlimeType k in new[] { Core.SlimeType.Porter, Core.SlimeType.Scout, Core.SlimeType.Medic, Core.SlimeType.Casino, Core.SlimeType.Rescue })
+                Assert.NotEqual(NapSignals.VersionFor(k, false, a), NapSignals.VersionFor(k, false, m));
+        }
+    }
+
+    public class NapSnoreTests
+    {
+        [Fact]
+        public void LengthEndsAndPeak()
+        {
+            for (int v = 0; v < NapSnore.Variants; v++)
+            {
+                var d = NapSnore.Samples(v);
+                Assert.Equal((int)(NapSnore.SampleRate * NapSnore.Seconds), d.Length);
+                Assert.Equal(0f, d[0]);
+                Assert.Equal(0f, d[d.Length - 1]);
+                float peak = 0f;
+                foreach (var s in d) { Assert.False(float.IsNaN(s) || float.IsInfinity(s)); peak = System.Math.Max(peak, System.Math.Abs(s)); }
+                Assert.InRange(peak, 0.2f, NapSnore.Peak);
+            }
+        }
+
+        [Fact]
+        public void LoopSeamHasNoJump()
+        {
+            var d = NapSnore.Samples(1);
+            Assert.True(System.Math.Abs(d[0] - d[d.Length - 1]) < 0.01f);
+            Assert.True(System.Math.Abs(d[1] - d[0]) < 0.05f);
+            Assert.True(System.Math.Abs(d[d.Length - 2] - d[d.Length - 1]) < 0.05f);
+        }
+
+        [Fact]
+        public void PitchStaysInRangeAndVaries()
+        {
+            var set = new System.Collections.Generic.HashSet<float>();
+            for (ulong id = 1; id < 100; id++) { float p = NapSnore.Pitch(id); Assert.InRange(p, 0.85f, 1.15f); set.Add(p); }
+            Assert.True(set.Count > 50);
+        }
+
+        [Fact]
+        public void VariantsDiffer()
+        {
+            Assert.NotEqual(NapSnore.Samples(0)[5000], NapSnore.Samples(1)[5000]);
+        }
+    }
+
+    public class NapVoicesTests
+    {
+        [Fact]
+        public void PicksNearestFourInRange()
+        {
+            var d = new[] { 7f, 1f, 3f, 20f, 2f, 5f, 4f };
+            var pick = NapVoices.Pick(d, 4, 8f, null);
+            Assert.Equal(new[] { 1, 4, 2, 6 }, pick);
+        }
+
+        [Fact]
+        public void FifthNapperIsSilent()
+        {
+            var pick = NapVoices.Pick(new[] { 1f, 2f, 3f, 4f, 5f }, 4, 8f, null);
+            Assert.Equal(4, pick.Length);
+            Assert.DoesNotContain(4, pick);
+        }
+
+        [Fact]
+        public void PlayingVoiceKeepsItsSlotUnlessOneMeterNearer()
+        {
+            var d = new[] { 1f, 2f, 3f, 4f, 4.5f };
+            Assert.Contains(3, NapVoices.Pick(d, 4, 8f, new[] { 3 }));
+            var d2 = new[] { 1f, 2f, 3f, 4.5f, 3.8f };
+            Assert.Contains(3, NapVoices.Pick(d2, 4, 8f, new[] { 0, 1, 2, 3 }));
+            var d3 = new[] { 1f, 2f, 3f, 6f, 3.8f };
+            Assert.DoesNotContain(3, NapVoices.Pick(d3, 4, 8f, new[] { 0, 1, 2, 3 }));
+        }
+
+        [Fact]
+        public void NothingInRangeIsEmpty() => Assert.Empty(NapVoices.Pick(new[] { 30f }, 4, 8f, null));
+    }
+
+    public class IdleSpotPoolTests
+    {
+        private static IdleSpotPool Pool()
+        {
+            var p = new IdleSpotPool();
+            p.Reset(1, 1);
+            for (int i = 0; i < 10; i++) p.Add(i * 3f, 0f, 0f, 0, 2f);
+            p.Add(0f, 5f, 0f, 1, 1f);
+            p.MarkReady();
+            return p;
+        }
+
+        [Fact]
+        public void NotReadyGivesNothing()
+        {
+            var p = new IdleSpotPool(); p.Reset(1, 1); p.Add(0, 0, 0, 0, 2f);
+            Assert.False(p.TryTake(1, (0, 0), 0, 1f, 0f, 50f, new System.Random(1), out _));
+        }
+
+        [Fact]
+        public void KeyedByBuildAndLanding()
+        {
+            var p = Pool();
+            Assert.True(p.IsFor(1, 1));
+            Assert.False(p.IsFor(2, 1));
+            Assert.False(p.IsFor(1, 2));
+            p.Reset(2, 2);
+            Assert.False(p.IsFor(2, 2));
+        }
+
+        [Fact]
+        public void OneClaimPerSpotAndClearOfOthers()
+        {
+            var p = Pool();
+            var rng = new System.Random(3);
+            var got = new System.Collections.Generic.List<IdleSpotPool.Spot>();
+            for (ulong id = 1; id <= 10; id++) if (p.TryTake(id, (0, 0), 0, 1f, 0f, 100f, rng, out var s)) got.Add(s);
+            Assert.True(got.Count >= 2);
+            for (int i = 0; i < got.Count; i++)
+                for (int j = i + 1; j < got.Count; j++)
+                    Assert.True(System.Math.Abs(got[i].X - got[j].X) >= 2.5f);
+        }
+
+        [Fact]
+        public void RegionAndRadiusAreHonoured()
+        {
+            var p = Pool();
+            Assert.False(p.TryTake(1, (0, 0), 0, 3f, 0f, 100f, new System.Random(1), out _)); // too big for every spot
+            Assert.True(p.TryTake(1, (0, 0), 1, 1f, 0f, 100f, new System.Random(1), out var s));
+            Assert.Equal(1, s.Region);
+            Assert.False(p.TryTake(2, (0, 0), 1, 1f, 0f, 100f, new System.Random(1), out _)); // claimed
+        }
+
+        [Fact]
+        public void ReleaseFreesTheSpotAndANewTakeReleasesTheOld()
+        {
+            var p = Pool();
+            Assert.True(p.TryTake(1, (0, 0), 1, 1f, 0f, 100f, new System.Random(1), out _));
+            Assert.Equal(1, p.ClaimedBy(1));
+            p.Release(1);
+            Assert.Equal(0, p.ClaimedBy(1));
+            Assert.True(p.TryTake(2, (0, 0), 1, 1f, 0f, 100f, new System.Random(1), out _));
+            Assert.True(p.TryTake(2, (0, 0), 0, 1f, 0f, 100f, new System.Random(1), out _));
+            Assert.Equal(1, p.ClaimedBy(2));
+        }
+
+        [Fact]
+        public void DistanceWindow()
+        {
+            var p = Pool();
+            Assert.True(p.TryTake(1, (0, 0), 0, 1f, 8f, 10f, new System.Random(1), out var s));
+            Assert.InRange(s.X, 8f, 10f);
+        }
+    }
+
+    public class FloorTryBackoffTests
+    {
+        [Fact]
+        public void WaitsGrowAndCap()
+        {
+            Assert.Equal(1f, FloorTryBackoff.WaitFor(0));
+            Assert.Equal(1f, FloorTryBackoff.WaitFor(1));
+            Assert.Equal(2f, FloorTryBackoff.WaitFor(2));
+            Assert.Equal(4f, FloorTryBackoff.WaitFor(3));
+            Assert.Equal(8f, FloorTryBackoff.WaitFor(4));
+            Assert.Equal(8f, FloorTryBackoff.WaitFor(9));
+        }
+
+        [Fact]
+        public void RefusalsLengthenAndResetClears()
+        {
+            var b = new FloorTryBackoff();
+            Assert.True(b.Allowed(0f));
+            b.Refused(0f); Assert.False(b.Allowed(0.9f)); Assert.True(b.Allowed(1f));
+            b.Refused(1f); Assert.False(b.Allowed(2.9f)); Assert.True(b.Allowed(3f));
+            b.Reset(); Assert.True(b.Allowed(3f)); Assert.Equal(0, b.Refusals);
+        }
+    }
+}
+
+namespace GoodForBusiness.Tests
+{
+    public class NapPoseTests
+    {
+        [Fact]
+        public void SettlesToAboutEightyFivePercent()
+        {
+            Assert.Equal(1f, GoodForBusiness.Logic.NapPose.Height(0f, 0f, 0f), 3);
+            Assert.InRange(GoodForBusiness.Logic.NapPose.Height(5f, 0f, 0f), 0.80f, 0.90f);
+        }
+
+        [Fact]
+        public void BreathStaysWithinThreePercent()
+        {
+            for (float t = 0; t < 8f; t += 0.1f)
+                Assert.InRange(GoodForBusiness.Logic.NapPose.Height(10f, t, 1f), 0.85f - 0.031f, 0.85f + 0.031f);
+        }
+
+        [Fact]
+        public void WakeStretchThenOneBlink()
+        {
+            Assert.Equal(1f, GoodForBusiness.Logic.NapPose.WakeHeight(0f));
+            Assert.True(GoodForBusiness.Logic.NapPose.WakeHeight(0.15f) > 1.1f);
+            Assert.Equal(1f, GoodForBusiness.Logic.NapPose.WakeHeight(0.4f));
+            Assert.True(GoodForBusiness.Logic.NapPose.Blinking(0.35f));
+            Assert.False(GoodForBusiness.Logic.NapPose.Blinking(0.5f));
+            Assert.False(GoodForBusiness.Logic.NapPose.Blinking(0.1f));
+            Assert.True(GoodForBusiness.Logic.NapPose.ShowAsleep(true, 99f));
+        }
+    }
+
+    public class AsleepFaceTests
+    {
+        [Fact]
+        public void AsleepHasEyesAndASmileAndIsNotTheDeadLine()
+        {
+            bool eye = false, mouth = false, differs = false;
+            for (int i = 0; i < 100; i++)
+                for (int j = 0; j < 100; j++)
+                {
+                    float u = i / 100f, v = j / 100f;
+                    eye |= GoodForBusiness.Logic.SlimeShape.IsEye(u, v, GoodForBusiness.Logic.SlimeEmotion.Asleep);
+                    mouth |= GoodForBusiness.Logic.SlimeShape.IsMouth(u, v, GoodForBusiness.Logic.SlimeEmotion.Asleep);
+                    differs |= GoodForBusiness.Logic.SlimeShape.IsEye(u, v, GoodForBusiness.Logic.SlimeEmotion.Asleep) != GoodForBusiness.Logic.SlimeShape.IsEye(u, v, GoodForBusiness.Logic.SlimeEmotion.Dead);
+                }
+            Assert.True(eye && mouth && differs);
+        }
+
+        [Fact]
+        public void AsleepDoesNotTint()
+        {
+            var c = (0.2f, 0.6f, 0.4f);
+            Assert.Equal(c, GoodForBusiness.Logic.SlimeShape.EmotionTint(c, GoodForBusiness.Logic.SlimeEmotion.Asleep));
+        }
+    }
+}

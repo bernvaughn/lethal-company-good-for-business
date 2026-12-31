@@ -191,7 +191,27 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Build the open-mouth material once, because a face texture is slow to make.</summary>
-        public static void Prewarm(SlimeType kind, Material? donor) => GetMaterial(kind, SlimeEmotion.Happy, donor, true);
+        public static void Prewarm(SlimeType kind, Material? donor)
+        {
+            GetMaterial(kind, SlimeEmotion.Happy, donor, true);
+            PrewarmAsleep(kind, donor);
+        }
+
+        /// <summary>A nap never builds a face texture: the Asleep face is built here, when the slime is built.</summary>
+        public static void PrewarmAsleep(SlimeType kind, Material? donor) => GetMaterial(kind, SlimeEmotion.Asleep, donor);
+
+        /// <summary>True when the face for this emotion is already built, so a swap costs nothing.</summary>
+        public static bool FaceReady(SlimeType kind, SlimeEmotion emotion, bool open = false)
+        {
+            if (open && emotion != SlimeEmotion.Hurt && emotion != SlimeEmotion.Scared && emotion != SlimeEmotion.Dead && emotion != SlimeEmotion.Watching && emotion != SlimeEmotion.Asleep) emotion = SlimeEmotion.Happy;
+            else open = false;
+            bool classic = Classic;
+            var style = GoodForBusinessPlugin.ModConfig.EyeStyle.Value;
+            bool recess = style == EyeStyle.Recess;
+            float brightness = recess ? SlimeFace.ClampBrightness(GoodForBusinessPlugin.ModConfig.EyeBrightness.Value) : 0f;
+            float depth = recess ? SlimeFace.ClampDepth(GoodForBusinessPlugin.ModConfig.EyeDepth.Value) : 0f;
+            return Materials.TryGetValue((kind, emotion, open, style, classic, brightness, depth), out var m) && m != null;
+        }
 
         private static Vector3 _mouthLocal = new Vector3(0f, 0.15f, 0.98f);
 
@@ -236,7 +256,7 @@ namespace GoodForBusiness.Slimes
 
         private static Material GetMaterial(SlimeType kind, SlimeEmotion emotion, Material? donor, bool open = false)
         {
-            if (open && emotion != SlimeEmotion.Hurt && emotion != SlimeEmotion.Scared && emotion != SlimeEmotion.Dead && emotion != SlimeEmotion.Watching) emotion = SlimeEmotion.Happy;
+            if (open && emotion != SlimeEmotion.Hurt && emotion != SlimeEmotion.Scared && emotion != SlimeEmotion.Dead && emotion != SlimeEmotion.Watching && emotion != SlimeEmotion.Asleep) emotion = SlimeEmotion.Happy;
             else open = false;
             bool classic = Classic;
             var style = GoodForBusinessPlugin.ModConfig.EyeStyle.Value;

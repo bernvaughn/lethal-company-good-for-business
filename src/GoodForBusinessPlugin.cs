@@ -50,6 +50,8 @@ namespace GoodForBusiness
             gameObject.AddComponent<Slimes.SlimeLaunch>();
             gameObject.AddComponent<Slimes.TurretAuraDriver>();
             gameObject.AddComponent<Slimes.CrumbsDriver>();
+            gameObject.AddComponent<Slimes.NapTicker>();
+            gameObject.AddComponent<Slimes.NapSoundHost>();
 
             var harmony = new Harmony(PluginInfo.GUID);
             harmony.PatchAll();

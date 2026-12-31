@@ -105,6 +105,7 @@ namespace GoodForBusiness.Slimes
                 }
 
                 // On a moon: walk to the Medic. The nearest to arrive holds the Medic; the others wait at the ring.
+                eater.WakeNap(WakeReason.Job);
                 eater.MedicTarget = medic;
                 float flat = Flat(medic.transform.position, eater.transform.position);
                 float ring = MedicMeal.WaitRing(medic.BodyRadiusPublic);

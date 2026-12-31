@@ -96,8 +96,56 @@ namespace GoodForBusiness.Slimes
             _sync.BittenEvent += OnBitten;
         }
 
+        // ---- Napping (every peer) ----
+        private bool _napSeen;
+        private float _napStart = -100f, _napWake = -100f, _nextNapWakeRpc;
+        internal bool Napping => _napSeen;
+        internal ulong SlimeId => _sync != null ? _sync.NetworkObjectId + 1UL : 0UL;
+
+        /// <summary>Polls the network bool and keeps a local edge. Registers the slime with the sound host while it naps.</summary>
+        private void NapEdge()
+        {
+            bool on = _sync != null && _sync.Napping.Value;
+            if (on == _napSeen) return;
+            _napSeen = on;
+            if (on) { _napStart = Time.time; NapSoundHost.Register(this); }
+            else { _napWake = Time.time; NapSoundHost.Unregister(this); }
+        }
+
+        /// <summary>The nap look: Asleep face and pose. Only a face that is already built is used, so a nap never builds a texture.</summary>
+        private void NapShowFace()
+        {
+            if (_sync == null || _bodyRenderer == null) return;
+            bool asleep = NapPose.ShowAsleep(_napSeen, Time.time - _napWake);
+            int want = asleep && SlimeVisualFactory.FaceReady(_sync.SlimeKind, SlimeEmotion.Asleep) ? (int)SlimeEmotion.Asleep : _sync.Emotion.Value;
+            if (want == _shownEmotion && !_shownOpen) return;
+            _shownEmotion = want;
+            _shownOpen = false;
+            SlimeVisualFactory.SetFace(_bodyRenderer, _sync.SlimeKind, (SlimeEmotion)want, false, BabySlimeRegistration.DonorMaterial);
+        }
+
+        /// <summary>The short nap update: pose, face and the close look. Skips feed state, facing and the other poses.</summary>
+        private void NapUpdate()
+        {
+            NapShowFace();
+            if (_body != null)
+            {
+                float h = NapPose.Height(Time.time - _napStart, Time.time, NapPose.Phase(SlimeId));
+                var floating = _sync != null && _sync.Goo != null && _sync.Goo.IsFloating;
+                if (!GoodForBusinessPlugin.ModConfig.SlimeSquish.Value || floating) h = floating ? 1f + (h - 1f) * 0.2f : 1f;
+                ApplyPose(BodyPose.Resolve(BodyEffect.Nap, true, h, NoDoor));
+            }
+            var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+            if (_trigger != null && local != null && local.hoveringOverTrigger == _trigger && Time.time >= _nextNapWakeRpc)
+            {
+                _nextNapWakeRpc = Time.time + 1f;
+                _sync!.NapWakeServerRpc();
+            }
+        }
+
         private void OnDestroy()
         {
+            NapSoundHost.Unregister(this);
             if (_dying && _burstMode && !_popped) Pop(); // the slime left before the pop: pop at once
             if (_sync != null) { _sync.FedEvent -= OnFed; _sync.BittenEvent -= OnBitten; }
             DropProxy();
@@ -749,10 +797,17 @@ namespace GoodForBusiness.Slimes
                     Build();
                 }
 
+                NapEdge();
+                if (_napSeen && !_dying && !HeldPosed && _pivot != null)
+                {
+                    NapUpdate();
+                    return;
+                }
                 UpdateFeedState();
                 FleaPrompt.Tick();
                 TickEat();
                 UpdateEmotion();
+                if (Time.time - _napWake < NapPose.StretchSeconds + NapPose.BlinkSeconds + 0.05f) NapShowFace();
                 DebugLog(round);
 
                 if (_pivot == null) return;
@@ -1175,6 +1230,12 @@ namespace GoodForBusiness.Slimes
                 ApplyPose(BodyPoseResult.Neutral);
                 return;
             }
+            float wakeAge = Time.time - _napWake;
+            if (wakeAge > 0f && wakeAge < NapPose.StretchSeconds && GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
+            {
+                ApplyPose(BodyPose.Resolve(BodyEffect.Nap, true, NapPose.WakeHeight(wakeAge), NoDoor));
+                return;
+            }
             float distractEnv = DistractEnvelope();
             bool distractDance = distractEnv > 0f && _sync != null && !hopping
                 && (_hopper == null || _hopper.SecondsSinceLanding >= SlimeSquash.SettleSeconds)
@@ -1289,6 +1350,7 @@ namespace GoodForBusiness.Slimes
             _built = true;
             if (GoodForBusinessPlugin.ModConfig.EatingAnimation.Value)
                 SlimeVisualFactory.Prewarm(_sync.SlimeKind, BabySlimeRegistration.DonorMaterial);
+            else SlimeVisualFactory.PrewarmAsleep(_sync.SlimeKind, BabySlimeRegistration.DonorMaterial);
         }
     }
 }

@@ -1,0 +1,177 @@
+using GoodForBusiness.Core;
+using GoodForBusiness.Logic;
+using GoodForBusiness.Patches;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace GoodForBusiness.Slimes
+{
+    /// <summary>
+    /// Napping. An idle slime that nothing needs dozes after 20 to 40 s and leaves the host loop: no hop drive, no search, no AI interval.
+    /// One shared ticker (NapHost) checks it twice a second, and events wake it at once. The state is one network bool for the visuals.
+    /// </summary>
+    public partial class BusinessGooAI
+    {
+        private bool _napping;
+        private NapClock? _napClock;
+        private bool _napIdleMark;
+        private float _napRestEnd, _napBackstopAt, _napFedAt = -100f, _napFloatCheckAt;
+        private int _napVersion;
+        private float _napTurnBack = 10f;
+        private bool _napTooBig;
+        private SlimeType _napKind;
+
+        /// <summary>The goal came from the idle spot pool. It walks the map leg only and never runs a floor jump search.</summary>
+        private bool _idleGoal;
+
+        private void ReleaseIdleSpotClaim(bool keep)
+        {
+            if (!keep) IdleSpotHost.Release(NetworkObjectId);
+        }
+
+        internal bool IsNapping => _napping;
+        internal void NoteFed() => _napFedAt = Time.time;
+
+        private NapClock NapClockNow => _napClock ??= new NapClock(NetworkObjectId + 1UL);
+
+        /// <summary>Called by a step of the AI interval that found nothing to do: the slime is idle this tick.</summary>
+        private void NapMarkIdle() => _napIdleMark = true;
+
+        /// <summary>End of every AI interval. Idle intervals count up; any other interval resets the clock. A due, quiet slime dozes.</summary>
+        private void NapAfterInterval()
+        {
+            if (!IsServer || _napping || !IsSpawned) return;
+            float now = Time.time;
+            if (!_napIdleMark) { NapClockNow.NoteBusy(); return; }
+            var clock = NapClockNow;
+            clock.NoteIdle(now);
+            if (!clock.Due(now)) return;
+            var round = StartOfRound.Instance;
+            if (round == null) return;
+            if (NapRules.MayNap(NapFacts(round, true))) BeginNap();
+        }
+
+        /// <summary>A slime that floats in orbit runs no AI interval. It counts idle time here and may doze there too.</summary>
+        private void NapFloatingTick()
+        {
+            if (!IsServer || _napping || ChainState.Value != 0) { NapClockNow.NoteBusy(); return; }
+            if (Time.time < _napFloatCheckAt) return;
+            _napFloatCheckAt = Time.time + NapRules.CheckSeconds;
+            _napIdleMark = true;
+            NapAfterInterval();
+        }
+
+        private NapInput NapFacts(StartOfRound round, bool nearChecks)
+        {
+            var input = new NapInput
+            {
+                GrownOrTooBig = _sync != null,
+                Alive = !isEnemyDead && IsSpawned,
+                Captured = Captured,
+                Held = _holdHost,
+                SeatRider = _sync != null && _sync.HoldKind == HoldKind.Friendly,
+                EatShow = false,
+                FedRecently = Time.time - _napFedAt < 5f,
+                PlanResting = _plan.Mode == TravelMode.Resting,
+                HopInFlight = _hopper != null && _hopper.IsHopping,
+                HasJobOrTrip = OnTrip || IsTravelPace() || FleaTarget != null || MedicTarget != null || _jf.Active || _gh.Active || _hold.Active
+                    || _dTarget != null || (_mode != Mode.Idle && !(IsTooBig && _mode == Mode.Out && _nearSet)),
+                Fleeing = _fleeUntil > 0f || _te.Active,
+                Launching = SlimeLaunch.IsLaunching(_sync) || SlimeEjection.IsEjecting(_sync),
+                InShaft = _shaft.Phase != ShaftPhase.None,
+                Recall = ShipRecall.Active,
+                ShipInTransit = round.shipIsLeaving || (!round.inShipPhase && !round.shipHasLanded),
+                Dancing = (_sync != null && (_sync.EmoteDancing.Value || _sync.DistractDancing.Value)) || Time.time < _showUntil,
+                CasinoOrCookingBusy = (Casino != null && Casino.Active) || (CookingPot.For(_sync) is { } pot && pot.Cooking),
+            };
+            if (nearChecks)
+            {
+                input.PlayerInside = NapHost.PlayerBlocks(transform.position, BodyRadius);
+                input.MonsterInside = NapHost.MonsterWithin(this, _napTurnBack);
+            }
+            return input;
+        }
+
+        private void BeginNap()
+        {
+            if (_napping || _sync == null) return;
+            _napping = true;
+            _sync.Napping.Value = true;
+            _napVersion = NapSignals.VersionFor(Kind, IsTooBig, NapHost.FreshSignals());
+            _napTooBig = IsTooBig;
+            _napKind = Kind;
+            _napBackstopAt = Time.time + NapRules.BackstopSeconds;
+            _napRestEnd = Time.time + NapRules.RestSeconds(UnityEngine.Random.value);
+            _hopper?.SetOnTrip(false);
+            ReleaseIdleSpotClaim(true);
+            NapHost.Register(this);
+            if (ModLog.DebugOn)
+                ModLog.DebugRepeat("nap|start", $"Slime nap start ({(IsFloating ? "orbit" : InFacility ? "facility" : transform.parent != null && StartOfRound.Instance != null && transform.parent == StartOfRound.Instance.elevatorTransform ? "ship" : "outside")}).", 5);
+        }
+
+        /// <summary>Host. Wakes a napper at once. Safe to call on any slime: it does nothing when the slime is awake.</summary>
+        internal void WakeNap(WakeReason reason)
+        {
+            if (!_napping) return;
+            _napping = false;
+            NapHost.Unregister(this);
+            if (_sync != null && _sync.IsServer && _sync.IsSpawned) _sync.Napping.Value = false;
+            _plan.Rest(NapRules.WakeShowSeconds);
+            _aiTimer = Mathf.Max(0.1f, AIIntervalTime); // the next frame runs an interval
+            NapClockNow.NoteBusy();
+            NapHost.CountWake(reason);
+            if (ModLog.DebugOn)
+                ModLog.DebugRepeat("nap|end|" + NapRules.Text(reason), $"Slime nap end ({NapRules.Text(reason)}).", 5);
+        }
+
+        /// <summary>
+        /// Host, from the shared ticker. True with the reason when this napper must wake now. Cheap: flags, players, monsters, one signal version.
+        /// </summary>
+        internal bool NapShouldWake(float now, StartOfRound round, out WakeReason reason)
+        {
+            reason = WakeReason.StateChanged;
+            if (isEnemyDead || !IsSpawned) { reason = WakeReason.Despawn; return true; }
+            if (IsTooBig != _napTooBig || Kind != _napKind) return true;
+            var facts = NapFacts(round, false);
+            facts.PlanResting = true; // the plan is parked while napping
+            if (!NapRules.MayNap(facts)) return true;
+            if (NapHost.PlayerWakes(transform.position, BodyRadius)) { reason = WakeReason.Player; return true; }
+            if (NapHost.MonsterWithin(this, _napTurnBack)) { reason = WakeReason.Danger; return true; }
+            if (NapSignals.VersionFor(Kind, IsTooBig, NapHost.Signals) != _napVersion) { reason = WakeReason.Job; return true; }
+            if (now >= _napRestEnd) { reason = WakeReason.Rested; return true; }
+            if (now >= _napBackstopAt)
+            {
+                // One normal AI interval every 10 s. A job that starts from it names its kind: the signal table missed an input.
+                _napBackstopAt = now + NapRules.BackstopSeconds;
+                reason = WakeReason.Backstop;
+                return true;
+            }
+            return false;
+        }
+
+        private static ThreatSets _napSets;
+        private static float _napSetsAt = -100f;
+
+        /// <summary>Distance to the nearest monster this slime fears. The threat lists are built once per check period for the whole herd.</summary>
+        internal float NapMonsterDistance()
+        {
+            var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
+            if (list == null) return float.PositiveInfinity;
+            if (Time.time - _napSetsAt > NapRules.CheckSeconds || Time.time < _napSetsAt) { _napSets = new ThreatSets(GoodForBusinessPlugin.ModConfig); _napSetsAt = Time.time; }
+            float best = float.PositiveInfinity;
+            var me = transform.position;
+            foreach (var e in list)
+            {
+                if (!IsThreat(e, _napSets)) continue;
+                float d = Vector3.Distance(e.transform.position, me);
+                if (d < best) best = d;
+            }
+            return best;
+        }
+
+        internal static int HeadHomeSignal(StartOfRound round) => HeadHomeNow() ? 1 : 0;
+
+        /// <summary>The turn-back distance of this slime, stored while it is awake so the napper can test monsters without a tick.</summary>
+        private void NapStoreTurnBack(float turnBack) => _napTurnBack = turnBack;
+    }
+}

@@ -2,7 +2,7 @@
 namespace GoodForBusiness.Logic
 {
     /// <summary>The effect that poses the body of a slime this frame.</summary>
-    public enum BodyEffect { None, DoorShot, DoorSqueeze, Dance, EatSquash, Hop, Bob, Held, Bounce }
+    public enum BodyEffect { None, DoorShot, DoorSqueeze, Dance, EatSquash, Hop, Bob, Held, Bounce, Nap }
 
     /// <summary>
     /// Multipliers for the body child. X, Y, Z multiply the built body scale. Lift multiplies the built body height offset.
@@ -37,6 +37,7 @@ namespace GoodForBusiness.Logic
                 case BodyEffect.EatSquash:
                 case BodyEffect.Hop:
                 case BodyEffect.Bounce:
+                case BodyEffect.Nap:
                 case BodyEffect.Bob:
                     var (xz, y) = SlimeSquash.Scale(stretch);
                     return new BodyPoseResult(xz, y, xz, SlimeSquash.BodyLift(1f, stretch));

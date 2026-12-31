@@ -22,7 +22,7 @@ namespace GoodForBusiness.Slimes
         private static UnityEngine.Audio.AudioMixerGroup? _enemyGroup;
 
         /// <summary>The mixer group vanilla monsters use for their sounds, else the ship's 3D group, else none.</summary>
-        private static UnityEngine.Audio.AudioMixerGroup? EnemySfxGroup()
+        internal static UnityEngine.Audio.AudioMixerGroup? EnemySfxGroup()
         {
             if (_enemyGroup != null) return _enemyGroup;
             var round = StartOfRound.Instance;

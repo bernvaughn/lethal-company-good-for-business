@@ -14,6 +14,10 @@ namespace GoodForBusiness.Slimes
         private Vector3 _stallTarget;
         private float _lastStallNote = -100f;
         private float _nextFloorTry;
+        private readonly FloorTryBackoff _floorBackoff = new FloorTryBackoff();
+        private static readonly int[] FloorSearchByMode = new int[8];
+        /// <summary>Counted work: floor jump searches by the mode of the slime that ran one (Idle, Out, Returning, ToDoor, Inside, ToDeck).</summary>
+        internal static string FloorSearchSplit() => $"floor jump searches Idle {FloorSearchByMode[(int)Mode.Idle]}, Out {FloorSearchByMode[(int)Mode.Out]}, Returning {FloorSearchByMode[(int)Mode.Returning]}, ToDoor {FloorSearchByMode[(int)Mode.ToDoor]}, Inside {FloorSearchByMode[(int)Mode.Inside]}, ToDeck {FloorSearchByMode[(int)Mode.ToDeck]}";
         private string _lastJumpRefusal = "";
         private Vector3? _floorJumpBlockedGoal;
         private int _nodeWaits;
@@ -28,6 +32,16 @@ namespace GoodForBusiness.Slimes
         private Vector3? FloorTarget(StartOfRound round, Vector3 pos, bool aboard, ref List<Vector3>? leg, ref HopRules rules)
         {
             if (!GoodForBusinessPlugin.ModConfig.JumpBetweenFloors.Value || IsTooBig || InFacility || !aboard || !ShipWalkMap.Ready) return null;
+            if (_idleGoal && GoalIs3())
+            {
+                // An idle goal on another floor walks the stairs by the map leg. No floor jump search for a wander.
+                if (leg == null && FloorJump.OtherFloor(pos.y, _goal3!.Value.y))
+                {
+                    if (ShipWalkMap.Approach(pos, _goal3.Value, out var idleWalk) && idleWalk.Count > 0) { leg = idleWalk; rules = new HopRules { KeepFromDoor = true, Leg = true }; }
+                    else { _idleGoal = false; _plan.Rest(RestSeconds()); }
+                }
+                return null;
+            }
             if (leg != null)
             {
                 var corners = new List<(float x, float y, float z)>();
@@ -61,14 +75,14 @@ namespace GoodForBusiness.Slimes
         {
             if (_hopper == null || _hopper.IsHopping) return false;
             if (CrowdResting(round)) return false;
-            if (Time.time - _lastStallNote > 20f || Flat(target, _stallTarget) > 1.5f) _stall.Reset();
+            if (Time.time - _lastStallNote > 20f || Flat(target, _stallTarget) > 1.5f) { _stall.Reset(); _floorBackoff.Reset(); }
             _stallTarget = target;
             _lastStallNote = Time.time;
             bool progress = _stall.Note(Flat(pos, target), Time.time);
             _wrongFloor.Note(Time.time, pos.y, target.y);
             if (progress) _wrongFloor.Reset(); // walking the stairs counts as getting there
             bool due = _stall.Due(Time.time, GoodForBusinessPlugin.ModConfig.FloorJumpAfterSeconds.Value);
-            if (!due && Time.time < _nextFloorTry) return false;
+            if (!due && (Time.time < _nextFloorTry || !_floorBackoff.Allowed(Time.time))) return false;
             if (DriveDeadline.Expired) return true;
             _nextFloorTry = Time.time + 1f;
             if (!due)
@@ -99,6 +113,7 @@ namespace GoodForBusiness.Slimes
         private bool TryFloorJump(StartOfRound round, Vector3 pos, Vector3 target, FloorJumpReason reason)
         {
             using var timer = FrameWatch.Time("floor jump search");
+            FloorSearchByMode[(int)_mode]++;
             if (_hopper == null || _hopper.IsHopping || round.elevatorTransform == null) return false;
             bool stuck = reason == FloorJumpReason.Stuck;
             float r = TargetRadius;
@@ -146,6 +161,7 @@ namespace GoodForBusiness.Slimes
             if (DriveDeadline.Expired) { _nextFloorTry = 0f; return false; }
             if (pick < 0)
             {
+                _floorBackoff.Refused(Time.time); // 1, 2, 4, then 8 s between searches that find nothing
                 _lastFloorCrowded = tally.Top == JumpRefusal.Slime;
                 bool wait = _lastFloorCrowded && EligibleForCrowdRest(round);
                 if (!wait) _gate.Fail((target.x, target.z), Time.time, tally.Top);
@@ -158,6 +174,7 @@ namespace GoodForBusiness.Slimes
                 return true; // End this drive tick before stuck fallbacks run.
             }
             _lastFloorCrowded = false;
+            _floorBackoff.Reset();
             _gate.Reset();
             _lastResortLogged = false;
             var spot = spots[pick];
@@ -170,6 +187,7 @@ namespace GoodForBusiness.Slimes
             _plan.HopStarted();
             _stall.Reset();
             _wrongFloor.Reset();
+            NapHost.WakeNear(to, r, WakeReason.LandedOn, this);
             NoteMove(pos, to, stuck ? DoorCross.StuckJump : DoorCross.FloorJump);
             JumpClientRpc(local, ship.InverseTransformPoint(to), FloorJump.Peak(pos.y, to.y), FloorJump.Duration(Flat(pos, to), rise));
             return true;

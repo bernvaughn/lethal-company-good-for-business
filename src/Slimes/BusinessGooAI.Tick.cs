@@ -13,6 +13,7 @@ namespace GoodForBusiness.Slimes
     {
         public override void DoAIInterval()
         {
+            _napIdleMark = false;
             try
             {
                 if (!IsServer || isEnemyDead || Captured || _holdHost) return;
@@ -29,6 +30,7 @@ namespace GoodForBusiness.Slimes
             {
                 FaultRecover("slime AI", faultEx);
             }
+            finally { NapAfterInterval(); }
         }
 
         private float _nextTurretEscape;
@@ -239,7 +241,9 @@ namespace GoodForBusiness.Slimes
                 JobHolds = SlimeWander.JobHolds(InFacility, _mode == Mode.ToDoor, _gh.Active, InsideJobStays()),
             };
             var action = SlimeWander.Decide(wanderIn, out var turnReason);
+            NapStoreTurnBack(tick.TurnBack);
             ApplyWanderAction(action, turnReason, wanderIn, round, tick.MonsterWho);
+            if ((action == WanderAction.Stay || action == WanderAction.KeepWandering) && _mode == Mode.Idle) NapMarkIdle();
         }
 
         private void ApplyWanderAction(WanderAction action, ReturnReason turnReason, WanderInput wanderIn,

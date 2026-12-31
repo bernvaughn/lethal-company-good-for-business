@@ -53,6 +53,10 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<bool> EmoteDancing = new NetworkVariable<bool>(
             false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        /// <summary>True while the slime naps (eyes closed, slow breathing, a soft snore). Only the host writes it, on change. Not saved: a loaded slime starts awake.</summary>
+        public readonly NetworkVariable<bool> Napping = new NetworkVariable<bool>(
+            false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
         /// <summary>True while a Distraction Slime dances to draw a monster. Only the host writes it. Visual only.</summary>
         /// <summary>Server writes it. True while a Distraction Slime has a monster drawn. The beacon dome flashes while it is set. Visual only.</summary>
         public readonly NetworkVariable<bool> Distracting = new NetworkVariable<bool>(
@@ -334,6 +338,7 @@ namespace GoodForBusiness.Slimes
                 seat = seatHost.GetComponentInParent<NetworkObject>();
                 if (seat == null || !seat.IsSpawned) return false;
             }
+            Goo?.WakeNap(WakeReason.Hold);
             Hold.Value = new FixedString128Bytes(HoldRules.Encode(kind, holderId));
             _holderParent = null;
             _holderParentSeen = false;
@@ -730,8 +735,11 @@ namespace GoodForBusiness.Slimes
             {
                 if (!IsServer || !IsSpawned) return;
                 if (IsHeldAny || GetComponent<BabySlimeItem>() != null) WatchHold();
-                PublishCaptureBlock();
-                TickEmotion();
+                if (!Napping.Value)
+                {
+                    PublishCaptureBlock();
+                    TickEmotion();
+                }
                 ClingerSafe.Run(ClingerRescueHost.Tick, "rescue host");
                 if (Time.time < _nextCheck) return;
                 _nextCheck = Time.time + 1f;
@@ -886,6 +894,8 @@ namespace GoodForBusiness.Slimes
                 if (!HoldRules.FeedAllowed(HoldKind, IsCaptured)) { LogRefused(act, "slime is captured", -1f, 0f); return; }
                 if (sender.currentlyHeldObjectServer != item) { LogRefused(act, "item not in hand", -1f, 0f); return; }
                 if (!InReach(sender, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
+                Goo?.NoteFed();
+                Goo?.WakeNap(WakeReason.Feed);
                 if (!_eating.Add(itemObj.NetworkObjectId)) { LogRefused(act, "already eating this item", dist, limit); return; }
 
                 if (CookAccepts(item, true))
@@ -1027,6 +1037,31 @@ namespace GoodForBusiness.Slimes
             }
         }
 
+        /// <summary>A client that looks closely at a napping slime asks it to wake. The host checks that the sender stands near.</summary>
+        [ServerRpc(RequireOwnership = false)]
+        public void NapWakeServerRpc(ServerRpcParams rpcParams = default)
+        {
+            try
+            {
+                var goo = Goo;
+                if (goo == null || !goo.IsNapping) return;
+                var round = StartOfRound.Instance;
+                if (round == null) return;
+                foreach (var p in round.allPlayerScripts)
+                {
+                    if (p == null || p.actualClientId != rpcParams.Receive.SenderClientId) continue;
+                    if (!p.isPlayerControlled || p.isPlayerDead) return;
+                    if (Vector3.Distance(p.transform.position, transform.position) > NapRules.LookWakeMeters + goo.BodyRadiusPublic) return;
+                    goo.WakeNap(WakeReason.Look);
+                    return;
+                }
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.NapWakeServerRpc", faultEx);
+            }
+        }
+
         /// <summary>A player asks to eat a bite. The host checks it, shrinks the slime and tells every peer to heal.</summary>
         [ServerRpc(RequireOwnership = false)]
         public void BiteServerRpc(ServerRpcParams rpcParams = default)
@@ -1045,6 +1080,8 @@ namespace GoodForBusiness.Slimes
                 }
                 if (sender == null || !sender.isPlayerControlled) { LogRefused(act, "sender missing", -1f, 0f); return; }
                 if (!InReach(sender, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
+                Goo?.NoteFed();
+                Goo?.WakeNap(WakeReason.Feed);
                 var cfg = GoodForBusinessPlugin.ModConfig;
                 var goo = Goo;
                 int hpBefore = goo != null ? goo.enemyHP : 0;

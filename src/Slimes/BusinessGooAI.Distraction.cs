@@ -703,6 +703,7 @@ namespace GoodForBusiness.Slimes
         internal bool BeginHold(EnemyAI monster)
         {
             if (!IsServer || isEnemyDead || !IsTooBig || _holdHost || Captured || Time.time < _noGrabUntil) return false;
+            WakeNap(WakeReason.Hold);
             if (Compat.LethalGorilla.IsGorilla(monster)) return false; // a gorilla grabs with its own grab
             var round = StartOfRound.Instance;
             if (round == null || monster == null || monster.NetworkObject == null) return false;

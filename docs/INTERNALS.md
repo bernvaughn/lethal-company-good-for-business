@@ -4,6 +4,8 @@ Notes for developers. Players do not need them.
 
 ## Frame budget
 
+A napping slime runs nothing of its own. `NapHost` checks it twice a second (`nap check` in the `Frame window` line, target under 0.01 ms per napper per frame) and runs the herd ticks (`BusinessGooAI.HerdTick`). The landing summary shows `napping avg`. `Tests/NapBenchmarkTests.cs` counts the work.
+
 The target, landed, with 30 grown slimes (set in `FrameCost`, no setting):
 
 | Role | Mod average per frame | Longest mod frame |
@@ -29,6 +31,8 @@ One component (`ShipExit`) finds the real exit opening of the ship in use, once 
 
 
 ## Wander and job log lines
+
+- `Slime nap start (<ship|outside|orbit|facility>)` and `Slime nap end (<reason>)`, rate limited. Reasons: Job, Danger, Hit, Recall, TakeOff, Landing, Player, Look, Feed, Hold, LandedOn, StateChanged, Rested, Backstop, Despawn. `Backstop` means a job input is missing from `NapSignals`: treat it as a bug.
 
 With `DebugLogging` on, a slime that goes around or waits for a monster logs these lines:
 
@@ -148,6 +152,7 @@ A DLL-metadata test (`Tests/LateJoinSnapshotTests.cs`) fails if a NetworkVariabl
 | Kind, baby or grown | NV; the baby's look is rebuilt from `Kind` on spawn | `SlimeNetworkSync.Kind`, `SlimeNetworkSync.Grown` | `LateJoinSnapshotTests.BabySnapshotRoundTrips` |
 | Size stage, health, size | NV | `BusinessGooAI.SizeStage`, `BusinessGooAI.Health`, `BusinessGooAI.MaxHealth`, `SlimeNetworkSync.SizeFactor` | `LateJoinSnapshotTests.HealthFillFromSyncedValues` |
 | Fed total, growth cost | NV | `SlimeNetworkSync.Fed`, `SlimeNetworkSync.Cost` | `BabySlimeSaveTests` |
+| Napping | NV | `SlimeNetworkSync.Napping` | a late joiner gets it with the spawn; every peer shows the closed eyes and the breath sound. Not saved: a loaded slime starts awake. |
 | Emotion, emote dance | NV | `SlimeNetworkSync.Emotion`, `SlimeNetworkSync.EmoteDancing` | none (cosmetic) |
 | Position: ship and deck | Vanilla spawn transform; grown slimes re-parent to the ship on every peer in `OnNetworkSpawn` | none | hand check |
 | Position: chain and floating in orbit | NV | `BusinessGooAI.OrbitAngle0`, `BusinessGooAI.OrbitDistance`, `BusinessGooAI.OrbitPhase`, `BusinessGooAI.OrbitStart`, `BusinessGooAI.OrbitFromX`, `BusinessGooAI.OrbitFromY`, `BusinessGooAI.OrbitFromZ`, `BusinessGooAI.OrbitHeight`, `BusinessGooAI.OrbitBobSpeed`, `BusinessGooAI.OrbitOutYaw`, `BusinessGooAI.OrbitTilt`, `BusinessGooAI.OrbitTiltYaw`, `BusinessGooAI.OrbitSpeed`, `BusinessGooAI.OrbitOutPitch`, `BusinessGooAI.ChainState`, `BusinessGooAI.ChainDepth`, `BusinessGooAI.ChainStrand`, `BusinessGooAI.ChainHingeX`, `BusinessGooAI.ChainHingeZ`, `BusinessGooAI.ChainFoldStart`, `BusinessGooAI.ChainFoldDir`, `BusinessGooAI.ChainStart`, `BusinessGooAI.ChainDuration`, `BusinessGooAI.ChainFromX`, `BusinessGooAI.ChainFromY`, `BusinessGooAI.ChainFromZ` | `ChainStrandsTests`; hand check in `MULTIPLAYER_TESTING.md` |

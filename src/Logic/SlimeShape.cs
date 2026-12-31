@@ -45,12 +45,22 @@ namespace GoodForBusiness.Logic
                 case SlimeEmotion.Dead:
                     return InStroke(u, v, 0.15f, 0.37f, x => 0.62f, 0.02f)
                         || InStroke(u, v, 0.63f, 0.85f, x => 0.62f, 0.02f);
+                case SlimeEmotion.Asleep:
+                    // Soft downward arcs, like a content sleeper. Thicker than the Dead flat line, so it never reads as dead.
+                    return InStroke(u, v, 0.14f, 0.38f, x => AsleepEyeV(x, 0.26f), 0.028f)
+                        || InStroke(u, v, 0.62f, 0.86f, x => AsleepEyeV(x, 0.74f), 0.028f);
                 case SlimeEmotion.Hurt:
                     return InStroke(u, v, 0.17f, 0.35f, x => HurtEyeV(x, 0.26f), 0.04f)
                         || InStroke(u, v, 0.65f, 0.83f, x => HurtEyeV(x, 0.74f), 0.04f);
                 default:
                     return InEllipse(u, v, 0.26f, 0.64f, 0.13f, 0.17f) || InEllipse(u, v, 0.74f, 0.64f, 0.13f, 0.17f);
             }
+        }
+
+        private static float AsleepEyeV(float x, float centre)
+        {
+            float t = (x - centre) / 0.12f;
+            return 0.64f - 0.06f * (1f - Math.Min(1f, t * t));
         }
 
         /// <summary>True when the pixel at (u, v) is part of the mouth for an emotion.</summary>
@@ -71,6 +81,8 @@ namespace GoodForBusiness.Logic
                     return InEllipse(u, v, 0.5f, 0.54f, 0.035f, 0.05f); // a small open "ooh"
                 case SlimeEmotion.Dead:
                     return InStroke(u, v, 0.45f, 0.55f, x => 0.55f, 0.015f);
+                case SlimeEmotion.Asleep:
+                    return InStroke(u, v, 0.43f, 0.57f, x => 0.57f - 0.03f * (1f - 50f * (x - 0.5f) * (x - 0.5f)), 0.022f); // a small smile
                 case SlimeEmotion.Hurt:
                     return InStroke(u, v, 0.44f, 0.56f, HurtMouthV, 0.03f);
                 default:

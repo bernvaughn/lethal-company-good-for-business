@@ -48,6 +48,9 @@ namespace GoodForBusiness.Slimes
         private static readonly HashSet<int> Known = new HashSet<int>();
         private static float _next;
 
+        /// <summary>Changes when a death record is added or removed. A napping Scavenger wakes on it.</summary>
+        public static int Generation => Records.Count * 31 + Known.Count;
+
         public static void Clear()
         {
             Queue.Clear();

@@ -517,6 +517,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Flies this slime home from where it is, in ship-local space, after <paramref name="delay"/> seconds.</summary>
         internal void BeginTakeOffFlight(StartOfRound r, float distance, float delay, float duration)
         {
+            WakeNap(WakeReason.TakeOff);
             _hopper?.CancelForCapture();
             var from = transform.position;
             var to = InsideDoorPoint(r);
@@ -686,6 +687,7 @@ namespace GoodForBusiness.Slimes
             }
             var round = StartOfRound.Instance;
             serverPosition = transform.position;
+            if (IsServer) NapHost.WakeNear(transform.position, BodyRadius, WakeReason.LandedOn, this);
             if (_travelJump && Time.time < _travelUntil + 5f)
             {
                 // A travel jump: the slime carries on with its job from where it landed.
@@ -765,6 +767,8 @@ namespace GoodForBusiness.Slimes
                 else if (TryPickLaunchedSpot(round, true, out spot)) _plan.SetGoal((spot.x, spot.z), false);
                 else if (DriveDeadline.Expired) _nearSet = false;
             }
+            NapStoreTurnBack(turnBack);
+            if (near && _nearSet && !HeadHomeNow()) NapMarkIdle();
             return true;
         }
 
