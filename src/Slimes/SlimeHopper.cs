@@ -262,6 +262,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("hop arc");
             if (!IsServer || !IsSpawned || Driven) return;
             var round = StartOfRound.Instance;
             if (round == null) return;
@@ -516,6 +517,7 @@ namespace GoodForBusiness.Slimes
 
         private void LateUpdate()
         {
+            using var frameTimer = FrameWatch.Time("hop late");
             if (!_arcRunning && _doorMode == DoorMode.None) return;
             if (IsHeld || IsCaptured || transform.parent == null || SlimeEjection.IsEjecting(_sync) || SlimeLaunch.IsLaunching(_sync) || BusinessGooAI.SyncIsFloating(_sync))
             {

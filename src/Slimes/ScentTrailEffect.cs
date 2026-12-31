@@ -179,6 +179,7 @@ namespace GoodForBusiness.Slimes
 
         private void LateUpdate()
         {
+            using var frameTimer = FrameWatch.Time("scent trail");
             if (!IsSpawned) return;
             int serial = _serial.Value;
             if (_held != 0 && _held != serial) Clear(serial == 0 ? "host stopped" : "replaced");

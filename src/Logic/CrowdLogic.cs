@@ -80,12 +80,22 @@ namespace GoodForBusiness.Logic
     public sealed class SearchTurns
     {
         public const int StaleFrames = 3;
-        private readonly FrameBudget _budget = new FrameBudget();
-        private readonly List<(ulong id, int seen)> _queue = new List<(ulong, int)>();
+        private readonly FrameBudget _budget;
+        private readonly List<(ulong id, int seen, int first)> _queue = new List<(ulong, int, int)>();
         private int _frame = -1, _ranThisFrame;
 
-        public SearchTurns(double budgetMs = 3.0) { BudgetMs = budgetMs; }
+        /// <param name="budgetMs">The ms searches may take in one frame.</param>
+        /// <param name="shared">The frame budget to charge. Pass the think budget's, so searches, AI intervals and checks add up to one cap.</param>
+        /// <param name="maxWaitFrames">A hop decision that waited this long runs anyway, so the hop rhythm holds.</param>
+        public SearchTurns(double budgetMs = 3.0, FrameBudget? shared = null, int maxWaitFrames = ThinkBudget.HopDecisionWait)
+        {
+            BudgetMs = budgetMs;
+            _budget = shared ?? new FrameBudget();
+            MaxWaitFrames = maxWaitFrames;
+        }
+
         public double BudgetMs { get; }
+        public int MaxWaitFrames { get; }
         public int Waiting => _queue.Count;
 
         /// <summary>True when this slime may search now. Turns go in asking order. At least one search runs per frame, so nothing starves.</summary>
@@ -109,13 +119,14 @@ namespace GoodForBusiness.Logic
             }
             if (pos < 0)
             {
-                _queue.Add((id, frame));
+                _queue.Add((id, frame, frame));
                 pos = _queue.Count - 1;
             }
-            else _queue[pos] = (id, frame);
+            else _queue[pos] = (id, frame, _queue[pos].first);
+            bool overdue = frame - _queue[pos].first >= MaxWaitFrames;
             bool canRun = _ranThisFrame == 0 || _budget.Remaining(frame, BudgetMs) > 0.0;
-            if (pos != 0 || !canRun) return false;
-            _queue.RemoveAt(0);
+            if (!overdue && (pos != 0 || !canRun)) return false;
+            _queue.RemoveAt(pos);
             _ranThisFrame++;
             return true;
         }
@@ -135,11 +146,10 @@ namespace GoodForBusiness.Logic
         }
     }
 
-    /// <summary>Spreads the AI intervals of slimes over frames.</summary>
+    /// <summary>Spreads the AI intervals of slimes over frames. The shared <see cref="ThinkBudget"/> decides when one runs.</summary>
     public static class AiStagger
     {
-        public const double SpentLimitMs = 2.0;
-        public const int MaxWaitFrames = 3;
+        public const int MaxWaitFrames = ThinkBudget.AiIntervalWait;
 
         /// <summary>A fixed phase in [0, interval) from the slime's id.</summary>
         public static double Offset(ulong id, double interval)
@@ -147,8 +157,5 @@ namespace GoodForBusiness.Logic
             ulong h = id * 11400714819323198485UL;
             return interval * ((h >> 11) / (double)(1UL << 53));
         }
-
-        /// <summary>A due interval waits a frame when this frame's AI time is already over the limit. It waits at most MaxWaitFrames.</summary>
-        public static bool RunNow(double spentMsThisFrame, int waitedFrames) => spentMsThisFrame <= SpentLimitMs || waitedFrames >= MaxWaitFrames;
     }
 }

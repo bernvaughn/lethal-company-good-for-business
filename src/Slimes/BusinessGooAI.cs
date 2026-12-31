@@ -357,6 +357,7 @@ namespace GoodForBusiness.Slimes
 
         public override void Update()
         {
+            using var frameTimer = FrameWatch.Time("goo update");
             if (IsServer && IsSpawned)
             {
                 PublishGiantState();
@@ -408,30 +409,30 @@ namespace GoodForBusiness.Slimes
             _aiTimer += Time.deltaTime;
             if (_aiTimer >= aiInterval)
             {
-                // Slimes share frames: when this frame's AI time is spent, a due interval waits a frame or two.
-                SearchScope job = default;
-                bool needsSearch = Kind == SlimeType.Casino || Kind == SlimeType.Scavenger ||
-                    Kind == SlimeType.Porter || Kind == SlimeType.Forager || IsTooBig;
-                if (AiStagger.RunNow(AiSpentFor(Time.frameCount), _aiWaited) && (!needsSearch || BeginSearch(out job)))
+                // Slimes share one think budget per frame: a due interval waits a frame or two when the cap is spent.
+                if (BeginThink(ThinkKind.AiInterval, AiStagger.MaxWaitFrames, out var job))
                 {
                     _aiTimer = 0f;
-                    _aiWaited = 0;
-                    long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                     try { using (job) using (FrameWatch.Time("AI interval", this)) DoAIInterval(); }
                     catch (Exception e) { ModLog.WarnEvery($"Goo update problem: {e.Message}"); }
-                    AiSpent += (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 }
-                else _aiWaited++;
+            }
+            if (_shaft.Phase == ShaftPhase.None && Time.time >= _nextScan && BeginThink(ThinkKind.DangerScan, ThinkBudget.DangerScanWait, out var scanTurn))
+            {
+                _nextScan = Time.time + SlimeCombat.ScanSeconds;
+                try { using (scanTurn) using (FrameWatch.Time("danger scan")) SlimeDangers.Scan(this); }
+                catch (Exception e) { ModLog.WarnEvery($"Goo danger scan problem: {e.Message}"); }
+                if (isEnemyDead) return;
             }
             using (FrameWatch.Time("per-frame ticks"))
             {
                 using (FrameWatch.Time("head home")) HeadHomeTick(round);
                 using (FrameWatch.Time("fly home")) FlyHomeTick(round);
-                using (FrameWatch.Time("under hull")) UnderHullTick(round);
-                using (FrameWatch.Time("outside shut door")) OutsideShutDoorTick(round);
-                using (FrameWatch.Time("separate")) SeparateTick(round);
-                using (FrameWatch.Time("under map")) UnderMapTick(round);
-                using (FrameWatch.Time("building clear")) BuildingClearTick(round);
+                using (FrameWatch.Time("under hull")) if (ThinkCheck(ThinkKind.UnderHull, _underHullCheckAt, out var hullTurn)) using (hullTurn) UnderHullTick(round);
+                using (FrameWatch.Time("outside shut door")) if (ThinkCheck(ThinkKind.OutsideShutDoor, _outsideShutCheckAt, out var shutTurn)) using (shutTurn) OutsideShutDoorTick(round);
+                using (FrameWatch.Time("separate")) if (ThinkCheck(ThinkKind.Separate, _separateAt, out var sepTurn)) using (sepTurn) SeparateTick(round);
+                using (FrameWatch.Time("under map")) if (ThinkCheck(ThinkKind.UnderMap, _underMapAt, out var mapTurn)) using (mapTurn) UnderMapTick(round);
+                using (FrameWatch.Time("building clear")) if (ThinkCheck(ThinkKind.BuildingClear, _buildingCheckAt, out var bldTurn)) using (bldTurn) BuildingClearTick(round);
                 using (FrameWatch.Time("off bridge")) OffBridgeTick();
             }
             using (FrameWatch.Time("hop drive", this)) DriveTick(Time.deltaTime);

@@ -48,6 +48,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("ejection");
             var round = StartOfRound.Instance;
             if (round != _round)
             {
@@ -101,6 +102,7 @@ namespace GoodForBusiness.Slimes
 
         private void LateUpdate()
         {
+            using var frameTimer = FrameWatch.Time("ejection late");
             if (Active.Count == 0) return;
             var round = StartOfRound.Instance;
             if (round == null || round.shipDoorNode == null || round.middleOfSpaceNode == null) return;

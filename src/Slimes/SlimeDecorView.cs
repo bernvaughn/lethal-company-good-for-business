@@ -67,6 +67,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("decor");
             if (_dead) return;
             float t = Time.time;
             for (int i = 0; i < _steam.Count; i++)

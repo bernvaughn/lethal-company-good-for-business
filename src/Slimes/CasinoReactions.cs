@@ -123,6 +123,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("casino react");
             if (!CasinoWatch.IsHost) return;
             CasinoWatch.Tick();
             CasinoReactions.Tick();

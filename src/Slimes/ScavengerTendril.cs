@@ -74,6 +74,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("tendril");
             if (_age < 0f || _tube == null) return;
             _age += Time.deltaTime;
             float len;

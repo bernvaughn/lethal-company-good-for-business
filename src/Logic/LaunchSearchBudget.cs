@@ -128,6 +128,13 @@ namespace GoodForBusiness.Logic
     public sealed class FrameCost
     {
         public const double LimitMs = 50.0, WindowSeconds = 5.0, SlowFrameMs = 4.0;
+        /// <summary>The frame budget, landed, with 30 grown slimes: mod average and longest frame in ms. See docs/INTERNALS.md.</summary>
+        public const double HostAvgMs = 4, HostMaxMs = 20, ClientAvgMs = 1, ClientMaxMs = 5;
+
+        /// <summary>"host" or "client". Set by the frame driver. Every log line names it.</summary>
+        public string Role { get; set; } = "host";
+        public double AvgBudget => Role == "host" ? HostAvgMs : ClientAvgMs;
+        public double MaxBudget => Role == "host" ? HostMaxMs : ClientMaxMs;
         private readonly Dictionary<string, double> _ms = new Dictionary<string, double>();
         private float _lastLog = float.NegativeInfinity;
         private double _total;
@@ -138,9 +145,25 @@ namespace GoodForBusiness.Logic
         private double _sumTotal, _maxTotal;
         private float _windowStart = float.NaN;
 
-        public void Add(string system, double ms, bool nested = false)
+        // The landing: every frame from touchdown to take-off. Timers count their own time, so the top costs add up to the total.
+        private bool _landing;
+        private int _landFrames, _landOverMax, _landOverAvg;
+        private double _landSum, _landMax;
+        private readonly Dictionary<string, double> _landOwn = new Dictionary<string, double>();
+        private readonly Dictionary<string, double> _frameOwn = new Dictionary<string, double>();
+
+        public bool LandingActive => _landing;
+
+        /// <param name="childMs">Time of timers nested directly inside this one. A timer with children reports its own rest as "name other".</param>
+        public void Add(string system, double ms, bool nested = false, double childMs = 0)
         {
             if (!nested) _total += ms;
+            if (_landing)
+            {
+                string key = childMs > 0 ? system + " other" : system;
+                _frameOwn.TryGetValue(key, out var o);
+                _frameOwn[key] = o + Math.Max(0.0, ms - childMs);
+            }
             _ms.TryGetValue(system, out var v);
             _ms[system] = v + ms;
             if (!_stats.TryGetValue(system, out var st)) _stats[system] = st = new Stat();
@@ -159,10 +182,24 @@ namespace GoodForBusiness.Logic
                 var systems = new List<string>();
                 foreach (var kv in _ms)
                     systems.Add(kv.Key + " " + kv.Value.ToString("0", culture) + " ms");
-                lines.Add("Frame cost: " + string.Join(", ", systems) + " (frame " + frame.ToString(culture) + ")");
+                lines.Add("Frame cost (" + Role + "): " + string.Join(", ", systems) + " (frame " + frame.ToString(culture) + ")");
                 _lastLog = now;
             }
             if (float.IsNaN(_windowStart)) _windowStart = now;
+            if (_landing)
+            {
+                _landFrames++;
+                _landSum += _total;
+                if (_total > _landMax) _landMax = _total;
+                if (_total > MaxBudget) _landOverMax++;
+                if (_total > AvgBudget) _landOverAvg++;
+                foreach (var kv in _frameOwn)
+                {
+                    _landOwn.TryGetValue(kv.Key, out var v);
+                    _landOwn[kv.Key] = v + kv.Value;
+                }
+            }
+            _frameOwn.Clear();
             _frames++;
             _sumTotal += _total;
             if (_total > _maxTotal) _maxTotal = _total;
@@ -172,6 +209,35 @@ namespace GoodForBusiness.Logic
             _total = 0;
             _ms.Clear();
             return lines;
+        }
+
+        /// <summary>Starts counting the frames of one landing. Clears the previous count.</summary>
+        public void StartLanding()
+        {
+            _landing = true;
+            _landFrames = _landOverMax = _landOverAvg = 0;
+            _landSum = _landMax = 0;
+            _landOwn.Clear();
+        }
+
+        /// <summary>Ends the landing and returns the one summary line, or null when no landing was counting or no frame ran.</summary>
+        public string? EndLanding(int slimes)
+        {
+            if (!_landing) return null;
+            _landing = false;
+            if (_landFrames == 0) return null;
+            var c = System.Globalization.CultureInfo.InvariantCulture;
+            var top = new List<KeyValuePair<string, double>>(_landOwn);
+            top.Sort((a, b) => b.Value.CompareTo(a.Value));
+            var parts = new List<string>();
+            for (int i = 0; i < top.Count && i < 3; i++)
+                parts.Add(top[i].Key + " " + (top[i].Value / _landFrames).ToString("0.00", c) + " ms");
+            return "Landing frames (" + Role + "): slimes " + slimes.ToString(c) + ", frames " + _landFrames.ToString(c)
+                + ", mod avg " + (_landSum / _landFrames).ToString("0.00", c) + " ms (budget " + AvgBudget.ToString("0", c)
+                + "), max " + _landMax.ToString("0.0", c) + " ms (budget " + MaxBudget.ToString("0", c)
+                + "), frames over " + MaxBudget.ToString("0", c) + " ms " + _landOverMax.ToString(c)
+                + ", frames over " + AvgBudget.ToString("0", c) + " ms " + _landOverAvg.ToString(c)
+                + (parts.Count > 0 ? "; top: " + string.Join(", ", parts) : "");
         }
 
         /// <summary>True when 5 s have passed since the window began.</summary>
@@ -187,7 +253,7 @@ namespace GoodForBusiness.Logic
                 var s = kv.Value;
                 parts.Add(kv.Key + " avg " + (s.Sum / _frames).ToString("0.00", c) + " max " + s.MaxFrame.ToString("0.0", c) + " calls " + s.Calls.ToString(c) + " longest " + s.Longest.ToString("0.0", c));
             }
-            string line = "Frame window (" + _frames.ToString(c) + " frames): mod total avg " + (_sumTotal / _frames).ToString("0.00", c) + " ms, max " + _maxTotal.ToString("0.0", c)
+            string line = "Frame window (" + Role + ", " + _frames.ToString(c) + " frames): mod total avg " + (_sumTotal / _frames).ToString("0.00", c) + " ms, max " + _maxTotal.ToString("0.0", c)
                 + " ms, " + _slowFrames.ToString(c) + " frames over " + SlowFrameMs.ToString("0", c) + " ms"
                 + (parts.Count > 0 ? "; " + string.Join("; ", parts) : "") + (extra.Length > 0 ? "; " + extra : "");
             _stats.Clear();

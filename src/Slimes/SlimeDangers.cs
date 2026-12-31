@@ -11,6 +11,24 @@ namespace GoodForBusiness.Slimes
     {
         private static readonly HashSet<string> Seen = new HashSet<string>();
 
+        // One list of the non-slime enemies for the whole frame. Every slime's scan in that frame reads it.
+        private static readonly List<EnemyAI> Monsters = new List<EnemyAI>();
+        private static int _snapshotFrame = -1;
+
+        private static List<EnemyAI> Snapshot(RoundManager round)
+        {
+            int frame = Time.frameCount;
+            if (frame != _snapshotFrame)
+            {
+                _snapshotFrame = frame;
+                Monsters.Clear();
+                var all = round.SpawnedEnemies;
+                for (int i = 0; i < all.Count; i++)
+                    if (all[i] != null && !(all[i] is BusinessGooAI)) Monsters.Add(all[i]);
+            }
+            return Monsters;
+        }
+
         public static void Scan(BusinessGooAI goo)
         {
             var round = RoundManager.Instance;
@@ -19,12 +37,14 @@ namespace GoodForBusiness.Slimes
             bool tooBig = goo.IsTooBig;
             var pos = goo.transform.position;
             bool eater = goo.Kind == Core.SlimeType.Rescue && goo.IsTooBig && !RescueRules.IsDigesting(goo.DigestUntil, Time.time);
-            var notHostile = SlimeCombat.ParseNames(cfg.CreaturesNotHostileToPlayers.Value);
+            var notHostile = SlimeCombat.ParseNamesCached(cfg.CreaturesNotHostileToPlayers.Value);
             var never = goo.Kind == SlimeType.Distraction ? BusinessGooAI.NeverDrawn(cfg) : null;
 
-            foreach (var monster in round.SpawnedEnemies.ToArray())
+            var monsters = Snapshot(round);
+            for (int i = 0; i < monsters.Count; i++)
             {
-                if (monster == null || monster == goo || monster.isEnemyDead || monster is BusinessGooAI) continue;
+                var monster = monsters[i];
+                if (monster == null || monster == goo || monster.isEnemyDead) continue;
                 var name = monster.enemyType != null ? monster.enemyType.enemyName : null;
                 if (ModLog.DebugOn && name != null && Seen.Add(name))
                     ModLog.Debug($"Monster seen: '{name}'");

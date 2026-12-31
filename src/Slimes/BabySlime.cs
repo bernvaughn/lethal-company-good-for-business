@@ -723,6 +723,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("baby");
             if (_sync == null || !_sync.IsSpawned) return;
             var round = StartOfRound.Instance;
             if (round == null) return;
@@ -918,6 +919,7 @@ namespace GoodForBusiness.Slimes
 
         private void LateUpdate()
         {
+            using var frameTimer = FrameWatch.Time("baby late");
             DeathTick();
             TumbleTick();
             bool heldNow = _item != null && (_item.isHeld || _item.isHeldByEnemy);

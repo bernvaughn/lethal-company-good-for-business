@@ -79,7 +79,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Monsters a Distraction Slime never draws: NeverDistracts plus the creatures not hostile to players.</summary>
         internal static ISet<string> NeverDrawn(Configuration.PluginConfig cfg)
         {
-            return SlimeCombat.Merge(SlimeCombat.ParseNames(cfg.DistractionNeverDistracts.Value), SlimeCombat.ParseNames(cfg.CreaturesNotHostileToPlayers.Value));
+            return SlimeCombat.MergeNamesCached(cfg.DistractionNeverDistracts.Value, cfg.CreaturesNotHostileToPlayers.Value);
         }
 
         // Gorillas: their targetPlayer is always set near players, so the state says whether one chases.
@@ -761,6 +761,7 @@ namespace GoodForBusiness.Slimes
 
         private void LateUpdate()
         {
+            using var frameTimer = FrameWatch.Time("distraction late");
             OrbitDrive();
             BeamTick();
             try { RedirectDrive(); }

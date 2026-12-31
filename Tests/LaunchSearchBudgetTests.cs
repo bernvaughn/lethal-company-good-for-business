@@ -197,7 +197,7 @@ public class FrameCostTests
         c.Add("launch", 30); c.Add("launch", 40); c.Add("chain", 5);
         var lines = c.EndFrame(10f, 5);
         Assert.Single(lines);
-        Assert.Equal("Frame cost: launch 70 ms, chain 5 ms (frame 5)", lines[0]);
+        Assert.Equal("Frame cost (host): launch 70 ms, chain 5 ms (frame 5)", lines[0]);
         c.Add("launch", 90);
         Assert.Empty(c.EndFrame(10.5f, 6));
         c.Add("launch", 90);

@@ -53,6 +53,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("medic strand");
             _age += Time.deltaTime;
             if (_from == null || _to == null || _blob == null || _strand == null || _age >= Seconds) { Destroy(gameObject); return; }
             float t = _age / Seconds;

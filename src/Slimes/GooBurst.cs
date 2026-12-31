@@ -119,6 +119,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("goo burst");
             float now = Time.time, dt = Time.deltaTime;
             bool forceEnd = now - _born > HardLife;
             for (int i = _blobs.Count - 1; i >= 0; i--)

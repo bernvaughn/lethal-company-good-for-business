@@ -47,6 +47,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("turret aura");
             var nm = NetworkManager.Singleton;
             var cfg = GoodForBusinessPlugin.ModConfig;
             if (nm == null || !nm.IsServer || cfg == null) return;

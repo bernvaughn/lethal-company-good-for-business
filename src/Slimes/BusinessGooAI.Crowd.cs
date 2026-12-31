@@ -8,11 +8,16 @@ namespace GoodForBusiness.Slimes
     {
         // A full ship, or a queue at the ramp, is a normal state. A slime that finds no place rests, and tries again later.
         private readonly CrowdBackoff _crowd = new CrowdBackoff();
-        internal static readonly SearchTurns Turns = new SearchTurns();
-        private int _aiWaited;
+        // One cap per frame for everything that may wait: searches, AI intervals, danger scans and timed checks.
+        internal static readonly ThinkBudget Think = new ThinkBudget();
+        internal static readonly SearchTurns Turns = new SearchTurns(ThinkBudget.ThinkMs, Think.Budget);
         private bool _aiPhased;
-        private static int _aiFrame = -1;
-        private static double AiSpent;
+
+        /// <summary>The kinds of waiting work. Part of the think queue key.</summary>
+        internal static class ThinkKind
+        {
+            public const int AiInterval = 0, DangerScan = 1, Separate = 2, UnderMap = 3, UnderHull = 4, OutsideShutDoor = 5, BuildingClear = 6;
+        }
 
         internal static string CrowdCounts()
         {
@@ -30,12 +35,6 @@ namespace GoodForBusiness.Slimes
                 else if (slime.IsTooBig) bigOutside++;
             }
             return $"slimes {GooSpawner.Live.Count}, idle aboard {idle}, returning {returning}, out {outside}, too big outside {bigOutside}";
-        }
-
-        private static double AiSpentFor(int frame)
-        {
-            if (frame != _aiFrame) { _aiFrame = frame; AiSpent = 0.0; }
-            return AiSpent;
         }
 
         /// <summary>Slimes within one body width and a metre of this one, on the same floor.</summary>
@@ -113,6 +112,24 @@ namespace GoodForBusiness.Slimes
             _searchActive = true;
             scope = new SearchScope(this);
             return true;
+        }
+
+        /// <summary>Asks the think budget for a turn of this kind. The turn gets the 4 ms deadline. Nested searches share it.</summary>
+        internal bool BeginThink(int kind, int maxWaitFrames, out SearchScope scope)
+        {
+            scope = default;
+            if (_searchActive) return true;
+            if (!Think.TryBegin(ThinkBudget.Key(NetworkObjectId, kind), Time.frameCount, maxWaitFrames)) return false;
+            _searchActive = true;
+            scope = new SearchScope(this);
+            return true;
+        }
+
+        /// <summary>A timed check that is due asks for a turn. A refused check keeps its due time and asks again next frame.</summary>
+        private bool ThinkCheck(int kind, float dueAt, out SearchScope scope)
+        {
+            scope = default;
+            return Time.time >= dueAt && BeginThink(kind, ThinkBudget.TimedCheckWait, out scope);
         }
 
         internal readonly struct SearchScope : System.IDisposable

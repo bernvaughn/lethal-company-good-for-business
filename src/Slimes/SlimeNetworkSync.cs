@@ -530,6 +530,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("sync");
             if (!IsServer || !IsSpawned) return;
             if (IsCaptured) WatchCaptor();
             TickEmotion();
