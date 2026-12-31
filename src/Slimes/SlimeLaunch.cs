@@ -57,6 +57,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("launch update");
             try
             {
                 var round = StartOfRound.Instance;
@@ -187,6 +188,7 @@ namespace GoodForBusiness.Slimes
 
         private void LateUpdate()
         {
+            using var frameTimer = FrameWatch.Time("launch flight");
             try
             {
                 if (Active.Count == 0) return;

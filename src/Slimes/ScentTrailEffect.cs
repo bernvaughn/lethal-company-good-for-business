@@ -193,6 +193,7 @@ namespace GoodForBusiness.Slimes
 
         private void LateUpdate()
         {
+            using var frameTimer = FrameWatch.Time("scent trail");
             try
             {
                 if (!IsSpawned) return;

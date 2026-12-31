@@ -45,13 +45,6 @@ namespace GoodForBusiness.Slimes
                 if (r != null && CheckRoom(r)) return true;
                 if (r != null) LeaveTick(r);
             }
-            if (Time.time >= _nextScan)
-            {
-                _nextScan = Time.time + SlimeCombat.ScanSeconds;
-                try { using (FrameWatch.Time("danger scan")) SlimeDangers.Scan(this); }
-                catch (Exception e) { ModLog.WarnEvery($"Goo danger scan problem: {e.Message}"); }
-                if (isEnemyDead) return true;
-            }
             if (TickTurretEscape(StartOfRound.Instance)) return true;
             if (_fleeUntil > 0f)
             {

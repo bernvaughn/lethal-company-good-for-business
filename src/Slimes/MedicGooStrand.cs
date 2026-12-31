@@ -53,6 +53,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("medic strand");
             try
             {
                 _age += Time.deltaTime;

@@ -37,7 +37,7 @@ namespace GoodForBusiness.Slimes
         {
             if (isEnemyDead || IsFloating || Captured || InFacility) return true;
             var cfg = GoodForBusinessPlugin.ModConfig;
-            return SlimeCombat.IsNotHostile("RadMech", SlimeCombat.ParseNames(cfg.CreaturesNotHostileToPlayers.Value));
+            return SlimeCombat.IsNotHostile("RadMech", SlimeCombat.ParseNamesCached(cfg.CreaturesNotHostileToPlayers.Value));
         }
     }
 }

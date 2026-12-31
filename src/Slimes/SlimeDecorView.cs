@@ -67,6 +67,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("decor");
             try
             {
                 if (_dead) return;

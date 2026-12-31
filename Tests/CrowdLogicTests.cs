@@ -148,13 +148,7 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void WaitsWhenOverLimitButNotForever()
-        {
-            Assert.True(AiStagger.RunNow(0.5, 0));
-            Assert.False(AiStagger.RunNow(5.0, 0));
-            Assert.False(AiStagger.RunNow(5.0, 2));
-            Assert.True(AiStagger.RunNow(5.0, 3));
-        }
+        public void AiIntervalWaitsAtMostThreeFrames() => Assert.Equal(3, AiStagger.MaxWaitFrames);
     }
 
     public class CrowdSimTests

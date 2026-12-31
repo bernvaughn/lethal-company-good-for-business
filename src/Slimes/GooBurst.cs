@@ -119,6 +119,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("goo burst");
             try
             {
                 float now = Time.time, dt = Time.deltaTime;

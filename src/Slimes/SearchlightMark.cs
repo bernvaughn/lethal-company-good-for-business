@@ -75,6 +75,7 @@ namespace GoodForBusiness.Slimes
 
         private void LateUpdate()
         {
+            using var frameTimer = FrameWatch.Time("searchlight");
             try
             {
                 // The light follows the monster's own position, so it stays above it.

@@ -60,6 +60,30 @@ namespace GoodForBusiness.Logic
             return set;
         }
 
+        private static readonly Dictionary<string, ISet<string>> NameCache = new Dictionary<string, ISet<string>>();
+        private static readonly Dictionary<(string, string), ISet<string>> MergeCache = new Dictionary<(string, string), ISet<string>>();
+
+        /// <summary>
+        /// The same set as <see cref="ParseNames"/>, parsed once per distinct text. The caller must not change the set.
+        /// For per-frame and per-interval paths: the setting is still read as written each time, only the parse is cached.
+        /// </summary>
+        public static ISet<string> ParseNamesCached(string? text)
+        {
+            string key = text ?? "";
+            if (NameCache.TryGetValue(key, out var set)) return set;
+            if (NameCache.Count >= 64) NameCache.Clear();
+            return NameCache[key] = ParseNames(text);
+        }
+
+        /// <summary>The merge of two name lists, built once per distinct pair of texts. The caller must not change the set.</summary>
+        public static ISet<string> MergeNamesCached(string? a, string? b)
+        {
+            var key = (a ?? "", b ?? "");
+            if (MergeCache.TryGetValue(key, out var set)) return set;
+            if (MergeCache.Count >= 64) MergeCache.Clear();
+            return MergeCache[key] = Merge(ParseNamesCached(a), ParseNamesCached(b));
+        }
+
         /// <summary>True when the name is on the not-hostile list (trimmed, case-insensitive set).</summary>
         public static bool IsNotHostile(string? enemyName, ISet<string> notHostile)
             => !string.IsNullOrEmpty(enemyName) && notHostile.Contains(enemyName!.Trim());

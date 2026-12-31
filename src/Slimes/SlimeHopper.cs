@@ -262,6 +262,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("hop arc");
             long costStart = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
@@ -542,6 +543,7 @@ namespace GoodForBusiness.Slimes
 
         private void LateUpdate()
         {
+            using var frameTimer = FrameWatch.Time("hop late");
             long costStart = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {

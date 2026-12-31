@@ -565,6 +565,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("sync");
             long costStart = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {

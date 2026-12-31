@@ -48,7 +48,7 @@ namespace GoodForBusiness.Slimes
         private static bool AttacksSlime(EnemyAI monster, BusinessGooAI goo)
         {
             var cfg = GoodForBusinessPlugin.ModConfig;
-            return SlimeCombat.Attacks(NameOf(monster), goo.Kind, SlimeCombat.ParseNames(cfg.CreaturesNotHostileToPlayers.Value));
+            return SlimeCombat.Attacks(NameOf(monster), goo.Kind, SlimeCombat.ParseNamesCached(cfg.CreaturesNotHostileToPlayers.Value));
         }
 
         /// <summary>Once per frame on the host.</summary>

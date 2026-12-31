@@ -189,6 +189,7 @@ namespace GoodForBusiness.Slimes
         // After BabySlime.Update, so the beam turns with the pose the body shows this frame.
         private void LateUpdate()
         {
+            using var frameTimer = FrameWatch.Time("lantern late");
             try
             {
                 if (!_beacon.IsOn) return;
@@ -204,6 +205,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("lantern");
             try
             {
                 if (_light == null || _sync == null) return;

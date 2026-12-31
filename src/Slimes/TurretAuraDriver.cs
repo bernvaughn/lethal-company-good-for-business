@@ -47,6 +47,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("turret aura");
             try
             {
                 var nm = NetworkManager.Singleton;

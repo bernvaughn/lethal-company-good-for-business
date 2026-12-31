@@ -56,6 +56,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("float");
             try
             {
                 var round = StartOfRound.Instance;

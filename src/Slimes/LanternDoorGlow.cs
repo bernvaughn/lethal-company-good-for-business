@@ -66,6 +66,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("lantern door");
             try
             {
                 if (Time.frameCount - _lastRun > 2) Destroy(gameObject);

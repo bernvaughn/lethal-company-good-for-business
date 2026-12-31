@@ -723,6 +723,7 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            using var frameTimer = FrameWatch.Time("baby");
             try
             {
                 if (_sync == null || !_sync.IsSpawned) return;
@@ -925,6 +926,7 @@ namespace GoodForBusiness.Slimes
 
         private void LateUpdate()
         {
+            using var frameTimer = FrameWatch.Time("baby late");
             try
             {
                 DeathTick();
