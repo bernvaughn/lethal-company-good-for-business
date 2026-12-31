@@ -4,7 +4,7 @@ using GoodForBusiness.Core;
 
 namespace GoodForBusiness.Logic
 {
-    public enum FirstTip { Egg, Hatch, Feed, Grown, TooBig }
+    public enum FirstTip { Egg, Hatch, Feed, Grown, TooBig, Lucky }
 
     /// <summary>The once-only rule for the first-hour tips. One record belongs to one player in one save.</summary>
     public sealed class FirstTipRecord
@@ -45,6 +45,7 @@ namespace GoodForBusiness.Logic
                 case FirstTip.Hatch: return "A baby slime!";
                 case FirstTip.Feed: return "Yum!";
                 case FirstTip.Grown: return "A grown slime!";
+                case FirstTip.Lucky: return "Feeling lucky!";
                 default: return "Too big!";
             }
         }
@@ -56,6 +57,7 @@ namespace GoodForBusiness.Logic
                 case FirstTip.Egg: return "A slime egg. Keep it on the ship: it hatches when the next quota starts.";
                 case FirstTip.Hatch: return "Feed a baby slime scrap: hold an item and press E.";
                 case FirstTip.Feed: return "Keep feeding it: a baby grows up once it has eaten enough.";
+                case FirstTip.Lucky: return "A worthless item or a key gets a random value. Part can come out as chips; the rest feeds the slime.";
                 case FirstTip.Grown:
                     var entry = SlimeLore.ForKind(kind);
                     var command = entry != null ? SlimeCommand.For(entry) : "slime";
@@ -66,5 +68,29 @@ namespace GoodForBusiness.Logic
 
         public static string LogLine(FirstTip tip, bool shown, string reason) =>
             "First tip " + tip + ": " + (shown ? "shown" : "skipped") + " (" + reason + ").";
+    }
+
+    /// <summary>Which first-time tip a hand feed shows. The host picks the code; the client only maps it.</summary>
+    public static class FeedTipRules
+    {
+        public const int None = 0;
+        public const int Baby = 1;
+        public const int Lucky = 2;
+
+        /// <summary>grownBefore is read on the host before the feed is applied, so a baby that grows on this feed is still a baby feed.</summary>
+        public static int Pick(bool grownBefore, bool lucky, bool cooked)
+        {
+            if (cooked) return None;
+            if (lucky) return Lucky;
+            return grownBefore ? None : Baby;
+        }
+
+        public static FirstTip? ToShow(int code, bool feederIsLocal)
+        {
+            if (!feederIsLocal) return null;
+            if (code == Baby) return FirstTip.Feed;
+            if (code == Lucky) return FirstTip.Lucky;
+            return null;
+        }
     }
 }
