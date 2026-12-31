@@ -50,6 +50,8 @@ namespace GoodForBusiness.Slimes
         }
 
         private bool _tallyOpen;
+        /// <summary>The trip is already counted (a Scout that reached the main entrance). The end of the trip does not count it again.</summary>
+        private bool _tripCounted;
 
         /// <summary>The Scout, Lantern and Rescue trips: counted from the first step out to being aboard again. Porter and Scavenger count in their runners.</summary>
         private void TallyTrip(bool inShip)
@@ -63,6 +65,7 @@ namespace GoodForBusiness.Slimes
                 if (!inShip && !IsTooBig && (_mode == Mode.ToDoor || InFacility))
                 {
                     _tallyOpen = true;
+                    _tripCounted = false;
                     _tripStartAt = Time.time;
                     _tripEntered = InFacility;
                     _tripWhy = null;
@@ -73,6 +76,7 @@ namespace GoodForBusiness.Slimes
             if (InFacility) _tripEntered = true;
             if (!inShip) return;
             _tallyOpen = false;
+            if (_tripCounted) { _tripCounted = false; LogTripEnd(ShipRecall.Active ? TripEndReason.Recall.Text() : (_tripWhy ?? TripEndReason.Aboard.Text())); return; }
             if (ShipRecall.Active) { JobCourage.Tally.Abandon(Kind.ToString(), TripGiveUp.Recall.Text()); LogTripEnd(TripEndReason.Recall.Text()); }
             else { JobCourage.Tally.Finish(Kind.ToString()); LogTripEnd(_tripWhy ?? TripEndReason.Aboard.Text()); }
         }

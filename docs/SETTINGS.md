@@ -411,6 +411,7 @@ Flight time is `1.2 + 4.8 x (1 - e^(-m/120))` seconds for `m` metres (never over
 | `HopsMax` | 5 | Most hops in a spell. |
 | `HopLengthMultiplier` | 2 | Multiplies the length of every hop (range 0.5 to 4) for babies, grown and too-big slimes. Height and air time grow with it. A hop is shortened where there is no room. |
 | `SqueezeMinOpening` | 0.33 | A slime squeezes through an opening (inner doorway, stair opening, gap between furniture, the ship's exit door, facility doorway) when the far side has room for its whole body and the opening is at least this share (0.2 to 1) of its width. The body squeezes and springs back, as at the exit door; in a tight opening the drawn body overlaps the frame. One slime squeezes through an opening at a time. Walls and closed doors are never passed; a too-big slime still cannot hop out of the exit door. 1 gives the old strict check. Floor jumps use the same rule. |
+| (indoor slip) | n/a | Not a setting. In the facility, a slime refused twice at one spot by a narrow pipe or door opening (below the squeeze need above) slips through with a scripted squeeze hop, at most one hop long, when the nav path is complete and nothing stands in the way. `SqueezeMinOpening` is used as written. |
 | `TravelPauseMultiplier` | 0.4 | Multiplies the pause between hops while a slime travels (range 0.1 to 1). Idle slimes keep `HopsMin`, `HopsMax` and the idle pauses. |
 
 ### Danger

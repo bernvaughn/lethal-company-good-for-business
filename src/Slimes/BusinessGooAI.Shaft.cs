@@ -22,9 +22,15 @@ namespace GoodForBusiness.Slimes
             public Vector3 FarColumn, NearColumn, Exit, Start, Final;
             public ShaftLeg Dir;
             public string Why;
+            public (float minX, float minZ, float maxX, float maxZ) Bounds;
         }
 
         private ShaftCross _shaft;
+        /// <summary>The slime's exit spot while it crosses, for other slimes picking theirs. Null when it does not cross.</summary>
+        internal Vector3? ShaftExitSpot => _shaft.Phase != ShaftPhase.None ? _shaft.Exit : (Vector3?)null;
+        /// <summary>A climb too high for the ladder jump asked for the shaft: the level it aims at, until when.</summary>
+        private float _shaftForceY, _shaftForceUntil;
+        private List<Vector3> _shaftSpots = new List<Vector3>();
         private int _shaftRefusals;
         private readonly List<Behaviour> _shaftHidLights = new List<Behaviour>();
         private readonly List<Renderer> _shaftHidRenderers = new List<Renderer>();
@@ -64,7 +70,15 @@ namespace GoodForBusiness.Slimes
         {
             if (_shaft.Phase != ShaftPhase.None) return true;
             if (!InFacility || IsTooBig || !MineShaft.TryGet(out var s)) return false;
-            if (!RouteLeg(pos, to, out _, out var leg) || (leg != ShaftLeg.Down && leg != ShaftLeg.Up)) return false;
+            bool forcedLevel = Time.time < _shaftForceUntil;
+            bool routed = RouteLeg(pos, to, out _, out var leg);
+            if (!routed || leg == ShaftLeg.None || (forcedLevel && leg == ShaftLeg.Direct && Mathf.Abs(_shaftForceY - pos.y) > GoodForBusinessPlugin.ModConfig.LadderJumpMaxRiseMeters.Value))
+            {
+                // No nav route, or a climb too high for the ladder jump: a goal on the other level goes through the shaft.
+                leg = ShaftRoute.OtherLevelLeg(pos.y, forcedLevel ? _shaftForceY : to.y, s.Top.y, s.Bottom.y, GoodForBusinessPlugin.ModConfig.LadderJumpMaxRiseMeters.Value);
+                if (leg == ShaftLeg.None) return false;
+            }
+            else if (leg != ShaftLeg.Down && leg != ShaftLeg.Up) return false;
             var near = leg == ShaftLeg.Down ? s.Top : s.Bottom;
             if (Flat(pos, near) <= 1.5f && Mathf.Abs(pos.y - near.y) <= 1.5f) return StartShaftCross(round, s, leg, pos, to);
             to = near;
@@ -83,6 +97,79 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
+        /// <summary>Flat discs of the slimes near the far landing's level, and the exit spots of slimes still crossing. This slime is left out.</summary>
+        private List<(float x, float z, float r)> SlimesAtExit(float y)
+        {
+            var list = new List<(float x, float z, float r)>();
+            foreach (var h in SlimeHopper.All)
+            {
+                if (h == null || h.transform == transform) continue;
+                var pos = h.transform.position;
+                if (!h.InShaft && Mathf.Abs(pos.y - y) < 3f) list.Add((pos.x, pos.z, h.Radius));
+                var other = h.GetComponent<BusinessGooAI>();
+                if (other != null && other.ShaftExitSpot is Vector3 e) list.Add((e.x, e.z, h.Radius));
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// A free spot beside the far landing when the goal is on the other shaft level, for the indoor last resort. Null when
+        /// the goal is on this level or there is no shaft.
+        /// </summary>
+        private Vector3? ShaftExitFor(Vector3 pos, Vector3 goal, out string level)
+        {
+            level = "";
+            if (!MineShaft.TryGet(out var s)) return null;
+            var leg = ShaftRoute.OtherLevelLeg(pos.y, goal.y, s.Top.y, s.Bottom.y, GoodForBusinessPlugin.ModConfig.LadderJumpMaxRiseMeters.Value);
+            if (leg == ShaftLeg.None) return null;
+            var far = leg == ShaftLeg.Down ? s.Bottom : s.Top;
+            level = leg == ShaftLeg.Down ? "lower level" : "upper level";
+            float r = _hopper != null ? _hopper.Radius : 0.6f;
+            var cands = ShaftRoute.SideCandidates(far.x, far.z, s.CenterX, s.CenterZ, r);
+            cands.AddRange(ShaftRoute.RingCandidates(far.x, far.z, r));
+            var spots = new List<Vector3>();
+            var flat = new List<(float x, float z)>();
+            foreach (var c in cands)
+            {
+                if (!NavMesh.SamplePosition(new Vector3(c.x, far.y, c.z), out var hit, 1.5f, NavMesh.AllAreas) || Mathf.Abs(hit.position.y - far.y) > 1.5f) continue;
+                spots.Add(hit.position);
+                flat.Add((hit.position.x, hit.position.z));
+            }
+            var players = new List<(float x, float z)>();
+            var all = StartOfRound.Instance != null ? StartOfRound.Instance.allPlayerScripts : null;
+            if (all != null)
+                foreach (var pl in all)
+                    if (pl != null && pl.isPlayerControlled && !pl.isPlayerDead && Mathf.Abs(pl.transform.position.y - far.y) < 3f) players.Add((pl.transform.position.x, pl.transform.position.z));
+            int idx = ShaftRoute.PickExit(flat, s.MinX, s.MinZ, s.MaxX, s.MaxZ, r, players, SlimesAtExit(far.y));
+            return idx >= 0 ? spots[idx] : (Vector3?)null;
+        }
+
+        private bool ExitTaken(Vector3 exit)
+        {
+            float r = _hopper != null ? _hopper.Radius : 0.6f;
+            foreach (var d in SlimesAtExit(exit.y))
+            {
+                float dx = d.x - exit.x, dz = d.z - exit.z, reach = r + d.r + ShaftRoute.SlimeClearMeters;
+                if (dx * dx + dz * dz < reach * reach) return true;
+            }
+            return PlayerWithin(exit, ShaftRoute.PlayerClearMeters);
+        }
+
+        /// <summary>Picks the first saved spot that is free of slimes and players. False when none is.</summary>
+        private bool RepickExit()
+        {
+            float r = _hopper != null ? _hopper.Radius : 0.6f;
+            foreach (var spot in _shaftSpots)
+            {
+                if (ExitTaken(spot)) continue;
+                var b = _shaft.Bounds;
+                if (ShaftRoute.InFootprint(spot.x, spot.z, b.minX, b.minZ, b.maxX, b.maxZ, r + 0.3f)) continue;
+                _shaft.Exit = spot;
+                return true;
+            }
+            return false;
+        }
+
         private bool StartShaftCross(StartOfRound round, ShaftInfo s, ShaftLeg leg, Vector3 pos, Vector3 final)
         {
             bool down = leg == ShaftLeg.Down;
@@ -91,6 +178,7 @@ namespace GoodForBusiness.Slimes
             if (PlayerWithin(nearLand, ShaftRoute.PlayerClearMeters)) { _plan.Rest(0.5f); return true; }
             float r = _hopper != null ? _hopper.Radius : 0.6f;
             var cands = ShaftRoute.SideCandidates(farLand.x, farLand.z, s.CenterX, s.CenterZ, r);
+            cands.AddRange(ShaftRoute.RingCandidates(farLand.x, farLand.z, r));
             var spots = new List<Vector3>();
             var flat = new List<(float x, float z)>();
             foreach (var c in cands)
@@ -105,7 +193,8 @@ namespace GoodForBusiness.Slimes
             if (all != null)
                 foreach (var pl in all)
                     if (pl != null && pl.isPlayerControlled && !pl.isPlayerDead && Mathf.Abs(pl.transform.position.y - farLand.y) < 3f) players.Add((pl.transform.position.x, pl.transform.position.z));
-            int idx = ShaftRoute.PickExit(flat, s.MinX, s.MinZ, s.MaxX, s.MaxZ, r, players);
+            var slimes = SlimesAtExit(farLand.y);
+            int idx = ShaftRoute.PickExit(flat, s.MinX, s.MinZ, s.MaxX, s.MaxZ, r, players, slimes);
             if (idx < 0)
             {
                 ModLog.DebugEvery($"Slime shaft crossing refused ({Kind}): no free exit beside the far door.");
@@ -124,11 +213,13 @@ namespace GoodForBusiness.Slimes
                 FarColumn = new Vector3(s.CenterX, farLand.y, s.CenterZ),
                 NearColumn = nearColumn,
                 Exit = spots[idx],
+                Bounds = (s.MinX, s.MinZ, s.MaxX, s.MaxZ),
                 Start = pos,
                 Final = final,
                 Dir = leg,
                 Why = LadderGoalName(),
             };
+            _shaftSpots = spots;
             _ladderStall.Reset();
             _ladderTries.Reset();
             _stuck.NoteHop();
@@ -205,7 +296,13 @@ namespace GoodForBusiness.Slimes
                 case ShaftPhase.Column:
                 case ShaftPhase.Hidden:
                     // Never pop out onto a player: wait up to 5 s.
-                    if (PlayerWithin(_shaft.Exit, ShaftRoute.PlayerClearMeters) && Time.time - _shaft.HiddenSince < 5f) { _shaft.Until = Time.time + 0.5f; break; }
+                    if (ExitTaken(_shaft.Exit) && Time.time - _shaft.HiddenSince < 5f)
+                    {
+                        // Another slime or a player stands on the spot: take the next free one, else wait.
+                        if (RepickExit()) { _shaft.Until = Time.time + 0.1f; break; }
+                        _shaft.Until = Time.time + 0.5f;
+                        break;
+                    }
                     bool wasHidden = _shaft.Phase == ShaftPhase.Hidden;
                     _shaft.Phase = ShaftPhase.Out;
                     _shaft.Until = Time.time + 1f;
@@ -223,6 +320,7 @@ namespace GoodForBusiness.Slimes
                     _lastResorts.Clear();
                     _ladderStall.Reset();
                     _ladderTries.Reset();
+                    _shaftForceUntil = 0f;
                     SetGoal3(done.Final, false);
                     _plan.Rest(0.1f);
                     break;

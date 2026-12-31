@@ -158,6 +158,18 @@ namespace GoodForBusiness.Slimes
             if (!FindRouteClimb(pos, to, forced, out var climb)) { _ladderTries.Reset(); return forced && LadderFailed(new Climb { Foot = T3(pos), Top = T3(to) }, noClimb, true); }
             if (FacilitySide.Crosses(InFacility, GooSpawner.InFacilityAt(new Vector3(climb.Top.x, climb.Top.y, climb.Top.z))))
                 return RefuseFacilityClimb(round, climb, forced);
+            if (InFacility && MineShaft.TryGet(out var shaftInfo))
+            {
+                // A level change above the ladder jump's limit is the shaft crossing's job, not a TooHigh refusal.
+                float maxRise = GoodForBusinessPlugin.ModConfig.LadderJumpMaxRiseMeters.Value;
+                if (ShaftRoute.OtherLevelLeg(pos.y, climb.Top.y, shaftInfo.Top.y, shaftInfo.Bottom.y, maxRise) != ShaftLeg.None && Mathf.Abs(climb.Top.y - climb.Foot.y) > maxRise)
+                {
+                    _shaftForceY = climb.Top.y;
+                    _shaftForceUntil = Time.time + 20f;
+                    _ladderTries.Reset();
+                    return false;
+                }
+            }
             if (ShaftOwnsClimb(new Vector3(climb.Foot.x, climb.Foot.y, climb.Foot.z), new Vector3(climb.Top.x, climb.Top.y, climb.Top.z))) { _ladderTries.Reset(); return false; }
             string goalName = LadderGoalName();
             if (_ladderRepeat.Blocked(climb.Top, Time.time, SlimeLaunch.LandingId))

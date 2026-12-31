@@ -158,5 +158,35 @@ namespace GoodForBusiness.Tests
             string s = ShaftRoute.CrossLine("Scout", "up", "scouting", (1f, 2f, 3f), (4f, 5f, 6f));
             Assert.Equal("Slime shaft crossing (Scout): up, for scouting, from (1.0, 2.0, 3.0) to (4.0, 5.0, 6.0).", s);
         }
+    
+        [Fact]
+        public void PickExitSkipsSpotUnderSlime()
+        {
+            var c = new List<(float x, float z)> { (10f, 0f), (12f, 0f) };
+            var slimes = new List<(float x, float z, float r)> { (10.2f, 0f, 0.5f) };
+            Assert.Equal(1, ShaftRoute.PickExit(c, -1f, -1f, 1f, 1f, 0.5f, new List<(float x, float z)>(), slimes));
+        }
+
+        [Fact]
+        public void RingIsUsedWhenSideSpotsAreTaken()
+        {
+            var sides = ShaftRoute.SideCandidates(10f, 0f, 0f, 0f, 0.5f);
+            var all = new List<(float x, float z)>(sides);
+            all.AddRange(ShaftRoute.RingCandidates(10f, 0f, 0.5f));
+            Assert.Equal(3 + 16, all.Count);
+            var slimes = new List<(float x, float z, float r)>();
+            foreach (var s in sides) slimes.Add((s.x, s.z, 0.5f));
+            int pick = ShaftRoute.PickExit(all, -1f, -1f, 1f, 1f, 0.5f, new List<(float x, float z)>(), slimes);
+            Assert.True(pick >= 3);
+        }
+
+        [Fact]
+        public void OtherLevelLegCases()
+        {
+            Assert.Equal(ShaftLeg.Down, ShaftRoute.OtherLevelLeg(-290f, -334f, -290f, -334f, 4f));
+            Assert.Equal(ShaftLeg.Up, ShaftRoute.OtherLevelLeg(-334f, -290f, -290f, -334f, 4f));
+            Assert.Equal(ShaftLeg.None, ShaftRoute.OtherLevelLeg(-290f, -292f, -290f, -334f, 4f));
+            Assert.Equal(ShaftLeg.None, ShaftRoute.OtherLevelLeg(-290f, -300f, -290f, -334f, 4f));
+        }
     }
 }

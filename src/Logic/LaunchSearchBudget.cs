@@ -122,6 +122,14 @@ namespace GoodForBusiness.Logic
                 $"Slow {system} {ms:0.00} ms, {slime}, step {Step ?? system} {(Step == null ? ms : Longest):0.00} ms, {goal}");
     }
 
+    /// <summary>When the frame timers run, and which role their lines name.</summary>
+    public static class FrameGate
+    {
+        /// <summary>Only with DebugLogging on, inside a live network session, with a round.</summary>
+        public static bool Active(bool debugOn, bool netListening, bool roundExists) => debugOn && netListening && roundExists;
+        public static string Role(bool isServer) => isServer ? "host" : "client";
+    }
+
     /// <summary>
     /// The mod's own cost per frame, by system. At the frame end it names the systems over the limit, at most once per second.
     /// </summary>
@@ -242,6 +250,18 @@ namespace GoodForBusiness.Logic
 
         /// <summary>True when 5 s have passed since the window began.</summary>
         public bool WindowDue(float now) => !float.IsNaN(_windowStart) && now - _windowStart >= WindowSeconds && _frames > 0;
+
+        /// <summary>Drops the open window and landing counts without a line. Used when the session ends.</summary>
+        public void ResetWindow()
+        {
+            _stats.Clear();
+            _ms.Clear();
+            _frameOwn.Clear();
+            _landOwn.Clear();
+            _frames = 0; _slowFrames = 0; _sumTotal = 0; _maxTotal = 0; _total = 0;
+            _landing = false; _landFrames = 0; _landOverMax = 0; _landOverAvg = 0; _landSum = 0; _landMax = 0;
+            _windowStart = float.NaN;
+        }
 
         /// <summary>One summary line for the window: mod total per frame, then each system. Starts the next window.</summary>
         public string WindowLine(float now, string extra = "")

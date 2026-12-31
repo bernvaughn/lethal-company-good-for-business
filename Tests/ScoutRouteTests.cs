@@ -55,6 +55,21 @@ namespace GoodForBusiness.Tests
         [Fact] public void PickEntrance_SkipsMain() => Assert.Equal(2, ScoutRoute.PickEntrance(new[] { 0, 2, 3 }));
         [Fact] public void PickEntrance_NoFireExit_FallsBackToMain() => Assert.Equal(0, ScoutRoute.PickEntrance(new[] { 0 }));
         [Fact] public void PickEntrance_Empty_FallsBackToMain() => Assert.Equal(0, ScoutRoute.PickEntrance(new int[0]));
+    
+        [Fact]
+        public void LegDistanceOnAnotherLevelIsNoArrival()
+        {
+            Assert.Equal(float.MaxValue, ScoutRoute.LegDistance(1f, -40f));
+            Assert.Equal(1f, ScoutRoute.LegDistance(1f, 0.5f));
+        }
+
+        [Fact]
+        public void ScoutBelowTheMainEntranceKeepsGoingToMain()
+        {
+            var i = Inside(ScoutLeg.ToMain);
+            i.DistanceToGoal = ScoutRoute.LegDistance(1f, -40f);
+            Assert.Equal(ScoutAction.GoToMain, ScoutRoute.Decide(i));
+        }
     }
 
     public class ScoutChirpTests
