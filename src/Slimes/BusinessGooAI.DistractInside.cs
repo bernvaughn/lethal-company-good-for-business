@@ -12,6 +12,11 @@ namespace GoodForBusiness.Slimes
         private float _diLastCrew;
         private float _diLeaveSince = -1f;
         private bool _diLeaving;
+        private bool _diStays;
+        private Vector3? _diDoorIn, _diDoorOut;
+
+        /// <summary>True while an inside job keeps the slime in the facility, so the wander range does not apply.</summary>
+        private bool InsideJobStays() => Kind == SlimeType.Distraction && _diStays;
         private float _diPauseUntil;
         private const float DiGiveUpSeconds = 90f;
 
@@ -27,6 +32,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Returns true when the trip took this tick (walking to a door, crossing it, or walking out).</summary>
         private bool RunDistractInside(StartOfRound round)
         {
+            _diStays = false;
             if (IsTooBig || IsAway) return false;
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool company = round.currentLevel != null && round.currentLevel.sceneName == SlimeWander.CompanySceneName;
@@ -82,11 +88,13 @@ namespace GoodForBusiness.Slimes
                     NoteDoorReached();
                     _toDoorSince = -1f;
                     _diLastCrew = Time.time;
+                    _diDoorIn = inDoor; _diDoorOut = outDoor;
                     EndDistraction("going inside");
                     Teleport(round.elevatorTransform.InverseTransformPoint(inDoor!.Value), true);
                     _mode = Mode.Inside;
                     return true;
                 case InsideAction.Stay:
+                    _diStays = InFacility;
                     if (_mode != Mode.Inside && _mode != Mode.Out) { _mode = Mode.Inside; _plan.Rest(1f); }
                     return false;
                 case InsideAction.GoOut:
@@ -101,6 +109,7 @@ namespace GoodForBusiness.Slimes
         {
             EndGuard("leaving the facility");
             EndDistraction("leaving the facility");
+            if (_diDoorIn.HasValue && _diDoorOut.HasValue) { inDoor = _diDoorIn; outDoor = _diDoorOut; }
             if (ShipRecall.Active) { TeleportToShipIfOutside("recall"); return true; }
             if (noWalk || !inDoor.HasValue || !outDoor.HasValue) { BeginIndoorHome(round, "trip ended"); return true; }
             if (!_diLeaving)
@@ -110,7 +119,7 @@ namespace GoodForBusiness.Slimes
                 LogWhere("walks out of the facility: nobody is inside");
             }
             var d = transform.position - inDoor.Value;
-            if (d.magnitude <= DistractInsideTrip.EnterRadius + TargetRadius) { _diLeaving = false; ScavExit(round, outDoor.Value); return true; }
+            if (d.magnitude <= DistractInsideTrip.EnterRadius + TargetRadius) { _diLeaving = false; _diDoorIn = _diDoorOut = null; ScavExit(round, outDoor.Value); return true; }
             if (Time.time - _diLeaveSince > DiGiveUpSeconds) { _diLeaving = false; TeleportToShipIfOutside("could not walk out"); return true; }
             SetGoal3(inDoor.Value, false);
             _mode = Mode.Inside;

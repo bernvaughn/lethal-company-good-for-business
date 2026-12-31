@@ -227,6 +227,7 @@ namespace GoodForBusiness.Slimes
                 Launched = tick.Launched,
                 HeadHomeTime = LaunchEnabled && HeadHomeNow(),
                 Goal = CurrentGoal(round, tick.HomeNow),
+                JobHolds = SlimeWander.JobHolds(InFacility, _mode == Mode.ToDoor, _gh.Active, InsideJobStays()),
             };
             var action = SlimeWander.Decide(wanderIn, out var turnReason);
             ApplyWanderAction(action, turnReason, wanderIn, round, tick.MonsterWho);
@@ -255,7 +256,15 @@ namespace GoodForBusiness.Slimes
                 case WanderAction.KeepWandering:
                     break; // the travel plan picks the next spot when its rest ends
                 case WanderAction.Return:
-                    if (InFacility) { BeginIndoorHome(round, turnReason.ToString()); break; }
+                    if ((turnReason == ReturnReason.Range || turnReason == ReturnReason.NoJob)
+                        && (SlimeLaunch.IsLaunching(_sync) || (_hopper != null && _hopper.IsHopping))) break;
+                    if (InFacility)
+                    {
+                        BeginIndoorHome(round, turnReason == ReturnReason.Range
+                            ? "Range, " + SlimeWander.RangeDetail(wanderIn.DistanceFromAnchor, wanderIn.Range, wanderIn.Launched)
+                            : turnReason.ToString());
+                        break;
+                    }
                     if (_mode != Mode.Returning || _plan.Mode == TravelMode.Resting)
                     {
                         if (_mode != Mode.Returning) LogTurnBack(turnReason, wanderIn, monsterWho);

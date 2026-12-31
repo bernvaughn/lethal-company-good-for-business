@@ -925,7 +925,7 @@ namespace GoodForBusiness.Slimes
             if (!ModLog.DebugOn) return;
             string detail = reason switch
             {
-                ReturnReason.Range => $"{i.DistanceFromAnchor:0.0} m from {(i.Launched ? "its landing spot" : "the ramp")}, range {i.Range:0.0} m",
+                ReturnReason.Range => SlimeWander.RangeDetail(i.DistanceFromAnchor, i.Range, i.Launched),
                 ReturnReason.Monster => $"{(monster != null && monster.enemyType != null ? monster.enemyType.enemyName : "a monster")} {i.NearestMonsterDistance:0.0} m away, turn-back distance {i.TurnBackDistance:0.0} m",
                 ReturnReason.Recall => $"ship recall, {Mathf.Max(0f, i.RecallSecondsLeft):0.0} s left",
                 ReturnReason.Time => "head-home time",

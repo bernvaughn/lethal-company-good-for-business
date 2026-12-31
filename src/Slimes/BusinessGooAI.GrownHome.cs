@@ -44,6 +44,7 @@ namespace GoodForBusiness.Slimes
         {
             if (!IsServer || IsTooBig) return;
             if (GrownHomeInside) return;
+            _diDoorIn = _diDoorOut = null;
             _gh = new GrownHomeState { Active = true, Since = Time.time, ReturnReason = reason };
             _mode = Mode.Inside;
             _goal3 = null;
