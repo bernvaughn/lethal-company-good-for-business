@@ -246,6 +246,7 @@ namespace GoodForBusiness.Slimes
             if (round != null && round.elevatorTransform != null)
                 transform.SetParent(round.elevatorTransform, true);
             LogWhere(_recreated ? "spawned (recreated)" : "spawned");
+            ModFault.Crumb(CrumbKind.Spawn, this, _recreated ? "spawn recreated" : "spawn", (int)Kind);
             SlimeBounceLocal.Targets.Add(this);
             if (!IsServer) return;
             _plan.Rest(UnityEngine.Random.Range(2f, 6f));
@@ -262,6 +263,9 @@ namespace GoodForBusiness.Slimes
 
         public override void OnNetworkDespawn()
         {
+            ModFault.Crumb(CrumbKind.Despawn, this, "despawn", (int)Kind);
+            Crumbs.Ring.Forget(NetworkObjectId);
+            Parks.Forget(NetworkObjectId);
             if (IsServer) Porter?.End("slime despawned");
             foreach (var renderers in _packed.Values) RestoreCargo(renderers);
             _packed.Clear();
@@ -357,6 +361,19 @@ namespace GoodForBusiness.Slimes
 
         public override void Update()
         {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            try
+            {
+                if (IsServer && IsSpawned && ParkedAfterFaults()) return;
+                UpdateBody();
+                if (IsServer && IsSpawned) TrackState();
+            }
+            catch (Exception e) { FaultRecover("slime update", e); }
+            finally { SlimeLoopCost.Add(t0); }
+        }
+
+        private void UpdateBody()
+        {
             if (IsServer && IsSpawned)
             {
                 PublishGiantState();
@@ -418,7 +435,7 @@ namespace GoodForBusiness.Slimes
                     _aiWaited = 0;
                     long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                     try { using (job) using (FrameWatch.Time("AI interval", this)) DoAIInterval(); }
-                    catch (Exception e) { ModLog.WarnEvery($"Goo update problem: {e.Message}"); }
+                    catch (Exception e) { FaultRecover("slime AI", e); }
                     AiSpent += (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 }
                 else _aiWaited++;

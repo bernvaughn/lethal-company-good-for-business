@@ -35,6 +35,20 @@ namespace GoodForBusiness
         public static void DebugRepeat(string key, string text, double seconds = 10)
             => Write(LogLevelKind.Debug, text, "repeat|" + key, seconds);
 
+        /// <summary>
+        /// Writes the BepInEx disk log to the file now. BepInEx only flushes it on a 2 s timer, so the last lines
+        /// before a hard crash can be lost. Never throws.
+        /// </summary>
+        public static void Flush()
+        {
+            try
+            {
+                foreach (var listener in BepInEx.Logging.Logger.Listeners)
+                    if (listener is BepInEx.Logging.DiskLogListener disk) disk.LogWriter?.Flush();
+            }
+            catch { /* flushing is best effort */ }
+        }
+
         private static void Write(LogLevelKind level, string text, string? key = null, double seconds = 0)
         {
             var log = GoodForBusinessPlugin.Log;
