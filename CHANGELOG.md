@@ -4,6 +4,7 @@
 
 - A player who joins late now sees what the Porter, Forager and Scavenger slimes carry, and the chips bags the Casino Slime made (with their scan node). The host sends them again to the new player only. A play test has not checked this.
 - A new test scans the code for a sound, particle, face or tip that starts only under a host check.
+- Save safety: the save has a format number. A bad, unknown or newer grown slime entry no longer breaks loading or erases data, and a save or load error in a slime item can no longer stop the game's own item loop. Tests now round-trip every kind and state.
 - New: one short HUD tip at the first egg, hatch, feed, grown slime and too-big slime, once per save for each player. `[General] ShowFirstTimeTips` (default true) turns them off.
 
 ## 0.1.2 - 2026-12-31
