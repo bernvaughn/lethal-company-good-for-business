@@ -626,11 +626,15 @@ namespace GoodForBusiness.Slimes
                 $"item={props?.itemName ?? "none"} scrap={props != null && props.isScrap} value={HeldItems.FeedValue(item)} key={item is KeyItem} -> {reason}");
         }
 
+        private float _appliedScale = float.NaN;
+
         /// <summary>Grow the look and the colliders. The item root keeps its scale, because vanilla restores it.</summary>
         private void ApplyScale()
         {
             // The cloned donor prefab may have a small root scale. Undo it so _scale is the size in the world.
             float k = BodyPose.PivotScale(_scale, RootScaleFix(), _dying, _dying ? DeathFactor() : 1f);
+            // UpdateFeedState runs every frame. Avoid dirtying settled colliders in the physics scene.
+            if (k == _appliedScale) return;
             if (_pivot != null) _pivot.localScale = Vector3.one * k;
             if (_grab != null)
             {
@@ -645,8 +649,9 @@ namespace GoodForBusiness.Slimes
                 _hitBox.center = new Vector3(cx, cy, cz);
             }
             if (_trigger != null) _trigger.transform.localScale = Vector3.one * k;
-            LogFeedBox();
             if (_scan != null) _scan.transform.localScale = Vector3.one * k;
+            _appliedScale = k;
+            LogFeedBox();
         }
 
         private float _loggedSizeTarget = -1f;
@@ -668,8 +673,8 @@ namespace GoodForBusiness.Slimes
         private void LogFeedBox()
         {
             if (_trigger == null || !ModLog.DebugOn) return;
-            if (Mathf.Abs(_scale - TargetScale()) >= 0.01f || Mathf.Abs(_scale - _loggedBoxScale) <= 0.01f) return;
-            var box = _trigger.GetComponent<BoxCollider>();
+            if (Mathf.Abs(_scale - _loggedBoxScale) <= 0.01f || Mathf.Abs(_scale - TargetScale()) >= 0.01f) return;
+            var box = _feedCol as BoxCollider;
             if (box == null) return;
             _loggedBoxScale = _scale;
             var t = box.transform;
