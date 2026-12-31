@@ -18,7 +18,7 @@ namespace GoodForBusiness.Slimes
         private float _napRestEnd, _napBackstopAt, _napFedAt = -100f, _napFloatCheckAt;
         private int _napVersion;
         private float _napTurnBack = 10f;
-        private bool _napTooBig;
+        private bool _napTooBig, _napNear;
         private SlimeType _napKind;
 
         /// <summary>The goal came from the idle spot pool. It walks the map leg only and never runs a floor jump search.</summary>
@@ -100,7 +100,9 @@ namespace GoodForBusiness.Slimes
             _napVersion = NapSignals.VersionFor(Kind, IsTooBig, NapHost.FreshSignals());
             _napTooBig = IsTooBig;
             _napKind = Kind;
-            _napBackstopAt = Time.time + NapRules.BackstopSeconds;
+            _napNear = PlayerNearby(LanternTrip.WatchDistance);
+            // Spread the backstops of a herd over the period by slime id.
+            _napBackstopAt = Time.time + NapRules.BackstopSeconds * (1f + NapWheel.Phase(NetworkObjectId));
             _napRestEnd = Time.time + NapRules.RestSeconds(UnityEngine.Random.value);
             _hopper?.SetOnTrip(false);
             ReleaseIdleSpotClaim(true);
@@ -139,14 +141,29 @@ namespace GoodForBusiness.Slimes
             if (NapHost.MonsterWithin(this, _napTurnBack)) { reason = WakeReason.Danger; return true; }
             if (NapSignals.VersionFor(Kind, IsTooBig, NapHost.Signals) != _napVersion) { reason = WakeReason.Job; return true; }
             if (now >= _napRestEnd) { reason = WakeReason.Rested; return true; }
+            // Scout, Lantern, Rescue and Scavenger read "a player within the watch distance": checked here, not in the shared signals.
+            if (PlayerNearby(LanternTrip.WatchDistance) != _napNear) { reason = WakeReason.Job; return true; }
             if (now >= _napBackstopAt)
             {
-                // One normal AI interval every 10 s. A job that starts from it names its kind: the signal table missed an input.
                 _napBackstopAt = now + NapRules.BackstopSeconds;
-                reason = WakeReason.Backstop;
-                return true;
+                if (IsFloating) return false; // a floating slime runs no AI interval
+                return NapBackstop(round, out reason);
             }
             return false;
+        }
+
+        /// <summary>
+        /// Runs one normal AI interval while the slime stays asleep. It wakes (Backstop) only when that interval did something
+        /// other than idle: a job started, a goal was set, or a trip began. A job input the signal table misses shows up here.
+        /// </summary>
+        private bool NapBackstop(StartOfRound round, out WakeReason reason)
+        {
+            reason = WakeReason.Backstop;
+            _napIdleMark = false;
+            DoAIInterval();
+            if (!_napping) return false; // the interval woke it already (a goal set through SetGoal3): that wake is logged as Job
+            var facts = NapFacts(round, false);
+            return !_napIdleMark || !NapRules.MayNap(facts);
         }
 
         private static ThreatSets _napSets;

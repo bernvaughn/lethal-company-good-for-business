@@ -9,7 +9,7 @@ namespace GoodForBusiness.Tests
 {
     /// <summary>
     /// Counted work of 48 idle slimes for 5 minutes at 60 fps, with naps and the idle spot pool off ("before") and on ("after").
-    /// It runs the real pure code (TravelPlan, WakeWheel, NapClock, NapWheel, NapSignals, IdleSpotPool) and asserts counts only,
+    /// It also models the 10 s backstop (one AI interval, the slime stays asleep) and a player waking a napper about every two minutes, then the 20 to 40 s idle before the next nap. It runs the real pure code (TravelPlan, WakeWheel, NapClock, NapWheel, NapSignals, IdleSpotPool) and asserts counts only,
     /// never wall-clock time. The searches are modelled: a destination search per new goal, and for an other-floor goal one floor jump
     /// search a second until it ends (the code that ran before: a fixed 1 s wait). The pool hands out goals with no search.
     /// The 0.01 ms per napper per frame target is wall-clock: it is printed, not asserted.
@@ -25,14 +25,14 @@ namespace GoodForBusiness.Tests
             public readonly TravelPlan Plan = new TravelPlan();
             public NapClock Clock = null!;
             public bool Napping;
-            public float RestEnd, HopEnds = -1f, NextAi, OtherUntil = -1f;
+            public float RestEnd, NextBackstop, HopEnds = -1f, NextAi, OtherUntil = -1f;
             public int Version;
             public float NextFloorSearch;
         }
 
         private sealed class Counts
         {
-            public long Drive, DestSearches, FloorSearches, PoolPicks, NapChecks, Frames, NapperFrames;
+            public long Drive, DestSearches, FloorSearches, PoolPicks, NapChecks, Frames, NapperFrames, BackstopIntervals, PlayerWakes;
             public int NappersAtEnd, MaxChecksPerFrame;
             public int Wakes;
         }
@@ -67,7 +67,12 @@ namespace GoodForBusiness.Tests
                         c.NapperFrames++;
                         if (!NapWheel.Due(s.Id, prev, now, NapRules.CheckSeconds)) continue;
                         checks++;
-                        bool wake = NapSignals.VersionFor(SlimeType.Porter, false, signals) != s.Version || now >= s.RestEnd;
+                        // The backstop runs one AI interval and the slime stays asleep: it finds no job, so it never wakes the slime.
+                        if (now >= s.NextBackstop) { c.BackstopIntervals++; s.NextBackstop = now + NapRules.BackstopSeconds; }
+                        // A player walks within 4 m of a napper about once in two minutes: it wakes, and idles 20 to 40 s before it naps again.
+                        bool near = rng.NextDouble() < NapRules.CheckSeconds / 120.0;
+                        if (near) c.PlayerWakes++;
+                        bool wake = near || NapSignals.VersionFor(SlimeType.Porter, false, signals) != s.Version || now >= s.RestEnd;
                         if (wake) { s.Napping = false; s.Plan.Rest(NapRules.WakeShowSeconds); s.Clock.NoteBusy(); c.Wakes++; }
                         continue;
                     }
@@ -81,6 +86,7 @@ namespace GoodForBusiness.Tests
                             {
                                 s.Napping = true; s.Version = NapSignals.VersionFor(SlimeType.Porter, false, signals);
                                 s.RestEnd = now + NapRules.RestSeconds((float)rng.NextDouble());
+                                s.NextBackstop = now + NapRules.BackstopSeconds * (1f + NapWheel.Phase(s.Id));
                                 continue;
                             }
                         }
@@ -123,11 +129,12 @@ namespace GoodForBusiness.Tests
             var after = Run(48, true, true);
             var again = Run(48, true, true);
             _out.WriteLine($"before: drive calls/frame {before.Drive / (double)before.Frames:0.000}, destination searches {before.DestSearches}, floor jump searches {before.FloorSearches}, nappers at end {before.NappersAtEnd}");
-            _out.WriteLine($"after:  drive calls/frame {after.Drive / (double)after.Frames:0.000}, destination searches {after.DestSearches}, floor jump searches {after.FloorSearches}, pool picks {after.PoolPicks}, nap checks/frame {after.NapChecks / (double)after.Frames:0.000} (max {after.MaxChecksPerFrame}), nappers at end {after.NappersAtEnd}, mean nappers {after.NapperFrames / (double)after.Frames:0.0}");
+            _out.WriteLine($"after:  backstop intervals {after.BackstopIntervals}, player wakes {after.PlayerWakes}, wakes {after.Wakes}, drive calls/frame {after.Drive / (double)after.Frames:0.000}, destination searches {after.DestSearches}, floor jump searches {after.FloorSearches}, pool picks {after.PoolPicks}, nap checks/frame {after.NapChecks / (double)after.Frames:0.000} (max {after.MaxChecksPerFrame}), nappers at end {after.NappersAtEnd}, mean nappers {after.NapperFrames / (double)after.Frames:0.0}");
             Assert.True(after.Drive < before.Drive);
             Assert.True(after.DestSearches < before.DestSearches);
             Assert.True(after.FloorSearches < before.FloorSearches);
             Assert.True(after.NappersAtEnd > 0);
+            Assert.True(after.BackstopIntervals > 0);
             Assert.True(after.NapChecks / (double)after.Frames <= 48 / 30.0 + 1);
             Assert.Equal(after.Drive, again.Drive);
             Assert.Equal(after.NapChecks, again.NapChecks);

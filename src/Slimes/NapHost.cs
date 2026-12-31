@@ -119,7 +119,7 @@ namespace GoodForBusiness.Slimes
             if (any(SlimeType.Rescue)) RescueWatch.Tick(round);
             s.AnyWrapped = RescueWatch.AnyWrapped ? 1 : 0;
             int level = GoodForBusinessPlugin.ModConfig.HurtPlayerHealth.Value;
-            int hurt = 0, inside = 0, near30 = 0;
+            int hurt = 0, inside = 0;
             if (round.allPlayerScripts != null)
                 foreach (var p in round.allPlayerScripts)
                 {
@@ -129,7 +129,6 @@ namespace GoodForBusiness.Slimes
                 }
             s.AnyHurtPlayer = hurt;
             s.AnyInFacility = inside;
-            s.AnyPlayerNear30 = near30;
             s.HeadHome = BusinessGooAI.HeadHomeSignal();
             s.WanderSwitch = GoodForBusinessPlugin.ModConfig.SlimesWander.Value ? 1 : 0;
             var enemies = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;

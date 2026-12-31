@@ -11,7 +11,7 @@ namespace GoodForBusiness.Logic
     {
         public int ItemGeneration, DropshipIncoming, ScavengerDeaths, TurretEaten;
         public int CasinoPresent, LandingId;
-        public int DoorState, Landed, AnyInFacility, AnyPlayerNear30;
+        public int DoorState, Landed, AnyInFacility;
         public int AnyWrapped, AnyHurtPlayer;
         public int HeadHome, WanderSwitch;
         public int MonsterBand;
@@ -33,7 +33,7 @@ namespace GoodForBusiness.Logic
                     return Fold(s.MonsterBand, s.Landed);
                 case SlimeType.Scout:
                 case SlimeType.Lantern:
-                    return Fold(s.DoorState + 7 * s.Landed, s.AnyInFacility, s.AnyPlayerNear30, s.MonsterBand);
+                    return Fold(s.DoorState + 7 * s.Landed, s.AnyInFacility, s.MonsterBand);
                 case SlimeType.Rescue:
                     return Fold(s.AnyWrapped, s.MonsterBand);
                 case SlimeType.Medic:
