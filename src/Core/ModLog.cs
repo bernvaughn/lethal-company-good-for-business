@@ -31,6 +31,10 @@ namespace GoodForBusiness
         public static void DebugEvery(string text, [CallerFilePath] string file = "", [CallerLineNumber] int line = 0)
             => Write(LogLevelKind.Debug, text, file + ":" + line, 1);
 
+        /// <summary>A debug line that repeats. One line per key per window, with the count of the lines held back. Keep the changing numbers out of the key.</summary>
+        public static void DebugRepeat(string key, string text, double seconds = 10)
+            => Write(LogLevelKind.Debug, text, "repeat|" + key, seconds);
+
         private static void Write(LogLevelKind level, string text, string? key = null, double seconds = 0)
         {
             var log = GoodForBusinessPlugin.Log;

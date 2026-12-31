@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace GoodForBusiness.Slimes
 {
-    /// <summary>Times the mod's own systems per frame. With debug logging on, a system over 50 ms is named in the log, once per second.</summary>
+    /// <summary>Times the mod's own systems per frame. With debug logging on, a system over 50 ms is named in the log, once per second, and a 5 s window summary is written.</summary>
     internal static class FrameWatch
     {
         private static readonly FrameCost Cost = new FrameCost();
@@ -40,8 +40,11 @@ namespace GoodForBusiness.Slimes
         {
             int f = UnityEngine.Time.frameCount;
             if (f == _frame) return;
-            foreach (var line in Cost.EndFrame(UnityEngine.Time.realtimeSinceStartup, _frame))
+            float now = UnityEngine.Time.realtimeSinceStartup;
+            foreach (var line in Cost.EndFrame(now, _frame))
                 ModLog.Debug(line);
+            if (Cost.WindowDue(now))
+                ModLog.Debug(Cost.WindowLine(now, "slimes " + SlimeHopper.All.Count + ", search turns waiting " + BusinessGooAI.Turns.Waiting));
             _frame = f;
         }
     }

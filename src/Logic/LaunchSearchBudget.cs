@@ -109,16 +109,29 @@ namespace GoodForBusiness.Logic
     /// </summary>
     public sealed class FrameCost
     {
-        public const double LimitMs = 50.0;
+        public const double LimitMs = 50.0, WindowSeconds = 5.0, SlowFrameMs = 4.0;
         private readonly Dictionary<string, double> _ms = new Dictionary<string, double>();
         private float _lastLog = float.NegativeInfinity;
         private double _total;
+
+        private sealed class Stat { public double Sum, MaxFrame, Longest; public int Calls; }
+        private readonly Dictionary<string, Stat> _stats = new Dictionary<string, Stat>();
+        private readonly Dictionary<string, double> _frameMs = new Dictionary<string, double>();
+        private int _frames, _slowFrames;
+        private double _sumTotal, _maxTotal;
+        private float _windowStart = float.NaN;
 
         public void Add(string system, double ms, bool nested = false)
         {
             if (!nested) _total += ms;
             _ms.TryGetValue(system, out var v);
             _ms[system] = v + ms;
+            if (!_stats.TryGetValue(system, out var st)) _stats[system] = st = new Stat();
+            st.Sum += ms;
+            st.Calls++;
+            if (ms > st.Longest) st.Longest = ms;
+            _frameMs.TryGetValue(system, out var f);
+            _frameMs[system] = f + ms;
         }
 
         /// <summary>The lines to log for the frame that just ended, then resets. Empty when under the limit or inside the one-second gap.</summary>
@@ -134,9 +147,39 @@ namespace GoodForBusiness.Logic
                 lines.Add("Frame cost: " + string.Join(", ", systems) + " (frame " + frame.ToString(culture) + ")");
                 _lastLog = now;
             }
+            if (float.IsNaN(_windowStart)) _windowStart = now;
+            _frames++;
+            _sumTotal += _total;
+            if (_total > _maxTotal) _maxTotal = _total;
+            if (_total > SlowFrameMs) _slowFrames++;
+            foreach (var kv in _frameMs)
+                if (_stats.TryGetValue(kv.Key, out var st) && kv.Value > st.MaxFrame) st.MaxFrame = kv.Value;
+            _frameMs.Clear();
             _total = 0;
             _ms.Clear();
             return lines;
+        }
+
+        /// <summary>True when 5 s have passed since the window began.</summary>
+        public bool WindowDue(float now) => !float.IsNaN(_windowStart) && now - _windowStart >= WindowSeconds && _frames > 0;
+
+        /// <summary>One summary line for the window: mod total per frame, then each system. Starts the next window.</summary>
+        public string WindowLine(float now, string extra = "")
+        {
+            var c = System.Globalization.CultureInfo.InvariantCulture;
+            var parts = new List<string>();
+            foreach (var kv in _stats)
+            {
+                var s = kv.Value;
+                parts.Add(kv.Key + " avg " + (s.Sum / _frames).ToString("0.00", c) + " max " + s.MaxFrame.ToString("0.0", c) + " calls " + s.Calls.ToString(c) + " longest " + s.Longest.ToString("0.0", c));
+            }
+            string line = "Frame window (" + _frames.ToString(c) + " frames): mod total avg " + (_sumTotal / _frames).ToString("0.00", c) + " ms, max " + _maxTotal.ToString("0.0", c)
+                + " ms, " + _slowFrames.ToString(c) + " frames over " + SlowFrameMs.ToString("0", c) + " ms"
+                + (parts.Count > 0 ? "; " + string.Join("; ", parts) : "") + (extra.Length > 0 ? "; " + extra : "");
+            _stats.Clear();
+            _frames = 0; _slowFrames = 0; _sumTotal = 0; _maxTotal = 0;
+            _windowStart = now;
+            return line;
         }
     }
 }

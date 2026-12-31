@@ -63,7 +63,7 @@ namespace GoodForBusiness.Patches
             foreach (var c in goo.GetComponentsInChildren<Collider>())
             {
                 if (c == null || !c.enabled || c.isTrigger) continue;
-                best = Mathf.Min(best, Vector3.Distance(point, c.ClosestPoint(point)));
+                best = Mathf.Min(best, Vector3.Distance(point, ColliderPoint.Closest(c, point)));
             }
             return best < float.MaxValue ? best : Vector3.Distance(point, goo.transform.position);
         }

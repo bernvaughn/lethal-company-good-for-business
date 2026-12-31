@@ -391,22 +391,35 @@ namespace GoodForBusiness.Slimes
             UpdateFace();
             if (IsFloating) return; // floats in orbit: the drive poses it
             if (ShipMoving()) { _stuck.Reset(); return; }
+            float aiInterval = Mathf.Max(0.1f, AIIntervalTime);
+            if (!_aiPhased) { _aiPhased = true; _aiTimer = (float)AiStagger.Offset(NetworkObjectId + 1, aiInterval); }
             _aiTimer += Time.deltaTime;
-            if (_aiTimer >= Mathf.Max(0.1f, AIIntervalTime))
+            if (_aiTimer >= aiInterval)
             {
-                _aiTimer = 0f;
-                try { using (FrameWatch.Time("AI interval")) DoAIInterval(); }
-                catch (Exception e) { ModLog.WarnEvery($"Goo update problem: {e.Message}"); }
+                // Slimes share frames: when this frame's AI time is spent, a due interval waits a frame or two.
+                if (AiStagger.RunNow(AiSpentFor(Time.frameCount), _aiWaited)) 
+                {
+                    _aiTimer = 0f;
+                    _aiWaited = 0;
+                    long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                    try { using (FrameWatch.Time("AI interval")) DoAIInterval(); }
+                    catch (Exception e) { ModLog.WarnEvery($"Goo update problem: {e.Message}"); }
+                    AiSpent += (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                }
+                else _aiWaited++;
             }
-            HeadHomeTick(round);
-            FlyHomeTick(round);
-            UnderHullTick(round);
-            OutsideShutDoorTick(round);
-            SeparateTick(round);
-            UnderMapTick(round);
-            BuildingClearTick(round);
-            OffBridgeTick();
-            DriveTick(Time.deltaTime);
+            using (FrameWatch.Time("per-frame ticks"))
+            {
+                HeadHomeTick(round);
+                FlyHomeTick(round);
+                UnderHullTick(round);
+                OutsideShutDoorTick(round);
+                SeparateTick(round);
+                UnderMapTick(round);
+                BuildingClearTick(round);
+                OffBridgeTick();
+            }
+            using (FrameWatch.Time("hop drive")) DriveTick(Time.deltaTime);
         }
 
         private void WatchShip(StartOfRound round)
@@ -553,6 +566,7 @@ namespace GoodForBusiness.Slimes
             var ev = _plan.Tick(dt);
             if (ev == TravelEvent.None) return;
             if (!IsAboard(round) || InFacility || _mode == Mode.Out || IsTooBig) _stuck.Reset();
+            else if (CrowdResting(round)) { _stuck.Reset(); _plan.Rest(RestSeconds()); return; }
             else _stuck.NoteWant(Time.time);
             if (ev == TravelEvent.NeedDestination) PickDestination(round);
             else TryNextHop(round);
@@ -674,7 +688,7 @@ namespace GoodForBusiness.Slimes
             if (SlimeTravel.PickShipSpot((pos.x, pos.z), (b.min.x, b.min.z), (b.max.x, b.max.z), 0.6f, 1.5f, doorPos, 2f, _rng, out var s)
                 && !(ShipWalkMap.Ready && ShipWalkMap.OverlapsOpening(new Vector3(s.Item1, pos.y, s.Item2), BodyRadius)))
                 _plan.SetGoal(s, false);
-            else _plan.Rest(RestSeconds());
+            else { if (!IsTooBig && IsAboard(round)) CrowdFail(); _plan.Rest(RestSeconds()); }
         }
 
         private void TryNextHop(StartOfRound round)
@@ -689,7 +703,9 @@ namespace GoodForBusiness.Slimes
             var eatingMine = Porter?.HuntMineEating;
             if (eatingMine != null)
                 maxHop = Mathf.Min(maxHop, Mathf.Max(0.5f, MineKeepClear.LastStep(Flat(pos, eatingMine.transform.position), PorterRules.LoadMeters + EquipmentDrop.BodyRadius(this))));
-            if (TrySuperJumpTravel(round, pos)) return;
+            bool superJumped;
+            using (FrameWatch.Time("super jump search")) superJumped = TrySuperJumpTravel(round, pos);
+            if (superJumped) return;
             var rules = IsTooBig ? new HopRules { Outside = true, KeepOutOfRoom = _mode == Mode.Out } : HopRules.Default(outside);
             Vector3 hopGoal;
             var leg = MapLeg(pos, aboard, onGround, out var legRules);
@@ -765,12 +781,21 @@ namespace GoodForBusiness.Slimes
                 _indoorFailures = 0;
                 _indoorRetries = 0;
                 _stuck.NoteHop();
+                _crowd.Success();
                 _noFloor.NoteHop();
                 _noSpotLogged = false;
                 _plan.HopStarted();
                 return;
             }
             var why = _hopper != null ? _hopper.LastRefusal : HopRefusal.None;
+            if (CrowdEligible(round, why))
+            {
+                // A crowd is not a stuck slime: no stuck timer, no super jump, no rescue. It rests, then asks again.
+                CrowdFail();
+                LogBlocked(round, why);
+                _plan.Rest(RestSeconds());
+                return;
+            }
             _stuck.NoteRefusal(why, Time.time);
             LogBlocked(round, why);
             NoteNoFloor(round, why, pos);
@@ -1896,7 +1921,7 @@ namespace GoodForBusiness.Slimes
             string blocker = _hopper != null && _hopper.LastBlocker.Length > 0 ? $", blocker {_hopper.LastBlocker}" : "";
             if (why == HopRefusal.PathBlocked && _lastNarrow > 0f)
                 blocker += $", opening {_lastNarrow:0.00} m (needs {GoodForBusinessPlugin.ModConfig.SqueezeMinOpening.Value * 2f * (_hopper != null ? _hopper.Radius : 0f):0.00} m)";
-            ModLog.Debug(
+            ModLog.DebugRepeat("cannothop|" + NetworkObjectId + "|" + why,
                 $"Slime cannot hop: ship-local {local}, size stage {SizeStage.Value}, mode {_mode}, {place}, refused by {(why == HopRefusal.None ? "no hop allowed now" : why.ToString())}{blocker}. {_hopInfo}.");
         }
 
@@ -1912,7 +1937,7 @@ namespace GoodForBusiness.Slimes
             if (ShipDoorGate.Blocks(round, transform.position, world, DoorCross.Nudge)) return false; // a nudge never crosses a shut door
             NoteMove(transform.position, world, DoorCross.Nudge);
             if (ModLog.DebugOn)
-                ModLog.DebugEvery($"Slime moved ({reason}): ship-local {from} -> {to}{logSuffix}.");
+                ModLog.DebugRepeat("moved|" + NetworkObjectId + "|" + reason, $"Slime moved ({reason}): ship-local {from} -> {to}{logSuffix}.");
             _nextOpeningCheck = 0f;
             _stuck.Reset();
             _noFloor.Reset();
@@ -1970,6 +1995,11 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host, from the AI interval. Rescues a slime inside something solid, stuck, or inside another slime.</summary>
         private bool CheckRoom(StartOfRound round)
         {
+            using (FrameWatch.Time("room check")) return CheckRoomNow(round);
+        }
+
+        private bool CheckRoomNow(StartOfRound round)
+        {
             if (Time.time < _nextRoomCheck) return false;
             _nextRoomCheck = Time.time + 1f;
             if (!Movable(round) || _mode == Mode.Out || _mode == Mode.ToDoor || _mode == Mode.ToDeck || _hopper!.IsHopping || Time.time < _squeezeUntil) return false;
@@ -1988,11 +2018,23 @@ namespace GoodForBusiness.Slimes
             else _offMapChecks = 0;
             if (!ShipClearance.IsBodyClear(pos, pos.y, r * 0.85f, TargetProbe, transform, out var hit))
                 reason = $"overlaps {(hit != null ? hit.name + " (layer " + LayerMask.LayerToName(hit.gameObject.layer) + ")" : "something")}";
+            else if (CrowdResting(round)) return false; // a full ship: rest, no search until the back-off ends or a neighbour leaves
             else if (_stuck.RescueDue(Time.time))
                 reason = $"no hop for {StuckWatch.RescueSeconds:0} s, last refusal {_stuck.LastRefusal}";
             else if (OverlapsOtherSlime(pos, r))
                 reason = "overlaps another slime";
-            return reason != null && RescueNear(pos, reason, true);
+            if (reason == null) return false;
+            bool crowdReason = !reason.StartsWith("overlaps ") || reason == "overlaps another slime";
+            if (!crowdReason) return RescueNear(pos, reason, true);
+            bool moved = false;
+            if (!SearchWithTurn(() => moved = RescueNear(pos, reason, true)))
+            {
+                _nextRoomCheck = Time.time + 0.1f; // no turn this frame: ask again at once
+                return false;
+            }
+            if (moved) _crowd.Success();
+            else if (EligibleForCrowdRest(round)) CrowdFail();
+            return moved;
         }
 
         private bool OverlapsOtherSlime(Vector3 pos, float r)

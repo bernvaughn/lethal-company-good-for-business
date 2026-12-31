@@ -88,7 +88,7 @@ namespace GoodForBusiness.Slimes
                 if (!BuildingClearance.Counts(facts)) continue;
                 foreach (float h in heights)
                 {
-                    var p = c.ClosestPoint(new Vector3(ground.x, ground.y + h, ground.z));
+                    var p = ColliderPoint.Closest(c, new Vector3(ground.x, ground.y + h, ground.z));
                     if (!BodyClear.Blocks(facts, (p.x, p.y, p.z), (ground.x, ground.z), ground.y, bodyRadius, margin)) continue;
                     hit = c;
                     return true;
@@ -102,32 +102,60 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>
         /// Height of the ground collider's nearest point to a probe 2 m above the body. Flat or sloped ground beneath gives about 0 or less.
-        /// A wall or cliff near the body gives its height. Only convex colliders and terrain support ClosestPoint.
+        /// A wall or cliff near the body gives its height. Terrain uses a down raycast; other shapes go through ColliderPoint.
         /// </summary>
         private static float RiseOf(Collider c, Transform? self, Vector3? floorRef)
         {
             if (self == null && !floorRef.HasValue) return 0f;
             var origin = floorRef ?? self!.position;
-            bool ok = c is TerrainCollider || c is BoxCollider || c is SphereCollider || c is CapsuleCollider || (c is MeshCollider m && m.convex);
             var probe = origin + Vector3.up * 2f;
-            var p = ok ? c.ClosestPoint(probe) : c.bounds.ClosestPoint(probe);
+            Vector3 p;
+            if (c is TerrainCollider)
+            {
+                // Unity refuses ClosestPoint on terrain. The ground under the probe is the nearest point that counts.
+                p = c.Raycast(new Ray(probe + Vector3.up * 50f, Vector3.down), out var hit, 100f) ? hit.point : ColliderPoint.OnBounds(c.bounds, probe);
+            }
+            else p = ColliderPoint.Closest(c, probe);
             return p.y - origin.y;
         }
 
+        // Facts that do not depend on the caller, by collider instance id. Cleared every 20 s so a changed collider is read again.
+        private struct Fixed { public bool IsShip, IsItem, IsCreature, IsSlime, IsTerrain; public float Largest, LargestFlat; }
+        private static readonly System.Collections.Generic.Dictionary<int, Fixed> FixedFacts = new System.Collections.Generic.Dictionary<int, Fixed>();
+        private static float _factsClearAt;
+
+        internal static void ClearFactCache() => FixedFacts.Clear();
+
         internal static ColliderFacts FactsOf(Collider c, Transform? self, StartOfRound round, Vector3? floorRef = null)
         {
-            var size = c.bounds.size;
+            if (Time.time >= _factsClearAt || FixedFacts.Count > 4000) { FixedFacts.Clear(); _factsClearAt = Time.time + 20f; }
+            int id = c.GetInstanceID();
+            if (!FixedFacts.TryGetValue(id, out var f))
+            {
+                var size = c.bounds.size;
+                f = new Fixed
+                {
+                    IsShip = round.elevatorTransform != null && c.transform.IsChildOf(round.elevatorTransform),
+                    IsItem = c.GetComponentInParent<GrabbableObject>() != null,
+                    IsCreature = c.GetComponentInParent<EnemyAI>() is EnemyAI e && !(e is BusinessGooAI) || c.GetComponentInParent<GameNetcodeStuff.PlayerControllerB>() != null,
+                    IsSlime = c.GetComponentInParent<BusinessGooAI>() != null,
+                    Largest = Mathf.Max(size.x, Mathf.Max(size.y, size.z)),
+                    LargestFlat = Mathf.Max(size.x, size.z),
+                    IsTerrain = c is TerrainCollider || c.name.IndexOf("terrain", System.StringComparison.OrdinalIgnoreCase) >= 0,
+                };
+                FixedFacts[id] = f;
+            }
             return new ColliderFacts
             {
                 IsTrigger = c.isTrigger,
                 IsOwn = self != null && c.transform.IsChildOf(self),
-                IsShip = round.elevatorTransform != null && c.transform.IsChildOf(round.elevatorTransform),
-                IsItem = c.GetComponentInParent<GrabbableObject>() != null,
-                IsCreature = c.GetComponentInParent<EnemyAI>() is EnemyAI e && !(e is BusinessGooAI) || c.GetComponentInParent<GameNetcodeStuff.PlayerControllerB>() != null,
-                IsSlime = c.GetComponentInParent<BusinessGooAI>() != null,
-                LargestExtent = Mathf.Max(size.x, Mathf.Max(size.y, size.z)),
-                LargestFlatExtent = Mathf.Max(size.x, size.z),
-                IsTerrain = c is TerrainCollider || c.name.IndexOf("terrain", System.StringComparison.OrdinalIgnoreCase) >= 0,
+                IsShip = f.IsShip,
+                IsItem = f.IsItem,
+                IsCreature = f.IsCreature,
+                IsSlime = f.IsSlime,
+                LargestExtent = f.Largest,
+                LargestFlatExtent = f.LargestFlat,
+                IsTerrain = f.IsTerrain,
                 RiseAboveFloor = RiseOf(c, self, floorRef),
             };
         }

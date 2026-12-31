@@ -60,6 +60,7 @@ namespace GoodForBusiness.Slimes
         private bool TryFloorTarget(StartOfRound round, Vector3 pos, Vector3 target)
         {
             if (_hopper == null || _hopper.IsHopping) return false;
+            if (CrowdResting(round)) return false;
             if (Time.time - _lastStallNote > 20f || Flat(target, _stallTarget) > 1.5f) _stall.Reset();
             _stallTarget = target;
             _lastStallNote = Time.time;
@@ -95,6 +96,13 @@ namespace GoodForBusiness.Slimes
         }
 
         private bool TryFloorJump(StartOfRound round, Vector3 pos, Vector3 target, FloorJumpReason reason)
+        {
+            // The spot search is heavy: it waits for a turn in the shared per-frame budget. No turn: the next try is a second later.
+            using (FrameWatch.Time("floor jump search"))
+                return SearchWithTurn(() => TryFloorJumpNow(round, pos, target, reason));
+        }
+
+        private bool TryFloorJumpNow(StartOfRound round, Vector3 pos, Vector3 target, FloorJumpReason reason)
         {
             if (_hopper == null || _hopper.IsHopping || round.elevatorTransform == null) return false;
             bool stuck = reason == FloorJumpReason.Stuck;
@@ -143,7 +151,7 @@ namespace GoodForBusiness.Slimes
                 string why = blocker != null ? $", blocker {blocker.name} layer {LayerMask.LayerToName(blocker.gameObject.layer)}" : "";
                 _lastJumpRefusal = $"top reason {tally.Top}, {spots.Count} spots, {tally}{(behindDoor > 0 ? $", {behindDoor} spots across a shut door" : "")}";
                 var line = $"Slime floor jump refused ({tally.Top}): kind {Kind}, size stage {SizeStage.Value}, from {local}, {spots.Count} spots, tally {tally}, reason {reason}{why}.";
-                if (log && line != _lastJumpLine) ModLog.Debug(line);
+                if (log && line != _lastJumpLine) ModLog.DebugRepeat("floorjump|" + NetworkObjectId + "|" + tally.Top, line);
                 _lastJumpLine = line;
                 return false;
             }

@@ -359,7 +359,7 @@ namespace GoodForBusiness.Compat
             {
                 if (p == null || !p.isPlayerControlled || p.isPlayerDead || p.isInHangarShipRoom || p.isInsideFactory) continue;
                 if (Inside(p.transform.position)) continue;
-                var near = b.Value.ClosestPoint(p.transform.position);
+                var near = ColliderPoint.OnBounds(b.Value, p.transform.position);
                 near.y = p.transform.position.y;
                 if (Vector3.Distance(near, p.transform.position) <= range) return true;
             }
@@ -432,7 +432,7 @@ namespace GoodForBusiness.Compat
             var b = Bounds;
             if (!b.HasValue) return null;
             var x = b.Value;
-            var close = x.ClosestPoint(toward);
+            var close = ColliderPoint.OnBounds(x, toward);
             var dir = toward - close;
             dir.y = 0f;
             if (dir.sqrMagnitude < 0.01f) dir = toward - x.center;

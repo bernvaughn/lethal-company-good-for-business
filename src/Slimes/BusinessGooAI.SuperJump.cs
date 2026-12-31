@@ -108,8 +108,18 @@ namespace GoodForBusiness.Slimes
             creatureSFX.PlayOneShot(_thudClip, SuperJumpBoing.Volume(GoodForBusinessPlugin.ModConfig.SuperJumpSoundVolume.Value));
         }
 
-        private string _aboardLogKey = "";
-        private float _aboardLogAt = -100f;
+        // One scene scan per second, shared by every slime. The super jump search ran FindObjectsOfType on each call.
+        private static Landmine[] _mineCache = System.Array.Empty<Landmine>();
+        private static float _mineCacheAt = -100f;
+        private static Landmine[] MineList()
+        {
+            if (Time.time - _mineCacheAt >= 1f || Time.time < _mineCacheAt)
+            {
+                _mineCacheAt = Time.time;
+                _mineCache = Object.FindObjectsOfType<Landmine>();
+            }
+            return _mineCache;
+        }
 
         /// <summary>The point is on the ship: in the room box, or on a ship floor of the walk map (a second deck lies outside the box).</summary>
         private bool IsAboardPoint(StartOfRound round, Vector3 p) =>
@@ -119,11 +129,8 @@ namespace GoodForBusiness.Slimes
         private void LogAboard(string line, Vector3 goal)
         {
             if (!DebugOn) return;
-            string key = line + "|" + Mathf.RoundToInt(goal.x) + "," + Mathf.RoundToInt(goal.z);
-            if (key == _aboardLogKey && Time.time - _aboardLogAt < 30f) return;
-            _aboardLogKey = key;
-            _aboardLogAt = Time.time;
-            ModLog.Debug(line);
+            // The line holds changing numbers (stuck seconds, position). Key on the slime and the goal only.
+            ModLog.DebugRepeat("aboard|" + NetworkObjectId + "|" + Mathf.RoundToInt(goal.x) + "," + Mathf.RoundToInt(goal.z), line);
         }
 
         /// <summary>The nearest ceiling above the point, in metres above it. 30 when the sky is open.</summary>
@@ -292,7 +299,7 @@ namespace GoodForBusiness.Slimes
             {
                 cands = SuperJumpSpots.Widened(cands, (dest.x, dest.z), r, rescue);
             }
-            var mines = Object.FindObjectsOfType<Landmine>();
+            var mines = MineList();
             float arcR = Squeeze.ArcRadius(r, cfg.SqueezeMinOpening.Value);
             bool aboard = IsAboard(round);
             float aboardGap = 0f;
@@ -427,6 +434,7 @@ namespace GoodForBusiness.Slimes
         private bool TrySuperJumpTravel(StartOfRound round, Vector3 pos)
         {
             if (!SuperJumpOn || InFacility || CasinoIndoors(pos) || ShipRecall.Active || _plan.Mode == TravelMode.Resting || Time.time < _superJumpReadyAt) return false;
+            if (CrowdResting(round)) return false;
             // The job supplies its own landing ring. Never retry with a point on top of its target.
             if (_medicPlayer != null || _dTarget != null || _rGoal.HasValue && !_rInsideTarget) return false;
             // Jobs own the target and its claim. Never retry a veto through generic travel.
