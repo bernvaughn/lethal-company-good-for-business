@@ -31,6 +31,8 @@ namespace SoftDependencyExample
         {
             // F8 on the host holds the nearest slime in the air for 10 seconds, then lets it go.
             if (_linked) GoodForBusinessLink.Tick(Logger, Keyboard.current != null && Keyboard.current.f8Key.wasPressedThisFrame);
+            // F9 on the host gives the nearest grown slime a ride on the local player for 10 seconds.
+            if (_linked) GoodForBusinessLink.TickRider(Logger, Keyboard.current != null && Keyboard.current.f9Key.wasPressedThisFrame);
         }
     }
 
@@ -52,6 +54,12 @@ namespace SoftDependencyExample
             {
                 log.LogInfo($"Released {Describe(s)} from {who}");
                 if (s == _held) _held = null; // stop early: released by us, the round end or take-off
+            };
+            GoodForBusiness.GoodForBusinessAPI.OnHeld += (s, who, kind) => log.LogInfo($"Held {Describe(s)} by '{who}' ({kind})");
+            GoodForBusiness.GoodForBusinessAPI.OnHoldReleased += (s, who, kind) =>
+            {
+                log.LogInfo($"Hold ended {Describe(s)} from '{who}' ({kind})");
+                if (s == _rider) _rider = null; // stop early: a player took it, the round ended, or take-off
             };
             GoodForBusiness.GoodForBusinessAPI.OnBecameCreature += (baby, creature) => log.LogInfo($"{Describe(baby)} became {Describe(creature)}");
             // A hook that keeps slimes from eating one quest item.
@@ -95,6 +103,42 @@ namespace SoftDependencyExample
             _heldStart = best.transform.position;
             _heldUntil = Time.time + HoldSeconds;
             log.LogInfo($"Holding {Describe(best)} for {HoldSeconds} s");
+        }
+
+        private static GameObject? _rider;
+        private static float _riderUntil;
+
+        /// <summary>The tiny friendly holder: the rider sits on the local player's network object (host only).</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static void TickRider(BepInEx.Logging.ManualLogSource log, bool keyPressed)
+        {
+            if (_rider != null)
+            {
+                if (Time.time >= _riderUntil)
+                {
+                    GoodForBusiness.GoodForBusinessAPI.ReleaseHold(_rider, ExamplePlugin.Guid);
+                    _rider = null;
+                }
+                return;
+            }
+            if (!keyPressed || !NetworkManager.Singleton.IsHost) return;
+            var player = GameNetworkManager.Instance?.localPlayerController;
+            if (player == null) return;
+            GameObject? best = null;
+            float bestDistance = float.MaxValue;
+            foreach (var slime in GoodForBusiness.GoodForBusinessAPI.GetAllSlimes())
+            {
+                if (slime.GetComponent<EnemyAI>() == null) continue; // a grown slime only; a baby is carried like an item
+                float d = (slime.transform.position - player.transform.position).sqrMagnitude;
+                if (d < bestDistance && GoodForBusiness.GoodForBusinessAPI.CanHold(slime, GoodForBusiness.GoodForBusinessAPI.SlimeHold.Friendly)) { best = slime; bestDistance = d; }
+            }
+            if (best == null) return;
+            // The seat is in the space of the player's NetworkObject: 2 m up, so it rides above the head.
+            if (!GoodForBusiness.GoodForBusinessAPI.HoldFriendly(best, ExamplePlugin.Guid, player.gameObject, Vector3.up * 2f)) return;
+            GoodForBusiness.GoodForBusinessAPI.Wiggle(best);
+            _rider = best;
+            _riderUntil = Time.time + HoldSeconds;
+            log.LogInfo($"Riding {Describe(best)} for {HoldSeconds} s");
         }
 
         private static string Describe(GameObject o) =>

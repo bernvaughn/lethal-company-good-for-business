@@ -30,6 +30,7 @@ One evening. Two players. Tick each box. Write the result at the end.
 - [ ] Walk the same indoor route together. Compare the direction, spacing and movement of the motes.
 - [ ] Compare both debug logs. Match the trail number, corner count and length. Check for one first draw per player.
 - [ ] Check the Lantern beacon, searchlight and door glows on both screens.
+- [ ] Hold: with the example mod, F9 on the host puts a friendly rider on the nearest grown slime; check it sits on the host's player on the joiner's screen. A baby carried by a hoarding bug shows the scared face; a friendly baby shows the happy face and can be picked up. Not play-tested.
 - [ ] Capture the Scout or take off. Check that both peers clear the trail once and log the reason.
 - [ ] If the lobby permits mid-round joins, join during an active trail. Check that motes resume along the route.
 - [ ] Land again. Check that both players see the new route.

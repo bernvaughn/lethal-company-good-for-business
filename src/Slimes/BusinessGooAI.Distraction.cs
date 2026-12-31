@@ -781,6 +781,7 @@ namespace GoodForBusiness.Slimes
             {
                 OrbitDrive();
                 BeamTick();
+                SeatDrive();
                 try { RedirectDrive(); }
                 catch (System.Exception e) { ModLog.WarnEvery($"Redirect problem: {e.Message}"); }
                 if (_holdPoint == null) return;
