@@ -198,7 +198,7 @@ namespace GoodForBusiness.Configuration
             };
 
         /// <summary>The per-kind stage cost text, or empty.</summary>
-        public string KindStageCostText(Core.SlimeType kind) => KindCosts().TryGetValue(kind, out var e) ? e.Stages.Value : "";
+        public string KindStageCostText(Core.SlimeType kind) => KindCosts().TryGetValue(kind, out var e) ? SessionSettings.Get(e.Stages) : "";
 
         /// <summary>First growth step for a slime kind: its own setting, else [Grown Slime] GrowthCost.</summary>
         public int GrowthCostFor(Core.SlimeType kind)
@@ -212,9 +212,9 @@ namespace GoodForBusiness.Configuration
         /// <summary>Extra cost per stage for a slime kind: its own list, else [Grown Slime] StageGrowthCosts.</summary>
         public int[] StageCostsFor(Core.SlimeType kind)
         {
-            var all = SizeStages.ParseCosts(StageGrowthCosts.Value);
+            var all = SizeStages.ParseCosts(SessionSettings.Get(StageGrowthCosts));
             if (!KindCosts().TryGetValue(kind, out var e)) return all;
-            return GrowthCostRules.ResolveStages(e.Stages.Value, all, out _);
+            return GrowthCostRules.ResolveStages(SessionSettings.Get(e.Stages), all, out _);
         }
 
         /// <summary>Checks every per-kind cost entry. Warns once per bad text.</summary>

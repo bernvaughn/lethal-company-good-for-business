@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Version and settings check on join. A client with another mod version, or different values for the settings in docs/MULTIPLAYER.md, sees one HUD tip and a log listing. The host log names the player. For a short list of gameplay settings the client uses the host's values in memory for the session; no config file is changed.
 - A player who joins late now sees what the Porter, Forager and Scavenger slimes carry, and the chips bags the Casino Slime made (with their scan node). The host sends them again to the new player only. A play test has not checked this.
 - A new test scans the code for a sound, particle, face or tip that starts only under a host check.
 - Save safety: the save has a format number. A bad, unknown or newer grown slime entry no longer breaks loading or erases data, and a save or load error in a slime item can no longer stop the game's own item loop. Tests now round-trip every kind and state.

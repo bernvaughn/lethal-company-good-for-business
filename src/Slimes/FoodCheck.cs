@@ -19,7 +19,7 @@ namespace GoodForBusiness.Slimes
             Hook();
             if (Cache.TryGetValue(props, out var cached)) return cached;
             var cfg = GoodForBusinessPlugin.ModConfig;
-            _lists ??= new FoodLists(cfg.FoodNames.Value, cfg.FoodTagsDawnLib.Value, cfg.FoodTagsLethalLevelLoader.Value, cfg.NotFoodNames.Value);
+            _lists ??= new FoodLists(Configuration.SessionSettings.Get(cfg.FoodNames), Configuration.SessionSettings.Get(cfg.FoodTagsDawnLib), Configuration.SessionSettings.Get(cfg.FoodTagsLethalLevelLoader), Configuration.SessionSettings.Get(cfg.NotFoodNames));
             string? prefab = props.spawnPrefab != null ? props.spawnPrefab.name : null;
             bool food = FoodRules.IsFood(props.itemName, prefab, DawnTags.For(props), LllTags.For(props), _lists);
             Cache[props] = food;
@@ -32,6 +32,7 @@ namespace GoodForBusiness.Slimes
             _hooked = true;
             var cfg = GoodForBusinessPlugin.ModConfig;
             System.EventHandler clear = (_, __) => { _lists = null; Cache.Clear(); };
+            Configuration.SessionSettings.Changed += () => { _lists = null; Cache.Clear(); };
             cfg.FoodNames.SettingChanged += clear;
             cfg.FoodTagsDawnLib.SettingChanged += clear;
             cfg.FoodTagsLethalLevelLoader.SettingChanged += clear;

@@ -52,7 +52,7 @@ namespace GoodForBusiness.Slimes
         }
 
         private static int MaxSizeStage() =>
-            SizeStages.MaxStage(SizeStages.ParseCosts(GoodForBusinessPlugin.ModConfig.StageGrowthCosts.Value));
+            SizeStages.MaxStage(SizeStages.ParseCosts(Configuration.SessionSettings.Get(GoodForBusinessPlugin.ModConfig.StageGrowthCosts)));
 
         /// <summary>Host only. Sends one flight. Every flight of the mod goes through here, so all share the move and the log line.</summary>
         private void SendLaunch(Vector3 from, Vector3 to, float duration, float peak, float delay, bool local, bool route, Vector3 via1, Vector3 via2, SuperJumpCharge charge, string reason, bool travel = false, bool aboard = false)

@@ -97,7 +97,7 @@ namespace GoodForBusiness.Slimes
                 item is SlimeEggItem,
                 item is RagdollGrabbableObject,
                 props != null ? props.itemName : null,
-                GoodForBusinessPlugin.ModConfig.AllowSlimedBeehive.Value,
+                Configuration.SessionSettings.Get(GoodForBusinessPlugin.ModConfig.AllowSlimedBeehive),
                 IsNeverEat(item, kind),
                 !allowStoreTool && props != null && FeedRules.IsStoreTool(props.isScrap, item is KeyItem),
                 lucky);
@@ -120,13 +120,13 @@ namespace GoodForBusiness.Slimes
             if (GoodForBusinessAPI.IsNeverEatByApi(item)) return true;
             var props = item.itemProperties;
             if (props == null) return false;
-            var raw = GoodForBusinessPlugin.ModConfig.NeverEatNames.Value;
+            var raw = Configuration.SessionSettings.Get(GoodForBusinessPlugin.ModConfig.NeverEatNames);
             if (raw != _neverRaw)
             {
                 _neverRaw = raw;
                 _neverList = FoodRules.ParseNames(raw);
             }
-            var list = CasinoRules.NeverEatEntries(_neverList, kind == SlimeType.Casino, GoodForBusinessPlugin.ModConfig.CasinoEatsKeys.Value);
+            var list = CasinoRules.NeverEatEntries(_neverList, kind == SlimeType.Casino, Configuration.SessionSettings.Get(GoodForBusinessPlugin.ModConfig.CasinoEatsKeys));
             return FoodRules.NameMatches(list, props.itemName, props.spawnPrefab != null ? props.spawnPrefab.name : null);
         }
 
