@@ -14,6 +14,7 @@ namespace GoodForBusiness.Core
         private static FirstTipRecord? _record;
         private static StartOfRound? _round;
         private static string _clientKey = "lan";
+        private static string? _hostFile;
 
         public static void Show(FirstTip tip, SlimeType kind = SlimeType.None)
         {
@@ -37,21 +38,23 @@ namespace GoodForBusiness.Core
         /// <summary>Called after the game saves. The host writes its record into the save file.</summary>
         public static void SaveHost(GameNetworkManager net)
         {
-            if (!net.isHostingGame || _record == null) return;
+            // Write only the record that was loaded from this save file, never one from another save.
+            if (!net.isHostingGame || _record == null || _hostFile == null || _hostFile != net.currentSaveFileName) return;
             ES3.Save<string>(HostKey, _record.Write(), net.currentSaveFileName);
         }
 
         private static FirstTipRecord Load()
         {
             var round = StartOfRound.Instance;
-            if (_record != null && round == _round) return _record;
-            _round = round;
-            _record = new FirstTipRecord();
             var net = GameNetworkManager.Instance;
+            string? file = net != null && net.isHostingGame ? net.currentSaveFileName : null;
+            if (_record != null && round == _round && file == _hostFile) return _record;
+            _round = round;
+            _hostFile = file;
+            _record = new FirstTipRecord();
             if (net == null) return _record;
-            if (net.isHostingGame)
+            if (file != null)
             {
-                var file = net.currentSaveFileName;
                 if (ES3.KeyExists(HostKey, file)) _record = FirstTipRecord.Read(ES3.Load<string>(HostKey, file, ""));
             }
             else
@@ -62,15 +65,30 @@ namespace GoodForBusiness.Core
             return _record;
         }
 
+        /// <summary>
+        /// Reads the Steam lobby owner by reflection. A direct reference would add a hard reference
+        /// to the Steamworks assembly, which the DLL check refuses.
+        /// </summary>
         private static string ClientKeyFor(GameNetworkManager net)
         {
             try
             {
-                var lobby = net.currentLobby;
-                if (lobby.HasValue) return "host_" + lobby.Value.Owner.Id.Value;
+                object? lobby = Member(net, "currentLobby");
+                object? owner = Member(lobby, "Owner");
+                object? id = Member(owner, "Id");
+                var text = Member(id, "Value")?.ToString();
+                if (!string.IsNullOrEmpty(text)) return "host_" + text;
             }
             catch (System.Exception e) { ModLog.WarnEvery("Could not read the lobby owner: " + e.Message); }
             return "lan";
+        }
+
+        private static object? Member(object? target, string name)
+        {
+            if (target == null) return null;
+            const System.Reflection.BindingFlags all = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var type = target.GetType();
+            return type.GetProperty(name, all)?.GetValue(target) ?? type.GetField(name, all)?.GetValue(target);
         }
     }
 }
