@@ -14,16 +14,26 @@ namespace GoodForBusiness.Tests
             new RescueCandidate { Id = 1, Distance = route, Straight = route * 0.8f, Hung = true, RouteOk = true, RouteWhy = why, SpiderDistance = 100f };
 
         [Theory]
-        [InlineData("LetGo", false, true)]
-        [InlineData("HeldAtBurrow", true, true)]
-        [InlineData("Collapsed", false, true)]
-        [InlineData("Collapsed", true, false)]
-        [InlineData("Stumbling", false, false)]
-        [InlineData("PulledOut", false, false)]
-        [InlineData("None", false, false)]
-        [InlineData(null, false, false)]
-        public void TarantulaVictimsAreTargetsWhenNotBeingDragged(string? state, bool inJaws, bool target)
-            => Assert.Equal(target, RescueRules.IsBittenTarget(state, inJaws));
+        [InlineData("LetGo", false, false, true)]
+        [InlineData("LetGo", false, true, true)]
+        [InlineData("HeldAtBurrow", false, false, false)]
+        [InlineData("HeldAtBurrow", true, false, false)]
+        [InlineData("HeldAtBurrow", false, true, true)]
+        [InlineData("HeldAtBurrow", true, true, true)]
+        [InlineData("Collapsed", false, false, true)]
+        [InlineData("Collapsed", false, true, true)]
+        [InlineData("Collapsed", true, false, false)]
+        [InlineData("Collapsed", true, true, false)]
+        [InlineData("Stumbling", false, false, false)]
+        [InlineData("Stumbling", false, true, false)]
+        [InlineData("PulledOut", false, false, false)]
+        [InlineData("PulledOut", false, true, false)]
+        [InlineData("None", false, false, false)]
+        [InlineData("None", false, true, false)]
+        [InlineData(null, false, false, false)]
+        [InlineData(null, false, true, false)]
+        public void TarantulaVictimsByStateAndSize(string? state, bool inJaws, bool tooBig, bool target)
+            => Assert.Equal(target, RescueRules.IsBittenTarget(state, inJaws, tooBig));
 
         [Fact] public void DefaultsAre350And500() { Assert.Equal(350f, RescueRules.DefaultRescueRange); Assert.Equal(500f, RescueRules.DefaultRescueRangeTooBig); }
 
