@@ -195,38 +195,52 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         private void ShaftHopClientRpc(Vector3 fromLocal, Vector3 toLocal)
         {
-            SlimeLaunch.Cancel(_sync);
-            var round = StartOfRound.Instance;
-            if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
-                transform.SetParent(round.elevatorTransform, true);
-            if (_hopper != null) _hopper.PlayScripted(fromLocal, toLocal, true);
+            try
+            {
+                SlimeLaunch.Cancel(_sync);
+                var round = StartOfRound.Instance;
+                if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
+                    transform.SetParent(round.elevatorTransform, true);
+                if (_hopper != null) _hopper.PlayScripted(fromLocal, toLocal, true);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.ShaftHopClientRpc", faultEx, this);
+            }
         }
 
         /// <summary>Every peer. Hides the body (shapes, light, colliders) at a ship-local point, or shows it there again.</summary>
         [ClientRpc]
         private void ShaftHideClientRpc(bool hide, Vector3 atLocal)
         {
-            var round = StartOfRound.Instance;
-            if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
-                transform.SetParent(round.elevatorTransform, true);
-            transform.localPosition = atLocal;
-            serverPosition = transform.position;
-            if (hide)
+            try
             {
+                var round = StartOfRound.Instance;
+                if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
+                    transform.SetParent(round.elevatorTransform, true);
+                transform.localPosition = atLocal;
+                serverPosition = transform.position;
+                if (hide)
+                {
+                    _shaftHidRenderers.Clear();
+                    _shaftHidLights.Clear();
+                    _shaftHidColliders.Clear();
+                    foreach (var r in GetComponentsInChildren<Renderer>(false)) if (r.enabled) { r.enabled = false; _shaftHidRenderers.Add(r); }
+                    foreach (var l in GetComponentsInChildren<Light>(false)) if (l.enabled) { l.enabled = false; _shaftHidLights.Add(l); }
+                    foreach (var c in GetComponentsInChildren<Collider>(false)) if (c.enabled) { c.enabled = false; _shaftHidColliders.Add(c); }
+                    return;
+                }
+                foreach (var r in _shaftHidRenderers) if (r != null) r.enabled = true;
+                foreach (var l in _shaftHidLights) if (l != null) l.enabled = true;
+                foreach (var c in _shaftHidColliders) if (c != null) c.enabled = true;
                 _shaftHidRenderers.Clear();
                 _shaftHidLights.Clear();
                 _shaftHidColliders.Clear();
-                foreach (var r in GetComponentsInChildren<Renderer>(false)) if (r.enabled) { r.enabled = false; _shaftHidRenderers.Add(r); }
-                foreach (var l in GetComponentsInChildren<Light>(false)) if (l.enabled) { l.enabled = false; _shaftHidLights.Add(l); }
-                foreach (var c in GetComponentsInChildren<Collider>(false)) if (c.enabled) { c.enabled = false; _shaftHidColliders.Add(c); }
-                return;
             }
-            foreach (var r in _shaftHidRenderers) if (r != null) r.enabled = true;
-            foreach (var l in _shaftHidLights) if (l != null) l.enabled = true;
-            foreach (var c in _shaftHidColliders) if (c != null) c.enabled = true;
-            _shaftHidRenderers.Clear();
-            _shaftHidLights.Clear();
-            _shaftHidColliders.Clear();
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.ShaftHideClientRpc", faultEx, this);
+            }
         }
     }
 }

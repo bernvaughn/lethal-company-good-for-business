@@ -35,18 +35,25 @@ namespace GoodForBusiness.Egg
 
         public override void Update()
         {
-            base.Update();
-            var mesh = SlimeEggRegistration.FixedMesh;
-            var mat = SlimeEggRegistration.FixedMaterial;
-            bool changed = (_filter != null && mesh != null && _filter.sharedMesh != mesh)
-                || (_renderer != null && mat != null && _renderer.sharedMaterial != mat);
-            if (!changed) return;
-            if (!_loggedReset && ModLog.DebugOn)
+            try
             {
-                _loggedReset = true;
-                ModLog.Debug("Something changed the slime egg look. Resetting it.");
+                base.Update();
+                var mesh = SlimeEggRegistration.FixedMesh;
+                var mat = SlimeEggRegistration.FixedMaterial;
+                bool changed = (_filter != null && mesh != null && _filter.sharedMesh != mesh)
+                    || (_renderer != null && mat != null && _renderer.sharedMaterial != mat);
+                if (!changed) return;
+                if (!_loggedReset && ModLog.DebugOn)
+                {
+                    _loggedReset = true;
+                    ModLog.Debug("Something changed the slime egg look. Resetting it.");
+                }
+                ApplyFixedLook();
             }
-            ApplyFixedLook();
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeEggItem.Update", faultEx);
+            }
         }
 
         /// <summary>Every egg uses one mesh and one material. The look never depends on the kind.</summary>
@@ -82,10 +89,17 @@ namespace GoodForBusiness.Egg
         [ClientRpc]
         public void HatchClientRpc()
         {
-            if (IsHatching) return;
-            IsHatching = true;
-            var holder = playerHeldBy;
-            HeldItems.RemoveFromHolder(holder, this);
+            try
+            {
+                if (IsHatching) return;
+                IsHatching = true;
+                var holder = playerHeldBy;
+                HeldItems.RemoveFromHolder(holder, this);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeEggItem.HatchClientRpc", faultEx);
+            }
         }
 
         public override int GetItemDataToSave()

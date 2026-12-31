@@ -74,10 +74,17 @@ namespace GoodForBusiness.Bees
 
         private void Update()
         {
-            if (!IsServer || _goo == null || _sync == null || _trip != null) return;
-            if (Time.time < _nextCheck) return;
-            _nextCheck = Time.time + CheckSeconds;
-            HostTick();
+            try
+            {
+                if (!IsServer || _goo == null || _sync == null || _trip != null) return;
+                if (Time.time < _nextCheck) return;
+                _nextCheck = Time.time + CheckSeconds;
+                HostTick();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BeeLoverAbility.Update", faultEx);
+            }
         }
 
         private static bool Landed()
@@ -279,9 +286,16 @@ namespace GoodForBusiness.Bees
         [ClientRpc]
         private void TripClientRpc(bool leaving, int spat, bool spit)
         {
-            PlaySound(spit);
-            var text = BeeTrip.TipFor(leaving, spat, GoodForBusinessPlugin.ModConfig?.BeeLoverShowTripTips.Value ?? false);
-            if (text != null) ModTips.Show(BeeTrip.TipHeader, text);
+            try
+            {
+                PlaySound(spit);
+                var text = BeeTrip.TipFor(leaving, spat, GoodForBusinessPlugin.ModConfig?.BeeLoverShowTripTips.Value ?? false);
+                if (text != null) ModTips.Show(BeeTrip.TipHeader, text);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BeeLoverAbility.TripClientRpc", faultEx);
+            }
         }
 
         /// <summary>Hides the body only in the Away phase. Colliders (scan node, feed prompt, body) are off in every phase but Home.</summary>

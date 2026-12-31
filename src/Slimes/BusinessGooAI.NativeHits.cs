@@ -21,11 +21,18 @@ namespace GoodForBusiness.Slimes
         [ServerRpc(RequireOwnership = false)]
         private void MonsterHitServerRpc(NetworkObjectReference source, string call, int force, bool kill, ServerRpcParams rpc = default)
         {
-            if (!source.TryGet(out var obj) || obj.OwnerClientId != rpc.Receive.SenderClientId) return;
-            var monster = obj.GetComponent<EnemyAI>();
-            if (monster == null || monster is BusinessGooAI || monster is MouthDogAI) return;
-            if ((monster.transform.position - transform.position).sqrMagnitude > SlimeCombat.MeetRange * SlimeCombat.MeetRange) return;
-            ApplyMonsterHit(monster, call, force, kill);
+            try
+            {
+                if (!source.TryGet(out var obj) || obj.OwnerClientId != rpc.Receive.SenderClientId) return;
+                var monster = obj.GetComponent<EnemyAI>();
+                if (monster == null || monster is BusinessGooAI || monster is MouthDogAI) return;
+                if ((monster.transform.position - transform.position).sqrMagnitude > SlimeCombat.MeetRange * SlimeCombat.MeetRange) return;
+                ApplyMonsterHit(monster, call, force, kill);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.MonsterHitServerRpc", faultEx, this);
+            }
         }
 
         internal void ApplyMonsterHit(EnemyAI monster, string call, int force, bool kill)

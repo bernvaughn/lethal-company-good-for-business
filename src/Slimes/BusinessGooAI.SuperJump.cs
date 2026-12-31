@@ -75,8 +75,15 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         private void SuperJumpClientRpc(Vector3 from, Vector3 to, float duration, float peak, float delay, bool local, bool route, Vector3 via1, Vector3 via2, float windUp, float hz, float strength, bool aboard)
         {
-            _boingHz = hz;
-            SlimeLaunch.Begin(_sync!, this, from, to, duration, peak, delay, local, route, via1, via2, windUp, true, strength, aboard);
+            try
+            {
+                _boingHz = hz;
+                SlimeLaunch.Begin(_sync!, this, from, to, duration, peak, delay, local, route, via1, via2, windUp, true, strength, aboard);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.SuperJumpClientRpc", faultEx, this);
+            }
         }
 
         /// <summary>Every peer. The boing at the start of the arc.</summary>

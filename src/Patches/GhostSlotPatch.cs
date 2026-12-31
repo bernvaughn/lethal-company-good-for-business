@@ -9,20 +9,50 @@ namespace GoodForBusiness.Patches
     internal static class GhostSwitchPatch
     {
         [HarmonyPrefix]
-        private static void Prefix(PlayerControllerB __instance) => GhostSlots.Sweep(__instance);
+        private static void Prefix(PlayerControllerB __instance)
+        {
+            try
+            {
+                GhostSlots.Sweep(__instance);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("GhostSwitchPatch.Prefix", faultEx);
+            }
+        }
     }
 
     [HarmonyPatch(typeof(PlayerControllerB), "BeginGrabObject")]
     internal static class GhostGrabPatch
     {
         [HarmonyPrefix]
-        private static void Prefix(PlayerControllerB __instance) => GhostSlots.Sweep(__instance);
+        private static void Prefix(PlayerControllerB __instance)
+        {
+            try
+            {
+                GhostSlots.Sweep(__instance);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("GhostGrabPatch.Prefix", faultEx);
+            }
+        }
     }
 
     [HarmonyPatch(typeof(PlayerControllerB), "Discard_performed")]
     internal static class GhostDiscardPatch
     {
         [HarmonyPrefix]
-        private static void Prefix(PlayerControllerB __instance) => GhostSlots.Sweep(__instance);
+        private static void Prefix(PlayerControllerB __instance)
+        {
+            try
+            {
+                GhostSlots.Sweep(__instance);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("GhostDiscardPatch.Prefix", faultEx);
+            }
+        }
     }
 }

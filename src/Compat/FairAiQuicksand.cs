@@ -36,8 +36,16 @@ namespace GoodForBusiness.Compat
         // False skips FairAI's SetSinking.
         private static bool Prefix(object __0)
         {
-            var detect = __0 as EnemyAICollisionDetect;
-            return !(detect != null && detect.mainScript is BusinessGooAI);
+            try
+            {
+                var detect = __0 as EnemyAICollisionDetect;
+                return !(detect != null && detect.mainScript is BusinessGooAI);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("FairAiQuicksand.Prefix", faultEx);
+                return true;
+            }
         }
     }
 }

@@ -723,78 +723,85 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
-            if (_sync == null || !_sync.IsSpawned) return;
-            var round = StartOfRound.Instance;
-            if (round == null) return;
-
-            if (!_built)
+            try
             {
-                if (_sync.SlimeKind == SlimeType.None) return;
-                Build();
-            }
+                if (_sync == null || !_sync.IsSpawned) return;
+                var round = StartOfRound.Instance;
+                if (round == null) return;
 
-            UpdateFeedState();
-            FleaPrompt.Tick();
-            TickEat();
-            UpdateEmotion();
-            DebugLog(round);
-
-            if (_pivot == null) return;
-            bool held = _item != null && (_item.isHeld || _item.isHeldByEnemy);
-            if (held)
-            {
-                // Sit still in the hand: no bob. LateUpdate poses the pivot after vanilla moves the item.
-                if (_body != null)
+                if (!_built)
                 {
-                    _body.localPosition = _bodyBase;
-                    _body.localScale = _bodyScaleBase;
-                    // A held baby that watches a game nods too, only smaller.
-                    bool heldWatching = Time.time < _casinoLeanUntil && _sync != null && _sync.Emotion.Value == (int)SlimeEmotion.Watching;
-                    float hw = TickNod(heldWatching);
-                    if (hw > 0f && GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
-                    {
-                        float depth = CasinoAnticipation.Depth(CasinoAnticipation.NodHz(_casinoStep, Time.time - _casinoWatchStart));
-                        float sy = CasinoAnticipation.HeightScale(CasinoAnticipation.Nod(_nodPhase) * hw * CasinoAnticipation.BabyScale, depth);
-                        float sxz = 1f / Mathf.Sqrt(Mathf.Max(0.1f, sy));
-                        _body.localScale = new Vector3(_bodyScaleBase.x * sxz, _bodyScaleBase.y * sy, _bodyScaleBase.z * sxz);
-                    }
+                    if (_sync.SlimeKind == SlimeType.None) return;
+                    Build();
                 }
-                return;
+
+                UpdateFeedState();
+                FleaPrompt.Tick();
+                TickEat();
+                UpdateEmotion();
+                DebugLog(round);
+
+                if (_pivot == null) return;
+                bool held = _item != null && (_item.isHeld || _item.isHeldByEnemy);
+                if (held)
+                {
+                    // Sit still in the hand: no bob. LateUpdate poses the pivot after vanilla moves the item.
+                    if (_body != null)
+                    {
+                        _body.localPosition = _bodyBase;
+                        _body.localScale = _bodyScaleBase;
+                        // A held baby that watches a game nods too, only smaller.
+                        bool heldWatching = Time.time < _casinoLeanUntil && _sync != null && _sync.Emotion.Value == (int)SlimeEmotion.Watching;
+                        float hw = TickNod(heldWatching);
+                        if (hw > 0f && GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
+                        {
+                            float depth = CasinoAnticipation.Depth(CasinoAnticipation.NodHz(_casinoStep, Time.time - _casinoWatchStart));
+                            float sy = CasinoAnticipation.HeightScale(CasinoAnticipation.Nod(_nodPhase) * hw * CasinoAnticipation.BabyScale, depth);
+                            float sxz = 1f / Mathf.Sqrt(Mathf.Max(0.1f, sy));
+                            _body.localScale = new Vector3(_bodyScaleBase.x * sxz, _bodyScaleBase.y * sy, _bodyScaleBase.z * sxz);
+                        }
+                    }
+                    return;
+                }
+                _pivot.localPosition = Vector3.zero;
+                if (!_dying) EnableScanCollider();
+
+                if (SlimeEjection.IsEjecting(_sync)) return; // the tumble owns the pose
+                bool hopping = _hopper != null && _hopper.IsHopping;
+                bool lungeAtMonster = _pose.Active && _eat.Kind == EatKind.Monster && _monster != null;
+                var facing = SlimeFacing.Choose(hopping, _hopper != null && _hopper.OnTrip.Value,
+                    _hopper != null ? _hopper.SecondsSinceLanding : SlimeFacing.SettleSeconds,
+                    lungeAtMonster, Time.time < _casinoFaceUntil);
+                if (lungeAtMonster) hopping = false;
+                var pos = transform.position;
+                var flat = facing switch
+                {
+                    FaceTarget.Monster => _monster!.position - pos,
+                    FaceTarget.Hop => _hopper!.HopDirection,
+                    FaceTarget.Casino => _casinoPoint - pos,
+                    _ => (PlayerEmotes.NearestPlayer(round, pos)?.transform.position ?? pos) - pos,
+                };
+                flat.y = 0f;
+                if (flat.sqrMagnitude > 0.01f)
+                {
+                    var want = Quaternion.LookRotation(flat, Vector3.up);
+                    _pivot.rotation = Quaternion.Slerp(_pivot.rotation, want, 4f * Time.deltaTime);
+                }
+
+                if (_pose.Lunge > 0f)
+                    _pivot.position += _pivot.forward * (_pose.Lunge * 0.5f * SlimeVisualFactory.Diameter * _scale);
+                if (Time.time < _casinoLeanUntil)
+                    _pivot.position += _pivot.forward * (CasinoAnticipation.LeanMeters * _scale);
+
+                bool resting = (_item == null || _item.hasHitGround) && !hopping;
+                if (_body != null) ApplySquash(hopping, resting);
+                ApplyDoorPlay();
+                ApplyShake();
             }
-            _pivot.localPosition = Vector3.zero;
-            if (!_dying) EnableScanCollider();
-
-            if (SlimeEjection.IsEjecting(_sync)) return; // the tumble owns the pose
-            bool hopping = _hopper != null && _hopper.IsHopping;
-            bool lungeAtMonster = _pose.Active && _eat.Kind == EatKind.Monster && _monster != null;
-            var facing = SlimeFacing.Choose(hopping, _hopper != null && _hopper.OnTrip.Value,
-                _hopper != null ? _hopper.SecondsSinceLanding : SlimeFacing.SettleSeconds,
-                lungeAtMonster, Time.time < _casinoFaceUntil);
-            if (lungeAtMonster) hopping = false;
-            var pos = transform.position;
-            var flat = facing switch
+            catch (System.Exception faultEx)
             {
-                FaceTarget.Monster => _monster!.position - pos,
-                FaceTarget.Hop => _hopper!.HopDirection,
-                FaceTarget.Casino => _casinoPoint - pos,
-                _ => (PlayerEmotes.NearestPlayer(round, pos)?.transform.position ?? pos) - pos,
-            };
-            flat.y = 0f;
-            if (flat.sqrMagnitude > 0.01f)
-            {
-                var want = Quaternion.LookRotation(flat, Vector3.up);
-                _pivot.rotation = Quaternion.Slerp(_pivot.rotation, want, 4f * Time.deltaTime);
+                ModFault.Report("BabySlime.Update", faultEx);
             }
-
-            if (_pose.Lunge > 0f)
-                _pivot.position += _pivot.forward * (_pose.Lunge * 0.5f * SlimeVisualFactory.Diameter * _scale);
-            if (Time.time < _casinoLeanUntil)
-                _pivot.position += _pivot.forward * (CasinoAnticipation.LeanMeters * _scale);
-
-            bool resting = (_item == null || _item.hasHitGround) && !hopping;
-            if (_body != null) ApplySquash(hopping, resting);
-            ApplyDoorPlay();
-            ApplyShake();
         }
 
         private bool _shaking;
@@ -918,18 +925,25 @@ namespace GoodForBusiness.Slimes
 
         private void LateUpdate()
         {
-            DeathTick();
-            TumbleTick();
-            bool heldNow = _item != null && (_item.isHeld || _item.isHeldByEnemy);
-            if (_decor != null) _decor.SetHeldByLocal(heldNow && _item!.playerHeldBy != null && _item.playerHeldBy == (GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null));
-            if (_pivot == null || _item == null || !heldNow) return;
-            // Keep the slime upright with its flat bottom down, whatever the hand angle is, and face the holder.
-            var holder = _item.playerHeldBy;
-            float yaw = holder != null ? holder.transform.eulerAngles.y + 180f : _pivot.eulerAngles.y;
-            _pivot.rotation = Quaternion.Euler(0f, yaw, 0f);
-            // Put the body centre on the hold point.
-            // A little higher than the hold point so the face shows on screen.
-            _pivot.position = transform.position + Vector3.up * (0.1f - _bodyBase.y * _scale);
+            try
+            {
+                DeathTick();
+                TumbleTick();
+                bool heldNow = _item != null && (_item.isHeld || _item.isHeldByEnemy);
+                if (_decor != null) _decor.SetHeldByLocal(heldNow && _item!.playerHeldBy != null && _item.playerHeldBy == (GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null));
+                if (_pivot == null || _item == null || !heldNow) return;
+                // Keep the slime upright with its flat bottom down, whatever the hand angle is, and face the holder.
+                var holder = _item.playerHeldBy;
+                float yaw = holder != null ? holder.transform.eulerAngles.y + 180f : _pivot.eulerAngles.y;
+                _pivot.rotation = Quaternion.Euler(0f, yaw, 0f);
+                // Put the body centre on the hold point.
+                // A little higher than the hold point so the face shows on screen.
+                _pivot.position = transform.position + Vector3.up * (0.1f - _bodyBase.y * _scale);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BabySlime.LateUpdate", faultEx);
+            }
         }
 
         private Vector3 _casinoPoint;

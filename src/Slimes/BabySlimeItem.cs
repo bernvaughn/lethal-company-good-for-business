@@ -33,19 +33,33 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         public void MarkNestHoardClientRpc(Vector3 nest)
         {
-            _hoardNest = nest;
-            UpdateBugLoot();
-            var hoard = HoarderBugAI.HoarderBugItems ??= new System.Collections.Generic.List<HoarderBugItem>();
-            if (!hoard.Exists(i => i != null && i.itemGrabbableObject == this))
-                hoard.Add(new HoarderBugItem(this, HoarderBugItemStatus.Owned, nest));
+            try
+            {
+                _hoardNest = nest;
+                UpdateBugLoot();
+                var hoard = HoarderBugAI.HoarderBugItems ??= new System.Collections.Generic.List<HoarderBugItem>();
+                if (!hoard.Exists(i => i != null && i.itemGrabbableObject == this))
+                    hoard.Add(new HoarderBugItem(this, HoarderBugItemStatus.Owned, nest));
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BabySlimeItem.MarkNestHoardClientRpc", faultEx);
+            }
         }
 
         public override void Update()
         {
-            base.Update();
-            if (Time.time < _nextBugCheck) return;
-            _nextBugCheck = Time.time + 0.5f;
-            UpdateBugLoot();
+            try
+            {
+                base.Update();
+                if (Time.time < _nextBugCheck) return;
+                _nextBugCheck = Time.time + 0.5f;
+                UpdateBugLoot();
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BabySlimeItem.Update", faultEx);
+            }
         }
 
         private void UpdateBugLoot()
@@ -132,9 +146,16 @@ namespace GoodForBusiness.Slimes
         [ClientRpc]
         public void PlaceInShipClientRpc(Vector3 shipLocalPosition)
         {
-            // A NetworkObject made with Instantiate(parent) is not parented on clients, so parent it here.
-            PlaceAt(shipLocalPosition, true);
-            GoodForBusinessAPI.RaiseHatched(gameObject);
+            try
+            {
+                // A NetworkObject made with Instantiate(parent) is not parented on clients, so parent it here.
+                PlaceAt(shipLocalPosition, true);
+                GoodForBusinessAPI.RaiseHatched(gameObject);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BabySlimeItem.PlaceInShipClientRpc", faultEx);
+            }
         }
 
         /// <summary>
@@ -142,14 +163,31 @@ namespace GoodForBusiness.Slimes
         /// otherwise a world point. Sets the item down as a dropped item lands.
         /// </summary>
         [ClientRpc]
-        public void PlaceAtClientRpc(Vector3 position, bool inShip) => PlaceAt(position, inShip);
+        public void PlaceAtClientRpc(Vector3 position, bool inShip)
+        {
+            try
+            {
+                PlaceAt(position, inShip);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BabySlimeItem.PlaceAtClientRpc", faultEx);
+            }
+        }
 
         /// <summary>Runs on every peer after a test spawn. Places the baby like a capture release, then raises the hatched event.</summary>
         [ClientRpc]
         public void PlaceSpawnedClientRpc(Vector3 position, bool inShip)
         {
-            PlaceAt(position, inShip);
-            GoodForBusinessAPI.RaiseHatched(gameObject);
+            try
+            {
+                PlaceAt(position, inShip);
+                GoodForBusinessAPI.RaiseHatched(gameObject);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BabySlimeItem.PlaceSpawnedClientRpc", faultEx);
+            }
         }
 
         private void PlaceAt(Vector3 position, bool inShip)

@@ -119,38 +119,45 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
-            float now = Time.time, dt = Time.deltaTime;
-            bool forceEnd = now - _born > HardLife;
-            for (int i = _blobs.Count - 1; i >= 0; i--)
+            try
             {
-                var b = _blobs[i];
-                if (b.T == null) { Remove(i); continue; }
-                if (forceEnd) { Remove(i); continue; }
-                if (!b.Landed)
+                float now = Time.time, dt = Time.deltaTime;
+                bool forceEnd = now - _born > HardLife;
+                for (int i = _blobs.Count - 1; i >= 0; i--)
                 {
-                    b.Vel += Vector3.down * Gravity * dt;
-                    var step = b.Vel * dt;
-                    var from = b.T.position;
-                    if (Physics.Raycast(from, step.normalized, out var hit, step.magnitude + b.Size * 0.5f, _mask, QueryTriggerInteraction.Ignore))
+                    var b = _blobs[i];
+                    if (b.T == null) { Remove(i); continue; }
+                    if (forceEnd) { Remove(i); continue; }
+                    if (!b.Landed)
                     {
-                        b.Landed = true;
-                        b.LandedAt = now;
-                        b.Rest = Random.Range(RestMin, RestMax);
-                        b.T.position = hit.point + hit.normal * 0.01f;
-                        b.T.rotation = Quaternion.FromToRotation(Vector3.up, hit.normal);
-                        b.FlatScale = new Vector3(b.Size * 1.6f, b.Size * 0.25f, b.Size * 1.6f);
-                        b.T.localScale = b.FlatScale;
+                        b.Vel += Vector3.down * Gravity * dt;
+                        var step = b.Vel * dt;
+                        var from = b.T.position;
+                        if (Physics.Raycast(from, step.normalized, out var hit, step.magnitude + b.Size * 0.5f, _mask, QueryTriggerInteraction.Ignore))
+                        {
+                            b.Landed = true;
+                            b.LandedAt = now;
+                            b.Rest = Random.Range(RestMin, RestMax);
+                            b.T.position = hit.point + hit.normal * 0.01f;
+                            b.T.rotation = Quaternion.FromToRotation(Vector3.up, hit.normal);
+                            b.FlatScale = new Vector3(b.Size * 1.6f, b.Size * 0.25f, b.Size * 1.6f);
+                            b.T.localScale = b.FlatScale;
+                        }
+                        else b.T.position = from + step;
                     }
-                    else b.T.position = from + step;
+                    else
+                    {
+                        float t = now - b.LandedAt - b.Rest;
+                        if (t >= ShrinkSeconds) { Remove(i); continue; }
+                        if (t > 0f) b.T.localScale = b.FlatScale * (1f - t / ShrinkSeconds);
+                    }
                 }
-                else
-                {
-                    float t = now - b.LandedAt - b.Rest;
-                    if (t >= ShrinkSeconds) { Remove(i); continue; }
-                    if (t > 0f) b.T.localScale = b.FlatScale * (1f - t / ShrinkSeconds);
-                }
+                if (_blobs.Count == 0) Destroy(gameObject, 1.5f); // let the sound finish
             }
-            if (_blobs.Count == 0) Destroy(gameObject, 1.5f); // let the sound finish
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("Blob.Update", faultEx);
+            }
         }
 
         private void Remove(int i)
