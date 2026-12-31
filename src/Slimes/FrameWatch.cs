@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics;
 using GoodForBusiness.Logic;
 using Unity.Netcode;
@@ -17,6 +18,16 @@ namespace GoodForBusiness.Slimes
         // Scopes nest synchronously on Unity's main thread. Reuse the depth slots every frame.
         private static SlowCall[] _steps = new SlowCall[16];
         private static double[] _childMs = new double[16];
+
+        /// <summary>A single call over this many ms is named in the log with its longest step.</summary>
+        public const double LongCallMs = 50.0;
+        /// <summary>A frame over this many real ms writes the Long frame line with the GC counts.</summary>
+        public const float LongFrameSeconds = 0.15f;
+
+        private static long _lastMem = -1;
+        private static double _allocBytes;
+        private static int _allocFrames;
+        private static int _gc0, _gc1, _gc2;
 
         private static bool On => ModLog.DebugOn;
 
@@ -46,6 +57,12 @@ namespace GoodForBusiness.Slimes
                 Cost.Add(_system, ms, _depth > 0, _childMs[_depth]);
                 if (_depth > 0) { _steps[_depth - 1].Note(_system, ms); _childMs[_depth - 1] += ms; }
                 if (_slime != null && ms > 10) _slime.LogSlowCall(_system, ms, _steps[_depth]);
+                if (_depth == 0 && ms > LongCallMs)
+                {
+                    var step = _steps[0];
+                    ModLog.DebugRepeat("longcall|" + _system,
+                        FormattableString.Invariant($"Long call ({"mod"}) {_system} {ms:0.0} ms, step {step.Step ?? _system} {(step.Step == null ? ms : step.Longest):0.0} ms{(_slime != null ? ", " + _slime.Kind + " #" + _slime.NetworkObjectId : "")}."));
+                }
             }
         }
 
@@ -77,8 +94,35 @@ namespace GoodForBusiness.Slimes
             foreach (var line in Cost.EndFrame(now, _frame))
                 ModLog.Debug(line);
             if (Cost.WindowDue(now))
-                ModLog.Debug(Cost.WindowLine(now, BusinessGooAI.CrowdCounts() + ", search turns waiting " + BusinessGooAI.Turns.Waiting));
+                ModLog.Debug(Cost.WindowLine(now, BusinessGooAI.CrowdCounts() + ", search turns waiting " + BusinessGooAI.Turns.Waiting + ", " + TakeAllocText()));
             _frame = f;
+        }
+
+        /// <summary>Bytes the managed heap grew by this frame. A frame where the heap shrank (a collection ran) is skipped.</summary>
+        internal static void SampleAlloc()
+        {
+            long mem = GC.GetTotalMemory(false);
+            if (_lastMem >= 0 && mem >= _lastMem) { _allocBytes += mem - _lastMem; _allocFrames++; }
+            _lastMem = mem;
+        }
+
+        /// <summary>The window line field: average heap growth per frame. Starts the next window.</summary>
+        internal static string TakeAllocText()
+        {
+            string text = FormattableString.Invariant($"alloc {(_allocFrames > 0 ? _allocBytes / _allocFrames / 1024.0 : 0.0):0.0} KB/frame");
+            _allocBytes = 0; _allocFrames = 0;
+            return text;
+        }
+
+        /// <summary>Writes the Long frame line when the real frame time was long. A GC count change names a collection as the cause.</summary>
+        internal static void CheckLongFrame(float unscaledDelta)
+        {
+            int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
+            int d0 = g0 - _gc0, d1 = g1 - _gc1, d2 = g2 - _gc2;
+            _gc0 = g0; _gc1 = g1; _gc2 = g2;
+            if (unscaledDelta < LongFrameSeconds) return;
+            ModLog.DebugRepeat("longframe", FormattableString.Invariant(
+                $"Long frame {unscaledDelta * 1000f:0} ms, mod {Cost.LastFrameMs:0.0} ms, GC gen0 +{d0} gen1 +{d1} gen2 +{d2}{(d0 + d1 + d2 > 0 ? " (a collection ran)" : "")}."));
         }
     }
 
@@ -93,6 +137,8 @@ namespace GoodForBusiness.Slimes
                 var round = StartOfRound.Instance;
                 bool landed = round != null && round.shipHasLanded && !round.inShipPhase && !round.shipIsLeaving;
                 FrameWatch.Tick();
+                FrameWatch.SampleAlloc();
+                FrameWatch.CheckLongFrame(Time.unscaledDeltaTime);
                 FrameWatch.Landing(landed, GooSpawner.Live.Count);
             }
             catch (System.Exception faultEx)

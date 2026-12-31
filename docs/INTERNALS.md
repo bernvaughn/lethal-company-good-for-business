@@ -15,7 +15,7 @@ The target, landed, with 30 grown slimes (set in `FrameCost`, no setting):
 
 - `Frame window (host, N frames): ...` every 5 s: mod total average and maximum, and each system.
 - `Frame cost (host): ...` when a frame is over 50 ms, at most once per second.
-- `Landing frames (host): slimes 30, frames 9000, mod avg 3.10 ms (budget 4), max 14.8 ms (budget 20), frames over 20 ms 0, frames over 4 ms 120; top: ...` once per landing, at take-off. The top three costs rank by own time; a timer with children reports its rest as "name other". Compare a friend's `client` line with the owner's `host` line.
+- `Landing frames summary (host): slimes 30, frames 9000, mod avg 3.10 ms (budget 4), max 14.8 ms (budget 20), frames over 20 ms 0, frames over 4 ms 120; top: ...` once per landing, at take-off. The top three costs rank by own time; a timer with children reports its rest as "name other". Compare a friend's `client` line with the owner's `host` line.
 
 All work that may wait draws from one cap of 3 ms per frame (`ThinkBudget`): AI intervals, heavy searches, the timed checks (separate, under map, under hull, outside shut door, building clear) and the danger scan. A waiting job keeps its place; at least one job runs per frame; a job runs anyway after its longest wait: hop decision 6 frames, AI interval 3, danger scan 15, timed check 30. Each AI interval and search turn has a 4 ms deadline in its candidate loops. Motion (hop arcs, super jump charge-up, tumble, bounce, launch and ejection flights) never asks the budget, so thinking may be later but motion does not stutter.
 
