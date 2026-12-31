@@ -9,7 +9,7 @@ using Xunit;
 
 namespace GoodForBusiness.Tests
 {
-    /// <summary>The player-facing text (CHANGELOG.md and README.md) names only slime kinds that exist.</summary>
+    /// <summary>The player-facing text (CHANGELOG.md, README.md and docs/SETTINGS.md) names only slime kinds that exist.</summary>
     public class DocsKindNamesTests
     {
         static readonly string[] Allowed = { "Dead", "Baby", "Grown" };
@@ -46,6 +46,7 @@ namespace GoodForBusiness.Tests
         [Theory]
         [InlineData("CHANGELOG.md")]
         [InlineData("README.md")]
+        [InlineData("docs/SETTINGS.md")]
         public void PlayerTextNamesOnlyRealKinds(string file)
         {
             Assert.Empty(UnknownKindNames(File.ReadAllText(Path.Combine(Root(), file))));

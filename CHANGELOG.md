@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The full settings list moved to docs/SETTINGS.md on GitHub. The store page now shows a short list of the most useful settings.
+
 ## 0.1.0 - 2026-12-31
 
 First public release. It is an open play test: the owner has played it in single player across many moons. Expect rough edges, more so in multiplayer and with very large herds. Report problems on GitHub issues.
