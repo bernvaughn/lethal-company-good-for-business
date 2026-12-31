@@ -1,6 +1,6 @@
 """Check a Thunderstore package zip: file list, manifest rules, icon, patched DLL.
 
-Usage: check_package.py <zip>
+Usage: check_package.py [--no-build-compare] [--version X.Y.Z] <zip>
 """
 
 import json
@@ -21,7 +21,22 @@ EXPECTED = {
 
 
 def main() -> int:
-    z = zipfile.ZipFile(sys.argv[1])
+    args = sys.argv[1:]
+    compare = True
+    want_version = None
+    paths = []
+    while args:
+        a = args.pop(0)
+        if a == "--no-build-compare":
+            compare = False
+        elif a == "--version":
+            want_version = args.pop(0) if args else None
+        else:
+            paths.append(a)
+    if len(paths) != 1 or (want_version is None and "--version" in sys.argv):
+        print(__doc__)
+        return 2
+    z = zipfile.ZipFile(paths[0])
     names = {n for n in z.namelist() if not n.endswith("/")}
     errors = []
     if names != EXPECTED:
@@ -35,6 +50,10 @@ def main() -> int:
             errors.append("bad manifest name")
         if not re.fullmatch(r"\d+\.\d+\.\d+", m.get("version_number", "")):
             errors.append("bad version_number")
+        if want_version is not None and m.get("version_number") != want_version:
+            errors.append(
+                f"manifest version_number {m.get('version_number')} is not {want_version}"
+            )
         if len(m.get("description", "")) > 250:
             errors.append("description over 250 characters")
         if not m.get("website_url", "") and "website_url" not in m:
@@ -53,7 +72,7 @@ def main() -> int:
 
     dll = "BepInEx/plugins/GoodForBusiness/GoodForBusiness.dll"
     built = root / "bin/Release/netstandard2.1/GoodForBusiness.dll"
-    if dll in names:
+    if dll in names and compare:
         if not built.exists():
             errors.append(f"{built} not found to compare")
         elif z.read(dll) != built.read_bytes():

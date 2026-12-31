@@ -20,7 +20,9 @@ The run bumps and checks everything first. Then it pushes the commit and tag tog
 
 ## If publish fails
 
-Thunderstore accepts a version number only once and cannot replace it. The commit, tag and GitHub release stay. Fix the cause, then use "Re-run failed jobs". A version already on Thunderstore is skipped.
+Thunderstore accepts a version number only once and cannot replace it. The commit, tag and GitHub release stay. "Re-run failed jobs" uses the old workflow file. A new normal run stops at "Fail if the tag exists".
+
+To recover, fix the cause. Then open Actions > Release > Run workflow on `main`. Set `publish_only_tag` to the tag, for example `v0.1.0`. The bump is ignored. The run takes the zip from that tag's GitHub release, checks it, and waits for you to approve the `thunderstore` environment. A version already on Thunderstore is skipped, so a repeat run is safe.
 
 ## For developers
 

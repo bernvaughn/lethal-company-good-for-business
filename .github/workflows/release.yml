@@ -11,6 +11,10 @@ on:
         type: choice
         options: [patch, minor, major, none]
         default: patch
+      publish_only_tag:
+        description: "Publish an existing tag's GitHub release zip to Thunderstore only, for example v0.1.0. Leave empty for a normal release."
+        type: string
+        default: ""
 
 concurrency:
   group: release
@@ -22,7 +26,7 @@ permissions:
 jobs:
   prepare:
     name: prepare
-    if: github.repository == 'bernvaughn/lethal-company-good-for-business'
+    if: github.repository == 'bernvaughn/lethal-company-good-for-business' && inputs.publish_only_tag == ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -47,7 +51,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
 
@@ -138,7 +142,7 @@ jobs:
           cp "$RUNNER_TEMP/notes.md" out/notes.md
 
       - name: Upload the package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: package
           path: out/
@@ -153,13 +157,13 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: package
           path: artifact
 
       - name: Create the GitHub release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ needs.prepare.outputs.version }}
           name: v${{ needs.prepare.outputs.version }}
@@ -167,30 +171,96 @@ jobs:
           files: artifact/bernvaughn-GoodForBusiness-${{ needs.prepare.outputs.version }}.zip
           fail_on_unmatched_files: true
 
+  # Publish-only path: the tag and GitHub release already exist. Take the release zip,
+  # check it, and hand it to publish-thunderstore as the same `package` artifact.
+  fetch-release:
+    name: fetch-release
+    if: github.repository == 'bernvaughn/lethal-company-good-for-business' && inputs.publish_only_tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - name: Refuse any branch except main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::Release runs only on main. This run is on $REF."
+            exit 1
+          fi
+
+      - name: Read the tag
+        id: tag
+        env:
+          TAG: ${{ inputs.publish_only_tag }}
+        run: |
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::publish_only_tag must look like v1.2.3. It was: $TAG"
+            exit 1
+          fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      # Main, not the tag: the tag's check_package.py has no --no-build-compare,
+      # and this job has no local Release build to compare with.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Download the release zip
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.publish_only_tag }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "bernvaughn-GoodForBusiness-$VERSION.zip" --dir "$RUNNER_TEMP/out"
+
+      - name: Check the package
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: python3 -I scripts/check_package.py --no-build-compare --version "$VERSION" "$RUNNER_TEMP/out/bernvaughn-GoodForBusiness-$VERSION.zip"
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+
   publish-thunderstore:
     name: publish-thunderstore
-    needs: [prepare, github-release]
-    if: github.repository == 'bernvaughn/lethal-company-good-for-business'
+    needs: [prepare, github-release, fetch-release]
+    if: ${{ !cancelled() && github.repository == 'bernvaughn/lethal-company-good-for-business' && (needs.github-release.result == 'success' || needs.fetch-release.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: thunderstore
     permissions:
       contents: read
     env:
-      VERSION: ${{ needs.prepare.outputs.version }}
+      VERSION: ${{ needs.prepare.outputs.version || needs.fetch-release.outputs.version }}
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: package
-          path: artifact
-
+      # Checkout first: it cleans the workspace and would delete a zip downloaded before it.
       # The tag holds thunderstore.toml with the right version.
       - uses: actions/checkout@v5
         with:
-          ref: v${{ needs.prepare.outputs.version }}
+          ref: v${{ env.VERSION }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: ${{ runner.temp }}/package
+
+      - name: Check the zip exists
+        run: |
+          if ! test -f "$RUNNER_TEMP/package/bernvaughn-GoodForBusiness-$VERSION.zip"; then
+            echo "::error::Package zip bernvaughn-GoodForBusiness-$VERSION.zip not found. Nothing was published."
+            ls -la "$RUNNER_TEMP/package" || true
+            exit 1
+          fi
 
       - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
 
@@ -220,4 +290,4 @@ jobs:
         if: steps.published.outputs.skip != 'true'
         env:
           TCLI_AUTH_TOKEN: ${{ secrets.THUNDERSTORE_TOKEN }}
-        run: .tcli/tcli publish --config-path thunderstore.toml --file "artifact/bernvaughn-GoodForBusiness-$VERSION.zip"
+        run: .tcli/tcli publish --config-path thunderstore.toml --file "$RUNNER_TEMP/package/bernvaughn-GoodForBusiness-$VERSION.zip"

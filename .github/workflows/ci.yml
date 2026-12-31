@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
 
@@ -94,7 +94,7 @@ jobs:
         run: unzip -q build/bernvaughn-GoodForBusiness-${{ steps.version.outputs.version }}.zip -d package
 
       - name: Upload the package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: bernvaughn-GoodForBusiness-${{ steps.version.outputs.version }}-${{ github.sha }}
           path: package/
@@ -110,7 +110,7 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
 
