@@ -145,7 +145,7 @@ The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults be
 | Key | Default | Meaning |
 |---|---|---|
 | `EnableMod` | true | Turns the mod on. Needs a restart. Must match on all players. |
-| `DebugLogging` | false | Writes debug lines to the log. |
+| `DebugLogging` | true | Writes detailed lines to the log. On by default during the 0.x play test releases so problem reports are useful. Set false for a slightly smaller log. |
 | `ConvertUnavailableKinds` | true | When a save loads, a slime or egg of a kind that is turned off or whose required mod is missing becomes a random available kind. False keeps the old behavior (see Unavailable kinds in a save). |
 
 ### Slime Kinds

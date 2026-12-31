@@ -63,6 +63,16 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void DebugLogging_DefaultsToTrueForThePlayTest()
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null && !File.Exists(Path.Combine(dir.FullName, "src", "Configuration", "PluginConfig.cs"))) dir = dir.Parent;
+            Assert.NotNull(dir);
+            var text = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Configuration", "PluginConfig.cs"));
+            Assert.Contains("config.Bind(\"General\", \"DebugLogging\", true,", text);
+        }
+
+        [Fact]
         public void SuperJumpSpotCheckHasNoCasinoRefusalForTheForager()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);

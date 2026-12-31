@@ -4,6 +4,7 @@
 
 - Change: Thunderstore categories are Mods, BepInEx, Items, Monsters, Server-side, Client-side and AI Generated.
 - Fix: the Casino text in the 0.1.0 changelog and the README kinds table now matches what the Casino Slime does.
+- Debug logging is on by default during the 0.x play test, so a shared `LogOutput.log` helps find faults. Set `DebugLogging = false` for a slightly smaller log. A config file that already has a value keeps it.
 
 ## 0.1.0
 

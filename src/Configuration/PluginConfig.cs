@@ -434,7 +434,7 @@ namespace GoodForBusiness.Configuration
         {
             // General
             EnableMod = config.Bind("General", "EnableMod", true, "Enable the GoodForBusiness mod. Needs a game restart. Every player must use the same value: with it off, the mod adds no network prefabs, so that player cannot join a host that has it on.");
-            DebugLogging = config.Bind("General", "DebugLogging", false, "Enable debug logging.");
+            DebugLogging = config.Bind("General", "DebugLogging", true, "Writes detailed lines to the BepInEx log. On by default during the 0.x play test releases so problem reports are useful; set false for a slightly smaller log and a little less work per frame.");
             ConvertUnavailableKinds = config.Bind("General", "ConvertUnavailableKinds", true,
                 "When a save loads, a slime or egg whose kind is turned off or whose required mod is missing becomes a random available kind. False keeps the old behavior: the slime keeps its kind.");
 

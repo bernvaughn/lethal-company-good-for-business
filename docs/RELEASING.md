@@ -46,6 +46,7 @@ Every CI run builds the Thunderstore package with `tcli` and uploads it as an ar
 
 ## More points
 
+- Before 1.0.0, set the `DebugLogging` default back to `false`. Also update the README row and the test that pins it.
 - The run refuses any branch but `main`. Two releases cannot run at once.
 - The package is checked before any push, so a bad package never leaves a commit or a tag.
 - Do not push a tag by hand. A tag does not start a release.

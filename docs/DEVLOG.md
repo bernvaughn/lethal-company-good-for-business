@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Change: `[General] DebugLogging` default is true (owner decision 2026-12-30). Back to false before 1.0.0. No value migrated.
 - Fix: frame spikes up to 150 ms in one hop drive call (owner play test 2026-12-30, about 67 slimes). Each drive turn now has a 4 ms limit, checked in every candidate loop. A turn that runs out retries on the next turn and is not a refusal or a stuck event. The collider and feed box of a slime follow health in steps (5% and 3 s), while the drawn size stays smooth. Idle slimes aboard with no job goal no longer start the stuck timer or an aboard super jump. A call over 10 ms logs its slime and slowest step. No setting changed. In-game numbers await a play test.
 - Fix: slimes that fly home at take-off no longer pile at the ship door (owner play test 2026-12-30, build cb4d557). In orbit and during take-off the doorway keep-out refuses no hop, and a hop out of the zone is never refused. Take-off arrivals land on claimed spots spread over the cabin. Crowd searches reach the whole cabin, and a slime on top of another is never held by crowd rest.
 - New: the sky beam of a too-big Lantern Slime turns with the body's super jump tumble, same axis and direction, and eases back to straight up over 0.4 s after the tumble ends. Look only; range, color, settings and job are unchanged. Not play-tested.
