@@ -79,7 +79,7 @@ namespace GoodForBusiness.Logic
                 "It heals the hurt."),
             new SlimeLoreEntry(SlimeType.Rescue, "RESCUE SLIME", "rescue",
                 "A pale jelly with a dark stripe, like a thread of silk, in a red rescue helmet with a lamp. Grows with {RescueCost}. Needs Hung to Dry.",
-                "It hops to a teammate who is wrapped in web or hung up, waits beside them, and cuts them down after {RescueSeconds} seconds. It will not walk toward a spider that is too close. A big one can go far.",
+                "It hops to a teammate who is wrapped in web or hung up, waits beside them, and cuts them down after {RescueSeconds} seconds. It will not walk toward a spider that is too close. A big one can go far. It goes in for a Snare Flea on a teammate inside.",
                 "No friend of spiders. It eats a spider that attacks it or comes close, digests for {DigestSeconds} seconds, then spits out a Silk Bundle to sell.",
                 "It cuts down trapped crew."),
             new SlimeLoreEntry(SlimeType.Porter, "PORTER SLIME", "porter",

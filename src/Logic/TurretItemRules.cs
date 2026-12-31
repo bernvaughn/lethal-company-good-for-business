@@ -9,6 +9,8 @@ namespace GoodForBusiness.Logic
         public bool Covered;
         /// <summary>A too-big Porter, and an eatable (delivered) turret lies near the item, and this run did not give up on it.</summary>
         public bool CanHunt;
+        /// <summary>A too-big Porter, and a present, active, unheld delivered turret lies within hunt reach of the item.</summary>
+        public bool LiveTrapNear;
     }
 
     public struct TurretItemVerdict
@@ -26,8 +28,11 @@ namespace GoodForBusiness.Logic
     {
         public const string WaitReason = "turret fire, waits until the turret is off";
 
+        public const string LiveTrapReason = "a live delivered turret near, eats the turrets first";
+
         public static TurretItemVerdict Decide(TurretItemFacts f)
         {
+            if (f.LiveTrapNear) return new TurretItemVerdict { Action = TurretItemAction.Hunt, Reason = LiveTrapReason };
             if (!f.Covered) return new TurretItemVerdict { Action = TurretItemAction.Take, Reason = "" };
             if (f.CanHunt) return new TurretItemVerdict { Action = TurretItemAction.Hunt, Reason = "turret fire, eats the turret first" };
             return new TurretItemVerdict { Action = TurretItemAction.Wait, Reason = WaitReason };

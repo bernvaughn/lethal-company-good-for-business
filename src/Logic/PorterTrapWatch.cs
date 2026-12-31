@@ -89,8 +89,14 @@ namespace GoodForBusiness.Logic
 
         private static string M(float m) => m.ToString("0.0", CultureInfo.InvariantCulture);
 
-        public static string SeenLine(string kind, float? pileMeters, float slimeMeters) =>
-            "sees a delivered " + kind + ": " + (pileMeters.HasValue ? M(pileMeters.Value) + " m from the pile" : "no pile") + ", " + M(slimeMeters) + " m from the slime.";
+        public static string SeenLine(string kind, float? pileMeters, float slimeMeters, string? porterSize = null) =>
+            "sees a delivered " + kind + (porterSize != null ? " (" + porterSize + ")" : "") + ": " + (pileMeters.HasValue ? M(pileMeters.Value) + " m from the pile" : "no pile") + ", " + M(slimeMeters) + " m from the slime.";
+
+        /// <summary>The decision of a grown Porter for a delivered turret: it keeps out of the range, or it may fetch under a hold.</summary>
+        public static string GrownDecisionLine(bool held, bool active, float range) =>
+            held ? "may fetch under the hold of a Distraction Slime."
+            : active ? "keeps out of its range (" + M(range) + " m): live, not held."
+            : "the turret is off: carries on.";
 
         public static string WhyNotLine(string trap, string reason, float slimeMeters) =>
             "does not go for the " + trap + " (" + M(slimeMeters) + " m away): " + reason + ".";

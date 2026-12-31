@@ -120,6 +120,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> RescueSlimeGrowthCost { get; }
         public ConfigEntry<string> RescueSlimeStageGrowthCosts { get; }
         public ConfigEntry<bool> RescueGoesInside { get; }
+        public ConfigEntry<bool> RescueComesInsideForSnareFlea { get; }
         public ConfigEntry<float> RescueRangeMeters { get; }
         public ConfigEntry<float> RescueRangeMetersTooBig { get; }
         public ConfigEntry<float> RescueSeconds { get; }
@@ -678,6 +679,8 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription(PerKindStagesText, null));
             RescueGoesInside = config.Bind("Rescue Slime", "GoesInside", true,
                 "When true, a grown Rescue Slime goes into the facility by the main entrance to cut down a player wrapped or hanging inside. It never goes in on the Company moon.");
+            RescueComesInsideForSnareFlea = config.Bind("Rescue Slime", "ComesInsideForSnareFlea", true,
+                "When true, and a Snare Flea is on a player inside the facility and no slime inside can come, the nearest free grown (door-size) Rescue Slime outside or on the ship goes in by the entrance with the shortest route to the player and eats the flea. Its outside leg is limited by RescueRangeMeters. A too-big Rescue Slime stays out. It gives up when the flea is gone. This does not depend on SnareFleaComeMeters or GoesInside.");
             RescueRangeMeters = config.Bind("Rescue Slime", "RescueRangeMeters", RescueRules.DefaultRescueRange,
                 new ConfigDescription("A grown Rescue Slime goes to a wrapped or hanging player who is within this many metres of it and has a route. The straight line also counts within super jump range or without a nav path. It never walks to a player with a live spider nearer than its turn-back distance.", new AcceptableValueRange<float>(1f, 2000f)));
             RescueRangeMetersTooBig = config.Bind("Rescue Slime", "RescueRangeMetersTooBig", RescueRules.DefaultRescueRangeTooBig,

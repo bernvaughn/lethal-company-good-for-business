@@ -529,22 +529,22 @@ namespace GoodForBusiness.Slimes
         /// Host only. A super jump to a door: lands on a spot a few metres in front of it, clear of the doorway and of the
         /// spots other slimes hold. The same call as every other super jump; only the landing spots differ.
         /// </summary>
-        internal bool TryDoorJump(StartOfRound round, DoorTarget door, bool routeBlocked)
+        internal bool TryDoorJump(StartOfRound round, DoorTarget door, bool routeBlocked, bool urgent = false)
         {
             if (!IsServer || !SuperJumpOn) return false;
             // A door past the jump limit: jump in stages (a point on the route), walk, and jump again from nearer.
-            if (!InFacility && Flat(transform.position, door.Point) > JumpLimit) return TryStageToDoor(round, door);
+            if (!InFacility && Flat(transform.position, door.Point) > JumpLimit) return TryStageToDoor(round, door, urgent);
             int id = GetInstanceID();
             float r = TargetRadius, now = Time.time;
             int slot = DoorClaims.SlotFor(door.Key, id, now);
             var cands = DoorLanding.Candidates((door.Point.x, door.Point.z), (door.NormalX, door.NormalZ), r, door.HalfWidth, slot);
             var held = DoorClaims.Discs(door.Key, id, now);
-            bool started = TrySuperJump(round, door.Point, DoorLanding.ToDoor(door.Label), routeBlocked, false, cands, held);
+            bool started = TrySuperJump(round, door.Point, DoorLanding.ToDoor(door.Label), routeBlocked, false, cands, held, urgent: urgent);
             if (started) DoorClaims.Claim(door.Key, id, _launchTo!.Value.x, _launchTo!.Value.z, r, now);
             return started;
         }
 
-        private bool TryStageToDoor(StartOfRound round, DoorTarget door)
+        private bool TryStageToDoor(StartOfRound round, DoorTarget door, bool urgent = false)
         {
             var pos = transform.position;
             float limit = JumpLimit;
@@ -556,7 +556,7 @@ namespace GoodForBusiness.Slimes
             if (!wp.HasValue) return false;
             var w = new Vector3(wp.Value.x, wp.Value.y, wp.Value.z);
             // The landing spot is found by the jump itself, so the waypoint's height is only a guess.
-            bool started = TrySuperJump(round, w, "toward " + door.Label + ", stage", false, false, null, null, false, limit);
+            bool started = TrySuperJump(round, w, "toward " + door.Label + ", stage", false, false, null, null, false, limit, urgent: urgent);
             if (started) ModLog.Debug($"Slime super jump stage ({Kind}): {door.Label} is {Flat(pos, door.Point):0} m away, past the {limit:0} m limit; jumping {Flat(pos, w):0} m along the route, then on foot.");
             return started;
         }

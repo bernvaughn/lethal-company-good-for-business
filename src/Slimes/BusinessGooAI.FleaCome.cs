@@ -1,3 +1,5 @@
+using GoodForBusiness.Core;
+using GoodForBusiness.Logic;
 using GameNetcodeStuff;
 using UnityEngine;
 
@@ -18,7 +20,12 @@ namespace GoodForBusiness.Slimes
             if (_sync.ClingerReach(p, true, out _, out _))
             {
                 _plan.Rest(1f);
-                if (!_fleaArrived) { _fleaArrived = true; _sync.FleaCall(); }
+                if (!_fleaArrived)
+                {
+                    _fleaArrived = true;
+                    _sync.FleaCall();
+                    if (FleaTripArrivedInside) ModLog.Debug(FleaInsideTrip.AtPlayerLine(p.playerUsername ?? "?"));
+                }
                 return true;
             }
             _fleaArrived = false;

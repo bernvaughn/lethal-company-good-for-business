@@ -50,6 +50,17 @@ namespace GoodForBusiness.Logic
             return found;
         }
 
+        /// <summary>How far from a guarded turret the holder may stand before it goes back to its spot: the snap limit of the spot.</summary>
+        public static float KeepMeters(float range, bool group, float bodyR) => group ? range - bodyR : range * 0.75f;
+
+        /// <summary>The holder goes back to its spot when it is off the spot or past the keep distance of any guarded turret.</summary>
+        public static bool MustReturn(IEnumerable<float> distances, float keep, float flatFromSpot, float spotTolerance)
+        {
+            if (flatFromSpot > spotTolerance) return true;
+            foreach (var d in distances) if (d > keep) return true;
+            return false;
+        }
+
         /// <summary>Two turrets are held from one spot only when they are nearer than this less the margin.</summary>
         public const float GroupMarginMeters = 2f;
 

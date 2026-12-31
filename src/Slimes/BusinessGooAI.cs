@@ -572,6 +572,7 @@ namespace GoodForBusiness.Slimes
                 SetGoal3(InsideDoorPoint(round), false);
                 return;
             }
+            if (FleaTripOutside) { SetGoal3(_fiOut, false); return; }
             if (FleaComeTick()) return;
             if (MedicMealTick()) return;
             if (GrownHomeInside)
