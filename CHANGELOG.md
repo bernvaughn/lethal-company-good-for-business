@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Version and settings check on join. A client with another mod version, or different values for the settings in docs/MULTIPLAYER.md, sees one HUD tip and a log listing. The host log names the player. For a short list of gameplay settings the client uses the host's values in memory for the session; no config file is changed.
+- New: one short HUD tip at the first egg, hatch, feed, grown slime and too-big slime, once per save for each player. `[General] ShowFirstTimeTips` (default true) turns them off.
 
 ## 0.1.2 - 2026-12-31
 

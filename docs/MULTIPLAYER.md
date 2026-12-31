@@ -7,6 +7,7 @@ Part of the [player guide](https://github.com/bernvaughn/lethal-company-good-for
 - `StorePrice` and `SoldInStore` must match on all players. If the store lists differ, a client's purchase can deliver the wrong item.
 - `EnableMod` must match on all players. With it off, the mod does nothing and adds no network prefabs.
 - A bounce is decided on the falling player's own game. The squash and the boing are sent through the host and shown to everyone.
+- First-time tips (`ShowFirstTimeTips`) are decided on each player's own game. The host keeps its record in the save. A client keeps its own record for each host.
 - `NeverEatNames` and `AllowSlimedBeehive` are also read on the client. A different value gives wrong tips or a refused feed.
 
 
