@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- New: one short HUD tip at the first egg, hatch, feed, grown slime and too-big slime, once per save for each player. `[General] ShowFirstTimeTips` (default true) turns them off.
+
 ## 0.1.2 - 2026-12-31
 
 - Store page shortened to about 8,000 characters. The detail moved to docs/GUIDE.md, docs/MONSTERS.md, docs/MULTIPLAYER.md and docs/INTERNALS.md. Store page text corrected to match the mod: the super jump section, the monster attack table removed, the kinds table brought up to date, the optional mods table and known limits fixed, and wrong defaults (`FightBackKinds`, `MonstersToAlwaysKeepClearOf`) corrected. A test now checks the defaults in the most useful settings list.
