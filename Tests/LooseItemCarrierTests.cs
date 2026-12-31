@@ -144,5 +144,20 @@ namespace GoodForBusiness.Tests
             var madeBody = Outside("Dead Thumper"); madeBody.IsBody = true; madeBody.MadeBySlime = true;
             Assert.False(LooseItemCarrier.IsScavengerKind(madeBody));
         }
+
+        [Theory]
+        [InlineData("dead")] [InlineData("body")] [InlineData("held")] [InlineData("dropship")] [InlineData("scrap")]
+        public void CounterItemIsNeverCarried(string kind)
+        {
+            var f = Outside("Thing");
+            f.OnCompanyCounter = true;
+            if (kind == "dead") f.IsDeadSlime = true;
+            if (kind == "body") f.IsBody = true;
+            if (kind == "held") f.HasBeenHeld = true;
+            if (kind == "dropship") f.FromDropship = true;
+            Assert.Equal("on the Company counter", LooseItemCarrier.NeverCarryWhy(f));
+            Assert.Equal(ItemCarrier.None, LooseItemCarrier.For(f));
+            Assert.NotNull(LooseItemCarrier.NotLooseWhy(f));
+        }
     }
 }

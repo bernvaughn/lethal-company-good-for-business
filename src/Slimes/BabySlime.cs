@@ -596,6 +596,7 @@ namespace GoodForBusiness.Slimes
                     if (_sharedIcon == null && Time.time - _sharedIconAt > 5f)
                     {
                         _sharedIconAt = Time.time;
+                        using var iconScan = FrameWatch.Time("baby icon scan");
                         foreach (var t in FindObjectsOfType<InteractTrigger>())
                         {
                             if (t != _trigger && t.hoverIcon != null)
@@ -755,13 +756,13 @@ namespace GoodForBusiness.Slimes
                 if (!_built)
                 {
                     if (_sync.SlimeKind == SlimeType.None) return;
-                    Build();
+                    using (FrameWatch.Time("baby build")) Build();
                 }
 
-                UpdateFeedState();
-                FleaPrompt.Tick();
-                TickEat();
-                UpdateEmotion();
+                using (FrameWatch.Time("baby feed state")) UpdateFeedState();
+                using (FrameWatch.Time("baby flea prompt")) FleaPrompt.Tick();
+                using (FrameWatch.Time("baby eat")) TickEat();
+                using (FrameWatch.Time("baby face")) UpdateEmotion();
                 DebugLog(round);
 
                 if (_pivot == null) return;

@@ -804,7 +804,7 @@ namespace GoodForBusiness.Slimes
             if (verdict == Growth.BecomeVerdict.Wait) return;
             if (!_growRetry.CanTry(Time.time)) return;
             if (verdict == Growth.BecomeVerdict.DropFirst) DropHeldClientRpc(false);
-            if (GooSpawner.FromBaby(this, out var error)) return;
+            if (GooSpawner.FromBaby(this, out var error)) { _ignoreGate = false; return; }
             _growRetry.RecordFailure(Time.time);
             string next = _growRetry.GaveUp
                 ? "giving up until the save is loaded again"

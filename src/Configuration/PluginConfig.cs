@@ -954,7 +954,7 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("How far past the ship's hull box the walk map may reach, in metres.",
                     new AcceptableValueRange<float>(ConfigRules.WalkMapMetersMin, ConfigRules.WalkMapMetersMax)));
             WalkMapSliceMs = Bind(config, "Walk Map", "WalkMapSliceMs", ConfigRules.WalkMapSliceMsDefault,
-                new ConfigDescription("The most milliseconds per frame the landed walk map and the ground probe use while they build. Lower is smoother and slower.",
+                new ConfigDescription("The most milliseconds per frame that all sliced work shares: the walk map, the ground probe, the landing plan, the roof retry and the face texture upload. Lower is smoother and slower.",
                     new AcceptableValueRange<float>(ConfigRules.WalkMapSliceMsMin, ConfigRules.WalkMapSliceMsMax)));
             WalkMapWaitSeconds = Bind(config, "Walk Map", "WalkMapWaitSeconds", ConfigRules.WalkMapWaitDefault,
                 new ConfigDescription("After touchdown, slimes that need the landed walk map wait this many seconds for it, then start with what exists. 0 = never wait.",

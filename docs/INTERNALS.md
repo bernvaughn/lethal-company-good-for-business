@@ -185,3 +185,10 @@ A DLL-metadata test (`Tests/LateJoinSnapshotTests.cs`) fails if a NetworkVariabl
 - `Squeeze.SlipAllowed`: a PathBlocked or BodyBlocked refusal twice within 1.5 m, with a measured opening, a complete nav path of at most one hop and a clear segment, starts a scripted squeeze hop (the shaft hop RPC). `Squeeze.NeededOpening` is the number the log shows as "needs".
 - A shaft exit spot is free of players and slimes (`ShaftRoute.PickExit`, `RingCandidates`), and is re-checked while the slime is hidden. `ShaftRoute.OtherLevelLeg` sends a goal or climb on the other level to the shaft. `ScoutRoute.LegDistance` makes a Scout arrive only on the goal's level.
 
+
+## Sliced work and threads
+
+- `SliceTime` holds one `FrameBudget` for all sliced work. `WalkMapSliceMs` is the total per frame. Claimants: `walk map`, `probe`, `landing plan`, `roof retry`, `face upload`. A claimant alone gets the whole total. A claimant that was busy last frame keeps a fair share this frame. A step that has started still finishes, so each step must be small.
+- Code in `Task.Run` lives in `src/Logic` and uses no Unity call: `FaceTextureBuild.Build` and `WalkMapFinish.Compute`. The test project compiles that folder without game types, so a Unity call there breaks the build. The main thread reads every Unity value first and hands plain data over. The worker owns the walk graph until it ends; nothing is published before.
+- `FrameWatch` writes a `Long call` line for a mod call over 20 ms, once per step. A sliced job hands the longest step of its last pump to the open timer, so the line reads like `walk map refresh > walk map > floor filter`.
+- Face materials: a miss in `SlimeVisualFactory` queues the build once per key. A flat body shows until the face is ready. `FaceUploadDriver` makes one texture per frame.

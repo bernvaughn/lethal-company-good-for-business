@@ -129,7 +129,7 @@ namespace GoodForBusiness.Slimes
             var job = _job;
             double before = job.TotalMs;
             int frames = job.Frames;
-            SliceTime.Run(job);
+            SliceTime.Run(job, SliceTime.Probe);
             _work += job.TotalMs - before;
             _frames += job.Frames - frames;
             _longest = System.Math.Max(_longest, job.LongestMs);

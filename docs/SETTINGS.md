@@ -464,7 +464,7 @@ A door-size slime that grows inside the facility goes home. It walks to the near
 |---|---|---|
 | `WalkMapMaxNodes` | 20000 | The most ground and link nodes the landed walk map keeps (2000 to 200000). The nearest ground is kept first. |
 | `WalkMapMaxMeters` | 12 | How far past the ship's hull box the walk map may reach, in metres (2 to 60). |
-| `WalkMapSliceMs` | 4 | The most milliseconds per frame the walk map and the ground probe use while they build (1 to 16). Lower is smoother and slower. |
+| `WalkMapSliceMs` | 4 | The most milliseconds per frame that all sliced work shares: the walk map, the ground probe, the landing plan, the roof retry and the face texture upload (1 to 16). Lower is smoother and slower. |
 | `WalkMapWaitSeconds` | 2 | After touchdown, slimes that need the walk map wait this long for it, then start with what exists (0 to 10). 0 = never wait. |
 
 ### Testing

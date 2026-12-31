@@ -50,7 +50,7 @@ namespace GoodForBusiness.Slimes
                 }
 
                 if ((hatch || grow) && SessionGateHost.Closed)
-                    ModLog.Debug(SessionGate.HotkeyLine(hatch ? "hatch" : "grow"));
+                    ModLog.Info(SessionGate.HotkeyLine(hatch ? "hatch" : "grow"));
                 string msg;
                 bool showTip = true;
                 if (hatch)
