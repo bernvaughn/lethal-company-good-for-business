@@ -40,7 +40,7 @@ namespace GoodForBusiness.Slimes
                 var cfg = GoodForBusinessPlugin.ModConfig;
                 if (!cfg.CasinoReactToGames.Value || !OnCompany()) return;
                 var react = CasinoReaction.Decide(e);
-                int reacting = 0;
+                var reacting = new System.Collections.Generic.List<ReactingSlime>();
                 if (react == CasinoReact.None && e.Kind == CasinoEventKind.Result && ModLog.DebugOn)
                     ModLog.Debug($"Casino result {e.Game}: bet {e.Bet}, payout {e.Payout}, won flag {e.Won}, no reaction (tie or refund).");
                 if (react == CasinoReact.None || (react == CasinoReact.Watch && e.Kind == CasinoEventKind.Running)) return;
@@ -65,10 +65,10 @@ namespace GoodForBusiness.Slimes
                         continue;
                     }
                     s.HostCasinoReact(react, pos, CasinoReaction.Delay(UnityEngine.Random.value), e.Step);
-                    reacting++;
+                    reacting.Add(new ReactingSlime(d, seen, s.Goo != null && s.Goo.Casino != null && s.Goo.Casino.Resting));
                 }
                 if (e.Kind == CasinoEventKind.Result && ModLog.DebugOn)
-                    ModLog.Debug($"Casino result {e.Game}: bet {e.Bet}, payout {e.Payout}, won flag {e.Won}, reaction {react}{(react == CasinoReact.None ? " (tie or refund)" : "")}, {reacting} slime(s) react.");
+                    ModLog.Debug($"Casino result {e.Game}: bet {e.Bet}, payout {e.Payout}, won flag {e.Won}, reaction {react}{(react == CasinoReact.None ? " (tie or refund)" : "")}, {CasinoReaction.ReactLine(reacting)}.");
             }
             catch (Exception ex)
             {
