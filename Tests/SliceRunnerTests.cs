@@ -116,5 +116,86 @@ namespace GoodForBusiness.Tests
             clock.Now += 5.0; yield return "labels";
             clock.Now += 2.0;
         }
+
+        private static IEnumerator Labelled(Clock clock)
+        {
+            clock.Now += 1.0; yield return "small";
+            clock.Now += 5.0; yield return "big";
+            clock.Now += 2.0; yield return "medium";
+        }
+
+        [Fact]
+        public void LastPumpStep_NamesTheLongestStepOfThatPumpOnly()
+        {
+            var clock = new Clock();
+            var run = new SliceRunner(Labelled(clock));
+            run.Pump(() => clock.Now, 1000.0);
+            Assert.Equal("big", run.LongestStep);
+            Assert.Equal("big", run.LastPumpStep);
+            Assert.Equal(5.0, run.LastPumpStepMs, 6);
+        }
+
+        [Fact]
+        public void LastPumpStep_ResetsOnTheNextPump()
+        {
+            var clock = new Clock();
+            var run = new SliceRunner(Labelled(clock));
+            run.Pump(() => clock.Now, 0.5); // runs only the first step
+            Assert.Equal("small", run.LastPumpStep);
+            run.Pump(() => clock.Now, 0.5);
+            Assert.Equal("big", run.LastPumpStep);
+            run.Pump(() => clock.Now, 0.5);
+            Assert.Equal("medium", run.LastPumpStep);
+            Assert.Equal(2.0, run.LastPumpStepMs, 6);
+        }
+
+        [Fact]
+        public void Claimants_NeverPassTheTotal_InOneFrame()
+        {
+            var b = new FrameBudget();
+            double sum = 0;
+            foreach (var key in new[] { "a", "b", "c" })
+            {
+                double g = b.Grant(1, key, 4.0);
+                Assert.True(g <= 4.0 - sum + 1e-9);
+                b.Spend(1, key, g);
+                sum += g;
+            }
+            Assert.True(sum <= 4.0 + 1e-9);
+        }
+
+        [Fact]
+        public void ALoneClaimant_GetsTheWholeTotal()
+        {
+            var b = new FrameBudget();
+            Assert.Equal(4.0, b.Grant(1, "walk map", 4.0), 6);
+        }
+
+        [Fact]
+        public void TheFirstCaller_CannotStarveBusyClaimants()
+        {
+            var b = new FrameBudget();
+            // Frame 1: three claimants all use what they get. The first asker is greedy.
+            foreach (var key in new[] { "a", "b", "c" }) b.Spend(1, key, b.Grant(1, key, 6.0));
+            // Frame 2: the order stays the same. Each busy claimant still gets a share.
+            var grants = new System.Collections.Generic.List<double>();
+            foreach (var key in new[] { "a", "b", "c" })
+            {
+                double g = b.Grant(2, key, 6.0);
+                grants.Add(g);
+                b.Spend(2, key, g);
+            }
+            Assert.All(grants, g => Assert.True(g > 0.5));
+            Assert.True(grants[0] <= 2.0 + 1e-9); // the first gets an equal share, not everything
+        }
+
+        [Fact]
+        public void ASecondGrantInTheSameFrame_IsTheRestOfTheFirst()
+        {
+            var b = new FrameBudget();
+            double g = b.Grant(1, "plan", 4.0);
+            b.Spend(1, "plan", 1.5);
+            Assert.Equal(g - 1.5, b.Grant(1, "plan", 4.0), 6);
+        }
     }
 }
