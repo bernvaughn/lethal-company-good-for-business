@@ -112,6 +112,19 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<int> CaptureBlock = new NetworkVariable<int>(
             (int)CaptureVerdict.Busy, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        /// <summary>True while the host holds slimes until the first landing. Clients read it for the feed prompt.</summary>
+        public readonly NetworkVariable<bool> WaitsForLanding = new NetworkVariable<bool>(
+            false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        /// <summary>Host only. Set by a test hotkey grow so a baby still becomes a creature while the gate is closed.</summary>
+        private bool _ignoreGate;
+
+        private void PublishGate()
+        {
+            bool v = SessionGateHost.Closed;
+            if (WaitsForLanding.Value != v) WaitsForLanding.Value = v;
+        }
+
         /// <summary>Every spawned slime on this peer. Used by the public API.</summary>
         internal static readonly List<SlimeNetworkSync> All = new List<SlimeNetworkSync>();
 
@@ -220,7 +233,7 @@ namespace GoodForBusiness.Slimes
                 try { ApplyPending(); }
                 catch (System.Exception e) { ModLog.Warn($"Could not apply saved slime data: {e.Message}"); }
             }
-            if (IsServer) LateJoinResend.Hook(NetworkManager);
+            if (IsServer) { PublishGate(); LateJoinResend.Hook(NetworkManager); }
         }
 
         public override void OnNetworkDespawn()
@@ -492,6 +505,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Adds growth as if scrap of that value was fed. Returns false when refused.</summary>
         internal bool FeedFromApi(int amount)
         {
+            if (SessionGateHost.Closed) return false;
             if (!IsServer || !IsSpawned || amount <= 0 || IsFull || !HoldRules.FeedAllowed(HoldKind, IsCaptured) || SlimeKind == SlimeType.None) return false;
             var goo = GetComponent<BusinessGooAI>();
             if (goo != null && goo.isEnemyDead) return false;
@@ -731,6 +745,7 @@ namespace GoodForBusiness.Slimes
                 if (!IsServer || !IsSpawned) return;
                 if (IsHeldAny || GetComponent<BabySlimeItem>() != null) WatchHold();
                 PublishCaptureBlock();
+                PublishGate();
                 TickEmotion();
                 ClingerSafe.Run(ClingerRescueHost.Tick, "rescue host");
                 if (Time.time < _nextCheck) return;
@@ -784,6 +799,7 @@ namespace GoodForBusiness.Slimes
             if (item == null) return;
             var round = StartOfRound.Instance;
             if (round == null || round.elevatorTransform == null) return;
+            if (SessionGateHost.Closed && !_ignoreGate) return;
             var verdict = Growth.CheckBecome(Grown.Value, IsCaptured, SlimeEjection.IsEjecting(this), item.isHeld, item.isHeldByEnemy);
             if (verdict == Growth.BecomeVerdict.Wait) return;
             if (!_growRetry.CanTry(Time.time)) return;
@@ -873,6 +889,7 @@ namespace GoodForBusiness.Slimes
                 var round = StartOfRound.Instance;
                 const string act = "Feed";
                 if (round == null) return;
+                if (SessionGateHost.Closed) { LogRefused(act, SessionGate.RefusalReason, -1f, 0f); return; }
                 if (!itemRef.TryGet(out var itemObj)) { LogRefused(act, "item not found", -1f, 0f); return; }
                 var item = itemObj.GetComponent<GrabbableObject>();
                 if (item == null) { LogRefused(act, "not an item", -1f, 0f); return; }
@@ -974,6 +991,7 @@ namespace GoodForBusiness.Slimes
                 var round = StartOfRound.Instance;
                 const string act = "Feed clinger";
                 if (round == null) return;
+                if (SessionGateHost.Closed) { LogRefused(act, SessionGate.RefusalReason, -1f, 0f); return; }
                 PlayerControllerB? sender = null;
                 foreach (var p in round.allPlayerScripts)
                 {
@@ -1037,6 +1055,7 @@ namespace GoodForBusiness.Slimes
                 var round = StartOfRound.Instance;
                 const string act = "Bite";
                 if (round == null) return;
+                if (SessionGateHost.Closed) { LogRefused(act, SessionGate.RefusalReason, -1f, 0f); return; }
                 if (!HoldRules.FeedAllowed(HoldKind, IsCaptured)) { LogRefused(act, "slime is captured", -1f, 0f); return; }
                 if (Time.time < _nextBite) { LogRefused(act, "bite cooldown", -1f, 0f); return; }
                 PlayerControllerB? sender = null;
@@ -1138,6 +1157,7 @@ namespace GoodForBusiness.Slimes
             int need = Goo != null && Grown.Value
                 ? (int)System.Math.Min(int.MaxValue, SizeStages.NextThreshold(Goo.SizeStage.Value, Cost.Value, SizeConfig.CostsFor(SlimeKind)) - Fed.Value)
                 : TestHotkeys.FeedToGrow(Fed.Value, Cost.Value);
+            _ignoreGate = true;
             bool grewNow = ApplyFed(System.Math.Max(1, need), "", false);
             FedClientRpc(-1, default, grewNow, 0, "test", FeedTipRules.None);
             return true;

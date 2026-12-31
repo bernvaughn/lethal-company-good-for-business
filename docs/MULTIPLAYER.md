@@ -85,3 +85,7 @@ When a player joins, the client sends its mod version and the values of the sett
 | `[Cooking Slime] GrowthCost` | log only, copy the host's file | Terminal lore text only. |
 
 These settings stay per player and are not compared: visuals, volumes, bounce, hotkeys, `DebugLogging`, and the other settings that only the host reads.
+
+## First landing wait
+
+Before the ship lands for the first time in a session, slimes do not eat, grow or hatch. This keeps slime state still while players join. The host decides (`[General] WaitForFirstLanding`, default true) and publishes one flag on each slime, so a late joiner gets it with the rest of its sync. The gate stays open after the first landing until the lobby closes. It does not cover a late join in a later orbit: a mod that lets players join then can still change slimes while they sync.

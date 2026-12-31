@@ -529,13 +529,22 @@ namespace GoodForBusiness.Slimes
             var bite = biting ? BiteVerdictFor(local) : BiteVerdict.NotMedic;
             bool creature = _item == null;
             bool clinger = ClingerMeal.PromptOn(ClingerLocal.Find(local, out bool clingFlea), !isHeld && ClingerFeed.SlimeFreeLocal(_sync) && !(_bee != null && _bee.Away));
+            // Before the first landing the host refuses every feed. Show why, with no head shake. A baby in hand keeps the empty tip.
+            bool waits = _sync.WaitsForLanding.Value && !(heldNow is BabySlimeItem);
             _lastOtherPrompt = biting || clinger;
             _lastBabyInHand = false;
             _lastVerdict = FeedVerdict.NothingHeld;
             if (_feedCol != null) _feedCol.enabled = FeedRules.TriggerOn(creature, holdingItem, isHeld, !HoldRules.FeedAllowed(_sync.HoldKind, _sync.IsCaptured), _bee != null && _bee.Away, clinger);
             if (_trigger != null)
             {
-                if (clinger)
+                if (waits)
+                {
+                    _trigger.holdInteraction = false;
+                    _trigger.interactable = false;
+                    _trigger.hoverTip = _trigger.disabledHoverTip = SessionGate.Tip;
+                    _lastOtherPrompt = true;
+                }
+                else if (clinger)
                 {
                     var kind = clingFlea ? Clinger.SnareFlea : Clinger.TulipSnake;
                     _trigger.holdInteraction = false;
