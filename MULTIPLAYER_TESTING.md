@@ -154,3 +154,11 @@ With a host and one client: type `slimes list` on both. Check that both see the 
 - [ ] The client changes `[Feeding] NeverEatNames`: the client sees the settings tip. The client log lists the key with both values. The host log names the player.
 - [ ] A 0.1.2 client joins: the host log names the player after 20 seconds. The client sees no crash.
 - [ ] After the client leaves and loads a game alone, its own `NeverEatNames` applies again and its config file is unchanged.
+
+## Late join: carried items and chips bags
+
+Not yet play tested.
+
+1. Host with a Porter, a Forager and a Scavenger Slime, each carrying items (and a body for the Scavenger). Let a Casino Slime spit a chips bag.
+2. A second player joins now. After about 4 seconds, they see the carried items packed in each slime, and the chips bag shows its scan node and value.
+3. The host log has one `Late join: sent N carried items and M chips bags` line.
