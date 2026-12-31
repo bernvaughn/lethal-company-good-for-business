@@ -14,3 +14,9 @@
 - A `NetworkVariable` or `NetworkList` uses only `bool`, `int`, `float`, `ulong` or `FixedString128Bytes`.
 - Any other type throws on every spawn in game, though the build and the unit tests pass.
 - `Tests/NetworkVariableTypesTests.cs` guards this. Add a type to its list only after an in-game spawn proves it.
+
+## Test rules
+
+- A test never asserts on elapsed time. A benchmark prints time and asserts on counted work.
+- Never pass a clock value into code under test. Use a modelled cost.
+- `Tests/NoWallClockAssertTests.cs` guards this rule.
