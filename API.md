@@ -12,7 +12,7 @@ Other mods can ask about slimes, react to what happens to them and make a few re
 ## Version
 
 ```csharp
-int v = GoodForBusinessAPI.ApiVersion; // 2
+int v = GoodForBusinessAPI.ApiVersion; // 3
 ```
 
 `ApiVersion` is a property, not a `const`. Your mod reads the installed value at run time.
@@ -38,11 +38,14 @@ int v = GoodForBusinessAPI.ApiVersion; // 2
 | `GetSizeStage(slime)` | 0 for a baby. 1 for a grown baby item. A grown creature is 1 plus its size stage. The stage can go above 3 when `StageGrowthCosts` has more entries. `Capture` refuses a slime that is too big for the ship door (see `IsTooBigForShip`). |
 | `GetSizeFactor(slime)` | The slime's own size, 0.5 to 1.5. 0 for a non-slime. |
 | `IsTooBigForShip(slime)` | True for a grown slime at a size stage that is too big for the ship door (set by the `DoorLimitStage` setting). Same answer on every player's game. False for a baby and a non-slime. `Capture` refuses it. |
-| `CanCapture(slime)` | True when `Capture` would succeed now. No side effect. It uses the same rule as `Capture`. False for a captured slime, a non-slime and every refused state below. On a client it follows the host by about one network tick, and it says no until the host has sent its first answer. |
+| `CanHold(slime, kind)` | True when `HoldHostile` or `HoldFriendly` (by `SlimeHold` kind) would succeed now. Same rule as the call. |
+| `GetHold(slime)` | `SlimeHold.None`, `Hostile` or `Friendly`. |
+| `GetHolder(slime)` | The holder id. `""` for a creature carrying a baby with no call. null when not held. |
+| `CanCapture(slime)` | Old name of `CanHold(slime, Hostile)`. True when `Capture` would succeed now. No side effect. It uses the same rule as `Capture`. False for a captured slime, a non-slime and every refused state below. On a client it follows the host by about one network tick, and it says no until the host has sent its first answer. |
 | `GetRadius(slime)` | World radius of the slime's body in metres, so you can fit something round it. 0 for a non-slime. It changes as the slime grows or shrinks. |
 | `GetGrowthProgress(slime, out fed, out cost)` | True for a slime. `fed` and `cost` are the host's numbers. |
 | `GetEmotion(slime)` | `SlimeEmotion`: `Happy` (0), `Excited`, `Sad`, `Scared`, `Hurt`, `Watching` (6, a Casino Slime that watches a game: wide eyes with a highlight and a small open "ooh" mouth). |
-| `IsCaptured(slime)` | True while another mod holds the slime. |
+| `IsCaptured(slime)` | Old name: true while `GetHold` is `Hostile`. |
 | `GetCaptor(slime)` | The captor's plugin GUID, or `null`. |
 | `IsAboardShip(slime)` | True when the slime is inside the ship. |
 
@@ -54,8 +57,28 @@ int v = GoodForBusinessAPI.ApiVersion; // 2
 | `Hurt(slime, damage)` | Hits a grown slime through the normal damage path. A baby has no health, so it is refused. A hurt slime looks smaller and regrows over time. |
 | `Kill(slime)` | Kills a grown slime. The normal death message shows. |
 | `SetEmotion(slime, emotion, seconds)` | Shows a face for 0 to 600 seconds, then goes back to the mod's own choice. `Happy` is refused. |
-| `Capture(slime, captorId)` | Takes hold of the slime. Refused whenever `CanCapture` is false. See "Capturing a slime". |
-| `Release(slime, captorId)` | Gives the slime back. Only the captor's id works. |
+| `HoldHostile(slime, holderId)` | Hostile hold: the old `Capture`. Scared face. The holder parents and moves it. Refused whenever `CanHold` is false. See "Capturing a slime". |
+| `HoldFriendly(slime, holderId)` | Friendly hold: happy face. A baby may be marked before or after the carry starts. A grown slime is not moved by the mod; the holder parents it. |
+| `HoldFriendly(slime, holderId, seatHost, seatLocal)` | Grown slime only. Pins the rider to `seatLocal` in the space of the spawned `NetworkObject` on `seatHost` (or its parent), drawn from network state on every player's game. |
+| `ReleaseHold(slime, holderId)` | Ends a hold of either kind. Only the holder's id works. |
+| `Wiggle(slime)` | A short happy wiggle of a friendly baby on every player's game. Call it when the holder lands from a leap. The mod also does it by itself when the holder was fast and stops. |
+| `Capture(slime, captorId)` | Old name of `HoldHostile`. |
+| `Release(slime, captorId)` | Old name: gives back a hostile hold. Only the captor's id works. |
+
+### The two holds
+
+| | Hostile hold | Friendly hold |
+|---|---|---|
+| Face | Scared | Happy |
+| Baby | Held like an item (`isHeldByEnemy`, `parentObject`). The mod does not move it. A player cannot pick it up or feed it. | Same carry. A player can pick it up (this ends the hold, `OnHoldReleased`) and feed it. Idle animations run. |
+| Grown slime | The holder parents and moves it. | The holder moves it, or it rides on a seat (`HoldFriendly` with a seat). |
+| Baby grows | Waits until released (explicit call). A carried one drops first. | Leaves the hold by itself, placed next to the holder, then grows. |
+| Take-off inside the ship | Released | Stays aboard, still held |
+| Take-off outside | Left behind | Released and recalled like any slime |
+
+- Any creature that carries a baby with no API call is a hostile hold with holder id `""`. This covers a hoarding bug. `GetHold` says `Hostile`, `OnHeld` and `OnCaptured` fire, and it ends when the carry ends. `HoldFriendly` on it makes it friendly. Only an explicit hold (a real id) stops the mod from driving the slime.
+- Both holds also end by themselves at round end, when the holder or seat object is destroyed or despawned, and when the slime dies. A hold is never saved; a slime saved while held is saved at the holder's position, not held.
+- A long hold does not stop growth, hunger or timers. Nothing teleports the slime away.
 
 ### Capture rules
 
@@ -109,8 +132,10 @@ All events run on the Unity main thread on every player's game. If a listener th
 | `OnDied` | `GameObject slime, SlimeKind kind`. Fires when the death starts. The slime then swells and bursts into goo (or shrinks when `DeathBurst` is false). |
 | `OnDeathFinished` | `GameObject slime, SlimeKind kind, GameObject? deadSlime`. Fires when the shrink ends, just before the slime is despawned. `deadSlime` is the "Dead Slime" item, or null when none was left. The Dead Slime is a scrap item, not a slime. |
 | `OnEmotionChanged` | `GameObject slime, SlimeEmotion emotion` |
-| `OnCaptured` | `GameObject slime, string captorId` |
-| `OnReleased` | `GameObject slime, string captorId` |
+| `OnHeld` | `GameObject slime, string holderId, SlimeHold kind` |
+| `OnHoldReleased` | `GameObject slime, string holderId, SlimeHold kind`. Every ending, including a player's pickup. |
+| `OnCaptured` | Old name for a hostile `OnHeld`: `GameObject slime, string captorId`. The id is `""` for a creature carrying a baby. |
+| `OnReleased` | Old name for a hostile `OnHoldReleased`. |
 | `OnBecameCreature` | `GameObject baby, GameObject creature` |
 | `OnHappyDance` | `GameObject slime, SlimeKind kind, DanceReason reason`. Fires on every player's game when a slime starts the 6 second happy dance. Reason 1 is retired. `DanceReason`: `ItemMade` (0, Equipment), `MedicBite` (2), `ScoutReachedMain` (3), `BeehiveFound` (4, the Bee Lover slimed a hive), `LanternInside` (5), `GrewStage` (6), `BecameGrown` (7), `Rescued` (8, a Rescue Slime cut a player down), `CasinoJackpot` (9, a Casino Slime cheers a casino jackpot), `AteFromMedic` (10, a hurt slime ate from a giant Medic), `Distracting` (11, a Distraction Slime dances to draw a monster; fires once per lure), `LandedOnMoon` (12, a too-big slime lands from orbit; a 2.5 second dance). New values go at the end. |
 
@@ -141,6 +166,6 @@ internal static class GoodForBusinessLink
 }
 ```
 
-The full, compiling sample is in `examples/SoftDependencyExample/`. It also has a tiny captor: on the host, F8 holds the nearest slime that `CanCapture` allows at `GetRadius + 1` m above its start for 10 s, then calls `Release`. It stops early on `OnReleased`. CI builds it. It is never packaged.
+The full, compiling sample is in `examples/SoftDependencyExample/`. It also has a friendly holder: on the host, F9 pins the nearest grown slime to the local player for 10 s with `HoldFriendly` (seat), calls `Wiggle` once and stops on `OnHoldReleased`. It also has a tiny captor: on the host, F8 holds the nearest slime that `CanCapture` allows at `GetRadius + 1` m above its start for 10 s, then calls `Release`. It stops early on `OnReleased`. CI builds it. It is never packaged.
 
 To compile against the API, reference `GoodForBusiness.dll` from the installed mod.
