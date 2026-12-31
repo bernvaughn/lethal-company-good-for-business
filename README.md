@@ -2,7 +2,7 @@
 
 A Lethal Company mod. Find slime eggs, hatch them, feed them scrap and get a helpful slime.
 
-> **Status: first test release.** The owner has not finished the play tests. Nothing here is proven in a real lobby yet. Report problems on [GitHub issues](https://github.com/bernvaughn/lethal-company-good-for-business/issues). Checklists: `MULTIPLAYER_TESTING.md` and `COMPATIBILITY_TESTING.md`.
+> **Status: first public release.** The owner has play-tested it in single player across many moons. Multiplayer with friends is being tested now, so expect rough edges there and with very large herds. Report problems on [GitHub issues](https://github.com/bernvaughn/lethal-company-good-for-business/issues).
 
 ## Install
 
@@ -126,20 +126,6 @@ The numbers in the text follow your config. Rescue, Scavenger and Cooking entrie
 Type `slimes list` at the terminal, or pick the `SLIMES LIST` line on the `slimes` page. It shows one entry per living slime: kind, baby / grown / too big, size "N of 4", health as a bar (a baby has none), fed "x / y", and where it is (ship, deck, outside, facility or away). It reads state that every player already has, so a client sees the same list as the host. A grown slime that the host keeps unspawned in the save is not listed. The list shows 4 slimes per page, in a stable order, with a header like "63 slimes - page 2 of 16". At the plain terminal type `slimes list 2` for page 2 (the page names the next and previous commands). With Interactive Terminal API installed, press `D` for the next page and `A` for the previous one; `Back` from a slime returns to the same page.
 
 With Interactive Terminal API (WhiteSpike) installed, the list is interactive: move the cursor, select a slime to see its details and its lore entry. Without it, the plain page works. The mod builds and runs without that mod. A Bee Lover on a trip shows as "away", also for a player who joined during the trip.
-
-## Releasing
-
-A release is one click and one approval. No version is written by hand. The owner guide is `docs/RELEASING.md`.
-
-1. In each pull request, write the change under `## Unreleased` in `CHANGELOG.md`. Those lines become the release notes.
-2. On GitHub, open Actions, pick Release, click Run workflow, keep the branch `main`, and pick the bump: `patch`, `minor` or `major`. Pick `none` only for the first release (0.1.0): it releases the version already in the files.
-3. Wait for the run to reach the `thunderstore` environment, then approve the deployment.
-
-The run does this, in order: bump the version everywhere, build, test and check the package, then commit the bump to `main`, push the tag `vX.Y.Z`, make the GitHub release with the zip, and (after approval) publish that same zip to Thunderstore. The package is checked before the push, so a bad package never leaves a commit or a tag. The workflow refuses any branch but `main`, and two releases cannot run at once.
-
-A Thunderstore version cannot be replaced or deleted. Check the GitHub release before you approve. If the publish fails, the commit, tag and release stay: use "Re-run failed jobs" on the run. A version that is already on Thunderstore is skipped, so a re-run never publishes twice. Do not push a tag by hand: a tag does not start a release.
-
-`scripts/bump_version.py` raises the version in `src/PluginInfo.cs`, `GoodForBusiness.csproj`, `manifest.json` and `thunderstore.toml`, and turns `## Unreleased` into `## X.Y.Z - date`.
 
 ## Multiplayer
 
@@ -606,6 +592,15 @@ A door-size slime that grows inside the facility goes home. It walks to the near
 | `RetryMax` | `4` | How many times it checks again before it goes home. `0` goes home at once, as before (0 to 20). |
 | `BraveOnJobs` | `true` | A slime on a job is afraid only of a monster that targets it or just hit it. It ignores any other monster (and goes around it when it can). `false` gives the older behavior. |
 
+### Walk Map
+
+| Key | Default | Meaning |
+|---|---|---|
+| `WalkMapMaxNodes` | 20000 | The most ground and link nodes the landed walk map keeps (2000 to 200000). The nearest ground is kept first. |
+| `WalkMapMaxMeters` | 12 | How far past the ship's hull box the walk map may reach, in metres (2 to 60). |
+| `WalkMapSliceMs` | 4 | The most milliseconds per frame the walk map and the ground probe use while they build (1 to 16). Lower is smoother and slower. |
+| `WalkMapWaitSeconds` | 2 | After touchdown, slimes that need the walk map wait this long for it, then start with what exists (0 to 10). 0 = never wait. |
+
 ### Testing
 
 | Key | Default | Meaning |
@@ -617,13 +612,9 @@ A door-size slime that grows inside the facility goes home. It walks to the near
 | `SpawnAllKindsKey` | F11 | Spawns two slimes of every kind that is on: one grown (the largest size that fits the door) and one too big. So F11 spawns two slimes for each kind that is on. No babies. They spawn over a few frames. Press again for another set. |
 | `ShowShipExitKey` | F7 | Shows the ship exit for 20 seconds on any peer: a marker at the inside point, the threshold and the outside point, and an arrow along the normal. The same values go to the log, with the local player's ship-local position and facing, so you can report where the real door is. |
 
-### The ship exit
-
-One component (`ShipExit`) finds the real exit opening of the ship in use, once per ship, and every slime job reads only it: the ramp and deck checks, the aboard switch at the door, the door keep-out, launches at landing, the door shot, the too-big home point, the chain release, flying home, Distraction, and the Porter and Scavenger returns. The outward direction is always a hull axis (ship-local +-x or +-z): the room-box face the game's outside door point lies beyond. It is never taken from the ship origin or the door object. From that point, `DoorPointExit` marches inward until solid hull stands on both sides, which gives the threshold and width. The finder then gathers the other candidates (the door object, the door panels, the walk-map crossing, the inner room box face), each with its normal snapped to a hull axis (a raw normal more than 15 degrees off an axis is rejected) and also slid along the wall to the real gap, and accepts one only if it is a real opening: not inside a wall, clear from inside to outside, solid jambs on both sides, a width of 1 to 3.5 m, and a normal within 15 degrees of a hull axis. A passing door-point candidate wins. If none passes, the outside door point with the snapped axis and a 1.6 m width is used and a warning is logged; the door object is never used. The load log has one `Ship exit candidate` line per candidate (pass, or the rule it broke) and one `Ship exit chosen` line. It works on the standard ship and the two-story ship, with no fixed positions.
-
 ## Known limits
 
-- Not play-tested. Expect bugs.
+- Multiplayer is still being tested. Expect rough edges, more so with very large herds.
 - The look is a placeholder built from simple shapes. There are no models and no sounds.
 - The Bee Lover slime does not walk to the hive. It leaves and comes back.
 - No Equipment item on the Company moon.

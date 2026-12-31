@@ -43,3 +43,11 @@ Thunderstore package files live at the repository root: `manifest.json`, `icon.p
 ### Packages
 
 Every CI run builds the Thunderstore package with `tcli` and uploads it as an artifact. Download it and import it in r2modman with "Import local mod".
+
+## More points
+
+- The run refuses any branch but `main`. Two releases cannot run at once.
+- The package is checked before any push, so a bad package never leaves a commit or a tag.
+- Do not push a tag by hand. A tag does not start a release.
+- Check the GitHub release before you approve. A Thunderstore version cannot be replaced or deleted.
+- `scripts/bump_version.py` raises the version in `src/PluginInfo.cs`, `GoodForBusiness.csproj`, `manifest.json` and `thunderstore.toml`. It turns `## Unreleased` into `## X.Y.Z - date`.
