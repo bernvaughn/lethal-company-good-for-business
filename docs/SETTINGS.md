@@ -2,7 +2,7 @@
 
 The config file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`.
 
-The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults below come from the code. The LethalConfig menu has not been tested.
+The file is `BepInEx/config/com.bernvaughn.GoodForBusiness.cfg`. The defaults below come from the code. Every description starts with a tag. `[Host]`: the host decides and a client's value has no effect. `[Each player]`: your own look, sound or log. `[All players must match]`: every player needs the same value. `[Restart]`: the game reads it only at load. LethalConfig lists every setting but marks all of them "may require a restart" and has no host-only mark, so use the tags. A very high upper limit (for example Slime Egg `Rarity`) makes the slider hard to drag: type the number in the box. The LethalConfig menu has not been play tested.
 
 ### General
 

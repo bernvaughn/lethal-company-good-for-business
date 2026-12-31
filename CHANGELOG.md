@@ -4,6 +4,9 @@
 
 - Save safety: the save has a format number. A bad, unknown or newer grown slime entry no longer breaks loading or erases data, and a save or load error in a slime item can no longer stop the game's own item loop. Tests now round-trip every kind and state.
 - New: one short HUD tip at the first egg, hatch, feed, grown slime and too-big slime, once per save for each player. `[General] ShowFirstTimeTips` (default true) turns them off.
+- Every setting description starts with a scope tag (`[Host]`, `[Each player]` or `[All players must match]`), and settings read only at load also carry `[Restart]`. No default, key or range changed.
+- MoreCompany hardening for lobbies above four players: the Scavenger death check is bounds-checked and drops a dead player who left, and the Lethal Casino Plus game owner lookup skips slots with no player. A test covers 32 players.
+- COMPATIBILITY_TESTING.md has the code review notes and the exact owner steps for LethalConfig and MoreCompany. Neither is play tested yet.
 
 ## 0.1.2 - 2026-12-31
 

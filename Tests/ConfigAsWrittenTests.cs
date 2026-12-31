@@ -69,7 +69,7 @@ namespace GoodForBusiness.Tests
             while (dir != null && !File.Exists(Path.Combine(dir.FullName, "src", "Configuration", "PluginConfig.cs"))) dir = dir.Parent;
             Assert.NotNull(dir);
             var text = File.ReadAllText(Path.Combine(dir!.FullName, "src", "Configuration", "PluginConfig.cs"));
-            Assert.Contains("config.Bind(\"General\", \"DebugLogging\", true,", text);
+            Assert.Contains("Bind(config, \"General\", \"DebugLogging\", true,", text);
         }
 
         [Fact]
