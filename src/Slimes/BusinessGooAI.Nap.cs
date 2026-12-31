@@ -169,7 +169,7 @@ namespace GoodForBusiness.Slimes
             return best;
         }
 
-        internal static int HeadHomeSignal(StartOfRound round) => HeadHomeNow() ? 1 : 0;
+        internal static int HeadHomeSignal() => HeadHomeNow() ? 1 : 0;
 
         /// <summary>The turn-back distance of this slime, stored while it is awake so the napper can test monsters without a tick.</summary>
         private void NapStoreTurnBack(float turnBack) => _napTurnBack = turnBack;

@@ -130,7 +130,7 @@ namespace GoodForBusiness.Slimes
             s.AnyHurtPlayer = hurt;
             s.AnyInFacility = inside;
             s.AnyPlayerNear30 = near30;
-            s.HeadHome = BusinessGooAI.HeadHomeSignal(round);
+            s.HeadHome = BusinessGooAI.HeadHomeSignal();
             s.WanderSwitch = GoodForBusinessPlugin.ModConfig.SlimesWander.Value ? 1 : 0;
             var enemies = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
             int monsters = 0;
