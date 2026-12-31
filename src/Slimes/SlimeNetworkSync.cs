@@ -87,9 +87,9 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<FixedString128Bytes> Captor = new NetworkVariable<FixedString128Bytes>(
             default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
-        /// <summary>The host's capture verdict for a free slime, as a CaptureVerdict byte. Clients read it for CanCapture. Busy until the host publishes.</summary>
-        public readonly NetworkVariable<byte> CaptureBlock = new NetworkVariable<byte>(
-            (byte)CaptureVerdict.Busy, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        /// <summary>The host's capture verdict for a free slime, as a CaptureVerdict int. Clients read it for CanCapture. Busy until the host publishes.</summary>
+        public readonly NetworkVariable<int> CaptureBlock = new NetworkVariable<int>(
+            (int)CaptureVerdict.Busy, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
         /// <summary>Every spawned slime on this peer. Used by the public API.</summary>
         internal static readonly List<SlimeNetworkSync> All = new List<SlimeNetworkSync>();
@@ -267,7 +267,7 @@ namespace GoodForBusiness.Slimes
 
         private void PublishCaptureBlock()
         {
-            byte v = (byte)CaptureRules.StateVerdict(ReadCaptureFacts());
+            int v = (int)CaptureRules.StateVerdict(ReadCaptureFacts());
             if (CaptureBlock.Value != v) CaptureBlock.Value = v;
         }
 
