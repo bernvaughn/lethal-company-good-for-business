@@ -57,6 +57,7 @@ All mod data lives in the current save slot, as ES3 keys and as the one int the 
 | `GoodForBusiness_GrownSlimes` | One JSON string: `{"v":1,"slimes":[...]}`. One record per grown slime. |
 | `GoodForBusiness_GrownSlimes_Unreadable` | A copy of grown slime data this build could not read. The mod never reads it. It is deleted when the crew is fired. |
 | `GoodForBusiness_LoreScans` | The kinds the crew scanned, as names separated by commas. |
+| `GoodForBusiness_FirstTips` | Which first-time HUD tips the host saw. A joining client keeps its own record in the separate file `GoodForBusiness_ClientTips`. |
 | Egg item int | The kind id (the `SlimeType` number). |
 | Baby item int | Bits 0-3 kind, bit 4 grown, bits 5-23 fed total, bits 24-30 size code. Forager (15) fills the kind bits. A 16th kind needs a new format, and a test fails until it has one. |
 | Dead Slime item int | The kind id. |
