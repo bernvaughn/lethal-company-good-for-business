@@ -84,4 +84,40 @@ namespace GoodForBusiness.Logic
 
         public static string SkippedLine(string kind) => $"Slime ladder jump skipped ({kind}): elevator shaft link.";
     }
+
+    /// <summary>
+    /// The shaft crossing as a super jump flight in two legs: a low hop to the near column point, then a rise or fall inside the
+    /// column to the far column point. Pure maths, so every peer draws the same flight.
+    /// </summary>
+    public static class ShaftJump
+    {
+        public const float HopPeak = DoorRoute.HopPeak;
+
+        public static float ShaftSeconds(float dy)
+        {
+            if (float.IsNaN(dy)) dy = 0f;
+            return Math.Max(0.8f, Math.Min(2.2f, 0.5f + 0.035f * Math.Abs(dy)));
+        }
+
+        /// <summary>The leg times: the hop, then the shaft leg.</summary>
+        public static float[] Durations((float x, float y, float z) from, (float x, float y, float z) nearColumn, (float x, float y, float z) farColumn) =>
+            new[] { DoorRoute.HopSeconds(DoorRoute.Dist(from, nearColumn)), ShaftSeconds(farColumn.y - nearColumn.y) };
+
+        public static float Total(float[] legs) => DoorRoute.Total(legs);
+
+        public static (float x, float y, float z) Position((float x, float y, float z) from, (float x, float y, float z) nearColumn, (float x, float y, float z) farColumn,
+            float[] legs, bool down, float t)
+        {
+            if (float.IsNaN(t) || t < 0f) t = 0f;
+            float hop = Math.Max(0f, legs[0]), shaft = Math.Max(0f, legs[1]);
+            if (t < hop) return LaunchPath.Position(from, nearColumn, t, hop, HopPeak);
+            t -= hop;
+            if (t >= shaft) return farColumn;
+            float f = shaft <= 0f ? 1f : t / shaft;
+            float e = down ? f * f : 1f - (1f - f) * (1f - f);
+            return (nearColumn.x + (farColumn.x - nearColumn.x) * f,
+                nearColumn.y + (farColumn.y - nearColumn.y) * e,
+                nearColumn.z + (farColumn.z - nearColumn.z) * f);
+        }
+    }
 }

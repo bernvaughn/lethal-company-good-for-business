@@ -13,13 +13,13 @@ namespace GoodForBusiness.Slimes
     /// </summary>
     public partial class BusinessGooAI
     {
-        private enum ShaftPhase { None, In, Hidden, Out }
+        private enum ShaftPhase { None, In, Hidden, Out, Fly, Column }
 
         private struct ShaftCross
         {
             public ShaftPhase Phase;
             public float Until, HiddenSince;
-            public Vector3 FarColumn, Exit, Start, Final;
+            public Vector3 FarColumn, NearColumn, Exit, Start, Final;
             public ShaftLeg Dir;
             public string Why;
         }
@@ -122,6 +122,7 @@ namespace GoodForBusiness.Slimes
                 Phase = ShaftPhase.In,
                 Until = Time.time + 1f,
                 FarColumn = new Vector3(s.CenterX, farLand.y, s.CenterZ),
+                NearColumn = nearColumn,
                 Exit = spots[idx],
                 Start = pos,
                 Final = final,
@@ -132,9 +133,46 @@ namespace GoodForBusiness.Slimes
             _ladderTries.Reset();
             _stuck.NoteHop();
             _plan.HopStarted();
+            if (SuperJumpOn && _sync != null && TryStartShaftFlight(round, pos, nearColumn, down)) return true;
             PlayEject(false);
             ShaftHopClientRpc(ship.InverseTransformPoint(pos), ship.InverseTransformPoint(nearColumn));
             return true;
+        }
+
+        /// <summary>Host only. Sends the super jump flight through the shaft. False (nothing changed) when it cannot start.</summary>
+        private bool TryStartShaftFlight(StartOfRound round, Vector3 pos, Vector3 nearColumn, bool down)
+        {
+            try
+            {
+                var far = _shaft.FarColumn;
+                var charge = ChargeFor(round, Mathf.Abs(far.y - nearColumn.y), false);
+                var legs = ShaftJump.Durations((pos.x, pos.y, pos.z), (nearColumn.x, nearColumn.y, nearColumn.z), (far.x, far.y, far.z));
+                float hz = SuperJumpBoing.BaseHz(SizeStage.Value, MaxSizeStage());
+                ShaftJumpClientRpc(pos, far, nearColumn, charge.Seconds, hz, charge.Strength, down);
+                _shaft.Phase = ShaftPhase.Fly;
+                _shaft.Until = Time.time + charge.Seconds + ShaftJump.Total(legs) + 0.5f;
+                return true;
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.TryStartShaftFlight", faultEx, this);
+                return false;
+            }
+        }
+
+        /// <summary>Every peer. The super jump through the shaft: wind-up, hop into the column, rise or fall, landing squash.</summary>
+        [ClientRpc]
+        private void ShaftJumpClientRpc(Vector3 from, Vector3 to, Vector3 nearColumn, float windUp, float hz, float strength, bool down)
+        {
+            try
+            {
+                _boingHz = hz;
+                SlimeLaunch.Begin(_sync!, this, from, to, 0f, 0f, 0f, true, false, nearColumn, default, windUp, true, strength, true, true, down);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BusinessGooAI.ShaftJumpClientRpc", faultEx, this);
+            }
         }
 
         /// <summary>Host only, every frame.</summary>
@@ -157,12 +195,20 @@ namespace GoodForBusiness.Slimes
                     _shaft.Until = Time.time + ShaftRoute.PauseSeconds;
                     ShaftHideClientRpc(true, ship.InverseTransformPoint(_shaft.FarColumn));
                     break;
+                case ShaftPhase.Fly:
+                    // Settle every peer at the far column, even when a flight was cancelled or missed.
+                    ShaftHideClientRpc(false, ship.InverseTransformPoint(_shaft.FarColumn));
+                    _shaft.Phase = ShaftPhase.Column;
+                    _shaft.HiddenSince = Time.time;
+                    _shaft.Until = Time.time;
+                    break;
+                case ShaftPhase.Column:
                 case ShaftPhase.Hidden:
                     // Never pop out onto a player: wait up to 5 s.
                     if (PlayerWithin(_shaft.Exit, ShaftRoute.PlayerClearMeters) && Time.time - _shaft.HiddenSince < 5f) { _shaft.Until = Time.time + 0.5f; break; }
                     _shaft.Phase = ShaftPhase.Out;
                     _shaft.Until = Time.time + 1f;
-                    ShaftHideClientRpc(false, ship.InverseTransformPoint(_shaft.FarColumn));
+                    if (_shaft.Phase == ShaftPhase.Hidden) ShaftHideClientRpc(false, ship.InverseTransformPoint(_shaft.FarColumn));
                     PlayLaunchPop();
                     ShaftHopClientRpc(ship.InverseTransformPoint(_shaft.FarColumn), ship.InverseTransformPoint(_shaft.Exit));
                     break;
@@ -215,6 +261,7 @@ namespace GoodForBusiness.Slimes
         {
             try
             {
+                if (!hide) SlimeLaunch.Cancel(_sync);
                 var round = StartOfRound.Instance;
                 if (round != null && round.elevatorTransform != null && transform.parent != round.elevatorTransform)
                     transform.SetParent(round.elevatorTransform, true);
