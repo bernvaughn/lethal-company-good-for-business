@@ -14,6 +14,13 @@ namespace GoodForBusiness.Patches
             {
                 GooSpawner.ResetForLeave();
                 GooRoundEnd.Reset();
+                // Per-session statics that held slime or casino objects. A rejoin must start clean.
+                SlimeEjection.Clear();
+                SlimeLaunch.Clear();
+                ScavengerDeaths.Clear();
+                LandingLaunchHost.Reset();
+                GrownSlimeStore.Clear(false);
+                Compat.CasinoWatch.Reset();
             }
             catch (System.Exception faultEx)
             {
