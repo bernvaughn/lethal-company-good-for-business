@@ -36,7 +36,7 @@ Every player in the lobby needs the mod and the host's config.
 | Porter | Olive backpack with a bedroll | Carries items that players dropped or ordered to the ship, and opens the dropship. A too-big one carries more, leaps to the dropship and spits the items into the ship. | |
 | Distraction | Hazard orange with a flashing beacon | Draws a chasing monster away from the crew, dancing as it goes. It holds turrets off. | |
 | Scavenger | A grey-green body bag | Hauls dead monster bodies and Dead Slimes to the ship. A too-big one brings back dead crewmates. | Sell Bodies |
-| Casino | Deep red, in a tux and top hat | At the Company it jumps into the casino, watches the games and cheers or slumps. Feed it a worthless item or a key for a lucky feed that can pay chips. A too-big one spits out chips. | Lethal Casino |
+| Casino | Deep red, in a tux and top hat | At the Company it jumps into the casino, watches the games and cheers or slumps, and a grown one watching you slowly raises your casino luck. Feed it a worthless item or a key for a lucky feed that can pay chips. A too-big one spits out chips. | Lethal Casino |
 | Forager | A tan wicker basket | Collects loose outdoor items that no player has held. A too-big one carries several. | |
 | Cooking | Purple pot with a chef hat | A grown one is a living crockpot: feed it ingredients and it spits out the dish. A too-big one brings back raw ingredients. | Farm and Cook |
 | Medic | A party cake with a cherry | Goes to a badly hurt player. Press E with empty hands for a bite that heals 20 health. It shrinks with each bite. | |

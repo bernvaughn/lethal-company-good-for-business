@@ -80,6 +80,13 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<float> LightFactor = new NetworkVariable<float>(
             1f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        /// <summary>Lucky charm: the charmed player's client id plus one, 0 for none. The host writes it; every peer reads it.</summary>
+        public readonly NetworkVariable<ulong> CharmTarget = new NetworkVariable<ulong>(
+            0UL, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        /// <summary>Lucky charm: the luck level the charmed player's slimes give together (0 to 1).</summary>
+        public readonly NetworkVariable<float> CharmLevel = new NetworkVariable<float>(
+            0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
         public readonly NetworkVariable<float> SizeFactor = new NetworkVariable<float>(
             1f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 

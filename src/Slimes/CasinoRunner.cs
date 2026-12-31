@@ -87,6 +87,24 @@ namespace GoodForBusiness.Slimes
         /// <summary>True when this visit watches the game at that position (within 1 m), so the slime reacts to it at any distance.</summary>
         public bool Watches(Vector3 game) => Active && ((_gamePos.HasValue && Vector3.Distance(_gamePos.Value, game) <= 1f) || (_watchGame.HasValue && Vector3.Distance(_watchGame.Value, game) <= 1f));
         private Vector3? _watchGame;
+        /// <summary>
+        /// The player this slime charms now, or null. True only inside the casino, with a watched player, a chosen game, a held watch spot
+        /// (not touring) and the player within the charm distance of that game. The caller checks size, setting and holds.
+        /// </summary>
+        public PlayerControllerB? CharmedPlayer(Vector3 pos, out float playerMeters)
+        {
+            playerMeters = float.MaxValue;
+            if (_phase != CasinoVisitPhase.Inside || !_hold || !_gamePos.HasValue || !_watchedId.HasValue || !CasinoWatch.Inside(pos)) return null;
+            if (Flat(pos, _goal) > SpotReach) return null;
+            foreach (var p in CasinoWatch.PlayersInside())
+            {
+                if (p.actualClientId != _watchedId.Value) continue;
+                playerMeters = Flat(p.transform.position, _gamePos.Value);
+                return p;
+            }
+            return null;
+        }
+
         public Vector3 Goal => _crossingFoot ?? _goal;
         /// <summary>Where this slime rests when no game can be watched (null when it does not rest). Other slimes keep apart from it.</summary>
         public Vector3? RestSpot => _restSpot;
