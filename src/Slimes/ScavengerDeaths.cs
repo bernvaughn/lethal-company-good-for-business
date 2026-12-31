@@ -81,6 +81,13 @@ namespace GoodForBusiness.Slimes
                     snap.Cocoon = snap.Wrapped ? HungToDryApi.CocoonPosition(p) : null;
                     continue;
                 }
+                // A dead player who left the lobby leaves a slot nobody can fetch from. Drop its record.
+                if (p.disconnectedMidGame)
+                {
+                    if (Known.Remove(i)) { Queue.Remove(i); Records.Remove(i); }
+                    Snapshots.Remove(i);
+                    continue;
+                }
                 if (Known.Add(i))
                 {
                     if (!Snapshots.TryGetValue(i, out var rec)) rec = new DeathRecord { Player = i };

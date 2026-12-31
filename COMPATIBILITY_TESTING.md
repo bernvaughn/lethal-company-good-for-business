@@ -35,15 +35,28 @@ Each mod also has a unit test with a fake assembly that lacks each name in turn 
 
 ## MoreCompany
 
-- [ ] Play with 5 or more players, or the 5th slot.
-- [ ] A fifth player can pick up an egg, feed a slime and see the hatch.
-- [ ] A player who joins late sees every slime.
+Code review (done, not a play test): no array is sized for four players, no bitmask uses the player index, and no loop caches `allPlayerScripts.Length`. Three small fixes went in: the Scavenger death check is bounds-checked, a dead player who left no longer stays a death record, and the Lethal Casino Plus owner lookup skips slots with no player. A harness test assigns trips for 32 players.
+
+Owner steps (5 or more players, MoreCompany on every player):
+
+- [ ] Player 5 or later picks up an egg, feeds a slime and sees the hatch.
+- [ ] A slime of each kind with a hurt 5th+ player: Medic goes to that player, Rescue frees that player if wrapped.
+- [ ] Kill the 5th+ player outside. The Scavenger (too-big) brings the body. Check the log has no exception.
+- [ ] A player joins late and sees every slime and egg.
+- [ ] The 5th+ player dies, then leaves the lobby. The Scavenger drops the job and the log has no exception.
 
 ## LethalConfig
 
-- [ ] The config menu lists the GoodForBusiness settings.
-- [ ] A change by the host takes effect. Check the cost after a change.
-- [ ] A change by the client does not change host gameplay.
+Code review (done, not a play test): LethalConfig 1.4.6 builds a control for bool, int, float, string and enum settings, and ours use only those (including `Key`). About 260 settings list. LethalConfig marks every automatic setting "may require a restart" and has no host-only mark, so each description now starts with a tag: `[Host]`, `[Each player]` or `[All players must match]`, plus `[Restart]` for settings read only at load. Tests check that every setting has a tag row. The slider for a setting with a very high limit is hard to drag: type the number in the box.
+
+Owner steps (LethalConfig installed):
+
+- [ ] Open the config menu from the main menu and in a lobby. Scroll every GoodForBusiness section.
+- [ ] The BepInEx log has no `No UI component found` and no exception for GoodForBusiness.
+- [ ] Change a `[Restart]` setting (Slime Egg `Rarity`). Restart the game and check the new value took effect.
+- [ ] Change a live setting (Bounce `BounceFactor`). Check it works with no restart.
+- [ ] Type an out-of-range number. Check one error in the log and that the setting returns to its default.
+- [ ] As a client in a lobby, change a `[Host]` setting (Medic Slime `BiteHeal`). Check the host's game does not change.
 
 ## Water and quicksand (owner play test)
 

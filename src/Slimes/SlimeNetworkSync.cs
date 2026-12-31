@@ -688,7 +688,7 @@ namespace GoodForBusiness.Slimes
             }
 
             bool food = FoodCheck.IsFood(item);
-            int mult = GoodForBusinessPlugin.ModConfig.FoodMultiplier.Value;
+            int mult = Configuration.SessionSettings.Get(GoodForBusinessPlugin.ModConfig.FoodMultiplier);
             int value = FoodRules.FedAmount(HeldItems.FeedValue(item), food, mult);
             string note = FeedRules.FedNote(value, FoodRules.BonusApplies(food, mult), mult);
             string itemLabel = item.itemProperties != null ? item.itemProperties.itemName : "item";
@@ -761,7 +761,7 @@ namespace GoodForBusiness.Slimes
             float d = baby != null ? baby.ReachDistance(eye) : -1f;
             if (d < 0f) d = (player.transform.position - transform.position).magnitude;
             distance = d;
-            limit = GoodForBusinessPlugin.ModConfig.SnareFleaReachMeters.Value;
+            limit = Configuration.SessionSettings.Get(GoodForBusinessPlugin.ModConfig.SnareFleaReachMeters);
             return d <= limit;
         }
 
@@ -803,7 +803,7 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             var goo = Goo;
             int hpBefore = goo != null ? goo.enemyHP : 0;
-            int step = MedicBites.HealthStep(SlimeHealth.ForStage(SlimeHealth.Parse(cfg.GrownSlimeHealthPerSizeStage.Value), 0), cfg.MedicBiteSteps.Value);
+            int step = MedicBites.HealthStep(SlimeHealth.ForStage(SlimeHealth.Parse(Configuration.SessionSettings.Get(cfg.GrownSlimeHealthPerSizeStage)), 0), Configuration.SessionSettings.Get(cfg.MedicBiteSteps));
             var verdict = MedicBites.Check(SlimeKind, Grown.Value && goo != null, hpBefore, step, sender.health, MedicBites.MaxPlayerHealth, sender.isPlayerDead);
             if (verdict != BiteVerdict.Ok) { LogRefused(act, "verdict " + verdict, dist, limit); return; }
 

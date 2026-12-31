@@ -96,6 +96,18 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void Assign_32Players_EachHurtPlayerGetsOneSlime()
+        {
+            var players = new List<TripPlayer>();
+            for (int i = 0; i < 32; i++) players.Add(Player(i < 6 ? 10 + i : 100, straight: 5f + i));
+            var r = PlayerInsideTrip.Assign(players, 4, 50, (p, s) => Slime(10f + s));
+            Assert.Equal(4, r.Count);
+            Assert.Equal(4, new HashSet<int>(r.ConvertAll(x => x.slime)).Count);
+            Assert.Equal(4, new HashSet<int>(r.ConvertAll(x => x.player)).Count);
+            Assert.All(r, x => Assert.InRange(x.player, 0, 5));
+        }
+
+        [Fact]
         public void Assign_HealthyPlayerGetsNobody()
         {
             var r = PlayerInsideTrip.Assign(new[] { Player(50) }, 1, 50, (p, s) => Slime(10f));

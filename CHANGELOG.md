@@ -5,10 +5,14 @@
 - A missing optional mod now logs one Info line (it was Debug). Interactive Terminal API has type and member checks, and its slime list only registers when the link is ready.
 - Calls into Lethal Casino, Casino Plus, JPOG Raptor, Shopping Cart, Sell Bodies and Farm and Cook turn their feature off with one log line on the first failure. They no longer fail again every frame. A test rejects a silent catch in `src/Compat`.
 - COMPATIBILITY_TESTING.md lists the tested version of each optional mod.
+- Version and settings check on join. A client with another mod version, or different values for the settings in docs/MULTIPLAYER.md, sees one HUD tip and a log listing. The host log names the player. For a short list of gameplay settings the client uses the host's values in memory for the session; no config file is changed.
 - A player who joins late now sees what the Porter, Forager and Scavenger slimes carry, and the chips bags the Casino Slime made (with their scan node). The host sends them again to the new player only. A play test has not checked this.
 - A new test scans the code for a sound, particle, face or tip that starts only under a host check.
 - Save safety: the save has a format number. A bad, unknown or newer grown slime entry no longer breaks loading or erases data, and a save or load error in a slime item can no longer stop the game's own item loop. Tests now round-trip every kind and state.
 - New: one short HUD tip at the first egg, hatch, feed, grown slime and too-big slime, once per save for each player. `[General] ShowFirstTimeTips` (default true) turns them off.
+- Every setting description starts with a scope tag (`[Host]`, `[Each player]` or `[All players must match]`), and settings read only at load also carry `[Restart]`. No default, key or range changed.
+- MoreCompany hardening for lobbies above four players: the Scavenger death check is bounds-checked and drops a dead player who left, and the Lethal Casino Plus game owner lookup skips slots with no player. A test covers 32 players.
+- COMPATIBILITY_TESTING.md has the code review notes and the exact owner steps for LethalConfig and MoreCompany. Neither is play tested yet.
 
 ## 0.1.2 - 2026-12-31
 

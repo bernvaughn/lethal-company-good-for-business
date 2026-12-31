@@ -700,8 +700,10 @@ namespace GoodForBusiness.Slimes
                 return !_body.deactivated && !_body.isHeld && !_body.isHeldByEnemy && !_body.isInShipRoom && !_body.isInElevator;
             if (_death != null)
             {
-                var p = StartOfRound.Instance.allPlayerScripts[_death.Player];
-                if (p == null || !p.isPlayerDead) return false;
+                var scripts = StartOfRound.Instance.allPlayerScripts;
+                if (_death.Player < 0 || _death.Player >= scripts.Length) return false;
+                var p = scripts[_death.Player];
+                if (p == null || !p.isPlayerDead || p.disconnectedMidGame) return false;
                 if (_phase == ScavPhase.ToDoor || _phase == ScavPhase.Inside)
                 {
                     var body = SlimeCarry.BodyOf(_death.Player);

@@ -174,7 +174,7 @@ namespace GoodForBusiness.Compat
             var round = StartOfRound.Instance;
             if (owner == null || round == null || round.allPlayerScripts == null) return null;
             foreach (var p in round.allPlayerScripts)
-                if (p != null && p.actualClientId == owner.Value) return p.transform.position;
+                if (p != null && p.isPlayerControlled && p.actualClientId == owner.Value) return p.transform.position;
             return null;
         }
 
