@@ -33,6 +33,8 @@ namespace SoftDependencyExample
             if (_linked) GoodForBusinessLink.Tick(Logger, Keyboard.current != null && Keyboard.current.f8Key.wasPressedThisFrame);
             // F9 on the host gives the nearest grown slime a ride on the local player for 10 seconds.
             if (_linked) GoodForBusinessLink.TickRider(Logger, Keyboard.current != null && Keyboard.current.f9Key.wasPressedThisFrame);
+            // F7 on the host keeps the state of the nearest baby, then spawns it again in front of the player.
+            if (_linked) GoodForBusinessLink.TickBaby(Logger, Keyboard.current != null && Keyboard.current.f7Key.wasPressedThisFrame);
         }
     }
 
@@ -139,6 +141,34 @@ namespace SoftDependencyExample
             _rider = best;
             _riderUntil = Time.time + HoldSeconds;
             log.LogInfo($"Riding {Describe(best)} for {HoldSeconds} s");
+        }
+
+        private static int _babyState;
+
+        /// <summary>A baby that waits: first press keeps GetBabyState, the next spawns it with SpawnBaby and holds it (host only).</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static void TickBaby(BepInEx.Logging.ManualLogSource log, bool keyPressed)
+        {
+            if (!keyPressed || !NetworkManager.Singleton.IsHost) return;
+            var player = GameNetworkManager.Instance?.localPlayerController;
+            if (player == null) return;
+            if (_babyState == 0)
+            {
+                float bestDistance = float.MaxValue;
+                foreach (var slime in GoodForBusiness.GoodForBusinessAPI.GetAllSlimes())
+                {
+                    int state = GoodForBusiness.GoodForBusinessAPI.GetBabyState(slime);
+                    float d = (slime.transform.position - player.transform.position).sqrMagnitude;
+                    if (state != 0 && d < bestDistance) { _babyState = state; bestDistance = d; }
+                }
+                log.LogInfo(_babyState == 0 ? "No baby near" : $"Kept baby state {_babyState}");
+                return;
+            }
+            var baby = GoodForBusiness.GoodForBusinessAPI.SpawnBaby(_babyState, player.transform.position + player.transform.forward * 1.5f);
+            _babyState = 0;
+            if (baby == null) { log.LogInfo("SpawnBaby was refused"); return; }
+            GoodForBusiness.GoodForBusinessAPI.HoldFriendly(baby, ExamplePlugin.Guid);
+            log.LogInfo($"Spawned {Describe(baby)} and held it");
         }
 
         private static string Describe(GameObject o) =>

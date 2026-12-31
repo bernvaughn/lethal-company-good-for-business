@@ -122,11 +122,36 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void Takeoff_outcomes_of_each_hold()
         {
-            Assert.Equal(HoldTakeoff.Release, HoldRules.AtTakeoff(H, true));
-            Assert.Equal(HoldTakeoff.LeaveBehind, HoldRules.AtTakeoff(H, false));
-            Assert.Equal(HoldTakeoff.None, HoldRules.AtTakeoff(F, true));
-            Assert.Equal(HoldTakeoff.ReleaseAndRecall, HoldRules.AtTakeoff(F, false));
-            Assert.Equal(HoldTakeoff.None, HoldRules.AtTakeoff(N, false));
+            Assert.Equal(HoldTakeoff.Release, HoldRules.AtTakeoff(H, true, false));
+            Assert.Equal(HoldTakeoff.LeaveBehind, HoldRules.AtTakeoff(H, false, false));
+            Assert.Equal(HoldTakeoff.None, HoldRules.AtTakeoff(F, true, false));
+            Assert.Equal(HoldTakeoff.ReleaseAndRecall, HoldRules.AtTakeoff(F, false, false));
+            Assert.Equal(HoldTakeoff.None, HoldRules.AtTakeoff(N, false, false));
+        }
+
+        [Fact]
+        public void Babies_never_produce_a_lost_notice()
+        {
+            foreach (var k in new[] { N, H, F })
+            {
+                Assert.Equal(HoldTakeoff.None, HoldRules.AtTakeoff(k, false, true));
+                Assert.NotEqual(HoldTakeoff.LeaveBehind, HoldRules.AtTakeoff(k, true, true));
+            }
+            Assert.Equal(HoldTakeoff.Release, HoldRules.AtTakeoff(H, true, true));
+            Assert.Equal(HoldTakeoff.LeaveBehind, HoldRules.AtTakeoff(H, false, false));
+        }
+
+        [Fact]
+        public void Spawn_baby_refusals_in_order()
+        {
+            Assert.Equal(SpawnBabyVerdict.NotHost, HoldRules.CheckSpawnBaby(false, false, true, false, float.NaN, 0, 0));
+            Assert.Equal(SpawnBabyVerdict.NoRound, HoldRules.CheckSpawnBaby(true, false, false, true, 0, 0, 0));
+            Assert.Equal(SpawnBabyVerdict.NoRound, HoldRules.CheckSpawnBaby(true, true, true, true, 0, 0, 0));
+            Assert.Equal(SpawnBabyVerdict.NoPrefab, HoldRules.CheckSpawnBaby(true, true, false, false, 0, 0, 0));
+            Assert.Equal(SpawnBabyVerdict.BadPosition, HoldRules.CheckSpawnBaby(true, true, false, true, float.NaN, 0, 0));
+            Assert.Equal(SpawnBabyVerdict.BadPosition, HoldRules.CheckSpawnBaby(true, true, false, true, 0, float.PositiveInfinity, 0));
+            Assert.Equal(SpawnBabyVerdict.BadPosition, HoldRules.CheckSpawnBaby(true, true, false, true, 0, 0, float.NegativeInfinity));
+            Assert.Equal(SpawnBabyVerdict.Ok, HoldRules.CheckSpawnBaby(true, true, false, true, 1, 2, 3));
         }
 
         [Fact]
