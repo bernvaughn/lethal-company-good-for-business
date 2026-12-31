@@ -40,7 +40,7 @@ One evening. Two players. Tick each box. Write the result at the end.
 - [ ] The second player joins now. They see every slime, its size and its fed count.
 - [ ] They can feed a slime.
 - [ ] Bestiary scans: the host saved a slime scan in an earlier session and reloads that save in orbit. The client joins late and does not scan anything. The client opens the terminal and types `slimes`, then `info` for the scanned kind. The kind shows as scanned with the full page. Then the client leaves, rejoins and repeats this. (Not play-tested. Vanilla `SyncTerminalValuesClientRpc` should send the ids. If this fails, send `SlimeLore.WriteScans` from the host in a named message.)
-- [ ] They open the terminal bestiary. Scanned slime entries are unlocked as on the host. (Known gap: see the late-join table in `docs/INTERNALS.md`.)
+- [ ] They open the terminal bestiary. Scanned slime entries are unlocked as on the host. (See the late-join table in `docs/INTERNALS.md`.)
 - [ ] A Dead Slime on the ship shows the same scrap value on the joiner's scanner.
 - [ ] Too-big slimes float or hang in the chain at the same spots on the joiner's screen. A Bee Lover Slime that is away is hidden for the joiner. A held or captured slime cannot be grabbed again.
 - [ ] Eggs on the ship show the right kind. Cooking, Lantern and Medic slimes show the right contents, light and size.
