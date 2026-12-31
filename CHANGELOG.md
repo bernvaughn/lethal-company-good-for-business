@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Public API version 2 (only additions). `IsTooBigForShip` now gives the real answer on every player's game. New `CanCapture(slime)` and `GetRadius(slime)`. `Capture` also refuses a slime that is dying, in a launch or super jump, in the landing descent, crossing a shaft, floating in orbit or on the roof, on the chain, or during the ship recall. A captured slime drops its job (load put down, monster let go; Cooking contents and Lantern light stay) and starts fresh on release. API.md is rewritten from the code, and the soft-dependency example has a small captor. No setting changed. Not play-tested.
 - Fix: the Rescue Slime now frees players bitten by Hung to Dry's tarantula. It goes to one who lies collapsed, is held at the burrow or was let go, and leaves one who is being dragged. It makes the tarantula let go before it cuts them free.
 - Fix: the Rescue Slime no longer dances when its cut springs a Hung to Dry mask trap and the player is still wrapped.
 - Removed the Shopping Cart link. Slimes leave shopping carts alone.

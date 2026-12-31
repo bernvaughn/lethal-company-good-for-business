@@ -12,7 +12,7 @@ Other mods can ask about slimes, react to what happens to them and make a few re
 ## Version
 
 ```csharp
-int v = GoodForBusinessAPI.ApiVersion; // 1
+int v = GoodForBusinessAPI.ApiVersion; // 2
 ```
 
 `ApiVersion` is a property, not a `const`. Your mod reads the installed value at run time.
@@ -35,9 +35,11 @@ int v = GoodForBusinessAPI.ApiVersion; // 1
 | `IsSlimeEgg(obj)` | True for a spawned slime egg that is not hatching. |
 | `GetAllSlimes()` | A new `List<GameObject>` of every living slime. Never null. |
 | `GetKind(slime)` | `SlimeKind`: `None` (0), `Equipment` (1), `BeeLover` (2), `Medic` (3), `Lantern` (4), `Scout` (5), `Rescue` (9), `Porter` (10), `Scavenger` (11), `Casino` (12), `Distraction` (13), `Cooking` (14), `Forager` (15). IDs 6, 7 and 8 are retired. New values go at the end. |
-| `GetSizeStage(slime)` | 0 for a baby. 1 for a grown baby item. A grown creature is 1 plus its size stage. The stage can go above 3 when `StageGrowthCosts` has more entries. Capture refuses a slime that is too big for the ship door. |
+| `GetSizeStage(slime)` | 0 for a baby. 1 for a grown baby item. A grown creature is 1 plus its size stage. The stage can go above 3 when `StageGrowthCosts` has more entries. `Capture` refuses a slime that is too big for the ship door (see `IsTooBigForShip`). |
 | `GetSizeFactor(slime)` | The slime's own size, 0.5 to 1.5. 0 for a non-slime. |
-| `IsTooBigForShip(slime)` | Always `false` in version 1. There is no too-big stage yet. |
+| `IsTooBigForShip(slime)` | True for a grown slime at a size stage that is too big for the ship door (set by the `DoorLimitStage` setting). Same answer on every player's game. False for a baby and a non-slime. `Capture` refuses it. |
+| `CanCapture(slime)` | True when `Capture` would succeed now. No side effect. It uses the same rule as `Capture`. False for a captured slime, a non-slime and every refused state below. On a client it follows the host by about one network tick, and it says no until the host has sent its first answer. |
+| `GetRadius(slime)` | World radius of the slime's body in metres, so you can fit something round it. 0 for a non-slime. It changes as the slime grows or shrinks. |
 | `GetGrowthProgress(slime, out fed, out cost)` | True for a slime. `fed` and `cost` are the host's numbers. |
 | `GetEmotion(slime)` | `SlimeEmotion`: `Happy` (0), `Excited`, `Sad`, `Scared`, `Hurt`, `Watching` (6, a Casino Slime that watches a game: wide eyes with a highlight and a small open "ooh" mouth). |
 | `IsCaptured(slime)` | True while another mod holds the slime. |
@@ -52,20 +54,35 @@ int v = GoodForBusinessAPI.ApiVersion; // 1
 | `Hurt(slime, damage)` | Hits a grown slime through the normal damage path. A baby has no health, so it is refused. A hurt slime looks smaller and regrows over time. |
 | `Kill(slime)` | Kills a grown slime. The normal death message shows. |
 | `SetEmotion(slime, emotion, seconds)` | Shows a face for 0 to 600 seconds, then goes back to the mod's own choice. `Happy` is refused. |
-| `Capture(slime, captorId)` | Takes hold of the slime. See below. |
+| `Capture(slime, captorId)` | Takes hold of the slime. Refused whenever `CanCapture` is false. See "Capturing a slime". |
 | `Release(slime, captorId)` | Gives the slime back. Only the captor's id works. |
 
 ### Capture rules
 
 - `captorId` is your plugin GUID. It must not be empty or blank, at most 100 characters and 120 bytes.
-- `Capture` is refused when the slime is already captured, dead, held by a player, or a Bee Lover away on its hive trip. It will also be refused at the too-big stage, when that stage exists.
-- While captured, the mod does not move the slime. There is no wander, no hop, no return to the ship at take-off, no feeding and no bite. The mod does not teleport or re-parent it.
-- Your mod may move and parent the slime's `GameObject`. The slime shows the scared face. A captured baby cannot be picked up.
+- `Capture` is refused (one rule, shared with `CanCapture`) when the slime is:
+  - already captured (even by you), dead, or dying;
+  - at the too-big stage;
+  - held by a player or by a monster, or a Bee Lover away on its hive trip;
+  - in a launch, a super jump (wind-up or flight), or a flight out of the ship;
+  - in the landing descent (the ship is coming down, so it is refused for every slime);
+  - crossing a mineshaft shaft;
+  - floating in orbit or on the ship roof, or on the orbit chain;
+  - during the ship recall before take-off.
+- On a client `Capture` always returns `false`. Call it on the host.
+- A captured slime drops its job. A Porter, Forager or Scavenger puts its load down where it stands. A Distraction Slime lets its monster go. A Cooking Slime keeps what it holds. A Lantern Slime keeps its light on. On `Release` the slime starts fresh: idle, with no old trip.
 - `Release` un-parents the slime if needed, puts it on the nearest valid floor or NavMesh point and lets it behave normally again.
 - A captured slime is released by itself when the round ends. It is also released when the parent object that your mod put it under is destroyed or despawned.
-- At take-off, a captured slime that is **inside the ship** is released. One left **outside** is left behind, with the message "Your X Slime was left behind." `OnReleased` is raised first.
+- At take-off, a captured slime that is **inside the ship** is released. One left **outside** is left behind, with the message "Your X Slime was left behind." `OnReleased` is raised first for the one released.
 - Capture is never saved. After a reload no slime is captured.
-- Only the host can change the parent of a networked object. Parent the slime on the host.
+
+### Capturing a slime: what your mod must do
+
+1. **Ask first.** Call `CanCapture(slime)`, then `Capture(slime, yourGuid)` on the host. Check the result. A slime can become busy between the two calls.
+2. **Host parents and moves it.** Only the host can change the parent of a networked object. Move or parent the slime's `GameObject` on the host. The mod adds no position sync for a captured slime: if you move it, make sure the move reaches every client (for example parent it to a networked object that you move), and test it on a client.
+3. **Fit it.** Use `GetRadius(slime)` to place it so that it does not sink into your object. Read it again if the slime may grow.
+4. **What the slime ignores while held.** It does not wander, hop, take a job, answer a monster hit, a Medic bite or a feed, or walk back to the ship at the recall. It shows the scared face. A captured baby cannot be picked up. `Feed` is refused for it.
+5. **How it ends.** Your mod calls `Release`. Or the parent object that you put it under is destroyed or despawned. Or the round ends. Or the ship takes off: inside the ship it is released, outside it is left behind. Listen to `OnReleased` to stop your own code in every case.
 
 ## Hooks
 
@@ -90,7 +107,7 @@ All events run on the Unity main thread on every player's game. If a listener th
 | `OnGrew` | `GameObject slime, int newStage` |
 | `OnHurt` | `GameObject slime, int damage` |
 | `OnDied` | `GameObject slime, SlimeKind kind`. Fires when the death starts. The slime then swells and bursts into goo (or shrinks when `DeathBurst` is false). |
-| `OnDeathFinished` | `GameObject slime, SlimeKind kind, GameObject? deadSlime`. Fires when the shrink ends, just before the slime is despawned. `deadSlime` is the "Dead Slime" item, or null when none was left. |
+| `OnDeathFinished` | `GameObject slime, SlimeKind kind, GameObject? deadSlime`. Fires when the shrink ends, just before the slime is despawned. `deadSlime` is the "Dead Slime" item, or null when none was left. The Dead Slime is a scrap item, not a slime. |
 | `OnEmotionChanged` | `GameObject slime, SlimeEmotion emotion` |
 | `OnCaptured` | `GameObject slime, string captorId` |
 | `OnReleased` | `GameObject slime, string captorId` |
@@ -124,6 +141,6 @@ internal static class GoodForBusinessLink
 }
 ```
 
-The full, compiling sample is in `examples/SoftDependencyExample/`. CI builds it. It is never packaged.
+The full, compiling sample is in `examples/SoftDependencyExample/`. It also has a tiny captor: on the host, F8 holds the nearest slime that `CanCapture` allows at `GetRadius + 1` m above its start for 10 s, then calls `Release`. It stops early on `OnReleased`. CI builds it. It is never packaged.
 
 To compile against the API, reference `GoodForBusiness.dll` from the installed mod.

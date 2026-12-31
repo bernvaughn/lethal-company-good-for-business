@@ -8,7 +8,7 @@ namespace GoodForBusiness.Tests
 {
     public class ApiTypesTests
     {
-        [Fact] public void Api_version_is_one() => Assert.Equal(1, Api.ApiVersion);
+        [Fact] public void Api_version_is_two() => Assert.Equal(2, Api.ApiVersion);
 
         [Fact]
         public void Api_version_is_a_property_not_a_const()
