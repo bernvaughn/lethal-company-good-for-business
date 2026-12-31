@@ -42,6 +42,7 @@ namespace GoodForBusiness.Slimes
             _ladderTries.Reset();
             _stallBackoffUntil = 0f;
             _lastResorts.Clear();
+            if (CasinoExitOnStall(pos)) return;
             if (GrownHomeInside)
             {
                 ModLog.Debug(LastResortRepeat.DropLine(Kind.ToString(), goalName, "going home by the last way"));

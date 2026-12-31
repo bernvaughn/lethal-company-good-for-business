@@ -817,9 +817,14 @@ namespace GoodForBusiness.Slimes
             _stuck.NoteRefusal(why, Time.time);
             LogBlocked(round, why);
             NoteNoFloor(round, why, pos);
-            if (leg == null)
+            // A return route can use the ship map even while its first hops are still in the casino.
+            if (leg == null || (Kind == SlimeType.Casino && _mode == Mode.Returning && CasinoWatch.Inside(pos)))
             {
                 _ladderStall.Note(why, (pos.x, pos.z));
+                if (_ladderStall.Due && CasinoExitOnStall(pos)) return;
+            }
+            if (leg == null)
+            {
                 if (_ladderStall.Due && GrownHomeInside) { GrownHomeStalled(pos); return; }
                 if (_ladderStall.Due && Kind == SlimeType.Casino && Casino != null && Casino.Active
                     && CasinoStall.RepickInstead(CasinoWatch.Inside(pos), CasinoWatch.Inside(_ladderGoal)))

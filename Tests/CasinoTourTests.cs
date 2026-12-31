@@ -6,6 +6,24 @@ namespace GoodForBusiness.Tests
 {
     public class CasinoTourTests
     {
+        [Fact]
+        public void TheOnlyFreeGameWinsEvenWhenItWasLast()
+        {
+            var round = new CasinoTourRound();
+            var held = Games.Skip(1).ToHashSet();
+            Assert.Equal(0, round.Choose(Games, 0, (1f, 0f), 0f, new Random(1), out var line, held));
+            Assert.Contains("skipped 4 claimed", line);
+        }
+
+        [Fact]
+        public void AllClaimedMayShareButNeverRetryFailedGames()
+        {
+            var round = new CasinoTourRound();
+            round.Fail(Games[0], TourEnd.Stalled);
+            var held = Games.Skip(1).ToHashSet();
+            Assert.InRange(round.Choose(Games, -1, (0f, 0f), 0f, new Random(1), out _, held), 1, 4);
+        }
+
         private static readonly (float x, float z)[] Games = { (0f, 0f), (5f, 0f), (10f, 0f), (40f, 0f), (80f, 0f) };
 
         [Fact]

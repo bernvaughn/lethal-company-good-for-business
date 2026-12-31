@@ -6,6 +6,24 @@ namespace GoodForBusiness.Tests
 {
     public class CasinoLevelTests
     {
+        [Fact]
+        public void LandPastTheEdgeInEitherDirection()
+        {
+            var a = (0f, 0f, 0f);
+            var b = (1f, -1f, 0f);
+            Assert.All(CasinoLevel.LandingCandidates(a, b, 1.1f), p => Assert.True(p.x > 2.1f));
+            Assert.All(CasinoLevel.LandingCandidates(b, a, 1.1f), p => Assert.True(p.x < -1.1f));
+            Assert.Contains(CasinoLevel.LandingCandidates(a, b, 1.1f), p => p.x > 4f);
+        }
+
+        [Theory]
+        [InlineData(0.01f, -1.6f, -1.88f, true)]
+        [InlineData(0.01f, 0.31f, 0f, false)]
+        [InlineData(0.01f, -1f, 0f, false)]
+        [InlineData(8.9f, 0.2f, 0f, false)]
+        public void OnlyThinPiecesAtStepHeightClearTheSweep(float height, float top, float foot, bool clear)
+            => Assert.Equal(clear, CasinoLevel.FlatFloorPiece(height, top, foot));
+
         private static List<(float x, float y, float z)> Floor(float x0, float x1, float y)
         {
             var l = new List<(float x, float y, float z)>();
@@ -57,6 +75,17 @@ namespace GoodForBusiness.Tests
             Assert.Equal(0, CasinoLevel.Choose(list, (1f, -2.5f, 0f), (2f, -1.6f, 0f)));
             Assert.Equal(1, CasinoLevel.Choose(list, (1f, -2.5f, 0f), (2f, -1.6f, 0f), new HashSet<int> { 0 }));
             Assert.Equal(-1, CasinoLevel.Choose(list, (1f, -2.5f, 0f), (2f, -1.6f, 0f), new HashSet<int> { 0, 1 }));
+        }
+
+        [Fact]
+        public void AvoidsTheBlockedApproachToACrossing()
+        {
+            var stalls = new CasinoStallMemory();
+            stalls.Note((2f, 0f), (4f, 0f));
+            var direct = new LevelCrossing((5f, -1f, 0f), (4f, 0f, 0f));
+            var detour = new LevelCrossing((5f, -1f, 6f), (4f, 0f, 6f));
+            var crossings = new[] { direct, detour };
+            Assert.Equal(1, CasinoLevel.Choose(crossings, (0f, 0f, 0f), (8f, -1f, 0f), null, stalls, 1f));
         }
 
         [Fact]

@@ -114,7 +114,7 @@ namespace GoodForBusiness.Logic
         public void Reset() { _failed.Clear(); _reasons.Clear(); Resting = false; RetryDue = false; LastEnd = TourEnd.None; }
 
         /// <summary>The index of the next game, or -1 while resting or with no game. line is set only on a real choice or when the rest starts.</summary>
-        public int Choose(IReadOnlyList<(float x, float z)> games, int last, (float x, float z) from, float now, Random rng, out string? line)
+        public int Choose(IReadOnlyList<(float x, float z)> games, int last, (float x, float z) from, float now, Random rng, out string? line, ISet<(float x, float z)>? claimed = null)
         {
             line = null;
             if (games == null || games.Count == 0) return -1;
@@ -127,11 +127,23 @@ namespace GoodForBusiness.Logic
             var free = new List<(float x, float z)>();
             var map = new List<int>();
             int freeLast = -1;
+            var held = new List<int>();
             for (int i = 0; i < games.Count; i++)
             {
                 if (Failed(games[i])) continue;
+                if (claimed != null && claimed.Contains(games[i])) { held.Add(i); continue; }
                 if (i == last) freeLast = free.Count;
                 free.Add(games[i]); map.Add(i);
+            }
+            int skipped = held.Count;
+            if (free.Count == 0)
+            {
+                skipped = 0;
+                foreach (int i in held)
+                {
+                    if (i == last) freeLast = free.Count;
+                    free.Add(games[i]); map.Add(i);
+                }
             }
             if (free.Count == 0)
             {
@@ -142,7 +154,7 @@ namespace GoodForBusiness.Logic
                 return -1;
             }
             int pick = map[CasinoTour.Next(free, freeLast, from, rng)];
-            line = $"touring: next game at ({games[pick].x:0.0}, {games[pick].z:0.0}) (last ended: {TourEndText.Of(LastEnd)})";
+            line = $"touring: next game at ({games[pick].x:0.0}, {games[pick].z:0.0}) (last ended: {TourEndText.Of(LastEnd)}, skipped {skipped} claimed)";
             return pick;
         }
     }

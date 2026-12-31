@@ -880,9 +880,11 @@ namespace GoodForBusiness.Slimes
             foreach (var h in Physics.BoxCastAll(a, half, d / len, Quaternion.LookRotation(d / len), len, mask, QueryTriggerInteraction.Ignore))
             {
                 if (IsMine(h.collider)) continue;
+                var bounds = h.collider.bounds;
+                if (_casinoHop && CasinoLevel.FlatFloorPiece(bounds.size.y, bounds.max.y, transform.position.y)) continue;
                 if (_casinoHop && CasinoLevel.HopClearsRail(h.collider.name, h.collider.bounds.max.y, Mathf.Min(a.y, b.y))) continue; // a low casino railing: the hop clears it
                 _blockPoint = h.distance > 0f ? h.point : (a + b) * 0.5f;
-                if (!_blockers.ContainsKey(HopRefusal.PathBlocked)) _blockers[HopRefusal.PathBlocked] = $"{h.collider.name} (layer {LayerMask.LayerToName(h.collider.gameObject.layer)})";
+                if (!_blockers.ContainsKey(HopRefusal.PathBlocked)) _blockers[HopRefusal.PathBlocked] = $"{h.collider.name} (layer {LayerMask.LayerToName(h.collider.gameObject.layer)}, y {bounds.min.y:0.00}..{bounds.max.y:0.00})";
                 return true;
             }
             return false;

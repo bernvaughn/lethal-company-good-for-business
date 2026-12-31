@@ -657,6 +657,11 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. The flight ended and the slime rides the ship again.</summary>
         internal void OnLaunchLanded()
         {
+            if (_casinoClaim)
+            {
+                _casinoClaim = false;
+                NoteDoorEntered("casino");
+            }
             var round = StartOfRound.Instance;
             serverPosition = transform.position;
             if (_travelJump && Time.time < _travelUntil + 5f)

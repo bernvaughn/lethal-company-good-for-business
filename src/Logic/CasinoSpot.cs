@@ -273,7 +273,7 @@ namespace GoodForBusiness.Logic
     /// <summary>How many watch-spot points each rule refused, and which colliders blocked them. For the "no watch spot" log line.</summary>
     public sealed class SpotRefusals
     {
-        public int Cone, NearGame, NoFloor, WrongLevel, NoRoom, NoSight, OnProp, Checked;
+        public int Stalled, Cone, NearGame, NoFloor, WrongLevel, NoRoom, NoSight, OnProp, Checked;
         private readonly Dictionary<string, int> _blockers = new Dictionary<string, int>();
 
         public void Blocker(string name)
@@ -297,6 +297,7 @@ namespace GoodForBusiness.Logic
         {
             var parts = new List<string>();
             void Add(int n, string what) { if (n > 0) parts.Add($"{n} {what}"); }
+            Add(Stalled, "stalled route");
             Add(Cone, "in the view cone");
             Add(NearGame, "too near the game");
             Add(NoFloor, "no floor hit");

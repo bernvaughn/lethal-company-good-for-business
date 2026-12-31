@@ -30,6 +30,21 @@ namespace GoodForBusiness.Logic
         /// <summary>The slime jumps when it is within this flat distance of the foot.</summary>
         public const float JumpFromMeters = 1.2f;
 
+        public static bool FlatFloorPiece(float height, float top, float foot)
+            => height <= 0.05f && Math.Abs(top - foot) <= 0.3f;
+
+        /// <summary>Land a body radius past the edge, on whichever side the slime is crossing to.</summary>
+        public static IEnumerable<(float x, float z)> LandingCandidates((float x, float y, float z) foot,
+            (float x, float y, float z) top, float radius)
+        {
+            float length = Flat(foot, top);
+            if (length < 0.001f) yield break;
+            float dx = (top.x - foot.x) / length, dz = (top.z - foot.z) / length;
+            for (float d = radius + 0.2f; d <= radius + 2.5f; d += 0.5f)
+                foreach (int side in new[] { 0, -1, 1 })
+                    yield return (top.x + dx * d - dz * side, top.z + dz * d + dx * side);
+        }
+
         public static bool NeedsChange(float fromY, float goalY) => Math.Abs(goalY - fromY) > StepTolerance;
 
         /// <summary>
@@ -61,7 +76,8 @@ namespace GoodForBusiness.Logic
         /// The best crossing index: the least walk to the foot plus the least walk from the top to the goal. The foot is the cell on the slime's side.
         /// Skips refused indexes. Returns -1 when none is left.
         /// </summary>
-        public static int Choose(IReadOnlyList<LevelCrossing> crossings, (float x, float y, float z) pos, (float x, float y, float z) goal, ISet<int>? refused = null)
+        public static int Choose(IReadOnlyList<LevelCrossing> crossings, (float x, float y, float z) pos, (float x, float y, float z) goal, ISet<int>? refused = null,
+            CasinoStallMemory? stalls = null, float radius = 0f)
         {
             bool up = goal.y > pos.y;
             int best = -1;
@@ -71,6 +87,8 @@ namespace GoodForBusiness.Logic
                 if (refused != null && refused.Contains(i)) continue;
                 var foot = up ? crossings[i].Low : crossings[i].High;
                 var top = up ? crossings[i].High : crossings[i].Low;
+                if (stalls != null && (stalls.RoutesThrough((pos.x, pos.z), (foot.x, foot.z), radius)
+                    || stalls.RoutesThrough((top.x, top.z), (goal.x, goal.z), radius))) continue;
                 float cost = Flat(pos, foot) + Flat(top, goal);
                 if (cost < bestCost) { bestCost = cost; best = i; }
             }

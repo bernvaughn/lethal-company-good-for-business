@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using GoodForBusiness.Compat;
 using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
@@ -17,20 +16,21 @@ namespace GoodForBusiness.Slimes
         /// Host only. A short jump between the casino floor levels. It lands near the top of the crossing, on the casino floor, with room for the body.
         /// No super jump. False with the reason when no landing is clear.
         /// </summary>
-        internal bool CasinoLevelJump(StartOfRound round, Vector3 pos, Vector3 top, out string why)
+        internal bool CasinoLevelJump(StartOfRound round, Vector3 pos, Vector3 foot, Vector3 top, out string why)
         {
             why = "";
             if (IsTooBig || !IsServer || _hopper == null || _hopper.IsHopping || round.elevatorTransform == null) { why = "cannot jump now"; return false; }
             float arcR = Squeeze.ArcRadius(TargetRadius, GoodForBusinessPlugin.ModConfig.SqueezeMinOpening.Value);
-            var cands = LadderJump.RingPoints(T3(top), 0f, 0.4f, 0.8f);
-            int tried = 0, noFloor = 0, noRoom = 0, arc = 0;
+            float radius = EquipmentDrop.BodyRadius(this);
+            var cands = CasinoLevel.LandingCandidates(T3(foot), T3(top), radius);
+            var whyRoom = new SpotRefusals();
+            int tried = 0, arc = 0;
             foreach (var c in cands)
             {
                 tried++;
-                var f = FloorAt(round, c.x, top.y, c.z);
-                if (!f.HasValue || Mathf.Abs(f.Value.y - top.y) > CasinoLevel.StepTolerance) { noFloor++; continue; }
-                var land = f.Value;
-                if (!CasinoWatch.Inside(land) || !BodyFitsAt(land)) { noRoom++; continue; }
+                // A nav mesh sample can snap back to the railing. Check the exact point on the destination level.
+                if (!CasinoRunner.CheckGround(this, c.x, c.z, top.y, whyRoom, out var land)) continue;
+                if (CasinoRunner.Occupied(this, land, radius)) { whyRoom.NoRoom++; whyRoom.Blocker("slime"); continue; }
                 var peaks = LadderJump.ArcPeaks(pos.y, land.y);
                 int k = LadderJump.FirstClearPeak(T3(pos), T3(land), peaks, p => ArcBlockedAt(round, p, arcR));
                 if (k < 0) { arc++; continue; }
@@ -43,7 +43,9 @@ namespace GoodForBusiness.Slimes
                 JumpClientRpc(ship.InverseTransformPoint(pos), ship.InverseTransformPoint(land), peaks[k], FloorJump.Duration(Flat(pos, land), land.y - pos.y));
                 return true;
             }
-            why = $"{tried} landings tried: {noFloor} no floor, {noRoom} no room, {arc} arc blocked";
+            int noRoom = whyRoom.NoRoom + whyRoom.OnProp;
+            string names = noRoom > 0 ? $" ({whyRoom.BlockerText()})" : "";
+            why = $"{tried} landings tried: {whyRoom.NoFloor + whyRoom.WrongLevel} no floor, {noRoom} no room{names}, {arc} arc blocked";
             return false;
         }
 

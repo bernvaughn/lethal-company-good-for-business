@@ -476,7 +476,7 @@ namespace GoodForBusiness.Slimes
         internal void NoteLeftDoor(string label) { _lastDoorLabel = label; _lastDoorAt = Time.time; }
 
         /// <summary>Clears the claims and turns. Called on each landing and scene change.</summary>
-        internal static void ResetDoorState() { DoorClaims.Clear(); DoorTurns.Clear(); JumpRefusalsReset++; }
+        internal static void ResetDoorState() { CasinoRunner.ResetFloor(); DoorClaims.Clear(); DoorTurns.Clear(); JumpRefusalsReset++; }
 
         /// <summary>Counts landing resets. A slime clears its refusal tally when this changes.</summary>
         private static int JumpRefusalsReset;
