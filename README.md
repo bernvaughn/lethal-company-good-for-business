@@ -2,6 +2,8 @@
 
 A Lethal Company mod. Find slime eggs, hatch them, feed them scrap and get a helpful slime. Each slime has a job: carry loot, heal, light the way, draw monsters, and more.
 
+Nothing you feed a slime is wasted. A grown slime that dies leaves a Dead Slime worth 80% of everything it ate, and food counts double. A slime raised on food can pay back more scrap than it cost.
+
 > **Status: first public release.** The owner has play-tested it in single player across many moons. Multiplayer with friends is being tested now, so expect rough edges there and with very large herds. Report problems on [GitHub issues](https://github.com/bernvaughn/lethal-company-good-for-business/issues).
 
 ## Install
@@ -17,10 +19,10 @@ Every player in the lobby needs the mod and the host's config.
 
 1. **Find an egg.** It is rare scrap in facilities, and the Company store sells it. You can carry, scan and sell it.
 2. **Bring it to the ship.** When the next quota starts, every egg in the ship hatches into a baby slime of a random kind.
-3. **Carry the baby.** It is a one-hand item. Hold an item, look at the slime and press E to feed it.
-4. **Feed it.** It eats the scrap value, and food counts double. An item worth 0 needs a held E and adds nothing. It refuses store tools, eggs, bodies and keys.
+3. **Carry the baby.** It is a one-hand item.
+4. **Feed it.** Hold an item, look at the slime and press E. It eats the scrap value, and food counts double. An item worth 0 needs a held E and adds nothing. It refuses store tools, eggs, bodies and keys.
 5. **It grows.** A slime that has eaten enough becomes a grown slime. It can no longer be picked up. It hops, wanders near the ship, does its job and can be killed. For a far trip it makes a charged super jump. When the ship leaves, every slime flies back to it.
-6. **A dead slime leaves a Dead Slime.** You can sell it at the Company desk or feed it to another slime. A baby that dies leaves nothing.
+6. **A dead slime pays you back.** A grown slime that dies leaves a Dead Slime worth 80% of everything it ate. Sell it at the Company desk or feed it to another slime. A baby that dies leaves nothing.
 7. **Slimes are bouncy.** Fall onto a grown slime and you bounce off with no fall damage.
 
 ## The slime kinds
@@ -88,7 +90,7 @@ The most useful settings:
 - No Equipment item on the Company moon.
 - MoreCompany and LethalConfig: the code and harness tests are reviewed, but nobody has play tested them yet. LethalConfig marks every setting "may require a restart"; read the `[Host]`, `[Each player]`, `[All players must match]` and `[Restart]` tags at the start of each description instead.
 - Test hotkeys work for the host only.
-- Slimes cross bridges and mineshaft elevator shafts by jumping or squeezing through. This is new and not yet play-tested.
+- A door-size slime squeezes through a mineshaft elevator shaft to reach the other level. This is new and not yet play-tested.
 
 ## More
 
