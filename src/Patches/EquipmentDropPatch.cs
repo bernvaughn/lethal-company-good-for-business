@@ -13,6 +13,8 @@ namespace GoodForBusiness.Patches
         {
             try
             {
+                try { SessionGateHost.OnShipLanded(); }
+                catch (Exception e) { ModLog.Warn($"Session gate failed: {e.Message}"); }
                 try { EquipmentDrop.OnShipLanded(); }
                 catch (Exception e) { ModLog.Warn($"Landing drop failed: {e.Message}"); }
                 try { CasinoChips.OnShipLanded(); }

@@ -274,7 +274,7 @@ namespace GoodForBusiness.Slimes
             ModFault.Crumb(CrumbKind.Despawn, this, "despawn", (int)Kind);
             Crumbs.Ring.Forget(NetworkObjectId);
             Parks.Forget(NetworkObjectId);
-            if (IsServer) Porter?.End("slime despawned");
+            if (IsServer) { StackHost.OnDespawn(this); Porter?.End("slime despawned"); }
             foreach (var renderers in _packed.Values) RestoreCargo(renderers);
             _packed.Clear();
             GooSpawner.Live.Remove(this);
@@ -312,6 +312,7 @@ namespace GoodForBusiness.Slimes
         internal void HoldForCapture()
         {
             Casino?.OnPickedUp();
+            DropRiders("base held");
             _mode = Mode.Idle;
             _leg = ScoutLeg.None;
             _fleeUntil = 0f;
@@ -519,6 +520,7 @@ namespace GoodForBusiness.Slimes
             using (FrameWatch.Time("ship chain tick")) ShipChainHost.Tick(round);
             using (FrameWatch.Time("orbit float tick")) OrbitFloatHost.Tick(round);
             MedicMealHost.Tick(round);
+            StackHost.Tick(round);
             using (FrameWatch.Time("idle spot pool")) IdleSpotHost.Tick(round);
         }
 
@@ -1240,6 +1242,7 @@ namespace GoodForBusiness.Slimes
         {
             if (!round.shipHasLanded) _loggedRoam = false; // log again after the next landing
             if (RunLaunchedTooBig(round, monster, turnBack)) return;
+            if (StackBaseStays()) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool atDeck = AtDeck(round);
             float fromRamp = 0f;
@@ -2757,7 +2760,7 @@ namespace GoodForBusiness.Slimes
             if (NativeHits.Capture(this, nameof(HitEnemy), force)) return;
             if (isEnemyDead || IsFloating) return;
             if (IgnoreDistractHit(playerWhoHit)) return;
-            if (IsServer) { _lastHurtAt = Time.time; EmitNoise(SlimeNoise.Hurt); WakeNap(WakeReason.Hit); }
+            if (IsServer) { _lastHurtAt = Time.time; EmitNoise(SlimeNoise.Hurt); StackHost.OnHit(this); WakeNap(WakeReason.Hit); }
             enemyHP -= force;
             if (IsServer)
             {

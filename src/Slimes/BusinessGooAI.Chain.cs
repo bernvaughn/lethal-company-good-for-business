@@ -409,6 +409,7 @@ namespace GoodForBusiness.Slimes
         {
             if (!IsHost || !Enabled || g == null || !g.IsSpawned || !g.ChainAlive || !g.IsTooBig || g.InFacility) return false;
             if (Holds(g)) return true;
+            g.DropRiders("base joins the chain");
             if (_phase != Phase.TakeOff || g.IsFloating) return false;
             if (SlimeEjection.IsEjecting(g.Sync) || SlimeLaunch.IsLaunching(g.Sync)) return false;
             g.ChainWait(g.transform.position);

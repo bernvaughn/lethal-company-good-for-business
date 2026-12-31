@@ -38,6 +38,7 @@ namespace GoodForBusiness.Slimes
             SlimeBounceLocal.Reset();
             Recreating = false;
             OrbitFloatHost.Reset();
+            StackHost.Reset();
             MedicMealHost.Reset();
             ClingerFeed.Reset();
             ClingerRescueHost.Reset();

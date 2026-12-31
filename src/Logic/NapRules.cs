@@ -29,7 +29,7 @@ namespace GoodForBusiness.Logic
         public const float WakeShowSeconds = 0.5f;
         public const float LookWakeMeters = 8f;
 
-        /// <summary>True when a slime may start to doze. A seat rider is in a friendly hold, so it never naps (a stacking story adds the bottom seat here).</summary>
+        /// <summary>True when a slime may start to doze. A seat rider is in a friendly hold, so it never naps (and so is the bottom of a stack: its caller sets SeatRider).</summary>
         public static bool MayNap(in NapInput i)
         {
             if (!i.GrownOrTooBig || !i.Alive) return false;

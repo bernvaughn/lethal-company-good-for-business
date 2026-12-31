@@ -324,3 +324,5 @@ First test release for friends. Eggs, three slime kinds, feeding, wandering and 
 - Host-only test hotkeys (F9 hatch, F10 grow), off by default.
 - Every player needs the mod and the host's config. With `EnableMod` false the mod does nothing.
 - Full settings list in the README.
+
+- Idle slime stack: a rider is a friendly hold with this mod's GUID, so a rider already skips the AI tick. A single wake check (0.5 s) breaks stacks. Jobs are not peeked; a ride lease of 45 to 90 s lets a rider check for jobs again (all kinds use the lease). Not play-tested.

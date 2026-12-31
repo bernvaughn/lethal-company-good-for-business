@@ -1,0 +1,208 @@
+using System;
+using System.Collections.Generic;
+
+namespace GoodForBusiness.Logic
+{
+    /// <summary>Why a rider leaves its stack.</summary>
+    public enum StackLeave
+    {
+        None, Job, Scared, Hurt, Monster, Recall, Fed, BaseLeft, BaseDied, BaseJob, BaseMoved, GiantBusy, Held, BiggerBase,
+        ShipTakeoff, BadPlace, JobCheck,
+    }
+
+    /// <summary>What the host knows about one slime when it asks about stacking. No game types.</summary>
+    public struct StackFacts
+    {
+        public bool Grown, TooBig, Dead, HasJob, MonsterNear, InFacility, Aboard, InHull, ShipLanded, Recall;
+        public bool Resting, Hopping, Floating, InChain, Launching, Held, Scared, HurtRecent, Fed;
+        /// <summary>Body height in metres. Larger sits lower in the stack.</summary>
+        public float Size;
+        public ulong Id;
+    }
+
+    /// <summary>A rider as the order sees it: height and id.</summary>
+    public readonly struct StackSlot
+    {
+        public readonly float Size;
+        public readonly ulong Id;
+        public StackSlot(float size, ulong id) { Size = size; Id = id; }
+    }
+
+    /// <summary>A possible base: its facts, its riders now, and its distance to the slime that looks for one.</summary>
+    public readonly struct StackCandidate
+    {
+        public readonly StackFacts Facts;
+        public readonly int Riders;
+        public readonly float Distance;
+        public StackCandidate(in StackFacts facts, int riders, float distance) { Facts = facts; Riders = riders; Distance = distance; }
+    }
+
+    /// <summary>
+    /// Pure rules for the idle slime stack: who may ride, who may be the base, the order, when a rider must hop off,
+    /// and the small happy arcs. No game types. Largest slime at the bottom, at most four in a stack (the base and three riders),
+    /// at most three riders on an idle giant.
+    /// </summary>
+    public static class StackRules
+    {
+        public const int MaxStack = 4;
+        public const int MaxGrownRiders = MaxStack - 1;
+        public const int MaxGiantRiders = 3;
+        public const float JoinReach = 6f;
+        public const float HopMin = 6f, HopMax = 15f;
+        public const float WakeSeconds = 0.5f;
+        public const float RetryMin = 4f, RetryMax = 8f;
+        public const float LeaveCooldown = 20f;
+        public const float LeaseMin = 45f, LeaseMax = 90f;
+        public const float Overlap = 0.85f;
+        public const float HopHeight = 0.35f, HopSeconds = 0.5f;
+        public const float JoinSeconds = 0.45f, JoinHeight = 0.6f;
+        public const float SwayMeters = 0.04f;
+        public const float MovedMeters = 0.35f;
+
+        private static bool Idle(in StackFacts f) =>
+            !f.Dead && !f.HasJob && !f.MonsterNear && !f.InFacility && !f.Aboard && !f.InHull && f.ShipLanded && !f.Recall
+            && f.Resting && !f.Hopping && !f.Floating && !f.InChain && !f.Launching && !f.Held && !f.Scared && !f.HurtRecent && !f.Fed;
+
+        /// <summary>A grown slime that is not too big, idle on the surface.</summary>
+        public static bool MayRide(in StackFacts f) => f.Grown && !f.TooBig && Idle(f);
+
+        /// <summary>An idle grown or too-big slime on the surface may carry riders. A giant at the deck or in the hull never does.</summary>
+        public static bool MayBeBase(in StackFacts f, int riders)
+        {
+            if (!f.Grown || !Idle(f)) return false;
+            return riders < (f.TooBig ? MaxGiantRiders : MaxGrownRiders);
+        }
+
+        /// <summary>
+        /// The base this slime joins: in reach, with room, at least as large. A giant wins over a grown base, then the larger, then the nearer.
+        /// Equal size: the lower id is the base. Returns -1 for none.
+        /// </summary>
+        public static int PickBase(in StackFacts self, IReadOnlyList<StackCandidate> candidates)
+        {
+            if (!MayRide(self)) return -1;
+            int best = -1;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                var c = candidates[i];
+                if (c.Facts.Id == self.Id || c.Distance > JoinReach || !MayBeBase(c.Facts, c.Riders)) continue;
+                if (!c.Facts.TooBig && !Larger(c.Facts, self)) continue;
+                if (best < 0 || Better(c, candidates[best])) best = i;
+            }
+            return best;
+        }
+
+        private static bool Larger(in StackFacts a, in StackFacts b) => a.Size > b.Size || (a.Size == b.Size && a.Id < b.Id);
+
+        private static bool Better(in StackCandidate a, in StackCandidate b)
+        {
+            if (a.Facts.TooBig != b.Facts.TooBig) return a.Facts.TooBig;
+            if (a.Riders != b.Riders) return a.Riders > b.Riders; // join the bigger stack
+            return a.Distance < b.Distance;
+        }
+
+        /// <summary>The index (0 = lowest rider) where a newcomer goes, largest at the bottom. Equal size: the lower id goes lower.</summary>
+        public static int SeatFor(float size, ulong id, IReadOnlyList<StackSlot> riders)
+        {
+            int at = 0;
+            while (at < riders.Count && (riders[at].Size > size || (riders[at].Size == size && riders[at].Id < id))) at++;
+            return at;
+        }
+
+        /// <summary>The stack with the newcomer in place by size. The slot list is rider order, lowest first.</summary>
+        public static List<StackSlot> Insert(IReadOnlyList<StackSlot> riders, StackSlot newcomer)
+        {
+            var list = new List<StackSlot>(riders);
+            list.Insert(SeatFor(newcomer.Size, newcomer.Id, riders), newcomer);
+            return list;
+        }
+
+        /// <summary>Local height of each seat, lowest first. <paramref name="baseTop"/> is the top of the base. Each rider sits Overlap of a body height above the one below.</summary>
+        public static float[] SeatHeights(float baseTop, IReadOnlyList<StackSlot> riders)
+        {
+            var y = new float[riders.Count];
+            float at = baseTop;
+            for (int i = 0; i < riders.Count; i++)
+            {
+                y[i] = at;
+                at += riders[i].Size * Overlap;
+            }
+            return y;
+        }
+
+        /// <summary>
+        /// Why a rider must hop off now, or None. The first matching reason wins. <paramref name="baseGone"/> is a base that left, despawned or lost its seat.
+        /// <paramref name="baseMoved"/> is a base that moved off its spot.
+        /// </summary>
+        public static StackLeave BreakReason(in StackFacts rider, in StackFacts baseFacts, bool baseGone, bool baseMoved)
+        {
+            if (rider.Held) return StackLeave.Held;
+            if (rider.Recall) return StackLeave.Recall;
+            if (!rider.ShipLanded) return StackLeave.ShipTakeoff;
+            if (rider.Dead) return StackLeave.Held;
+            if (rider.Scared) return StackLeave.Scared;
+            if (rider.HurtRecent) return StackLeave.Hurt;
+            if (rider.Fed) return StackLeave.Fed;
+            if (rider.MonsterNear) return StackLeave.Monster;
+            if (rider.HasJob) return StackLeave.Job;
+            if (rider.Aboard || rider.InHull || rider.InFacility) return StackLeave.BadPlace;
+            if (baseFacts.Dead) return StackLeave.BaseDied;
+            if (baseGone) return StackLeave.BaseLeft;
+            if (baseFacts.HasJob) return StackLeave.BaseJob;
+            if (baseFacts.TooBig && (baseFacts.Hopping || baseFacts.Launching || baseFacts.Floating || baseFacts.InChain
+                || baseFacts.Scared || baseFacts.HurtRecent || baseFacts.MonsterNear || baseFacts.Held)) return StackLeave.GiantBusy;
+            if (baseMoved || baseFacts.Hopping || baseFacts.Launching || baseFacts.Floating || baseFacts.InChain || baseFacts.Held) return StackLeave.BaseMoved;
+            if (baseFacts.Aboard || baseFacts.InHull || baseFacts.InFacility || baseFacts.Recall) return StackLeave.BaseMoved;
+            return StackLeave.None;
+        }
+
+        /// <summary>A base with room that sees a lone larger idle slime in reach breaks up: its slimes then join the larger base by size.</summary>
+        public static bool Rebase(in StackFacts baseFacts, int riders, IReadOnlyList<StackCandidate> others)
+        {
+            if (riders == 0 || baseFacts.TooBig) return false;
+            for (int i = 0; i < others.Count; i++)
+            {
+                var o = others[i];
+                if (o.Facts.Id == baseFacts.Id || o.Distance > JoinReach || o.Riders != 0) continue;
+                if (!MayBeBase(o.Facts, 0) || o.Facts.TooBig) continue;
+                if (Larger(o.Facts, baseFacts) && riders + 1 <= MaxGrownRiders) return true;
+            }
+            return false;
+        }
+
+        public static StackLeave RebaseReason => StackLeave.BiggerBase;
+
+        /// <summary>Seconds until the top rider hops. <paramref name="roll"/> is 0 to 1.</summary>
+        public static float NextHop(float roll) => HopMin + Clamp01(roll) * (HopMax - HopMin);
+
+        /// <summary>Seconds until a slime that found no base looks again. <paramref name="roll"/> is 0 to 1.</summary>
+        public static float NextTry(float roll) => RetryMin + Clamp01(roll) * (RetryMax - RetryMin);
+
+        /// <summary>Seconds a rider may ride before it thinks about jobs again. <paramref name="roll"/> is 0 to 1.</summary>
+        public static float Lease(float roll) => LeaseMin + Clamp01(roll) * (LeaseMax - LeaseMin);
+
+        /// <summary>Height of the happy hop <paramref name="t"/> seconds after it started. Zero outside the hop.</summary>
+        public static float HopOffset(float t)
+        {
+            if (t <= 0f || t >= HopSeconds) return 0f;
+            float u = t / HopSeconds;
+            return HopHeight * 4f * u * (1f - u);
+        }
+
+        /// <summary>Extra height while a slime hops up onto its seat.</summary>
+        public static float JoinArc(float t)
+        {
+            if (t <= 0f || t >= JoinSeconds) return 0f;
+            float u = t / JoinSeconds;
+            return JoinHeight * 4f * u * (1f - u);
+        }
+
+        /// <summary>Sideways sway of a seat in metres: a few centimetres, higher seats sway more, each slime on its own phase.</summary>
+        public static float Sway(int index, float time, ulong id)
+        {
+            float phase = (id % 17) * 0.37f;
+            return SwayMeters * Math.Min(index, 3) / 3f * (float)Math.Sin(time * 1.3f + phase);
+        }
+
+        private static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
+    }
+}

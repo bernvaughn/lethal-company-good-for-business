@@ -16,11 +16,17 @@ namespace GoodForBusiness.Egg
         public static int HatchAllOnShip() => HatchAllOnShip(out _);
 
         /// <summary><paramref name="tipShown"/> is true when the host sent a new-kind tip for this batch.</summary>
-        public static int HatchAllOnShip(out bool tipShown)
+        public static int HatchAllOnShip(out bool tipShown, bool ignoreGate = false)
         {
             tipShown = false;
             var manager = NetworkManager.Singleton;
             if (manager == null || !manager.IsServer) return 0;
+            if (SessionGate.HatchNow(SessionGateHost.Closed, ignoreGate) == HatchStep.Wait)
+            {
+                SessionGateHost.NoteHatchWaits();
+                ModLog.Debug(SessionGate.HatchWaitsLine(Object.FindObjectsOfType<SlimeEggItem>().Length));
+                return 0;
+            }
             var round = StartOfRound.Instance;
             var prefab = BabySlimeRegistration.Prefab;
             if (round == null || round.elevatorTransform == null || prefab == null) return 0;

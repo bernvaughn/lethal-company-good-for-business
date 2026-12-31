@@ -24,6 +24,7 @@ namespace GoodForBusiness.Slimes
                 if (BraveJobTick(ref tick)) return;
                 if (ShipGateTick(ref tick)) return;
                 using (FrameWatch.Time("kind job", this)) if (RunKindJob(in tick)) return;
+                if (StackBaseStays() || StackIdleTick(in tick)) return;
                 using (FrameWatch.Time("wander")) WanderTick(in tick);
             }
             catch (System.Exception faultEx)

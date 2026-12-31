@@ -49,11 +49,13 @@ namespace GoodForBusiness.Slimes
                     return;
                 }
 
+                if ((hatch || grow) && SessionGateHost.Closed)
+                    ModLog.Info(SessionGate.HotkeyLine(hatch ? "hatch" : "grow"));
                 string msg;
                 bool showTip = true;
                 if (hatch)
                 {
-                    int hatched = EggHatcher.HatchAllOnShip(out bool hatchTipShown);
+                    int hatched = EggHatcher.HatchAllOnShip(out bool hatchTipShown, ignoreGate: true);
                     msg = TestHotkeys.HatchMessage(hatched);
                     showTip = TestHotkeys.ShowsOwnHatchTip(hatched, hatchTipShown);
                 }

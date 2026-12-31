@@ -180,6 +180,7 @@ namespace GoodForBusiness.Patches
             try
             {
                 NestBabyHost.Book.Clear();
+                SessionGateHost.OnShipHasLeft();
             }
             catch (System.Exception faultEx)
             {

@@ -84,6 +84,13 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<float> LightFactor = new NetworkVariable<float>(
             1f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        /// <summary>Lucky charm: the charmed player's client id plus one, 0 for none. The host writes it; every peer reads it.</summary>
+        public readonly NetworkVariable<ulong> CharmTarget = new NetworkVariable<ulong>(
+            0UL, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        /// <summary>Lucky charm: the luck level the charmed player's slimes give together (0 to 1).</summary>
+        public readonly NetworkVariable<float> CharmLevel = new NetworkVariable<float>(
+            0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
         public readonly NetworkVariable<float> SizeFactor = new NetworkVariable<float>(
             1f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
@@ -100,6 +107,27 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<float> SeatX = new NetworkVariable<float>(0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
         public readonly NetworkVariable<float> SeatY = new NetworkVariable<float>(0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
         public readonly NetworkVariable<float> SeatZ = new NetworkVariable<float>(0f, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+        /// <summary>1 and up for a seat in an idle slime stack (the order from the bottom). 0 is no stack seat. Sway and the join arc read it.</summary>
+        public readonly NetworkVariable<int> SeatIndex = new NetworkVariable<int>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        /// <summary>Local time of the last happy hop of a rider on top of a stack, on this peer.</summary>
+        internal float StackHopAt = -100f;
+
+        /// <summary>Host only. Moves a rider's seat. The seat host stays the same.</summary>
+        internal void SetSeat(Vector3 local, int index)
+        {
+            if (!IsServer || !IsSpawned) return;
+            SeatX.Value = local.x; SeatY.Value = local.y; SeatZ.Value = local.z;
+            if (SeatIndex.Value != index) SeatIndex.Value = index;
+        }
+
+        /// <summary>The top rider of a stack plays one small happy hop on every peer.</summary>
+        [ClientRpc]
+        internal void StackHopClientRpc()
+        {
+            try { StackHopAt = Time.time; }
+            catch (System.Exception faultEx) { ModFault.Report("SlimeNetworkSync.StackHopClientRpc", faultEx); }
+        }
 
         /// <summary>The seat host object on this peer, or null when there is no seat or it is not spawned here. Vector3 and object references are not allowed in NetworkVariables.</summary>
         internal NetworkObject? SeatObject
@@ -115,6 +143,19 @@ namespace GoodForBusiness.Slimes
         /// <summary>The host's capture verdict for a free slime, as a CaptureVerdict int. Clients read it for CanCapture. Busy until the host publishes.</summary>
         public readonly NetworkVariable<int> CaptureBlock = new NetworkVariable<int>(
             (int)CaptureVerdict.Busy, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        /// <summary>True while the host holds slimes until the first landing. Clients read it for the feed prompt.</summary>
+        public readonly NetworkVariable<bool> WaitsForLanding = new NetworkVariable<bool>(
+            false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        /// <summary>Host only. Set by a test hotkey grow so a baby still becomes a creature while the gate is closed.</summary>
+        private bool _ignoreGate;
+
+        private void PublishGate()
+        {
+            bool v = SessionGateHost.Closed;
+            if (WaitsForLanding.Value != v) WaitsForLanding.Value = v;
+        }
 
         /// <summary>Every spawned slime on this peer. Used by the public API.</summary>
         internal static readonly List<SlimeNetworkSync> All = new List<SlimeNetworkSync>();
@@ -224,7 +265,7 @@ namespace GoodForBusiness.Slimes
                 try { ApplyPending(); }
                 catch (System.Exception e) { ModLog.Warn($"Could not apply saved slime data: {e.Message}"); }
             }
-            if (IsServer) LateJoinResend.Hook(NetworkManager);
+            if (IsServer) { PublishGate(); LateJoinResend.Hook(NetworkManager); }
         }
 
         public override void OnNetworkDespawn()
@@ -319,7 +360,7 @@ namespace GoodForBusiness.Slimes
             bool baby = GetComponent<BusinessGooAI>() == null;
             var item = GetComponent<BabySlimeItem>();
             var facts = IsServer ? ReadCaptureFacts() : new CaptureFacts();
-            bool ok = HoldRules.CanHold(IsSpawned && SlimeKind != SlimeType.None, kind, baby, facts, HoldKind, HolderId);
+            bool ok = HoldRules.CanHold(IsSpawned && SlimeKind != SlimeType.None, kind, baby, facts, HoldKind, HolderId, PluginInfo.GUID);
             if (!ok || IsServer) return ok;
             var state = CaptureState;
             return state == CaptureVerdict.Ok || (baby && state == CaptureVerdict.Busy && item != null && item.isHeldByEnemy && !item.isHeld);
@@ -330,8 +371,14 @@ namespace GoodForBusiness.Slimes
         {
             var goo = GetComponent<BusinessGooAI>();
             var item = GetComponent<BabySlimeItem>();
-            var verdict = HoldRules.CheckHold(IsServer, IsSpawned && SlimeKind != SlimeType.None, kind, goo == null, ReadCaptureFacts(), HoldKind, HolderId, holderId);
+            var verdict = HoldRules.CheckHold(IsServer, IsSpawned && SlimeKind != SlimeType.None, kind, goo == null, ReadCaptureFacts(), HoldKind, HolderId, holderId, PluginInfo.GUID);
             if (verdict != CaptureVerdict.Ok) return false;
+            // Another holder takes a rider: it hops off its stack first.
+            if (goo != null && StackHost.IsOwnHold(this) && holderId != PluginInfo.GUID)
+            {
+                StackHost.Leave(goo, StackLeave.Held);
+                if (IsHeldAny) return false;
+            }
             NetworkObject? seat = null;
             if (kind == HoldKind.Friendly && goo != null && seatHost != null)
             {
@@ -343,7 +390,7 @@ namespace GoodForBusiness.Slimes
             _holderParent = null;
             _holderParentSeen = false;
             _carrySeen = item != null && item.isHeldByEnemy;
-            if (seat != null) { SeatX.Value = seatLocal.x; SeatY.Value = seatLocal.y; SeatZ.Value = seatLocal.z; SeatHostId.Value = seat.NetworkObjectId; }
+            if (seat != null) { SeatIndex.Value = 0; SeatX.Value = seatLocal.x; SeatY.Value = seatLocal.y; SeatZ.Value = seatLocal.z; SeatHostId.Value = seat.NetworkObjectId; }
             if (kind == HoldKind.Hostile) SetEmotion(SlimeEmotion.Scared);
             else { ClearEmotion(SlimeEmotion.Scared); HoldHappy(HoldFaceSeconds); }
             if (goo != null) goo.HoldForCapture();
@@ -362,7 +409,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Host only. Gives the slime back: ends any carry, un-parents it, snaps it to the floor and clears the hold.</summary>
-        internal void ForceRelease()
+        internal void ForceRelease(Vector3? placeAt = null)
         {
             if (!IsServer || !IsSpawned || !IsHeldAny) return;
             var round = StartOfRound.Instance;
@@ -377,7 +424,7 @@ namespace GoodForBusiness.Slimes
                 else if (parent != null && (round == null || parent != round.elevatorTransform))
                     transform.SetParent(null, true);
                 var goo = GetComponent<BusinessGooAI>();
-                var point = SnapPoint(goo != null);
+                var point = placeAt ?? SnapPoint(goo != null);
                 bool inShip = InShipBounds(point);
                 ClearHoldValues();
                 ClearEmotion(SlimeEmotion.Scared);
@@ -414,6 +461,7 @@ namespace GoodForBusiness.Slimes
         {
             Hold.Value = default;
             if (SeatHostId.Value != 0UL) SeatHostId.Value = 0UL;
+            if (SeatIndex.Value != 0) SeatIndex.Value = 0;
             _carrySeen = false;
         }
 
@@ -497,6 +545,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Adds growth as if scrap of that value was fed. Returns false when refused.</summary>
         internal bool FeedFromApi(int amount)
         {
+            if (SessionGateHost.Closed) return false;
             if (!IsServer || !IsSpawned || amount <= 0 || IsFull || !HoldRules.FeedAllowed(HoldKind, IsCaptured) || SlimeKind == SlimeType.None) return false;
             var goo = GetComponent<BusinessGooAI>();
             if (goo != null && goo.isEnemyDead) return false;
@@ -578,6 +627,7 @@ namespace GoodForBusiness.Slimes
         public bool SetEmotion(SlimeEmotion emotion, float? seconds = null)
         {
             if (!IsServer || !IsSpawned) return false;
+            if (emotion == SlimeEmotion.Scared) { var rider = GetComponent<BusinessGooAI>(); if (rider != null) StackHost.OnScared(rider); }
             _emotions.Set(emotion, Time.time, seconds);
             PublishEmotion();
             return true;
@@ -738,6 +788,7 @@ namespace GoodForBusiness.Slimes
                 if (!Napping.Value)
                 {
                     PublishCaptureBlock();
+                    PublishGate();
                     TickEmotion();
                 }
                 ClingerSafe.Run(ClingerRescueHost.Tick, "rescue host");
@@ -792,11 +843,12 @@ namespace GoodForBusiness.Slimes
             if (item == null) return;
             var round = StartOfRound.Instance;
             if (round == null || round.elevatorTransform == null) return;
+            if (SessionGateHost.Closed && !_ignoreGate) return;
             var verdict = Growth.CheckBecome(Grown.Value, IsCaptured, SlimeEjection.IsEjecting(this), item.isHeld, item.isHeldByEnemy);
             if (verdict == Growth.BecomeVerdict.Wait) return;
             if (!_growRetry.CanTry(Time.time)) return;
             if (verdict == Growth.BecomeVerdict.DropFirst) DropHeldClientRpc(false);
-            if (GooSpawner.FromBaby(this, out var error)) return;
+            if (GooSpawner.FromBaby(this, out var error)) { _ignoreGate = false; return; }
             _growRetry.RecordFailure(Time.time);
             string next = _growRetry.GaveUp
                 ? "giving up until the save is loaded again"
@@ -881,6 +933,7 @@ namespace GoodForBusiness.Slimes
                 var round = StartOfRound.Instance;
                 const string act = "Feed";
                 if (round == null) return;
+                if (SessionGateHost.Closed) { LogRefused(act, SessionGate.RefusalReason, -1f, 0f); return; }
                 if (!itemRef.TryGet(out var itemObj)) { LogRefused(act, "item not found", -1f, 0f); return; }
                 var item = itemObj.GetComponent<GrabbableObject>();
                 if (item == null) { LogRefused(act, "not an item", -1f, 0f); return; }
@@ -892,6 +945,7 @@ namespace GoodForBusiness.Slimes
                 }
                 if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) { LogRefused(act, "sender missing or dead", -1f, 0f); return; }
                 if (!HoldRules.FeedAllowed(HoldKind, IsCaptured)) { LogRefused(act, "slime is captured", -1f, 0f); return; }
+                { var rider = GetComponent<BusinessGooAI>(); if (rider != null) StackHost.OnFed(rider); }
                 if (sender.currentlyHeldObjectServer != item) { LogRefused(act, "item not in hand", -1f, 0f); return; }
                 if (!InReach(sender, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
                 Goo?.NoteFed();
@@ -984,6 +1038,7 @@ namespace GoodForBusiness.Slimes
                 var round = StartOfRound.Instance;
                 const string act = "Feed clinger";
                 if (round == null) return;
+                if (SessionGateHost.Closed) { LogRefused(act, SessionGate.RefusalReason, -1f, 0f); return; }
                 PlayerControllerB? sender = null;
                 foreach (var p in round.allPlayerScripts)
                 {
@@ -1072,7 +1127,9 @@ namespace GoodForBusiness.Slimes
                 var round = StartOfRound.Instance;
                 const string act = "Bite";
                 if (round == null) return;
+                if (SessionGateHost.Closed) { LogRefused(act, SessionGate.RefusalReason, -1f, 0f); return; }
                 if (!HoldRules.FeedAllowed(HoldKind, IsCaptured)) { LogRefused(act, "slime is captured", -1f, 0f); return; }
+                { var rider = GetComponent<BusinessGooAI>(); if (rider != null) StackHost.OnFed(rider); }
                 if (Time.time < _nextBite) { LogRefused(act, "bite cooldown", -1f, 0f); return; }
                 PlayerControllerB? sender = null;
                 foreach (var p in round.allPlayerScripts)
@@ -1175,6 +1232,7 @@ namespace GoodForBusiness.Slimes
             int need = Goo != null && Grown.Value
                 ? (int)System.Math.Min(int.MaxValue, SizeStages.NextThreshold(Goo.SizeStage.Value, Cost.Value, SizeConfig.CostsFor(SlimeKind)) - Fed.Value)
                 : TestHotkeys.FeedToGrow(Fed.Value, Cost.Value);
+            _ignoreGate = true;
             bool grewNow = ApplyFed(System.Math.Max(1, need), "", false);
             FedClientRpc(-1, default, grewNow, 0, "test", FeedTipRules.None);
             return true;

@@ -21,13 +21,15 @@ namespace GoodForBusiness.Slimes
             _frame = Time.frameCount;
             var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
             bool want = false;
-            if (local != null && local.gameplayCamera != null && ClingerLocal.Find(local, out bool flea) && flea && Nearest(local) != null) want = true;
+            SlimeNetworkSync? near = null;
+            if (local != null && local.gameplayCamera != null && ClingerLocal.Find(local, out bool flea) && flea && (near = Nearest(local)) != null) want = true;
             if (want && _trigger == null) Build(local!);
             if (_col != null && _col.enabled != want) _col.enabled = want;
             if (_trigger != null && want)
             {
-                _trigger.interactable = true;
-                _trigger.hoverTip = _trigger.disabledHoverTip = ClingerMeal.Tip(Clinger.SnareFlea);
+                bool waits = near != null && near.WaitsForLanding.Value;
+                _trigger.interactable = !waits;
+                _trigger.hoverTip = _trigger.disabledHoverTip = waits ? SessionGate.Tip : ClingerMeal.Tip(Clinger.SnareFlea);
             }
         }
 

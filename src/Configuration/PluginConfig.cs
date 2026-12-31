@@ -13,6 +13,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> DebugLogging { get; }
         public ConfigEntry<bool> ShowFirstTimeTips { get; }
         public ConfigEntry<bool> ConvertUnavailableKinds { get; }
+        public ConfigEntry<bool> WaitForFirstLanding { get; }
 
         // Slime egg
         public ConfigEntry<int> EggRarity { get; }
@@ -114,6 +115,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> CasinoReactToGames { get; }
         public ConfigEntry<float> CasinoWatchMeters { get; }
         public ConfigEntry<float> CasinoWatchDistance { get; }
+        public ConfigEntry<bool> CasinoLuckyCharm { get; }
+        public ConfigEntry<float> CasinoLuckyCharmStrength { get; }
 
 
         // Rescue slime (needs Hung to Dry)
@@ -447,6 +450,8 @@ namespace GoodForBusiness.Configuration
             ShowFirstTimeTips = Bind(config, "General", "ShowFirstTimeTips", true, "Shows one short HUD tip the first time you pick up a slime egg, see a hatch, feed a baby, feed a grown Casino Slime a worthless item, see a grown slime and see a too-big slime. Each tip shows once per save. Your own setting decides for you.");
             ConvertUnavailableKinds = Bind(config, "General", "ConvertUnavailableKinds", true,
                 "When a save loads, a slime or egg whose kind is turned off or whose required mod is missing becomes a random available kind. False keeps the old behavior: the slime keeps its kind.");
+            WaitForFirstLanding = Bind(config, "General", "WaitForFirstLanding", true,
+                "Host only. Until the ship lands for the first time in a session, slimes do not eat, grow or hatch. This keeps slime state still while players join. False lets slimes eat in orbit from the start.");
 
             // Slime kinds
             BindKinds(config);
@@ -679,6 +684,11 @@ namespace GoodForBusiness.Configuration
             CasinoWatchDistance = Bind(config, "Casino Slime", "WatchDistance", ConfigRules.CasinoWatchDistanceDefault,
                 new ConfigDescription("How far from the player a watching Casino Slime stands, in metres (the middle of a 1 m ring). It stays out of the player's view of the game. In a tight room it stands up to 5 m away.",
                     new AcceptableValueRange<float>(ConfigRules.CasinoWatchDistanceMin, ConfigRules.CasinoWatchDistanceMax)));
+            CasinoLuckyCharm = Bind(config, "Casino Slime", "LuckyCharm", true,
+                "When true, a grown Casino Slime that watches a player at a game slowly raises that player's casino luck, the way the Lucky Pipe does. The casino fades it by its own rule. Never above what the pipe can give. A too-big slime cannot enter the casino and gives nothing. Needs Lethal Casino. Only the host's value counts.");
+            CasinoLuckyCharmStrength = Bind(config, "Casino Slime", "LuckyCharmStrength", ConfigRules.LuckyCharmStrengthDefault,
+                new ConfigDescription("How strong the lucky charm is. It multiplies the luck the watching slimes give: 1 is normal, 0 gives nothing, 2 doubles it. The luck is still never above what the Lucky Pipe can give. Only the host's value counts.",
+                    new AcceptableValueRange<float>(ConfigRules.LuckyCharmStrengthMin, ConfigRules.LuckyCharmStrengthMax)));
             // Rescue slime
             RescueSlimeWeight = Bind(config, "Rescue Slime", "Weight", 10,
                 new ConfigDescription("Chance weight of this kind when an egg picks its slime. Zero means never. The kind exists only when Hung to Dry is installed.",

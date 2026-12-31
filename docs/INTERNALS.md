@@ -157,7 +157,8 @@ A DLL-metadata test (`Tests/LateJoinSnapshotTests.cs`) fails if a NetworkVariabl
 | Position: ship and deck | Vanilla spawn transform; grown slimes re-parent to the ship on every peer in `OnNetworkSpawn` | none | hand check |
 | Position: chain and floating in orbit | NV | `BusinessGooAI.OrbitAngle0`, `BusinessGooAI.OrbitDistance`, `BusinessGooAI.OrbitPhase`, `BusinessGooAI.OrbitStart`, `BusinessGooAI.OrbitFromX`, `BusinessGooAI.OrbitFromY`, `BusinessGooAI.OrbitFromZ`, `BusinessGooAI.OrbitHeight`, `BusinessGooAI.OrbitBobSpeed`, `BusinessGooAI.OrbitOutYaw`, `BusinessGooAI.OrbitTilt`, `BusinessGooAI.OrbitTiltYaw`, `BusinessGooAI.OrbitSpeed`, `BusinessGooAI.OrbitOutPitch`, `BusinessGooAI.ChainState`, `BusinessGooAI.ChainDepth`, `BusinessGooAI.ChainStrand`, `BusinessGooAI.ChainHingeX`, `BusinessGooAI.ChainHingeZ`, `BusinessGooAI.ChainFoldStart`, `BusinessGooAI.ChainFoldDir`, `BusinessGooAI.ChainStart`, `BusinessGooAI.ChainDuration`, `BusinessGooAI.ChainFromX`, `BusinessGooAI.ChainFromY`, `BusinessGooAI.ChainFromZ` | `ChainStrandsTests`; hand check in `MULTIPLAYER_TESTING.md` |
 | Hold (hostile or friendly, API v3) | NV; one string (`H` or `F` plus holder id; id "" is a creature carrying a baby); `OnValueChanged` and the first value both call `SetGrabbable` | `SlimeNetworkSync.Hold` | `LateJoinSnapshotTests.CaptorSnapshot`, `HoldRulesTests` |
-| Seat of a grown rider in a friendly hold | NV (ulong id and three floats, as Vector3 is not allowed); every peer pins the slime in `LateUpdate` | `SlimeNetworkSync.SeatHostId`, `SlimeNetworkSync.SeatX`, `SlimeNetworkSync.SeatY`, `SlimeNetworkSync.SeatZ` | hand check |
+| Seat of a grown rider in a friendly hold | NV (ulong id and three floats, as Vector3 is not allowed; an int seat index, 0 for no stack seat); every peer pins the slime in `LateUpdate` | `SlimeNetworkSync.SeatHostId`, `SlimeNetworkSync.SeatX`, `SlimeNetworkSync.SeatY`, `SlimeNetworkSync.SeatZ`, `SlimeNetworkSync.SeatIndex` | hand check |
+| Must slimes wait for the first landing (feed prompt) | NV; the host publishes `SessionGate.Closed` each frame, a client reads it, default false | `SlimeNetworkSync.WaitsForLanding` | `SessionGateTests` |
 | Can this slime be held now (API `CanHold`, `CanCapture`) | NV; the host publishes the pure `CaptureRules.StateVerdict` each frame, a client reads it, default `Busy` | `SlimeNetworkSync.CaptureBlock` | `CaptureRulesTests` |
 | Bee Lover away | NV; `Phase` drives hide and colliders on the first value | `BeeLoverAbility.Phase` | `LateJoinSnapshotTests.BeeLoverPhaseSnapshot` |
 | Slimes on jobs (trip) | NV for the trip flag. The job itself ends at take-off. | `SlimeHopper.OnTrip`, `SlimeHopper.OpeningHoldWidth` | `BeeTripTests` |
@@ -165,6 +166,7 @@ A DLL-metadata test (`Tests/LateJoinSnapshotTests.cs`) fails if a NetworkVariabl
 | Carried items (Porter, Forager, Scavenger, Rescue digest), chips bags | ClientRpc only, so `LateJoinResend` re-sends them to the joiner 4 s after connect (PR 352). Take-off ends the jobs, so in orbit nothing is carried. | none | `HostOnlyEffectsTests`; hand check |
 | Cooking contents | NV | `SlimeNetworkSync.CookHeld`, `SlimeNetworkSync.CookTarget`, `SlimeNetworkSync.CookBusy`, `SlimeNetworkSync.CookNoRecipe` | `CookingRulesTests` |
 | Lantern light and giant beacon | NV | `SlimeNetworkSync.LightFactor` | none (visual) |
+| Casino Slime lucky charm | NV | `SlimeNetworkSync.CharmTarget`, `SlimeNetworkSync.CharmLevel` | none (every peer reads the values each frame; a late joiner sees the sparkle and raises its own luck copy) |
 | Searchlight and door glow | NV | `BusinessGooAI.SearchTarget` | none (visual) |
 | Scout trail and mote cloud | NV serial; the joiner asks for the trail. A giant on a moon only. | `ScentTrailEffect._serial` | `ScentTrailSyncTests` |
 | Distraction beacon and beams | NV | `SlimeNetworkSync.Distracting`, `SlimeNetworkSync.DistractDancing`, `SlimeNetworkSync.BeamMonster`, `SlimeNetworkSync.BeamTurret0`, `SlimeNetworkSync.BeamTurret1`, `SlimeNetworkSync.BeamTurret2`, `SlimeNetworkSync.BeamTurret3` | `DistractBeamRulesTests` |
@@ -196,3 +198,12 @@ A DLL-metadata test (`Tests/LateJoinSnapshotTests.cs`) fails if a NetworkVariabl
 - Code in `Task.Run` lives in `src/Logic` and uses no Unity call: `FaceTextureBuild.Build` and `WalkMapFinish.Compute`. The test project compiles that folder without game types, so a Unity call there breaks the build. The main thread reads every Unity value first and hands plain data over. The worker owns the walk graph until it ends; nothing is published before.
 - `FrameWatch` writes a `Long call` line for a mod call over 20 ms, once per step. A sliced job hands the longest step of its last pump to the open timer, so the line reads like `walk map refresh > walk map > floor filter`.
 - Face materials: a miss in `SlimeVisualFactory` queues the build once per key. A flat body shows until the face is ready. `FaceUploadDriver` makes one texture per frame.
+
+## Idle slime stack
+
+Idle grown slimes on the surface stack, largest at the bottom, four at most (`StackRules.MaxStack`). They may also ride on an idle giant (three riders on its top). The pure rules are in `src/Logic/StackRules.cs`; the host side is `src/Slimes/StackHost.cs`.
+
+- A rider is a friendly hold with holder id `PluginInfo.GUID` and a seat on the base slime. `SeatIndex` is its place in the stack (1 and up). Every peer draws the seat in `SeatDrive`: the join hop, a small sway and the happy hop of the top rider (`StackHopClientRpc`).
+- A rider runs no path plan, no hop drive and no job search (it is `Captured`). The one cost is `StackHost.Tick`, a wake check once per 0.5 s for the whole herd. It breaks a stack for a job, danger, hurt, fright, recall, take-off, a base that moved or left, and a rider that has ridden its lease (45 to 90 s, so a job can start).
+- Direct hooks break a stack at once: a hit, feeding, the base hop, super jump, launch, chain, float, mouth grab, teleport and hold.
+- Another mod's `HoldHostile` or `HoldFriendly` takes a rider: the rider hops off first (`HoldRules.CheckHold` `ownId`).
