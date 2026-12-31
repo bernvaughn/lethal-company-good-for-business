@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: one short HUD tip at the first egg, hatch, feed, grown slime and too-big slime, once per save for each player. `[General] ShowFirstTimeTips` (default true) turns them off.
 - Crash breadcrumbs. The mod keeps a ring of recent events (state changes, jobs, super jumps, spawns, RPCs) and writes it to the log with a `FAULT` line when mod code throws, on a scene unload, and with a 30 s heartbeat line. Every patch, RPC handler and update loop now catches and reports once instead of every frame, and a slime that keeps faulting rests for 30 s. The disk log is flushed after each dump. Works with `DebugLogging` off. No new setting. See docs/INTERNALS.md. Not play-tested.
 
 ## 0.1.2 - 2026-12-31
