@@ -11,12 +11,11 @@ namespace GoodForBusiness.Tests;
 /// </summary>
 public class NetworkVariableTypesTests
 {
-    // Types known to work in this game: Netcode registers the primitives and the game registers FixedString128Bytes.
-    // The mod's own generated serializer set-up never runs under BepInEx, so Vector3, Vector4 and the like do NOT work.
+    // Only the types in use at v0.1.2, which is proven in game. Do not add a type on the guess that Netcode "registers"
+    // it: PR 369 added a byte and every spawn threw "Serialization has not been generated for type System.Byte".
     internal static readonly HashSet<string> Allowed = new()
     {
-        "System.Boolean", "System.Char", "System.Byte", "System.SByte", "System.Int16", "System.UInt16",
-        "System.Int32", "System.UInt32", "System.Int64", "System.UInt64", "System.Single", "System.Double",
+        "System.Boolean", "System.Int32", "System.UInt64", "System.Single",
         "Unity.Collections.FixedString128Bytes",
     };
 
@@ -25,6 +24,25 @@ public class NetworkVariableTypesTests
     internal static List<string> Check(IEnumerable<(string Field, string Holder, string Arg)> uses)
         => uses.Where(u => Holders.Contains(u.Holder) && !Allowed.Contains(u.Arg))
                .Select(u => $"{u.Field}: {u.Holder}<{u.Arg}>").ToList();
+
+    [Fact]
+    public void CheckerRejectsByteAndNetworkList()
+    {
+        var bad = Check(new[]
+        {
+            ("A", "Unity.Netcode.NetworkVariable`1", "System.Byte"),
+            ("B", "Unity.Netcode.NetworkList`1", "System.Int16"),
+        });
+        Assert.Equal(2, bad.Count);
+    }
+
+    [Fact]
+    public void CheckerAcceptsProvenTypes()
+    {
+        var ok = Check(new[] { "System.Boolean", "System.Int32", "System.UInt64", "System.Single",
+            "Unity.Collections.FixedString128Bytes" }.Select(t => ("A", "Unity.Netcode.NetworkVariable`1", t)));
+        Assert.Empty(ok);
+    }
 
     [Fact]
     public void CheckerRejectsVector3AndVector4()
@@ -44,7 +62,9 @@ public class NetworkVariableTypesTests
         var dll = FindDll();
         Assert.True(dll != null, "GoodForBusiness.dll not found. Build the mod first: dotnet build GoodForBusiness.csproj -c Release");
         var bad = Check(ReadUses(dll!));
-        Assert.True(bad.Count == 0, "Network variable types without a serializer in this game:\n" + string.Join("\n", bad));
+        Assert.True(bad.Count == 0, "These network variable types are not proven in game, so every spawn can throw 'Serialization has not been generated' " +
+            "(the build and unit tests cannot see it). Use int, float, bool, ulong or FixedString128Bytes. Add a type to Allowed " +
+            "only after a spawn in game proves it:\n" + string.Join("\n", bad));
     }
 
     private static string? FindDll()

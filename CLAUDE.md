@@ -8,3 +8,9 @@
 - A renamed or removed setting stays in the file as an orphan. Do not read it.
 - Save-file handling of removed kinds (`RemovedKinds`) is save data, not config, and is allowed.
 - `Tests/ConfigAsWrittenTests.cs` guards this rule. It fails if `PluginConfig.cs` gains a migration or any write other than the invalid-value reset.
+
+## Network rules
+
+- A `NetworkVariable` or `NetworkList` uses only `bool`, `int`, `float`, `ulong` or `FixedString128Bytes`.
+- Any other type throws on every spawn in game, though the build and the unit tests pass.
+- `Tests/NetworkVariableTypesTests.cs` guards this. Add a type to its list only after an in-game spawn proves it.
