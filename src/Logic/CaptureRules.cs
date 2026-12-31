@@ -21,7 +21,8 @@ namespace GoodForBusiness.Logic
         Floating,
         OnChain,
         Recall,
-        Dying
+        Dying,
+        BadKind
     }
 
     /// <summary>One flag per state that stops a capture. The host reads them from the game.</summary>

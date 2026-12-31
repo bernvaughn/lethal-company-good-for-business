@@ -519,7 +519,7 @@ namespace GoodForBusiness.Slimes
             bool cookOffer = _sync.CookAccepts(heldNow, true);
             bool cookBusy = cookOffer && _sync.CookBusy.Value;
             if (cookOffer) verdict = cookBusy ? FeedVerdict.AlreadyGrown : FeedVerdict.Ok;
-            bool isHeld = _item != null && (_item.isHeld || _item.isHeldByEnemy);
+            bool isHeld = HeldPosed;
             // Feed and grab share the interact key. The feed trigger is on only while the local player holds scrap,
             // so otherwise the ray hits the grab collider and shows "Grab".
             bool holdingItem = HoldingItem(heldNow);
@@ -532,7 +532,7 @@ namespace GoodForBusiness.Slimes
             _lastOtherPrompt = biting || clinger;
             _lastBabyInHand = false;
             _lastVerdict = FeedVerdict.NothingHeld;
-            if (_feedCol != null) _feedCol.enabled = FeedRules.TriggerOn(creature, holdingItem, isHeld, _sync.IsCaptured, _bee != null && _bee.Away, clinger);
+            if (_feedCol != null) _feedCol.enabled = FeedRules.TriggerOn(creature, holdingItem, isHeld, !HoldRules.FeedAllowed(_sync.HoldKind, _sync.IsCaptured), _bee != null && _bee.Away, clinger);
             if (_trigger != null)
             {
                 if (clinger)
@@ -756,7 +756,7 @@ namespace GoodForBusiness.Slimes
                 DebugLog(round);
 
                 if (_pivot == null) return;
-                bool held = _item != null && (_item.isHeld || _item.isHeldByEnemy);
+                bool held = HeldPosed;
                 if (held)
                 {
                     // Sit still in the hand: no bob. LateUpdate poses the pivot after vanilla moves the item.
@@ -937,6 +937,29 @@ namespace GoodForBusiness.Slimes
 
         private SlimeDecorView? _decor;
 
+        /// <summary>
+        /// True while a hand or a hostile carry holds the baby, so it sits still in the grip. A friendly carry by a creature
+        /// is not one: the idle animations keep running.
+        /// </summary>
+        private bool HeldPosed => _item != null && (_item.isHeld || (_item.isHeldByEnemy && !(_sync != null && _sync.HoldKind == HoldKind.Friendly)));
+
+        /// <summary>
+        /// A baby in a friendly carry can be picked up by a player. Vanilla may turn the colliders of an enemy-carried item off,
+        /// so keep the main collider on. Unproven in play: the game library has no method bodies to read.
+        /// </summary>
+        private void KeepGrabColliderOn()
+        {
+            if (_item == null || _sync == null || _sync.HoldKind != HoldKind.Friendly || !_item.isHeldByEnemy) return;
+            var col = _item.GetComponent<Collider>();
+            if (col != null && !col.enabled) col.enabled = true;
+        }
+
+        private const float WiggleSeconds = 0.6f;
+        private float _wiggleUntil;
+
+        /// <summary>A short happy wiggle, for a holder that landed from a leap. The idle animations resume after it.</summary>
+        internal void Wiggle() => _wiggleUntil = Time.time + WiggleSeconds;
+
         private void LateUpdate()
         {
             using var frameTimer = FrameWatch.Time("baby late");
@@ -944,7 +967,8 @@ namespace GoodForBusiness.Slimes
             {
                 DeathTick();
                 TumbleTick();
-                bool heldNow = _item != null && (_item.isHeld || _item.isHeldByEnemy);
+                bool heldNow = HeldPosed;
+                KeepGrabColliderOn();
                 if (_decor != null) _decor.SetHeldByLocal(heldNow && _item!.playerHeldBy != null && _item.playerHeldBy == (GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null));
                 if (_pivot == null || _item == null || !heldNow) return;
                 // Keep the slime upright with its flat bottom down, whatever the hand angle is, and face the holder.
@@ -1134,6 +1158,14 @@ namespace GoodForBusiness.Slimes
 
         private void ApplySquash(bool hopping, bool resting)
         {
+            if (Time.time < _wiggleUntil && _pivot != null)
+            {
+                float k = (_wiggleUntil - Time.time) / WiggleSeconds;
+                _wiggled = true;
+                SetBodyRot(_bodyRotBase * Quaternion.Euler(0f, 0f, Mathf.Sin((WiggleSeconds - (_wiggleUntil - Time.time)) * 45f) * 14f * k));
+                ApplyPose(BodyPoseResult.Neutral);
+                return;
+            }
             if (ApplyFlightPose()) return;
             if (_sync != null && _sync.Goo != null && _sync.Goo.IsFloating)
             {

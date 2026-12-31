@@ -104,12 +104,23 @@ namespace GoodForBusiness
         public static bool IsTooBigForShip(EnemyAI? slime) => slime == null ? false : IsTooBigForShip(slime.gameObject);
 
         /// <summary>
-        /// True when Capture would succeed on the host now. It has no side effect. On a client it follows the host by about one network tick.
-        /// False for a non-slime, a captured slime, and every state Capture refuses.
+        /// True when HoldHostile would succeed on the host now. The old name for CanHold(slime, SlimeHold.Hostile).
         /// </summary>
-        public static bool CanCapture(GameObject? slime) => Guard(() => { var s = Resolve(slime); return s != null && CaptureRules.CanCapture(true, s.IsCaptured, s.CaptureState); }, false);
+        public static bool CanCapture(GameObject? slime) => CanHold(slime, SlimeHold.Hostile);
         public static bool CanCapture(GrabbableObject? slime) => slime != null && CanCapture(slime.gameObject);
         public static bool CanCapture(EnemyAI? slime) => slime != null && CanCapture(slime.gameObject);
+
+        /// <summary>
+        /// True when HoldHostile or HoldFriendly (by kind) would succeed on the host now. It has no side effect.
+        /// On a client it follows the host by about one network tick. False for a non-slime, a held slime, and every state a hold refuses.
+        /// </summary>
+        public static bool CanHold(GameObject? slime, SlimeHold kind) => Guard(() =>
+        {
+            var s = Resolve(slime);
+            return s != null && s.CanHold(FromApi(kind));
+        }, false);
+        public static bool CanHold(GrabbableObject? slime, SlimeHold kind) => slime != null && CanHold(slime.gameObject, kind);
+        public static bool CanHold(EnemyAI? slime, SlimeHold kind) => slime != null && CanHold(slime.gameObject, kind);
 
         /// <summary>World radius of the slime's body in metres, so a captor can fit something round it. 0 for a non-slime.</summary>
         public static float GetRadius(GameObject? slime) => Guard(() =>
@@ -147,14 +158,25 @@ namespace GoodForBusiness
         public static SlimeEmotion GetEmotion(GrabbableObject? slime) => slime == null ? SlimeEmotion.Happy : GetEmotion(slime.gameObject);
         public static SlimeEmotion GetEmotion(EnemyAI? slime) => slime == null ? SlimeEmotion.Happy : GetEmotion(slime.gameObject);
 
-        public static bool IsCaptured(GameObject? slime) => Guard(() => { var s = Resolve(slime); return s != null && s.IsCaptured; }, false);
+        /// <summary>The old name: true for a hostile hold, including a creature carrying a baby with no call.</summary>
+        public static bool IsCaptured(GameObject? slime) => GetHold(slime) == SlimeHold.Hostile;
         public static bool IsCaptured(GrabbableObject? slime) => slime != null && IsCaptured(slime.gameObject);
         public static bool IsCaptured(EnemyAI? slime) => slime != null && IsCaptured(slime.gameObject);
 
-        /// <summary>The plugin GUID of the captor, or null when the slime is free or not a slime.</summary>
-        public static string? GetCaptor(GameObject? slime) => Guard<string?>(() => { var s = Resolve(slime); return s != null && s.IsCaptured ? s.CaptorId : null; }, null);
+        /// <summary>The old name: the holder id of a hostile hold ("" for a creature carrying a baby with no call), or null when not in a hostile hold.</summary>
+        public static string? GetCaptor(GameObject? slime) => GetHold(slime) == SlimeHold.Hostile ? GetHolder(slime) : null;
         public static string? GetCaptor(GrabbableObject? slime) => slime == null ? null : GetCaptor(slime.gameObject);
         public static string? GetCaptor(EnemyAI? slime) => slime == null ? null : GetCaptor(slime.gameObject);
+
+        /// <summary>None, Hostile or Friendly. None for a non-slime.</summary>
+        public static SlimeHold GetHold(GameObject? slime) => Guard(() => { var s = Resolve(slime); return s == null ? SlimeHold.None : ToApi(s.HoldKind); }, SlimeHold.None);
+        public static SlimeHold GetHold(GrabbableObject? slime) => slime == null ? SlimeHold.None : GetHold(slime.gameObject);
+        public static SlimeHold GetHold(EnemyAI? slime) => slime == null ? SlimeHold.None : GetHold(slime.gameObject);
+
+        /// <summary>The id of the holder: "" for a creature carrying a baby with no call. null when the slime is not held or not a slime.</summary>
+        public static string? GetHolder(GameObject? slime) => Guard<string?>(() => { var s = Resolve(slime); return s != null && s.IsHeldAny ? s.HolderId : null; }, null);
+        public static string? GetHolder(GrabbableObject? slime) => slime == null ? null : GetHolder(slime.gameObject);
+        public static string? GetHolder(EnemyAI? slime) => slime == null ? null : GetHolder(slime.gameObject);
 
         public static bool IsAboardShip(GameObject? slime) => Guard(() =>
         {
@@ -205,19 +227,60 @@ namespace GoodForBusiness
         public static bool SetEmotion(EnemyAI? slime, SlimeEmotion emotion, float seconds) => slime != null && SetEmotion(slime.gameObject, emotion, seconds);
 
         /// <summary>
-        /// Takes hold of a slime. The mod then stops moving it. captorId is your plugin GUID.
-        /// The slime drops its job. Refused (see CanCapture) when already captured, dead or dying, too big, held by a player or monster,
-        /// away on a trip, mid launch, super jump, landing descent or shaft crossing, floating in orbit, on the chain, during the ship recall,
-        /// or when the id is empty or too long.
+        /// Hostile hold: the old Capture. The mod stops moving the slime, it shows the scared face, and the holder parents and moves it.
+        /// holderId is your plugin GUID. The slime drops its job. Refused (see CanHold) when already held, dead or dying, too big,
+        /// held by a player or (for a grown slime) a monster, away on a trip, mid launch, super jump, landing descent or shaft crossing,
+        /// floating in orbit, on the chain, during the ship recall, or when the id is empty or too long.
+        /// A baby is held like an item: the holder carries it (isHeldByEnemy, parentObject) and the mod does not move it.
         /// </summary>
-        public static bool Capture(GameObject? slime, string? captorId) => Guard(() => { var s = Resolve(slime); return s != null && captorId != null && s.TryCapture(captorId); }, false);
-        public static bool Capture(GrabbableObject? slime, string? captorId) => slime != null && Capture(slime.gameObject, captorId);
-        public static bool Capture(EnemyAI? slime, string? captorId) => slime != null && Capture(slime.gameObject, captorId);
+        public static bool HoldHostile(GameObject? slime, string? holderId) => Hold(slime, SlimeHold.Hostile, holderId, null, default);
+        public static bool HoldHostile(GrabbableObject? slime, string? holderId) => slime != null && HoldHostile(slime.gameObject, holderId);
+        public static bool HoldHostile(EnemyAI? slime, string? holderId) => slime != null && HoldHostile(slime.gameObject, holderId);
 
-        /// <summary>Gives the slime back. Only the captor's id releases it.</summary>
-        public static bool Release(GameObject? slime, string? captorId) => Guard(() => { var s = Resolve(slime); return s != null && captorId != null && s.TryRelease(captorId); }, false);
+        /// <summary>
+        /// Friendly hold: happy face, a player can pick a baby up out of it, and it can be fed. The same refusals as HoldHostile.
+        /// A baby may be marked before or after the carry starts. A grown slime is not moved by the mod; the holder parents it.
+        /// </summary>
+        public static bool HoldFriendly(GameObject? slime, string? holderId) => Hold(slime, SlimeHold.Friendly, holderId, null, default);
+        public static bool HoldFriendly(GrabbableObject? slime, string? holderId) => slime != null && HoldFriendly(slime.gameObject, holderId);
+        public static bool HoldFriendly(EnemyAI? slime, string? holderId) => slime != null && HoldFriendly(slime.gameObject, holderId);
+
+        /// <summary>
+        /// Friendly hold of a grown slime that rides on a seat: it is pinned to seatLocal in the space of the NetworkObject on seatHost
+        /// (or its parent), on every player's game. The host object must be spawned. Refused for a baby (a baby is carried like an item).
+        /// </summary>
+        public static bool HoldFriendly(GameObject? slime, string? holderId, GameObject? seatHost, Vector3 seatLocal) =>
+            seatHost != null && Hold(slime, SlimeHold.Friendly, holderId, seatHost, seatLocal);
+        public static bool HoldFriendly(EnemyAI? slime, string? holderId, GameObject? seatHost, Vector3 seatLocal) =>
+            slime != null && HoldFriendly(slime.gameObject, holderId, seatHost, seatLocal);
+
+        private static bool Hold(GameObject? slime, SlimeHold kind, string? holderId, GameObject? seatHost, Vector3 seatLocal) => Guard(() =>
+        {
+            var s = Resolve(slime);
+            if (s == null || holderId == null) return false;
+            if (seatHost != null && Creature(s) == null) return false;
+            return s.TryHold(FromApi(kind), holderId, seatHost, seatLocal);
+        }, false);
+
+        /// <summary>The old name of HoldHostile.</summary>
+        public static bool Capture(GameObject? slime, string? captorId) => HoldHostile(slime, captorId);
+        public static bool Capture(GrabbableObject? slime, string? captorId) => slime != null && HoldHostile(slime.gameObject, captorId);
+        public static bool Capture(EnemyAI? slime, string? captorId) => slime != null && HoldHostile(slime.gameObject, captorId);
+
+        /// <summary>Ends a hold of either kind. Only the holder's id releases it. Host only.</summary>
+        public static bool ReleaseHold(GameObject? slime, string? holderId) => Guard(() => { var s = Resolve(slime); return s != null && holderId != null && s.TryRelease(holderId, false); }, false);
+        public static bool ReleaseHold(GrabbableObject? slime, string? holderId) => slime != null && ReleaseHold(slime.gameObject, holderId);
+        public static bool ReleaseHold(EnemyAI? slime, string? holderId) => slime != null && ReleaseHold(slime.gameObject, holderId);
+
+        /// <summary>The old name: gives back a hostile hold only. Only the holder's id releases it.</summary>
+        public static bool Release(GameObject? slime, string? captorId) => Guard(() => { var s = Resolve(slime); return s != null && captorId != null && s.TryRelease(captorId, true); }, false);
         public static bool Release(GrabbableObject? slime, string? captorId) => slime != null && Release(slime.gameObject, captorId);
         public static bool Release(EnemyAI? slime, string? captorId) => slime != null && Release(slime.gameObject, captorId);
+
+        /// <summary>Plays the short happy wiggle on every player's game, for a holder that just landed from a leap. Host only. A grown rider ignores it.</summary>
+        public static bool Wiggle(GameObject? slime) => Guard(() => { var s = Resolve(slime); return s != null && IsHost && s.HoldKind == HoldKind.Friendly && s.Wiggle(); }, false);
+        public static bool Wiggle(GrabbableObject? slime) => slime != null && Wiggle(slime.gameObject);
+        public static bool Wiggle(EnemyAI? slime) => slime != null && Wiggle(slime.gameObject);
 
         // ---- Hooks ----
 
@@ -240,8 +303,14 @@ namespace GoodForBusiness
         /// <summary>Fires when the shrink ends. The arguments are the slime, its kind and the Dead Slime item (null when none).</summary>
         public static event Action<GameObject, SlimeKind, GameObject?>? OnDeathFinished;
         public static event Action<GameObject, SlimeEmotion>? OnEmotionChanged;
+        /// <summary>The old name of OnHeld for a hostile hold. The id is "" for a creature carrying a baby with no call.</summary>
         public static event Action<GameObject, string>? OnCaptured;
+        /// <summary>The old name of OnHoldReleased for a hostile hold.</summary>
         public static event Action<GameObject, string>? OnReleased;
+        /// <summary>A slime was held. The arguments are the slime, the holder id ("" for a creature carrying a baby with no call) and the kind.</summary>
+        public static event Action<GameObject, string, SlimeHold>? OnHeld;
+        /// <summary>A hold ended, by the holder, a player, growth, the round, take-off or the end of the holder. Same arguments as OnHeld.</summary>
+        public static event Action<GameObject, string, SlimeHold>? OnHoldReleased;
         /// <summary>A grown baby item is replaced by a new creature object. The arguments are the old and the new GameObject.</summary>
         public static event Action<GameObject, GameObject>? OnBecameCreature;
         /// <summary>A slime starts the happy dance. The arguments are the slime, its kind and the reason.</summary>
@@ -255,6 +324,8 @@ namespace GoodForBusiness
         internal static void RaiseDied(GameObject o, SlimeKind kind) => SafeInvoke.Raise(OnDied, o, kind, LogError);
         internal static void RaiseEmotionChanged(GameObject o, SlimeEmotion e) => SafeInvoke.Raise(OnEmotionChanged, o, e, LogError);
         internal static void RaiseCaptured(GameObject o, string captor) => SafeInvoke.Raise(OnCaptured, o, captor, LogError);
+        internal static void RaiseHeld(GameObject o, string holder, HoldKind kind) => SafeInvoke.Raise(OnHeld, o, holder, ToApi(kind), LogError);
+        internal static void RaiseHoldReleased(GameObject o, string holder, HoldKind kind) => SafeInvoke.Raise(OnHoldReleased, o, holder, ToApi(kind), LogError);
         internal static void RaiseReleased(GameObject o, string captor) => SafeInvoke.Raise(OnReleased, o, captor, LogError);
         internal static void RaiseHappyDance(GameObject o, SlimeKind kind, DanceReason reason) => SafeInvoke.Raise(OnHappyDance, o, kind, reason, LogError);
         internal static void RaiseBecameCreature(GameObject baby, GameObject creature) => SafeInvoke.Raise(OnBecameCreature, baby, creature, LogError);
