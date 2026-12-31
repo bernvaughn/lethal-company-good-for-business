@@ -90,12 +90,26 @@ namespace GoodForBusiness.Egg
 
         public override int GetItemDataToSave()
         {
-            return (int)EggType;
+            try { return (int)EggType; }
+            catch (System.Exception e)
+            {
+                ModLog.Warn($"Could not save a slime egg: {e.Message}");
+                return (int)SlimeType.Equipment;
+            }
         }
 
         public override void LoadItemSaveData(int saveData)
         {
             base.LoadItemSaveData(saveData);
+            try { LoadEggData(saveData); }
+            catch (System.Exception e)
+            {
+                ModLog.Warn($"Could not load a slime egg (save data {saveData}): {e.Message}");
+            }
+        }
+
+        private void LoadEggData(int saveData)
+        {
             ApplyFixedLook();
             var manager = NetworkManager.Singleton;
             if (manager == null || !manager.IsServer) return;

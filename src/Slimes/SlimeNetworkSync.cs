@@ -169,7 +169,11 @@ namespace GoodForBusiness.Slimes
             _pendingKind = kind;
             _pendingFed = fed;
             _pendingGrown = grown;
-            if (IsSpawned && IsServer) ApplyPending();
+            if (IsSpawned && IsServer)
+            {
+                try { ApplyPending(); }
+                catch (System.Exception e) { ModLog.Warn($"Could not apply saved slime data: {e.Message}"); }
+            }
         }
 
         public override void OnNetworkSpawn()
@@ -180,7 +184,11 @@ namespace GoodForBusiness.Slimes
             Emotion.OnValueChanged += OnEmotionValueChanged;
             Grown.OnValueChanged += OnGrownChanged;
             SetGrabbable(!Grown.Value && !IsCaptured);
-            if (IsServer && _hasPending) ApplyPending();
+            if (IsServer && _hasPending)
+            {
+                try { ApplyPending(); }
+                catch (System.Exception e) { ModLog.Warn($"Could not apply saved slime data: {e.Message}"); }
+            }
         }
 
         public override void OnNetworkDespawn()

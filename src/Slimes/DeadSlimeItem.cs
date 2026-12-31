@@ -96,11 +96,28 @@ namespace GoodForBusiness.Slimes
             ScrapPopupLook.Tilt(pivot.transform);
         }
 
-        public override int GetItemDataToSave() => (int)(SlimeKind == SlimeType.None ? SlimeType.Equipment : SlimeKind);
+        public override int GetItemDataToSave()
+        {
+            try { return (int)(SlimeKind == SlimeType.None ? SlimeType.Equipment : SlimeKind); }
+            catch (System.Exception e)
+            {
+                ModLog.Warn($"Could not save a Dead Slime: {e.Message}");
+                return (int)SlimeType.Equipment;
+            }
+        }
 
         public override void LoadItemSaveData(int saveData)
         {
             base.LoadItemSaveData(saveData);
+            try { LoadDeadData(saveData); }
+            catch (System.Exception e)
+            {
+                ModLog.Warn($"Could not load a Dead Slime (save data {saveData}): {e.Message}");
+            }
+        }
+
+        private void LoadDeadData(int saveData)
+        {
             var manager = NetworkManager.Singleton;
             if (manager == null || !manager.IsServer) return;
             if (RemovedKinds.IsRemoved(saveData)) { DropRemovedKind(saveData); return; }
