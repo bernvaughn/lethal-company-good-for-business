@@ -139,6 +139,12 @@ namespace GoodForBusiness.Compat
         /// </summary>
         private static readonly Vector3 DeathRouletteLocal = new Vector3(7.3f, -1.6f, 27.05f);
 
+        /// <summary>
+        /// Where a slime watches Death Roulette from: the hall in front of the doorway, never inside the dark room. The room has no roof
+        /// that CasinoWatch.Inside accepts, so touring skipped it (play test: 35 picks, none the roulette). Hall-local, Plus 1.8.34.
+        /// </summary>
+        private static readonly Vector3 DeathRouletteWatchLocal = new Vector3(7.18f, -1.6f, 19.13f);
+
         private static Vector3? Anchor(int id)
         {
             var t = Machine(id);
@@ -175,7 +181,7 @@ namespace GoodForBusiness.Compat
         public static void CollectGames(List<CasinoGame> into)
         {
             if (!Loaded || !Resolve()) return;
-            var root = HallRoot();
+            var hall = HallRoot();
             var ids = new List<int>();
             var games = new List<(string, (float, float, float)?)>();
             for (int id = 0; id < Names.Length; id++)
@@ -184,11 +190,14 @@ namespace GoodForBusiness.Compat
                 ids.Add(id);
                 games.Add((Names[id], Tup(Anchor(id))));
             }
-            var kept = CasinoPlace.Spots(games, root, out var dropped);
+            var kept = CasinoPlace.Spots(games, hall, out var dropped);
             foreach (int i in kept)
             {
                 int id = ids[i];
-                into.Add(new CasinoGame { Name = Names[id], Pos = Anchor(id)!.Value, Root = Machine(id) });
+                var root = Machine(id);
+                if (id == 8 && root != null)
+                    into.Add(new CasinoGame { Name = Names[id], Pos = root.TransformPoint(DeathRouletteWatchLocal), Root = root, Watch = true });
+                else into.Add(new CasinoGame { Name = Names[id], Pos = Anchor(id)!.Value, Root = root });
             }
             foreach (var name in dropped)
                 if (CasinoWatch.Members.ShouldLog(name, "tour position")) ModLog.Info("Casino game " + name + ": no machine position, not a tour target.");

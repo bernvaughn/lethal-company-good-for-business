@@ -710,6 +710,8 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>The game the tour is at. Stays while the slime waits there; after the wait, the next game inside the building.</summary>
+        private readonly HashSet<string> _tourSkipped = new HashSet<string>();
+
         private Vector3? TourGame(Vector3 pos)
         {
             if (_tourPos.HasValue && (_dwellEnd <= 0f || Time.time < _dwellEnd)) return _tourPos;
@@ -717,7 +719,10 @@ namespace GoodForBusiness.Slimes
             var list = new List<(float x, float z)>();
             var spots = new List<Vector3>();
             foreach (var g in CasinoWatch.Games())
-                if (CasinoWatch.Inside(g.Pos)) { list.Add((g.Pos.x, g.Pos.z)); spots.Add(g.Pos); }
+            {
+                if (g.Watch || CasinoWatch.Inside(g.Pos)) { list.Add((g.Pos.x, g.Pos.z)); spots.Add(g.Pos); }
+                else if (_tourSkipped.Add(g.Name)) Log($"touring: {g.Name} at ({g.Pos.x:0.0}, {g.Pos.y:0.0}, {g.Pos.z:0.0}) is not inside the casino: {CasinoWatch.WhyNotInside(g.Pos)}.");
+            }
             if (list.Count == 0) return null;
             int last = -1;
             if (_tourLastPos.HasValue)

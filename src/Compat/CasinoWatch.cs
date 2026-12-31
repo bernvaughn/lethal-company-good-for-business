@@ -14,6 +14,8 @@ namespace GoodForBusiness.Compat
         public string Name;
         public Vector3 Pos;
         public Transform? Root;
+        /// <summary>The spot is known to be in the hall in front of the game. Touring takes it without the roof test.</summary>
+        public bool Watch;
     }
 
     /// <summary>Where the casino door is: the middle of the gap, a point outside and a point inside, both on the ground.</summary>
