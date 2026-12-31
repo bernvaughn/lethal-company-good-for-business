@@ -31,6 +31,7 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             if (cfg == null) return;
             ClingerSafe.Run(FleaComeHost.Tick, "flea come");
+            ClingerSafe.Run(PlayerTripHost.Tick, "player trip");
             float setting = cfg.SnareFleaAutoRescueSeconds.Value;
             if (setting <= 0f) { InReachSeconds.Clear(); return; }
 

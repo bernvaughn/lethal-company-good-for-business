@@ -41,6 +41,7 @@ namespace GoodForBusiness.Slimes
             _indoorFailures = 0;
             _indoorRetries = 0;
             _lastIndoorMove = float.NegativeInfinity;
+            if (_pt.Active) EndPlayerTrip(null, TripStop.Recall);
             _gh = new GrownHomeState();
             _startGoal = null;
             _doorFallback = false;

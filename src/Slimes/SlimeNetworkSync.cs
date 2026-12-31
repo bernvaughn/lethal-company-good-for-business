@@ -798,7 +798,9 @@ namespace GoodForBusiness.Slimes
             int heal = cfg.MedicBiteHeal.Value;
             if (ModLog.DebugOn)
                 ModLog.Debug($"Medic bite heals {heal}, slime health {hpBefore} -> {goo.enemyHP} / {goo.FullHealthNow}.");
+            int healthBefore = sender.health;
             BitClientRpc((int)sender.playerClientId, heal);
+            goo.NotePlayerTripBite(sender, healthBefore, MedicBites.HealedHealth(healthBefore, heal));
             Goo?.Celebrate(DanceReason.MedicBite);
         }
 

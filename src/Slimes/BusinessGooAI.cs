@@ -605,6 +605,7 @@ namespace GoodForBusiness.Slimes
                 else _plan.Rest(RestSeconds());
                 return;
             }
+            if (_pt.Active) { PlayerTripGoal(); return; }
             if (_medicPlayer != null && _mode == Mode.Out) { MedicGoal(); return; }
             if (_dTarget != null && _mode == Mode.Out)
             {
@@ -1812,7 +1813,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>True while the slime is on a trip that an emote must not stop. A future hauling kind adds its state here.</summary>
         internal bool OnTrip => (Porter != null && Porter.Active) || IsAway || InFacility || _mode == Mode.ToDoor || _mode == Mode.Inside
             || (Kind == SlimeType.Scout && _leg != ScoutLeg.None)
-            || _medicPlayer != null || (Kind == SlimeType.Rescue && _rTarget >= 0);
+            || _medicPlayer != null || _pt.Active || (Kind == SlimeType.Rescue && _rTarget >= 0);
 
         private bool CanHopNow()
         {

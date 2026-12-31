@@ -36,7 +36,7 @@ namespace GoodForBusiness.Slimes
         {
             if (homeNow || Captured || IsFloating || ShipRecall.Active) return false;
             if ((Porter != null && Porter.Active) || (Scav != null && Scav.Active) || (Casino != null && Casino.Active)) return true;
-            if (InFacility || _mode == Mode.ToDoor || _mode == Mode.Inside) return true;
+            if (InFacility || _mode == Mode.ToDoor || _mode == Mode.Inside || _pt.Active) return true;
             var g = CurrentGoal(round, false);
             return g == WanderGoal.Facility || g == WanderGoal.Trip;
         }
