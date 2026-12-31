@@ -9,7 +9,7 @@ namespace GoodForBusiness
     public static partial class GoodForBusinessAPI
     {
         /// <summary>Goes up by one when a later version adds to the API. A property, so a calling mod reads the installed value.</summary>
-        public static int ApiVersion => 1;
+        public static int ApiVersion => 2;
 
         /// <summary>The kind of a slime. None (0) means the object is not a slime.</summary>
         public enum SlimeKind

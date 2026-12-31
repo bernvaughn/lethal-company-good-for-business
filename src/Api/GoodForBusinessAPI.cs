@@ -98,11 +98,31 @@ namespace GoodForBusiness
         public static float GetSizeFactor(GameObject? slime) => Guard(() => { var s = Resolve(slime); return s == null ? 0f : s.PersonalSize; }, 0f);
         public static float GetSizeFactor(GrabbableObject? slime) => slime == null ? 0f : GetSizeFactor(slime.gameObject);
 
-        /// <summary>No slime is too big for the ship in this version, so this is always false.</summary>
-#pragma warning disable IDE0060 // Public API in API.md: callers pass the slime, so the parameter stays.
-        public static bool IsTooBigForShip(GameObject? slime) => false;
-        public static bool IsTooBigForShip(EnemyAI? slime) => false;
-#pragma warning restore IDE0060
+        /// <summary>True when this slime is at a size stage that is too big for the ship door. Same answer on every player's game. False for a non-slime.</summary>
+        public static bool IsTooBigForShip(GameObject? slime) => Guard(() => { var s = Resolve(slime); var goo = s != null ? Creature(s) : null; return goo != null && goo.IsTooBig; }, false);
+        public static bool IsTooBigForShip(GrabbableObject? slime) => slime != null && IsTooBigForShip(slime.gameObject);
+        public static bool IsTooBigForShip(EnemyAI? slime) => slime == null ? false : IsTooBigForShip(slime.gameObject);
+
+        /// <summary>
+        /// True when Capture would succeed on the host now. It has no side effect. On a client it follows the host by about one network tick.
+        /// False for a non-slime, a captured slime, and every state Capture refuses.
+        /// </summary>
+        public static bool CanCapture(GameObject? slime) => Guard(() => { var s = Resolve(slime); return s != null && CaptureRules.CanCapture(true, s.IsCaptured, s.CaptureState); }, false);
+        public static bool CanCapture(GrabbableObject? slime) => slime != null && CanCapture(slime.gameObject);
+        public static bool CanCapture(EnemyAI? slime) => slime != null && CanCapture(slime.gameObject);
+
+        /// <summary>World radius of the slime's body in metres, so a captor can fit something round it. 0 for a non-slime.</summary>
+        public static float GetRadius(GameObject? slime) => Guard(() =>
+        {
+            var s = Resolve(slime);
+            if (s == null) return 0f;
+            var goo = Creature(s);
+            if (goo != null) return GoodForBusiness.Slimes.EquipmentDrop.BodyRadius(goo);
+            var baby = s.GetComponent<GoodForBusiness.Slimes.BabySlime>();
+            return baby != null ? baby.WorldBodyRadius() : 0f;
+        }, 0f);
+        public static float GetRadius(GrabbableObject? slime) => slime == null ? 0f : GetRadius(slime.gameObject);
+        public static float GetRadius(EnemyAI? slime) => slime == null ? 0f : GetRadius(slime.gameObject);
 
         /// <summary>The amount fed and the cost to grow. False for a non-slime.</summary>
         public static bool GetGrowthProgress(GameObject? slime, out int fed, out int cost)
@@ -186,7 +206,9 @@ namespace GoodForBusiness
 
         /// <summary>
         /// Takes hold of a slime. The mod then stops moving it. captorId is your plugin GUID.
-        /// Refused when already captured, dead, held by a player, away on a trip, or the id is empty or too long.
+        /// The slime drops its job. Refused (see CanCapture) when already captured, dead or dying, too big, held by a player or monster,
+        /// away on a trip, mid launch, super jump, landing descent or shaft crossing, floating in orbit, on the chain, during the ship recall,
+        /// or when the id is empty or too long.
         /// </summary>
         public static bool Capture(GameObject? slime, string? captorId) => Guard(() => { var s = Resolve(slime); return s != null && captorId != null && s.TryCapture(captorId); }, false);
         public static bool Capture(GrabbableObject? slime, string? captorId) => slime != null && Capture(slime.gameObject, captorId);

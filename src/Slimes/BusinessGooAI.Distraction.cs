@@ -40,6 +40,7 @@ namespace GoodForBusiness.Slimes
         private Transform? _holdPoint;
         private float _holdEnd;
         private bool _holdHost;
+        internal bool HoldHost => _holdHost;
         private float _noGrabUntil;
 
         // Every peer. The monster being pulled off its path, and until when. The owner re-applies the pull each frame.

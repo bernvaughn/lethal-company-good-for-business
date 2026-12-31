@@ -87,6 +87,10 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<FixedString128Bytes> Captor = new NetworkVariable<FixedString128Bytes>(
             default, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        /// <summary>The host's capture verdict for a free slime, as a CaptureVerdict byte. Clients read it for CanCapture. Busy until the host publishes.</summary>
+        public readonly NetworkVariable<byte> CaptureBlock = new NetworkVariable<byte>(
+            (byte)CaptureVerdict.Busy, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
         /// <summary>Every spawned slime on this peer. Used by the public API.</summary>
         internal static readonly List<SlimeNetworkSync> All = new List<SlimeNetworkSync>();
 
@@ -233,15 +237,46 @@ namespace GoodForBusiness.Slimes
             return round != null && round.shipInnerRoomBounds != null && ShipClearance.InShip(p);
         }
 
-        /// <summary>Host only. The API asks to capture this slime. Returns false when refused.</summary>
-        internal bool TryCapture(string captorId)
+        /// <summary>Host only. Reads the state flags the capture rule needs.</summary>
+        internal CaptureFacts ReadCaptureFacts()
         {
             var goo = GetComponent<BusinessGooAI>();
             var item = GetComponent<BabySlimeItem>();
-            bool dead = goo != null && goo.isEnemyDead;
-            bool busy = (item != null && (item.isHeld || item.isHeldByEnemy)) || (goo != null && goo.IsAway);
-            bool tooBig = goo != null && goo.IsTooBig;
-            var verdict = CaptureRules.CheckCapture(IsServer, IsSpawned && SlimeKind != SlimeType.None, dead, busy, tooBig, CaptorId, captorId);
+            var baby = GetComponent<BabySlime>();
+            var round = StartOfRound.Instance;
+            return new CaptureFacts
+            {
+                Dead = goo != null && goo.isEnemyDead,
+                Dying = baby != null && baby.IsDying,
+                HeldByPlayer = item != null && item.isHeld,
+                HeldByEnemy = (item != null && item.isHeldByEnemy) || (goo != null && (goo.inSpecialAnimation || goo.HoldHost)),
+                Away = goo != null && goo.IsAway,
+                TooBig = goo != null && goo.IsTooBig,
+                Launching = SlimeLaunch.IsLaunching(this),
+                Ejecting = SlimeEjection.IsEjecting(this),
+                LandingDescent = round != null && !round.shipHasLanded && !round.inShipPhase && !round.shipIsLeaving,
+                ShaftCrossing = goo != null && goo.InShaftCross,
+                Floating = goo != null && (goo.IsOrbiting || goo.IsOnRoof),
+                OnChain = goo != null && (goo.InChain || ShipChainHost.Holds(goo)),
+                Recall = ShipRecall.Active,
+            };
+        }
+
+        /// <summary>The verdict for a free slime. The host works it out. A client reads the host's value.</summary>
+        internal CaptureVerdict CaptureState => IsServer ? CaptureRules.StateVerdict(ReadCaptureFacts()) : (CaptureVerdict)CaptureBlock.Value;
+
+        private void PublishCaptureBlock()
+        {
+            byte v = (byte)CaptureRules.StateVerdict(ReadCaptureFacts());
+            if (CaptureBlock.Value != v) CaptureBlock.Value = v;
+        }
+
+        /// <summary>Host only. The API asks to capture this slime. Returns false when refused.</summary>
+        internal bool TryCapture(string captorId)
+        {
+            var facts = ReadCaptureFacts();
+            var goo = GetComponent<BusinessGooAI>();
+            var verdict = CaptureRules.CheckCapture(IsServer, IsSpawned && SlimeKind != SlimeType.None, facts, CaptorId, captorId);
             if (verdict != CaptureVerdict.Ok) return false;
             Captor.Value = new FixedString128Bytes(captorId);
             _captorParent = null;
@@ -307,7 +342,8 @@ namespace GoodForBusiness.Slimes
         internal void ResolveCaptureAtTakeoff()
         {
             if (!IsServer || !IsSpawned || !IsCaptured) return;
-            if (InShipBounds(transform.position)) { ForceRelease(); return; }
+            var outcome = CaptureRules.AtTakeoff(IsCaptured, InShipBounds(transform.position));
+            if (outcome == TakeoffOutcome.Release) { ForceRelease(); return; }
             var kind = SlimeKind;
             Captor.Value = default;
             ModLog.Info($"Slime left behind: {Growth.KindName(kind)}.");
@@ -571,6 +607,7 @@ namespace GoodForBusiness.Slimes
             {
                 if (!IsServer || !IsSpawned) return;
                 if (IsCaptured) WatchCaptor();
+                PublishCaptureBlock();
                 TickEmotion();
                 ClingerSafe.Run(ClingerRescueHost.Tick, "rescue host");
                 if (Time.time < _nextCheck) return;
