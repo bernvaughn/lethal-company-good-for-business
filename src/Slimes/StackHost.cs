@@ -66,10 +66,10 @@ namespace GoodForBusiness.Slimes
             }
             int pick = StackRules.PickBase(me, Candidates);
             if (pick < 0) return false;
-            return Join(self, CandidateGoos[pick], round);
+            return Join(self, CandidateGoos[pick]);
         }
 
-        private static bool Join(BusinessGooAI rider, BusinessGooAI baseGoo, StartOfRound round)
+        private static bool Join(BusinessGooAI rider, BusinessGooAI baseGoo)
         {
             bool formed = !ByBase.TryGetValue(baseGoo, out var stack);
             if (formed) stack = new Stack { Base = baseGoo, Spot = baseGoo.transform.position, HopAt = Time.time + StackRules.NextHop(Random.value) };
@@ -77,7 +77,7 @@ namespace GoodForBusiness.Slimes
             var slots = new List<StackSlot>();
             foreach (var r in stack!.Riders) slots.Add(new StackSlot(stack.Heights[r], r.NetworkObjectId));
             int at = StackRules.SeatFor(height, rider.NetworkObjectId, slots);
-            var seat = SeatLocal(stack, baseGoo, at, slots, height);
+            var seat = SeatLocal(baseGoo, at, slots, height);
             if (!rider.Sync!.TryHold(HoldKind.Friendly, PluginInfo.GUID, baseGoo.gameObject, seat)) return false;
             stack.Riders.Insert(at, rider);
             stack.Heights[rider] = height;
@@ -91,7 +91,7 @@ namespace GoodForBusiness.Slimes
 
         // ---- Seats ----
 
-        private static Vector3 SeatLocal(Stack stack, BusinessGooAI baseGoo, int index, List<StackSlot> slots, float newHeight)
+        private static Vector3 SeatLocal(BusinessGooAI baseGoo, int index, List<StackSlot> slots, float newHeight)
         {
             var all = new List<StackSlot>(slots);
             all.Insert(index, new StackSlot(newHeight, 0));
