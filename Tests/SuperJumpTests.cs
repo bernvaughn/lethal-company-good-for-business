@@ -13,6 +13,29 @@ namespace GoodForBusiness.Tests
         };
 
         [Fact]
+        public void BeamPointsUpAtZeroAndDownAtHalfTurn()
+        {
+            var up = SuperJumpPose.BeamDirection(0f);
+            Assert.Equal(0f, up.X, 4); Assert.Equal(1f, up.Y, 4); Assert.Equal(0f, up.Z, 4);
+            var down = SuperJumpPose.BeamDirection(180f);
+            Assert.Equal(-1f, down.Y, 4); Assert.Equal(0f, down.Z, 3);
+            var side = SuperJumpPose.BeamDirection(90f);
+            Assert.Equal(0f, side.Y, 4); Assert.Equal(1f, side.Z, 4);
+        }
+
+        [Fact]
+        public void BeamSettleReachesZeroTheShortWay()
+        {
+            Assert.Equal(40f, SuperJumpPose.SettleDegrees(40f, 0f), 3);
+            Assert.Equal(0f, SuperJumpPose.SettleDegrees(40f, SuperJumpPose.WobbleSeconds), 3);
+            Assert.Equal(0f, SuperJumpPose.SettleDegrees(170f, 5f), 3);
+            float mid = SuperJumpPose.SettleDegrees(170f, 0.1f);
+            Assert.InRange(mid, 0f, 170f);
+            Assert.Equal(-10f, SuperJumpPose.SettleDegrees(350f, 0f), 3);
+            Assert.InRange(SuperJumpPose.SettleDegrees(350f, 0.1f), -10f, 0f);
+        }
+
+        [Fact]
         public void FarRouteGoes() => Assert.Equal(SuperJumpGo.Go, SuperJumpRules.Decide(Far()));
 
         [Fact]
