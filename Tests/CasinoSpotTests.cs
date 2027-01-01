@@ -219,3 +219,17 @@ namespace GoodForBusiness.Tests
         }
     }
 }
+
+namespace GoodForBusiness.Tests
+{
+    public class CasinoSpotBudgetCutTests
+    {
+        [Theory]
+        [InlineData(0, true, true)]
+        [InlineData(0, false, false)]
+        [InlineData(3, true, false)]
+        [InlineData(3, false, false)]
+        public void A_cut_is_an_expired_turn_before_any_point(int pointsChecked, bool expired, bool cut)
+            => Xunit.Assert.Equal(cut, GoodForBusiness.Logic.CasinoSpot.CutBeforeAnyPoint(pointsChecked, expired));
+    }
+}
