@@ -101,5 +101,18 @@ namespace GoodForBusiness.Tests
             Assert.False(DistractRoute.IsSafeHop((100f, 0f), monster, Crew, ship, (50f, 0f), 12f));
             Assert.True(DistractRoute.IsSafeHop((100f, 0f), monster, Crew, ship, (110f, 0f), 12f));
         }
+
+        [Fact]
+        public void LeastBadHopIsNeverNearerTheCrewThanTheMonster()
+        {
+            var door = ((float x, float z)?)(0f, 0f);
+            var cands = new List<(float x, float z)> { (30f, 0f), (20f, 5f) };
+            // Monster 60 m out, every candidate is nearer the crew: no least-bad hop.
+            Assert.False(DistractRoute.PickLeastBad((40f, 40f), (60f, 0f), Crew, door, cands, out _));
+            Assert.Equal(DistractMove.HoldQuiet, DistractRoute.ChooseMove((40f, 40f), (60f, 0f), new[] { (55f, 0f) }, door, cands, 12f, false, out _));
+            cands.Add((90f, 40f));
+            Assert.True(DistractRoute.PickLeastBad((40f, 40f), (60f, 0f), Crew, door, cands, out var spot));
+            Assert.Equal((90f, 40f), spot);
+        }
     }
 }

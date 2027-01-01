@@ -282,8 +282,10 @@ namespace GoodForBusiness.Logic
             float here = havePlayer ? SegmentDistance(slime, monster, near) : 0f;
             float best = float.NegativeInfinity, bestFromMonster = 0f;
             bool found = false;
+            float monsterCrew = CrewDistance(monster, players, shipDoor);
             foreach (var c in candidates)
             {
+                if (CrewDistance(c, players, shipDoor) < monsterCrew) continue; // never nearer the crew or ship than the monster
                 if (havePlayer && SegmentDistance(c, monster, near) < here) continue;
                 float score = CrewDistance(c, players, shipDoor), fm = Dist(c, monster);
                 if (score > best || score == best && fm > bestFromMonster) { best = score; bestFromMonster = fm; spot = c; found = true; }
