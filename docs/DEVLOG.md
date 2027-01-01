@@ -339,4 +339,5 @@ First test release for friends. Eggs, three slime kinds, feeding, wandering and 
 
 - Ship stacks (owner decision 2026-12-31, reverses surface only): height by measured clearance, keep-clear list, ship-local spot, preferred join when the deck pool is empty. Not play-tested.
 - Idle slime stack: a rider is a friendly hold with this mod's GUID, so a rider already skips the AI tick. A single wake check (0.5 s) breaks stacks. Jobs are not peeked; a ride lease of 45 to 90 s lets a rider check for jobs again (all kinds use the lease). Not play-tested.
+- 2027-01-01: a player near does not wake or stop a nap on the ship (`NapRules.OnShip`); see CHANGELOG.
 - 2027-01-01: napping wake show (yawn, stretch, blink) by wake kind; see CHANGELOG.

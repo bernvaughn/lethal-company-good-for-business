@@ -140,7 +140,9 @@ namespace GoodForBusiness.Slimes
             };
             if (nearChecks)
             {
-                input.BadPlace = !IsAboard(round) && ShipHullBox.Distance(round, transform.position) < 1f;
+                bool aboard = IsAboard(round);
+                input.BadPlace = !aboard && ShipHullBox.Distance(round, transform.position) < 1f;
+                input.OnShip = NapRules.OnShip(IsFloating, IsTooBig, InFacility || IsAway, !IsFloating && aboard);
                 input.PlayerInside = NapHost.PlayerBlocks(transform.position, BodyRadius);
                 input.MonsterInside = NapHost.MonsterWithin(this, _napTurnBack);
                 input.OverlapsSlime = NapOverlapsSlime();
@@ -235,6 +237,8 @@ namespace GoodForBusiness.Slimes
                 ModLog.DebugRepeat("nap|end|" + why, $"Slime nap end ({why}).", 5);
         }
 
+        private bool NapOnShip(StartOfRound round) => NapRules.OnShip(IsFloating, IsTooBig, InFacility || IsAway, !IsFloating && IsAboard(round));
+
         /// <summary>
         /// Host, from the shared ticker. True with the reason when this napper must wake now. Cheap: flags, players, monsters, one signal version.
         /// </summary>
@@ -247,7 +251,7 @@ namespace GoodForBusiness.Slimes
             facts.PlanResting = true; // the plan is parked while napping
             if (!NapRules.MayNap(facts)) return true;
             if (NapOverlapsSlime()) { reason = WakeReason.Overlap; return true; }
-            if (NapHost.PlayerWakes(transform.position, BodyRadius)) { reason = WakeReason.Player; return true; }
+            if (NapRules.PlayerWakesNapper(NapHost.PlayerWakes(transform.position, BodyRadius), false) && !NapOnShip(round)) { reason = WakeReason.Player; return true; }
             if (NapHost.MonsterWithin(this, _napTurnBack)) { reason = WakeReason.Danger; return true; }
             if (now >= _napRestEnd) { reason = WakeReason.Rested; return true; }
             // A changed signal or watch distance does not wake the slime: it runs one AI interval asleep (a probe) and wakes only
