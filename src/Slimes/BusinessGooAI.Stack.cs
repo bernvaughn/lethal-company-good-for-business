@@ -40,7 +40,7 @@ namespace GoodForBusiness.Slimes
                 HasJob = !asRider && StackHasJob,
                 MonsterNear = monster < StackMonsterRange,
                 InFacility = InFacility || IsAway,
-                InRoom = !IsTooBig && ShipWalkMap.Ready && !InFacility && !IsAway && ShipWalkMap.OnMap(transform.position, out var kind) && kind == FloorKind.Ship && ShipClearance.InShip(transform.position),
+                InRoom = ShipRoomNow(round),
                 Aboard = IsAboard(round),
                 InHull = ShipHullBox.Distance(round, transform.position) < 1f,
                 ShipLanded = round.shipHasLanded && !round.shipIsLeaving && !round.inShipPhase,
@@ -56,6 +56,18 @@ namespace GoodForBusiness.Slimes
                 Size = StackHeight(),
                 Id = NetworkObjectId,
             };
+        }
+
+        /// <summary>Host only. The slime stands in the ship room: the walk map when it is ready, else the room bounds.</summary>
+        private bool ShipRoomNow(StartOfRound round)
+        {
+            if (IsTooBig || InFacility || IsAway) return false;
+            var p = transform.position;
+            bool ready = ShipWalkMap.Ready;
+            bool onShip = false, inShip = false, inBounds = false;
+            if (ready) { onShip = ShipWalkMap.OnMap(p, out var kind) && kind == FloorKind.Ship; inShip = onShip && ShipClearance.InShip(p); }
+            else inBounds = round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(p);
+            return StackRules.InShipRoom(IsTooBig, InFacility || IsAway, ready, onShip, inShip, inBounds);
         }
 
         /// <summary>Host only. Runs in the idle step of the tick, before the wander decision. True when this slime joined a stack.</summary>
@@ -115,6 +127,9 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. True when this kind is launched out of the ship at touchdown.</summary>
         internal bool StackPopsAtLanding(StartOfRound round) =>
             LaunchEnabled && StackRules.LeavesAtLanding(LaunchRules.DoorSizePlan(Kind, OnCompany(round)) == DoorPlan.StayAboard);
+
+        internal bool StackMayJoinBeforeNap(StartOfRound round) =>
+            StackRules.JoinBeforeNap(ShipRoomNow(round), IsTooBig, StackHost.HasRiders(this), Time.time >= _stackCooldownUntil);
 
         internal void StackCooldownClear() => _stackCooldownUntil = 0f;
 
