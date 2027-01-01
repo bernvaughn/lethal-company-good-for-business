@@ -57,6 +57,10 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<bool> Napping = new NetworkVariable<bool>(
             false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        /// <summary>The look of the last wake-up (a <see cref="GoodForBusiness.Logic.WakeShow"/> as int). The host writes it just before Napping goes false. Look only.</summary>
+        public readonly NetworkVariable<int> WakeShow = new NetworkVariable<int>(
+            0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
         /// <summary>True while a Distraction Slime dances to draw a monster. Only the host writes it. Visual only.</summary>
         /// <summary>Server writes it. True while a Distraction Slime has a monster drawn. The beacon dome flashes while it is set. Visual only.</summary>
         public readonly NetworkVariable<bool> Distracting = new NetworkVariable<bool>(

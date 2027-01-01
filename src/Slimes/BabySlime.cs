@@ -99,6 +99,8 @@ namespace GoodForBusiness.Slimes
         // ---- Napping (every peer) ----
         private bool _napSeen;
         private float _napStart = -100f, _napWake = -100f, _nextNapWakeRpc;
+        private WakeShow _wakeShow = WakeShow.None;
+        private float _wakeDelay;
         internal bool Napping => _napSeen;
         internal SlimeType NapKind => _sync != null ? _sync.SlimeKind : SlimeType.None;
         /// <summary>Top centre of the body, where the Zzz starts.</summary>
@@ -113,22 +115,55 @@ namespace GoodForBusiness.Slimes
             if (on == _napSeen) return;
             _napSeen = on;
             if (on) { _napStart = Time.time; NapSoundHost.Register(this); }
-            else { _napWake = Time.time; NapSoundHost.Unregister(this); }
+            else
+            {
+                _napWake = Time.time;
+                NapSoundHost.Unregister(this);
+                StartWakeShow();
+            }
+        }
+
+        /// <summary>The falling edge: read the synced wake kind. A slime that is not drawn or is far from the camera plays none, so it does no face, pose or sound work.</summary>
+        private void StartWakeShow()
+        {
+            _wakeShow = (WakeShow)(_sync != null ? _sync.WakeShow.Value : 0);
+            var round = StartOfRound.Instance;
+            var cam = round != null && round.activeCamera != null ? round.activeCamera.transform : null;
+            float d = cam != null && _bodyRenderer != null ? Vector3.Distance(cam.position, transform.position) : float.MaxValue;
+            if (_bodyRenderer == null || !NapWake.Shows(_bodyRenderer.isVisible, d)) _wakeShow = WakeShow.None;
+            _wakeDelay = NapWake.DelaySeconds(SlimeId, _wakeShow, false);
+            if (_wakeShow == WakeShow.Full && _wakeDelay >= 0f) NapSoundHost.Yawn(this, _wakeDelay);
+        }
+
+        /// <summary>Seconds into the show, the delay removed. Negative during the delay.</summary>
+        private float WakeAge => Time.time - _napWake - _wakeDelay;
+
+        /// <summary>True while the wake show runs. A scared or hurt face ends a yawn at once; the small stretch goes on under it.</summary>
+        private bool WakeShowing()
+        {
+            if (_wakeShow == WakeShow.None) return false;
+            if (_sync != null && NapWake.Cancels((SlimeEmotion)_sync.Emotion.Value) && _wakeShow == WakeShow.Full) _wakeShow = WakeShow.None;
+            if (_wakeShow != WakeShow.None && NapWake.Done(_wakeShow, WakeAge)) _wakeShow = WakeShow.None;
+            return _wakeShow != WakeShow.None;
         }
 
         /// <summary>The nap look: Asleep face and pose. Only a face that is already built is used, so a nap never builds a texture.</summary>
         private void NapShowFace()
         {
             if (_sync == null || _bodyRenderer == null) return;
-            bool asleep = NapPose.ShowAsleep(_napSeen, Time.time - _napWake);
-            bool ready = asleep && SlimeVisualFactory.FaceReady(_sync.SlimeKind, SlimeEmotion.Asleep);
+            var face = _napSeen ? WakeFace.Asleep : WakeShowing() ? NapWake.Face(_wakeShow, WakeAge) : WakeFace.Own;
+            if (!_napSeen && face != WakeFace.Own && NapWake.Cancels((SlimeEmotion)_sync.Emotion.Value)) face = WakeFace.Own; // the scared face shows at once
+            var faceEmotion = face == WakeFace.Yawn ? SlimeEmotion.Yawn : SlimeEmotion.Asleep;
+            if (face == WakeFace.Yawn && !SlimeVisualFactory.FaceReady(_sync.SlimeKind, SlimeEmotion.Yawn)) { face = WakeFace.Asleep; faceEmotion = SlimeEmotion.Asleep; }
+            bool asleep = face != WakeFace.Own;
+            bool ready = asleep && SlimeVisualFactory.FaceReady(_sync.SlimeKind, faceEmotion);
             if (asleep && !ready)
             {
                 // The face key can change after Build (eye style, brightness, look). Queue the Asleep face again: it only queues.
                 SlimeVisualFactory.PrewarmAsleep(_sync.SlimeKind, BabySlimeRegistration.DonorMaterial);
                 if (ModLog.DebugOn && Time.time - _napStart > 2f) ModLog.DebugRepeat("nap|face", "Nap face not ready for " + _sync.SlimeKind, 10);
             }
-            int want = ready ? (int)SlimeEmotion.Asleep : _sync.Emotion.Value;
+            int want = ready ? (int)faceEmotion : _sync.Emotion.Value;
             if (want == _shownEmotion && !_shownOpen) return;
             _shownEmotion = want;
             _shownOpen = false;
@@ -828,7 +863,7 @@ namespace GoodForBusiness.Slimes
                 using (FrameWatch.Time("baby flea prompt")) FleaPrompt.Tick();
                 using (FrameWatch.Time("baby eat")) TickEat();
                 using (FrameWatch.Time("baby face")) UpdateEmotion();
-                if (Time.time - _napWake < NapPose.StretchSeconds + NapPose.BlinkSeconds + 0.05f) NapShowFace();
+                if (_wakeShow != WakeShow.None) NapShowFace();
                 DebugLog(round);
 
                 if (_pivot == null) return;
@@ -1251,10 +1286,10 @@ namespace GoodForBusiness.Slimes
                 ApplyPose(BodyPoseResult.Neutral);
                 return;
             }
-            float wakeAge = Time.time - _napWake;
-            if (wakeAge > 0f && wakeAge < NapPose.StretchSeconds && GoodForBusinessPlugin.ModConfig.SlimeSquish.Value)
+            float wakeAge = WakeAge;
+            if (_wakeShow != WakeShow.None && wakeAge > 0f && GoodForBusinessPlugin.ModConfig.SlimeSquish.Value && NapWake.Height(_wakeShow, wakeAge) != 1f)
             {
-                ApplyPose(BodyPose.Resolve(BodyEffect.Nap, true, NapPose.WakeHeight(wakeAge), NoDoor));
+                ApplyPose(BodyPose.Resolve(BodyEffect.Nap, true, NapWake.Height(_wakeShow, wakeAge), NoDoor));
                 return;
             }
             float distractEnv = DistractEnvelope();

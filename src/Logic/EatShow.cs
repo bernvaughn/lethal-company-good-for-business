@@ -81,7 +81,7 @@ namespace GoodForBusiness.Logic
 
         /// <summary>False for Hurt, Scared and Dead: those faces win over the open mouth, as in SlimeEmotions.</summary>
         public static bool OpenMouthShown(SlimeEmotion current, bool mouthOpen)
-            => mouthOpen && current != SlimeEmotion.Hurt && current != SlimeEmotion.Scared && current != SlimeEmotion.Dead && current != SlimeEmotion.Watching && current != SlimeEmotion.Asleep;
+            => mouthOpen && current != SlimeEmotion.Hurt && current != SlimeEmotion.Scared && current != SlimeEmotion.Dead && current != SlimeEmotion.Watching && current != SlimeEmotion.Asleep && current != SlimeEmotion.Yawn;
 
         /// <summary>True when a refused item gets the head shake. Nothing held and a baby in hand show no prompt.</summary>
         public static bool ShakeFor(FeedVerdict v, bool babyInHand)

@@ -54,16 +54,17 @@ namespace GoodForBusiness.Slimes
         public static bool IsOwnHold(SlimeNetworkSync sync) => sync.HoldKind == HoldKind.Friendly && sync.HolderId == PluginInfo.GUID;
 
         /// <summary>The base dozes or wakes: its riders show the nap (the network bool only, no nap of their own).</summary>
-        public static void OnBaseNap(BusinessGooAI baseGoo, bool on)
+        public static void OnBaseNap(BusinessGooAI baseGoo, bool on, WakeShow show = WakeShow.None)
         {
             if (!ByBase.TryGetValue(baseGoo, out var stack)) return;
-            foreach (var r in stack.Riders) SetRiderNap(r, on);
+            foreach (var r in stack.Riders) SetRiderNap(r, on, show);
         }
 
-        private static void SetRiderNap(BusinessGooAI r, bool on)
+        private static void SetRiderNap(BusinessGooAI r, bool on, WakeShow show = WakeShow.None)
         {
             var sync = r.Sync;
             if (sync == null || !sync.IsServer || !sync.IsSpawned || sync.Napping.Value == on) return;
+            if (!on) sync.WakeShow.Value = (int)show; // before Napping, so one delta carries both
             sync.Napping.Value = on;
             NappingRiders += on ? 1 : -1;
             if (NappingRiders < 0) NappingRiders = 0;
