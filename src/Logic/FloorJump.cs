@@ -10,6 +10,9 @@ namespace GoodForBusiness.Logic
         public (float x, float z) Flat => (X, Z);
     }
 
+    /// <summary>Where a search that the time limit ended stopped: the next candidate to check.</summary>
+    public sealed class PickProgress { public int Next; }
+
     public enum JumpRefusal { None, SameFloor, TooFar, OutsideShip, Roof, Narrow, Slime, Player, Furniture, Arc, UnderDeck }
 
     public sealed class JumpTally
@@ -153,8 +156,10 @@ namespace GoodForBusiness.Logic
         public static int Pick(IReadOnlyList<LandingSpot> spots, (float x, float y, float z) from,
             (float x, float z) target, float radius, float reach,
             IReadOnlyList<(float x, float z, float r)> players, IReadOnlyList<(float x, float z, float r)> slimes,
-            Func<LandingSpot, bool> bodyClear, Func<LandingSpot, bool> arcClear, JumpTally tally, bool stuck = false, float squeezeFactor = 1f, int maxChecks = MaxChecks)
+            Func<LandingSpot, bool> bodyClear, Func<LandingSpot, bool> arcClear, JumpTally tally, bool stuck = false, float squeezeFactor = 1f, int maxChecks = MaxChecks, PickProgress? progress = null)
         {
+            int startAt = progress != null ? progress.Next : 0;
+            if (progress != null) progress.Next = 0;
             var order = new List<(float distance, int index)>();
             for (int i = 0; i < spots.Count; i++)
             {
@@ -185,13 +190,16 @@ namespace GoodForBusiness.Logic
                 if (seen.Add(byFrom[k].index)) order.Add(byFrom[k]);
             }
             int fallback = -1;
-            for (int i = 0; i < order.Count && i < maxChecks; i++)
+            for (int i = startAt; i < order.Count && i < maxChecks; i++)
             {
-                if (DriveDeadline.Expired) return -1;
+                if (DriveDeadline.Expired) { if (progress != null) progress.Next = i; return -1; }
                 int index = order[i].index;
                 var s = spots[index];
-                if (!bodyClear(s)) tally.Add(JumpRefusal.Furniture);
-                else if (!DriveDeadline.Expired && arcClear(s)) return index;
+                bool bodyOk = bodyClear(s);
+                if (DriveDeadline.Expired) { if (progress != null) progress.Next = i; return -1; } // this candidate was cut short: check it again
+                if (!bodyOk) tally.Add(JumpRefusal.Furniture);
+                else if (arcClear(s)) return index;
+                else if (DriveDeadline.Expired) { if (progress != null) progress.Next = i; return -1; }
                 else
                 {
                     tally.Add(JumpRefusal.Arc);

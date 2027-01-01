@@ -121,7 +121,7 @@ namespace GoodForBusiness.Slimes
             {
                 Flush(); // the last frame of the old phase
                 var line = Cost.EndLanding(slimes);
-                if (line != null) ModLog.Debug(line);
+                if (line != null) ModLog.Debug(line + " Floor search this " + _phaseNow.ToLowerInvariant() + ": " + BusinessGooAI.SearchStats.TakeLanding() + ".");
             }
             if (phase.Length > 0 && !Cost.LandingActive) { Cost.StartLanding(phase); _phaseNow = phase; }
         }
@@ -141,7 +141,7 @@ namespace GoodForBusiness.Slimes
             foreach (var line in Cost.EndFrame(now, _frame))
                 ModLog.Debug(line);
             if (Cost.WindowDue(now))
-                ModLog.Debug(Cost.WindowLine(now, BusinessGooAI.CrowdCounts() + ", " + NapHost.SummaryText() + ", " + StackHost.SummaryText() + ", " + BusinessGooAI.FloorSearchSplit() + ", search turns waiting " + BusinessGooAI.Turns.Waiting + ", " + TakeAllocText()));
+                ModLog.Debug(Cost.WindowLine(now, BusinessGooAI.CrowdCounts() + ", " + NapHost.SummaryText() + ", " + StackHost.SummaryText() + ", " + BusinessGooAI.FloorSearchSplit() + ", " + BusinessGooAI.SearchStats.TakeWindow() + ", search turns waiting " + BusinessGooAI.Turns.Waiting + ", " + TakeAllocText()));
             _frame = f;
         }
 
