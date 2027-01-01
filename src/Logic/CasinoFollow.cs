@@ -1,54 +1,5 @@
-using System.Collections.Generic;
-
 namespace GoodForBusiness.Logic
 {
-    /// <summary>One player inside the casino, as the follow rule sees them.</summary>
-    public readonly struct CasinoPlayerState
-    {
-        public readonly ulong Id;
-        /// <summary>Distance to the nearest game that runs. Large when none runs.</summary>
-        public readonly float ActiveDistance;
-        /// <summary>Distance to the nearest game, played or not.</summary>
-        public readonly float NearestGameDistance;
-        /// <summary>Seconds since this player last played. Large when never.</summary>
-        public readonly float SincePlay;
-
-        /// <summary>True when an active game names this player, or this player's last play is that active game. Counts at any distance.</summary>
-        public readonly bool OwnsActive;
-
-        public CasinoPlayerState(ulong id, float activeDistance, float nearestGameDistance, float sincePlay, bool ownsActive = false)
-        {
-            Id = id; ActiveDistance = activeDistance; NearestGameDistance = nearestGameDistance; SincePlay = sincePlay; OwnsActive = ownsActive;
-        }
-    }
-
-    /// <summary>Which player a Casino Slime stays with. Pure.</summary>
-    public static class CasinoFollow
-    {
-        public const float RunningMeters = 6f;
-        public const float NearGameMeters = 4f;
-        public const float RecentSeconds = 60f;
-
-        public static bool Qualifies(CasinoPlayerState p)
-            => p.OwnsActive || p.ActiveDistance <= RunningMeters || (p.NearestGameDistance <= NearGameMeters && p.SincePlay <= RecentSeconds);
-
-        /// <summary>The player to watch, or null when nobody plays near a game (the slime tours). The current player wins while they qualify.</summary>
-        public static ulong? Pick(IReadOnlyList<CasinoPlayerState> players, ulong? current)
-        {
-            if (players == null) return null;
-            ulong? best = null;
-            float bestAge = float.MaxValue;
-            foreach (var p in players)
-            {
-                if (!Qualifies(p)) continue;
-                if (current.HasValue && p.Id == current.Value) return p.Id;
-                float age = p.OwnsActive || p.ActiveDistance <= RunningMeters ? 0f : p.SincePlay;
-                if (age < bestAge) { bestAge = age; best = p.Id; }
-            }
-            return best;
-        }
-    }
-
     /// <summary>What a stalled Casino Slime does. Pure.</summary>
     public static class CasinoStall
     {

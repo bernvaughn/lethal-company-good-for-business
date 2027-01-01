@@ -103,12 +103,14 @@ namespace GoodForBusiness.Slimes
         public PlayerControllerB? CharmedPlayer(Vector3 pos, out float playerMeters)
         {
             playerMeters = float.MaxValue;
-            if (_phase != CasinoVisitPhase.Inside || !_hold || !_gamePos.HasValue || !_watchedId.HasValue || !CasinoWatch.Inside(pos)) return null;
-            if (Flat(pos, _goal) > SpotReach) return null;
+            // The same watcher rule as the pose and the reaction (CasinoAudienceHost): sent to the game, or near it with a clear line.
+            if (_phase != CasinoVisitPhase.Inside || !_hold || _goo.Sync == null || !CasinoWatch.Inside(pos)) return null;
+            var session = CasinoAudienceHost.WatchedBy(_goo.Sync.NetworkObjectId);
+            if (session == null || !session.Player.HasValue) return null;
             foreach (var p in CasinoWatch.PlayersInside())
             {
-                if (p.actualClientId != _watchedId.Value) continue;
-                playerMeters = Flat(p.transform.position, _gamePos.Value);
+                if (p.actualClientId != session.Player.Value) continue;
+                playerMeters = Flat(p.transform.position, session.Pos);
                 return p;
             }
             return null;
@@ -532,6 +534,15 @@ namespace GoodForBusiness.Slimes
             bool touring = false;
             _watchGame = game; // a chosen game counts as watched at once, also while the spot search fails
             if (game.HasValue) { _tourPos = null; _dwellEnd = 0f; _round.PlayerStarted(); }
+            else if (_goo.Sync != null && CasinoAudienceHost.PausedFor(_goo.Sync.NetworkObjectId) is CasinoSession paused)
+            {
+                // A round runs in sight: stand still and face it until the result, so the watching pose shows.
+                _hold = true;
+                _goalSince = Time.time;
+                _watchGame = paused.Pos;
+                FaceGame(paused.Pos);
+                return true;
+            }
             else
             {
                 // Nobody plays: walk from game to game and stay a while at each, so the visit can be seen.
@@ -569,7 +580,19 @@ namespace GoodForBusiness.Slimes
                 _nextPick = Time.time + PickGapSeconds;
                 bool forced = _forceRepick;
                 _forceRepick = false;
-                if (PickSpot(game.Value, player, touring, out var spot, out string line))
+                bool atOnce = _assignedKey != null && !forced && CasinoAudience.WatchesAtOnce(Flat(pos, game.Value));
+                if (atOnce)
+                {
+                    // Already beside the game: it watches from here, with no walk and no spot search.
+                    _gamePos = game.Value;
+                    _restSpot = null;
+                    _goal = pos;
+                    _goalSince = Time.time;
+                    _hold = true;
+                    _nextFace = 0f;
+                    Log($"already at the game at ({game.Value.x:0.0}, {game.Value.z:0.0}), {Flat(pos, game.Value):0.0} m: watching from here.");
+                }
+                else if (PickSpot(game.Value, player, touring, out var spot, out string line))
                 {
                     _gamePos = game.Value;
                     _restSpot = null;
@@ -580,10 +603,23 @@ namespace GoodForBusiness.Slimes
                     _nextFace = 0f;
                     Log(line);
                 }
+                else if (_searchCut)
+                {
+                    // The 4 ms turn ended before any point was checked. That is no verdict on the game: look again at the next interval.
+                    _nextPick = 0f;
+                    if (Time.time - _cutLogAt >= 5f) { _cutLogAt = Time.time; Log($"search cut by the 4 ms turn at the game at ({game.Value.x:0.0}, {game.Value.z:0.0}); retrying."); }
+                }
                 else if (touring)
                 {
                     Log(line);
                     FailTourGame(TourEnd.NoFreeSpot); // no free spot at this game: take another
+                }
+                else if (_assignedKey != null && _goo.Sync != null)
+                {
+                    // Sent to this game, but no spot: the slot goes to the next nearest slime.
+                    Log(line + "; giving the slot to the next slime.");
+                    CasinoAudienceHost.Refuse(_goo.Sync.NetworkObjectId, _assignedKey);
+                    _gamePos = null; _assignedKey = null; _hold = true;
                 }
                 else if (_gamePos == null || forced)
                 {
@@ -812,11 +848,11 @@ namespace GoodForBusiness.Slimes
             return _tourPos;
         }
 
-        private void FaceGame()
+        private void FaceGame(Vector3? at = null)
         {
             if (Time.time < _nextFace) return;
             _nextFace = Time.time + FaceRefreshSeconds;
-            var point = _gamePos;
+            var point = at ?? _gamePos;
             if (!point.HasValue)
             {
                 var b = CasinoWatch.Bounds;
@@ -826,44 +862,33 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>
-        /// The game of the player to watch, or null when nobody plays near a game. The watched player stays while they qualify
-        /// (see CasinoFollow), also after the result.
+        /// The game this slime was sent to (CasinoAudienceHost), with the player who plays it. Null when no session wants this slime: it tours.
+        /// The slime stays sent to the game between rounds until the session ends (20 s with no round).
         /// </summary>
         private Vector3? ChooseGame(List<PlayerControllerB> inside, out PlayerControllerB? who)
         {
             who = null;
-            var states = new List<CasinoPlayerState>();
-            foreach (var p in inside)
+            var session = _goo.Sync != null ? CasinoAudienceHost.AssignedTo(_goo.Sync.NetworkObjectId) : null;
+            if (session == null)
             {
-                var pp = p.transform.position;
-                float active = CasinoWatch.NearestActive(pp, out _, out float da) ? da : float.MaxValue;
-                float near = CasinoWatch.NearestGame(pp, 100f, out _, out float dg) ? dg : float.MaxValue;
-                float since = CasinoWatch.LastPlay(p.actualClientId, out _, out float at) ? Time.time - at : float.MaxValue;
-                states.Add(new CasinoPlayerState(p.actualClientId, active, near, since, CasinoWatch.OwnedActive(p.actualClientId) != null));
-            }
-            var id = CasinoFollow.Pick(states, _watchedId);
-            if (!id.HasValue)
-            {
-                if (_watchedId.HasValue) { Log("no player plays near a game; touring."); _gamePos = null; }
-                _watchedId = null;
+                if (_watchedId.HasValue || _assignedKey != null) { Log("no player plays near a game; touring."); _gamePos = null; }
+                _watchedId = null; _assignedKey = null;
                 return null;
             }
-            foreach (var p in inside) if (p.actualClientId == id.Value) { who = p; break; }
-            if (who == null) { _watchedId = null; return null; }
-            if (_watchedId != id)
+            if (session.Player.HasValue)
+                foreach (var p in inside) if (p.actualClientId == session.Player.Value) { who = p; break; }
+            if (_assignedKey != session.Key || _watchedId != session.Player)
             {
-                _watchedId = id;
-                _gamePos = null; // a new player: pick a spot at once
+                _assignedKey = session.Key;
+                _watchedId = session.Player;
+                _gamePos = null; // a new game: pick a spot at once
                 ClearRefused();
             }
-            var at2 = who.transform.position;
-            var owned = CasinoWatch.OwnedActive(id.Value);
-            if (owned != null) return owned.Pos;
-            if (CasinoWatch.NearestActive(at2, out var a, out float d) && a != null && d <= CasinoFollow.RunningMeters) return a.Pos;
-            if (CasinoWatch.LastPlay(id.Value, out var last, out _) && Vector3.Distance(at2, last) <= CasinoFollow.NearGameMeters) return last;
-            if (CasinoWatch.NearestGame(at2, CasinoFollow.NearGameMeters, out var g, out _)) return g.Pos;
-            return null;
+            return session.Pos;
         }
+        private string? _assignedKey;
+        private float _cutLogAt;
+        private bool _searchCut, _fallbackCut;
 
         private static float GameRadius(Vector3 game)
         {
@@ -906,6 +931,7 @@ namespace GoodForBusiness.Slimes
         {
             spot = default;
             line = "";
+            _searchCut = false;
             var watch = System.Diagnostics.Stopwatch.StartNew();
             float myR = EquipmentDrop.BodyRadius(_goo);
             float gameR = GameRadius(game);
@@ -971,6 +997,7 @@ namespace GoodForBusiness.Slimes
                     line = $"no ring spot for {who} at ({game.x:0.0}, {game.z:0.0}) ({res.RefusalText()}, {cands.Count} of {probed} points on the floor; refused: {why.Text()}{BlockerSuffix(why)}); {fbLine} (search {watch.Elapsed.TotalMilliseconds:0.0} ms)";
                     return true;
                 }
+                _searchCut = CasinoSpot.CutBeforeAnyPoint(probed, DriveDeadline.Expired) && _fallbackCut;
                 line = $"no watch spot for {who} at ({game.x:0.0}, {game.z:0.0}): {res.RefusalText()}, {cands.Count} of {probed} points on the floor; refused: {why.Text()}{BlockerSuffix(why)}; {fbLine} (search {ms:0.0} ms)";
                 return false;
             }
@@ -1036,6 +1063,7 @@ namespace GoodForBusiness.Slimes
                 line = $"touring: no ring spot at the game at ({game.x:0.0}, {game.z:0.0}) ({tail}); {fbLine}";
                 return true;
             }
+            _searchCut = CasinoSpot.CutBeforeAnyPoint(why.Checked, DriveDeadline.Expired) && _fallbackCut;
             line = $"no free spot at the game at ({game.x:0.0}, {game.z:0.0}): {tail}; {fbLine}";
             return false;
         }
@@ -1048,6 +1076,7 @@ namespace GoodForBusiness.Slimes
             out Vector3 spot, out string line, float? floorY = null)
         {
             spot = default;
+            _fallbackCut = false;
             var watch = System.Diagnostics.Stopwatch.StartNew();
             var cells = ReadFloorCells(centerPos);
             bool forPlayer = Mathf.Abs(center.x - game.x) > 0.01f || Mathf.Abs(center.z - game.z) > 0.01f;
@@ -1072,6 +1101,7 @@ namespace GoodForBusiness.Slimes
                 line = $"fallback: floor cell ({g.x:0.0}, {g.z:0.0}), {Flat(g, centerPos):0.0} m from the {(forPlayer ? "player" : "game")}, sight to the {(seesGame ? "game" : "player")} ({checkedCells} cells checked)";
                 return true;
             }
+            _fallbackCut = CasinoSpot.CutBeforeAnyPoint(checkedCells, DriveDeadline.Expired);
             line = $"fallback: none of {cells.Count} floor cells ({order.Count} in reach, {checkedCells} checked: {noRoom} no room, {noSight} no sight, {otherLevel} other level, {stalled} stalled route)";
             return false;
         }
