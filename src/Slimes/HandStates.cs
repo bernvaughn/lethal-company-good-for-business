@@ -28,7 +28,6 @@ namespace GoodForBusiness.Slimes
             var s = new HandState();
             if (p == null) return s;
             s.GrabbingAnim = p.isGrabbingObjectAnimation;
-            s.GrabbingObject = p.currentlyGrabbingObject != null;
             s.ThrowingObject = p.throwingObject;
             s.ActivatingItem = p.activatingItem;
             s.TypingChat = p.isTypingChat;

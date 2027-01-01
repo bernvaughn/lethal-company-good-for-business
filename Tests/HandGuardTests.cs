@@ -14,13 +14,21 @@ namespace GoodForBusiness.Tests
         public void EachFlagAloneRefuses()
         {
             var s = Ok(); s.GrabbingAnim = true; Assert.Equal(HandBusy.Grabbing, HandGuard.Check(s));
-            s = Ok(); s.GrabbingObject = true; Assert.Equal(HandBusy.Grabbing, HandGuard.Check(s));
             s = Ok(); s.ThrowingObject = true; Assert.Equal(HandBusy.Throwing, HandGuard.Check(s));
             s = Ok(); s.ActivatingItem = true; Assert.Equal(HandBusy.Activating, HandGuard.Check(s));
             s = Ok(); s.TypingChat = true; Assert.Equal(HandBusy.Chat, HandGuard.Check(s));
             s = Ok(); s.InTerminal = true; Assert.Equal(HandBusy.Terminal, HandGuard.Check(s));
             s = Ok(); s.InSpecialInteract = true; Assert.Equal(HandBusy.SpecialAnim, HandGuard.Check(s));
             s = Ok(); s.HeldReady = false; Assert.Equal(HandBusy.NotHeldYet, HandGuard.Check(s));
+        }
+
+        [Fact]
+        public void GrabBegunInTheSamePressRefusesTheFeed()
+        {
+            // Interact_performed runs BeginGrabObject, then the hovered trigger (the feed box). The flag is already set.
+            var s = Ok(); s.GrabbingAnim = true; s.HeldSeconds = 0f;
+            Assert.Equal(HandBusy.Grabbing, HandGuard.Check(s));
+            Assert.Equal(HandBusy.Grabbing, HandGuard.HostCheck(s));
         }
 
         [Fact]

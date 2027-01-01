@@ -7,7 +7,6 @@ namespace GoodForBusiness.Logic
     public struct HandState
     {
         public bool GrabbingAnim;
-        public bool GrabbingObject;
         public bool ThrowingObject;
         public bool ActivatingItem;
         public bool TypingChat;
@@ -29,7 +28,7 @@ namespace GoodForBusiness.Logic
         /// <summary>The first reason the local player's hand is busy, or None.</summary>
         public static HandBusy Check(in HandState s)
         {
-            if (s.GrabbingAnim || s.GrabbingObject) return HandBusy.Grabbing;
+            if (s.GrabbingAnim) return HandBusy.Grabbing;
             if (s.ThrowingObject) return HandBusy.Throwing;
             if (s.ActivatingItem) return HandBusy.Activating;
             if (s.TypingChat) return HandBusy.Chat;
