@@ -961,7 +961,7 @@ namespace GoodForBusiness.Slimes
                 }
                 if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) { LogRefused(act, "sender missing or dead", -1f, 0f); return; }
                 if (!HoldRules.FeedAllowed(HoldKind, IsCaptured)) { LogRefused(act, "slime is captured", -1f, 0f); return; }
-                { var rider = GetComponent<BusinessGooAI>(); if (rider != null) StackHost.OnFed(rider); ParadeHost.OnFed(rider); }
+                { var rider = GetComponent<BusinessGooAI>(); if (rider != null) { StackHost.OnFed(rider); ParadeHost.OnFed(rider); } }
                 if (sender.currentlyHeldObjectServer != item) { LogRefused(act, "item not in hand", -1f, 0f); return; }
                 if (!InReach(sender, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
                 Goo?.NoteFed();
@@ -1145,7 +1145,7 @@ namespace GoodForBusiness.Slimes
                 if (round == null) return;
                 if (SessionGateHost.Closed) { LogRefused(act, SessionGate.RefusalReason, -1f, 0f); return; }
                 if (!HoldRules.FeedAllowed(HoldKind, IsCaptured)) { LogRefused(act, "slime is captured", -1f, 0f); return; }
-                { var rider = GetComponent<BusinessGooAI>(); if (rider != null) StackHost.OnFed(rider); ParadeHost.OnFed(rider); }
+                { var rider = GetComponent<BusinessGooAI>(); if (rider != null) { StackHost.OnFed(rider); ParadeHost.OnFed(rider); } }
                 if (Time.time < _nextBite) { LogRefused(act, "bite cooldown", -1f, 0f); return; }
                 PlayerControllerB? sender = null;
                 foreach (var p in round.allPlayerScripts)

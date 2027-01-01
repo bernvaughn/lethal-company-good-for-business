@@ -196,9 +196,10 @@ namespace GoodForBusiness.Slimes
             All.Remove(p);
             foreach (var s in p.Line.ToArray())
             {
+                if (s.Goo == null) continue;
                 ByMember.Remove(s.Goo);
-                if (s.Goo != null && s.Goo.Sync != null) s.Goo.Sync.SetParade(0UL, 0);
-                s.Goo?.ParadeLeft(true);
+                if (s.Goo.Sync != null) s.Goo.Sync.SetParade(0UL, 0);
+                s.Goo.ParadeLeft(true);
             }
             p.Line.Clear();
             if (ModLog.DebugOn) ModLog.DebugRepeat("parade|ended|" + why, $"Slime parade ended ({why}).", 10);
