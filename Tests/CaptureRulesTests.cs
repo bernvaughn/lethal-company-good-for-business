@@ -128,7 +128,7 @@ namespace GoodForBusiness.Tests
         [InlineData(SlimeType.Distraction, CaptureJobAction.ReleaseMonster)]
         [InlineData(SlimeType.Lantern, CaptureJobAction.KeepLight)]
         [InlineData(SlimeType.Medic, CaptureJobAction.None)]
-        [InlineData(SlimeType.Scout, CaptureJobAction.None)]
+        [InlineData(SlimeType.Scout, CaptureJobAction.PutLoadDown)]
         [InlineData(SlimeType.Casino, CaptureJobAction.None)]
         [InlineData(SlimeType.Equipment, CaptureJobAction.None)]
         public void Job_action_per_kind(SlimeType kind, CaptureJobAction expected) => Assert.Equal(expected, CaptureRules.JobAction(kind));

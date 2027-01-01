@@ -76,6 +76,7 @@ namespace GoodForBusiness.Slimes
             if (InFacility) _tripEntered = true;
             if (!inShip) return;
             _tallyOpen = false;
+            EndScoutTripClaims();
             if (_tripCounted) { _tripCounted = false; LogTripEnd(ShipRecall.Active ? TripEndReason.Recall.Text() : (_tripWhy ?? TripEndReason.Aboard.Text())); return; }
             if (ShipRecall.Active) { JobCourage.Tally.Abandon(Kind.ToString(), TripGiveUp.Recall.Text()); LogTripEnd(TripEndReason.Recall.Text()); }
             else { JobCourage.Tally.Finish(Kind.ToString()); LogTripEnd(_tripWhy ?? TripEndReason.Aboard.Text()); }

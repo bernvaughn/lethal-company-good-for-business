@@ -20,7 +20,7 @@ namespace GoodForBusiness.Slimes
             if (_scoutOwnLevel) { var own = ScoutOwnLevelGoal(); if (own.HasValue) return own; }
             if (leg == ScoutLeg.ToStart)
             {
-                if (_hasFire) return _fireIn;
+                if (HasFireNow) return FireInNow;
                 if (!_startGoal.HasValue && _doorIn.HasValue) _startGoal = FarthestNodeFrom(_doorIn.Value);
                 return _startGoal ?? _doorIn;
             }
@@ -48,6 +48,7 @@ namespace GoodForBusiness.Slimes
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool company = round.currentLevel.sceneName == SlimeWander.CompanySceneName;
             RefreshDoors(round, cfg.ScoutGoesInside.Value && cfg.SlimesWander.Value && !company);
+            if (_firePickPending && !InFacility && _mode != Mode.ToDoor) PickOwnFire(false);
             var outDoor = TripOutDoor();
             var inDoor = TripInDoor();
             float toDoor = outDoor.HasValue ? Flat(transform.position, outDoor.Value) : 0f;
@@ -82,6 +83,7 @@ namespace GoodForBusiness.Slimes
                     TurnBackDistance = turnBack,
                 },
             });
+            if (ScoutErrandTick(action)) return true;
             switch (action)
             {
                 case ScoutAction.None:
@@ -91,7 +93,7 @@ namespace GoodForBusiness.Slimes
                     if (GaveUpLanding && _mode != Mode.ToDoor) return false;
                     if (_mode != Mode.ToDoor)
                     {
-                        LogWhere(_hasFire ? "going to the fire exit" : "going to the main entrance");
+                        LogWhere(HasFireNow ? "going to the fire exit" : "going to the main entrance");
                         _mode = Mode.ToDoor;
                         _toDoorSince = Time.time;
                         _movePos = transform.position;
@@ -154,6 +156,7 @@ namespace GoodForBusiness.Slimes
                         LogWhere("scouting back to the start");
                         SetLeg(ScoutLeg.ToStart);
                         _startGoal = null;
+                        PickOwnFire(true);
                         _mode = Mode.Inside;
                         var g = ScoutGoal(ScoutLeg.ToStart);
                         if (g.HasValue) SetGoal3(g.Value, false);

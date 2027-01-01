@@ -33,11 +33,11 @@ namespace GoodForBusiness.Slimes
         internal bool TripGaveUp => _holdGaveUp;
 
         /// <summary>The outside door the trip uses. The Scout uses the fire exit and the others the main entrance, unless the slime swapped.</summary>
-        private Vector3? TripOutDoor(bool swapped) => (Kind == SlimeType.Scout) != (swapped && _hasFire) ? _fireOut : _doorOut;
+        private Vector3? TripOutDoor(bool swapped) => (Kind == SlimeType.Scout) != (swapped && HasFireNow) ? FireOutNow : _doorOut;
 
         private Vector3? TripOutDoor() => TripOutDoor(_tripDoorSwap);
 
-        private Vector3? TripInDoor() => (Kind == SlimeType.Scout) != (_tripDoorSwap && _hasFire) ? _fireIn : _doorIn;
+        private Vector3? TripInDoor() => (Kind == SlimeType.Scout) != (_tripDoorSwap && HasFireNow) ? FireInNow : _doorIn;
 
         /// <summary>Clears the hold. The give-up mark stays until the slime is aboard, unless <paramref name="aboard"/> is set.</summary>
         private void ClearTripHold(bool aboard)

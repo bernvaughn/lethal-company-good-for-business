@@ -742,6 +742,11 @@ namespace GoodForBusiness.Slimes
                     SizeConfig.CostsFor(_sync.SlimeKind), SizeConfig.DoorLimit,
                     casino && Configuration.SessionSettings.Get(cfg.LuckyFeedPaysChips), casino && Configuration.SessionSettings.Get(cfg.CasinoEatsKeys),
                     chipRange.Max > 0, cookLine);
+                if (_item == null && grown && _sync.SlimeKind == SlimeType.Scout && _sync.Goo != null)
+                {
+                    var keyLine = ScoutKeyRules.TagLine(_sync.Goo.ScoutKeys.Value);
+                    if (keyLine.Length > 0) _scan.subText += "\n" + keyLine;
+                }
             }
             float factor = _sync.PersonalSize;
             float target = TargetScale();

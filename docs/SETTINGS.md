@@ -125,6 +125,8 @@ Light by place: the Lantern's light is full in the facility. On the ship, and fo
 | `GrowthCost` | empty | Scrap value to feed before it grows. Empty uses `[Grown Slime] GrowthCost`. A whole number above 0 wins for this kind only. |
 | `StageGrowthCosts` | empty | Extra scrap per size stage for this kind. Empty uses `[Grown Slime] StageGrowthCosts`. A list wins for this kind only and needs the same number of entries. |
 | `GoesInside` | true | A grown one goes in by a fire exit (the main entrance when the moon has none). Never on the Company moon. |
+| `UnlocksDoors` | true | A grown Scout unlocks and opens a locked door on or near its route (within 10 m of walking). It needs no key and uses none. |
+| `CollectsKeys` | true | A grown Scout picks up loose keys near its route (within 8 m of walking), carries them, and drops them on the ship floor when it comes home. |
 | `WaitSeconds` | 30 | Seconds it waits at the main entrance before it walks the route again. |
 | `HopPauseSeconds` | 0.5 | Rest between hops on its route. |
 | `SpeedMultiplierPerSizeStage` | 1,1.4,1.4,1.4 | The rest between hops is `HopPauseSeconds` divided by this, per size stage. |

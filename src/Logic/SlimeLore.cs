@@ -69,7 +69,7 @@ namespace GoodForBusiness.Logic
                 "It lights the way."),
             new SlimeLoreEntry(SlimeType.Scout, "SCOUT SLIME", "scout",
                 "Mint green, in a tan ranger hat, and nosy. Grows with {ScoutCost}.",
-                "It walks the facility to the main entrance and waits {ScoutWaitSeconds} seconds. Follow it out. Bigger means faster.",
+                "It goes in by a fire exit and walks to the main entrance, then waits {ScoutWaitSeconds} seconds. It opens locked doors and picks up keys on the way, and drops the keys on the ship floor when it comes home. Bigger means faster.",
                 "It cannot go in. It sheds mint-green motes from the deck toward the facility, and a trail inside runs to the main entrance. Follow the motes home.",
                 "It shows the way out."),
             new SlimeLoreEntry(SlimeType.Medic, "MEDIC SLIME", "medic",

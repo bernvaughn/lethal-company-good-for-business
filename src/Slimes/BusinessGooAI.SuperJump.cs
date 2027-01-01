@@ -488,7 +488,7 @@ namespace GoodForBusiness.Slimes
         internal void NoteLeftDoor(string label) { _lastDoorLabel = label; _lastDoorAt = Time.time; }
 
         /// <summary>Clears the claims and turns. Called on each landing and scene change.</summary>
-        internal static void ResetDoorState() { CasinoRunner.ResetFloor(); DoorClaims.Clear(); DoorTurns.Clear(); JumpRefusalsReset++; }
+        internal static void ResetDoorState() { ResetScoutLanding(); CasinoRunner.ResetFloor(); DoorClaims.Clear(); DoorTurns.Clear(); JumpRefusalsReset++; }
 
         /// <summary>Counts landing resets. A slime clears its refusal tally when this changes.</summary>
         private static int JumpRefusalsReset;
@@ -503,9 +503,9 @@ namespace GoodForBusiness.Slimes
         {
             var point = TripOutDoor();
             if (!point.HasValue) return null;
-            bool fire = _hasFire && Flat(point.Value, _fireOut ?? point.Value) < 0.5f && (_doorOut == null || Flat(point.Value, _doorOut.Value) > 0.5f);
-            int id = fire ? _fireId : 0;
-            var fwd = fire ? _fireOutFwd : _doorOutFwd;
+            bool fire = HasFireNow && Flat(point.Value, FireOutNow ?? point.Value) < 0.5f && (_doorOut == null || Flat(point.Value, _doorOut.Value) > 0.5f);
+            int id = fire ? FireIdNow : 0;
+            var fwd = fire ? FireFwdNow : _doorOutFwd;
             var n = OutwardNormal(point.Value, fwd);
             return new DoorTarget(DoorLanding.Key(id), DoorLanding.Label(id), point.Value, n.x, n.y, 1.0f);
         }

@@ -155,6 +155,7 @@ A DLL-metadata test (`Tests/LateJoinSnapshotTests.cs`) fails if a NetworkVariabl
 | Kind, baby or grown | NV; the baby's look is rebuilt from `Kind` on spawn | `SlimeNetworkSync.Kind`, `SlimeNetworkSync.Grown` | `LateJoinSnapshotTests.BabySnapshotRoundTrips` |
 | Size stage, health, size | NV | `BusinessGooAI.SizeStage`, `BusinessGooAI.Health`, `BusinessGooAI.MaxHealth`, `SlimeNetworkSync.SizeFactor` | `LateJoinSnapshotTests.HealthFillFromSyncedValues` |
 | Fed total, growth cost | NV | `SlimeNetworkSync.Fed`, `SlimeNetworkSync.Cost` | `BabySlimeSaveTests` |
+| Scout keys carried | NV for the count (scan line `Keys: N`); the host resends each carried key in `ResendCarryTo`; the doors a Scout unlocked are resent in `LateJoinResend` (`SlimeNetworkSync.ScoutDoorClientRpc`), because vanilla does not resend lock state | `BusinessGooAI.ScoutKeys` | `ScoutKeyRulesTests`; hand check |
 | Napping | NV | `SlimeNetworkSync.Napping` | a late joiner gets it with the spawn; every peer shows the closed eyes and the sleepy bubble sound. Not saved: a loaded slime starts awake. |
 | Wake show | NV | `SlimeNetworkSync.WakeShow` | the host writes the `WakeShow` int (0 none, 1 short, 2 full) just before `Napping` goes false; a late joiner sees `Napping` false and no edge, so no show plays. Look only. |
 | Emotion, emote dance | NV | `SlimeNetworkSync.Emotion`, `SlimeNetworkSync.EmoteDancing` | none (cosmetic) |

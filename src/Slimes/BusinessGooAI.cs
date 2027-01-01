@@ -276,7 +276,7 @@ namespace GoodForBusiness.Slimes
             ModFault.Crumb(CrumbKind.Despawn, this, "despawn", (int)Kind);
             Crumbs.Ring.Forget(NetworkObjectId);
             Parks.Forget(NetworkObjectId);
-            if (IsServer) { StackHost.OnDespawn(this); FarForget(); Porter?.End("slime despawned"); }
+            if (IsServer) { StackHost.OnDespawn(this); FarForget(); Porter?.End("slime despawned"); DropScoutKeys("slime despawned"); EndScoutTripClaims(); }
             foreach (var renderers in _packed.Values) RestoreCargo(renderers);
             _packed.Clear();
             GooSpawner.Live.Remove(this);
@@ -338,6 +338,7 @@ namespace GoodForBusiness.Slimes
                 case CaptureJobAction.PutLoadDown:
                     if (_porter != null && _porter.Active) _porter.End("slime captured");
                     if (Scav != null && Scav.Active) Scav.OnFlee();
+                    DropScoutKeys("slime captured");
                     break;
                 case CaptureJobAction.ReleaseMonster:
                     if (DistractActive) EndDistraction("captured");
@@ -1728,6 +1729,7 @@ namespace GoodForBusiness.Slimes
                 }
             }
             if (Scav != null) sent += Scav.ResendTo(sync, target);
+            sent += ResendScoutKeysTo(target);
             return sent;
         }
         private static AudioClip? _bang;
@@ -3010,6 +3012,7 @@ namespace GoodForBusiness.Slimes
             if (!IsServer) return;
             PublishGiantState();
             Scav?.OnDeath();
+            DropScoutKeys("slime died");
             Casino?.OnDeath();
             Porter?.End("slime died");
             var kind = _sync != null ? _sync.SlimeKind : SlimeType.Equipment;

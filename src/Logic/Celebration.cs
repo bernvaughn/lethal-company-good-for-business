@@ -15,7 +15,8 @@ namespace GoodForBusiness.Logic
         CasinoJackpot = 9,
         AteFromMedic = 10,
         Distracting = 11,
-        LandedOnMoon = 12
+        LandedOnMoon = 12,
+        ScoutUnlockedDoor = 13
     }
 
     /// <summary>Rules for the happy dance on an ability. Pure logic, no Unity types.</summary>

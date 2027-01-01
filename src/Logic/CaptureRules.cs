@@ -91,7 +91,8 @@ namespace GoodForBusiness.Logic
             {
                 case SlimeType.Porter:
                 case SlimeType.Forager:
-                case SlimeType.Scavenger: return CaptureJobAction.PutLoadDown;
+                case SlimeType.Scavenger:
+                case SlimeType.Scout: return CaptureJobAction.PutLoadDown;
                 case SlimeType.Cooking: return CaptureJobAction.KeepContents;
                 case SlimeType.Distraction: return CaptureJobAction.ReleaseMonster;
                 case SlimeType.Lantern: return CaptureJobAction.KeepLight;
