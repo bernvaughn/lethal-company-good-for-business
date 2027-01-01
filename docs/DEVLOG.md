@@ -5,6 +5,7 @@
 ### Look wake on the ship (play test 2027-01-01, build 6616a3e)
 
 - After PR 399 the only wakes left on the ship were `Look`. `NapRules.LookWakesNapper(near, onShip)` is used by `BabySlime.NapUpdate` (no RPC) and `NapWakeServerRpc` (refusal). Both call `BusinessGooAI.NapOnShip`, now internal. `IsAway` is host-only, so the host check is the real guard.
+- Look hold: `NapRules.LookHold` (pure, dt passed in) counts `LookHoldSeconds` (2 s) on the looking client in `BabySlime.NapUpdate`; the RPC is sent only when it completes. Not hovering resets it, so another slime restarts the count.
 - The scanner has no path to `NapWakeServerRpc`; a test checks that the RPC has one caller. Not play-tested.
 
 ### Failed lure retried at once (play test 2027-01-01, build 24c2d13)

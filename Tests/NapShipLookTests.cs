@@ -23,6 +23,45 @@ namespace GoodForBusiness.Tests
             Assert.False(NapRules.LookWakesNapper(false, false));
             Assert.False(NapRules.LookWakesNapper(false, true));
             Assert.Equal(8f, NapRules.LookWakeMeters);
+            Assert.Equal(2f, NapRules.LookHoldSeconds);
+        }
+
+        [Fact]
+        public void GlanceShorterThanTheHoldDoesNotWake()
+        {
+            var h = new NapRules.LookHold();
+            bool woke = false;
+            for (float t = 0f; t < NapRules.LookHoldSeconds - 0.25f; t += 0.25f) woke |= h.Step(true, 0.25f);
+            Assert.False(woke);
+        }
+
+        [Fact]
+        public void HeldLookOfTheFullTimeWakes()
+        {
+            var h = new NapRules.LookHold();
+            bool woke = false;
+            for (int i = 0; i < 8; i++) woke = h.Step(true, NapRules.LookHoldSeconds / 8f);
+            Assert.True(woke);
+        }
+
+        [Fact]
+        public void LookingAwayOrAtAnotherSlimeRestartsTheCount()
+        {
+            var a = new NapRules.LookHold();
+            a.Step(true, NapRules.LookHoldSeconds * 0.9f);
+            Assert.False(a.Step(false, 0.1f)); // looked away, or the crosshair moved to another slime
+            Assert.Equal(0f, a.Held);
+            Assert.False(a.Step(true, NapRules.LookHoldSeconds * 0.5f)); // restarted: half the hold is not enough
+            Assert.True(a.Step(true, NapRules.LookHoldSeconds * 0.5f));
+        }
+
+        [Fact]
+        public void ClientCountsTheHoldBeforeSendingTheRequest()
+        {
+            var t = File.ReadAllText(Path.Combine(Root(), "src", "Slimes", "BabySlime.cs"));
+            int step = t.IndexOf("_lookHold.Step(", System.StringComparison.Ordinal);
+            int call = t.IndexOf("NapWakeServerRpc()", System.StringComparison.Ordinal);
+            Assert.True(step > 0 && step < call);
         }
 
         [Fact]

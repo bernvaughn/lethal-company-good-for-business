@@ -99,6 +99,7 @@ namespace GoodForBusiness.Slimes
         // ---- Napping (every peer) ----
         private bool _napSeen;
         private float _napStart = -100f, _napWake = -100f, _nextNapWakeRpc;
+        private NapRules.LookHold _lookHold;
         private WakeShow _wakeShow = WakeShow.None;
         private float _wakeDelay;
         internal bool Napping => _napSeen;
@@ -117,6 +118,7 @@ namespace GoodForBusiness.Slimes
             if (on) { _napStart = Time.time; NapSoundHost.Register(this); }
             else
             {
+                _lookHold.Reset();
                 _napWake = Time.time;
                 NapSoundHost.Unregister(this);
                 StartWakeShow();
@@ -182,7 +184,8 @@ namespace GoodForBusiness.Slimes
                 ApplyPose(BodyPose.Resolve(BodyEffect.Nap, true, h, NoDoor));
             }
             var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
-            if (_trigger != null && local != null && local.hoveringOverTrigger == _trigger && Time.time >= _nextNapWakeRpc)
+            bool hovering = _trigger != null && local != null && local.hoveringOverTrigger == _trigger;
+            if (_lookHold.Step(hovering, Time.deltaTime) && Time.time >= _nextNapWakeRpc)
             {
                 _nextNapWakeRpc = Time.time + 1f;
                 var round = StartOfRound.Instance;
