@@ -32,6 +32,7 @@ namespace GoodForBusiness.Compat
             public bool Active;
             public int Stake;
             public bool Reported;
+            public readonly PlusTableRound Flow = new PlusTableRound();
         }
 
         private static readonly Dictionary<int, Round> Rounds = new Dictionary<int, Round>();
@@ -275,22 +276,20 @@ namespace GoodForBusiness.Compat
                 int stake = Int(hand, game, "Stake");
                 var r = R(id);
                 var owner = Owner(t, game);
-                if (_first) { r.Id = round; r.Active = active; r.Stake = stake; r.Reported = true; continue; }
-                if (active)
+                if (stake > 0) r.Stake = stake;
+                // Dice, Plinko and Coin Flip finish inside the start call: the poll never sees Active. BusyUntil marks the roll.
+                double busy = SoftDouble(t, game, "BusyUntil");
+                double serverTime = Get(snap, game, "ServerTime") is double st ? st : 0.0;
+                var ev = r.Flow.Update(_first, round, active, stake, busy, serverTime);
+                if ((ev & TableRoundEvents.Start) != 0) Emit(id, CasinoEventKind.Start, owner);
+                if ((ev & TableRoundEvents.Running) != 0) Emit(id, CasinoEventKind.Running, owner, step: SoftInt(hand, game, "Step"));
+                if ((ev & TableRoundEvents.Result) != 0)
                 {
-                    if (!r.Active || round != r.Id) { r.Id = round; r.Reported = false; Emit(id, CasinoEventKind.Start, owner); }
-                    if (stake > 0) r.Stake = stake;
-                    Emit(id, CasinoEventKind.Running, owner, step: SoftInt(hand, game, "Step"));
-                }
-                else if (r.Active && !r.Reported)
-                {
-                    r.Reported = true;
                     int payout = Int(hand, game, "Payout");
                     // Plus floors stake x multiplier, so 10 x 1.08 pays 10. The multiplier says it was a win. A Mines loss keeps its multiplier but pays 0.
                     bool won = CasinoReaction.WonByMultiplier(SoftDouble(hand, game, "Multiplier"), payout);
                     Emit(id, CasinoEventKind.Result, owner, stake > 0 ? stake : r.Stake, payout, won: won, step: SoftInt(hand, game, "Step"));
                 }
-                r.Active = active;
             }
         }
 

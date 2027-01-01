@@ -7,6 +7,9 @@ namespace GoodForBusiness.Logic
     /// <summary>Picks where a Casino Slime stands to watch a game. Pure.</summary>
     public static class CasinoSpot
     {
+        /// <summary>True when the 4 ms turn ended before the search checked any point. That is a budget cut, not a full floor.</summary>
+        public static bool CutBeforeAnyPoint(int pointsChecked, bool budgetExpired) => budgetExpired && pointsChecked == 0;
+
         public const float MinFromGame = 1.5f;
         public const float MaxFromGame = 3f;
         public const float AwayFromPlayer = 1.2f;
