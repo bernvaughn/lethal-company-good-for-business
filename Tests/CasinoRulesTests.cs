@@ -171,7 +171,7 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void LuckyFeedStartsWhenGrown()
         {
-            Assert.Contains("when grown", CasinoRules.LuckyScan);
+            Assert.Contains("when grown", CasinoRules.LuckyScanBaby);
             Assert.Contains("when grown", SlimeLore.ForKind(SlimeType.Casino)!.Text());
         }
 

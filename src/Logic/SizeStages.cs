@@ -121,7 +121,7 @@ namespace GoodForBusiness.Logic
             if (IsMaxStage(stage, extra)) return "fully grown";
             string text = $"size {stage + 1} of {MaxStage(extra) + 1}, fed {fed} / {NextThreshold(stage, growCost, extra)}";
             int max = MaxStage(extra);
-            if (!IsTooBig(stage, limitStage, max) && IsTooBig(stage + 1, limitStage, max)) text += ", next size: too big for the ship";
+            if (!IsTooBig(stage, limitStage, max) && IsTooBig(stage + 1, limitStage, max)) text += "\nnext size: too big for ship";
             return text;
         }
 
