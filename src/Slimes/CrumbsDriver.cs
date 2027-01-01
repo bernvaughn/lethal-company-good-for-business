@@ -99,7 +99,7 @@ namespace GoodForBusiness.Slimes
             try
             {
                 if (type != LogType.Exception && !(type == LogType.Error && message.Contains("Exception"))) return;
-                if (stack == null || !stack.Contains("GoodForBusiness.")) return;
+                if (!UnityFaultFilter.Counts(stack)) return;
                 ModFault.ReportUnity(message, stack);
             }
             catch { }
