@@ -196,7 +196,9 @@ namespace GoodForBusiness.Tests
                 Assert.Equal(0f, d[d.Length - 1]);
                 float peak = 0f;
                 foreach (var s in d) { Assert.False(float.IsNaN(s) || float.IsInfinity(s)); peak = System.Math.Max(peak, System.Math.Abs(s)); }
-                Assert.InRange(peak, 0.2f, NapSnore.Peak);
+                Assert.InRange(peak, 0.5f, NapSnore.Peak);
+                double sq = 0; foreach (var x in d) sq += x * x;
+                Assert.True(System.Math.Sqrt(sq / d.Length) >= 0.10);
             }
         }
 
@@ -362,17 +364,24 @@ namespace GoodForBusiness.Tests
     public class NapPoseTests
     {
         [Fact]
-        public void SettlesToAboutEightyFivePercent()
+        public void SettlesToAboutEightyPercent()
         {
             Assert.Equal(1f, GoodForBusiness.Logic.NapPose.Height(0f, 0f, 0f), 3);
-            Assert.InRange(GoodForBusiness.Logic.NapPose.Height(5f, 0f, 0f), 0.80f, 0.90f);
+            Assert.InRange(GoodForBusiness.Logic.NapPose.Height(5f, 0f, 0f), 0.78f, 0.82f);
         }
 
         [Fact]
-        public void BreathStaysWithinThreePercent()
+        public void BreathSwingsSixToEightPercentSlowly()
         {
+            float lo = 9f, hi = 0f;
             for (float t = 0; t < 8f; t += 0.1f)
-                Assert.InRange(GoodForBusiness.Logic.NapPose.Height(10f, t, 1f), 0.85f - 0.031f, 0.85f + 0.031f);
+            {
+                float h = GoodForBusiness.Logic.NapPose.Height(10f, t, 1f);
+                Assert.InRange(h, 0.80f - 0.071f, 0.80f + 0.071f);
+                lo = System.Math.Min(lo, h); hi = System.Math.Max(hi, h);
+            }
+            Assert.True(hi - lo >= 0.12f);
+            Assert.InRange(GoodForBusiness.Logic.NapPose.BreathHz, 0.2f, 0.25f);
         }
 
         [Fact]
@@ -391,7 +400,7 @@ namespace GoodForBusiness.Tests
     public class AsleepFaceTests
     {
         [Fact]
-        public void AsleepHasEyesAndASmileAndIsNotTheDeadLine()
+        public void AsleepHasEyesAndADotMouthAndIsNotTheDeadLine()
         {
             bool eye = false, mouth = false, differs = false;
             for (int i = 0; i < 100; i++)
@@ -410,6 +419,121 @@ namespace GoodForBusiness.Tests
         {
             var c = (0.2f, 0.6f, 0.4f);
             Assert.Equal(c, GoodForBusiness.Logic.SlimeShape.EmotionTint(c, GoodForBusiness.Logic.SlimeEmotion.Asleep));
+        }
+
+        private static int Count(System.Func<float, float, bool> f)
+        {
+            int n = 0;
+            for (int i = 0; i < 200; i++) for (int j = 0; j < 200; j++) if (f(i / 200f, j / 200f)) n++;
+            return n;
+        }
+
+        [Fact]
+        public void AsleepEyesAreBoldEnoughAndMouthIsASideDot()
+        {
+            var A = GoodForBusiness.Logic.SlimeEmotion.Asleep;
+            int asleep = Count((u, v) => GoodForBusiness.Logic.SlimeShape.IsEye(u, v, A));
+            int dead = Count((u, v) => GoodForBusiness.Logic.SlimeShape.IsEye(u, v, GoodForBusiness.Logic.SlimeEmotion.Dead));
+            int happy = Count((u, v) => GoodForBusiness.Logic.SlimeShape.IsEye(u, v, GoodForBusiness.Logic.SlimeEmotion.Happy));
+            Assert.True(asleep >= 1.3 * dead);
+            Assert.True(asleep >= 0.10 * happy);
+            Assert.True(GoodForBusiness.Logic.SlimeShape.IsMouth(0.62f, 0.50f, A));
+            Assert.False(GoodForBusiness.Logic.SlimeShape.IsMouth(0.5f, 0.50f, A));
+            Assert.False(GoodForBusiness.Logic.SlimeShape.IsMouth(0.5f, 0.55f, GoodForBusiness.Logic.SlimeEmotion.Dead) && GoodForBusiness.Logic.SlimeShape.IsMouth(0.62f, 0.50f, GoodForBusiness.Logic.SlimeEmotion.Dead));
+        }
+    }
+
+    public class NapSoundLevelTests
+    {
+        [Fact]
+        public void BreathIsAudibleAtFourMetersAndGoneAtTen()
+        {
+            Assert.True(NapVoices.Gain(4f) * NapVoices.Volume >= 0.30f);
+            Assert.Equal(0f, NapVoices.Gain(10f));
+            Assert.True(NapVoices.Gain(0f) * NapVoices.Volume <= 0.45f);
+            Assert.Equal(4, NapVoices.Max);
+        }
+
+        [Fact]
+        public void LogTextIsInvariant()
+        {
+            var old = System.Threading.Thread.CurrentThread.CurrentCulture;
+            try
+            {
+                var comma = (System.Globalization.CultureInfo)System.Globalization.CultureInfo.InvariantCulture.Clone();
+                comma.NumberFormat.NumberDecimalSeparator = ",";
+                System.Threading.Thread.CurrentThread.CurrentCulture = comma;
+                Assert.Equal("Nap voice on #7, distance 3.5, volume 0.34", NapVoices.LogText(7, 3.5f, 0.3375f));
+            }
+            finally { System.Threading.Thread.CurrentThread.CurrentCulture = old; }
+        }
+
+        [Fact]
+        public void BreathIsPitchedAboveRumble()
+        {
+            for (int v = 0; v < NapSnore.Variants; v++)
+            {
+                var d = NapSnore.Samples(v);
+                int half = d.Length / 2;
+                foreach (var (a, b) in new[] { (0, half), (half, half + (int)(half * 0.8)) })
+                {
+                    int zc = 0;
+                    for (int k = a + 1; k < b; k++) if ((d[k - 1] < 0) != (d[k] < 0)) zc++;
+                    float hz = zc / 2f / ((b - a) / (float)NapSnore.SampleRate);
+                    Assert.InRange(hz, 200f, 1500f);
+                }
+            }
+        }
+    }
+
+    public class NapZzzTests
+    {
+        [Fact]
+        public void IntervalIsTwoToThreeSeconds()
+        {
+            for (ulong id = 1; id < 200; id++) Assert.InRange(NapZzz.Interval(id), 2f, 3f);
+        }
+
+        [Fact]
+        public void AlphaAndRise()
+        {
+            Assert.Equal(0f, NapZzz.Alpha(0f));
+            Assert.Equal(0f, NapZzz.Alpha(NapZzz.LifeSeconds));
+            Assert.True(NapZzz.Alpha(1.5f) > 0.9f);
+            Assert.True(NapZzz.Offset(2f, 1f, 0).Y > NapZzz.Offset(1f, 1f, 0).Y);
+            Assert.True(NapZzz.Size(0f, 1f) >= 0.2f);
+            Assert.Equal(2, NapZzz.MaxAlive);
+            Assert.True(NapZzz.MaxAlive <= 3);
+        }
+
+        [Fact]
+        public void PickIsNearestEightWithinForty()
+        {
+            var d = new float[20];
+            for (int i = 0; i < d.Length; i++) d[i] = 5f + i * 3f;
+            var pick = NapVoices.Pick(d, NapZzz.MaxSlimes, NapZzz.Range, null);
+            Assert.Equal(8, pick.Length);
+            foreach (int i in pick) Assert.True(d[i] <= 40f);
+            Assert.Empty(NapVoices.Pick(new[] { 41f }, NapZzz.MaxSlimes, NapZzz.Range, null));
+        }
+
+        [Fact]
+        public void ColourIsWhiteOrLightAccentForEveryKind()
+        {
+            foreach (GoodForBusiness.Core.SlimeType k in System.Enum.GetValues(typeof(GoodForBusiness.Core.SlimeType)))
+            {
+                var c = NapZzz.Color(k);
+                Assert.InRange(c.R, 0.5f, 1f); Assert.InRange(c.G, 0.5f, 1f); Assert.InRange(c.B, 0.5f, 1f);
+            }
+        }
+
+        [Fact]
+        public void GlyphHasInkAndGaps()
+        {
+            var g = NapZzz.Glyph(32);
+            int ink = 0;
+            foreach (var b in g) if (b) ink++;
+            Assert.InRange(ink, 100, 32 * 32 - 100);
         }
     }
 }
