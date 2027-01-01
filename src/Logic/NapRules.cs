@@ -42,6 +42,24 @@ namespace GoodForBusiness.Logic
         public const float ProbeSeconds = 2f;
         public const float WakeShowSeconds = 0.5f;
         public const float LookWakeMeters = 8f;
+        /// <summary>How long a player must keep looking at the same napper, without a break, before the look wakes it. Tune here.</summary>
+        public const float LookHoldSeconds = 2f;
+
+        /// <summary>The hold count for one napper on the looking client. Pure: the caller passes a time step.</summary>
+        public struct LookHold
+        {
+            public float Held;
+
+            /// <summary>Adds <paramref name="dt"/> while the player looks at this slime, else restarts. True once the look has lasted the full hold.</summary>
+            public bool Step(bool hovering, float dt)
+            {
+                if (!hovering) { Held = 0f; return false; }
+                Held += dt;
+                return Held >= LookHoldSeconds;
+            }
+
+            public void Reset() => Held = 0f;
+        }
 
         /// <summary>True when a slime may start to doze. A seat rider is in a friendly hold, so it never naps on its own (a stack naps through its base).</summary>
         public static bool MayNap(in NapInput i) => Refusal(i) == NapRefusal.None;
@@ -96,6 +114,9 @@ namespace GoodForBusiness.Logic
 
         /// <summary>A player near wakes a napper only off the ship.</summary>
         public static bool PlayerWakesNapper(bool playerNear, bool onShip) => playerNear && !onShip;
+
+        /// <summary>A close look wakes a napper only off the ship. Client and host both use this.</summary>
+        public static bool LookWakesNapper(bool lookNear, bool onShip) => lookNear && !onShip;
 
         public static bool PlayerWakes(float dx, float dz, float radius)
         {
