@@ -37,13 +37,31 @@ namespace GoodForBusiness.Logic
             return true;
         }
 
-        /// <summary>The trap calls its move twice at the host: once from the coroutine, once from its own ClientRpc.</summary>
+        /// <summary>A spot counts as a repeat for this long after the move. The pad's own cooldown is 5 s.</summary>
+        public const float RepeatSeconds = 5f;
         public const float RepeatMeters = 0.1f;
+    }
 
-        public static bool IsRepeat(float hx, float hy, float hz, float sx, float sy, float sz)
+    /// <summary>
+    /// The trap calls its move twice at the host with the same spot: from the coroutine, then from its own ClientRpc.
+    /// The trap has already written the slime's position on the first call, so the slime's place says nothing.
+    /// The last spot that was handled decides.
+    /// </summary>
+    public sealed class PadRepeat
+    {
+        private bool _has;
+        private float _x, _y, _z, _at;
+
+        /// <summary>True when this spot was handled a moment ago. Otherwise it remembers the spot and returns false.</summary>
+        public bool Seen(float x, float y, float z, float now)
         {
-            float dx = hx - sx, dy = hy - sy, dz = hz - sz;
-            return dx * dx + dy * dy + dz * dz <= RepeatMeters * RepeatMeters;
+            if (_has && now - _at <= PadRules.RepeatSeconds)
+            {
+                float dx = x - _x, dy = y - _y, dz = z - _z;
+                if (dx * dx + dy * dy + dz * dz <= PadRules.RepeatMeters * PadRules.RepeatMeters) return true;
+            }
+            _has = true; _x = x; _y = y; _z = z; _at = now;
+            return false;
         }
     }
 

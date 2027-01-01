@@ -43,7 +43,7 @@ namespace GoodForBusiness.Compat
                 var despawn = Link.Member(ModSpecs.LethalThingsType, "OnNetworkDespawn") as MethodInfo ?? throw new MissingMethodException("OnNetworkDespawn");
                 const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
                 harmony.Patch(trigger, prefix: new HarmonyMethod(typeof(LethalThingsTeleporter).GetMethod(nameof(TriggerPrefix), flags)));
-                harmony.Patch(move, postfix: new HarmonyMethod(typeof(LethalThingsTeleporter).GetMethod(nameof(MovePostfix), flags)));
+                harmony.Patch(move, prefix: new HarmonyMethod(typeof(LethalThingsTeleporter).GetMethod(nameof(MovePrefix), flags)), postfix: new HarmonyMethod(typeof(LethalThingsTeleporter).GetMethod(nameof(MovePostfix), flags)));
                 harmony.Patch(spawn, postfix: new HarmonyMethod(typeof(LethalThingsTeleporter).GetMethod(nameof(SpawnPostfix), flags)));
                 harmony.Patch(despawn, postfix: new HarmonyMethod(typeof(LethalThingsTeleporter).GetMethod(nameof(DespawnPostfix), flags)));
                 Patched = type != null;
@@ -79,11 +79,17 @@ namespace GoodForBusiness.Compat
         }
 
         // The trap moved a creature. A slime is moved again by its own host move, which every peer plays.
-        private static void MovePostfix(EnemyAI __0, Vector3 __1)
+        private static void MovePrefix(EnemyAI __0, out Vector3 __state)
+        {
+            // The trap writes the position in this call. Keep where the slime stood.
+            __state = __0 != null ? __0.transform.position : Vector3.zero;
+        }
+
+        private static void MovePostfix(EnemyAI __0, Vector3 __1, Vector3 __state)
         {
             try
             {
-                if (__0 is BusinessGooAI goo && goo.IsServer) goo.PadMoved(__1);
+                if (__0 is BusinessGooAI goo && goo.IsServer) goo.PadMoved(__1, __state);
             }
             catch (Exception faultEx)
             {

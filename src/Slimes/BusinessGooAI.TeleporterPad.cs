@@ -12,6 +12,8 @@ namespace GoodForBusiness.Slimes
     /// </summary>
     public partial class BusinessGooAI
     {
+        private readonly PadRepeat _padRepeat = new PadRepeat();
+
         internal PadFacts PadFacts() => new PadFacts
         {
             TooBig = IsTooBig,
@@ -29,13 +31,13 @@ namespace GoodForBusiness.Slimes
         internal bool PadAllows(out string reason) => PadRules.CanGo(PadFacts(), out reason);
 
         /// <summary>Host only. The pad's move at a world spot. Returns false when nothing was done.</summary>
-        internal bool PadMoved(Vector3 spot)
+        internal bool PadMoved(Vector3 spot, Vector3 from)
         {
             if (!IsServer) return false;
             var round = StartOfRound.Instance;
             if (round == null || round.elevatorTransform == null) return false;
-            var here = transform.position;
-            if (PadRules.IsRepeat(here.x, here.y, here.z, spot.x, spot.y, spot.z)) return false;
+            // The trap wrote the position before this call: "from" was taken before that write.
+            if (_padRepeat.Seen(spot.x, spot.y, spot.z, Time.time)) return false;
             if (!PadAllows(out var why))
             {
                 ModLog.DebugEvery($"Teleporter pad left a slime ({Kind}) where it is: {why}.");
@@ -51,7 +53,7 @@ namespace GoodForBusiness.Slimes
             _hold = hold;
             PadResetCounters(transform.position);
             PadLandedClientRpc();
-            ModLog.Debug(PadLines.Teleported(Kind.ToString(), here.ToString("F1"), transform.position.ToString("F1")));
+            ModLog.Debug(PadLines.Teleported(Kind.ToString(), from.ToString("F1"), transform.position.ToString("F1")));
             return true;
         }
 

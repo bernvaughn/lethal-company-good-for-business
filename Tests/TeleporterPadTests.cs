@@ -42,11 +42,22 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void The_second_call_of_the_trap_is_a_repeat()
+        public void The_first_call_goes_even_when_the_trap_already_moved_the_slime_to_the_spot()
         {
-            Assert.True(PadRules.IsRepeat(1f, 2f, 3f, 1f, 2f, 3f));
-            Assert.True(PadRules.IsRepeat(0f, 0f, 0f, 0.1f, 0f, 0f));
-            Assert.False(PadRules.IsRepeat(0f, 0f, 0f, 0.11f, 0f, 0f));
+            // The trap writes the position before our postfix runs: the slime already stands at the spot.
+            var seen = new PadRepeat();
+            Assert.False(seen.Seen(1f, 2f, 3f, 0f));
+        }
+
+        [Fact]
+        public void The_second_call_with_the_same_spot_is_a_repeat_and_a_new_spot_or_a_late_call_goes()
+        {
+            var seen = new PadRepeat();
+            Assert.False(seen.Seen(1f, 2f, 3f, 0f));
+            Assert.True(seen.Seen(1f, 2f, 3f, 0.5f));
+            Assert.True(seen.Seen(1.09f, 2f, 3f, 1f));
+            Assert.False(seen.Seen(9f, 2f, 3f, 2f)); // a new spot
+            Assert.False(seen.Seen(9f, 2f, 3f, 2f + PadRules.RepeatSeconds + 1f)); // after the expiry
         }
 
         [Fact]
