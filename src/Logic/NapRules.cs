@@ -21,6 +21,8 @@ namespace GoodForBusiness.Logic
         public bool PlanResting, HopInFlight;
         public bool HasJobOrTrip, Fleeing, Launching, InShaft, Recall, ShipInTransit, Dancing, CasinoOrCookingBusy;
         public bool MonsterInside, PlayerInside;
+        /// <summary>On the ship (aboard, or floating in orbit). A nearby player does not stop a nap there.</summary>
+        public bool OnShip;
         /// <summary>Outside, but under the ship hull or in the door lane (within 1 m of the hull box).</summary>
         public bool BadPlace;
         /// <summary>Overlaps another slime, or stands where a clearing step (doorway, opening, deck spot) would move it.</summary>
@@ -61,7 +63,7 @@ namespace GoodForBusiness.Logic
             if (i.Dancing) return NapRefusal.Dancing;
             if (i.CasinoOrCookingBusy) return NapRefusal.Busy;
             if (i.MonsterInside) return NapRefusal.Monster;
-            if (i.PlayerInside) return NapRefusal.Player;
+            if (i.PlayerInside && !i.OnShip) return NapRefusal.Player;
             if (i.BadPlace) return NapRefusal.BadPlace;
             if (i.OverlapsSlime) return NapRefusal.Overlap;
             if (i.InKeepClear) return NapRefusal.KeepClear;
@@ -89,6 +91,12 @@ namespace GoodForBusiness.Logic
             : goHome ? "going home" : hold ? "trip hold" : distract ? "distract target" : notIdleMode ? "mode not idle" : "none";
 
         /// <summary>Flat distance test. <paramref name="radius"/> is the body radius, so the test runs from the body surface.</summary>
+        /// <summary>True when the slime counts as on the ship: floating in orbit, or aboard and not too big, not in the facility, not away.</summary>
+        public static bool OnShip(bool floating, bool tooBig, bool inFacilityOrAway, bool aboard) => floating || (!tooBig && !inFacilityOrAway && aboard);
+
+        /// <summary>A player near wakes a napper only off the ship.</summary>
+        public static bool PlayerWakesNapper(bool playerNear, bool onShip) => playerNear && !onShip;
+
         public static bool PlayerWakes(float dx, float dz, float radius)
         {
             float r = PlayerWakeMeters + Math.Max(0f, radius);
