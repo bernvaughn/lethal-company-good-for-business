@@ -222,6 +222,12 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Counts the disc owner nearest to the refused spot. The slime named most often in a search is the blocker.</summary>
+        /// <summary>Where the slime blocker stood (x, z) when it was named. Host only.</summary>
+        internal (float x, float z) LastSlimeBlockAt { get; private set; }
+
+        /// <summary>The flat point where the last refused path was blocked. Host only.</summary>
+        internal (float x, float z) LastBlockAt => (_blockPoint.x, _blockPoint.z);
+
         private readonly Dictionary<ulong, int> _blockerVotes = new Dictionary<ulong, int>();
 
         private void NoteSlimeBlocker((float x, float z) c, float radius, List<(float x, float z, float r)> discs, List<ulong> owners)
@@ -239,6 +245,7 @@ namespace GoodForBusiness.Slimes
             int top = 0;
             foreach (var kv in _blockerVotes)
                 if (kv.Value > top) { top = kv.Value; LastSlimeBlocker = kv.Key; }
+            if (owners[best] == LastSlimeBlocker) LastSlimeBlockAt = (discs[best].x, discs[best].z);
         }
 
         /// <summary>This slime is idle and not hopping, so it gives way to a slime that carries a load home.</summary>
@@ -498,6 +505,7 @@ namespace GoodForBusiness.Slimes
             _blockerVotes.Clear();
             LastSlimeBlocker = 0UL;
             if (!IsServer || !IsSpawned || _arcRunning || round == null || !CanHop(round)) return false;
+            if (!HopTestGate.Allowed(_ai != null && _ai.IsStackRider, _ai != null && _ai.IsNapping, IsHeld || IsCaptured || (_ai != null && _ai.HoldHost))) return false;
             var d = worldGoal - transform.position;
             float heading = Mathf.Atan2(d.x, d.z);
             if (!TryFindTarget(round, heading, worldGoal, rules, out var from, out var to, out float k)) return false;
@@ -705,17 +713,21 @@ namespace GoodForBusiness.Slimes
             _foundSqueeze = false;
             _narrowest = 0f;
             _squeezePass = false;
+            _draw = new HopDraw();
             bool found = SearchTarget(round, heading, goal, rules, scale, radius, probe, worldFrom, ref fromLocal, ref toLocal, out k);
             float factor = Squeeze.ClampFactor(GoodForBusinessPlugin.ModConfig.SqueezeMinOpening.Value);
-            if (!found && !DriveDeadline.Expired && !rules.NoSqueeze && factor < 1f)
+            // Second pass: a hop through a narrow opening is allowed when the far side has room for the whole body.
+            // Only a candidate that a blocked path or a shut door refused can pass it, so only those are tested again.
+            if (!found && !DriveDeadline.Expired && !rules.NoSqueeze && factor < 1f && _draw.AgainCount > 0)
             {
-                // Second pass: a hop through a narrow opening is allowed when the far side has room for the whole body.
                 _tally.Reset();
                 _blockers.Clear();
                 _squeezePass = true;
+                _draw.StartReplay();
                 found = SearchTarget(round, heading, goal, rules, scale, radius, probe, worldFrom, ref fromLocal, ref toLocal, out k);
                 _squeezePass = false;
             }
+            _draw = null;
             LastNarrowOpening = _narrowest;
             if (!found && DriveDeadline.Expired) return false;
             LastRefusal = found ? HopRefusal.None : _tally.Top;
@@ -723,6 +735,11 @@ namespace GoodForBusiness.Slimes
             LastBlocker = !found && _blockers.TryGetValue(LastRefusal, out var named) ? named : "";
             return found;
         }
+
+        private HopDraw? _draw;
+
+        /// <summary>Counted work: hop room tests run since the game started. Tests and the frame line read it.</summary>
+        internal static int RoomTests;
 
         private bool SearchTarget(StartOfRound round, float heading, Vector3? goal, HopRules rules, float scale, float radius, float probe,
             Vector3 worldFrom, ref Vector3 fromLocal, ref Vector3 toLocal, out float k)
@@ -799,6 +816,7 @@ namespace GoodForBusiness.Slimes
                 float stepLimit = rules.Leg && rules.MaxRise > 0f ? Mathf.Max(tolerance, HopLanding.LegStepLimit(flatHop)) : tolerance;
                 var top = new Vector3(c.x, HopLanding.ProbeTop(floorY, expected, stepLimit), c.z);
                 float span = HopLanding.ProbeSpan(floorY, expected, stepLimit);
+                RoomTests++;
                 using var roomTimer = FrameWatch.Time("hop room test");
                 var surfaces = rules.Facility ? FacilitySurfaces(top, span, expected, stepLimit) : FloorSurfaces(top, span);
                 var cc = c;
@@ -899,7 +917,14 @@ namespace GoodForBusiness.Slimes
                 return true;
             }
             (float x, float z) spot = default;
-            if (!HopLength.Pick((worldFrom.x, worldFrom.z), heading, range, multiplier, _rng, Try, out spot, out _)) return false;
+            bool TryMarked((float x, float z) c)
+            {
+                int before = _tally.Count(HopRefusal.PathBlocked) + _tally.Count(HopRefusal.DoorShut);
+                bool passed = Try(c);
+                if (!passed && !_squeezePass && _tally.Count(HopRefusal.PathBlocked) + _tally.Count(HopRefusal.DoorShut) > before) _draw?.Again();
+                return passed;
+            }
+            if (!HopLength.Pick((worldFrom.x, worldFrom.z), heading, range, multiplier, _rng, TryMarked, out spot, out _, _draw)) return false;
             k = HopLength.Factor(Mathf.Sqrt((spot.x - worldFrom.x) * (spot.x - worldFrom.x) + (spot.z - worldFrom.z) * (spot.z - worldFrom.z)), scale, multiplier);
             fromLocal = resFrom;
             toLocal = resTo;
