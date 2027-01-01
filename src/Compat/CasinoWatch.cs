@@ -104,7 +104,8 @@ namespace GoodForBusiness.Compat
                 if (!IsHost) return;
                 if (e.Kind == CasinoEventKind.Result && Members.IsBroken(e.Game)) { /* watched, not reacted to */ }
                 var pos = new Vector3(e.X, e.Y, e.Z);
-                NotePlay(e, pos);
+                var who = NotePlay(e, pos);
+                bool wasActive = Active.ContainsKey(key);
                 bool newRound = e.Kind == CasinoEventKind.Running && !Active.ContainsKey(key);
                 bool stepped = e.Kind == CasinoEventKind.Running && Active.TryGetValue(key, out var prev) && prev.Step != e.Step;
                 if (!(e.Kind == CasinoEventKind.Result && Members.IsBroken(e.Game)) && ModLog.DebugOn
@@ -117,7 +118,9 @@ namespace GoodForBusiness.Compat
                     a.Player = e.Player ?? a.Player;
                     a.Step = e.Step;
                     a.Until = Time.time + (e.Kind == CasinoEventKind.Start ? StartSeconds : RunningSeconds);
+                    CasinoAudienceHost.Note(key, e, pos, who, !wasActive);
                 }
+                else CasinoAudienceHost.Note(key, e, pos, who, false);
                 if (e.Kind == CasinoEventKind.Result && Members.IsBroken(e.Game)) { Active.Remove(key); return; }
                 try { OnEvent?.Invoke(e); }
                 catch (Exception ex) { Off("an event handler", ex); }
@@ -132,7 +135,7 @@ namespace GoodForBusiness.Compat
         private static readonly Dictionary<ulong, (Vector3 game, float at)> LastPlays = new Dictionary<ulong, (Vector3, float)>();
 
         /// <summary>Remembers where and when a player last played. Uses the event's player, else the nearest player inside within 8 m.</summary>
-        private static void NotePlay(CasinoGameEvent e, Vector3 pos)
+        private static ulong? NotePlay(CasinoGameEvent e, Vector3 pos)
         {
             ulong? who = e.Player;
             if (!who.HasValue)
@@ -145,6 +148,7 @@ namespace GoodForBusiness.Compat
                 }
             }
             if (who.HasValue) LastPlays[who.Value] = (pos, Time.time);
+            return who;
         }
 
         /// <summary>Where and when a player last played a game. False when they never did.</summary>
@@ -174,6 +178,9 @@ namespace GoodForBusiness.Compat
             }
         }
 
+
+        /// <summary>True while the game with this reader key runs a round.</summary>
+        public static bool IsActive(string key) => Active.ContainsKey(key);
 
         /// <summary>The active game this player owns: the event named them, or their last play is at it. Null when none.</summary>
         public static CasinoActive? OwnedActive(ulong id)
@@ -675,6 +682,7 @@ namespace GoodForBusiness.Compat
         public static void Reset()
         {
             Active.Clear();
+            CasinoAudienceHost.Reset();
             LastPlays.Clear();
             _building = null;
             _bounds = null;
