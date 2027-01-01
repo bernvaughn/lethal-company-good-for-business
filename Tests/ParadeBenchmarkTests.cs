@@ -19,7 +19,9 @@ namespace GoodForBusiness.Tests
 
         private sealed class Counts
         {
-            public long DestPicks, RoutePlans, HopSearches, FollowSteps, FloorProbes, RoomSamples, Parades, FollowerPicks, FollowerPlans, FollowerSearches;
+            public long DestPicks, RoutePlans, HopSearches, FollowSteps, FloorProbes, RoomSamples, Parades;
+            // Work a follower does of each kind. A follower only steps, so these stay 0: the parade code never adds to them.
+            public long FollowerPicks = 0, FollowerPlans = 0, FollowerSearches = 0;
         }
 
         private const float TripMeters = 20f, HopMeters = 3f;
