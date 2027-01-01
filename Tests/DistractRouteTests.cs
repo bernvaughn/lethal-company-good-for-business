@@ -120,10 +120,10 @@ namespace GoodForBusiness.Tests
             var players = new[] { (0f, 0f) };
             var ship = ((float, float)?)(2f, 0f);
             var cands = new List<(float x, float z)> { (14, 0), (16, 3), (20, 0), (13, 6) };
-            Assert.True(DistractRoute.PickAwayHop((15, 0), (30, 0), players, ship, cands, 12f, out var spot));
+            Assert.True(DistractRoute.PickAwayHop((15, 0), (18, 0), players, ship, cands, 12f, out var spot));
             Assert.Equal((20f, 0f), spot);
             foreach (var c in new[] { (14f, 0f), (13f, 6f) })
-                Assert.False(DistractRoute.IsSafeHop((15, 0), (30, 0), players, ship, c, 12f));
+                Assert.False(DistractRoute.IsSafeHop((15, 0), (18, 0), players, ship, c, 12f));
         }
 
         [Fact]
@@ -239,11 +239,11 @@ namespace GoodForBusiness.Tests
         {
             var players = new[] { (0f, 0f) };
             var slime = (0f, 10f);
-            var monster = (40f, 0f);
-            // (5,0) is on the monster line (closer to it than the slime is); (0,18) is away.
-            Assert.True(DistractRoute.PickLeastBad(slime, monster, players, null, new[] { (5f, 0f), (0f, 18f) }, out var spot));
+            var monster = (15f, 0f);
+            // (16,1) is on the monster line and (0,18) is away; both are no nearer the crew than the monster.
+            Assert.True(DistractRoute.PickLeastBad(slime, monster, players, null, new[] { (16f, 1f), (0f, 18f) }, out var spot));
             Assert.Equal((0f, 18f), spot);
-            Assert.False(DistractRoute.PickLeastBad(slime, monster, players, null, new[] { (5f, 0f) }, out _));
+            Assert.False(DistractRoute.PickLeastBad(slime, monster, players, null, new[] { (16f, 1f) }, out _));
         }
 
         [Fact]

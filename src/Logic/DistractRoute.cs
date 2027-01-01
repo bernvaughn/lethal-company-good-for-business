@@ -23,6 +23,8 @@ namespace GoodForBusiness.Logic
         public bool Menaces;
         /// <summary>Threat group id, 1 or more. 0 means the monster is its own group. One slime leads one group.</summary>
         public int Group;
+        /// <summary>Seconds left of the shared wait after a failed lure on this monster. 0 for none.</summary>
+        public float WaitSeconds;
     }
 
     /// <summary>Another Distraction Slime, as the far pick sees it.</summary>
@@ -38,7 +40,7 @@ namespace GoodForBusiness.Logic
     }
 
     /// <summary>Why a monster is not drawn.</summary>
-    public enum DistractSkip { None, Dead, NotDrawn, Calm, OtherSide, TooFar, NoThreat, Led, OtherSlime }
+    public enum DistractSkip { None, Dead, NotDrawn, Calm, OtherSide, TooFar, NoThreat, Led, OtherSlime, FarFromCrew, Waiting }
 
     /// <summary>What the slime does on one plan tick, and why. Text() is the log reason.</summary>
     public enum DistractMove { Safe, LeastBad, HoldAndCall, HoldClear, HoldQuiet }
@@ -141,12 +143,13 @@ namespace GoodForBusiness.Logic
                 bool far = false;
                 if (why == DistractSkip.TooFar && (m.Chasing || m.Menaces) && Dist(slime, m.Pos) <= jumpReach && jumpReach > 0f)
                 {
-                    why = DistractSkip.None;
-                    far = true;
+                    if (m.Chasing && !m.Menaces && DistractStart.FarFromCrew(NearestPlayer(m.Pos, players), m.Speed, noticeMeters)) why = DistractSkip.FarFromCrew;
+                    else { why = DistractSkip.None; far = true; }
                 }
                 if (why == DistractSkip.None && m.Group > 0 && ledGroups != null && ledGroups.Contains(m.Group)) why = DistractSkip.Led;
                 if (why == DistractSkip.None && far && peers != null && NearestFreeTakes(slime, peers, m)) why = DistractSkip.OtherSlime;
                 if (why == DistractSkip.None && !DistractStart.Triggers(m.Chasing || m.Menaces, NearestPlayer(m.Pos, players), m.Speed, noticeMeters)) why = DistractSkip.NoThreat;
+                if (why == DistractSkip.None && m.WaitSeconds > 0f) why = DistractSkip.Waiting;
                 if (why != DistractSkip.None) { skips?.Add((i, why)); continue; }
                 float d = CrewDistance(m.Pos, players, ship);
                 int rank = m.Chasing ? 2 : m.Menaces ? 1 : 0;
@@ -223,6 +226,8 @@ namespace GoodForBusiness.Logic
                 if (monster.HasValue && SegmentDistance(pl, monster.Value, spot) < safeMeters) return false;
             }
             if (ship.HasValue && Dist(spot, ship.Value) < Dist(slime, ship.Value)) return false;
+            // During a lure the slime is never nearer the crew than the monster it leads.
+            if (monster.HasValue && CrewDistance(spot, players, ship) < CrewDistance(monster.Value, players, ship)) return false;
             return true;
         }
 
@@ -277,8 +282,10 @@ namespace GoodForBusiness.Logic
             float here = havePlayer ? SegmentDistance(slime, monster, near) : 0f;
             float best = float.NegativeInfinity, bestFromMonster = 0f;
             bool found = false;
+            float monsterCrew = CrewDistance(monster, players, shipDoor);
             foreach (var c in candidates)
             {
+                if (CrewDistance(c, players, shipDoor) < monsterCrew) continue; // never nearer the crew or ship than the monster
                 if (havePlayer && SegmentDistance(c, monster, near) < here) continue;
                 float score = CrewDistance(c, players, shipDoor), fm = Dist(c, monster);
                 if (score > best || score == best && fm > bestFromMonster) { best = score; bestFromMonster = fm; spot = c; found = true; }

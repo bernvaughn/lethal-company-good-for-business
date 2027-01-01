@@ -60,6 +60,9 @@ namespace GoodForBusiness.Slimes
         // The owner counts the frames in which the monster's own AI replaced our destination.
         private int _redirFrames, _redirReplaced;
         private static readonly ChaseTracker Chases = new ChaseTracker();
+        // Shared by every Distraction Slime: a monster one slime gave up on is off the list for all of them.
+        private static readonly LureWaits Waits = new LureWaits();
+        private readonly Dictionary<ulong, int> _waitLogged = new Dictionary<ulong, int>();
         private static float _chaseWatchAt;
 
         private bool DistractDebug => ModLog.DebugOn;
@@ -208,7 +211,17 @@ namespace GoodForBusiness.Slimes
                 }
                 if (_lureProgress.Feed(Time.time, DistractRoute.Dist3(Flat2(transform.position), transform.position.y, cur.Pos, cur.Y), _lureContact))
                 {
+                    var failed = _dTarget;
+                    string failedName = _dTargetName ?? "monster";
                     EndDistraction(LureEndReason.NoProgress.Text());
+                    if (failed != null)
+                    {
+                        ulong fid = IdOf(failed);
+                        var (nearNow, victimNow) = WaitFacts(failed);
+                        Waits.Note(fid, Time.time, SlimeLaunch.LandingId, nearNow, victimNow);
+                        int n = Waits.Failures(fid);
+                        if (DistractDebug) ModLog.Debug(LureWaits.GiveUpLine(failedName, n, LureWaits.WaitSeconds(n)));
+                    }
                     return false;
                 }
                 _lureContact = false;
@@ -456,6 +469,17 @@ namespace GoodForBusiness.Slimes
         }
 
         internal static void ResetChases() => Chases.Reset();
+        internal static void ResetLureWaits() => Waits.Reset();
+
+        /// <summary>Host only. Whether the monster is within the danger distance of a player, and the id of the player it chases (-1 for none).</summary>
+        private (bool near, long victim) WaitFacts(EnemyAI m)
+        {
+            float speed = m.agent != null ? m.agent.speed : 0f;
+            float reach = GoodForBusinessPlugin.ModConfig.DistractionNoticeMeters.Value;
+            bool near = DistractRoute.NearestPlayer(Flat2(m.transform.position), PlayerSpots(InFacility)) <= DistractStart.StartMeters(speed, reach);
+            var v = VictimOf(m);
+            return (near, v != null ? (long)v.playerClientId : -1L);
+        }
 
         /// <summary>Monsters already logged as skipped this landing. Cleared at take-off.</summary>
         internal static readonly HashSet<ulong> SkipLogged = new HashSet<ulong>();
@@ -499,6 +523,12 @@ namespace GoodForBusiness.Slimes
             {
                 bool menaces = hawkMenace.ContainsKey(mi);
                 var stare = e != null ? FoxStare(e) : null;
+                float waitLeft = 0f;
+                if (e != null && !e.isEnemyDead && Waits.Failures(IdOf(e)) > 0)
+                {
+                    var (wNear, wVictim) = WaitFacts(e);
+                    waitLeft = Waits.SecondsLeft(IdOf(e), Time.time, SlimeLaunch.LandingId, wNear, wVictim);
+                }
                 if (stare != null && scripts.Contains(stare) && DistractMenace.FoxMenaces(Flat2(e!.transform.position), Flat2(stare.transform.position))) menaces = true;
                 ms.Add(new DistractMonster
                 {
@@ -512,6 +542,7 @@ namespace GoodForBusiness.Slimes
                     Angry = e != null ? AngerOf(e) : null,
                     Menaces = menaces,
                     Group = hawkGroup.TryGetValue(mi, out int gid) ? gid : 0,
+                    WaitSeconds = waitLeft,
                 });
                 mi++;
             }
@@ -525,10 +556,21 @@ namespace GoodForBusiness.Slimes
             if (DistractDebug)
                 foreach (var (idx, why) in skips)
                 {
-                    if (why != DistractSkip.OtherSide && why != DistractSkip.TooFar && why != DistractSkip.NoThreat && why != DistractSkip.Calm && why != DistractSkip.Led && why != DistractSkip.OtherSlime) continue;
+                    if (why == DistractSkip.Waiting && enemies[idx] != null)
+                    {
+                        ulong wid = IdOf(enemies[idx]);
+                        int wf = Waits.Failures(wid);
+                        if (!_waitLogged.TryGetValue(wid, out int last) || last != wf)
+                        {
+                            _waitLogged[wid] = wf;
+                            ModLog.Debug(LureWaits.SkipLine(NameOf(enemies[idx]), ms[idx].WaitSeconds, wf));
+                        }
+                        continue;
+                    }
+                    if (why != DistractSkip.OtherSide && why != DistractSkip.FarFromCrew && why != DistractSkip.TooFar && why != DistractSkip.NoThreat && why != DistractSkip.Calm && why != DistractSkip.Led && why != DistractSkip.OtherSlime) continue;
                     var e = enemies[idx];
                     if (e == null || !SkipLogged.Add(e.NetworkObject != null ? e.NetworkObject.NetworkObjectId : (ulong)e.GetInstanceID())) continue;
-                    string reason = why == DistractSkip.OtherSide ? "inside or outside the facility, not the slime's side" : why == DistractSkip.Calm ? "calm, not hostile to players while calm" : why == DistractSkip.NoThreat ? "no chase and not near a player" : why == DistractSkip.Led ? "another slime leads its group" : why == DistractSkip.OtherSlime ? "a nearer free slime goes" : $"beyond {notice:0} m";
+                    string reason = why == DistractSkip.OtherSide ? "inside or outside the facility, not the slime's side" : why == DistractSkip.Calm ? "calm, not hostile to players while calm" : why == DistractSkip.NoThreat ? "no chase and not near a player" : why == DistractSkip.Led ? "another slime leads its group" : why == DistractSkip.FarFromCrew ? $"far from every player ({DistractRoute.NearestPlayer(ms[idx].Pos, spots):0} m), it only holds a player target: no super jump" : why == DistractSkip.OtherSlime ? "a nearer free slime goes" : $"beyond {notice:0} m";
                     ModLog.Debug($"Distraction Slime skips {NameOf(e)}, {DistractRoute.Dist3(here, transform.position.y, ms[idx].Pos, ms[idx].Y):0} m away: {reason}.");
                 }
             if (i >= 0 && ms[i].Menaces && hawkMenace.TryGetValue(i, out var hm) && hm.victim >= 0 && _hawkLogged.Add((ulong)ms[i].Group))

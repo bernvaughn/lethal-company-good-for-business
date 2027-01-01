@@ -80,6 +80,7 @@ namespace GoodForBusiness.Patches
             BusinessGooAI.SkipLogged.Clear();
             BusinessGooAI.ClearFarLogs();
             BusinessGooAI.ResetChases();
+            BusinessGooAI.ResetLureWaits();
             // Too-big slimes outside fly back in an arc to their float spot, outside the ship. Never into the room.
             if (ShipChainHost.Enabled) ShipChainHost.Begin(round);
             else

@@ -58,8 +58,8 @@ namespace GoodForBusiness.Tests
         private static readonly (float x, float z)[] Crew = { (0f, 0f) };
         private static DistractMonster Far(float x, bool chasing = false, bool menaces = false, int group = 0)
             => new DistractMonster { Name = "Baboon hawk", Alive = true, Outside = true, Pos = (x, 0f), Speed = 3f, Chasing = chasing, Menaces = menaces, Group = group };
-        private static int Pick(DistractMonster[] ms, float reach, ISet<int>? led = null, DistractPeer[]? peers = null, List<(int, DistractSkip)>? skips = null)
-            => DistractRoute.PickTarget(ms, Crew, null, (1000f, 0f), 0f, true, 40f, NoNever, skips, reach, led, peers);
+        private static int Pick(DistractMonster[] ms, float reach, ISet<int>? led = null, DistractPeer[]? peers = null, List<(int, DistractSkip)>? skips = null, (float x, float z)[]? crew = null)
+            => DistractRoute.PickTarget(ms, crew ?? Crew, null, (1000f, 0f), 0f, true, 40f, NoNever, skips, reach, led, peers);
 
         [Fact]
         public void MenacingMonsterWithinReachIsPickedAndBeyondIsTooFar()
@@ -76,7 +76,7 @@ namespace GoodForBusiness.Tests
 
         [Fact]
         public void ChaseBeatsMenaceBeatsNothing()
-            => Assert.Equal(1, Pick(new[] { Far(700f, menaces: true), Far(750f, chasing: true) }, 500f));
+            => Assert.Equal(1, Pick(new[] { Far(700f, menaces: true), Far(750f, chasing: true) }, 500f, crew: new[] { (740f, 0f) }));
 
         [Fact]
         public void LedGroupIsSkipped()
@@ -102,7 +102,7 @@ namespace GoodForBusiness.Tests
         {
             var peer = new[] { new DistractPeer { Pos = (800f, 0f), Reach = 500f, GuardingFired = true } };
             Assert.Equal(0, Pick(new[] { Far(700f, menaces: true) }, 500f, peers: peer));
-            Assert.Equal(-1, Pick(new[] { Far(700f, chasing: true) }, 500f, peers: peer));
+            Assert.Equal(-1, Pick(new[] { Far(700f, chasing: true) }, 500f, peers: peer, crew: new[] { (690f, 0f) }));
         }
     }
 }
