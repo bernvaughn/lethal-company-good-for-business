@@ -6,13 +6,13 @@ using UnityEngine;
 namespace GoodForBusiness.Slimes
 {
     /// <summary>
-    /// Every client. A soft, slow breath from the nearest four napping slimes, 3D, about 6 m. Four pooled audio sources are moved
+    /// Every client. A soft, slow breath from the nearest four napping slimes, 3D, about 10 m with a gentle linear rolloff. Four pooled audio sources are moved
     /// to the picked slimes, so a herd never drones. The clips are made in code, as the bounce sound is.
     /// </summary>
     internal sealed class NapSoundHost : MonoBehaviour
     {
-        private const float Volume = 0.18f, FadeSeconds = 0.5f, PickSeconds = 0.5f, AudibleMeters = 6f;
-        private static readonly List<BabySlime> Sleepers = new List<BabySlime>();
+        private const float Volume = NapVoices.Volume, FadeSeconds = 0.5f, PickSeconds = 0.5f;
+        internal static readonly List<BabySlime> Sleepers = new List<BabySlime>();
         private static readonly AudioClip?[] Clips = new AudioClip?[NapSnore.Variants];
         private readonly AudioSource?[] _sources = new AudioSource?[NapVoices.Max];
         private readonly BabySlime?[] _assigned = new BabySlime?[NapVoices.Max];
@@ -45,8 +45,8 @@ namespace GoodForBusiness.Slimes
             s.loop = true;
             s.spatialBlend = 1f;
             s.rolloffMode = AudioRolloffMode.Linear;
-            s.minDistance = 1f;
-            s.maxDistance = AudibleMeters;
+            s.minDistance = NapVoices.MinMeters;
+            s.maxDistance = NapVoices.AudibleMeters;
             s.volume = 0f;
             s.outputAudioMixerGroup = BusinessGooAI.EnemySfxGroup();
             _sources[i] = s;
@@ -97,7 +97,7 @@ namespace GoodForBusiness.Slimes
             var d = new float[n];
             for (int i = 0; i < n; i++) d[i] = Sleepers[i] != null ? Vector3.Distance(Sleepers[i].transform.position, listener.position) : float.MaxValue;
             for (int k = 0; k < _playing.Length; k++) _playing[k] = _assigned[k] != null ? Sleepers.IndexOf(_assigned[k]!) : -1;
-            var picked = NapVoices.Pick(d, NapVoices.Max, AudibleMeters + 2f, _playing);
+            var picked = NapVoices.Pick(d, NapVoices.Max, NapVoices.Range, _playing);
             // Slimes that already have a source keep it. The others take a free source.
             var keep = new HashSet<BabySlime>();
             foreach (int i in picked) keep.Add(Sleepers[i]);
@@ -118,6 +118,7 @@ namespace GoodForBusiness.Slimes
                     src.transform.position = s.transform.position;
                     src.volume = 0f;
                     src.Play();
+                    if (ModLog.DebugOn) ModLog.DebugRepeat("nap|voice", NapVoices.LogText(id, d[i], Volume * NapVoices.Gain(d[i])), 5);
                     src.time = NapSnore.StartFraction(id) * src.clip.length * 0.99f;
                     break;
                 }

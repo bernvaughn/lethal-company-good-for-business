@@ -5,13 +5,13 @@ namespace GoodForBusiness.Logic
     /// <summary>Why a napping slime woke. The text goes in the debug log: "Slime nap end (Job)".</summary>
     public enum WakeReason
     {
-        Job, Danger, Hit, Recall, TakeOff, Landing, Player, Look, Feed, Hold, LandedOn, StateChanged, Rested, Backstop, Despawn
+        Job, Danger, Hit, Recall, TakeOff, Landing, Player, Look, Feed, Hold, LandedOn, StateChanged, Rested, Backstop, Despawn, Overlap, KeepClear
     }
 
     /// <summary>Why a due slime was refused a nap. The text goes in the debug log: "Nap refused (Job)".</summary>
     public enum NapRefusal
     {
-        None, NotGrown, Held, Rider, Fed, Moving, Job, Fleeing, Launching, Shaft, Recall, ShipTransit, Dancing, Busy, Monster, Player, BadPlace
+        None, NotGrown, Held, Rider, Fed, Moving, Job, Fleeing, Launching, Shaft, Recall, ShipTransit, Dancing, Busy, Monster, Player, BadPlace, Overlap, KeepClear
     }
 
     /// <summary>What the nap rule needs to know about one slime. Filled by the host. No game types.</summary>
@@ -23,6 +23,8 @@ namespace GoodForBusiness.Logic
         public bool MonsterInside, PlayerInside;
         /// <summary>Outside, but under the ship hull or in the door lane (within 1 m of the hull box).</summary>
         public bool BadPlace;
+        /// <summary>Overlaps another slime, or stands where a clearing step (doorway, opening, deck spot) would move it.</summary>
+        public bool OverlapsSlime, InKeepClear;
     }
 
     /// <summary>Pure nap rules. Every number is a code constant: there is no setting.</summary>
@@ -61,6 +63,8 @@ namespace GoodForBusiness.Logic
             if (i.MonsterInside) return NapRefusal.Monster;
             if (i.PlayerInside) return NapRefusal.Player;
             if (i.BadPlace) return NapRefusal.BadPlace;
+            if (i.OverlapsSlime) return NapRefusal.Overlap;
+            if (i.InKeepClear) return NapRefusal.KeepClear;
             return NapRefusal.None;
         }
 
@@ -79,6 +83,13 @@ namespace GoodForBusiness.Logic
         }
 
         public static bool MonsterWakes(float distance, float turnBackDistance) => distance <= turnBackDistance;
+
+        /// <summary>The separation test: flat distance under the summed radii less the tolerance. The same strict test the separation steps use, so two slimes that touch after a separation may nap.</summary>
+        public static bool Overlaps(float dx, float dz, float radiusA, float radiusB)
+        {
+            float r = Math.Max(0f, radiusA) + Math.Max(0f, radiusB) - Separation.Tolerance;
+            return dx * dx + dz * dz < r * r && r > 0f;
+        }
 
         /// <summary>A slime landed on this one: the landing point is inside the napper's disc (flat, radii added).</summary>
         public static bool LandedOn(float dx, float dz, float radiusA, float radiusB)

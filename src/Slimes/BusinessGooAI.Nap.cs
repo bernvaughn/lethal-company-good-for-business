@@ -70,6 +70,8 @@ namespace GoodForBusiness.Slimes
             if (refusal == NapRefusal.None) { BeginNap(); return; }
             NapHost.CountRefusal(refusal);
             if (ModLog.DebugOn) ModLog.DebugRepeat("nap|refused|" + refusal, $"Nap refused ({refusal}): {NapHost.RefusalCount(refusal)} so far, {NapHost.RefusalText()}.", 30f);
+            if (ModLog.DebugOn && (refusal == NapRefusal.Overlap || refusal == NapRefusal.KeepClear))
+                ModLog.DebugRepeat("nap|held", "Slime nap held (overlaps a slime | keep-clear spot).", 5);
         }
 
         /// <summary>A slime that floats in orbit runs no AI interval. It counts idle time here and may doze there too.</summary>
@@ -110,8 +112,37 @@ namespace GoodForBusiness.Slimes
                 input.BadPlace = !IsAboard(round) && ShipHullBox.Distance(round, transform.position) < 1f;
                 input.PlayerInside = NapHost.PlayerBlocks(transform.position, BodyRadius);
                 input.MonsterInside = NapHost.MonsterWithin(this, _napTurnBack);
+                input.OverlapsSlime = NapOverlapsSlime();
+                input.InKeepClear = NapInKeepClear(round);
             }
             return input;
+        }
+
+        /// <summary>True when this slime overlaps another slime that a separation step would treat as a body. Symmetric: ids play no part. A floating slime is outside the rule.</summary>
+        private bool NapOverlapsSlime()
+        {
+            if (IsFloating || InFacility || _hopper == null) return false;
+            var live = GooSpawner.Live;
+            var pos = transform.position;
+            float r = TargetRadius;
+            for (int n = 0; n < live.Count; n++)
+            {
+                var o = live[n];
+                if (o == null || o == this || !o.IsSpawned || o.isEnemyDead || o.IsAway || o.Captured || o.InFacility || o.IsFloating) continue;
+                if (SlimeLaunch.IsLaunching(o._sync) || SlimeEjection.IsEjecting(o._sync)) continue;
+                if (o._hopper != null && o._hopper.IsHopping) continue;
+                var op = o.transform.position;
+                if (FloorJump.OtherFloor(pos.y, op.y)) continue;
+                if (NapRules.Overlaps(op.x - pos.x, op.z - pos.z, r, o.TargetRadius)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>True when a clearing step (doorway, opening, too-big door or deck spot) would move this slime. The steps and this gate share the predicates.</summary>
+        private bool NapInKeepClear(StartOfRound round)
+        {
+            if (IsFloating || InFacility || IsAway || Captured) return false;
+            return DoorwayMustClear(round) || OpeningMustClear(round, out _) || TooBigDoorMustClear(round);
         }
 
         private void BeginNap()
@@ -148,6 +179,15 @@ namespace GoodForBusiness.Slimes
             _plan.Rest(NapRules.WakeShowSeconds);
             _aiTimer = Mathf.Max(0.1f, AIIntervalTime); // the next frame runs an interval
             NapClockNow.NoteBusy();
+            if (reason == WakeReason.Overlap || reason == WakeReason.LandedOn || reason == WakeReason.KeepClear)
+            {
+                // Run the clearing steps on the next frame, not after their timers.
+                _roomPending = true;
+                _nextRoomCheck = 0f;
+                _separateAt = 0f;
+                _nextDoorwayCheck = 0f;
+                _nextOpeningCheck = 0f;
+            }
             NapHost.CountWake(reason);
             string why = reason == WakeReason.Job && _napJobWhy != null ? "Job: " + _napJobWhy : NapRules.Text(reason);
             _napJobWhy = null;
@@ -166,6 +206,7 @@ namespace GoodForBusiness.Slimes
             var facts = NapFacts(round, false);
             facts.PlanResting = true; // the plan is parked while napping
             if (!NapRules.MayNap(facts)) return true;
+            if (NapOverlapsSlime()) { reason = WakeReason.Overlap; return true; }
             if (NapHost.PlayerWakes(transform.position, BodyRadius)) { reason = WakeReason.Player; return true; }
             if (NapHost.MonsterWithin(this, _napTurnBack)) { reason = WakeReason.Danger; return true; }
             if (now >= _napRestEnd) { reason = WakeReason.Rested; return true; }
@@ -193,6 +234,7 @@ namespace GoodForBusiness.Slimes
             {
                 _napBackstopAt = now + NapRules.BackstopSeconds;
                 if (IsFloating) return false; // a floating slime runs no AI interval
+                if (NapInKeepClear(round)) { reason = WakeReason.KeepClear; return true; }
                 return NapBackstop(round, out reason);
             }
             return false;

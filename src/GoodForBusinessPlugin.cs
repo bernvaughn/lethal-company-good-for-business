@@ -52,6 +52,7 @@ namespace GoodForBusiness
             gameObject.AddComponent<Slimes.CrumbsDriver>();
             gameObject.AddComponent<Slimes.NapTicker>();
             gameObject.AddComponent<Slimes.NapSoundHost>();
+            gameObject.AddComponent<Slimes.NapZzzHost>();
 
             var harmony = new Harmony(PluginInfo.GUID);
             harmony.PatchAll();

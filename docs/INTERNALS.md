@@ -4,7 +4,7 @@ Notes for developers. Players do not need them.
 
 ## Frame budget
 
-A napping slime runs nothing of its own. `NapHost` checks it twice a second (`nap check` in the `Frame window` line, target under 0.01 ms per napper per frame) and runs the herd ticks (`BusinessGooAI.HerdTick`). The landing summary shows `napping avg`. `Tests/NapBenchmarkTests.cs` counts the work. Idle for the clock means `NapIdleMode`: `Mode.Idle`, or `Mode.Out` with no trip goal (a launched grown slime), or a giant resting near the ship. A wander hop keeps a running clock (`NapClock.NoteHop`). A due slime that the rule refuses is counted per `NapRefusal` reason: Debug line `Nap refused (<reason>)` once per reason per 30 s, totals in the Frame window line. A changed signal version or watch distance runs one AI interval asleep (a probe, `NapRules.ProbeSeconds`); the slime wakes as `Job: <counter>` only when that interval did something other than idle. A stack base with riders may nap; its riders show `Napping` (same network bool, not in `NapHost`) and wake with it. The heartbeat shows `stacked R, napping N`.
+A napping slime runs nothing of its own. `NapHost` checks it twice a second (`nap check` and `nap zzz` in the `Frame window` line, target under 0.01 ms per napper per frame) and runs the herd ticks (`BusinessGooAI.HerdTick`). The landing summary shows `napping avg`. `Tests/NapBenchmarkTests.cs` counts the work. Idle for the clock means `NapIdleMode`: `Mode.Idle`, or `Mode.Out` with no trip goal (a launched grown slime), or a giant resting near the ship. A wander hop keeps a running clock (`NapClock.NoteHop`). A due slime that the rule refuses is counted per `NapRefusal` reason: Debug line `Nap refused (<reason>)` once per reason per 30 s, totals in the Frame window line. A changed signal version or watch distance runs one AI interval asleep (a probe, `NapRules.ProbeSeconds`); the slime wakes as `Job: <counter>` only when that interval did something other than idle. A stack base with riders may nap; its riders show `Napping` (same network bool, not in `NapHost`) and wake with it. The heartbeat shows `stacked R, napping N`.
 
 The target, landed, with 30 grown slimes (set in `FrameCost`, no setting):
 
@@ -33,6 +33,7 @@ One component (`ShipExit`) finds the real exit opening of the ship in use, once 
 ## Wander and job log lines
 
 - `Slime nap start (<ship|outside|orbit|facility>)` and `Slime nap end (<reason>)`, rate limited. Reasons: Job, Danger, Hit, Recall, TakeOff, Landing, Player, Look, Feed, Hold, LandedOn, StateChanged, Rested, Backstop, Despawn. `Backstop` means a job input is missing from `NapSignals`: treat it as a bug.
+- `Nap voice on #<id>, distance <d>, volume <v>` (one per breath voice start, rate limited) and `Nap face not ready for <kind>` (a napper waited over 2 s for its Asleep face). No voice line near a napper means no voice started: check the distance against 10 m and the four-voice cap.
 
 With `DebugLogging` on, a slime that goes around or waits for a monster logs these lines:
 
