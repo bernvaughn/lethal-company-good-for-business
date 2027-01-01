@@ -18,9 +18,9 @@ namespace GoodForBusiness.Logic
     /// <summary>Why candidates were refused. For the log.</summary>
     public sealed class ChipTally
     {
-        public int NoGround, LowGround, Slime, Other;
+        public int NoGround, LowGround, Slime, Item, Other;
         public override string ToString() =>
-            string.Format(CultureInfo.InvariantCulture, "no ground {0}, low ground {1}, slime {2}, other {3}", NoGround, LowGround, Slime, Other);
+            string.Format(CultureInfo.InvariantCulture, "no ground {0}, low ground {1}, slime {2}, item {3}, other {4}", NoGround, LowGround, Slime, Item, Other);
     }
 
     /// <summary>
@@ -34,8 +34,15 @@ namespace GoodForBusiness.Logic
         public const float WalkableNormalY = 0.7f;
         public const float SettleTolerance = 0.1f;
 
+        /// <summary>Half the width of a bag (the 0.3 m sphere the spot check tests).</summary>
+        public const float BagRadius = 0.3f;
+        /// <summary>The gap between the edges of two bags.</summary>
+        public const float BagGap = 0.5f;
+        /// <summary>The distance between the centres of two bags.</summary>
+        public const float Spacing = 2f * BagRadius + BagGap;
+        private const int SlotsPerSide = 4;
+
         private static readonly float[] InsideDepths = { 1.0f, 1.5f, 2.0f };
-        private static readonly float[] InsideSides = { 0.9f, 1.3f };
         private static readonly float[] StepDepths = { 0.4f, 0.8f };
 
         /// <summary>
@@ -51,13 +58,17 @@ namespace GoodForBusiness.Logic
             nx /= len; nz /= len;
             float lx = -nz, lz = nx;
             float side = (slime.x - center.x) * lx + (slime.z - center.z) * lz >= 0f ? 1f : -1f;
+            float laneHalf = Math.Max(1f, doorWidth / 2f);
             foreach (float d in InsideDepths)
-                foreach (float lat in InsideSides)
+                for (int i = 0; i < SlotsPerSide; i++)
+                {
+                    float lat = laneHalf + BagRadius + i * Spacing;
                     for (int k = 0; k < 2; k++)
                     {
                         float s = k == 0 ? side : -side;
                         list.Add(new ChipCandidate(center.x - nx * d + lx * lat * s, center.z - nz * d + lz * lat * s, ChipSpotRule.Inside));
                     }
+                }
             float stepLat = Math.Max(0.3f, Math.Min(0.9f, doorWidth / 2f - 0.3f));
             foreach (float d in StepDepths)
                 for (int k = 0; k < 2; k++)
@@ -84,13 +95,71 @@ namespace GoodForBusiness.Logic
         public static bool ClearOfSlimes((float x, float z) p, IEnumerable<(float x, float z, float r)> slimes, float margin = SlimeMargin)
             => NearestSlime(p, slimes) >= margin - 1e-4f;
 
+        /// <summary>The point keeps a bag gap from the edge of every taken spot (an item or a bag).</summary>
+        public static bool ClearOfItems((float x, float z) p, IEnumerable<(float x, float z, float r)>? taken)
+        {
+            if (taken == null) return true;
+            foreach (var t in taken)
+            {
+                float dx = p.x - t.x, dz = p.z - t.z;
+                if (Math.Sqrt(dx * dx + dz * dz) < t.r + BagRadius + BagGap - 1e-4f) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Nearest distance from the point to the edge of a taken spot. Infinity with none.</summary>
+        public static float NearestItem((float x, float z) p, IEnumerable<(float x, float z, float r)>? taken)
+            => taken == null ? float.PositiveInfinity : NearestSlime(p, taken);
+
+        /// <summary>
+        /// Fallback slots, in order: the door inside point, then left and right of it along the door, then a second row deeper inside.
+        /// Any index gives a slot, so any number of bags get their own place, a gap apart.
+        /// </summary>
+        public static List<(float x, float z)> FallbackSlots((float x, float z) inside, (float x, float z) normal, int count)
+        {
+            var list = new List<(float x, float z)>();
+            float nx = normal.x, nz = normal.z;
+            float len = (float)Math.Sqrt(nx * nx + nz * nz);
+            if (len < 1e-4f) { nx = 1f; nz = 0f; len = 1f; }
+            nx /= len; nz /= len;
+            float lx = -nz, lz = nx;
+            const int perRow = 2 * SlotsPerSide + 1;
+            for (int i = 0; i < count; i++)
+            {
+                int row = i / perRow, col = i % perRow;
+                int step = (col + 1) / 2 * (col % 2 == 1 ? 1 : -1); // 0, 1, -1, 2, -2 ...
+                float lat = step * Spacing, depth = row * Spacing;
+                list.Add((inside.x - nx * depth + lx * lat, inside.z - nz * depth + lz * lat));
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// The first fallback slot with ground at the door height that is clear of every taken spot. With none, the slot numbered by how many
+        /// bags are already placed, so bags stay apart. Returns the slot index.
+        /// </summary>
+        public static int ChooseFallback(IList<(float x, float z)> slots, Func<(float x, float z), float?> groundY, float doorFloorY,
+            IReadOnlyCollection<(float x, float z, float r)> taken, int reserved, out float pickY)
+        {
+            pickY = doorFloorY;
+            for (int i = 0; i < slots.Count; i++)
+            {
+                var y = groundY(slots[i]);
+                if (!y.HasValue || Math.Abs(y.Value - doorFloorY) > HeightTolerance) continue;
+                if (!ClearOfItems(slots[i], taken)) continue;
+                pickY = y.Value;
+                return i;
+            }
+            return Math.Min(Math.Max(0, reserved), slots.Count - 1);
+        }
+
         /// <summary>
         /// The first candidate with ground at the height of the door floor that is clear of every slime. Ground below the door floor is always
         /// refused. Returns false (rule None) when none passes.
         /// </summary>
         public static bool Choose(IList<ChipCandidate> cands, Func<ChipCandidate, float?> groundY, float doorFloorY,
             IReadOnlyCollection<(float x, float z, float r)> slimes, out ChipCandidate pick, out float pickY, out ChipTally tally,
-            Func<ChipCandidate, bool>? accept = null)
+            Func<ChipCandidate, bool>? accept = null, IReadOnlyCollection<(float x, float z, float r)>? taken = null)
         {
             tally = new ChipTally();
             pick = default;
@@ -102,6 +171,7 @@ namespace GoodForBusiness.Logic
                 if (y.Value < doorFloorY - HeightTolerance) { tally.LowGround++; continue; }
                 if (y.Value > doorFloorY + HeightTolerance) { tally.Other++; continue; }
                 if (!ClearOfSlimes((c.X, c.Z), slimes)) { tally.Slime++; continue; }
+                if (!ClearOfItems((c.X, c.Z), taken)) { tally.Item++; continue; }
                 if (accept != null && !accept(c)) { tally.Other++; continue; }
                 pick = c;
                 pickY = y.Value;
@@ -147,9 +217,11 @@ namespace GoodForBusiness.Logic
             _ => "none",
         };
 
-        public static string LogLine(ChipSpotRule rule, (float x, float y, float z) p, float nearestSlime)
-            => string.Format(CultureInfo.InvariantCulture, "chips bag spot ({0}): ({1:0.0}, {2:0.0}, {3:0.0}), nearest slime {4}",
-                RuleName(rule), p.x, p.y, p.z, float.IsInfinity(nearestSlime) ? "none" : nearestSlime.ToString("0.0", CultureInfo.InvariantCulture) + " m");
+        public static string LogLine(ChipSpotRule rule, (float x, float y, float z) p, float nearestSlime, float nearestItem = float.PositiveInfinity)
+            => string.Format(CultureInfo.InvariantCulture, "chips bag spot ({0}): ({1:0.0}, {2:0.0}, {3:0.0}), nearest slime {4}, nearest item {5}",
+                RuleName(rule), p.x, p.y, p.z, Meters(nearestSlime), Meters(nearestItem));
+
+        private static string Meters(float m) => float.IsInfinity(m) ? "none" : m.ToString("0.0", CultureInfo.InvariantCulture) + " m";
 
         public static string TipText(ChipSpotRule rule) => rule == ChipSpotRule.TopStep
             ? "Your Casino Slime left a bag of chips on the top step of the casino entrance."

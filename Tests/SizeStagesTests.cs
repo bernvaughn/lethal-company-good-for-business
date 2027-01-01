@@ -68,7 +68,7 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void ScanText_WarnsOneStageBeforeLimit()
         {
-            Assert.EndsWith("next size: too big for the ship", SizeStages.ScanText(300, 1, 100, Extra, 2));
+            Assert.EndsWith("\nnext size: too big for ship", SizeStages.ScanText(300, 1, 100, Extra, 2));
             Assert.DoesNotContain("too big", SizeStages.ScanText(150, 0, 100, Extra, 2));
             Assert.DoesNotContain("too big", SizeStages.ScanText(600, 2, 100, Extra, 2));
             Assert.DoesNotContain("too big", SizeStages.ScanText(300, 1, 100, Extra, -1));

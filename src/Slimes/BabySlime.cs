@@ -732,20 +732,20 @@ namespace GoodForBusiness.Slimes
                 if (grown && _sync.SlimeKind == SlimeType.Scout) _scan.maxRange = (int)Configuration.SessionSettings.Get(GoodForBusinessPlugin.ModConfig.ScoutScanRange);
                 _scan.headerText = (grown ? "" : "Baby ") + Growth.KindName(_sync.SlimeKind);
                 _scan.creatureScanID = SlimeBestiary.FileId(_sync.SlimeKind);
-                bool plainScan = _item != null || !grown;
-                _scan.subText = plainScan
-                    ? Growth.ScanText(_sync.SlimeKind, _sync.Fed.Value, _sync.Cost.Value, grown)
-                    : SizeStages.ScanText(_sync.Fed.Value, CreatureStage, _sync.Cost.Value, SizeConfig.CostsFor(_sync.SlimeKind), SizeConfig.DoorLimit);
-                if (_sync.SlimeKind == SlimeType.Casino) _scan.subText += "\n" + CasinoRules.LuckyScan;
+                var cfg = GoodForBusinessPlugin.ModConfig;
+                bool casino = _sync.SlimeKind == SlimeType.Casino;
+                (int Min, int Max) chipRange = !casino ? (0, 0) : CasinoRules.RangeFor(CasinoRules.ParseRanges(cfg.CasinoChipValueRangePerSizeStage.Value, CasinoRules.DefaultChipRanges), CreatureStage);
+                string cookLine = _item == null && grown && _sync.SlimeKind == SlimeType.Cooking
+                    ? CookingRules.ScanLine(_sync.CookHeld.Value, _sync.CookTarget.Value, _sync.CookBusy.Value, _sync.CookNoRecipe.Value)
+                    : "";
+                _scan.subText = ScanLines.Build(_sync.SlimeKind, _item != null, grown, CreatureStage, _sync.Fed.Value, _sync.Cost.Value,
+                    SizeConfig.CostsFor(_sync.SlimeKind), SizeConfig.DoorLimit,
+                    casino && Configuration.SessionSettings.Get(cfg.LuckyFeedPaysChips), casino && Configuration.SessionSettings.Get(cfg.CasinoEatsKeys),
+                    chipRange.Max > 0, cookLine);
                 if (_item == null && grown && _sync.SlimeKind == SlimeType.Scout && _sync.Goo != null)
                 {
                     var keyLine = ScoutKeyRules.TagLine(_sync.Goo.ScoutKeys.Value);
                     if (keyLine.Length > 0) _scan.subText += "\n" + keyLine;
-                }
-                if (_item == null && grown && _sync.SlimeKind == SlimeType.Cooking)
-                {
-                    var line = CookingRules.ScanLine(_sync.CookHeld.Value, _sync.CookTarget.Value, _sync.CookBusy.Value, _sync.CookNoRecipe.Value);
-                    if (line.Length > 0) _scan.subText += "\n" + line;
                 }
             }
             float factor = _sync.PersonalSize;

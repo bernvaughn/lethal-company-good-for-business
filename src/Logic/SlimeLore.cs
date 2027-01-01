@@ -45,7 +45,7 @@ namespace GoodForBusiness.Logic
             ["RescueCost"] = "100", ["PorterCost"] = "100", ["ScavengerCost"] = "100", ["CasinoCost"] = "100", ["DistractionCost"] = "100", ["CookingCost"] = "100", ["NoticeMeters"] = "40", ["ForagerCost"] = "100", ["ForageRangeMeters"] = "350", ["ForageRangeMetersTooBig"] = "500",
             ["DoorLimitStage"] = "2", ["TripSeconds"] = "60", ["BeehiveValue"] = "175",
             ["GrownLightMeters"] = "30", ["SearchlightMeters"] = "60", ["ScoutWaitSeconds"] = "30",
-            ["BiteHeal"] = "20", ["BananaCalmSeconds"] = "90", ["BananaPeaceMeters"] = "30",
+            ["BiteHeal"] = "20",
             ["RescueSeconds"] = "8", ["DigestSeconds"] = "120", ["HaulRangeMeters"] = "350", ["HaulRangeMetersTooBig"] = "500", ["FacilityHaulMeters"] = "120",
             ["ReachSeconds"] = "20", ["PickupMeters"] = "8",
         };

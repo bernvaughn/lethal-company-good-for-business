@@ -30,10 +30,15 @@ namespace GoodForBusiness.Logic
         /// <summary>True when a body at p may rest: 3 m inside, off the door lane, off the chips bag spot, apart from other slimes.</summary>
         public static bool Qualifies((float x, float z) p, float myRadius, (float x, float z) center, (float x, float z) normal, float laneHalf,
             (float x, float z) bag, IReadOnlyList<(float x, float z, float r)> others)
+            => Qualifies(p, myRadius, center, normal, laneHalf, new[] { bag }, others);
+
+        /// <summary>As above, clear of every bag spot.</summary>
+        public static bool Qualifies((float x, float z) p, float myRadius, (float x, float z) center, (float x, float z) normal, float laneHalf,
+            IReadOnlyList<(float x, float z)> bags, IReadOnlyList<(float x, float z, float r)> others)
         {
             if (InsideBy(p, center, normal) < InsideMeters) return false;
             if (!CasinoEntrance.ClearOfLane(p, myRadius, center, normal, laneHalf)) return false;
-            if (!CasinoEntrance.ClearOfBag(p, myRadius, bag)) return false;
+            foreach (var b in bags) if (!CasinoEntrance.ClearOfBag(p, myRadius, b)) return false;
             if (others != null)
                 foreach (var o in others)
                 {
@@ -50,13 +55,19 @@ namespace GoodForBusiness.Logic
         public static List<(float x, float y, float z)> Order(IReadOnlyList<(float x, float y, float z)> cells, (float x, float z) center,
             (float x, float z) normal, float laneHalf, (float x, float z) bag, float myRadius, IReadOnlyList<(float x, float z, float r)> others,
             (float x, float z) from)
+            => Order(cells, center, normal, laneHalf, new[] { bag }, myRadius, others, from);
+
+        /// <summary>As above, clear of every bag spot.</summary>
+        public static List<(float x, float y, float z)> Order(IReadOnlyList<(float x, float y, float z)> cells, (float x, float z) center,
+            (float x, float z) normal, float laneHalf, IReadOnlyList<(float x, float z)> bags, float myRadius, IReadOnlyList<(float x, float z, float r)> others,
+            (float x, float z) from)
         {
             var scored = new List<((float x, float y, float z) c, float score)>();
             if (cells == null) return new List<(float x, float y, float z)>();
             foreach (var c in cells)
             {
                 var p = (c.x, c.z);
-                if (!Qualifies(p, myRadius, center, normal, laneHalf, bag, others)) continue;
+                if (!Qualifies(p, myRadius, center, normal, laneHalf, bags, others)) continue;
                 float inside = InsideBy(p, center, normal);
                 float lat = Lateral(p, center, normal);
                 float side = lat >= laneHalf + myRadius ? 0f : 100f; // beside the lane first

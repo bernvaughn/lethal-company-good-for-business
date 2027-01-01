@@ -45,7 +45,7 @@ namespace GoodForBusiness.Tests
             {
                 if (c.Rule != ChipSpotRule.Inside) continue;
                 Assert.InRange(-c.X, 1f - 1e-3f, 2f + 1e-3f);
-                Assert.True(System.Math.Abs(c.Z) >= 0.9f - 1e-3f);
+                Assert.True(System.Math.Abs(c.Z) >= 1.5f + CasinoChipSpot.BagRadius - 1e-3f); // out of the door lane
             }
         }
 
@@ -128,7 +128,7 @@ namespace GoodForBusiness.Tests
                 var c = (CultureInfo)CultureInfo.InvariantCulture.Clone();
                 c.NumberFormat.NumberDecimalSeparator = ",";
                 CultureInfo.CurrentCulture = c;
-                Assert.Equal("chips bag spot (inside): (-1.5, -1.6, 0.9), nearest slime 2.3 m",
+                Assert.Equal("chips bag spot (inside): (-1.5, -1.6, 0.9), nearest slime 2.3 m, nearest item none",
                     CasinoChipSpot.LogLine(ChipSpotRule.Inside, (-1.5f, -1.6f, 0.9f), 2.3f));
             }
             finally { CultureInfo.CurrentCulture = old; }
@@ -185,6 +185,77 @@ namespace GoodForBusiness.Tests
         public void AHitAboveTheStartIsNotASurface()
         {
             Assert.False(CasinoChipSpot.PickSurface(new List<(float y, float normalY)> { (3f, 1f) }, 0.9f, out _));
+        }
+
+        private static (float x, float z, float r) Bag((float x, float z) p) => (p.x, p.z, CasinoChipSpot.BagRadius);
+
+        private static (float x, float z) Place(List<(float x, float z, float r)> taken)
+        {
+            Assert.True(CasinoChipSpot.Choose(Cands(), c => -1.6f, -1.6f, None, out var pick, out _, out _, null, taken));
+            return (pick.X, pick.Z);
+        }
+
+        [Fact]
+        public void AnExistingItemOnTheFirstSpotIsRefusedAndCounted()
+        {
+            var first = Cands()[0];
+            var taken = new List<(float x, float z, float r)> { Bag((first.X, first.Z)) };
+            Assert.True(CasinoChipSpot.Choose(Cands(), c => -1.6f, -1.6f, None, out var pick, out _, out var tally, null, taken));
+            Assert.True(tally.Item >= 1);
+            Assert.Contains("item", tally.ToString());
+            Assert.True(CasinoChipSpot.ClearOfItems((pick.X, pick.Z), taken));
+            Assert.False(pick.X == first.X && pick.Z == first.Z);
+        }
+
+        [Theory]
+        [InlineData(2)]
+        [InlineData(3)]
+        [InlineData(5)]
+        public void ManyGiantsLayBagsApartOnWalkableInsideGround(int giants)
+        {
+            var taken = new List<(float x, float z, float r)>();
+            var picks = new List<(float x, float z)>();
+            for (int i = 0; i < giants; i++)
+            {
+                var p = Place(taken);
+                picks.Add(p);
+                taken.Add(Bag(p));
+                Assert.True(p.x < 0f);                       // inside, not on the step
+                Assert.True(System.Math.Abs(p.z) >= 1.5f + CasinoChipSpot.BagRadius - 1e-3f); // out of the doorway
+            }
+            for (int i = 0; i < picks.Count; i++)
+                for (int j = i + 1; j < picks.Count; j++)
+                {
+                    float dx = picks[i].x - picks[j].x, dz = picks[i].z - picks[j].z;
+                    Assert.True(System.Math.Sqrt(dx * dx + dz * dz) >= CasinoChipSpot.Spacing - 1e-3f);
+                }
+        }
+
+        [Theory]
+        [InlineData(2)]
+        [InlineData(3)]
+        [InlineData(5)]
+        [InlineData(20)]
+        public void TheFallbackKeepsBagsApartWithOrWithoutGround(int giants)
+        {
+            foreach (bool ground in new[] { true, false })
+            {
+                var taken = new List<(float x, float z, float r)>();
+                var picks = new List<(float x, float z)>();
+                for (int i = 0; i < giants; i++)
+                {
+                    var slots = CasinoChipSpot.FallbackSlots((-1f, 0f), Normal, taken.Count + 12);
+                    int at = CasinoChipSpot.ChooseFallback(slots, s => ground ? -1.6f : (float?)null, -1.6f, taken, taken.Count, out _);
+                    picks.Add(slots[at]);
+                    taken.Add(Bag(slots[at]));
+                }
+                for (int i = 0; i < picks.Count; i++)
+                    for (int j = i + 1; j < picks.Count; j++)
+                    {
+                        float dx = picks[i].x - picks[j].x, dz = picks[i].z - picks[j].z;
+                        Assert.True(System.Math.Sqrt(dx * dx + dz * dz) >= CasinoChipSpot.Spacing - 1e-3f);
+                    }
+            }
         }
     }
 }
