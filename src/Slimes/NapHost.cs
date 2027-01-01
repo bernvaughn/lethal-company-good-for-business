@@ -116,6 +116,13 @@ namespace GoodForBusiness.Slimes
             return _signals;
         }
 
+        /// <summary>Signals no older than one check period, for the far think rate. Filled on demand.</summary>
+        public static NapSignals SharedSignals()
+        {
+            FillSignals(Time.time, false);
+            return _signals;
+        }
+
         private static void FillSignals(float now, bool force)
         {
             if (!force && now - _signalsAt < NapRules.CheckSeconds) return;
@@ -171,8 +178,8 @@ namespace GoodForBusiness.Slimes
                 BusinessGooAI.HerdTick(round);
                 var edge = Watch.Update(round.inShipPhase, round.shipHasLanded, round.hangarDoorsClosed, round.shipIsLeaving);
                 if ((edge & ShipEdge.LandingStart) != 0) WakeAll(WakeReason.Landing);
-                else if ((edge & ShipEdge.TakeOff) != 0) WakeAll(WakeReason.TakeOff);
-                if (ShipRecall.Active) WakeAll(WakeReason.Recall);
+                else if ((edge & ShipEdge.TakeOff) != 0) { WakeAll(WakeReason.TakeOff); ParadeHost.EndAll(ParadeLeave.TakeOff); }
+                if (ShipRecall.Active) { WakeAll(WakeReason.Recall); ParadeHost.EndAll(ParadeLeave.Recall); }
                 if (Nappers.Count == 0) { _prev = now; return; }
                 float prev = _prev < 0f ? now - Time.deltaTime : _prev;
                 _prev = now;

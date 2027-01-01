@@ -154,6 +154,7 @@ A DLL-metadata test (`Tests/LateJoinSnapshotTests.cs`) fails if a NetworkVariabl
 | Size stage, health, size | NV | `BusinessGooAI.SizeStage`, `BusinessGooAI.Health`, `BusinessGooAI.MaxHealth`, `SlimeNetworkSync.SizeFactor` | `LateJoinSnapshotTests.HealthFillFromSyncedValues` |
 | Fed total, growth cost | NV | `SlimeNetworkSync.Fed`, `SlimeNetworkSync.Cost` | `BabySlimeSaveTests` |
 | Napping | NV | `SlimeNetworkSync.Napping` | a late joiner gets it with the spawn; every peer shows the closed eyes and the breath sound. Not saved: a loaded slime starts awake. |
+| Idle parade place | NV (ulong leader id, 0 for none; int place, 1 for the leader, 2 and up for a follower); the positions travel in the hop RPC, so every peer sees the same line | `SlimeNetworkSync.ParadeLeaderId`, `SlimeNetworkSync.ParadeIndex` | a late joiner gets both with the spawn. Not saved: a loaded slime walks alone. |
 | Wake show | NV | `SlimeNetworkSync.WakeShow` | the host writes the `WakeShow` int (0 none, 1 short, 2 full) just before `Napping` goes false; a late joiner sees `Napping` false and no edge, so no show plays. Look only. |
 | Emotion, emote dance | NV | `SlimeNetworkSync.Emotion`, `SlimeNetworkSync.EmoteDancing` | none (cosmetic) |
 | Position: ship and deck | Vanilla spawn transform; grown slimes re-parent to the ship on every peer in `OnNetworkSpawn` | none | hand check |
@@ -210,3 +211,16 @@ Idle grown slimes on the surface stack, largest at the bottom, four at most (`St
 - A base with riders stays put: `StackBaseHold` at the top of `DriveTick` and `StackBaseStays` in the AI interval (giants too), and `SeparateTick` skips it. A job of its own drops the riders first (`BaseJob`). Safety hops still drop them; the log says `left (base hops: <mode>, <size>, <plan>)`. The base naps with its riders (`StackHost.OnBaseNap`). A rider's lease ends in `JobCheck` only when its kind's signal version changed since it sat or after 240 s (`StackRules.LeaseLeave`). Body shape is cached per size (`StackShape`); a join scans monsters once (`StackHost.MonsterScans`).
 - Direct hooks break a stack at once: a hit, feeding, the base hop, super jump, launch, chain, float, mouth grab, teleport and hold.
 - Another mod's `HoldHostile` or `HoldFriendly` takes a rider: the rider hops off first (`HoldRules.CheckHold` `ownId`).
+
+## Idle parade
+A small group of awake idle slimes walks one route in a line. Pure rules: `src/Logic/ParadeRules.cs`, `ParadeTrail.cs`. Host side: `src/Slimes/ParadeHost.cs`, `BusinessGooAI.Parade.cs`.
+
+- A slime rolls every 25 to 50 s (35 % to form) in its idle AI step. The largest of 3 to 6 slimes within 8 m leads. The leader picks one goal (12 to 30 m, inside every member's wander circle), plans one nav mesh route, and the route is sampled every 2 m with `ParadeRules.RoomOk`.
+- The leader walks the stored corners with its normal hop drive. Its landing points are the trail. A follower has no hop drive: `ParadeHost.Tick` steps it onto the trail point one spacing behind the slime ahead, after that slime landed (`SlimeHopper.StepTo`: two floor probes, one disc test, no search).
+- A member leaves in the same AI tick for a job (`ParadeAfterInterval`), and at once through the hooks for a hit, fright, feeding, a hold, despawn, launch, super jump, chain and float. A 0.5 s check covers recall, take-off, danger and the rest. The next largest leads. The parade ends below 2 members, when the leader arrives, or after 150 s.
+- The place in the line is network state (`ParadeLeaderId`, `ParadeIndex`); positions travel in the normal hop RPC.
+
+## Far detail
+- Host: a slime over 60 m from every living player (`FarHost`, back under 55 m) runs one idle AI interval in three (`FarRules`). A job signal change (`NapSignals.VersionFor`) or a monster in the band runs it at once. Hits, holds, the danger scan, flee and jobs do not change. A spectator's camera follows a living player, so the test on living players covers a spectated slime.
+- Every peer: `SlimeDetail` reads `StartOfRound.activeCamera` once per frame; `SlimeHopper.DetailWeight` (0 to 1 in 0.1 s, `DetailRules`) scales only the arc height, squash, shake and face work. The hop start, end and duration do not change, so x and z never jump. A nap, hold, launch, float or door hop is always full detail. Not networked.
+
