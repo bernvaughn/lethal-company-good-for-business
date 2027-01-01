@@ -12,7 +12,24 @@ namespace GoodForBusiness.Logic
         public const int ValueCap = 10000;
         public const string KeyEntry = "key";
         public const string LuckyTip = "I'm feeling lucky! (feed): Hold [E]";
-        public const string LuckyScan = "Lucky feeds start when grown";
+        public const string LuckyScanBaby = "Lucky feeds start when grown";
+        public const string LuckyScanGrown = "Lucky feed: key or worthless";
+        public const string LuckyScanGrownNoKeys = "Lucky feed: worthless item";
+        public const string LuckyScanTooBig = "Lucky feed + Company chips";
+        public const string ChipsScanTooBig = "Spits chips at the Company";
+
+        /// <summary>
+        /// The Casino line of the scan tag for one stage. Empty when there is nothing true to say.
+        /// A baby says when lucky feeds start. A grown slime says what to feed. A too-big slime says it still takes a lucky feed and spits chips at the Company.
+        /// </summary>
+        public static string LuckyScanLine(bool grown, bool tooBig, bool paysChips, bool eatsKeys, bool spitsChips)
+        {
+            string feed = eatsKeys ? LuckyScanGrown : LuckyScanGrownNoKeys;
+            if (!grown) return paysChips ? LuckyScanBaby : "";
+            if (!tooBig) return paysChips ? feed : "";
+            if (paysChips) return spitsChips ? LuckyScanTooBig : feed;
+            return spitsChips ? ChipsScanTooBig : "";
+        }
 
         public static string LuckyReason(SlimeType kind, bool grown, FeedVerdict verdict, bool shown)
         {
