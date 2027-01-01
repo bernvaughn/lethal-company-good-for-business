@@ -17,6 +17,21 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void BlockedBy_names_the_station_or_the_lane()
+        {
+            var s = new ShipStackSpot();
+            s.AddStation(0f, 0f);
+            s.AddStation(5f, 0f);
+            s.SetLane(0f, 3f, 0f, 9f);
+            Assert.Equal(KeepClearKind.Station, s.BlockedBy(5.5f, 0f, 0.4f, out int at));
+            Assert.Equal(1, at);
+            Assert.Equal(KeepClearKind.Lane, s.BlockedBy(0.5f, 6f, 0.4f, out at));
+            Assert.Equal(-1, at);
+            Assert.Equal(KeepClearKind.None, s.BlockedBy(4f, 6f, 0.4f, out _));
+            Assert.Equal(s.Blocked(0.5f, 6f, 0.4f), s.BlockedBy(0.5f, 6f, 0.4f, out _) != KeepClearKind.None);
+        }
+
+        [Fact]
         public void Lane_blocks_along_the_door_path_and_not_beside_it()
         {
             var s = new ShipStackSpot();

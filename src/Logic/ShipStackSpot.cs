@@ -3,6 +3,8 @@ using System.Collections.Generic;
 
 namespace GoodForBusiness.Logic
 {
+    public enum KeepClearKind { None, Station, Lane }
+
     /// <summary>
     /// The places inside the ship where a stack may not stand: keep-clear discs round stations (terminal, charger, lever, closet, ladder,
     /// suit rack, any interaction trigger) and one lane from the door inward. Ship-local metres on the XZ plane. No game types.
@@ -32,16 +34,20 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>True when a base of <paramref name="bodyRadius"/> at this spot would stand in a keep-clear place.</summary>
-        public bool Blocked(float x, float z, float bodyRadius)
+        public bool Blocked(float x, float z, float bodyRadius) => BlockedBy(x, z, bodyRadius, out _) != KeepClearKind.None;
+
+        /// <summary>The first keep-clear place that holds this spot: a station (its index in <paramref name="station"/>) or the door lane.</summary>
+        public KeepClearKind BlockedBy(float x, float z, float bodyRadius, out int station)
         {
+            station = -1;
             for (int i = 0; i < _discs.Count; i++)
             {
                 float dx = x - _discs[i].x, dz = z - _discs[i].z, r = _discs[i].r + bodyRadius;
-                if (dx * dx + dz * dz < r * r) return true;
+                if (dx * dx + dz * dz < r * r) { station = i; return KeepClearKind.Station; }
             }
-            if (!_hasLane) return false;
+            if (!_hasLane) return KeepClearKind.None;
             float lim = _lhalf + bodyRadius;
-            return DistanceToLane(x, z) < lim;
+            return DistanceToLane(x, z) < lim ? KeepClearKind.Lane : KeepClearKind.None;
         }
 
         private float DistanceToLane(float x, float z)
