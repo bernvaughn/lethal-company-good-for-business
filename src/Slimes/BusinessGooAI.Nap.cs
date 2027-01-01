@@ -209,8 +209,21 @@ namespace GoodForBusiness.Slimes
             ReleaseIdleSpotClaim(true);
             NapHost.Register(this);
             StackHost.OnBaseNap(this, true);
+            StackHost.EnrollInvite(this);
             if (ModLog.DebugOn)
                 ModLog.DebugRepeat("nap|start", $"Slime nap start ({(IsFloating ? "orbit" : InFacility ? "facility" : transform.parent != null && StartOfRound.Instance != null && transform.parent == StartOfRound.Instance.elevatorTransform ? "ship" : "outside")}).", 5);
+        }
+
+        /// <summary>
+        /// Host. A napping slime was lifted onto a stack by an invite and keeps napping there as a rider: its own nap state ends without a wake
+        /// (no wake show, no wake count, the network bool stays true). The base's nap now carries it.
+        /// </summary>
+        internal void NapHandToSeat()
+        {
+            if (!_napping) return;
+            _napping = false;
+            NapHost.Unregister(this);
+            StackHost.RemoveInvite(this);
         }
 
         /// <summary>Host. Wakes a napper at once. Safe to call on any slime: it does nothing when the slime is awake.</summary>
@@ -219,6 +232,7 @@ namespace GoodForBusiness.Slimes
             if (!_napping) return;
             _napping = false;
             NapHost.Unregister(this);
+            StackHost.RemoveInvite(this);
             var show = NapWake.ShowFor(reason);
             StackHost.OnBaseNap(this, false, show);
             if (_sync != null && _sync.IsServer && _sync.IsSpawned)

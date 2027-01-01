@@ -50,6 +50,7 @@ namespace GoodForBusiness.Egg
                 if (egg == null || !egg.IsSpawned || egg.IsHatching) continue;
                 var holder = egg.playerHeldBy;
                 bool held = egg.isHeld && holder != null;
+                if (held && HandStates.HeldSeconds(egg) < HandGuard.SettleSeconds) continue;
                 if (!SlimeShape.ShouldHatch(held, held && holder!.isInHangarShipRoom, egg.isInShipRoom, egg.EggType))
                     continue;
                 // A kind that is off now (saved egg, or a config change) is picked again. Nothing on: the egg stays.
