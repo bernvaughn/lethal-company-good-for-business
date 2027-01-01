@@ -73,7 +73,7 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void OnlyTheNapCodeUsesTheShipFact()
         {
-            string root = Directory.GetCurrentDirectory();
+            string? root = Directory.GetCurrentDirectory();
             while (root != null && !Directory.Exists(Path.Combine(root, "src"))) root = Path.GetDirectoryName(root);
             Assert.NotNull(root);
             var users = Directory.GetFiles(Path.Combine(root!, "src"), "*.cs", SearchOption.AllDirectories)
