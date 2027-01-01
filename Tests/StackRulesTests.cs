@@ -307,3 +307,28 @@ namespace GoodForBusiness.Tests
         }
 }
 }
+
+namespace GoodForBusiness.Tests
+{
+    public class StackProbeJobTests
+    {
+        [Fact]
+        public void AnOwnStackHoldIsNoReasonToRefuseAJob()
+        {
+            Assert.False(StackRules.JobHeld(true, true));
+            Assert.True(StackRules.JobHeld(true, false));
+            Assert.False(StackRules.JobHeld(false, false));
+        }
+
+        [Fact]
+        public void ARiderWithAScavengerJobAvailableGetsAStartAndLeaves()
+        {
+            var i = new ScavengerInput { Phase = ScavPhase.Idle, ShipLanded = true, HasCandidate = true, RouteOk = true, Fleeing = StackRules.JobHeld(true, true) };
+            var action = ScavengerTrip.Decide(i);
+            Assert.Equal(ScavAction.GoToTarget, action);
+            Assert.True(StackRules.LeaseLeave(true, action != ScavAction.Stay));
+            i.Fleeing = StackRules.JobHeld(true, false);
+            Assert.Equal(ScavAction.Stay, ScavengerTrip.Decide(i));
+        }
+    }
+}

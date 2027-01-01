@@ -311,6 +311,9 @@ namespace GoodForBusiness.Slimes
 
         internal bool Captured => _sync != null && _sync.IsCaptured;
 
+        /// <summary>Held by something other than this mod's own stack seat. The job inputs use this, so a rider can start a job and leave.</summary>
+        internal bool HeldByOther => StackRules.JobHeld(Captured, _sync != null && StackHost.IsOwnHold(_sync));
+
         /// <summary>Host only. The API took hold of this slime. Stop walking and forget any plan.</summary>
         internal void HoldForCapture()
         {

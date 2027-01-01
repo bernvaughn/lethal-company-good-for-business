@@ -161,7 +161,7 @@ namespace GoodForBusiness.Slimes
             var t = _pt;
             var cfg = GoodForBusinessPlugin.ModConfig;
             var p = t.Player;
-            bool recall = jobsOff || ShipRecall.Active || isEnemyDead || IsAway || Captured;
+            bool recall = jobsOff || ShipRecall.Active || isEnemyDead || IsAway || HeldByOther;
             if (!t.Wait && _gh.Active)
             {
                 // The refused-hop fallback already sent the slime home: the retries are used up.

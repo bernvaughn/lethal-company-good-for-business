@@ -293,6 +293,12 @@ namespace GoodForBusiness.Logic
         /// <summary>A rider leaves only when a job really started for it. A changed signal alone, or a long ride, is no reason.</summary>
         public static bool LeaseLeave(bool leaseOver, bool jobTaken) => leaseOver && jobTaken;
 
+        /// <summary>
+        /// The "held" input of a job start. A rider sits in the mod's own friendly hold: that hold is no reason to refuse a job,
+        /// or the rider could never start one and leave. Any other hold still refuses.
+        /// </summary>
+        public static bool JobHeld(bool captured, bool ownHold) => captured && !ownHold;
+
         public static StackLeave RebaseReason => StackLeave.BiggerBase;
 
         /// <summary>Seconds until the top rider hops. <paramref name="roll"/> is 0 to 1.</summary>

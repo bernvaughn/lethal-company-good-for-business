@@ -120,7 +120,7 @@ namespace GoodForBusiness.Slimes
                     ShipLanded = landed,
                     RecallActive = GoodForBusiness.Patches.ShipRecall.Active,
                     SlimeDead = _goo.isEnemyDead,
-                    Fleeing = _goo.Captured,
+                    Fleeing = _goo.HeldByOther,
                     MonsterNear = cfg.BraveOnJobs.Value && _phase == ScavPhase.Idle ? _goo.TargetedNow : monster < turnBack,
                     GaveUp = _goo.TripGaveUp,
                     ReachSeconds = cfg.ScavengerReachSeconds.Value,
@@ -594,7 +594,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>The slime stands inside with no trip: it picks up the next body in reach of its route, or walks out.</summary>
         private bool TickIdleInside(StartOfRound round, Configuration.PluginConfig cfg, bool landed, bool recall)
         {
-            if (_goo.isEnemyDead || _goo.Captured || recall) return false;
+            if (_goo.isEnemyDead || _goo.HeldByOther || recall) return false;
             var pos = _goo.transform.position;
             if (landed && cfg.ScavengerEntersFacility.Value && !_goo.TripGaveUp && !_goo.IsTooBig)
             {

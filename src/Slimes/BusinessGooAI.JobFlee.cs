@@ -34,7 +34,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>True while the slime is on a job: a run, a trip, or the way to or from the facility. A slime heading home is not.</summary>
         private bool OnJobNow(StartOfRound round, bool homeNow)
         {
-            if (homeNow || Captured || IsFloating || ShipRecall.Active) return false;
+            if (homeNow || HeldByOther || IsFloating || ShipRecall.Active) return false;
             if ((Porter != null && Porter.Active) || (Scav != null && Scav.Active) || (Casino != null && Casino.Active)) return true;
             if (InFacility || _mode == Mode.ToDoor || _mode == Mode.Inside || _pt.Active) return true;
             var g = CurrentGoal(round, false);
