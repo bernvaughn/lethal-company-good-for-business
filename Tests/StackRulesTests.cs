@@ -207,7 +207,7 @@ namespace GoodForBusiness.Tests
 
         private static StackFacts Room(ulong id = 1, float size = 1f)
         {
-            var f = Idle(id, size); f.ShipLanded = false; f.InRoom = true; return f;
+            var f = Idle(id, size); f.ShipLanded = false; f.InRoom = true; f.InHull = true; f.Aboard = true; return f; // the facts the host gives inside the ship
         }
 
         [Fact] public void Ship_grown_rides_in_orbit() => Assert.True(StackRules.MayRide(Room(), StackPlace.Ship));
@@ -304,6 +304,86 @@ namespace GoodForBusiness.Tests
         {
             Assert.Equal("Slime stack formed (ship): Lantern slime on a Medic slime (2 up), ship-local (1.5, 0.0, -2.0), top 2.41 m under 3.10 m.",
                 StackRules.FormLine("formed", "Lantern", "Medic", 2, 1.5f, 0f, -2f, 2.41f, 3.1f));
+        }
+
+        // ---- Why no ship stack formed: the host gives InHull and Aboard true for every slime inside the ship ----
+
+        [Fact]
+        public void Host_facts_inside_the_ship_may_ride_and_carry_in_orbit()
+        {
+            var f = Room();
+            Assert.True(f.InHull && f.Aboard && !f.ShipLanded);
+            Assert.True(StackRules.MayRide(f, StackPlace.Ship));
+            Assert.True(StackRules.MayBeBase(f, 0, StackPlace.Ship));
+            Assert.Equal(StackLeave.None, StackRules.BreakReason(Room(2), Room(1), false, false, StackPlace.Ship));
+        }
+
+        [Fact]
+        public void Host_facts_pick_a_base_on_the_ship()
+        {
+            var list = new List<StackCandidate> { Cand(Room(2, 1.2f), 0, 2f) };
+            Assert.Equal(0, StackRules.PickBase(Room(1, 1f), list, StackPlace.Ship));
+        }
+
+        [Theory]
+        [InlineData(true, true, true, false, true)]    // orbit before the first landing, between moons, landed: map ready, on a ship node
+        [InlineData(false, false, false, true, true)]  // take-off or descent: no map, room bounds
+        [InlineData(false, false, false, false, false)]
+        [InlineData(true, true, false, false, false)]  // outer deck: on the map, not in the ship
+        [InlineData(true, false, true, false, false)]  // ground node
+        [InlineData(true, false, false, true, false)]  // map ready: the bounds are not read
+        public void InShipRoom_uses_the_map_when_ready_else_the_bounds(bool ready, bool onNode, bool inShip, bool bounds, bool expected) =>
+            Assert.Equal(expected, StackRules.InShipRoom(false, false, ready, onNode, inShip, bounds));
+
+        [Fact]
+        public void InShipRoom_refuses_giants_and_facility()
+        {
+            Assert.False(StackRules.InShipRoom(true, false, true, true, true, true));
+            Assert.False(StackRules.InShipRoom(false, true, false, false, false, true));
+        }
+
+        [Fact]
+        public void Ship_stack_does_not_break_while_the_map_is_off_but_a_join_waits()
+        {
+            var r = Room(2); var b = Room(1); // InRoom from the bounds
+            Assert.Equal(StackLeave.None, StackRules.BreakReason(r, b, false, false, StackPlace.Ship));
+            Assert.Equal(StackRules.ShipJoinRefusal.MapNotReady, StackRules.ShipRefusal(r, false));
+            Assert.Equal(StackRules.ShipJoinRefusal.None, StackRules.ShipRefusal(r, true));
+        }
+
+        [Fact]
+        public void Ship_refusal_names_the_first_failing_fact()
+        {
+            var f = Room(); f.InRoom = false; Assert.Equal(StackRules.ShipJoinRefusal.NotInRoom, StackRules.ShipRefusal(f, true));
+            f = Room(); f.HasJob = true; Assert.Equal(StackRules.ShipJoinRefusal.NotIdle, StackRules.ShipRefusal(f, true));
+            Assert.Equal("Job", StackRules.NotIdleTerm(f));
+            f = Room(); f.Resting = false; Assert.Equal("Moving", StackRules.NotIdleTerm(f));
+            Assert.Null(StackRules.NotIdleTerm(Room()));
+        }
+
+        [Fact]
+        public void Refusal_line_is_exact()
+        {
+            Assert.Equal("Ship stack refused (TooLow: headroom 3.20 m, cast): 12 so far, TooLow 12, Blocked 7.",
+                StackRules.RefusalLine(StackRules.ShipJoinRefusal.TooLow, 12, "TooLow 12, Blocked 7", "headroom 3.20 m, cast"));
+            Assert.Equal("Ship stack refused (NoBase): 3 so far, NoBase 3.", StackRules.RefusalLine(StackRules.ShipJoinRefusal.NoBase, 3, "NoBase 3", ""));
+        }
+
+        [Fact]
+        public void Join_before_nap_needs_room_no_riders_and_no_cooldown()
+        {
+            Assert.True(StackRules.JoinBeforeNap(true, false, false, true));
+            Assert.False(StackRules.JoinBeforeNap(false, false, false, true));
+            Assert.False(StackRules.JoinBeforeNap(true, true, false, true));
+            Assert.False(StackRules.JoinBeforeNap(true, false, true, true));
+            Assert.False(StackRules.JoinBeforeNap(true, false, false, false));
+        }
+
+        [Fact]
+        public void A_napping_base_still_carries_on_the_ship()
+        {
+            var b = Room(1, 1.2f); b.Resting = true; // a napper counts as resting
+            Assert.True(StackRules.MayBeBase(b, 1, StackPlace.Ship));
         }
 }
 }
