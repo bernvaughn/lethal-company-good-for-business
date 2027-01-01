@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### LethalThings teleporter pad moves slimes (2027-01-01, build 6616a3e)
+
+- Reloaded 0.11.9 catches a creature in a host-only `OnTriggerStay` (tag `Enemy` plus `EnemyAICollisionDetect`), picks `insideAINodes[random]` then a 10 m navmesh sphere, and calls static `TeleportEnemy` after 2 s. `BusinessGooAI` skips `EnemyAI.Update` and hops by itself, so the write was undone. Facts: wiki `lethalthings-teleporter-trap-internals`.
+- `Compat/LethalThingsTeleporter.cs`: prefix on the trigger (leaves out slimes `PadRules.CanGo` refuses), postfix on `TeleportEnemy` (host: `BusinessGooAI.PadMoved`), postfixes on spawn/despawn keep the live pads. `PadMoved` ignores the trap's second call for the same spot (`PadRepeat`; the trap has already written the position on its first call, so the last handled spot decides, and a prefix keeps the `from` place), ends riders and the hop, reuses `Teleport(..., inside: true)` with mode and hold put back, and resets the stuck counters (`PadResetCounters`). `PadLandedClientRpc` ends the hop and plays the squash on every peer.
+- `TeleporterPadBabies` (host): a loose baby inside a pad's box calls the trap's `PlayPrimeServerRpc`, waits the charge-up, picks the spot like the trap and places it with `PlaceAtClientRpc` plus a beam-up sound. A held item follows its holder (`GrabbableObject.LateUpdate`), so a held baby needs nothing.
+- Not proven in game: that the layer 21 pad trigger reports the slime's hit box. Debug line `Teleporter pad sees a slime` shows it. Not play-tested.
 ### Ship stack at take-off (play test 2027-01-01, build 6616a3e)
 
 - `GooRoundEnd.Before` skips ship riders and calls `StackHost.Leave(RoundEnd)` for surface riders. `SlimeNetworkSync.ForceRelease`, the player pickup branch and the take-off leave-behind branch tell StackHost first. `StackHost.RemoveRider` is the only place `ByRider` loses a rider and writes the leave line.

@@ -75,6 +75,7 @@ namespace GoodForBusiness.Compat
             For(ModSpecs.Raptor).Check("raptor enemy prefabs", () => Enemies(round, ModSpecs.Raptor));
             For(ModSpecs.InteractiveTerminal).Check("registered slime lists", () => InteractiveTerminalBridge.AppRegistered ? 1 : 0);
             For(ModSpecs.FairAi).Check("quicksand hooks", () => FairAiQuicksand.Patched ? 1 : 0);
+            For(ModSpecs.LethalThings).Check("teleporter pad hooks", () => LethalThingsTeleporter.Patched ? 1 : 0);
             For(ModSpecs.LethalLevelLoader).Check("extended items", () =>
                 (StaticValue(ModSpecs.LethalLevelLoader, "ExtendedItems") as ICollection)?.Count ?? 0);
             For(ModSpecs.DawnLib).Check("items with Dawn info", () =>
