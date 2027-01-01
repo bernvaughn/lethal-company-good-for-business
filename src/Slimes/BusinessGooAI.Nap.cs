@@ -20,6 +20,10 @@ namespace GoodForBusiness.Slimes
         private float _napTurnBack = 10f;
         private bool _napTooBig, _napNear;
         private SlimeType _napKind;
+        private bool _napHopKeep;
+        private float _napProbeAt;
+        private NapSignals _napSigStart;
+        private string? _napJobWhy;
 
         /// <summary>The goal came from the idle spot pool. It walks the map leg only and never runs a floor jump search.</summary>
         private bool _idleGoal;
@@ -37,6 +41,12 @@ namespace GoodForBusiness.Slimes
 
         private NapClock NapClockNow => _napClock ??= new NapClock(NetworkObjectId + 1UL);
 
+        /// <summary>
+        /// True when the slime is in a mode that counts as idle for napping. A launched grown slime stays in Mode.Out for as long as
+        /// it is on the surface, so Out with no trip goal counts. A giant counts only when it rests near the ship.
+        /// </summary>
+        private bool NapIdleMode(bool tripGoal) => _mode == Mode.Idle || (_mode == Mode.Out && (IsTooBig ? _nearSet : !tripGoal));
+
         /// <summary>Called by a step of the AI interval that found nothing to do: the slime is idle this tick.</summary>
         private void NapMarkIdle() => _napIdleMark = true;
 
@@ -45,21 +55,23 @@ namespace GoodForBusiness.Slimes
         {
             if (!IsServer || _napping || !IsSpawned) return;
             float now = Time.time;
-            if (!_napIdleMark) { NapClockNow.NoteBusy(); return; }
+            if (!_napIdleMark)
+            {
+                // A wander hop of an idle slime keeps the clock. Any other interval resets it.
+                if (_napHopKeep && NapClockNow.Counting) NapClockNow.NoteHop(); else NapClockNow.NoteBusy();
+                return;
+            }
             var clock = NapClockNow;
             clock.NoteIdle(now);
             if (!clock.Due(now)) return;
             var round = StartOfRound.Instance;
             if (round == null) return;
-            var facts = NapFacts(round, true);
-            if (NapRules.MayNap(facts)) { BeginNap(); return; }
-            if (facts.OverlapsSlime || facts.InKeepClear)
-            {
-                var quiet = facts;
-                quiet.OverlapsSlime = quiet.InKeepClear = false;
-                if (NapRules.MayNap(quiet) && ModLog.DebugOn)
-                    ModLog.DebugRepeat("nap|held", "Slime nap held (overlaps a slime | keep-clear spot).", 5);
-            }
+            var refusal = NapRules.Refusal(NapFacts(round, true));
+            if (refusal == NapRefusal.None) { BeginNap(); return; }
+            NapHost.CountRefusal(refusal);
+            if (ModLog.DebugOn) ModLog.DebugRepeat("nap|refused|" + refusal, $"Nap refused ({refusal}): {NapHost.RefusalCount(refusal)} so far, {NapHost.RefusalText()}.", 30f);
+            if (ModLog.DebugOn && (refusal == NapRefusal.Overlap || refusal == NapRefusal.KeepClear))
+                ModLog.DebugRepeat("nap|held", "Slime nap held (overlaps a slime | keep-clear spot).", 5);
         }
 
         /// <summary>A slime that floats in orbit runs no AI interval. It counts idle time here and may doze there too.</summary>
@@ -81,13 +93,13 @@ namespace GoodForBusiness.Slimes
                 Captured = Captured,
                 Held = _holdHost,
                 InParade = ParadeHost.IsMember(this),
-                SeatRider = (_sync != null && _sync.HoldKind == HoldKind.Friendly) || HasStackRiders,
+                SeatRider = _sync != null && _sync.HoldKind == HoldKind.Friendly,
                 EatShow = false,
                 FedRecently = Time.time - _napFedAt < 5f,
                 PlanResting = _plan.Mode == TravelMode.Resting,
                 HopInFlight = _hopper != null && _hopper.IsHopping,
                 HasJobOrTrip = OnTrip || IsTravelPace() || FleaTarget != null || MedicTarget != null || _jf.Active || _gh.Active || _hold.Active
-                    || _dTarget != null || (_mode != Mode.Idle && !(IsTooBig && _mode == Mode.Out && _nearSet)),
+                    || _dTarget != null || !NapIdleMode(_mode == Mode.Out && !IsTooBig && CurrentGoal(round, SkipJobsForHome()) != WanderGoal.Idle),
                 Fleeing = _fleeUntil > 0f || _te.Active,
                 Launching = SlimeLaunch.IsLaunching(_sync) || SlimeEjection.IsEjecting(_sync),
                 InShaft = _shaft.Phase != ShaftPhase.None,
@@ -98,6 +110,7 @@ namespace GoodForBusiness.Slimes
             };
             if (nearChecks)
             {
+                input.BadPlace = !IsAboard(round) && ShipHullBox.Distance(round, transform.position) < 1f;
                 input.PlayerInside = NapHost.PlayerBlocks(transform.position, BodyRadius);
                 input.MonsterInside = NapHost.MonsterWithin(this, _napTurnBack);
                 input.OverlapsSlime = NapOverlapsSlime();
@@ -138,7 +151,10 @@ namespace GoodForBusiness.Slimes
             if (_napping || _sync == null) return;
             _napping = true;
             _sync.Napping.Value = true;
-            _napVersion = NapSignals.VersionFor(Kind, IsTooBig, NapHost.FreshSignals());
+            _napSigStart = NapHost.FreshSignals();
+            _napVersion = NapSignals.VersionFor(Kind, IsTooBig, _napSigStart);
+            _napProbeAt = 0f;
+            _napJobWhy = null;
             _napTooBig = IsTooBig;
             _napKind = Kind;
             _napNear = NapReadsPlayerNear && PlayerNearby(LanternTrip.WatchDistance);
@@ -148,6 +164,7 @@ namespace GoodForBusiness.Slimes
             _hopper?.SetOnTrip(false);
             ReleaseIdleSpotClaim(true);
             NapHost.Register(this);
+            StackHost.OnBaseNap(this, true);
             if (ModLog.DebugOn)
                 ModLog.DebugRepeat("nap|start", $"Slime nap start ({(IsFloating ? "orbit" : InFacility ? "facility" : transform.parent != null && StartOfRound.Instance != null && transform.parent == StartOfRound.Instance.elevatorTransform ? "ship" : "outside")}).", 5);
         }
@@ -158,8 +175,17 @@ namespace GoodForBusiness.Slimes
             if (!_napping) return;
             _napping = false;
             NapHost.Unregister(this);
-            if (_sync != null && _sync.IsServer && _sync.IsSpawned) _sync.Napping.Value = false;
-            _plan.Rest(NapRules.WakeShowSeconds);
+            var show = NapWake.ShowFor(reason);
+            StackHost.OnBaseNap(this, false, show);
+            if (_sync != null && _sync.IsServer && _sync.IsSpawned)
+            {
+                _sync.WakeShow.Value = (int)show; // before Napping, so one delta carries both. Look only: nothing here waits for it.
+                _sync.Napping.Value = false;
+            }
+            // A danger wake reacts at once: no rest, the scared face now. Every other wake keeps its short rest.
+            if (NapWake.IsDanger(reason)) _plan.Rest(0f);
+            else _plan.Rest(NapRules.WakeShowSeconds);
+            if (reason == WakeReason.Danger) ShowScared();
             _aiTimer = Mathf.Max(0.1f, AIIntervalTime); // the next frame runs an interval
             NapClockNow.NoteBusy();
             if (reason == WakeReason.Overlap || reason == WakeReason.LandedOn || reason == WakeReason.KeepClear)
@@ -172,8 +198,10 @@ namespace GoodForBusiness.Slimes
                 _nextOpeningCheck = 0f;
             }
             NapHost.CountWake(reason);
+            string why = (reason == WakeReason.Job && _napJobWhy != null ? "Job: " + _napJobWhy : NapRules.Text(reason)) + ", wake show " + show;
+            _napJobWhy = null;
             if (ModLog.DebugOn)
-                ModLog.DebugRepeat("nap|end|" + NapRules.Text(reason), $"Slime nap end ({NapRules.Text(reason)}).", 5);
+                ModLog.DebugRepeat("nap|end|" + why, $"Slime nap end ({why}).", 5);
         }
 
         /// <summary>
@@ -190,10 +218,27 @@ namespace GoodForBusiness.Slimes
             if (NapOverlapsSlime()) { reason = WakeReason.Overlap; return true; }
             if (NapHost.PlayerWakes(transform.position, BodyRadius)) { reason = WakeReason.Player; return true; }
             if (NapHost.MonsterWithin(this, _napTurnBack)) { reason = WakeReason.Danger; return true; }
-            if (NapSignals.VersionFor(Kind, IsTooBig, NapHost.Signals) != _napVersion) { reason = WakeReason.Job; return true; }
             if (now >= _napRestEnd) { reason = WakeReason.Rested; return true; }
-            // Scout, Lantern, Rescue and Scavenger read "a player within the watch distance": checked here, not in the shared signals.
-            if (NapReadsPlayerNear && PlayerNearby(LanternTrip.WatchDistance) != _napNear) { reason = WakeReason.Job; return true; }
+            // A changed signal or watch distance does not wake the slime: it runs one AI interval asleep (a probe) and wakes only
+            // when that interval finds a job. One probe per napper per ProbeSeconds; a pending probe stays pending.
+            int version = NapSignals.VersionFor(Kind, IsTooBig, NapHost.Signals);
+            bool near = NapReadsPlayerNear && PlayerNearby(LanternTrip.WatchDistance);
+            bool nearFlip = NapReadsPlayerNear && near != _napNear;
+            if (version != _napVersion || nearFlip)
+            {
+                if (now >= _napProbeAt)
+                {
+                    _napProbeAt = now + NapRules.ProbeSeconds;
+                    string changed = version != _napVersion ? NapSignals.FirstChange(Kind, IsTooBig, _napSigStart, NapHost.Signals) : "watch distance";
+                    _napVersion = version;
+                    _napNear = near;
+                    _napSigStart = NapHost.Signals;
+                    if (IsFloating) { _napJobWhy = changed; reason = WakeReason.Job; return true; } // a floating slime runs no AI interval
+                    NapHost.CountProbe();
+                    if (NapBackstop(round, out reason)) { _napJobWhy = changed; reason = WakeReason.Job; return true; }
+                    if (!_napping) return false;
+                }
+            }
             if (now >= _napBackstopAt)
             {
                 _napBackstopAt = now + NapRules.BackstopSeconds;
@@ -226,16 +271,23 @@ namespace GoodForBusiness.Slimes
         {
             var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
             if (list == null) return float.PositiveInfinity;
-            if (Time.time - _napSetsAt > NapRules.CheckSeconds || Time.time < _napSetsAt) { _napSets = new ThreatSets(GoodForBusinessPlugin.ModConfig); _napSetsAt = Time.time; }
+            var sets = SharedSets();
             float best = float.PositiveInfinity;
             var me = transform.position;
             foreach (var e in list)
             {
-                if (!IsThreat(e, _napSets)) continue;
+                if (!IsThreat(e, sets)) continue;
                 float d = Vector3.Distance(e.transform.position, me);
                 if (d < best) best = d;
             }
             return best;
+        }
+
+        /// <summary>The threat lists, built once per check period for the whole herd instead of once per call.</summary>
+        private static ThreatSets SharedSets()
+        {
+            if (Time.time - _napSetsAt > NapRules.CheckSeconds || Time.time < _napSetsAt) { _napSets = new ThreatSets(GoodForBusinessPlugin.ModConfig); _napSetsAt = Time.time; }
+            return _napSets;
         }
 
         internal static int HeadHomeSignal() => HeadHomeNow() ? 1 : 0;

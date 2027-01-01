@@ -235,7 +235,7 @@ namespace GoodForBusiness.Slimes
         {
             if (Time.time < _separateAt) return;
             _separateAt = Time.time + 1f;
-            if (!LaunchEnabled || isEnemyDead || Captured || IsAway || InFacility || IsFloating || InChain || _hopper == null) { _overlapSince = -1f; return; }
+            if (!LaunchEnabled || isEnemyDead || Captured || HasStackRiders || IsAway || InFacility || IsFloating || InChain || _hopper == null) { _overlapSince = -1f; return; }
             if (!round.shipHasLanded || round.shipIsLeaving || round.inShipPhase || IsAboard(round) || SlimeLaunch.IsLaunching(_sync)) { _overlapSince = -1f; return; }
             bool holding = HoldsRescueSpot;
             bool busy = (Porter != null && Porter.Active) || JobBusy;

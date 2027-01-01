@@ -27,6 +27,14 @@ namespace GoodForBusiness.Slimes
         private static readonly List<BusinessGooAI> CandidateGoos = new List<BusinessGooAI>();
         private static readonly List<Stack> Scratch = new List<Stack>();
         private static float _nextWake;
+        private static NapSignals _checkSignals;
+        private static bool _haveSignals;
+
+        /// <summary>Counted work: monster scans and body measures done for joins and seats.</summary>
+        public static int MonsterScans { get; private set; }
+        public static int Measures { get; private set; }
+        public static void CountMeasure() => Measures++;
+        public static int NappingRiders { get; private set; }
 
         public static int StackCount => ByBase.Count;
         public static int RiderCount => ByRider.Count;
@@ -36,6 +44,7 @@ namespace GoodForBusiness.Slimes
             ByBase.Clear();
             ByRider.Clear();
             _nextWake = 0f;
+            NappingRiders = 0;
         }
 
         public static bool IsRider(BusinessGooAI goo) => ByRider.ContainsKey(goo);
@@ -43,6 +52,23 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>True when the hold on this slime is this mod's stack seat.</summary>
         public static bool IsOwnHold(SlimeNetworkSync sync) => sync.HoldKind == HoldKind.Friendly && sync.HolderId == PluginInfo.GUID;
+
+        /// <summary>The base dozes or wakes: its riders show the nap (the network bool only, no nap of their own).</summary>
+        public static void OnBaseNap(BusinessGooAI baseGoo, bool on, WakeShow show = WakeShow.None)
+        {
+            if (!ByBase.TryGetValue(baseGoo, out var stack)) return;
+            foreach (var r in stack.Riders) SetRiderNap(r, on, show);
+        }
+
+        private static void SetRiderNap(BusinessGooAI r, bool on, WakeShow show = WakeShow.None)
+        {
+            var sync = r.Sync;
+            if (sync == null || !sync.IsServer || !sync.IsSpawned || sync.Napping.Value == on) return;
+            if (!on) sync.WakeShow.Value = (int)show; // before Napping, so one delta carries both
+            sync.Napping.Value = on;
+            NappingRiders += on ? 1 : -1;
+            if (NappingRiders < 0) NappingRiders = 0;
+        }
 
         // ---- Join ----
 
@@ -59,13 +85,15 @@ namespace GoodForBusiness.Slimes
                 if (g == null || g == self || g.isEnemyDead || !g.IsSpawned || g.IsStackRider) continue;
                 float d = Vector3.Distance(g.transform.position, here);
                 if (d > StackRules.JoinReach) continue;
-                float near = g.NearestMonsterDistance();
                 int riders = ByBase.TryGetValue(g, out var s) ? s.Riders.Count : 0;
-                Candidates.Add(new StackCandidate(g.StackFactsNow(round, near, false), riders, d));
+                Candidates.Add(new StackCandidate(g.StackFactsNow(round, monster, false), riders, d));
                 CandidateGoos.Add(g);
             }
             int pick = StackRules.PickBase(me, Candidates);
             if (pick < 0) return false;
+            // One monster scan, for the picked base only: the candidates took the joiner's own distance.
+            MonsterScans++;
+            if (CandidateGoos[pick].NearestMonsterDistance() < BusinessGooAI.StackMonsterRange) return false;
             return Join(self, CandidateGoos[pick]);
         }
 
@@ -85,6 +113,7 @@ namespace GoodForBusiness.Slimes
             ByRider[rider] = stack;
             rider.StackLease();
             Reseat(stack);
+            if (baseGoo.IsNapping) SetRiderNap(rider, true);
             if (ModLog.DebugOn) ModLog.Debug($"Slime stack {(formed ? "formed" : "joined")}: {rider.Kind} slime on a {baseGoo.Kind} slime ({stack.Riders.Count} up).");
             return true;
         }
@@ -102,12 +131,12 @@ namespace GoodForBusiness.Slimes
         {
             var seats = new Vector3[slots.Count];
             float scale = Mathf.Max(0.01f, baseGoo.transform.lossyScale.y);
-            var bounds = BaseBounds(baseGoo);
-            float topOffset = (bounds.max.y - baseGoo.transform.position.y) / scale;
+            var shape = baseGoo.StackShape();
+            float topOffset = shape.top / scale;
             if (baseGoo.IsTooBig)
             {
                 // Riders sit side by side on top of a giant.
-                float radius = Mathf.Max(0.1f, bounds.extents.x * 0.35f / scale);
+                float radius = Mathf.Max(0.1f, shape.extentX * 0.35f / scale);
                 for (int i = 0; i < slots.Count; i++)
                 {
                     float a = (Mathf.PI * 2f / Mathf.Max(1, slots.Count)) * i;
@@ -118,18 +147,6 @@ namespace GoodForBusiness.Slimes
             var heights = StackRules.SeatHeights(topOffset * scale, slots);
             for (int i = 0; i < seats.Length; i++) seats[i] = new Vector3(0f, heights[i] / scale, 0f);
             return seats;
-        }
-
-        private static Bounds BaseBounds(BusinessGooAI g)
-        {
-            bool any = false;
-            var b = new Bounds(g.transform.position, Vector3.one);
-            foreach (var r in g.GetComponentsInChildren<Renderer>())
-            {
-                if (r == null || !r.enabled) continue;
-                if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
-            }
-            return b;
         }
 
         private static void Reseat(Stack stack)
@@ -151,6 +168,7 @@ namespace GoodForBusiness.Slimes
             stack.Riders.Remove(rider);
             stack.Heights.Remove(rider);
             rider.StackCooldown();
+            SetRiderNap(rider, false);
             var sync = rider.Sync;
             if (sync != null && sync.IsSpawned && IsOwnHold(sync))
             {
@@ -173,7 +191,7 @@ namespace GoodForBusiness.Slimes
         private static Vector3 HopOffSpot(StartOfRound round, BusinessGooAI baseGoo, BusinessGooAI rider)
         {
             var center = baseGoo.transform.position;
-            float radius = Mathf.Max(1.2f, BaseBounds(baseGoo).extents.x + 0.9f);
+            float radius = Mathf.Max(1.2f, baseGoo.StackShape().extentX + 0.9f);
             float start = Random.value * Mathf.PI * 2f;
             for (int i = 0; i < 8; i++)
             {
@@ -211,6 +229,7 @@ namespace GoodForBusiness.Slimes
             if (HasRiders(goo)) DropAll(goo, StackLeave.BaseDied.ToString());
             if (ByRider.TryGetValue(goo, out var stack))
             {
+                SetRiderNap(goo, false);
                 ByRider.Remove(goo);
                 stack.Riders.Remove(goo);
                 stack.Heights.Remove(goo);
@@ -229,6 +248,7 @@ namespace GoodForBusiness.Slimes
             {
                 Scratch.Clear();
                 foreach (var s in ByBase.Values) Scratch.Add(s);
+                _haveSignals = false;
                 foreach (var s in Scratch) Check(s, round);
                 Scratch.Clear();
             }
@@ -257,11 +277,15 @@ namespace GoodForBusiness.Slimes
                 var f = r.StackFactsNow(round, monster, true);
                 f.Held = false;
                 var why = StackRules.BreakReason(f, baseFacts, false, moved);
-                if (why == StackLeave.None && r.StackLeaseOver) why = StackLeave.JobCheck;
+                if (why == StackLeave.None && r.StackLeaseOver)
+                {
+                    if (!_haveSignals) { _checkSignals = NapHost.FreshSignals(); _haveSignals = true; }
+                    if (r.StackLeaseLeave(_checkSignals)) why = StackLeave.JobCheck;
+                }
                 if (why != StackLeave.None) Leave(r, why);
             }
             if (stack.Riders.Count == 0) { ByBase.Remove(b); return; }
-            if (Time.time >= stack.HopAt)
+            if (Time.time >= stack.HopAt && !b.IsNapping)
             {
                 stack.HopAt = Time.time + StackRules.NextHop(Random.value);
                 stack.Riders[stack.Riders.Count - 1].Sync?.StackHopClientRpc();

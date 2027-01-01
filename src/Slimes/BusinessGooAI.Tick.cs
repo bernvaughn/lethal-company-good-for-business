@@ -14,6 +14,7 @@ namespace GoodForBusiness.Slimes
         public override void DoAIInterval()
         {
             _napIdleMark = false;
+            _napHopKeep = false;
             try
             {
                 if (!IsServer || isEnemyDead || Captured || _holdHost) return;
@@ -66,7 +67,7 @@ namespace GoodForBusiness.Slimes
             if (IsAway) return true;
             round = StartOfRound.Instance;
             if (round == null || round.currentLevel == null) return true;
-            if (_hopper != null && _hopper.IsHopping) return true;
+            if (_hopper != null && _hopper.IsHopping) { _napHopKeep = true; return true; }
             using (FrameWatch.Time("chores idle danger")) if (TickIdleDanger(round)) return true;
             using (FrameWatch.Time("chores flea")) { if (FleaInsideTick()) return true; if (FleaComeTick()) return true; }
             return false;
@@ -198,7 +199,7 @@ namespace GoodForBusiness.Slimes
             if (!tick.JobsOff && Kind == SlimeType.Rescue && HungToDryApi.Available && RunRescue(round, tick.TripMonster, tick.TripTurn)) return true;
             if (Kind == SlimeType.Medic && RunMedicCall(round, tick.JobsOff)) return true;
             if (MedicMealTick()) return true;
-            if (IsTooBig) { RunTooBig(round, tick.Monster, tick.TurnBack); return true; }
+            if (IsTooBig) { if (StackBaseStays()) return true; RunTooBig(round, tick.Monster, tick.TurnBack); return true; }
             return false;
         }
 
@@ -245,7 +246,7 @@ namespace GoodForBusiness.Slimes
             var action = SlimeWander.Decide(wanderIn, out var turnReason);
             NapStoreTurnBack(tick.TurnBack);
             ApplyWanderAction(action, turnReason, wanderIn, round, tick.MonsterWho);
-            if ((action == WanderAction.Stay || action == WanderAction.KeepWandering) && _mode == Mode.Idle) NapMarkIdle();
+            if ((action == WanderAction.Stay || action == WanderAction.KeepWandering) && NapIdleMode(tick.TripGoal)) NapMarkIdle();
         }
 
         private void ApplyWanderAction(WanderAction action, ReturnReason turnReason, WanderInput wanderIn,

@@ -1,3 +1,4 @@
+using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using Xunit;
 
@@ -556,6 +557,180 @@ namespace GoodForBusiness.Tests
             int ink = 0;
             foreach (var b in g) if (b) ink++;
             Assert.InRange(ink, 100, 32 * 32 - 100);
+        }
+    }
+
+    public class NapRefusalTests
+    {
+        private static NapInput Calm() => new NapInput { GrownOrTooBig = true, Alive = true, PlanResting = true };
+
+        [Fact]
+        public void RefusalNamesEachReason()
+        {
+            var cases = new (System.Func<NapInput, NapInput> set, NapRefusal want)[]
+            {
+                (i => { i.GrownOrTooBig = false; return i; }, NapRefusal.NotGrown), (i => { i.Captured = true; return i; }, NapRefusal.Held),
+                (i => { i.SeatRider = true; return i; }, NapRefusal.Rider), (i => { i.FedRecently = true; return i; }, NapRefusal.Fed),
+                (i => { i.HopInFlight = true; return i; }, NapRefusal.Moving), (i => { i.HasJobOrTrip = true; return i; }, NapRefusal.Job),
+                (i => { i.Fleeing = true; return i; }, NapRefusal.Fleeing), (i => { i.Launching = true; return i; }, NapRefusal.Launching),
+                (i => { i.InShaft = true; return i; }, NapRefusal.Shaft), (i => { i.Recall = true; return i; }, NapRefusal.Recall),
+                (i => { i.ShipInTransit = true; return i; }, NapRefusal.ShipTransit), (i => { i.Dancing = true; return i; }, NapRefusal.Dancing),
+                (i => { i.CasinoOrCookingBusy = true; return i; }, NapRefusal.Busy), (i => { i.MonsterInside = true; return i; }, NapRefusal.Monster),
+                (i => { i.PlayerInside = true; return i; }, NapRefusal.Player), (i => { i.BadPlace = true; return i; }, NapRefusal.BadPlace),
+            };
+            foreach (var c in cases) Assert.Equal(c.want, NapRules.Refusal(c.set(Calm())));
+            Assert.Equal(NapRefusal.None, NapRules.Refusal(Calm()));
+        }
+
+        [Fact]
+        public void AHopKeepsARunningClockAndDoesNotStartOne()
+        {
+            var running = new NapClock(7);
+            running.NoteIdle(0f);
+            running.NoteHop();
+            Assert.True(running.Due(NapRules.IdleMax));
+            var stopped = new NapClock(7);
+            stopped.NoteHop();
+            Assert.False(stopped.Counting);
+        }
+
+        [Fact]
+        public void HeadHomeAndWanderSwitchWakeEveryKind()
+        {
+            var a = new NapSignals();
+            var b = a; b.HeadHome = 1;
+            var c = a; c.WanderSwitch = 1;
+            foreach (SlimeType k in System.Enum.GetValues(typeof(SlimeType)))
+            {
+                Assert.NotEqual(NapSignals.VersionFor(k, false, a), NapSignals.VersionFor(k, false, b));
+                Assert.NotEqual(NapSignals.VersionFor(k, false, a), NapSignals.VersionFor(k, false, c));
+            }
+            Assert.NotEqual(NapSignals.VersionFor(SlimeType.Porter, true, a), NapSignals.VersionFor(SlimeType.Porter, true, b));
+        }
+
+        [Fact]
+        public void FirstChangeNamesTheCounter()
+        {
+            var a = new NapSignals();
+            var b = a; b.ItemGeneration = 3;
+            Assert.Equal("items", NapSignals.FirstChange(SlimeType.Porter, false, a, b));
+            Assert.Equal("none", NapSignals.FirstChange(SlimeType.Medic, false, a, b));
+            var m = a; m.MonsterBand = 2;
+            Assert.Equal("monsters", NapSignals.FirstChange(SlimeType.Medic, false, a, m));
+        }
+    }
+}
+
+namespace GoodForBusiness.Tests
+{
+    using System;
+    using GoodForBusiness.Logic;
+    using Xunit;
+
+    public class NapWakeTests
+    {
+        [Fact]
+        public void EveryReasonMapsToItsShow()
+        {
+            foreach (WakeReason r in Enum.GetValues(typeof(WakeReason)))
+            {
+                var want = WakeShow.Short;
+                switch (r)
+                {
+                    case WakeReason.Job: case WakeReason.Backstop: case WakeReason.Rested: case WakeReason.Player: case WakeReason.Look: want = WakeShow.Full; break;
+                    case WakeReason.Hit: case WakeReason.Hold: case WakeReason.Despawn: want = WakeShow.None; break;
+                }
+                Assert.Equal(want, NapWake.ShowFor(r));
+            }
+            Assert.Equal(WakeShow.Short, NapWake.ShowFor(WakeReason.Recall));
+            Assert.Equal(WakeShow.Short, NapWake.ShowFor(WakeReason.TakeOff));
+            Assert.Equal(WakeShow.Short, NapWake.ShowFor(WakeReason.Landing));
+            Assert.Equal(WakeShow.Short, NapWake.ShowFor(WakeReason.Danger)); // the small wake-up, never a yawn
+        }
+
+        [Fact]
+        public void FullTimelineIsYawnStretchOneBlink()
+        {
+            Assert.Equal(WakeFace.Asleep, NapWake.Face(WakeShow.Full, -0.1f));
+            Assert.Equal(WakeFace.Yawn, NapWake.Face(WakeShow.Full, 0.3f));
+            Assert.Equal(WakeFace.Own, NapWake.Face(WakeShow.Full, 0.8f));
+            int blinks = 0; var last = WakeFace.Own;
+            for (float t = 0f; t < 1.2f; t += 0.01f) { var f = NapWake.Face(WakeShow.Full, t); if (f == WakeFace.Asleep && last != WakeFace.Asleep) blinks++; last = f; }
+            Assert.Equal(1, blinks);
+            Assert.InRange(NapWake.FullSeconds, 0.9f, 1.1f);
+            Assert.True(NapWake.Done(WakeShow.Full, NapWake.FullSeconds));
+            Assert.False(NapWake.Done(WakeShow.Full, 0.5f));
+            float peak = 0f;
+            for (float t = 0f; t <= 1f; t += 0.005f) peak = Math.Max(peak, NapWake.Height(WakeShow.Full, t));
+            Assert.InRange(peak, 1.119f, 1.121f);
+            Assert.Equal(1f, NapWake.Height(WakeShow.Full, 0f));
+            Assert.Equal(1f, NapWake.Height(WakeShow.Full, 0.9f));
+        }
+
+        [Fact]
+        public void ShortAndNoneHaveNoYawnNoSound()
+        {
+            for (float t = -0.2f; t < 1f; t += 0.01f) Assert.NotEqual(WakeFace.Yawn, NapWake.Face(WakeShow.Short, t));
+            Assert.Equal(WakeFace.Asleep, NapWake.Face(WakeShow.Short, 0.35f));
+            Assert.Equal(WakeFace.Own, NapWake.Face(WakeShow.Short, 0.1f));
+            Assert.Equal(WakeFace.Own, NapWake.Face(WakeShow.None, 0.1f));
+            Assert.Equal(1f, NapWake.Height(WakeShow.None, 0.2f));
+            Assert.False(NapWake.HasSound(WakeShow.Short));
+            Assert.False(NapWake.HasSound(WakeShow.None));
+            Assert.True(NapWake.HasSound(WakeShow.Full));
+        }
+
+        [Fact]
+        public void DelayIsPerSlimeAndInRange()
+        {
+            var seen = new System.Collections.Generic.HashSet<float>();
+            for (ulong id = 1; id < 60; id++)
+            {
+                float f = NapWake.DelaySeconds(id, WakeShow.Full), s = NapWake.DelaySeconds(id, WakeShow.Short);
+                Assert.InRange(f, 0f, NapWake.FullDelayMax);
+                Assert.InRange(s, 0f, NapWake.ShortDelayMax);
+                Assert.Equal(f, NapWake.DelaySeconds(id, WakeShow.Full));
+                seen.Add(f);
+            }
+            Assert.True(seen.Count > 20);
+            Assert.Equal(0f, NapWake.DelaySeconds(5, WakeShow.None));
+            Assert.Equal(0f, NapWake.DelaySeconds(5, WakeShow.Short, true));
+        }
+
+        [Fact]
+        public void ScaredOrHurtCancelsAndFarSlimesSkip()
+        {
+            Assert.True(NapWake.Cancels(SlimeEmotion.Scared));
+            Assert.True(NapWake.Cancels(SlimeEmotion.Hurt));
+            Assert.False(NapWake.Cancels(SlimeEmotion.Happy));
+            Assert.True(NapWake.IsDanger(WakeReason.Danger));
+            Assert.True(NapWake.Shows(true, 10f));
+            Assert.False(NapWake.Shows(false, 10f));
+            Assert.False(NapWake.Shows(true, 41f));
+        }
+
+        [Fact]
+        public void YawnSamplesAreSoftAndClickFree()
+        {
+            for (int v = 0; v < NapYawn.Variants; v++)
+            {
+                var d = NapYawn.Samples(v);
+                Assert.Equal((int)(NapYawn.SampleRate * NapYawn.Seconds), d.Length);
+                Assert.Equal(0f, d[0]); Assert.Equal(0f, d[d.Length - 1]);
+                float max = 0f; foreach (var x in d) max = Math.Max(max, Math.Abs(x));
+                Assert.InRange(max, NapYawn.Peak - 0.01f, NapYawn.Peak + 0.01f);
+            }
+        }
+
+        [Fact]
+        public void YawnFaceHasSleepEyesAndRoundCentredMouth()
+        {
+            for (float u = 0f; u <= 1f; u += 0.02f)
+                for (float v = 0f; v <= 1f; v += 0.02f)
+                    Assert.Equal(SlimeShape.IsEye(u, v, SlimeEmotion.Asleep), SlimeShape.IsEye(u, v, SlimeEmotion.Yawn));
+            Assert.True(SlimeShape.IsMouth(0.5f, SlimeShape.YawnMouthV, SlimeEmotion.Yawn));
+            Assert.False(SlimeShape.IsMouth(0.5f, 0.50f, SlimeEmotion.Asleep)); // no line mouth at the centre
+            Assert.True(SlimeShape.IsMouth(SlimeShape.AsleepMouthU, SlimeShape.AsleepMouthV, SlimeEmotion.Asleep));
         }
     }
 }

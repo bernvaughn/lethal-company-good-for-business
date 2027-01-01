@@ -203,7 +203,11 @@ namespace GoodForBusiness.Slimes
             PrewarmAsleep(kind, donor);
         }
 
-        public static void PrewarmAsleep(SlimeType kind, Material? donor) => Queue(MakeKey(kind, SlimeEmotion.Asleep, false), donor);
+        public static void PrewarmAsleep(SlimeType kind, Material? donor)
+        {
+            Queue(MakeKey(kind, SlimeEmotion.Asleep, false), donor);
+            Queue(MakeKey(kind, SlimeEmotion.Yawn, false), donor);
+        }
 
         /// <summary>True when the face for this emotion is already built, so a swap costs nothing.</summary>
         public static bool FaceReady(SlimeType kind, SlimeEmotion emotion, bool open = false)
@@ -289,7 +293,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>The open mouth only shows with the Happy eyes. This is the key the cache uses.</summary>
         private static (SlimeType, SlimeEmotion, bool, EyeStyle, bool, float, float) MakeKey(SlimeType kind, SlimeEmotion emotion, bool open)
         {
-            if (open && emotion != SlimeEmotion.Hurt && emotion != SlimeEmotion.Scared && emotion != SlimeEmotion.Dead && emotion != SlimeEmotion.Watching && emotion != SlimeEmotion.Asleep) emotion = SlimeEmotion.Happy;
+            if (open && emotion != SlimeEmotion.Hurt && emotion != SlimeEmotion.Scared && emotion != SlimeEmotion.Dead && emotion != SlimeEmotion.Watching && emotion != SlimeEmotion.Asleep && emotion != SlimeEmotion.Yawn) emotion = SlimeEmotion.Happy;
             else open = false;
             var style = GoodForBusinessPlugin.ModConfig.EyeStyle.Value;
             bool recess = style == EyeStyle.Recess;
