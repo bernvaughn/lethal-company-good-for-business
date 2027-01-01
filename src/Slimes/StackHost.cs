@@ -81,6 +81,7 @@ namespace GoodForBusiness.Slimes
 
         public static void Reset()
         {
+            // Leaving the save: the whole table goes at once, so no per-rider leave line.
             ByBase.Clear();
             ByRider.Clear();
             BusinessGooAI.ClearSeatTable();
@@ -357,18 +358,29 @@ namespace GoodForBusiness.Slimes
         public static void Leave(BusinessGooAI rider, string why)
         {
             if (!ByRider.TryGetValue(rider, out var stack)) return;
-            ByRider.Remove(rider);
-            stack.Riders.Remove(rider);
-            stack.Heights.Remove(rider);
+            RemoveRider(rider, stack, why);
             rider.StackCooldown();
-            SetRiderNap(rider, false);
             var sync = rider.Sync;
             if (sync != null && sync.IsSpawned && IsOwnHold(sync))
             {
                 var round = StartOfRound.Instance;
                 sync.ForceRelease(round != null ? HopOffSpot(round, stack.Base, rider) : (Vector3?)null);
             }
+            FinishLeave(stack);
+        }
+
+        /// <summary>The one place a rider leaves the maps. It clears the nap and always writes the leave line.</summary>
+        private static void RemoveRider(BusinessGooAI rider, Stack stack, string why)
+        {
+            ByRider.Remove(rider);
+            stack.Riders.Remove(rider);
+            stack.Heights.Remove(rider);
+            SetRiderNap(rider, false);
             if (ModLog.DebugOn) ModLog.Debug($"Slime stack left{(stack.Ship ? " (ship, " : " (")}{why}): {rider.Kind} slime.");
+        }
+
+        private static void FinishLeave(Stack stack)
+        {
             if (stack.Riders.Count == 0) ByBase.Remove(stack.Base);
             else Reseat(stack);
         }
@@ -430,6 +442,9 @@ namespace GoodForBusiness.Slimes
         public static bool InShipStack(BusinessGooAI goo) =>
             (ByRider.TryGetValue(goo, out var r) && r.Ship) || (ByBase.TryGetValue(goo, out var b) && b.Ship);
 
+        /// <summary>True when round end must leave this rider seated (a ship rider).</summary>
+        public static bool KeepsAtRoundEnd(BusinessGooAI goo) => ByRider.TryGetValue(goo, out var r) && StackRules.RoundEndKeeps(r.Ship ? StackPlace.Ship : StackPlace.Surface);
+
         public static bool IsShipRider(BusinessGooAI goo) => ByRider.TryGetValue(goo, out var r) && r.Ship;
         public static void OnScared(BusinessGooAI goo) { if (IsRider(goo)) Leave(goo, StackLeave.Scared); else if (HasRiders(goo)) DropAll(goo, StackLeave.GiantBusy.ToString()); }
 
@@ -439,11 +454,8 @@ namespace GoodForBusiness.Slimes
             if (HasRiders(goo)) DropAll(goo, StackLeave.BaseDied.ToString());
             if (ByRider.TryGetValue(goo, out var stack))
             {
-                SetRiderNap(goo, false);
-                ByRider.Remove(goo);
-                stack.Riders.Remove(goo);
-                stack.Heights.Remove(goo);
-                if (stack.Riders.Count == 0) ByBase.Remove(stack.Base); else Reseat(stack);
+                RemoveRider(goo, stack, StackLeave.Despawned.ToString());
+                FinishLeave(stack);
             }
         }
 
@@ -507,7 +519,7 @@ namespace GoodForBusiness.Slimes
                 if (r == null || r.Sync == null || !r.Sync.IsSpawned || !IsOwnHold(r.Sync))
                 {
                     // Someone else took the rider, or it was released: forget it.
-                    if (r != null) { ByRider.Remove(r); stack.Riders.Remove(r); stack.Heights.Remove(r); }
+                    if (r != null) RemoveRider(r, stack, StackLeave.HoldLost.ToString());
                     continue;
                 }
                 var f = r.StackFactsNow(round, monster, true);

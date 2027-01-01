@@ -420,6 +420,13 @@ namespace GoodForBusiness.Slimes
         internal void ForceRelease(Vector3? placeAt = null)
         {
             if (!IsServer || !IsSpawned || !IsHeldAny) return;
+            var rideGoo = GetComponent<BusinessGooAI>();
+            if (rideGoo != null && StackHost.IsRider(rideGoo))
+            {
+                // A stack rider never loses its seat silently. The leave writes its line and releases the hold.
+                StackHost.Leave(rideGoo, StackLeave.HoldLost);
+                if (!IsHeldAny) return;
+            }
             var round = StartOfRound.Instance;
             try
             {
@@ -503,6 +510,7 @@ namespace GoodForBusiness.Slimes
             var outcome = HoldRules.AtTakeoff(HoldKind, InShipBounds(transform.position), GetComponent<BusinessGooAI>() == null);
             if (outcome == HoldTakeoff.None) return;
             if (outcome != HoldTakeoff.LeaveBehind) { ForceRelease(); return; }
+            if (own != null) StackHost.Leave(own, StackLeave.ShipTakeoff);
             ClearHoldValues();
             ModLog.Info($"Slime left behind: {Growth.KindName(kind)}.");
             LeftBehindClientRpc((int)kind);
@@ -607,6 +615,7 @@ namespace GoodForBusiness.Slimes
             {
                 // The player's hand took it. Clear the creature's carry and the hold without moving the slime.
                 DropHeldClientRpc(true);
+                if (goo != null) StackHost.Leave(goo, StackLeave.Held);
                 ClearHoldValues();
                 return;
             }
