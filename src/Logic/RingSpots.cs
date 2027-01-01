@@ -38,6 +38,8 @@ namespace GoodForBusiness.Logic
             public int PointsTried;
             /// <summary>The real distance from the hull of the farthest spot placed (0 when none).</summary>
             public float FarthestPlaced;
+            /// <summary>The farthest wanted distance (metres from the hull) for this herd size.</summary>
+            public float Reach;
             public SearchEnd End;
         }
 
@@ -73,12 +75,18 @@ namespace GoodForBusiness.Logic
 
         public static Result Plan(IReadOnlyList<float> radii, (float x, float z) hullMin, (float x, float z) hullMax, (float x, float z) laneDir,
             IReadOnlyList<(float x, float z, float r)> claimed, Func<(float x, float z), float, bool> isValid,
-            float minGap, float firstMax, float maxGap, float widenStep, float margin, float cramGap, float step = 2f, int sectors = DefaultSectors, Func<bool>? stop = null, float startBand = 0f, IReadOnlyList<(float x, float z)?>? aims = null)
+            float minGap, float firstMax, float maxGap, float widenStep, float margin, float cramGap, float step = 2f, int sectors = DefaultSectors, Func<bool>? stop = null, float startBand = 0f, IReadOnlyList<(float x, float z)?>? aims = null, int seed = 0)
         {
             int n = radii.Count;
             var res = new Result { Spots = new (float x, float z)?[n], Sectors = sectors, SpacingUsed = margin };
             if (n == 0) return res;
             maxGap = Math.Max(maxGap, firstMax);
+            // Each slime wants its own distance from the hull, drawn from a range that grows with the herd (never above the first band).
+            float reach = LandingScatter.Reach(n, minGap, Math.Min(firstMax, maxGap));
+            res.Reach = reach;
+            var want = new float[n];
+            for (int i = 0; i < n; i++) want[i] = LandingScatter.Want(new Random(LandingScatter.Seed(seed, i)), minGap, reach);
+            var ranked = new List<(float score, float d, float x, float z, int id)>();
             widenStep = Math.Max(1f, widenStep);
             cramGap = Math.Min(cramGap, margin);
             var centre = ((hullMin.x + hullMax.x) * 0.5f, (hullMin.z + hullMax.z) * 0.5f);
@@ -110,6 +118,8 @@ namespace GoodForBusiness.Logic
 
             void Round(float band, float gap)
             {
+                // The cram rounds pack tight, so they go nearest-first as before. Every other round scatters.
+                bool scatter = gap >= margin;
                 foreach (int s in order)
                 {
                     if (res.Spots[s].HasValue) continue;
@@ -118,9 +128,16 @@ namespace GoodForBusiness.Logic
                     for (int k = 0; k < sectors; k++)
                     {
                         int sec = aimSector >= 0 ? NearestFirst(aimSector, sectors, k) : sectorOrder[(cursor + k) % sectors];
-                        foreach (var c in perSector[sec])
+                        // Near the wanted distance first, with a small seeded jitter so the angle varies inside the sector.
+                        ranked.Clear();
+                        foreach (var c0 in perSector[sec])
                         {
-                            if (c.d > band) break;
+                            if (c0.d > band) break;
+                            ranked.Add((scatter ? Math.Abs(c0.d - want[s]) + LandingScatter.Jitter(seed, c0.id) * LandingScatter.JitterMeters : c0.d, c0.d, c0.x, c0.z, c0.id));
+                        }
+                        ranked.Sort((a, b) => { int q = a.score.CompareTo(b.score); return q != 0 ? q : a.id.CompareTo(b.id); });
+                        foreach (var c in ranked)
+                        {
                             if (r >= failedAt[c.id]) continue;
                             bool clear = true;
                             foreach (var t in taken)
@@ -194,10 +211,10 @@ namespace GoodForBusiness.Logic
         /// </summary>
         public static TwoPassResult PlanTwoPass(IReadOnlyList<float> radii, (float x, float z) hullMin, (float x, float z) hullMax, (float x, float z) laneDir,
             IReadOnlyList<(float x, float z, float r)> claimed, Func<(float x, float z), float, bool> strictValid, Func<(float x, float z), float, bool> looseValid,
-            float minGap, float firstMax, float maxGap, float widenStep, float margin, float cramGap, float step = 2f, int sectors = DefaultSectors, Func<bool>? stop = null, float startBand = 0f, IReadOnlyList<(float x, float z)?>? aims = null)
+            float minGap, float firstMax, float maxGap, float widenStep, float margin, float cramGap, float step = 2f, int sectors = DefaultSectors, Func<bool>? stop = null, float startBand = 0f, IReadOnlyList<(float x, float z)?>? aims = null, int seed = 0)
         {
             int n = radii.Count;
-            var strict = Plan(radii, hullMin, hullMax, laneDir, claimed, strictValid, minGap, firstMax, maxGap, widenStep, margin, cramGap, step, sectors, stop, startBand, aims);
+            var strict = Plan(radii, hullMin, hullMax, laneDir, claimed, strictValid, minGap, firstMax, maxGap, widenStep, margin, cramGap, step, sectors, stop, startBand, aims, seed);
             var res = new TwoPassResult { Spots = new (float x, float z)?[n], Loose = new bool[n], Strict = strict };
             var left = new List<int>();
             var claims2 = new List<(float x, float z, float r)>(claimed);
@@ -218,7 +235,7 @@ namespace GoodForBusiness.Logic
             for (int k = 0; k < rr.Length; k++) rr[k] = radii[left[k]];
             var aims2 = new (float x, float z)?[left.Count];
             for (int k = 0; k < aims2.Length; k++) aims2[k] = aims != null && left[k] < aims.Count ? aims[left[k]] : null;
-            var second = Plan(rr, hullMin, hullMax, laneDir, claims2, looseValid, minGap, firstMax, maxGap, widenStep, margin, cramGap, step, sectors, stop, startBand, aims2);
+            var second = Plan(rr, hullMin, hullMax, laneDir, claims2, looseValid, minGap, firstMax, maxGap, widenStep, margin, cramGap, step, sectors, stop, startBand, aims2, LandingScatter.Seed(seed, 1));
             res.LoosePass = second;
             for (int k = 0; k < left.Count; k++)
                 if (second.Spots[k].HasValue) { res.Spots[left[k]] = second.Spots[k]; res.Loose[left[k]] = true; res.LooseCount++; }

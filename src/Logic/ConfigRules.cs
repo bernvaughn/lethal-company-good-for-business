@@ -51,7 +51,7 @@ namespace GoodForBusiness.Logic
         public const float LaunchMinMetersDefault = 10f;
         public const float LaunchMaxMetersMin = 4f;
         public const float LaunchMaxMetersMax = 60f;
-        public const float LaunchMaxMetersDefault = 20f;
+        public const float LaunchMaxMetersDefault = 45f;
         public const float OrbitMinDefault = 20f, OrbitMinMin = 10f, OrbitMinMax = 60f;
         public const float OrbitMaxDefault = 85f, OrbitMaxMin = 30f, OrbitMaxMax = 200f;
         public const float OrbitBandMinWidth = 10f;
