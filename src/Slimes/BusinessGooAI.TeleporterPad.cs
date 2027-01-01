@@ -76,7 +76,7 @@ namespace GoodForBusiness.Slimes
             _lastIndoorMove = now;
             _lastResorts.Clear();
             _narrowCount = 0;
-            _backoff.Hopped();
+            _backoff.Reset();
             _standoff.Reset();
             _crowd.Success();
             _noFloor.Reset();
