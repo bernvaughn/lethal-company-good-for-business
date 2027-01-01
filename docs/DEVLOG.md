@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Taller slime stacks (2027-01-01, build 6616a3e)
+
+- Caps 8 (giant) and 5 (grown) replace 3/3. The surface measures headroom with one sphere cast (`StackHost.SurfaceHeadroomFor`); the fit path (`StackTop` + `FitsUnder`) is shared with the ship. The hidden break: the client seat table had 4 slots, so seat 4 and up lost the nap squash. Now `MaxStack = cap + 1`. Benchmarks: wake checks per napper are flat in stack height; one cast per stack formed. Feed reach ends at rider 4 on the largest giant; scan range (10 m) covers all 8 from beside the base. Not play-tested.
 ### Napping slime invites a rider (play test 2027-01-01, build 6616a3e)
 
 - The sleeper decides. `BeginNap` enrolls the host in `StackHost`'s `StackInviteQueue` (pure, `src/Logic`); `WakeNap`, `NapHandToSeat` and `OnDespawn` remove it. `StackHost.Tick` runs `InviteTick` before the `ByBase.Count == 0` return, or no first stack would ever form. At most `InvitesPerFrame` (2) hosts per frame, oldest due first; each retries in 15 to 30 s (`NextInvite`).

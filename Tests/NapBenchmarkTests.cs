@@ -284,5 +284,24 @@ namespace GoodForBusiness.Tests
             Assert.True(after.DrivePerFrame < before.DrivePerFrame);
             Assert.True(after.AiPerSecond < before.AiPerSecond);
         }
+
+        [Fact]
+        public void CappedStacksNapWithNoMoreWorkPerNapperThanThreeRiders()
+        {
+            // A napping rider runs no drive and no search: its one cost is the wake check on the herd timer. Per napper that cost is flat in the stack height.
+            static double PerNapper(int riders)
+            {
+                var f = new StackFacts { Grown = true, ShipLanded = true, Resting = true, Size = 1f };
+                long checks = 0;
+                int frames = 3600, every = (int)(StackRules.WakeSeconds * 60);
+                for (int fr = 0; fr < frames; fr++)
+                    if (fr % every == 0) for (int r = 0; r < riders; r++) { checks++; StackRules.BreakReason(f, f, false, false); }
+                return checks / (double)riders / frames;
+            }
+            double three = PerNapper(3), giant = PerNapper(StackRules.MaxGiantRiders), grown = PerNapper(StackRules.MaxGrownRiders);
+            _out.WriteLine($"wake checks per napper per frame: 3 riders {three:0.0000}, grown cap {grown:0.0000}, giant cap {giant:0.0000}");
+            Assert.True(giant <= three + 1e-12);
+            Assert.True(grown <= three + 1e-12);
+        }
     }
 }
