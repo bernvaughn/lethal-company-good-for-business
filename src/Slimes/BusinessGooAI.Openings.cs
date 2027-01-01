@@ -39,7 +39,7 @@ namespace GoodForBusiness.Slimes
             var pos = transform.position;
             float r = BodyRadius;
             if (ShipClearance.DoorZone(pos, r)) return; // the ship's exit door has its own rule (ClearDoorway)
-            if (!ShipWalkMap.OverlapsOpening(pos, r, out float width)) { SetOpeningHold(0f); _noOpeningSpotLogged = false; return; }
+            if (!OpeningMustClear(round, out float width)) { SetOpeningHold(0f); _noOpeningSpotLogged = false; return; }
             if (CrowdResting(round)) { SetOpeningHold(width); return; }
             if (!BeginSearch(out var turn))
             {
