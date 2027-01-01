@@ -166,6 +166,7 @@ namespace GoodForBusiness.Logic
         private readonly int[] _counts = new int[Enum.GetValues(typeof(HopRefusal)).Length];
 
         public void Add(HopRefusal r) => _counts[(int)r]++;
+        public int Count(HopRefusal r) => _counts[(int)r];
         public void Reset() => Array.Clear(_counts, 0, _counts.Length);
 
         public HopRefusal Top

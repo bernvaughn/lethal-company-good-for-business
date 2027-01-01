@@ -144,6 +144,81 @@ namespace GoodForBusiness.Tests
 
         private static string Line(int n, Result r) => FormattableString.Invariant($"{n} slimes: avg {r.AvgMs:0.000} ms, max {r.MaxMs:0.00} ms (printed only), drive calls/frame {r.DrivePerFrame:0.0} (worst {r.WorstDrive}), A* expansions/frame {r.ExpandedPerFrame:0.0} (worst {r.WorstExpanded}), plans {r.Plans} (worst/frame {r.WorstPlans}), deferred {r.Deferred}, scans/s {r.ScansPerSecond:0.00}, {r.KbPerFrame:0.00} KB/frame");
 
+        // ---- The Gordion case (round five) ----
+        // 44 slimes: 16 riders, 20 napping, 8 awake. Three of the awake are stuck behind a blocker that refuses every candidate with PathBlocked.
+        // Modelled costs come from the play-test log, not a clock: 6,567 room tests in 5 s at 33 fps (165 frames) cost 2.45 ms per frame, so one room
+        // test costs 0.062 ms; the path sweep adds 0.53/0.84 of that. The rest of the mod is the landing average 4.61 minus room test 0.84 and sweep 0.53.
+        private const double RoomTestMs = 2.45 * 165 / 6567 * (1 + 0.53 / 0.84);
+        private const double ModBaseMs = 4.61 - 0.84 - 0.53;
+
+        private sealed class GordionResult
+        {
+            public long RoomTests, RiderTests, SleeperTests;
+            public double RoomTestCost, ModAvg, LongestWait;
+        }
+
+        private static GordionResult RunGordion(bool after)
+        {
+            const int frames = 300 * 60;
+            const float dt = 1f / 60f;
+            var res = new GordionResult();
+            var retry = new HopRetry[3];
+            var lastTry = new float[3];
+            var nextTry = new float[3];
+            for (int i = 0; i < 3; i++) { retry[i] = new HopRetry(); lastTry[i] = 0f; nextTry[i] = 0.1f * i; }
+            var freeNext = new float[5];
+            for (int i = 0; i < 5; i++) freeNext[i] = 0.2f * i;
+            var start = (10f, 10f);
+            var goal = (54f, 10f); // 44 m away
+            var block = (11f, 10f);
+            for (int f = 0; f < frames; f++)
+            {
+                float now = f * dt;
+                long before = res.RoomTests;
+                // Riders and sleepers: the gate stops them before a search.
+                for (int i = 0; i < 36; i++)
+                    if (HopTestGate.Allowed(i < 16, i >= 16, false))
+                    {
+                        if (i < 16) res.RiderTests += 48; else res.SleeperTests += 48; // a leak would run a full search
+                    }
+                for (int i = 0; i < 3; i++)
+                {
+                    if (now < nextTry[i]) continue;
+                    if (after && retry[i].Waiting(now, start, goal)) { nextTry[i] = now + retry[i].Left(now); continue; }
+                    res.RoomTests += HopSearchCountTests.Search(_ => HopSearchCountTests.Why.PathBlocked, true, after, out _);
+                    res.LongestWait = Math.Max(res.LongestWait, now - lastTry[i]);
+                    lastTry[i] = now;
+                    if (after) { retry[i].Refused(now, start, goal, block); nextTry[i] = now + retry[i].Left(now); }
+                    else nextTry[i] = now + 0.3f; // before: the next plan tick
+                }
+                for (int i = 0; i < 5; i++)
+                {
+                    if (now < freeNext[i]) continue;
+                    res.RoomTests += HopSearchCountTests.Search(c => c < 2 ? HopSearchCountTests.Why.OtherSlime : HopSearchCountTests.Why.Pass, true, after, out _);
+                    freeNext[i] = now + 1.2f; // one hop in flight, then rest
+                }
+                res.RoomTestCost += (res.RoomTests - before) * RoomTestMs;
+            }
+            res.RoomTestCost /= frames;
+            res.ModAvg = ModBaseMs + res.RoomTestCost;
+            return res;
+        }
+
+        [Fact]
+        public void GordionCaseStaysUnderTheRoomTestBudget()
+        {
+            var before = RunGordion(false);
+            var after = RunGordion(true);
+            _out.WriteLine(FormattableString.Invariant($"Gordion before: room tests {before.RoomTests}, modelled room test {before.RoomTestCost:0.000} ms/frame, modelled mod avg {before.ModAvg:0.00} ms (printed only)"));
+            _out.WriteLine(FormattableString.Invariant($"Gordion after:  room tests {after.RoomTests}, modelled room test {after.RoomTestCost:0.000} ms/frame, modelled mod avg {after.ModAvg:0.00} ms, longest wait {after.LongestWait:0.00} s"));
+            Assert.True(after.RoomTestCost < 0.5, "modelled room test cost per frame " + after.RoomTestCost);
+            Assert.True(after.ModAvg < 4.0, "modelled mod average " + after.ModAvg);
+            Assert.Equal(0, after.RiderTests); // riders and sleepers make no room tests
+            Assert.Equal(0, after.SleeperTests);
+            Assert.True(after.LongestWait <= HopBackoff.Cap + 0.1, "longest wait " + after.LongestWait);
+            Assert.True(after.RoomTests * 5 < before.RoomTests, "after " + after.RoomTests + " before " + before.RoomTests);
+        }
+
         [Fact]
         public void FortyEightSlimesStayInsideTheWorkLimits()
         {

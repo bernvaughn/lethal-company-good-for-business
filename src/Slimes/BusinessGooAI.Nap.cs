@@ -13,6 +13,7 @@ namespace GoodForBusiness.Slimes
     public partial class BusinessGooAI
     {
         private bool _napping;
+        private readonly NapHoldBackoff _napHold = new NapHoldBackoff();
         private NapClock? _napClock;
         private bool _napIdleMark;
         private float _napRestEnd, _napBackstopAt, _napFedAt = -100f, _napFloatCheckAt;
@@ -71,6 +72,9 @@ namespace GoodForBusiness.Slimes
             if (!clock.Due(now)) return;
             var round = StartOfRound.Instance;
             if (round == null) return;
+            // A held nap (overlap, keep-clear spot) is not tested again every tick: 1, 2, then 4 s, and a move of the slime ends the wait.
+            var napAt = (transform.position.x, transform.position.z);
+            if (_napHold.Waiting(now, napAt)) return;
             var facts = NapFacts(round, true);
             // A due idle slime that still walks to an idle spot stops where it stands. Idle wandering must not keep it from napping.
             if (NapRules.Settles(in facts, true))
@@ -85,10 +89,12 @@ namespace GoodForBusiness.Slimes
             {
                 // A grown slime on the deck tries one stack join first. A rider shows the nap of its base.
                 if (StackMayJoinBeforeNap(round) && StackHost.TryJoinBeforeNap(this, round)) return;
+                _napHold.Reset();
                 BeginNap();
                 return;
             }
             if (NapRules.PlaceRefusal(refusal)) _napSettled = false; // a move can cure it: one new spot
+            if (refusal == NapRefusal.Overlap || refusal == NapRefusal.KeepClear) _napHold.Held(now, napAt); else _napHold.Reset();
             NapHost.CountRefusal(refusal);
             string term = refusal == NapRefusal.Job ? ": " + NapJobTerm(round) : "";
             if (ModLog.DebugOn) ModLog.DebugRepeat("nap|refused|" + refusal, $"Nap refused ({refusal}{term}): {NapHost.RefusalCount(refusal)} so far, {NapHost.RefusalText()}.", 30f);
