@@ -19,6 +19,12 @@ namespace GoodForBusiness.Slimes
             public readonly Dictionary<BusinessGooAI, float> Heights = new Dictionary<BusinessGooAI, float>();
             public Vector3 Spot;
             public float HopAt;
+            public StackPlace Place;
+            public Vector3 LocalSpot;   // ship stack: ship-local spot, so the ship can move under it
+            public float Headroom = StackRules.OpenRoom;
+            public float Top;
+            public int KeepVersion;
+            public bool Ship => Place == StackPlace.Ship;
         }
 
         private static readonly Dictionary<BusinessGooAI, Stack> ByBase = new Dictionary<BusinessGooAI, Stack>();
@@ -29,10 +35,17 @@ namespace GoodForBusiness.Slimes
         private static float _nextWake;
         private static NapSignals _checkSignals;
         private static bool _haveSignals;
+        private static bool _wasLanded;
 
         /// <summary>Counted work: monster scans done for joins.</summary>
         public static int MonsterScans { get; private set; }
         public static int NappingRiders { get; private set; }
+
+        /// <summary>Counted work: joins made on the ship, and stacks that formed there.</summary>
+        public static int ShipJoins { get; private set; }
+        public static int ShipFormed { get; private set; }
+
+        public static int ShipStackCount { get { int n = 0; foreach (var s in ByBase.Values) if (s.Ship) n++; return n; } }
 
         public static int StackCount => ByBase.Count;
         public static int RiderCount => ByRider.Count;
@@ -44,6 +57,8 @@ namespace GoodForBusiness.Slimes
             BusinessGooAI.ClearSeatTable();
             _nextWake = 0f;
             NappingRiders = 0;
+            _wasLanded = false;
+            ShipStackSpots.Reset();
         }
 
         public static bool IsRider(BusinessGooAI goo) => ByRider.ContainsKey(goo);
@@ -71,10 +86,12 @@ namespace GoodForBusiness.Slimes
 
         // ---- Join ----
 
-        public static bool TryJoin(BusinessGooAI self, StartOfRound round, float monster)
+        public static bool TryJoin(BusinessGooAI self, StartOfRound round, float monster, bool fromDrive = false)
         {
             if (!self.IsServer || self.isEnemyDead || self.Sync == null) return false;
             var me = self.StackFactsNow(round, monster, false);
+            if (fromDrive) me.Resting = true; // the drive asks for a destination: the slime is between rests
+            if (me.InRoom) return TryJoinShip(self, me, round, monster);
             if (!StackRules.MayRide(me)) return false;
             Candidates.Clear();
             CandidateGoos.Clear();
@@ -96,10 +113,97 @@ namespace GoodForBusiness.Slimes
             return Join(self, CandidateGoos[pick]);
         }
 
-        private static bool Join(BusinessGooAI rider, BusinessGooAI baseGoo)
+        /// <summary>
+        /// A grown slime inside the ship looks for a larger grown slime in reach on the same floor. The base spot must be clear of stations
+        /// and walkways, and the stack with the newcomer must fit under the measured ceiling. At most two bases are tried; a base
+        /// spot is measured once (cached).
+        /// </summary>
+        private static bool TryJoinShip(BusinessGooAI self, in StackFacts me, StartOfRound round, float monster)
+        {
+            if (!StackRules.MayRide(me, StackPlace.Ship) || round.elevatorTransform == null) return false;
+            Candidates.Clear();
+            CandidateGoos.Clear();
+            var here = self.transform.position;
+            foreach (var g in GooSpawner.Live)
+            {
+                if (g == null || g == self || g.isEnemyDead || !g.IsSpawned || g.IsStackRider) continue;
+                var gp = g.transform.position;
+                if (FloorJump.OtherFloor(here.y, gp.y)) continue;
+                float d = Vector3.Distance(gp, here);
+                if (d > StackRules.ShipJoinReach) continue;
+                int riders = 0;
+                if (ByBase.TryGetValue(g, out var s))
+                {
+                    // A known stack is judged from its cached headroom: no physics, and a full stack never takes a pick.
+                    if (!s.Ship || !StackFitsNewcomer(s, self)) continue;
+                    riders = s.Riders.Count;
+                }
+                Candidates.Add(new StackCandidate(g.StackFactsNow(round, monster, false), riders, d));
+                CandidateGoos.Add(g);
+            }
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                int pick = StackRules.PickBase(me, Candidates, StackPlace.Ship);
+                if (pick < 0) return false;
+                var baseGoo = CandidateGoos[pick];
+                var bad = Candidates[pick].Facts;
+                bad.Dead = true; // out of the next pick
+                Candidates[pick] = new StackCandidate(bad, Candidates[pick].Riders, Candidates[pick].Distance);
+                if (!ShipFits(baseGoo, self, round, out float headroom, out float top)) continue;
+                MonsterScans++;
+                if (baseGoo.NearestMonsterDistance() < BusinessGooAI.StackMonsterRange) return false;
+                return Join(self, baseGoo, round, headroom);
+            }
+            return false;
+        }
+
+        /// <summary>The base spot is clear of keep-clear places and the stack with this newcomer fits under the ceiling.</summary>
+        private static bool ShipFits(BusinessGooAI baseGoo, BusinessGooAI newcomer, StartOfRound round, out float headroom, out float top)
+        {
+            headroom = StackRules.OpenRoom; top = 0f;
+            var foot = baseGoo.transform.position;
+            float radius = baseGoo.BodyRadiusPublic;
+            bool has = ByBase.TryGetValue(baseGoo, out var stack);
+            if (!has && ShipStackSpots.Blocked(round, foot, radius)) return false;
+            headroom = has && stack!.Ship ? stack.Headroom : ShipStackSpots.Headroom(round, foot, radius);
+            var slots = new List<StackSlot>();
+            if (has) foreach (var r in stack!.Riders) slots.Add(new StackSlot(stack.Heights[r], r.NetworkObjectId));
+            float h = newcomer.StackHeight();
+            var all = StackRules.Insert(slots, new StackSlot(h, newcomer.NetworkObjectId));
+            top = ShipTop(baseGoo.StackHeight(), all);
+            return StackRules.FitsUnder(headroom, top);
+        }
+
+        private static bool StackFitsNewcomer(Stack stack, BusinessGooAI newcomer)
+        {
+            var slots = new List<StackSlot>();
+            foreach (var r in stack.Riders) slots.Add(new StackSlot(stack.Heights[r], r.NetworkObjectId));
+            var all = StackRules.Insert(slots, new StackSlot(newcomer.StackHeight(), newcomer.NetworkObjectId));
+            return StackRules.FitsUnder(stack.Headroom, ShipTop(stack.Base.StackHeight(), all));
+        }
+
+        private static float ShipTop(float baseSeatTop, IReadOnlyList<StackSlot> slots)
+        {
+            var seats = StackRules.SeatHeights(baseSeatTop, slots);
+            return StackRules.StackTop(baseSeatTop, seats, slots.Count == 0 ? baseSeatTop : slots[slots.Count - 1].Size);
+        }
+
+        private static bool Join(BusinessGooAI rider, BusinessGooAI baseGoo) => Join(rider, baseGoo, null, StackRules.OpenRoom);
+
+        private static bool Join(BusinessGooAI rider, BusinessGooAI baseGoo, StartOfRound? shipRound, float headroom)
         {
             bool formed = !ByBase.TryGetValue(baseGoo, out var stack);
-            if (formed) stack = new Stack { Base = baseGoo, Spot = baseGoo.transform.position, HopAt = Time.time + StackRules.NextHop(Random.value) };
+            if (formed)
+            {
+                stack = new Stack { Base = baseGoo, Spot = baseGoo.transform.position, HopAt = Time.time + StackRules.NextHop(Random.value) };
+                if (shipRound != null)
+                {
+                    stack.Place = StackPlace.Ship;
+                    stack.LocalSpot = shipRound.elevatorTransform.InverseTransformPoint(baseGoo.transform.position);
+                    stack.Headroom = headroom;
+                    stack.KeepVersion = ShipStackSpots.Version;
+                }
+            }
             float height = rider.StackHeight();
             var slots = new List<StackSlot>();
             foreach (var r in stack!.Riders) slots.Add(new StackSlot(stack.Heights[r], r.NetworkObjectId));
@@ -111,9 +215,18 @@ namespace GoodForBusiness.Slimes
             ByBase[baseGoo] = stack;
             ByRider[rider] = stack;
             rider.StackLease();
+            if (stack.Ship) IdleSpotHost.Release(rider.NetworkObjectId); // the rider gives its floor claim back
             Reseat(stack);
             if (baseGoo.IsNapping) SetRiderNap(rider, true);
-            if (ModLog.DebugOn) ModLog.Debug($"Slime stack {(formed ? "formed" : "joined")}: {rider.Kind} slime on a {baseGoo.Kind} slime ({stack.Riders.Count} up).");
+            if (stack.Ship)
+            {
+                ShipJoins++;
+                if (formed) ShipFormed++;
+                if (ModLog.DebugOn)
+                    ModLog.Debug(StackRules.FormLine(formed ? "formed" : "joined", rider.Kind.ToString(), baseGoo.Kind.ToString(), stack.Riders.Count,
+                        stack.LocalSpot.x, stack.LocalSpot.y, stack.LocalSpot.z, stack.Top, stack.Headroom));
+            }
+            else if (ModLog.DebugOn) ModLog.Debug($"Slime stack {(formed ? "formed" : "joined")}: {rider.Kind} slime on a {baseGoo.Kind} slime ({stack.Riders.Count} up).");
             return true;
         }
 
@@ -141,7 +254,13 @@ namespace GoodForBusiness.Slimes
             var slots = new List<StackSlot>();
             foreach (var r in stack.Riders) slots.Add(new StackSlot(stack.Heights[r], r.NetworkObjectId));
             var seats = SeatsFor(stack.Base, slots);
-            for (int i = 0; i < stack.Riders.Count; i++) stack.Riders[i].Sync?.SetSeat(seats[i], i + 1);
+            float room = StackRules.OpenRoom;
+            if (stack.Ship)
+            {
+                stack.Top = ShipTop(stack.Base.StackHeight(), slots);
+                room = StackRules.HopRoom(stack.Headroom, stack.Top, StackRules.OpenRoom);
+            }
+            for (int i = 0; i < stack.Riders.Count; i++) stack.Riders[i].Sync?.SetSeat(seats[i], i + 1, room);
             if (ModLog.DebugOn && stack.Riders.Count > 0)
             {
                 var b = stack.Base;
@@ -170,7 +289,7 @@ namespace GoodForBusiness.Slimes
                 var round = StartOfRound.Instance;
                 sync.ForceRelease(round != null ? HopOffSpot(round, stack.Base, rider) : (Vector3?)null);
             }
-            if (ModLog.DebugOn) ModLog.Debug($"Slime stack left ({why}): {rider.Kind} slime.");
+            if (ModLog.DebugOn) ModLog.Debug($"Slime stack left{(stack.Ship ? " (ship, " : " (")}{why}): {rider.Kind} slime.");
             if (stack.Riders.Count == 0) ByBase.Remove(stack.Base);
             else Reseat(stack);
         }
@@ -186,6 +305,12 @@ namespace GoodForBusiness.Slimes
         private static Vector3 HopOffSpot(StartOfRound round, BusinessGooAI baseGoo, BusinessGooAI rider)
         {
             var center = baseGoo.transform.position;
+            if (ByBase.TryGetValue(baseGoo, out var st) && st.Ship)
+            {
+                // On the ship the nav mesh ring refuses points near the hull. Ask the ship floor search, a few candidates only.
+                if (ShipClearance.FindClearSpot(center, rider.BodyRadiusPublic, 1.0f, rider.transform, null, 0f, out var spot, 0.6f, 2.5f, 12)) return spot;
+                return center;
+            }
             float radius = Mathf.Max(1.2f, baseGoo.BodyRadiusPublic + 0.9f);
             float start = Random.value * Mathf.PI * 2f;
             for (int i = 0; i < 8; i++)
@@ -215,7 +340,18 @@ namespace GoodForBusiness.Slimes
             else if (HasRiders(goo)) DropAll(goo, goo.IsTooBig ? StackLeave.GiantBusy.ToString() : StackLeave.BaseMoved.ToString());
         }
 
-        public static void OnFed(BusinessGooAI goo) { if (IsRider(goo)) Leave(goo, StackLeave.Fed); }
+        public static void OnFed(BusinessGooAI goo)
+        {
+            if (ByRider.TryGetValue(goo, out var rs) && rs.Ship) { rs.Base.WakeNap(WakeReason.Feed); return; } // a ship slime stays seated; the wake check handles growth
+            if (ByBase.TryGetValue(goo, out var bs) && bs.Ship) return;
+            if (IsRider(goo)) Leave(goo, StackLeave.Fed);
+        }
+
+        /// <summary>True when this slime is a rider or a base in a stack inside the ship.</summary>
+        public static bool InShipStack(BusinessGooAI goo) =>
+            (ByRider.TryGetValue(goo, out var r) && r.Ship) || (ByBase.TryGetValue(goo, out var b) && b.Ship);
+
+        public static bool IsShipRider(BusinessGooAI goo) => ByRider.TryGetValue(goo, out var r) && r.Ship;
         public static void OnScared(BusinessGooAI goo) { if (IsRider(goo)) Leave(goo, StackLeave.Scared); else if (HasRiders(goo)) DropAll(goo, StackLeave.GiantBusy.ToString()); }
 
         /// <summary>The slime is gone or about to be: its riders hop off, or it leaves its stack without a ground spot.</summary>
@@ -237,7 +373,12 @@ namespace GoodForBusiness.Slimes
         /// <summary>Once per frame from the host tick. Does one time compare and returns until the wake interval passed.</summary>
         public static void Tick(StartOfRound round)
         {
-            if (ByBase.Count == 0 || Time.time < _nextWake) return;
+            bool landed = round.shipHasLanded && !round.shipIsLeaving && !round.inShipPhase;
+            bool landingEdge = landed && !_wasLanded;
+            _wasLanded = landed;
+            if (ByBase.Count == 0) return;
+            if (landingEdge) LandingEdge(round);
+            if (Time.time < _nextWake) return;
             _nextWake = Time.time + StackRules.WakeSeconds;
             using (FrameWatch.Time("stack wake"))
             {
@@ -247,6 +388,23 @@ namespace GoodForBusiness.Slimes
                 foreach (var s in Scratch) Check(s, round);
                 Scratch.Clear();
             }
+        }
+
+        /// <summary>
+        /// Touchdown. Kinds that pop out of the ship at landing leave their ship stack at once, with no cooldown, so the landing launch takes them.
+        /// A base of such a kind drops all riders. Kinds that stay aboard keep the stack and the nap.
+        /// </summary>
+        private static void LandingEdge(StartOfRound round)
+        {
+            Scratch.Clear();
+            foreach (var s in ByBase.Values) if (s.Ship) Scratch.Add(s);
+            foreach (var st in Scratch)
+            {
+                if (st.Base != null && st.Base.StackPopsAtLanding(round)) { DropAll(st.Base, StackLeave.Landing.ToString()); continue; }
+                foreach (var r in st.Riders.ToArray())
+                    if (r != null && r.StackPopsAtLanding(round)) { Leave(r, StackLeave.Landing.ToString()); r.StackCooldownClear(); }
+            }
+            Scratch.Clear();
         }
 
         private static void Check(Stack stack, StartOfRound round)
@@ -260,7 +418,11 @@ namespace GoodForBusiness.Slimes
             }
             float monster = b.NearestMonsterDistance();
             var baseFacts = b.StackFactsNow(round, monster, false);
-            bool moved = (b.transform.position - stack.Spot).sqrMagnitude > StackRules.MovedMeters * StackRules.MovedMeters;
+            bool moved = stack.Ship && round.elevatorTransform != null
+                ? (round.elevatorTransform.InverseTransformPoint(b.transform.position) - stack.LocalSpot).sqrMagnitude > StackRules.MovedMeters * StackRules.MovedMeters
+                : (b.transform.position - stack.Spot).sqrMagnitude > StackRules.MovedMeters * StackRules.MovedMeters;
+            var place = stack.Place;
+            bool noJobs = stack.Ship && !(round.shipHasLanded && !round.shipIsLeaving && !round.inShipPhase);
             foreach (var r in stack.Riders.ToArray())
             {
                 if (r == null || r.Sync == null || !r.Sync.IsSpawned || !IsOwnHold(r.Sync))
@@ -271,21 +433,59 @@ namespace GoodForBusiness.Slimes
                 }
                 var f = r.StackFactsNow(round, monster, true);
                 f.Held = false;
-                var why = StackRules.BreakReason(f, baseFacts, false, moved);
+                if (stack.Ship) { f.InRoom = baseFacts.InRoom; f.InHull = baseFacts.InHull; f.InFacility = baseFacts.InFacility; f.TooBig = r.IsTooBig; }
+                var why = StackRules.BreakReason(f, baseFacts, false, moved, place);
+                if (why == StackLeave.None && stack.Ship && r.StackHeight() != stack.Heights[r]) why = ShipGrew(stack, r);
                 if (why == StackLeave.None && r.StackLeaseOver)
                 {
                     if (!_haveSignals) { _checkSignals = NapHost.FreshSignals(); _haveSignals = true; }
-                    if (r.StackLeaseLeave(_checkSignals)) why = StackLeave.JobCheck;
+                    if (r.StackLeaseLeave(_checkSignals, noJobs)) why = StackLeave.JobCheck;
                 }
                 if (why != StackLeave.None) Leave(r, why);
             }
             if (stack.Riders.Count == 0) { ByBase.Remove(b); return; }
+            if (stack.Ship && !ShipStackStillFits(stack, round)) return;
             if (Time.time >= stack.HopAt && !b.IsNapping)
             {
                 stack.HopAt = Time.time + StackRules.NextHop(Random.value);
-                stack.Riders[stack.Riders.Count - 1].Sync?.StackHopClientRpc();
+                if (!stack.Ship || StackRules.LimitedHop(StackRules.HopRoom(stack.Headroom, stack.Top, StackRules.OpenRoom), StackRules.HopHeight) > 0f)
+                    stack.Riders[stack.Riders.Count - 1].Sync?.StackHopClientRpc();
             }
-            RebaseCheck(stack, round, baseFacts);
+            if (!stack.Ship) RebaseCheck(stack, round, baseFacts);
+        }
+
+        /// <summary>A rider that grew since it sat: too big leaves; a rider now larger than its neighbour is re-sorted by leaving and joining later.</summary>
+        private static StackLeave ShipGrew(Stack stack, BusinessGooAI r)
+        {
+            stack.Heights[r] = r.StackHeight();
+            if (r.IsTooBig) return StackLeave.Grew;
+            // A rider larger than the base leaves. Otherwise re-sort in place: the order is by size, largest at the bottom.
+            if (r.StackHeight() > stack.Base.StackHeight()) return StackLeave.Grew;
+            stack.Riders.Sort((a, c) => stack.Heights[c].CompareTo(stack.Heights[a]));
+            Reseat(stack);
+            return StackLeave.None;
+        }
+
+        /// <summary>Ship stack: the keep-clear list changed and the spot is now blocked, or the top no longer fits: the top rider leaves until it fits. Returns false when the stack is gone.</summary>
+        private static bool ShipStackStillFits(Stack stack, StartOfRound round)
+        {
+            if (stack.KeepVersion != ShipStackSpots.Version)
+            {
+                stack.KeepVersion = ShipStackSpots.Version;
+                if (ShipStackSpots.Blocked(round, stack.Base.transform.position, stack.Base.BodyRadiusPublic)) { DropAll(stack.Base, StackLeave.KeepClear.ToString()); return false; }
+            }
+            bool baseFits = true;
+            while (stack.Riders.Count > 0)
+            {
+                var slots = new List<StackSlot>();
+                foreach (var x in stack.Riders) slots.Add(new StackSlot(stack.Heights[x], x.NetworkObjectId));
+                if (StackRules.FitsUnder(stack.Headroom, ShipTop(stack.Base.StackHeight(), slots))) break;
+                Leave(stack.Riders[stack.Riders.Count - 1], StackLeave.NoHeadroom.ToString());
+                baseFits = false;
+            }
+            if (stack.Riders.Count == 0) { ByBase.Remove(stack.Base); return false; }
+            if (!baseFits) Reseat(stack);
+            return true;
         }
 
         private static void RebaseCheck(Stack stack, StartOfRound round, StackFacts baseFacts)

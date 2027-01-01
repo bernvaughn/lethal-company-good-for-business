@@ -177,6 +177,7 @@ Not yet play tested.
 - Client (and a late joiner): same stack, same order, same sway; no slime floats or sits inside another.
 - Hit a rider: it hops off to the ground. Walk a monster near the stack: all hop off. Recall the ship: all hop off.
 - Give a too-big slime time idle outside: up to three grown slimes sit on its top. Fire a super jump or launch it: they hop off first.
+- Ship (hand check, not play-tested): fill the deck with grown slimes. They stack inside the ship, not at the door lane, terminal, charger, lever, closet, ladder or suit rack, and no slime touches the ceiling or lamps (debug: `Slime stack formed (ship)` shows top and headroom). Take off and land: the stack stays through orbit; kinds that pop out leave at touchdown, the rest keep the stack and nap. Feed a stacked slime: it stays seated; feed one until too big: it leaves. Walk through the ship: you are never blocked. A late joiner sees the same stacks.
 
 ## Napping slimes
 

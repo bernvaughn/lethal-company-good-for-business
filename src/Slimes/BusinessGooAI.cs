@@ -840,6 +840,8 @@ namespace GoodForBusiness.Slimes
                     _idleGoal = true; // an idle goal walks the map leg only. It never runs a floor jump search.
                     return;
                 }
+                // The deck is full: joining a stack is preferred over a floor search. It is the space saver.
+                using (FrameWatch.Time("stack join")) if (!IsTooBig && Time.time >= _stackCooldownUntil && StackHost.TryJoin(this, round, float.PositiveInfinity, true)) return;
                 if (ShipWalkMap.TryPickSpot(pos, 1.5f, doorAt, 2f, _rng, out var deckSpot, false, other ? FloorPick.Other : FloorPick.Own, BodyRadius)
                     || ShipWalkMap.TryPickSpot(pos, 1.5f, doorAt, 2f, _rng, out deckSpot, false, other ? FloorPick.Own : FloorPick.Other, BodyRadius))
                 {
@@ -2302,7 +2304,7 @@ namespace GoodForBusiness.Slimes
             bool solid = !ShipClearance.IsBodyClear(pos, pos.y, r * 0.85f, TargetProbe, transform, out var hit);
             if (solid)
                 reason = $"overlaps {(hit != null ? hit.name + " (layer " + LayerMask.LayerToName(hit.gameObject.layer) + ")" : "something")}";
-            else if (OverlapsOtherSlime(pos, r))
+            else if (!StackHost.HasRiders(this) && OverlapsOtherSlime(pos, r))
                 reason = "overlaps another slime"; // before crowd rest, so a stacked slime is never held where it is
             else if (CrowdResting(round)) return false;
             else if (!IdleAboard(round) && _stuck.RescueDue(Time.time))

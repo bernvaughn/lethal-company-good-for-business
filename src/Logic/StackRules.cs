@@ -8,11 +8,16 @@ namespace GoodForBusiness.Logic
     {
         None, Job, Scared, Hurt, Monster, Recall, Fed, BaseLeft, BaseDied, BaseJob, BaseMoved, GiantBusy, Held, BiggerBase,
         ShipTakeoff, BadPlace, JobCheck,
+        NoHeadroom, Grew, Landing, KeepClear,
     }
+
+    /// <summary>Where a stack stands. A ship stack is inside the ship and keeps a ship-local spot.</summary>
+    public enum StackPlace { Surface, Ship }
 
     /// <summary>What the host knows about one slime when it asks about stacking. No game types.</summary>
     public struct StackFacts
     {
+        public bool InRoom;
         public bool Grown, TooBig, Dead, HasJob, MonsterNear, InFacility, Aboard, InHull, ShipLanded, Recall;
         public bool Resting, Hopping, Floating, InChain, Launching, Held, Scared, HurtRecent, Fed;
         /// <summary>Dome height in metres, no hat. Larger sits lower in the stack.</summary>
@@ -61,6 +66,14 @@ namespace GoodForBusiness.Logic
         public const float JoinSeconds = 0.45f, JoinHeight = 0.6f;
         public const float SwayMeters = 0.04f;
         public const float MovedMeters = 0.35f;
+        /// <summary>Reach of a join inside the ship, in metres. The deck is small.</summary>
+        public const float ShipJoinReach = 4f;
+        /// <summary>Gap kept between the top of a ship stack and the ceiling, lamps or monitor wall.</summary>
+        public const float CeilingGap = 0.15f;
+        /// <summary>A hat or stem above the dome, as a share of the body height of the top rider (the Medic stem is 1.42 against a 1.0 dome).</summary>
+        public const float HatAllowance = 0.45f;
+        /// <summary>No headroom known: the open sky of the surface.</summary>
+        public const float OpenRoom = 99f;
 
         private static bool Idle(in StackFacts f) =>
             !f.Dead && !f.HasJob && !f.MonsterNear && !f.InFacility && !f.Aboard && !f.InHull && f.ShipLanded && !f.Recall
@@ -68,6 +81,19 @@ namespace GoodForBusiness.Logic
 
         /// <summary>A grown slime that is not too big, idle on the surface.</summary>
         public static bool MayRide(in StackFacts f) => f.Grown && !f.TooBig && Idle(f);
+
+        /// <summary>
+        /// A slime inside the ship on a deck floor, at rest. It ignores the landing state: a ship stack stays through take-off, orbit and landing.
+        /// A too-big slime is never inside the ship, so it never stacks there.
+        /// </summary>
+        private static bool IdleShip(in StackFacts f) =>
+            !f.Dead && !f.HasJob && !f.MonsterNear && !f.InFacility && f.InRoom && !f.InHull && !f.TooBig
+            && f.Resting && !f.Hopping && !f.Floating && !f.InChain && !f.Launching && !f.Held && !f.Scared && !f.HurtRecent && !f.Fed;
+
+        public static bool MayRide(in StackFacts f, StackPlace place) => place == StackPlace.Ship ? f.Grown && IdleShip(f) : MayRide(f);
+
+        public static bool MayBeBase(in StackFacts f, int riders, StackPlace place) =>
+            place == StackPlace.Ship ? f.Grown && IdleShip(f) && riders < MaxGrownRiders : MayBeBase(f, riders);
 
         /// <summary>An idle grown or too-big slime on the surface may carry riders. A giant at the deck or in the hull never does.</summary>
         public static bool MayBeBase(in StackFacts f, int riders)
@@ -80,14 +106,17 @@ namespace GoodForBusiness.Logic
         /// The base this slime joins: in reach, with room, at least as large. A giant wins over a grown base, then the larger, then the nearer.
         /// Equal size: the lower id is the base. Returns -1 for none.
         /// </summary>
-        public static int PickBase(in StackFacts self, IReadOnlyList<StackCandidate> candidates)
+        public static int PickBase(in StackFacts self, IReadOnlyList<StackCandidate> candidates) => PickBase(self, candidates, StackPlace.Surface);
+
+        public static int PickBase(in StackFacts self, IReadOnlyList<StackCandidate> candidates, StackPlace place)
         {
-            if (!MayRide(self)) return -1;
+            if (!MayRide(self, place)) return -1;
+            float reach = place == StackPlace.Ship ? ShipJoinReach : JoinReach;
             int best = -1;
             for (int i = 0; i < candidates.Count; i++)
             {
                 var c = candidates[i];
-                if (c.Facts.Id == self.Id || c.Distance > JoinReach || !MayBeBase(c.Facts, c.Riders)) continue;
+                if (c.Facts.Id == self.Id || c.Distance > reach || !MayBeBase(c.Facts, c.Riders, place)) continue;
                 if (!c.Facts.TooBig && !Larger(c.Facts, self)) continue;
                 if (best < 0 || Better(c, candidates[best])) best = i;
             }
@@ -154,8 +183,13 @@ namespace GoodForBusiness.Logic
         /// Why a rider must hop off now, or None. The first matching reason wins. <paramref name="baseGone"/> is a base that left, despawned or lost its seat.
         /// <paramref name="baseMoved"/> is a base that moved off its spot.
         /// </summary>
-        public static StackLeave BreakReason(in StackFacts rider, in StackFacts baseFacts, bool baseGone, bool baseMoved)
+        public static StackLeave BreakReason(in StackFacts rider, in StackFacts baseFacts, bool baseGone, bool baseMoved) =>
+            BreakReason(rider, baseFacts, baseGone, baseMoved, StackPlace.Surface);
+
+        /// <summary>On the ship, take-off, recall and the landing state never break a stack. The rider must be in the room and at rest.</summary>
+        public static StackLeave BreakReason(in StackFacts rider, in StackFacts baseFacts, bool baseGone, bool baseMoved, StackPlace place)
         {
+            if (place == StackPlace.Ship) return ShipBreakReason(rider, baseFacts, baseGone, baseMoved);
             if (rider.Held) return StackLeave.Held;
             if (rider.Recall) return StackLeave.Recall;
             if (!rider.ShipLanded) return StackLeave.ShipTakeoff;
@@ -174,6 +208,62 @@ namespace GoodForBusiness.Logic
             if (baseMoved || baseFacts.Hopping || baseFacts.Launching || baseFacts.Floating || baseFacts.InChain || baseFacts.Held) return StackLeave.BaseMoved;
             if (baseFacts.Aboard || baseFacts.InHull || baseFacts.InFacility || baseFacts.Recall) return StackLeave.BaseMoved;
             return StackLeave.None;
+        }
+
+        private static StackLeave ShipBreakReason(in StackFacts rider, in StackFacts baseFacts, bool baseGone, bool baseMoved)
+        {
+            if (rider.Held) return StackLeave.Held;
+            if (rider.Dead) return StackLeave.Held;
+            if (rider.Scared) return StackLeave.Scared;
+            if (rider.HurtRecent) return StackLeave.Hurt;
+            if (rider.MonsterNear) return StackLeave.Monster;
+            if (rider.HasJob) return StackLeave.Job;
+            if (rider.InFacility || rider.InHull || !rider.InRoom) return StackLeave.BadPlace;
+            if (rider.TooBig) return StackLeave.Grew;
+            if (baseFacts.Dead) return StackLeave.BaseDied;
+            if (baseGone) return StackLeave.BaseLeft;
+            if (baseFacts.HasJob) return StackLeave.BaseJob;
+            if (baseFacts.TooBig) return StackLeave.Grew;
+            if (baseMoved || baseFacts.Hopping || baseFacts.Launching || baseFacts.Floating || baseFacts.InChain || baseFacts.Held) return StackLeave.BaseMoved;
+            if (baseFacts.InFacility || baseFacts.InHull || !baseFacts.InRoom) return StackLeave.BaseMoved;
+            return StackLeave.None;
+        }
+
+        // ---- Height: a ship stack fits under the ceiling ----
+
+        /// <summary>
+        /// Height of the top of a ship stack above the floor: the top seat plus the body of the top rider plus a hat allowance.
+        /// <paramref name="seats"/> are the seat heights above the base feet, lowest first. With no rider it is the base seat top plus its own hat allowance.
+        /// </summary>
+        public static float StackTop(float baseSeatTop, IReadOnlyList<float> seats, float topBodyHeight)
+        {
+            float bottom = seats.Count == 0 ? baseSeatTop - topBodyHeight : seats[seats.Count - 1];
+            return bottom + topBodyHeight * (1f + HatAllowance);
+        }
+
+        /// <summary>True when the top leaves the ceiling gap under the measured headroom.</summary>
+        public static bool FitsUnder(float headroom, float top) => top + CeilingGap <= headroom;
+
+        /// <summary>Free metres above the top that a hop may use. Never negative, never above <paramref name="max"/>.</summary>
+        public static float HopRoom(float headroom, float top, float max)
+        {
+            float room = headroom - top - CeilingGap;
+            return room < 0f ? 0f : room > max ? max : room;
+        }
+
+        /// <summary>The hop a rider may make with this much free room: none under 5 cm, else the lesser of the hop and the room.</summary>
+        public static float LimitedHop(float room, float hop) => room < 0.05f ? 0f : Math.Min(hop, room);
+
+        /// <summary>At touchdown a ship rider of a kind that pops out leaves its stack; a kind that stays aboard keeps it.</summary>
+        public static bool LeavesAtLanding(bool staysAboard) => !staysAboard;
+
+        /// <summary>The debug line for a ship stack. Place is ship-local.</summary>
+        public static string FormLine(string verb, string rider, string baseKind, int up, float lx, float ly, float lz, float top, float headroom)
+        {
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            return "Slime stack " + verb + " (ship): " + rider + " slime on a " + baseKind + " slime (" + up.ToString(ci) + " up), ship-local ("
+                + lx.ToString("0.0", ci) + ", " + ly.ToString("0.0", ci) + ", " + lz.ToString("0.0", ci) + "), top " + top.ToString("0.00", ci)
+                + " m under " + headroom.ToString("0.00", ci) + " m.";
         }
 
         /// <summary>A base with room that sees a lone larger idle slime in reach breaks up: its slimes then join the larger base by size.</summary>
@@ -200,6 +290,10 @@ namespace GoodForBusiness.Logic
         public static bool LeaseLeave(bool leaseOver, bool signalChanged, float seatedSeconds) =>
             leaseOver && (signalChanged || seatedSeconds >= LeaseCeiling);
 
+        /// <summary>Aboard in orbit, on the way out or down, no jobs run, so no job check: a ship stack keeps its seats.</summary>
+        public static bool LeaseLeave(bool leaseOver, bool signalChanged, float seatedSeconds, bool shipNoJobs) =>
+            !shipNoJobs && LeaseLeave(leaseOver, signalChanged, seatedSeconds);
+
         public static StackLeave RebaseReason => StackLeave.BiggerBase;
 
         /// <summary>Seconds until the top rider hops. <paramref name="roll"/> is 0 to 1.</summary>
@@ -212,19 +306,25 @@ namespace GoodForBusiness.Logic
         public static float Lease(float roll) => LeaseMin + Clamp01(roll) * (LeaseMax - LeaseMin);
 
         /// <summary>Height of the happy hop <paramref name="t"/> seconds after it started. Zero outside the hop.</summary>
-        public static float HopOffset(float t)
+        public static float HopOffset(float t) => HopOffset(t, OpenRoom);
+
+        /// <summary>Hop height limited by the free room above the stack. No room, no hop.</summary>
+        public static float HopOffset(float t, float room)
         {
             if (t <= 0f || t >= HopSeconds) return 0f;
             float u = t / HopSeconds;
-            return HopHeight * 4f * u * (1f - u);
+            return LimitedHop(room, HopHeight) * 4f * u * (1f - u);
         }
 
         /// <summary>Extra height while a slime hops up onto its seat.</summary>
-        public static float JoinArc(float t)
+        public static float JoinArc(float t) => JoinArc(t, OpenRoom);
+
+        /// <summary>Join arc limited by the free room above the stack. Low ceiling, low arc.</summary>
+        public static float JoinArc(float t, float room)
         {
             if (t <= 0f || t >= JoinSeconds) return 0f;
             float u = t / JoinSeconds;
-            return JoinHeight * 4f * u * (1f - u);
+            return Math.Min(JoinHeight, Math.Max(0f, room)) * 4f * u * (1f - u);
         }
 
         /// <summary>Sideways sway of a seat in metres: a few centimetres, higher seats sway more, each slime on its own phase.</summary>

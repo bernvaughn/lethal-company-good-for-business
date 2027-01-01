@@ -198,5 +198,82 @@ namespace GoodForBusiness.Tests
             Assert.True(stacked.ExpandedPerFrame <= free.ExpandedPerFrame, "A* expansions per frame " + stacked.ExpandedPerFrame + " vs " + free.ExpandedPerFrame);
             Assert.True(stacked.Plans <= free.Plans, "plans " + stacked.Plans + " vs " + free.Plans);
         }
-    }
+    
+        [Fact]
+        public void FullDeckShipHerdJoinsStacksAndStopsSearching()
+        {
+            // 48 grown slimes, a deck pool of 16 spots, a 3.4 m ceiling (two riders fit under it). Model of the destination step:
+            // pool take, else join a stack (PickBase and FitsUnder), else the fallback deck search. Counted work only.
+            var stacked = FullDeck(true);
+            var free = FullDeck(false);
+            _out.WriteLine($"full deck, stacks: joins {stacked.Joins}, formed {stacked.Formed}, headroom measures {stacked.Measures}, steady fallbacks {stacked.SteadyFallbacks}, pool takes {stacked.PoolTakes}, drive calls {stacked.Drive}");
+            _out.WriteLine($"full deck, no stacks: steady fallbacks {free.SteadyFallbacks}, drive calls {free.Drive}");
+            Assert.Equal(0, stacked.SteadyFallbacks);
+            Assert.True(free.SteadyFallbacks > 0, "the control herd must search");
+            Assert.True(stacked.Measures <= stacked.Formed, "headroom measures " + stacked.Measures + " formed " + stacked.Formed);
+            Assert.True(stacked.Joins <= 32, "joins " + stacked.Joins);
+            Assert.True(stacked.PoolTakes <= 16, "pool takes " + stacked.PoolTakes);
+            Assert.True(stacked.Drive <= free.Drive, "drive calls " + stacked.Drive + " vs " + free.Drive);
+        }
+
+        private sealed class DeckResult { public int Joins, Formed, Measures, SteadyFallbacks, PoolTakes; public long Drive; }
+
+        private static DeckResult FullDeck(bool stacks)
+        {
+            const int count = 48, spots = 16, frames = 60 * 120, steadyFrom = 60 * 20;
+            const float headroom = 3.4f;
+            var r = new DeckResult();
+            var rng = new Random(11);
+            var state = new int[count];      // 0 needs a spot, 1 holds a spot (base), 2 rides
+            var riders = new int[count];
+            var sizes = new float[count];
+            for (int i = 0; i < count; i++) { sizes[i] = 1.0f - i * 0.004f; }
+            var measured = new bool[count];
+            var next = new int[count];
+            for (int i = 0; i < count; i++) next[i] = i * 10; // staggered, biggest first
+            int free = spots;
+            for (int f = 0; f < frames; f++)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    if (state[i] == 2 || f < next[i]) continue;
+                    r.Drive++;
+                    if (state[i] == 1) { next[i] = f + 60 * (4 + rng.Next(4)); continue; } // a base rests in place
+                    if (free > 0) { free--; state[i] = 1; r.PoolTakes++; next[i] = f + 60 * 5; continue; }
+                    bool joined = false;
+                    if (stacks)
+                    {
+                        var self = new StackFacts { Grown = true, InRoom = true, Resting = true, Size = sizes[i], Id = (ulong)(i + 1) };
+                        var cands = new List<StackCandidate>();
+                        var idx = new List<int>();
+                        for (int b = 0; b < count; b++)
+                        {
+                            if (state[b] != 1 || b == i) continue;
+                            if (!FitsWith(riders[b], sizes[b], sizes[i], headroom)) continue; // cached headroom: no cast
+                            cands.Add(new StackCandidate(new StackFacts { Grown = true, InRoom = true, Resting = true, Size = sizes[b], Id = (ulong)(b + 1) }, riders[b], 2f));
+                            idx.Add(b);
+                        }
+                        int pick = StackRules.PickBase(self, cands, StackPlace.Ship);
+                        if (pick >= 0)
+                        {
+                            int b = idx[pick];
+                            if (riders[b] == 0) { if (!measured[b]) { measured[b] = true; r.Measures++; } r.Formed++; }
+                            riders[b]++; state[i] = 2; r.Joins++; joined = true;
+                        }
+                    }
+                    if (!joined) { if (f >= steadyFrom) r.SteadyFallbacks++; next[i] = f + 60 * 5; }
+                }
+            }
+            return r;
+        }
+
+        private static bool FitsWith(int riders, float baseSize, float newSize, float headroom)
+        {
+            var slots = new List<StackSlot>();
+            for (int k = 0; k < riders; k++) slots.Add(new StackSlot(newSize, (ulong)(900 + k))); // riders are smaller than the base
+            var all = StackRules.Insert(slots, new StackSlot(newSize, 999));
+            var seats = StackRules.SeatHeights(baseSize, all);
+            return StackRules.FitsUnder(headroom, StackRules.StackTop(baseSize, seats, all[all.Count - 1].Size));
+        }
+}
 }

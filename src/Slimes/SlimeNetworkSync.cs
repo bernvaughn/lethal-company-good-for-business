@@ -114,13 +114,17 @@ namespace GoodForBusiness.Slimes
         /// <summary>1 and up for a seat in an idle slime stack (the order from the bottom). 0 is no stack seat. Sway and the join arc read it.</summary>
         public readonly NetworkVariable<int> SeatIndex = new NetworkVariable<int>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        /// <summary>Free metres above the top of the stack the rider sits in (99 on the surface). Limits the join arc and the top hop on every peer.</summary>
+        public readonly NetworkVariable<float> SeatRoom = new NetworkVariable<float>(StackRules.OpenRoom, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
         /// <summary>Local time of the last happy hop of a rider on top of a stack, on this peer.</summary>
         internal float StackHopAt = -100f;
 
         /// <summary>Host only. Moves a rider's seat. The seat host stays the same.</summary>
-        internal void SetSeat(Vector3 local, int index)
+        internal void SetSeat(Vector3 local, int index, float room = StackRules.OpenRoom)
         {
             if (!IsServer || !IsSpawned) return;
+            if (SeatRoom.Value != room) SeatRoom.Value = room;
             SeatX.Value = local.x; SeatY.Value = local.y; SeatZ.Value = local.z;
             if (SeatIndex.Value != index) SeatIndex.Value = index;
         }
@@ -466,6 +470,7 @@ namespace GoodForBusiness.Slimes
             Hold.Value = default;
             if (SeatHostId.Value != 0UL) SeatHostId.Value = 0UL;
             if (SeatIndex.Value != 0) SeatIndex.Value = 0;
+            if (SeatRoom.Value != StackRules.OpenRoom) SeatRoom.Value = StackRules.OpenRoom;
             _carrySeen = false;
         }
 
@@ -493,6 +498,8 @@ namespace GoodForBusiness.Slimes
         {
             if (!IsServer || !IsSpawned || !IsCaptured) return;
             var kind = SlimeKind;
+            var own = GetComponent<BusinessGooAI>();
+            if (own != null && StackHost.IsShipRider(own)) return; // a ship rider stays on its base, parented to the ship: its seat height is not a ship test
             var outcome = HoldRules.AtTakeoff(HoldKind, InShipBounds(transform.position), GetComponent<BusinessGooAI>() == null);
             if (outcome == HoldTakeoff.None) return;
             if (outcome != HoldTakeoff.LeaveBehind) { ForceRelease(); return; }

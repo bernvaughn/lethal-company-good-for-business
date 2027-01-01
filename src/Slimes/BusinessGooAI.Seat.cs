@@ -33,11 +33,11 @@ namespace GoodForBusiness.Slimes
                 if (!_seated) { _seated = true; _seatedAt = now; _seatFrom = transform.position; }
                 float t = now - _seatedAt;
                 world += host.transform.right * StackRules.Sway(index, now, NetworkObjectId);
-                world.y += StackRules.HopOffset(now - _sync.StackHopAt);
+                world.y += StackRules.HopOffset(now - _sync.StackHopAt, _sync.SeatRoom.Value);
                 if (t < StackRules.JoinSeconds)
                 {
                     float u = t / StackRules.JoinSeconds;
-                    world = Vector3.Lerp(_seatFrom, world, u) + Vector3.up * StackRules.JoinArc(t);
+                    world = Vector3.Lerp(_seatFrom, world, u) + Vector3.up * StackRules.JoinArc(t, _sync.SeatRoom.Value);
                 }
             }
             transform.position = world;
