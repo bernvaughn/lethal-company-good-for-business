@@ -11,6 +11,32 @@ namespace GoodForBusiness.Tests
             Grown = true, ShipLanded = true, Resting = true, Id = id, Size = size, Radius = size * 0.5f,
         };
 
+        [Theory]
+        [InlineData("Out, grown, Resting")]
+        [InlineData("Idle, giant, Walking")]
+        [InlineData("?")]
+        [InlineData("")]
+        public void AHopOfTheLeaderKeepsTheParade(string cause) =>
+            Assert.False(ParadeRules.LeavesParade(ParadeRules.HopReasonFor(cause)));
+
+        [Fact]
+        public void APlainHopReasonKeepsTheParade() => Assert.False(ParadeRules.LeavesParade(ParadeRules.HopReason));
+
+        [Theory]
+        [InlineData("base launches")]
+        [InlineData("base grabbed")]
+        [InlineData("base floats")]
+        [InlineData("base teleported")]
+        [InlineData("base super jump")]
+        [InlineData("base joins the chain")]
+        [InlineData("base held")]
+        [InlineData("BaseJob")]
+        [InlineData("base hopsicle")]
+        public void EveryOtherReasonTakesASlimeOutOfTheParade(string why) => Assert.True(ParadeRules.LeavesParade(why));
+
+        [Fact]
+        public void AnAbsentReasonLeavesTheParade() => Assert.True(ParadeRules.LeavesParade(null));
+
         [Fact]
         public void AnIdleGrownSlimeMayJoin() => Assert.True(ParadeRules.MayJoin(Idle(1)));
 

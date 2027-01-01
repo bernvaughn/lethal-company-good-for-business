@@ -105,7 +105,7 @@ namespace GoodForBusiness.Slimes
         {
             if (IsServer && StackHost.HasRiders(this)) StackHost.DropAll(this, why);
             // Every reason but the plain hop (a leader hops all the time) also takes the slime out of a parade.
-            if (IsServer && why != "base hops") ParadeHost.Leave(this, ParadeLeave.Job);
+            if (IsServer && ParadeRules.LeavesParade(why)) ParadeHost.Leave(this, ParadeLeave.Job);
         }
 
         internal void StackLease()

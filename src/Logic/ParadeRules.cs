@@ -42,6 +42,16 @@ namespace GoodForBusiness.Logic
     /// </summary>
     public static class ParadeRules
     {
+        /// <summary>The rider drop reason of a plain hop. A leader hops all the time, so this reason never takes a slime out of a parade.</summary>
+        public const string HopReason = "base hops";
+
+        /// <summary>The drop reason text for a hop, with the cause the hop names. Both the hop and the rule read this one builder.</summary>
+        public static string HopReasonFor(string cause) => HopReason + ": " + cause;
+
+        /// <summary>True when a rider drop for this reason also takes the slime out of a parade. Every reason but a plain hop does.</summary>
+        public static bool LeavesParade(string? why) =>
+            why == null || !(why == HopReason || why.StartsWith(HopReason + ":", System.StringComparison.Ordinal));
+
         public const int MinMembers = 3, MaxMembers = 6, KeepMembers = 2;
         public const float GatherMeters = 8f;
         public const float TryMin = 25f, TryMax = 50f;

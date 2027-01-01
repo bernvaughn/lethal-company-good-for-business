@@ -28,6 +28,7 @@ namespace GoodForBusiness.Slimes
         private static double _allocBytes;
         private static int _allocFrames;
         private static int _gc0, _gc1, _gc2;
+        private static int _rootGc; // GC count when the outermost timer started: a long call with a change is a collection
 
         private static int _gateFrame = -1;
         private static bool _gate;
@@ -61,6 +62,7 @@ namespace GoodForBusiness.Slimes
         {
             if (!On) return default;
             Flush();
+            if (_depth == 0) _rootGc = GC.CollectionCount(0) + GC.CollectionCount(1) + GC.CollectionCount(2);
             if (_depth == _steps.Length) { System.Array.Resize(ref _steps, _depth * 2); System.Array.Resize(ref _childMs, _depth * 2); }
             _steps[_depth] = default;
             _childMs[_depth++] = 0.0;
@@ -86,9 +88,15 @@ namespace GoodForBusiness.Slimes
                 {
                     var step = _steps[0];
                     ModLog.DebugRepeat("longcall|" + _system + "|" + (step.Step ?? ""),
-                        FormattableString.Invariant($"Long call ({"mod"}) {_system} {ms:0.0} ms, step {step.Step ?? _system} {(step.Step == null ? ms : step.Longest):0.0} ms{(_slime != null ? ", " + _slime.Kind + " #" + _slime.NetworkObjectId : "")}."));
+                        FormattableString.Invariant($"Long call ({"mod"}) {_system} {ms:0.0} ms, step {step.Step ?? _system} {(step.Step == null ? ms : step.Longest):0.0} ms{(_slime != null ? ", " + _slime.Kind + " #" + _slime.NetworkObjectId : "")}{GcNote()}."));
                 }
             }
+        }
+
+        private static string GcNote()
+        {
+            int d = GC.CollectionCount(0) + GC.CollectionCount(1) + GC.CollectionCount(2) - _rootGc;
+            return d > 0 ? $", a garbage collection ran during it ({d})" : ", no collection";
         }
 
         /// <summary>Hands the longest step of a sliced job's last pump to the open scope as a nested step, so the Long call line names it.</summary>
@@ -104,18 +112,21 @@ namespace GoodForBusiness.Slimes
         /// <summary>The frame driver calls it when the gate is off. Drops any open window.</summary>
         public static void Idle() { _gateFrame = -1; Drop(); }
 
-        /// <summary>Starts or ends the landing count. The driver calls it once per frame.</summary>
-        public static void Landing(bool landed, int slimes)
+        /// <summary>Starts or ends the count of one phase: the landed stretch ("Landing") or the stretch in orbit ("Orbit"). The driver calls it once per frame.</summary>
+        public static void Landing(bool landed, int slimes, bool orbit = false)
         {
             if (!On) return;
-            if (landed && !Cost.LandingActive) Cost.StartLanding();
-            else if (!landed && Cost.LandingActive)
+            string phase = landed ? "Landing" : orbit ? "Orbit" : "";
+            if (Cost.LandingActive && (phase.Length == 0 || phase != _phaseNow))
             {
-                Flush(); // the last landed frame
+                Flush(); // the last frame of the old phase
                 var line = Cost.EndLanding(slimes);
                 if (line != null) ModLog.Debug(line);
             }
+            if (phase.Length > 0 && !Cost.LandingActive) { Cost.StartLanding(phase); _phaseNow = phase; }
         }
+
+        private static string _phaseNow = "";
 
         // The previous frame's totals are written when the first timer of the next frame starts.
         private static void Flush()
@@ -180,7 +191,7 @@ namespace GoodForBusiness.Slimes
                 FrameWatch.Tick();
                 FrameWatch.SampleAlloc();
                 FrameWatch.CheckLongFrame(Time.unscaledDeltaTime);
-                FrameWatch.Landing(landed, GooSpawner.Live.Count);
+                FrameWatch.Landing(landed, GooSpawner.Live.Count, round != null && round.inShipPhase && !round.shipIsLeaving);
             }
             catch (System.Exception faultEx)
             {
