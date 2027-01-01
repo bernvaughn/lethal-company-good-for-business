@@ -248,6 +248,12 @@ namespace GoodForBusiness.Slimes
         private static AudioClip? _crunch;
 
         /// <summary>World point of the mouth. The Rescue eat pulls the monster here.</summary>
+        /// <summary>The draw scale of the body (1 for a small slime, more when grown).</summary>
+        internal float DrawScale => _scale;
+
+        /// <summary>Live height of the top of the body dome above the slime's feet, in metres. Follows the nap squash, breathing and growth.</summary>
+        internal float SeatTopAbove() => _body != null ? _body.TransformPoint(0f, 1f, 0f).y - transform.position.y : StackRules.SeatTop(_scale, 1f);
+
         internal Vector3 MouthWorld => _body != null ? _body.TransformPoint(SlimeVisualFactory.MouthLocal) : transform.position + Vector3.up * 0.4f;
 
         private static bool EatingOn => GoodForBusinessPlugin.ModConfig.EatingAnimation.Value;

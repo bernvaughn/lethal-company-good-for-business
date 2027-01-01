@@ -15,17 +15,19 @@ namespace GoodForBusiness.Logic
     {
         public bool Grown, TooBig, Dead, HasJob, MonsterNear, InFacility, Aboard, InHull, ShipLanded, Recall;
         public bool Resting, Hopping, Floating, InChain, Launching, Held, Scared, HurtRecent, Fed;
-        /// <summary>Body height in metres. Larger sits lower in the stack.</summary>
+        /// <summary>Dome height in metres, no hat. Larger sits lower in the stack.</summary>
         public float Size;
         public ulong Id;
     }
 
-    /// <summary>A rider as the order sees it: height and id.</summary>
+    /// <summary>A rider as the order sees it: dome height, height of its seat top above its own feet, and id.</summary>
     public readonly struct StackSlot
     {
         public readonly float Size;
+        public readonly float SeatTop;
         public readonly ulong Id;
-        public StackSlot(float size, ulong id) { Size = size; Id = id; }
+        public StackSlot(float size, ulong id) { Size = size; SeatTop = size; Id = id; }
+        public StackSlot(float size, float seatTop, ulong id) { Size = size; SeatTop = seatTop; Id = id; }
     }
 
     /// <summary>A possible base: its facts, its riders now, and its distance to the slime that looks for one.</summary>
@@ -53,7 +55,8 @@ namespace GoodForBusiness.Logic
         public const float RetryMin = 4f, RetryMax = 8f;
         public const float LeaveCooldown = 20f;
         public const float LeaseMin = 45f, LeaseMax = 90f;
-        public const float Overlap = 0.85f;
+        /// <summary>A rider sits this share of its own body height down into the goo of the one below.</summary>
+        public const float Sink = 0.12f;
         public const float HopHeight = 0.35f, HopSeconds = 0.5f;
         public const float JoinSeconds = 0.45f, JoinHeight = 0.6f;
         public const float SwayMeters = 0.04f;
@@ -116,17 +119,35 @@ namespace GoodForBusiness.Logic
             return list;
         }
 
-        /// <summary>Local height of each seat, lowest first. <paramref name="baseTop"/> is the top of the base. Each rider sits Overlap of a body height above the one below.</summary>
-        public static float[] SeatHeights(float baseTop, IReadOnlyList<StackSlot> riders)
+        /// <summary>Height of the seat top above the feet: the top of the body dome (never the hat) at draw scale, squashed by the live pose height.</summary>
+        public static float SeatTop(float drawScale, float poseY) => FeedBox.BodyHeight(drawScale) * poseY;
+
+        /// <summary>Seat of a rider on a seat top: sunk a little into the goo.</summary>
+        public static float SeatStep(float belowSeatTop, float riderBodyHeight) => belowSeatTop - Sink * riderBodyHeight;
+
+        /// <summary>
+        /// Height of each seat above the base feet, lowest first. <paramref name="baseSeatTop"/> is the seat top of the base.
+        /// Each rider sits on the seat top of the one below, sunk by <see cref="Sink"/> of its own body height. One column.
+        /// </summary>
+        public static float[] SeatHeights(float baseSeatTop, IReadOnlyList<StackSlot> riders)
         {
             var y = new float[riders.Count];
-            float at = baseTop;
             for (int i = 0; i < riders.Count; i++)
-            {
-                y[i] = at;
-                at += riders[i].Size * Overlap;
-            }
+                y[i] = i == 0 ? SeatStep(baseSeatTop, riders[0].Size) : y[i - 1] + riders[i - 1].SeatTop - Sink * riders[i].Size;
             return y;
+        }
+
+        /// <summary>The debug line for a stack that formed or changed.</summary>
+        public static string SeatLine(string baseKind, int sizeStage, bool tooBig, bool napping, float bodyTop, float seatTop, IReadOnlyList<float> seats)
+        {
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            var sb = new System.Text.StringBuilder();
+            sb.Append("Slime stack seats: ").Append(baseKind).Append(" base, size stage ").Append(sizeStage.ToString(ci))
+              .Append(tooBig ? " (too big)" : " (grown)").Append(napping ? ", napping" : ", awake")
+              .Append(", body top ").Append(bodyTop.ToString("0.00", ci)).Append(" m, seat top ").Append(seatTop.ToString("0.00", ci)).Append(" m, seats");
+            for (int i = 0; i < seats.Count; i++) sb.Append(i == 0 ? " " : ", ").Append(seats[i].ToString("0.00", ci));
+            sb.Append(" m.");
+            return sb.ToString();
         }
 
         /// <summary>
