@@ -170,6 +170,7 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<bool> DanceWhileDistracting { get; }
         public ConfigEntry<bool> ShowBeam { get; }
         public ConfigEntry<float> SirenVolume { get; }
+        public ConfigEntry<float> NapSoundVolume { get; }
 
         // Cooking slime
         public ConfigEntry<int> CookingSlimeWeight { get; }
@@ -774,6 +775,7 @@ namespace GoodForBusiness.Configuration
             ShowBeam = Bind(config, "Distraction Slime", "ShowBeam", true,
                 "A thin cyan beam runs from a Distraction Slime to the monster it holds, and to each turret it has switched off (up to 4, nearest first). It stops at a wall. Visual only, drawn on each player's own screen. false draws no beam.");
             SirenVolume = Bind(config, "Distraction Slime", "SirenVolume", DistractCall.VolumeDefault, new ConfigDescription("Volume of the Distraction Slime's bubbling call for players. 0 turns it off for players; monsters still hear the lure noise.", new AcceptableValueRange<float>(DistractCall.VolumeMin, DistractCall.VolumeMax)));
+            NapSoundVolume = Bind(config, "Napping", "NapSoundVolume", NapVoices.VolumeDefault, new ConfigDescription("Volume of the sleepy bubble sound and the yawn of napping slimes, for this player. 0 turns both off.", new AcceptableValueRange<float>(NapVoices.VolumeMin, NapVoices.VolumeMax)));
             DistractionNeverDistracts = Bind(config, "Distraction Slime", "NeverDistracts", "",
                 "Comma-separated monster names that a Distraction Slime never draws. Empty by default: it draws any monster except those on CreaturesNotHostileToPlayers, at any size. Same name matching as CreaturesNotHostileToPlayers. A listed monster is still free to attack it by its own rules.");
             DisablesTurrets = Bind(config, "Distraction Slime", "DisablesTurrets", true,

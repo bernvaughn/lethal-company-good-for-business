@@ -404,6 +404,12 @@ Flight time is `1.2 + 4.8 x (1 - e^(-m/120))` seconds for `m` metres (never over
 | `SirenVolume` | 0.5 | Player volume for the Distraction Slime's bubbling call (`[Distraction Slime]`, 0 to 1). A lure or turret hold starts with a call and repeats it about every 5 s. Each 1.2 s call has 5 to 8 rising bubbles. The slime picks from 4 variations and skips the last one. Full within 6 m, gone by 35 m (50 m and a lower pitch for a too-big slime). The call uses the monster sound mixer group. At 0, monsters still hear the lure. With `DebugLogging`, each play logs `Distraction Slime: call, nearest player <d> m, variant <i>`. |
 | `HurtSoundVolume` | 0.8 | Volume of the falling squeak a slime makes when it is hit and survives (0.25 s, 900 Hz for the smallest slime down to 500 Hz for the largest, starts 0.1 s after the hit, full volume within 3 m, gone by 25 m, played on the monster sound mixer group). One per slime per 0.5 s, and 3 at a time across all slimes. 0 to 1. 0 turns the sound off for players; monsters still hear a hurt slime (14 m). A killing hit plays the death burst instead. |
 
+### Napping
+
+| Setting | Default | What it does |
+|---|---|---|
+| `NapSoundVolume` | 0.35 | Player volume (`[Napping]`, 0 to 1) of the sleepy bubble sound of napping slimes and of their yawn. 0 turns both off for this player. Only the nearest four napping slimes within 12 m play, heard up to 10 m. |
+
 ### Behaviour
 
 | Key | Default | Meaning |

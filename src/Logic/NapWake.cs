@@ -99,33 +99,27 @@ namespace GoodForBusiness.Logic
         public static bool Shows(bool rendererVisible, float metersToCamera) => rendererVisible && metersToCamera <= NapZzz.Range;
     }
 
-    /// <summary>The yawn sound: a soft "aah" that rises and falls. Mono, about 0.7 s. Pure.</summary>
+    /// <summary>The yawn sound: two climbing sleepy bubbles and a soft pop. Mono, 0.8 s. Pure.</summary>
     public static class NapYawn
     {
         public const int SampleRate = NapSnore.SampleRate;
-        public const float Seconds = 0.7f, Peak = 0.8f;
+        public const float Seconds = 0.8f, Peak = 0.5f;
         public const int Variants = 3;
 
-        public static float[] Samples(int variant)
+        /// <summary>Two climbing bubbles and one short pop, each starting higher than the one before.</summary>
+        public static DistractCall.Bubble[] Bubbles(int variant)
         {
             variant = ((variant % Variants) + Variants) % Variants;
-            int n = (int)(SampleRate * Seconds);
-            var data = new float[n];
-            double phase = 0.0;
-            float max = 0f;
-            for (int k = 0; k < n; k++)
+            float d = 15f * variant;
+            return new[]
             {
-                double pos = k / (double)n;
-                double env = Math.Pow(Math.Sin(Math.PI * pos), 2.0);
-                double f = (300.0 + 18.0 * variant) * (1.0 + 0.35 * Math.Sin(Math.PI * pos)); // the pitch lifts then falls
-                phase += 2.0 * Math.PI * f / SampleRate;
-                double v = (Math.Sin(phase) + 0.35 * Math.Sin(2.0 * phase) + 0.1 * Math.Sin(3.0 * phase)) * env;
-                data[k] = (float)v;
-                max = Math.Max(max, Math.Abs(data[k]));
-            }
-            if (max > 0f) for (int k = 0; k < n; k++) data[k] *= Peak / max;
-            data[0] = 0f; data[n - 1] = 0f;
-            return data;
+                new DistractCall.Bubble(0.00f, 0.24f, 200f + d, 290f + d, 1f),
+                new DistractCall.Bubble(0.30f, 0.24f, 280f + d, 390f + d, 1f),
+                new DistractCall.Bubble(0.62f, 0.10f, 420f + d, 560f + d, 0.6f),
+            };
         }
+
+        public static float[] Samples(int variant)
+            => NapBubbles.Clip(Seconds, Bubbles(variant), NapSnore.AttackSeconds, Peak);
     }
 }
