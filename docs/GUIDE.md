@@ -32,6 +32,7 @@ None of these is needed. Each one adds something when it is installed.
 | Sell Bodies | `Entity378.sellbodies` | The Scavenger Slime, which hauls monster bodies. | No Scavenger Slime. |
 | Farm and Cook | `MelanieMelicious.FarmAndCook` | The Cooking Slime and its recipes. | No Cooking Slime. |
 | RandomDelivery | `Timofey.RandomDelivery` | The Porter Slime reads the mod's trap list. | It finds traps by a turret or landmine near a delivered item. |
+| LethalThings Reloaded | `HQ_Team.LethalThingsReloaded.Internals` | A grown slime or a loose baby that touches a teleporter pad is teleported like a player. The pad picks the spot, plays its sounds and keeps its cooldown. The original Evaisa LethalThings is not covered. | Teleporter pads do not move slimes. |
 
 
 Plugin GUIDs and how each mod is read are in [docs/INTERNALS.md](https://github.com/bernvaughn/lethal-company-good-for-business/blob/main/docs/INTERNALS.md).

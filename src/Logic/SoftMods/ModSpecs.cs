@@ -84,10 +84,18 @@ namespace GoodForBusiness.Logic.SoftMods
             "The Porter Slime finds traps by a turret or landmine near a delivered item.",
             new TypeSpec("RandomDelivery.DeliveryTracker", "RandomDelivery", true, F("_traps", true)));
 
+        public const string LethalThingsType = "LethalThings.MonoBehaviours.TeleporterTrap";
+
+        // The Reloaded package. The original Evaisa LethalThings has another GUID and another trap code: not covered.
+        public static readonly ModSpec LethalThings = new ModSpec("HQ_Team.LethalThingsReloaded.Internals", "LethalThings Reloaded", "slimes on teleporter pads",
+            "Teleporter pads do not move slimes.",
+            new TypeSpec(LethalThingsType, "LethalThings", false, M("TeleportEnemy"), M("OnTriggerStay"), M("PlayPrimeServerRpc"),
+                F("teleportCooldown"), F("teleporterChargeUp"), F("teleporterAudio"), F("teleporterBeamUpSFX"), M("OnNetworkSpawn"), M("OnNetworkDespawn")));
+
         public static readonly IReadOnlyList<ModSpec> All = new[]
         {
             Gorilla, Raptor, FairAi, HungToDry, TooManyEmotes, InteractiveTerminal, LethalLevelLoader, DawnLib,
-            LethalCasino, CasinoPlus, SellBodies, FarmAndCook, RandomDelivery,
+            LethalCasino, CasinoPlus, SellBodies, FarmAndCook, RandomDelivery, LethalThings,
         };
     }
 }
