@@ -136,10 +136,10 @@ namespace GoodForBusiness.Slimes
             for (int i = 0; i < n; i++) d[i] = sleepers[i] != null ? Vector3.Distance(sleepers[i].transform.position, eye) : float.MaxValue;
             var idx = NapVoices.Pick(d, NapZzz.MaxSlimes, NapZzz.Range, null);
             _picked = new List<BabySlime>(idx.Length);
-            foreach (int i in idx) _picked.Add(sleepers[i]);
+            foreach (int i in idx) { var sl = sleepers[i]; if (sl != null) _picked.Add(sl); }
             // forget slimes that left the list
             var gone = new List<BabySlime>();
-            foreach (var k in _next.Keys) if (k == null || !sleepers.Contains(k)) gone.Add(k);
+            foreach (var k in _next.Keys) if (!sleepers.Contains(k)) gone.Add(k);
             foreach (var k in gone) { _next.Remove(k); _count.Remove(k); }
         }
     }
