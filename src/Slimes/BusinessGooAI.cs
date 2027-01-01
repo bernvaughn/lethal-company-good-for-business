@@ -280,6 +280,7 @@ namespace GoodForBusiness.Slimes
             foreach (var renderers in _packed.Values) RestoreCargo(renderers);
             _packed.Clear();
             GooSpawner.Live.Remove(this);
+            SeatTableClear();
             _beams?.Off();
             SlimeBounceLocal.Targets.Remove(this);
             GrownSlimeStore.Unregister(this);

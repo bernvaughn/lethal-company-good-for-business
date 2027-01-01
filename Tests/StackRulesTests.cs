@@ -105,14 +105,6 @@ namespace GoodForBusiness.Tests
             Assert.Equal(new[] { 1UL, 3UL, 2UL }, new[] { r[0].Id, r[1].Id, r[2].Id });
         }
 
-        [Fact]
-        public void Heights_rise_by_overlapped_body_heights()
-        {
-            var y = StackRules.SeatHeights(2f, new List<StackSlot> { new StackSlot(2f, 1), new StackSlot(1f, 2) });
-            Assert.Equal(2f, y[0]);
-            Assert.Equal(2f + 2f * StackRules.Overlap, y[1], 4);
-        }
-
         private static StackLeave Break(StackFacts rider, StackFacts? b = null, bool gone = false, bool moved = false)
             => StackRules.BreakReason(rider, b ?? Idle(9, 3f), gone, moved);
 

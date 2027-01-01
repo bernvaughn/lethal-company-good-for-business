@@ -10,7 +10,6 @@ namespace GoodForBusiness.Slimes
     {
         private float _stackTryAt, _stackCooldownUntil, _stackLeaseEnd, _stackSeatedAt;
         private int _stackVersion;
-        private float _stackShapeScale = -1f, _stackHeight = 1f, _stackTop, _stackExtentX;
 
         /// <summary>Metres from a threat that keeps a slime off a stack and knocks it off one.</summary>
         internal const float StackMonsterRange = 12f;
@@ -20,33 +19,11 @@ namespace GoodForBusiness.Slimes
         internal bool IsStackRider => StackHost.IsRider(this);
         internal bool HasStackRiders => StackHost.HasRiders(this);
 
-        /// <summary>Host only. Body height in metres, from the renderers. A slime with none counts as one metre. Cached per size.</summary>
-        internal float StackHeight() => StackShape().height;
+        /// <summary>Dome height in metres at the draw scale. No hat, no other decor, no pose.</summary>
+        internal float StackHeight() => FeedBox.BodyHeight(GetComponent<BabySlime>() is BabySlime b ? b.DrawScale : 1f);
 
-        /// <summary>
-        /// Host only. Height of the body, the top of it above the slime's feet, and the half width, in metres. Measured from the
-        /// renderers once per size: the slime rests when it joins or carries a stack, so the value does not move with the hop squash.
-        /// </summary>
-        internal (float height, float top, float extentX) StackShape()
-        {
-            float scale = transform.lossyScale.y;
-            if (Mathf.Abs(scale - _stackShapeScale) > 0.001f)
-            {
-                StackHost.CountMeasure();
-                _stackShapeScale = scale;
-                bool any = false;
-                var b = new Bounds();
-                foreach (var r in GetComponentsInChildren<Renderer>())
-                {
-                    if (r == null || !r.enabled) continue;
-                    if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
-                }
-                _stackHeight = any ? Mathf.Max(0.2f, b.size.y) : 1f;
-                _stackTop = any ? b.max.y - transform.position.y : 1f;
-                _stackExtentX = any ? b.extents.x : 0.5f;
-            }
-            return (_stackHeight, _stackTop, _stackExtentX);
-        }
+        /// <summary>Live height of the top of the body dome above the feet. Every peer. Follows the squash of a nap.</summary>
+        internal float StackSeatTopLive() => GetComponent<BabySlime>() is BabySlime b ? b.SeatTopAbove() : StackHeight();
 
         /// <summary>Host only. True while this slime runs a job of its own.</summary>
         private bool StackHasJob => ParadeHost.IsMember(this) || OnTrip || _gh.Active || _jf.Active || FleaTarget != null || MedicTarget != null || _dTarget != null || DistractActive;

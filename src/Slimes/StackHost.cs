@@ -30,10 +30,8 @@ namespace GoodForBusiness.Slimes
         private static NapSignals _checkSignals;
         private static bool _haveSignals;
 
-        /// <summary>Counted work: monster scans and body measures done for joins and seats.</summary>
+        /// <summary>Counted work: monster scans done for joins.</summary>
         public static int MonsterScans { get; private set; }
-        public static int Measures { get; private set; }
-        public static void CountMeasure() => Measures++;
         public static int NappingRiders { get; private set; }
 
         public static int StackCount => ByBase.Count;
@@ -43,6 +41,7 @@ namespace GoodForBusiness.Slimes
         {
             ByBase.Clear();
             ByRider.Clear();
+            BusinessGooAI.ClearSeatTable();
             _nextWake = 0f;
             NappingRiders = 0;
         }
@@ -127,24 +126,12 @@ namespace GoodForBusiness.Slimes
             return SeatsFor(baseGoo, all)[index];
         }
 
+        /// <summary>One column: every seat is on the base axis. Heights come from the neutral (awake) seat tops; each peer then follows the live pose.</summary>
         private static Vector3[] SeatsFor(BusinessGooAI baseGoo, IReadOnlyList<StackSlot> slots)
         {
-            var seats = new Vector3[slots.Count];
             float scale = Mathf.Max(0.01f, baseGoo.transform.lossyScale.y);
-            var shape = baseGoo.StackShape();
-            float topOffset = shape.top / scale;
-            if (baseGoo.IsTooBig)
-            {
-                // Riders sit side by side on top of a giant.
-                float radius = Mathf.Max(0.1f, shape.extentX * 0.35f / scale);
-                for (int i = 0; i < slots.Count; i++)
-                {
-                    float a = (Mathf.PI * 2f / Mathf.Max(1, slots.Count)) * i;
-                    seats[i] = new Vector3(Mathf.Cos(a) * radius, topOffset, Mathf.Sin(a) * radius);
-                }
-                return seats;
-            }
-            var heights = StackRules.SeatHeights(topOffset * scale, slots);
+            var heights = StackRules.SeatHeights(baseGoo.StackHeight(), slots);
+            var seats = new Vector3[slots.Count];
             for (int i = 0; i < seats.Length; i++) seats[i] = new Vector3(0f, heights[i] / scale, 0f);
             return seats;
         }
@@ -155,6 +142,14 @@ namespace GoodForBusiness.Slimes
             foreach (var r in stack.Riders) slots.Add(new StackSlot(stack.Heights[r], r.NetworkObjectId));
             var seats = SeatsFor(stack.Base, slots);
             for (int i = 0; i < stack.Riders.Count; i++) stack.Riders[i].Sync?.SetSeat(seats[i], i + 1);
+            if (ModLog.DebugOn && stack.Riders.Count > 0)
+            {
+                var b = stack.Base;
+                float scale = Mathf.Max(0.01f, b.transform.lossyScale.y);
+                var ys = new float[seats.Length];
+                for (int i = 0; i < ys.Length; i++) ys[i] = seats[i].y * scale;
+                ModLog.Debug(StackRules.SeatLine(b.Kind.ToString(), b.SizeStage.Value, b.IsTooBig, b.IsNapping, b.StackHeight(), b.StackSeatTopLive(), ys));
+            }
         }
 
         // ---- Leave ----
@@ -191,12 +186,12 @@ namespace GoodForBusiness.Slimes
         private static Vector3 HopOffSpot(StartOfRound round, BusinessGooAI baseGoo, BusinessGooAI rider)
         {
             var center = baseGoo.transform.position;
-            float radius = Mathf.Max(1.2f, baseGoo.StackShape().extentX + 0.9f);
+            float radius = Mathf.Max(1.2f, baseGoo.BodyRadiusPublic + 0.9f);
             float start = Random.value * Mathf.PI * 2f;
             for (int i = 0; i < 8; i++)
             {
                 float a = start + i * Mathf.PI / 4f;
-                var p = center + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * radius;
+                var p = center + Quaternion.Euler(0f, a * Mathf.Rad2Deg, 0f) * Vector3.forward * radius;
                 if (!UnityEngine.AI.NavMesh.SamplePosition(p, out var hit, 1.5f, UnityEngine.AI.NavMesh.AllAreas)) continue;
                 if (ShipHullBox.Distance(round, hit.position) < 1.5f) continue;
                 if (NearSlime(hit.position, rider)) continue;
