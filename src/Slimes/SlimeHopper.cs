@@ -505,51 +505,6 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
-        /// <summary>Counted work of parade follower steps: floor probes and slime or player disc tests. Read by the frame line and the tests.</summary>
-        internal static int StepProbes, StepDiscTests;
-
-        /// <summary>
-        /// Host only. A parade follower hops to a point on the leader's trail. It runs no target search and no route plan:
-        /// two floor probes (under the slime and under the target) and one disc test against other slimes and players.
-        /// The leader's own hop test cleared this ground for a body at least as large. False when it does not fit now; the caller waits.
-        /// </summary>
-        internal bool StepTo(Vector3 worldTo)
-        {
-            var round = StartOfRound.Instance;
-            if (!IsServer || !IsSpawned || _arcRunning || round == null || !CanHop(round)) return false;
-            var elevator = round.elevatorTransform;
-            if (elevator == null) return false;
-            var from = transform.position;
-            float scale = Scale, radius = Radius;
-            StepProbes++;
-            if (!FloorY(from + Vector3.up * HopFloor.StartLift, from.y, HopFloor.StartSpan, out float startFloor, out _)) return false;
-            float lift = from.y - startFloor;
-            float step = HopLanding.OutsideStepLimit(scale);
-            var top = new Vector3(worldTo.x, HopLanding.ProbeTop(startFloor, startFloor, step), worldTo.z);
-            StepProbes++;
-            if (!FloorY(top, startFloor, HopLanding.ProbeSpan(startFloor, startFloor, step), out float toFloor, out bool onShip)) return false;
-            if (onShip || Mathf.Abs(toFloor - startFloor) > step) return false;
-            StepDiscTests++;
-            var c = (worldTo.x, worldTo.z);
-            if (!HopTargets.IsClear(c, radius, CollectDiscs(transform))) return false;
-            if (round.allPlayerScripts != null)
-                foreach (var pl in round.allPlayerScripts)
-                {
-                    if (pl == null || !pl.isPlayerControlled || pl.isPlayerDead) continue;
-                    float px = pl.transform.position.x - c.Item1, pz = pl.transform.position.z - c.Item2, pr = radius + PlayerRadius;
-                    if (px * px + pz * pz < pr * pr) return false;
-                }
-            float flat = Mathf.Sqrt((worldTo.x - from.x) * (worldTo.x - from.x) + (worldTo.z - from.z) * (worldTo.z - from.z));
-            float k = HopLength.Factor(flat, scale, GoodForBusinessPlugin.ModConfig.HopLengthMultiplier.Value);
-            _foundSqueeze = false;
-            var toLocal = elevator.InverseTransformPoint(new Vector3(worldTo.x, toFloor + lift, worldTo.z));
-            StartHop(round, transform.localPosition, toLocal, k);
-            return true;
-        }
-
-        /// <summary>The longest hop of this slime in metres. The host clamps a follower step to it.</summary>
-        internal float MaxHopMeters => HopLength.Range(Scale, GoodForBusinessPlugin.ModConfig.HopLengthMultiplier.Value).max;
-
         // ---- Detail level (every peer) ----
 
         /// <summary>0 draws the hop flat (no arc, squash or face work), 1 is full detail. Blends in 0.1 s. Local to this peer, never networked.</summary>
@@ -598,7 +553,7 @@ namespace GoodForBusiness.Slimes
         private void StartHop(StartOfRound round, Vector3 from, Vector3 to, float k)
         {
             LastHopSqueezed = _foundSqueeze;
-            GetComponent<BusinessGooAI>()?.DropRiders(ParadeRules.HopReasonFor(GetComponent<BusinessGooAI>()?.HopCause ?? "?"));
+            GetComponent<BusinessGooAI>()?.DropRiders("base hops: " + (GetComponent<BusinessGooAI>()?.HopCause ?? "?"));
             if (_foundSqueeze)
             {
                 float body = 2f * Radius;

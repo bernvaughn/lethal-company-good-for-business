@@ -276,7 +276,7 @@ namespace GoodForBusiness.Slimes
             ModFault.Crumb(CrumbKind.Despawn, this, "despawn", (int)Kind);
             Crumbs.Ring.Forget(NetworkObjectId);
             Parks.Forget(NetworkObjectId);
-            if (IsServer) { StackHost.OnDespawn(this); ParadeHost.OnDespawn(this); FarForget(); Porter?.End("slime despawned"); }
+            if (IsServer) { StackHost.OnDespawn(this); FarForget(); Porter?.End("slime despawned"); }
             foreach (var renderers in _packed.Values) RestoreCargo(renderers);
             _packed.Clear();
             GooSpawner.Live.Remove(this);
@@ -513,7 +513,7 @@ namespace GoodForBusiness.Slimes
                 using (FrameWatch.Time("off bridge")) OffBridgeTick();
             }
             // A resting slime sleeps: its rest timer runs down and it is driven again in its wake bucket (WakeWheel).
-            if (!ParadeHost.IsFollower(this) && (IsAway || !_plan.Asleep(Time.deltaTime, NetworkObjectId, Time.frameCount)))
+            if (IsAway || !_plan.Asleep(Time.deltaTime, NetworkObjectId, Time.frameCount))
                 using (FrameWatch.Time("hop drive", this)) DriveTick(Time.deltaTime);
         }
 
@@ -532,7 +532,6 @@ namespace GoodForBusiness.Slimes
             using (FrameWatch.Time("orbit float tick")) OrbitFloatHost.Tick(round);
             MedicMealHost.Tick(round);
             StackHost.Tick(round);
-            ParadeHost.Tick(round);
             using (FrameWatch.Time("idle spot pool")) IdleSpotHost.Tick(round);
         }
 
@@ -573,7 +572,6 @@ namespace GoodForBusiness.Slimes
             NoteFloorLevel(p.y);
             bool sameLevel = !GoalIs3() || Mathf.Abs(p.y - _goal3!.Value.y) < 1f;
             _plan.HopLanded((p.x, p.z), RestSeconds(), sameLevel);
-            ParadeHost.OnLanded(this, p);
             if ((p - _movePos).sqrMagnitude > 1f) { _movePos = p; _moveAt = Time.time; }
             NoteDoorCrossing();
             _nextOpeningCheck = 0f; // leaves an opening within 1 s of a landing
@@ -632,7 +630,6 @@ namespace GoodForBusiness.Slimes
         private void SetGoal3(Vector3 world, bool returning, bool fast = false)
         {
             WakeNap(WakeReason.Job);
-            ParadeHost.Leave(this, ParadeLeave.Job);
             _plan.SetGoal((world.x, world.z), returning, fast);
             _goal3 = world;
             _idleGoal = false;
@@ -919,7 +916,7 @@ namespace GoodForBusiness.Slimes
                 if (bridge == BridgeStepResult.None && !IsTooBig && TryLadderJump(round, pos, to, false)) return;
                 if (DriveDeadline.Expired) return;
                 _ladderGoal = to;
-                var corners = ParadeHost.LeaderCorners(this, pos) ?? PathCorners(pos, to); // a parade leader walks its stored route
+                var corners = PathCorners(pos, to);
                 if (DriveDeadline.Expired) return;
                 if (!aboard && !InFacility) corners = KeepOffHull(round, corners);
                 if (outside) corners = AvoidMonsters(round, corners, to);
@@ -1257,7 +1254,7 @@ namespace GoodForBusiness.Slimes
         {
             if (!round.shipHasLanded) _loggedRoam = false; // log again after the next landing
             if (RunLaunchedTooBig(round, monster, turnBack)) return;
-            if (StackBaseStays() || ParadeIdleTick(round, monster, false, false)) return;
+            if (StackBaseStays()) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool atDeck = AtDeck(round);
             float fromRamp = 0f;
@@ -2782,7 +2779,7 @@ namespace GoodForBusiness.Slimes
             if (NativeHits.Capture(this, nameof(HitEnemy), force)) return;
             if (isEnemyDead || IsFloating) return;
             if (IgnoreDistractHit(playerWhoHit)) return;
-            if (IsServer) { _lastHurtAt = Time.time; EmitNoise(SlimeNoise.Hurt); StackHost.OnHit(this); ParadeHost.OnHit(this); WakeNap(WakeReason.Hit); }
+            if (IsServer) { _lastHurtAt = Time.time; EmitNoise(SlimeNoise.Hurt); StackHost.OnHit(this); WakeNap(WakeReason.Hit); }
             enemyHP -= force;
             if (IsServer)
             {
