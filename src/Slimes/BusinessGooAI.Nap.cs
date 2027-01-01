@@ -81,7 +81,13 @@ namespace GoodForBusiness.Slimes
                 facts.PlanResting = true;
             }
             var refusal = NapRules.Refusal(facts);
-            if (refusal == NapRefusal.None) { BeginNap(); return; }
+            if (refusal == NapRefusal.None)
+            {
+                // A grown slime on the deck tries one stack join first. A rider shows the nap of its base.
+                if (StackMayJoinBeforeNap(round) && StackHost.TryJoinBeforeNap(this, round)) return;
+                BeginNap();
+                return;
+            }
             if (NapRules.PlaceRefusal(refusal)) _napSettled = false; // a move can cure it: one new spot
             NapHost.CountRefusal(refusal);
             string term = refusal == NapRefusal.Job ? ": " + NapJobTerm(round) : "";

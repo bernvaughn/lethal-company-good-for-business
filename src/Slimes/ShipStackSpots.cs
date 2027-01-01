@@ -16,16 +16,19 @@ namespace GoodForBusiness.Slimes
         private static readonly ShipStackSpot Keep = new ShipStackSpot();
         private static readonly List<float[]> Boxes = new List<float[]>();
         private static readonly Dictionary<(int, int, int, int), float> Cache = new Dictionary<(int, int, int, int), float>();
+        private static readonly Dictionary<(int, int, int, int, int), bool> BlockedCache = new Dictionary<(int, int, int, int, int), bool>();
+        private static readonly Dictionary<(int, int, int, int), string> Source = new Dictionary<(int, int, int, int), string>();
         private static int _build = -1, _hash;
         private static float _nextScan;
 
         /// <summary>Counted work for the benchmark and the log.</summary>
         public static int HeadroomCasts { get; private set; }
         public static int KeepClearBuilds { get; private set; }
+        public static int BlockedChecks { get; private set; }
         /// <summary>Bumps when the keep-clear list changed. A stack that formed under an older version is checked again.</summary>
         public static int Version { get; private set; }
 
-        public static void Reset() { Keep.Clear(); Boxes.Clear(); Cache.Clear(); _build = -1; _hash = 0; _nextScan = 0f; }
+        public static void Reset() { Keep.Clear(); Boxes.Clear(); Cache.Clear(); BlockedCache.Clear(); Source.Clear(); _build = -1; _hash = 0; _nextScan = 0f; }
 
         private static void Ensure(StartOfRound round)
         {
@@ -36,7 +39,7 @@ namespace GoodForBusiness.Slimes
             _nextScan = Time.time + ScanSeconds;
             bool newBuild = build != _build;
             _build = build;
-            if (newBuild) { Cache.Clear(); CollectBoxes(ship); }
+            if (newBuild) { Cache.Clear(); Source.Clear(); BlockedCache.Clear(); CollectBoxes(ship); }
             Rebuild(round, ship);
         }
 
@@ -110,6 +113,36 @@ namespace GoodForBusiness.Slimes
             var ship = round.elevatorTransform;
             if (ship == null) return true;
             var l = ship.InverseTransformPoint(world);
+            var key = (_build, Version, Mathf.RoundToInt(l.x * 10f), Mathf.RoundToInt(l.z * 10f), Mathf.RoundToInt(radius * 10f));
+            if (BlockedCache.TryGetValue(key, out bool known)) return known;
+            BlockedChecks++;
+            bool blocked = BlockedNow(world, l, radius);
+            if (ShipWalkMap.Ready) BlockedCache[key] = blocked; // the walkway test needs the map: no answer is kept without it
+            return blocked;
+        }
+
+        /// <summary>The cached answers for a spot, with no physics and no keep-clear rebuild. Unknown gives false for both.</summary>
+        public static void TryCached(StartOfRound round, Vector3 world, float radius, out bool blocked, out bool hasHeadroom, out float headroom)
+        {
+            blocked = false; hasHeadroom = false; headroom = 0f;
+            var ship = round.elevatorTransform;
+            if (ship == null) return;
+            var l = ship.InverseTransformPoint(world);
+            if (BlockedCache.TryGetValue((_build, Version, Mathf.RoundToInt(l.x * 10f), Mathf.RoundToInt(l.z * 10f), Mathf.RoundToInt(radius * 10f)), out bool b)) blocked = b;
+            hasHeadroom = Cache.TryGetValue((_build, Mathf.RoundToInt(l.x * 10f), Mathf.RoundToInt(l.y * 10f), Mathf.RoundToInt(l.z * 10f)), out headroom);
+        }
+
+        /// <summary>Where the cached ceiling at this spot came from: "cast" (a solid) or "renderer" (a lamp or monitor wall box).</summary>
+        public static string HeadroomSource(StartOfRound round, Vector3 foot)
+        {
+            var ship = round.elevatorTransform;
+            if (ship == null) return "none";
+            var l = ship.InverseTransformPoint(foot);
+            return Source.TryGetValue((_build, Mathf.RoundToInt(l.x * 10f), Mathf.RoundToInt(l.y * 10f), Mathf.RoundToInt(l.z * 10f)), out var s) ? s : "unknown";
+        }
+
+        private static bool BlockedNow(Vector3 world, Vector3 l, float radius)
+        {
             if (Keep.Blocked(l.x, l.z, radius)) return true;
             return ShipWalkMap.Ready && ShipWalkMap.OverlapsOpening(world, radius + ShipStackSpot.PlayerWidth / 2f);
         }
@@ -131,6 +164,7 @@ namespace GoodForBusiness.Slimes
                 cast = hit.point.y - foot.y;
             float head = ShipStackSpot.Headroom(cast, l.y, l.x, l.z, radius, Boxes);
             Cache[key] = head;
+            Source[key] = head < cast - 0.01f ? "renderer" : "cast";
             return head;
         }
     }

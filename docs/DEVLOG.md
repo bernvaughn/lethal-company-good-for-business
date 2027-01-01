@@ -8,6 +8,9 @@
 ### Napping sound is soft bubbles (play test 2027-01-01, build 24c2d13)
 
 Change: the nap breath and the yawn "aah" are sine bubbles from one code renderer (`NapBubbles`). Loop: 6 s, 2 to 4 bubbles of 170 to 300 Hz, rest of 42 % or more, 6 variants. Yawn: 2 climbing bubbles and a pop, 0.8 s. New `[Napping] NapSoundVolume` (default 0.35). A test mixes four voices of a 34-slime crowd for 60 s and caps the peak, RMS and overlap. Not play-tested.
+### Ship stacks never formed (play test 2027-01-01, build 24c2d13)
+
+Fix: ship stacks never formed in orbit or landed (owner play test 2027-01-01, build 24c2d13, 48 slimes: "no stacks seen so far in orbit", every heartbeat `stacked 0`). Cause: the host sets `InHull` from a hull distance under 1 m, and that distance is 0 inside the hull box, so `InHull` was true for every slime on the deck; the ship rule required `!InHull` and refused every join. The PR 396 tests used `InRoom` with `InHull` false, a pair the game never gives. The ship rule no longer reads `InHull` (`StackRules.IdleShip`, `ShipBreakReason`). Also: `InRoom` falls back to the ship room bounds while the walk map is cleared (take-off, descent), so a stack stays; a base spot known as blocked or too low is skipped from the cache, so a retry tries a third base; a due nap makes one join try first, and a rider shows the nap of its base. New debug line `Ship stack refused (<reason>): N so far, ...` and a `ship stacks N, joins N, refused ...` field in the `Frame window` line. No setting added or changed. Not play tested: the owner checks in the next play test.
 
 ### Stack riders too high on a giant (play test 2026-12-31, build f3b7d97)
 
