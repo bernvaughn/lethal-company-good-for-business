@@ -25,6 +25,23 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void OrbitSummaryNamesTheOrbitBudgetAndMoreSteps()
+        {
+            var c = new FrameCost();
+            c.StartLanding("Orbit");
+            for (int f = 0; f < 10; f++)
+            {
+                for (int i = 0; i < 6; i++) c.Add("step " + i, 0.1 * (i + 1));
+                c.EndFrame(f, f);
+            }
+            var line = c.EndLanding(48)!;
+            Assert.StartsWith("Orbit frames summary (", line);
+            Assert.Contains("(budget 1)", line);
+            Assert.Contains("step 5", line);
+            Assert.Contains("step 0", line); // six steps listed in orbit
+        }
+
+        [Fact]
         public void AddAndEndFrameAllocateNothingAfterWarmUp()
         {
             var c = new FrameCost();

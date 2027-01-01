@@ -452,15 +452,19 @@ namespace GoodForBusiness.Slimes
             // A napping slime does no thinking. NapHost checks it twice a second and events wake it. LateUpdate still floats it in orbit.
             if (_napping) return;
             WatchShip(round);
-            using (FrameWatch.Time("recall")) RecallTick();
-            if (!isEnemyDead)
+            // One timer for the checks that nearly always return at once: a timer per check cost more than the checks (48 slimes, every frame).
+            using (FrameWatch.Time("slime checks"))
             {
-                using (FrameWatch.Time("clear doorway")) ClearDoorway(round, false);
-                using (FrameWatch.Time("clear opening")) ClearOpening(round);
-                using (FrameWatch.Time("clear door too big")) ClearDoorTooBig(round);
+                RecallTick();
+                if (!isEnemyDead)
+                {
+                    ClearDoorway(round, false);
+                    ClearOpening(round);
+                    ClearDoorTooBig(round);
+                }
+                if (!isEnemyDead) ToDeckTick(round);
             }
             if (isEnemyDead) return;
-            using (FrameWatch.Time("to deck")) ToDeckTick(round);
             ShaftTick(round);
             using (FrameWatch.Time("launch tick")) LaunchTick(round);
             if (SlimeLaunch.IsLaunching(_sync)) return;
@@ -496,11 +500,11 @@ namespace GoodForBusiness.Slimes
             {
                 using (FrameWatch.Time("head home")) HeadHomeTick(round);
                 using (FrameWatch.Time("fly home")) FlyHomeTick(round);
-                using (FrameWatch.Time("under hull")) if (ThinkCheck(ThinkKind.UnderHull, _underHullCheckAt, out var hullTurn)) using (hullTurn) UnderHullTick(round);
-                using (FrameWatch.Time("outside shut door")) if (ThinkCheck(ThinkKind.OutsideShutDoor, _outsideShutCheckAt, out var shutTurn)) using (shutTurn) OutsideShutDoorTick(round);
-                using (FrameWatch.Time("separate")) if (ThinkCheck(ThinkKind.Separate, _separateAt, out var sepTurn)) using (sepTurn) SeparateTick(round);
-                using (FrameWatch.Time("under map")) if (ThinkCheck(ThinkKind.UnderMap, _underMapAt, out var mapTurn)) using (mapTurn) UnderMapTick(round);
-                using (FrameWatch.Time("building clear")) if (ThinkCheck(ThinkKind.BuildingClear, _buildingCheckAt, out var bldTurn)) using (bldTurn) BuildingClearTick(round);
+                if (ThinkCheck(ThinkKind.UnderHull, _underHullCheckAt, out var hullTurn)) using (hullTurn) using (FrameWatch.Time("under hull")) UnderHullTick(round);
+                if (ThinkCheck(ThinkKind.OutsideShutDoor, _outsideShutCheckAt, out var shutTurn)) using (shutTurn) using (FrameWatch.Time("outside shut door")) OutsideShutDoorTick(round);
+                if (ThinkCheck(ThinkKind.Separate, _separateAt, out var sepTurn)) using (sepTurn) using (FrameWatch.Time("separate")) SeparateTick(round);
+                if (ThinkCheck(ThinkKind.UnderMap, _underMapAt, out var mapTurn)) using (mapTurn) using (FrameWatch.Time("under map")) UnderMapTick(round);
+                if (ThinkCheck(ThinkKind.BuildingClear, _buildingCheckAt, out var bldTurn)) using (bldTurn) using (FrameWatch.Time("building clear")) BuildingClearTick(round);
                 using (FrameWatch.Time("off bridge")) OffBridgeTick();
             }
             // A resting slime sleeps: its rest timer runs down and it is driven again in its wake bucket (WakeWheel).
@@ -1764,6 +1768,9 @@ namespace GoodForBusiness.Slimes
             if (!aboard || !leaving) _leaveStall.Reset();
             else if (ShipExit.TryThresholdWorld(round, out var th)) _leaveStall.Note(Time.time, Flat(pos, th));
             if (!aboard || !ShipWalkMap.Ready) return;
+            // The rule answers None for a slime with no goal outside. Skip the walk route search (an A* to the ground) for it:
+            // it ran for every idle slime at every AI interval.
+            if (!leaving) return;
             var d = LeaveByLaunch.Decide(new LeaveInput
             {
                 LaunchOn = LaunchEnabled && _sync != null, Aboard = aboard, TooBig = IsTooBig, GoalOutside = GoalOutside(round),
