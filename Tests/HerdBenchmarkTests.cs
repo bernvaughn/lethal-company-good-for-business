@@ -275,5 +275,59 @@ namespace GoodForBusiness.Tests
             var seats = StackRules.SeatHeights(baseSize, all);
             return StackRules.FitsUnder(headroom, StackRules.StackTop(baseSize, seats, all[all.Count - 1].Size));
         }
-}
+
+        /// <summary>
+        /// 48 slimes near the ship on two floor levels for 5 minutes at 60 fps. 44 are idle with no trip, 4 are job slimes with a goal on the other level.
+        /// The job slimes find no landing, so they back off. The map changes every 60 s. It asserts counted searches only.
+        /// </summary>
+        [Fact]
+        public void IdleHerdOnTwoFloorLevelsRunsFewFloorJumpSearches()
+        {
+            const int frames = 300 * 60, candidatesPerTurn = 8, candidates = 32;
+            const float dt = 1f / 60f;
+            var cache = new FloorSpotCache();
+            var stats = new FloorSearchStats();
+            var gates = new FloorSearchGate[48];
+            var reached = new int[48];
+            for (int i = 0; i < gates.Length; i++) gates[i] = new FloorSearchGate();
+            int version = 1, idleAsks = 0, maxFullInFrame = 0, candidateChecks = 0;
+            for (int f = 0; f < frames; f++)
+            {
+                float now = f * dt;
+                if (f % (60 * 60) == 0 && f > 0) version++;
+                int fullBefore = cache.Builds;
+                for (int i = 0; i < 48; i++)
+                {
+                    bool job = i < 4;
+                    if (!FloorSearchGate.NeedsTarget(!job, job ? FloorChangeReason.Job : FloorChangeReason.Wander)) { stats.Skip(FloorSkip.Idle); continue; }
+                    if (!job) idleAsks++; // reached only if the idle rule failed
+                    float fromY = i % 2 == 0 ? 0f : 5f, toY = fromY == 0f ? 5f : 0f;
+                    var g = gates[i];
+                    g.NotePair(fromY, toY);
+                    var skip = g.Check(now, false);
+                    if (skip.HasValue) { stats.Skip(skip.Value); continue; }
+                    g.Begin(now, false);
+                    stats.Ask(false, 0, 2);
+                    var key = new FloorSpotKey(version, 1, fromY, toY, 0.5f);
+                    var how = cache.Get(key, f, () => { var l = new List<LandingSpot>(); for (int k = 0; k < 200; k++) l.Add(new LandingSpot { X = k, Y = toY, InShip = true }); return l; }, out _);
+                    if (how == FloorAnswer.Skipped) { stats.Skip(FloorSkip.FrameCap, false); g.Skipped(); continue; }
+                    stats.Answer(how);
+                    // The model of Pick: 8 candidates per turn, 32 in all, none is clear.
+                    int start = g.ResumeFrom(f, (0f, fromY, 0f), (9f, 9f));
+                    int end = start + candidatesPerTurn;
+                    candidateChecks += Math.Min(end, candidates) - start;
+                    if (end < candidates) { stats.EndedByLimit(); g.EndedByLimit(now, f, (0f, fromY, 0f), (9f, 9f), end); reached[i] = end; }
+                    else { g.Finished(); g.Refused(now); stats.Picked((ulong)i, -1); }
+                }
+                maxFullInFrame = Math.Max(maxFullInFrame, cache.Builds - fullBefore);
+            }
+            var c = stats.Landing;
+            _out.WriteLine($"full {cache.Builds}, cache {c.Cache}, skipped {c.Skipped}, asked {c.Asked}, ended by limit {c.EndedByLimit}, candidate checks {candidateChecks}");
+            Assert.Equal(0, idleAsks);
+            Assert.True(maxFullInFrame <= 1, $"{maxFullInFrame} full searches in one frame");
+            Assert.True(cache.Builds <= 12, $"{cache.Builds} full searches, limit 12: two floor pairs and five map changes");
+            Assert.Equal(44 * frames, c.Idle);
+            Assert.True(c.Cache > 0);
+        }
+    }
 }

@@ -32,6 +32,9 @@ namespace GoodForBusiness.Slimes
         private static readonly RaycastHit[] LineHits = new RaycastHit[32];
         private static Transform? _doorPanels;
         private static bool[]? _underDeck;
+        private static int _version;
+        /// <summary>One landing spot list per map version and floor pair for the whole herd.</summary>
+        internal static readonly FloorSpotCache SpotCache = new FloorSpotCache();
         private static bool[]? _levelNode;
         private static float[]? _freeWidth;
         private static readonly Dictionary<(int, int, int), HashSet<int>> Regions = new Dictionary<(int, int, int), HashSet<int>>();
@@ -144,6 +147,7 @@ namespace GoodForBusiness.Slimes
             ShipByComp.Clear();
             DeckNodes.Clear();
             _underDeck = null;
+            _version++;
             _levelNode = null;
             _freeWidth = null;
             Regions.Clear();
@@ -319,6 +323,7 @@ namespace GoodForBusiness.Slimes
         {
             _comp = fin.Comp;
             _underDeck = null;
+            _version++;
             _levelNode = null;
             ShipByComp.Clear();
             DeckNodes.Clear();
@@ -556,6 +561,23 @@ namespace GoodForBusiness.Slimes
             if (!_graph.FloorNear(l.x, l.z, l.y, tol, out float y)) return false;
             worldY = _ship.TransformPoint(new Vector3(l.x, y, l.z)).y;
             return true;
+        }
+
+        /// <summary>The shared landing spot list. Returns a copy the caller may edit, or null when the herd already built one this frame. The build ignores the turn limit, so it always completes and is stored.</summary>
+        internal static List<LandingSpot>? LandingSpotsShared(Vector3 from, Vector3 target, float radius, out FloorAnswer how)
+        {
+            if (_graph == null || _ship == null) { how = FloorAnswer.Full; return new List<LandingSpot>(); }
+            var p = _ship.position; var q = _ship.rotation;
+            int stamp = ((Mathf.RoundToInt(p.x * 100f) * 31 + Mathf.RoundToInt(p.y * 100f)) * 31 + Mathf.RoundToInt(p.z * 100f)) * 31 + Mathf.RoundToInt(q.eulerAngles.y * 10f);
+            var key = new FloorSpotKey(_version, stamp, from.y, target.y, radius);
+            how = SpotCache.Get(key, Time.frameCount, () =>
+            {
+                var saved = DriveDeadline.Current;
+                DriveDeadline.Current = default;
+                try { using (FrameWatch.Time("floor jump search > spots")) return LandingSpots(from, target, radius); }
+                finally { DriveDeadline.Current = saved; }
+            }, out var spots);
+            return spots;
         }
 
         // FloorFilter already removes rails, roofs and cut-off islands. Keep deck heights
