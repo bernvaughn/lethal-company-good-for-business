@@ -18,10 +18,70 @@ namespace GoodForBusiness.Slimes
         private readonly BabySlime?[] _assigned = new BabySlime?[NapVoices.Max];
         private readonly int[] _playing = new int[NapVoices.Max];
         private float _nextPick;
+        // Yawn requests of this frame, and four one-shot sources for them.
+        private static readonly List<(BabySlime slime, float delay)> YawnAsks = new List<(BabySlime, float)>();
+        private static readonly AudioClip?[] YawnClips = new AudioClip?[NapYawn.Variants];
+        private readonly AudioSource?[] _yawnSources = new AudioSource?[NapVoices.Max];
         private float[] _distances = new float[16];
 
         public static void Register(BabySlime s) { if (!Sleepers.Contains(s)) Sleepers.Add(s); }
         public static void Unregister(BabySlime s) => Sleepers.Remove(s);
+
+        /// <summary>Asks for a soft yawn at a waking slime. Only the nearest few of the frame play. Look only: nothing waits for it.</summary>
+        public static void Yawn(BabySlime s, float delay) => YawnAsks.Add((s, delay));
+
+        private static AudioClip YawnClip(int variant)
+        {
+            var c = YawnClips[variant];
+            if (c != null) return c;
+            var data = NapYawn.Samples(variant);
+            c = AudioClip.Create("GfbNapYawn" + variant, data.Length, 1, NapYawn.SampleRate, false);
+            c.SetData(data, 0);
+            YawnClips[variant] = c;
+            return c;
+        }
+
+        private void PlayYawns()
+        {
+            var round = StartOfRound.Instance;
+            var listener = round != null && round.audioListener != null ? round.audioListener.transform : null;
+            int n = YawnAsks.Count;
+            if (listener != null && n > 0)
+            {
+                var d = new float[n];
+                for (int i = 0; i < n; i++) d[i] = YawnAsks[i].slime != null ? Vector3.Distance(YawnAsks[i].slime.transform.position, listener.position) : float.MaxValue;
+                foreach (int i in NapVoices.Pick(d, NapVoices.Max, NapVoices.Range, null))
+                {
+                    var ask = YawnAsks[i];
+                    for (int k = 0; k < _yawnSources.Length; k++)
+                    {
+                        var src = _yawnSources[k];
+                        if (src == null)
+                        {
+                            var go = new GameObject("NapYawnSFX" + k);
+                            go.transform.SetParent(transform, false);
+                            src = go.AddComponent<AudioSource>();
+                            src.playOnAwake = false;
+                            src.spatialBlend = 1f;
+                            src.rolloffMode = AudioRolloffMode.Linear;
+                            src.minDistance = NapVoices.MinMeters;
+                            src.maxDistance = NapVoices.AudibleMeters;
+                            src.volume = Volume;
+                            src.outputAudioMixerGroup = BusinessGooAI.EnemySfxGroup();
+                            _yawnSources[k] = src;
+                        }
+                        if (src.isPlaying) continue; // a busy pool drops the request
+                        ulong id = ask.slime.SlimeId;
+                        src.transform.position = ask.slime.transform.position;
+                        src.clip = YawnClip((int)(id % (ulong)NapYawn.Variants));
+                        src.pitch = NapSnore.Pitch(id);
+                        src.PlayDelayed(ask.delay);
+                        break;
+                    }
+                }
+            }
+            YawnAsks.Clear();
+        }
 
         private static AudioClip Clip(int variant)
         {
@@ -57,6 +117,7 @@ namespace GoodForBusiness.Slimes
         {
             try
             {
+                if (YawnAsks.Count > 0) PlayYawns();
                 if (Sleepers.Count == 0 && AllIdle()) return;
                 if (Time.time >= _nextPick) { _nextPick = Time.time + PickSeconds; Pick(); }
                 float step = Time.deltaTime / FadeSeconds * Volume;
@@ -84,6 +145,7 @@ namespace GoodForBusiness.Slimes
         private bool AllIdle()
         {
             foreach (var s in _sources) if (s != null && s.isPlaying) return false;
+            foreach (var s in _yawnSources) if (s != null && s.isPlaying) return false;
             return true;
         }
 

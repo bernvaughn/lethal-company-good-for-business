@@ -174,9 +174,17 @@ namespace GoodForBusiness.Slimes
             if (!_napping) return;
             _napping = false;
             NapHost.Unregister(this);
-            StackHost.OnBaseNap(this, false);
-            if (_sync != null && _sync.IsServer && _sync.IsSpawned) _sync.Napping.Value = false;
-            _plan.Rest(NapRules.WakeShowSeconds);
+            var show = NapWake.ShowFor(reason);
+            StackHost.OnBaseNap(this, false, show);
+            if (_sync != null && _sync.IsServer && _sync.IsSpawned)
+            {
+                _sync.WakeShow.Value = (int)show; // before Napping, so one delta carries both. Look only: nothing here waits for it.
+                _sync.Napping.Value = false;
+            }
+            // A danger wake reacts at once: no rest, the scared face now. Every other wake keeps its short rest.
+            if (NapWake.IsDanger(reason)) _plan.Rest(0f);
+            else _plan.Rest(NapRules.WakeShowSeconds);
+            if (reason == WakeReason.Danger) ShowScared();
             _aiTimer = Mathf.Max(0.1f, AIIntervalTime); // the next frame runs an interval
             NapClockNow.NoteBusy();
             if (reason == WakeReason.Overlap || reason == WakeReason.LandedOn || reason == WakeReason.KeepClear)
@@ -189,7 +197,7 @@ namespace GoodForBusiness.Slimes
                 _nextOpeningCheck = 0f;
             }
             NapHost.CountWake(reason);
-            string why = reason == WakeReason.Job && _napJobWhy != null ? "Job: " + _napJobWhy : NapRules.Text(reason);
+            string why = (reason == WakeReason.Job && _napJobWhy != null ? "Job: " + _napJobWhy : NapRules.Text(reason)) + ", wake show " + show;
             _napJobWhy = null;
             if (ModLog.DebugOn)
                 ModLog.DebugRepeat("nap|end|" + why, $"Slime nap end ({why}).", 5);
