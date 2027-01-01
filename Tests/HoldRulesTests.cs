@@ -28,6 +28,18 @@ namespace GoodForBusiness.Tests
         [Fact] public void Chain_is_refused() => Assert.Equal(CaptureVerdict.OnChain, Hold(F, facts: new CaptureFacts { OnChain = true }));
 
         [Fact]
+        public void A_stack_rider_may_be_taken_by_another_holder()
+        {
+            const string own = "com.bernvaughn.GoodForBusiness";
+            Assert.Equal(CaptureVerdict.Ok, HoldRules.CheckHold(true, true, H, false, default, F, own, Id, own));
+            Assert.Equal(CaptureVerdict.Ok, HoldRules.CheckHold(true, true, F, false, default, F, own, Id, own));
+            Assert.Equal(CaptureVerdict.AlreadyCaptured, HoldRules.CheckHold(true, true, F, false, default, F, own, own, own));
+            Assert.Equal(CaptureVerdict.AlreadyCaptured, HoldRules.CheckHold(true, true, H, false, default, F, Id, "com.other", own));
+            Assert.Equal(CaptureVerdict.AlreadyCaptured, HoldRules.CheckHold(true, true, H, false, default, H, own, Id, own));
+            Assert.Equal(CaptureVerdict.TooBig, HoldRules.CheckHold(true, true, H, false, new CaptureFacts { TooBig = true }, F, own, Id, own));
+        }
+
+        [Fact]
         public void Second_hold_is_refused_in_every_mix()
         {
             Assert.Equal(CaptureVerdict.AlreadyCaptured, Hold(H, cur: H, curId: Id));

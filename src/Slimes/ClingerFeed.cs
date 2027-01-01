@@ -62,6 +62,7 @@ namespace GoodForBusiness.Slimes
         {
             var nm = NetworkManager.Singleton;
             if (nm == null || !nm.IsServer || player == null || player.isPlayerDead) return false;
+            if (SessionGateHost.Closed) return false;
             if (!SlimeFree(slime)) return false;
             var list = Clingers(player, kind);
             if (list.Count == 0) return false;

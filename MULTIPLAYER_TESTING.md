@@ -170,3 +170,16 @@ Not yet play tested.
 1. Host with a Porter, a Forager and a Scavenger Slime, each carrying items (and a body for the Scavenger). Let a Casino Slime spit a chips bag.
 2. A second player joins now. After about 4 seconds, they see the carried items packed in each slime, and the chips bag shows its scan node and value.
 3. The host log has one `Late join: sent N carried items and M chips bags` line.
+
+## Idle slime stack
+
+- Host: wait for two or three grown slimes to idle outside. They hop onto each other, largest at the bottom. The top one hops now and then.
+- Client (and a late joiner): same stack, same order, same sway; no slime floats or sits inside another.
+- Hit a rider: it hops off to the ground. Walk a monster near the stack: all hop off. Recall the ship: all hop off.
+- Give a too-big slime time idle outside: up to three grown slimes sit on its top. Fire a super jump or launch it: they hop off first.
+
+## Napping slimes
+
+Wake kinds: wake a napper by walking up (yawn, stretch, blink, soft sound), by a monster near (small stretch, then scared face, no yawn) and by the ship take-off (small stretch). Host and client must see the same kind.
+
+Leave a grown slime idle until it naps. On the host and on a client, check: closed-eye arcs and a small dot mouth, a slow visible breath, a small "Zzz" every 2 to 3 s within 40 m, and a soft breath sound within about 10 m (nearest four only). The `Nap voice on` Debug line names the distance and volume.

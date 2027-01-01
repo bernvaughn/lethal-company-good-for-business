@@ -62,18 +62,21 @@ namespace GoodForBusiness.Slimes
             int players = 0;
             if (round != null && round.allPlayerScripts != null)
                 foreach (var p in round.allPlayerScripts) if (p != null && p.isPlayerControlled) players++;
-            int idle = 0, trip = 0, floating = 0, captured = 0, dead = 0;
+            int idle = 0, trip = 0, floating = 0, captured = 0, dead = 0, stacked = 0, napping = 0;
             foreach (var goo in GooSpawner.Live)
             {
                 if (goo == null) continue;
                 var jobs = SlimeStateKey.Jobs(goo.StateKey());
+                bool rider = StackHost.IsRider(goo);
+                if (goo.IsNapping || (rider && goo.Sync != null && goo.Sync.Napping.Value)) napping++;
+                if (rider) { stacked++; continue; }
                 if ((jobs & SlimeJobBits.Dead) != 0) dead++;
                 else if ((jobs & SlimeJobBits.Captured) != 0) captured++;
                 else if ((jobs & SlimeJobBits.Floating) != 0) floating++;
                 else if (goo.OnTrip) trip++;
                 else idle++;
             }
-            string states = $"idle {idle}, trip {trip}, floating {floating}, captured {captured}, dead {dead}";
+            string states = $"idle {idle}, trip {trip}, floating {floating}, captured {captured}, dead {dead}, stacked {stacked}, napping {napping}";
             SlimeLoopCost.TakeWindow(out double avg, out double max, out double crumbs);
             string moon = round != null && round.currentLevel != null ? round.currentLevel.PlanetName : "-";
             ModLog.Info(Heartbeat.Format(string.IsNullOrEmpty(_phase) ? "-" : _phase, moon, players, GooSpawner.Live.Count, states, avg, max, crumbs, ModFault.Summary()));

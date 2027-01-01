@@ -112,6 +112,7 @@ namespace GoodForBusiness.Slimes
             float delay = 0f, bool local = false, bool route = false, Vector3 via1 = default, Vector3 via2 = default, float windUp = 0f, bool super = false, float strength = 0f, bool aboard = false, bool shaft = false, bool shaftDown = false)
         {
             if (sync == null) return;
+            goo?.DropRiders("base launches");
             Cancel(sync);
             var round = StartOfRound.Instance;
             if (local && round != null && round.elevatorTransform != null)

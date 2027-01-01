@@ -13,7 +13,11 @@ namespace GoodForBusiness.Logic
         /// <summary>Closed eyes and a dull body. Only the Dead Slime item shows it.</summary>
         Dead = 5,
         /// <summary>Round wide eyes and a small flat mouth. A Casino Slime shows it while a game runs.</summary>
-        Watching = 6
+        Watching = 6,
+        /// <summary>Closed, content eyes and a small smile. Render only: a napping slime shows it on every peer, the host never publishes it.</summary>
+        Asleep = 7,
+        /// <summary>Closed eyes and a round open mouth. Render only: a waking slime shows it for the yawn on every peer, the host never publishes it.</summary>
+        Yawn = 8
     }
 
     /// <summary>Pure rules for slime emotions. No game types.</summary>

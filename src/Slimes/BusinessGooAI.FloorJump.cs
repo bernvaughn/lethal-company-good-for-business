@@ -14,8 +14,10 @@ namespace GoodForBusiness.Slimes
         private Vector3 _stallTarget;
         private float _lastStallNote = -100f;
         private float _nextFloorTry;
-        private readonly FloorSearchBackoff _floorBackoff = new FloorSearchBackoff();
-        private static readonly FloorSearchGate FloorGate = new FloorSearchGate();
+        private readonly FloorTryBackoff _floorBackoff = new FloorTryBackoff();
+        private static readonly int[] FloorSearchByMode = new int[8];
+        /// <summary>Counted work: floor jump searches by the mode of the slime that ran one (Idle, Out, Returning, ToDoor, Inside, ToDeck).</summary>
+        internal static string FloorSearchSplit() => $"floor jump searches Idle {FloorSearchByMode[(int)Mode.Idle]}, Out {FloorSearchByMode[(int)Mode.Out]}, Returning {FloorSearchByMode[(int)Mode.Returning]}, ToDoor {FloorSearchByMode[(int)Mode.ToDoor]}, Inside {FloorSearchByMode[(int)Mode.Inside]}, ToDeck {FloorSearchByMode[(int)Mode.ToDeck]}";
         private string _lastJumpRefusal = "";
         private Vector3? _floorJumpBlockedGoal;
         private int _nodeWaits;
@@ -30,6 +32,16 @@ namespace GoodForBusiness.Slimes
         private Vector3? FloorTarget(StartOfRound round, Vector3 pos, bool aboard, ref List<Vector3>? leg, ref HopRules rules)
         {
             if (!GoodForBusinessPlugin.ModConfig.JumpBetweenFloors.Value || IsTooBig || InFacility || !aboard || !ShipWalkMap.Ready) return null;
+            if (_idleGoal && GoalIs3())
+            {
+                // An idle goal on another floor walks the stairs by the map leg. No floor jump search for a wander.
+                if (leg == null && FloorJump.OtherFloor(pos.y, _goal3!.Value.y))
+                {
+                    if (ShipWalkMap.Approach(pos, _goal3.Value, out var idleWalk) && idleWalk.Count > 0) { leg = idleWalk; rules = new HopRules { KeepFromDoor = true, Leg = true }; }
+                    else { _idleGoal = false; _plan.Rest(RestSeconds()); }
+                }
+                return null;
+            }
             if (leg != null)
             {
                 var corners = new List<(float x, float y, float z)>();
@@ -70,27 +82,18 @@ namespace GoodForBusiness.Slimes
             _wrongFloor.Note(Time.time, pos.y, target.y);
             if (progress) _wrongFloor.Reset(); // walking the stairs counts as getting there
             bool due = _stall.Due(Time.time, GoodForBusinessPlugin.ModConfig.FloorJumpAfterSeconds.Value);
-            if (!due && Time.time < _nextFloorTry) return false;
+            if (!due && (Time.time < _nextFloorTry || !_floorBackoff.Allowed(Time.time))) return false;
             if (DriveDeadline.Expired) return true;
-            // The whole herd starts at most a few floor searches per frame. A slime turned away tries again in a moment.
-            if (!FloorGate.TryBegin(Time.frameCount)) { _nextFloorTry = Time.time + FloorSearchGate.RetrySeconds; return false; }
-            _nextFloorTry = Time.time + FloorSearchBackoff.First;
+            _nextFloorTry = Time.time + 1f;
             if (!due)
             {
                 if (TryFloorJump(round, pos, target, FloorJumpReason.Route) || DriveDeadline.Expired) return true;
-                // Nothing found: wait longer each time before the next search.
-                _nextFloorTry = Time.time + _floorBackoff.Failed();
                 return (LastResortDue() && TryLastResort(round, pos, target)) || TryWrongFloorFallback(round, pos, target);
             }
             if (TryFloorJump(round, pos, target, FloorJumpReason.Stuck) || DriveDeadline.Expired) return true;
             if (DriveDeadline.Expired || (LastResortDue() && TryLastResort(round, pos, target)) || DriveDeadline.Expired) return true;
             if (TryWrongFloorFallback(round, pos, target) || DriveDeadline.Expired) return true;
-            return KeepFloor(round, pos, target);
-        }
-
-        /// <summary>No clear landing for this size: the slime keeps its floor and wanders on it.</summary>
-        private bool KeepFloor(StartOfRound round, Vector3 pos, Vector3 target)
-        {
+            // No clear landing for this size: keep the floor and wander on it.
             if (!_floorJumpBlockedGoal.HasValue || Flat(_floorJumpBlockedGoal.Value, target) > 1.5f)
             {
                 _floorJumpBlockedGoal = target;
@@ -110,6 +113,7 @@ namespace GoodForBusiness.Slimes
         private bool TryFloorJump(StartOfRound round, Vector3 pos, Vector3 target, FloorJumpReason reason)
         {
             using var timer = FrameWatch.Time("floor jump search");
+            FloorSearchByMode[(int)_mode]++;
             if (_hopper == null || _hopper.IsHopping || round.elevatorTransform == null) return false;
             bool stuck = reason == FloorJumpReason.Stuck;
             float r = TargetRadius;
@@ -157,6 +161,7 @@ namespace GoodForBusiness.Slimes
             if (DriveDeadline.Expired) { _nextFloorTry = 0f; return false; }
             if (pick < 0)
             {
+                _floorBackoff.Refused(Time.time); // 1, 2, 4, then 8 s between searches that find nothing
                 _lastFloorCrowded = tally.Top == JumpRefusal.Slime;
                 bool wait = _lastFloorCrowded && EligibleForCrowdRest(round);
                 if (!wait) _gate.Fail((target.x, target.z), Time.time, tally.Top);
@@ -169,6 +174,7 @@ namespace GoodForBusiness.Slimes
                 return true; // End this drive tick before stuck fallbacks run.
             }
             _lastFloorCrowded = false;
+            _floorBackoff.Reset();
             _gate.Reset();
             _lastResortLogged = false;
             var spot = spots[pick];
@@ -181,7 +187,7 @@ namespace GoodForBusiness.Slimes
             _plan.HopStarted();
             _stall.Reset();
             _wrongFloor.Reset();
-            _floorBackoff.Reset();
+            NapHost.WakeNear(to, r, WakeReason.LandedOn, this);
             NoteMove(pos, to, stuck ? DoorCross.StuckJump : DoorCross.FloorJump);
             JumpClientRpc(local, ship.InverseTransformPoint(to), FloorJump.Peak(pos.y, to.y), FloorJump.Duration(Flat(pos, to), rise));
             return true;

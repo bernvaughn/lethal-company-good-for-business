@@ -178,6 +178,7 @@ namespace GoodForBusiness.Slimes
             var slime = slimes[pick];
             NoneLogged.Remove(fleaId);
             Active[fleaId] = new Come { Slime = slime, LastPos = slime.transform.position, LastMove = Time.time, StuckSeconds = ClingerMeal.ComeStuckSeconds(routes[pick]) };
+            slime.WakeNap(WakeReason.Job);
             slime.FleaTarget = player;
             ModLog.Debug(ClingerMeal.ComeLogLine(name, slime.Kind.ToString(), cands[pick].Distance));
             slime.Sync?.FleaCall();

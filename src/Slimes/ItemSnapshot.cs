@@ -16,6 +16,28 @@ namespace GoodForBusiness.Slimes
 
         public static int Scans => Rules.Scans;
 
+        /// <summary>A number that changes when the set of loose items changes. A napping slime wakes on it. Refreshes the snapshot when due.</summary>
+        public static int Fingerprint()
+        {
+            var items = Items;
+            if (Rules.Scans == _fingerScans) return _finger;
+            _fingerScans = Rules.Scans;
+            unchecked
+            {
+                int h = items.Length;
+                for (int i = 0; i < items.Length; i++)
+                {
+                    var it = items[i];
+                    if (it == null) continue;
+                    bool loose = !it.isHeld && !it.isHeldByEnemy && !it.isInShipRoom && !it.isInElevator;
+                    if (loose) h = h * 31 + it.GetInstanceID();
+                }
+                _finger = h;
+            }
+            return _finger;
+        }
+        private static int _finger, _fingerScans = -1;
+
         private static void Refresh()
         {
             if (!Rules.Due(Time.time)) return;

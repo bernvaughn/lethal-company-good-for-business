@@ -41,6 +41,8 @@ int v = GoodForBusinessAPI.ApiVersion; // 3
 | `CanHold(slime, kind)` | True when `HoldHostile` or `HoldFriendly` (by `SlimeHold` kind) would succeed now. Same rule as the call. |
 | `GetHold(slime)` | `SlimeHold.None`, `Hostile` or `Friendly`. |
 | `GetHolder(slime)` | The holder id. `""` for a creature carrying a baby with no call. null when not held. |
+
+Note: an idle grown slime may ride on another slime by itself. It then reads as a friendly hold whose holder id is this mod's GUID (`com.bernvaughn.GoodForBusiness`). `HoldHostile` or `HoldFriendly` from your mod takes such a rider: it hops off first. Do not use that id as your own.
 | `CanCapture(slime)` | Old name of `CanHold(slime, Hostile)`. True when `Capture` would succeed now. No side effect. It uses the same rule as `Capture`. False for a captured slime, a non-slime and every refused state below. On a client it follows the host by about one network tick, and it says no until the host has sent its first answer. |
 | `GetRadius(slime)` | World radius of the slime's body in metres, so you can fit something round it. 0 for a non-slime. It changes as the slime grows or shrinks. |
 | `GetGrowthProgress(slime, out fed, out cost)` | True for a slime. `fed` and `cost` are the host's numbers. |
@@ -54,7 +56,7 @@ int v = GoodForBusinessAPI.ApiVersion; // 3
 
 | Member | Result |
 |---|---|
-| `Feed(slime, amount)` | Adds growth as if scrap of that value was fed. A hurt grown slime heals first, and only the rest counts toward growth. Refused for a full, dead or captured slime, or when `amount` is 0 or less. |
+| `Feed(slime, amount)` | Adds growth as if scrap of that value was fed. A hurt grown slime heals first, and only the rest counts toward growth. Refused for a full, dead or captured slime, when `amount` is 0 or less, or before the first landing of a session while the host setting `[General] WaitForFirstLanding` (default true) is on. |
 | `Hurt(slime, damage)` | Hits a grown slime through the normal damage path. A baby has no health, so it is refused. A hurt slime looks smaller and regrows over time. |
 | `Kill(slime)` | Kills a grown slime. The normal death message shows. |
 | `SetEmotion(slime, emotion, seconds)` | Shows a face for 0 to 600 seconds, then goes back to the mod's own choice. `Happy` is refused. |
@@ -63,7 +65,7 @@ int v = GoodForBusinessAPI.ApiVersion; // 3
 | `HoldFriendly(slime, holderId, seatHost, seatLocal)` | Grown slime only. Pins the rider to `seatLocal` in the space of the spawned `NetworkObject` on `seatHost` (or its parent), drawn from network state on every player's game. |
 | `ReleaseHold(slime, holderId)` | Ends a hold of either kind. Only the holder's id works. |
 | `Wiggle(slime)` | A short happy wiggle of a friendly baby on every player's game. The holder mod calls it when its creature lands a leap. The mod also does it by itself when the holder was fast and stops. |
-| `SpawnBaby(state, position)` | Spawns the baby that a `GetBabyState` value describes and returns its `GameObject`. Null when refused: not host, no round running (in orbit), a position with NaN or infinity. It uses the normal spawn path, so `OnHatched` fires for the new object. A baby with the grown flag becomes a creature as after a save load. |
+| `SpawnBaby(state, position)` | Spawns the baby that a `GetBabyState` value describes and returns its `GameObject`. Null when refused: not host, no round running (in orbit), a position with NaN or infinity. It uses the normal spawn path, so `OnHatched` fires for the new object. A baby with the grown flag becomes a creature as after a save load, but only after the first landing of the session while `WaitForFirstLanding` is on. |
 | `Capture(slime, captorId)` | Old name of `HoldHostile`. |
 | `Release(slime, captorId)` | Old name: gives back a hostile hold. Only the captor's id works. |
 

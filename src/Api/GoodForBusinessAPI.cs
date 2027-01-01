@@ -201,7 +201,7 @@ namespace GoodForBusiness
 
         // ---- Requests (host only) ----
 
-        /// <summary>Adds growth as if scrap of this value was fed. False on a client, for a full, dead or captured slime, or amount 0 or less.</summary>
+        /// <summary>Adds growth as if scrap of this value was fed. False on a client, for a full, dead or captured slime, or amount 0 or less. Also false before the first landing of a session while the host setting WaitForFirstLanding is on.</summary>
         public static bool Feed(GameObject? slime, int amount) => Guard(() => { var s = Resolve(slime); return s != null && IsHost && s.FeedFromApi(amount); }, false);
         public static bool Feed(GrabbableObject? slime, int amount) => slime != null && Feed(slime.gameObject, amount);
         public static bool Feed(EnemyAI? slime, int amount) => slime != null && Feed(slime.gameObject, amount);

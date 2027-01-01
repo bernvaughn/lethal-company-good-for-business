@@ -42,7 +42,7 @@ namespace GoodForBusiness
             }
 
             if (ModConfig.EnableTestHotkeys.Value)
-                ModLog.Warn($"Test hotkeys are ON ({ModConfig.HatchEggsKey.Value} hatch, {ModConfig.GrowSlimesKey.Value} grow, {ModConfig.SpawnBabyKey.Value} spawn baby, {ModConfig.ShowShipExitKey.Value} show ship exit, {ModConfig.SpawnAllKindsKey.Value} spawn all kinds). Turn off [Testing] EnableTestHotkeys for a normal game.");
+                ModLog.Warn($"Test hotkeys are ON ({ModConfig.HatchEggsKey.Value} hatch, {ModConfig.GrowSlimesKey.Value} grow, {ModConfig.SpawnBabyKey.Value} spawn baby, {ModConfig.ShowShipExitKey.Value} show ship exit, {ModConfig.SpawnAllKindsKey.Value} spawn all kinds). The hatch and grow keys ignore [General] WaitForFirstLanding. Turn off [Testing] EnableTestHotkeys for a normal game.");
             // Always added: LethalConfig can switch the flag at run time. The component reads the flag first.
             gameObject.AddComponent<Slimes.TestHotkeysBehaviour>();
             gameObject.AddComponent<Slimes.FrameWatchDriver>();
@@ -50,6 +50,9 @@ namespace GoodForBusiness
             gameObject.AddComponent<Slimes.SlimeLaunch>();
             gameObject.AddComponent<Slimes.TurretAuraDriver>();
             gameObject.AddComponent<Slimes.CrumbsDriver>();
+            gameObject.AddComponent<Slimes.NapTicker>();
+            gameObject.AddComponent<Slimes.NapSoundHost>();
+            gameObject.AddComponent<Slimes.NapZzzHost>();
 
             var harmony = new Harmony(PluginInfo.GUID);
             harmony.PatchAll();
@@ -59,6 +62,7 @@ namespace GoodForBusiness
             Compat.LethalGorilla.Init();
             Compat.JpogRaptor.Init(harmony);
             if (Compat.LethalCasino.Loaded || Compat.LethalCasinoPlusGames.Loaded) gameObject.AddComponent<Slimes.CasinoWatchTicker>();
+            if (Compat.LethalCasino.Loaded) gameObject.AddComponent<Slimes.LuckyCharmApplier>();
             TryRegisterInteractiveTerminal();
 
             var lethalLibVersion = typeof(LethalLib.Plugin).Assembly.GetName().Version;

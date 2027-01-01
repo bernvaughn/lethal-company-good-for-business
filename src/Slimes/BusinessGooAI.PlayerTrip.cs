@@ -89,6 +89,7 @@ namespace GoodForBusiness.Slimes
         {
             RefreshDoors(round, true);
             if (!TryEntrance(doorId, out var e)) return false;
+            WakeNap(WakeReason.Job);
             _pt = new PlayerTripState
             {
                 Active = true, Wait = wait, Player = player, Door = doorId, DoorIn = e.inside, DoorOut = e.outside, Since = Time.time,

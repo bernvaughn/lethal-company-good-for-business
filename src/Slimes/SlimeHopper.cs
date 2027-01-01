@@ -523,6 +523,7 @@ namespace GoodForBusiness.Slimes
         private void StartHop(StartOfRound round, Vector3 from, Vector3 to, float k)
         {
             LastHopSqueezed = _foundSqueeze;
+            GetComponent<BusinessGooAI>()?.DropRiders("base hops: " + (GetComponent<BusinessGooAI>()?.HopCause ?? "?"));
             if (_foundSqueeze)
             {
                 float body = 2f * Radius;

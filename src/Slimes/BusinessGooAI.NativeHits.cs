@@ -38,6 +38,7 @@ namespace GoodForBusiness.Slimes
         internal void ApplyMonsterHit(EnemyAI monster, string call, int force, bool kill)
         {
             if (!IsServer || monster.isEnemyDead || isEnemyDead || Captured || IsFloating) return;
+            WakeNap(WakeReason.Hit);
             var cfg = GoodForBusinessPlugin.ModConfig;
             var sets = new ThreatSets(cfg);
             string name = NameOf(monster);

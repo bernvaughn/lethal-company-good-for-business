@@ -92,6 +92,8 @@ namespace GoodForBusiness.Slimes
         private Vector3 _movePos;
         private float _moveAt;
         private string _hopInfo = "";
+        /// <summary>Short text for the stack log: what kind of hop a base started.</summary>
+        internal string HopCause => $"{_mode}, {(IsTooBig ? "giant" : "grown")}, {_plan.Mode}";
 
         /// <summary>Host only. The slime used its daily ability. Saved with the slime, cleared when a day starts.</summary>
         public bool AbilityUsedToday { get; set; }
@@ -274,7 +276,7 @@ namespace GoodForBusiness.Slimes
             ModFault.Crumb(CrumbKind.Despawn, this, "despawn", (int)Kind);
             Crumbs.Ring.Forget(NetworkObjectId);
             Parks.Forget(NetworkObjectId);
-            if (IsServer) Porter?.End("slime despawned");
+            if (IsServer) { StackHost.OnDespawn(this); Porter?.End("slime despawned"); }
             foreach (var renderers in _packed.Values) RestoreCargo(renderers);
             _packed.Clear();
             GooSpawner.Live.Remove(this);
@@ -282,6 +284,8 @@ namespace GoodForBusiness.Slimes
             SlimeBounceLocal.Targets.Remove(this);
             GrownSlimeStore.Unregister(this);
             if (IsServer) Turns.Cancel(NetworkObjectId);
+            IdleSpotHost.Release(NetworkObjectId);
+            if (_napping) { _napping = false; NapHost.Unregister(this); NapHost.CountWake(WakeReason.Despawn); }
             base.OnNetworkDespawn();
         }
 
@@ -310,6 +314,7 @@ namespace GoodForBusiness.Slimes
         internal void HoldForCapture()
         {
             Casino?.OnPickedUp();
+            DropRiders("base held");
             _mode = Mode.Idle;
             _leg = ScoutLeg.None;
             _fleeUntil = 0f;
@@ -379,6 +384,7 @@ namespace GoodForBusiness.Slimes
         internal void ApiHit(int damage)
         {
             if (!IsServer || isEnemyDead || IsFloating) return;
+            WakeNap(WakeReason.Hit);
             _apiHitting = true;
             try { HitEnemyOnLocalClient(damage); }
             finally { _apiHitting = false; }
@@ -391,6 +397,7 @@ namespace GoodForBusiness.Slimes
         internal void ExplosionHit(int damage, string cause, Vector3 from, EnemyAI? source)
         {
             if (!IsServer || isEnemyDead || IsFloating) return;
+            WakeNap(WakeReason.Hit);
             _explosionHitting = true;
             _pendingAttacker = source;
             _pendingCause = cause;
@@ -409,7 +416,7 @@ namespace GoodForBusiness.Slimes
             {
                 if (IsServer && IsSpawned && ParkedAfterFaults()) return;
                 UpdateBody();
-                if (IsServer && IsSpawned) TrackState();
+                if (IsServer && IsSpawned && !_napping) TrackState();
             }
             catch (Exception e) { FaultRecover("slime update", e); }
             finally { SlimeLoopCost.Add(t0); }
@@ -423,7 +430,7 @@ namespace GoodForBusiness.Slimes
                 _tooBigTipChecked = true;
                 FirstTips.Show(FirstTip.TooBig);
             }
-            if (IsServer && IsSpawned)
+            if (IsServer && IsSpawned && !_napping)
             {
                 PublishGiantState();
                 // A goal or a longer job can span several hops and rests.
@@ -436,14 +443,15 @@ namespace GoodForBusiness.Slimes
             }
             if (SlimeEjection.IsEjecting(_sync) || SlimeLaunch.IsLaunching(_sync)) return; // flying out of the ship
             if (!IsServer) return; // clients only play the hop arcs the host sends
-            DogBites.Tick();
             if (HoldTick()) return;
             if (inSpecialAnimation && !isEnemyDead) { _hopper?.CancelForCapture(); return; } // held in a gorilla's grab: it pins and moves the slime
             if (isEnemyDead) return; // shrinking away
             var round = StartOfRound.Instance;
             if (round == null) return;
+            HerdTick(round);
+            // A napping slime does no thinking. NapHost checks it twice a second and events wake it. LateUpdate still floats it in orbit.
+            if (_napping) return;
             WatchShip(round);
-            using (FrameWatch.Time("walk map refresh")) ShipWalkMap.Refresh(round);
             // One timer for the checks that nearly always return at once: a timer per check cost more than the checks (48 slimes, every frame).
             using (FrameWatch.Time("slime checks"))
             {
@@ -458,19 +466,10 @@ namespace GoodForBusiness.Slimes
             }
             if (isEnemyDead) return;
             ShaftTick(round);
-            // These ticks look at the whole herd, not at this slime: one run per frame, by the first slime that gets here.
-            if (_hostTickFrame != Time.frameCount)
-            {
-                _hostTickFrame = Time.frameCount;
-                using (FrameWatch.Time("landing launch tick")) LandingLaunchHost.Tick(round);
-                using (FrameWatch.Time("ship chain tick")) ShipChainHost.Tick(round);
-                using (FrameWatch.Time("orbit float tick")) OrbitFloatHost.Tick(round);
-                MedicMealHost.Tick(round);
-            }
             using (FrameWatch.Time("launch tick")) LaunchTick(round);
             if (SlimeLaunch.IsLaunching(_sync)) return;
             UpdateFace();
-            if (IsFloating) return; // floats in orbit: the drive poses it
+            if (IsFloating) { NapFloatingTick(); return; } // floats in orbit: the drive poses it
             if (ShipMoving()) { _stuck.Reset(); return; }
             if (_roomPending && CheckRoom(round)) return;
             float aiInterval = Mathf.Max(0.1f, AIIntervalTime);
@@ -513,6 +512,24 @@ namespace GoodForBusiness.Slimes
                 using (FrameWatch.Time("hop drive", this)) DriveTick(Time.deltaTime);
         }
 
+        /// <summary>
+        /// These ticks look at the whole herd, not at one slime: one run per frame, by the first caller. NapHost calls it too, so a herd
+        /// where every slime naps still runs the landing launch, the ship chain, the orbit float and the walk map.
+        /// </summary>
+        internal static void HerdTick(StartOfRound round)
+        {
+            if (_hostTickFrame == Time.frameCount) return;
+            _hostTickFrame = Time.frameCount;
+            DogBites.Tick();
+            using (FrameWatch.Time("walk map refresh")) ShipWalkMap.Refresh(round);
+            using (FrameWatch.Time("landing launch tick")) LandingLaunchHost.Tick(round);
+            using (FrameWatch.Time("ship chain tick")) ShipChainHost.Tick(round);
+            using (FrameWatch.Time("orbit float tick")) OrbitFloatHost.Tick(round);
+            MedicMealHost.Tick(round);
+            StackHost.Tick(round);
+            using (FrameWatch.Time("idle spot pool")) IdleSpotHost.Tick(round);
+        }
+
         private void WatchShip(StartOfRound round)
         {
             var edge = _watch.Update(round.inShipPhase, round.shipHasLanded, round.hangarDoorsClosed, round.shipIsLeaving);
@@ -546,6 +563,7 @@ namespace GoodForBusiness.Slimes
             if (!IsServer) return;
             EmitNoise(SlimeNoise.HopLanding);
             var p = transform.position;
+            NapHost.WakeNear(p, BodyRadius, WakeReason.LandedOn, this);
             NoteFloorLevel(p.y);
             bool sameLevel = !GoalIs3() || Mathf.Abs(p.y - _goal3!.Value.y) < 1f;
             _plan.HopLanded((p.x, p.z), RestSeconds(), sameLevel);
@@ -606,8 +624,10 @@ namespace GoodForBusiness.Slimes
 
         private void SetGoal3(Vector3 world, bool returning, bool fast = false)
         {
+            WakeNap(WakeReason.Job);
             _plan.SetGoal((world.x, world.z), returning, fast);
             _goal3 = world;
+            _idleGoal = false;
         }
 
         /// <summary>The goal has a height (a ship spot on some deck), and it is the current plan goal.</summary>
@@ -679,6 +699,7 @@ namespace GoodForBusiness.Slimes
         private void DriveTick(float dt)
         {
             if (IsAway || _hopper == null || _hopper.IsHopping || !GoodForBusinessPlugin.ModConfig.SlimesHop.Value) return;
+            if (StackBaseHold()) return; // riders on top: the base neither wanders nor hops
             var round = StartOfRound.Instance;
             if (round == null || !CanHopNow()) return;
             // A baby-sized loop does not apply here: a grown slime always travels.
@@ -807,6 +828,13 @@ namespace GoodForBusiness.Slimes
                 // An idle slime keeps its floor. About one goal in six is on another floor, so the stairs still get used.
                 var doorAt = hasThr ? thrAt : (Vector3?)null;
                 bool other = FloorJump.WantsOtherFloor(_rng.NextDouble());
+                if (IdleSpotHost.TryDeck(this, round, pos, BodyRadius, other, _rng, out var poolSpot)
+                    || (other && IdleSpotHost.TryDeck(this, round, pos, BodyRadius, false, _rng, out poolSpot)))
+                {
+                    SetGoal3(poolSpot, false);
+                    _idleGoal = true; // an idle goal walks the map leg only. It never runs a floor jump search.
+                    return;
+                }
                 if (ShipWalkMap.TryPickSpot(pos, 1.5f, doorAt, 2f, _rng, out var deckSpot, false, other ? FloorPick.Other : FloorPick.Own, BodyRadius)
                     || ShipWalkMap.TryPickSpot(pos, 1.5f, doorAt, 2f, _rng, out deckSpot, false, other ? FloorPick.Own : FloorPick.Other, BodyRadius))
                 {
@@ -1153,6 +1181,7 @@ namespace GoodForBusiness.Slimes
             // A launched slime wanders around where it landed. Nothing under the hull or on the outer deck.
             var center = LaunchEnabled && _launchAnchor.HasValue ? _launchAnchor.Value : ramp;
             bool hull = ShipHullBox.TryGet(round, out var hmin, out var hmax);
+            if (IdleSpotHost.TryMoon(this, center, range, BodyRadius, transform.position, _rng, p => !InKeepClearCircle(p), out spot)) return true;
             for (int i = 0; i < 6; i++)
             {
                 if (DriveDeadline.Expired) return false;
@@ -1220,6 +1249,7 @@ namespace GoodForBusiness.Slimes
         {
             if (!round.shipHasLanded) _loggedRoam = false; // log again after the next landing
             if (RunLaunchedTooBig(round, monster, turnBack)) return;
+            if (StackBaseStays()) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool atDeck = AtDeck(round);
             float fromRamp = 0f;
@@ -1283,6 +1313,8 @@ namespace GoodForBusiness.Slimes
                     TeleportToShipIfOutside();
                     break;
             }
+            NapStoreTurnBack(turnBack);
+            if ((action == RoamAction.Stay || action == RoamAction.KeepRoaming) && _mode == Mode.Idle) NapMarkIdle();
         }
 
         /// <summary>Where the deck is, in the world. The Bee Lover hive goes here when the slime is out.</summary>
@@ -2325,17 +2357,21 @@ namespace GoodForBusiness.Slimes
         /// Host only. When the ship door is closed or the ship is leaving, a slime in or near the door frame moves well inside.
         /// With force, it runs whatever the door state (the recall start).
         /// </summary>
+        /// <summary>The position test of ClearDoorway (no force): the slime stands in the door frame while the door is shut or the ship leaves. The nap gate uses it too.</summary>
+        private bool DoorwayMustClear(StartOfRound round) =>
+            ShipClearance.KeepOutActive(round) && (round.hangarDoorsClosed || round.shipIsLeaving) && Movable(round)
+            && ShipClearance.DoorZone(transform.position, BodyRadius);
+
         internal void ClearDoorway(StartOfRound round, bool force, SpotClaims? claims = null)
         {
             if (!force)
             {
-                if (!ShipClearance.KeepOutActive(round)) return; // in orbit the doorway is free floor
-                if (!round.hangarDoorsClosed && !round.shipIsLeaving) return;
                 if (Time.time < _nextDoorwayCheck) return;
                 _nextDoorwayCheck = Time.time + 0.5f;
+                if (!DoorwayMustClear(round)) return; // in orbit the doorway is free floor; an open door needs no clearing
             }
-            if (!Movable(round) || _hopper!.IsHopping) return;
-            if (!ShipClearance.DoorZone(transform.position, BodyRadius)) return;
+            else if (!Movable(round) || !ShipClearance.DoorZone(transform.position, BodyRadius)) return;
+            if (_hopper!.IsHopping) return;
             if (force)
             {
                 RescueNear(transform.position, "cleared the doorway", true, claims, forceDoor: true);
@@ -2410,7 +2446,7 @@ namespace GoodForBusiness.Slimes
             float best = float.PositiveInfinity;
             var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
             if (list == null) return best;
-            var sets = new ThreatSets(GoodForBusinessPlugin.ModConfig);
+            var sets = SharedSets();
             foreach (var e in list)
             {
                 if (!IsThreat(e, sets)) continue;
@@ -2738,7 +2774,7 @@ namespace GoodForBusiness.Slimes
             if (NativeHits.Capture(this, nameof(HitEnemy), force)) return;
             if (isEnemyDead || IsFloating) return;
             if (IgnoreDistractHit(playerWhoHit)) return;
-            if (IsServer) { _lastHurtAt = Time.time; EmitNoise(SlimeNoise.Hurt); }
+            if (IsServer) { _lastHurtAt = Time.time; EmitNoise(SlimeNoise.Hurt); StackHost.OnHit(this); WakeNap(WakeReason.Hit); }
             enemyHP -= force;
             if (IsServer)
             {

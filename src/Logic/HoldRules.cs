@@ -51,7 +51,7 @@ namespace GoodForBusiness.Logic
 
         /// <summary>The only refusal order for starting a hold. A baby may be carried by a creature (that is how it is held).</summary>
         public static CaptureVerdict CheckHold(bool isHost, bool isSlime, HoldKind asked, bool isBaby, CaptureFacts facts,
-            HoldKind currentKind, string? currentId, string? holderId)
+            HoldKind currentKind, string? currentId, string? holderId, string? ownId = null)
         {
             if (!isHost) return CaptureVerdict.NotHost;
             if (!isSlime) return CaptureVerdict.NotSlime;
@@ -59,7 +59,9 @@ namespace GoodForBusiness.Logic
             if (!CaptureRules.ValidCaptorId(holderId)) return CaptureVerdict.BadCaptorId;
             if (facts.Dead) return CaptureVerdict.Dead;
             bool implicitCarry = currentKind == HoldKind.Hostile && string.IsNullOrEmpty(currentId);
-            if (currentKind != HoldKind.None)
+            // A rider in this mod's idle stack is a friendly hold that any other holder may take: the stack hops off first.
+            bool ownStack = ownId != null && currentKind == HoldKind.Friendly && currentId == ownId && holderId != ownId;
+            if (currentKind != HoldKind.None && !ownStack)
             {
                 // A friendly mark may take over the unannounced carry of a baby.
                 if (!(implicitCarry && isBaby && asked == HoldKind.Friendly)) return CaptureVerdict.AlreadyCaptured;
@@ -69,8 +71,8 @@ namespace GoodForBusiness.Logic
         }
 
         /// <summary>True when CanHold would succeed now. Same answer on every peer.</summary>
-        public static bool CanHold(bool isSlime, HoldKind asked, bool isBaby, CaptureFacts facts, HoldKind currentKind, string? currentId) =>
-            CheckHold(true, isSlime, asked, isBaby, facts, currentKind, currentId, "x") == CaptureVerdict.Ok;
+        public static bool CanHold(bool isSlime, HoldKind asked, bool isBaby, CaptureFacts facts, HoldKind currentKind, string? currentId, string? ownId = null) =>
+            CheckHold(true, isSlime, asked, isBaby, facts, currentKind, currentId, "x", ownId) == CaptureVerdict.Ok;
 
         /// <summary>Only the exact holder id releases. <paramref name="hostileOnly"/> is the old Release name.</summary>
         public static CaptureVerdict CheckRelease(bool isHost, HoldKind currentKind, string? currentId, string? holderId, bool hostileOnly)

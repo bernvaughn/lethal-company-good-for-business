@@ -45,12 +45,29 @@ namespace GoodForBusiness.Logic
                 case SlimeEmotion.Dead:
                     return InStroke(u, v, 0.15f, 0.37f, x => 0.62f, 0.02f)
                         || InStroke(u, v, 0.63f, 0.85f, x => 0.62f, 0.02f);
+                case SlimeEmotion.Yawn:
+                case SlimeEmotion.Asleep:
+                    // Soft downward arcs, like a content sleeper. Thicker than the Dead flat line, so it never reads as dead.
+                    return InStroke(u, v, 0.14f, 0.38f, x => AsleepEyeV(x, 0.26f), 0.028f)
+                        || InStroke(u, v, 0.62f, 0.86f, x => AsleepEyeV(x, 0.74f), 0.028f);
                 case SlimeEmotion.Hurt:
                     return InStroke(u, v, 0.17f, 0.35f, x => HurtEyeV(x, 0.26f), 0.04f)
                         || InStroke(u, v, 0.65f, 0.83f, x => HurtEyeV(x, 0.74f), 0.04f);
                 default:
                     return InEllipse(u, v, 0.26f, 0.64f, 0.13f, 0.17f) || InEllipse(u, v, 0.74f, 0.64f, 0.13f, 0.17f);
             }
+        }
+
+        /// <summary>The sleeper's mouth dot: about two thirds across, just under the closed eyes.</summary>
+        public const float AsleepMouthU = 0.62f, AsleepMouthV = 0.50f, AsleepMouthR = 0.04f;
+
+        /// <summary>The yawn mouth: a filled circle centred on u 0.5.</summary>
+        public const float YawnMouthV = 0.52f, YawnMouthR = 0.075f;
+
+        private static float AsleepEyeV(float x, float centre)
+        {
+            float t = (x - centre) / 0.12f;
+            return 0.64f - 0.06f * (1f - Math.Min(1f, t * t));
         }
 
         /// <summary>True when the pixel at (u, v) is part of the mouth for an emotion.</summary>
@@ -71,6 +88,10 @@ namespace GoodForBusiness.Logic
                     return InEllipse(u, v, 0.5f, 0.54f, 0.035f, 0.05f); // a small open "ooh"
                 case SlimeEmotion.Dead:
                     return InStroke(u, v, 0.45f, 0.55f, x => 0.55f, 0.015f);
+                case SlimeEmotion.Yawn:
+                    return DistSq(u, v, 0.5f, YawnMouthV) <= YawnMouthR * YawnMouthR; // a round open yawn, centred
+                case SlimeEmotion.Asleep:
+                    return DistSq(u, v, AsleepMouthU, AsleepMouthV) <= AsleepMouthR * AsleepMouthR; // a small round dot, low and to one side, like a sleeper's breath
                 case SlimeEmotion.Hurt:
                     return InStroke(u, v, 0.44f, 0.56f, HurtMouthV, 0.03f);
                 default:

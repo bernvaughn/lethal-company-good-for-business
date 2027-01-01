@@ -137,10 +137,11 @@ namespace GoodForBusiness.Slimes
             var net = NetworkManager.Singleton;
             Cost.Role = FrameGate.Role(net != null && net.IsServer);
             float now = UnityEngine.Time.realtimeSinceStartup;
+            Cost.SetNappers(NapHost.Count);
             foreach (var line in Cost.EndFrame(now, _frame))
                 ModLog.Debug(line);
             if (Cost.WindowDue(now))
-                ModLog.Debug(Cost.WindowLine(now, BusinessGooAI.CrowdCounts() + ", search turns waiting " + BusinessGooAI.Turns.Waiting + ", " + TakeAllocText()));
+                ModLog.Debug(Cost.WindowLine(now, BusinessGooAI.CrowdCounts() + ", " + NapHost.SummaryText() + ", " + BusinessGooAI.FloorSearchSplit() + ", search turns waiting " + BusinessGooAI.Turns.Waiting + ", " + TakeAllocText()));
             _frame = f;
         }
 

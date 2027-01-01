@@ -329,7 +329,7 @@ namespace GoodForBusiness.Slimes
                 claimedLocal.Add((cw.x, cw.z, cl.r));
             }
             RingSpots.TwoPassResult two;
-            using (FrameWatch.Time("landing search")) two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => check.Valid(c, r, false),
+            using (FrameWatch.Time("landing search")) two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => { bool ok = check.Valid(c, r, false); if (ok) IdleSpotHost.NoteMoon(SlimeLaunch.LandingId, check.GroundOf(c), r); return ok; },
                 (c, r) => check.Valid(c, r, true), minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap,
                 stop: () => queries.Exhausted || SliceTime.NowMs() - searchStart > searchGrant, aims: AimsOf(round, list));
             var plan = two.Strict;
@@ -493,7 +493,7 @@ namespace GoodForBusiness.Slimes
             double roofGrant = SliceTime.Grant(SliceTime.RoofRetry);
             double sliceStart = SliceTime.NowMs();
             // The same two-pass rule as the first plan (strict, then probe-only), so a retry never places what the first plan could not.
-            var two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => check.Valid(c, r, false),
+            var two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => { bool ok = check.Valid(c, r, false); if (ok) IdleSpotHost.NoteMoon(SlimeLaunch.LandingId, check.GroundOf(c), r); return ok; },
                 (c, r) => check.Valid(c, r, true), minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap,
                 stop: () => queries.Exhausted || SliceTime.NowMs() - sliceStart > roofGrant, startBand: frontier.Searched, aims: AimsOf(round, wait));
             frontier.Advance(two.Strict.BandCompleted);

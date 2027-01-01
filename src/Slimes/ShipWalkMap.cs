@@ -37,6 +37,22 @@ namespace GoodForBusiness.Slimes
         private static readonly Dictionary<(int, int, int), HashSet<int>> Regions = new Dictionary<(int, int, int), HashSet<int>>();
 
         public static bool Ready => _graph != null;
+
+        /// <summary>For the idle spot pool: how many deck nodes the map has.</summary>
+        public static int IdleNodeCount => _graph == null || _ship == null ? 0 : DeckNodes.Count;
+
+        /// <summary>For the idle spot pool: the i-th deck node in ship-local coordinates. False for a stair node. Does not change the map.</summary>
+        public static bool TryIdleNode(int i, out Vector3 local)
+        {
+            local = default;
+            if (_graph == null || _ship == null || i < 0 || i >= DeckNodes.Count) return false;
+            EnsureLevelNodes();
+            int idx = DeckNodes[i];
+            if (_levelNode == null || !_levelNode[idx]) return false;
+            var n = _graph[idx];
+            local = new Vector3(n.X, n.Y, n.Z);
+            return true;
+        }
         public static bool HasRoute { get; private set; }
         /// <summary>Ground nodes of the last landed walk map, for the Gordion landing line.</summary>
         public static int LastGroundNodes { get; private set; }

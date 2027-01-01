@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using GameNetcodeStuff;
 using GoodForBusiness.Logic.SoftMods;
 using UnityEngine;
 
@@ -37,6 +38,63 @@ namespace GoodForBusiness.Compat
                 catch (Exception) { /* a dynamic assembly may refuse */ }
             }
             return null;
+        }
+
+        public const string PlayerControllerTypeName = "LethalCasino.Custom.CustomPlayerController";
+        private static bool _luckOff;
+        private static readonly System.Collections.Generic.Dictionary<int, Component> LuckComps = new System.Collections.Generic.Dictionary<int, Component>();
+
+        /// <summary>True when the casino's luck field was found and has not failed. False turns only the lucky charm off.</summary>
+        public static bool LuckReady => Loaded && !_luckOff && Link.TypeOf(PlayerControllerTypeName) != null
+            && Link.Member(PlayerControllerTypeName, "luckiness") is System.Reflection.FieldInfo { FieldType: var ft } && ft == typeof(float);
+
+        private static void Off(string what, Exception e)
+        {
+            if (_luckOff) return;
+            _luckOff = true;
+            ModLog.Warn($"Lethal Casino luck: {what} failed ({e.GetType().Name}: {e.Message}). The lucky charm is off; chips and reactions still work.");
+        }
+
+        private static bool LuckField(PlayerControllerB? player, out System.Reflection.FieldInfo field, out Component comp)
+        {
+            field = null!; comp = null!;
+            if (player == null || !LuckReady) return false;
+            var type = Link.TypeOf(PlayerControllerTypeName)!;
+            field = (System.Reflection.FieldInfo)Link.Member(PlayerControllerTypeName, "luckiness")!;
+            int id = player.GetInstanceID();
+            if (!LuckComps.TryGetValue(id, out var c) || c == null)
+            {
+                c = player.GetComponent(type);
+                if (c == null) return false;
+                LuckComps[id] = c;
+            }
+            comp = c;
+            return true;
+        }
+
+        /// <summary>Reads the casino's luck (0 to 1) of a player on this peer. False when the casino or the field is missing.</summary>
+        public static bool TryGetLuck(PlayerControllerB? player, out float luck)
+        {
+            luck = 0f;
+            try
+            {
+                if (!LuckField(player, out var f, out var c)) return false;
+                luck = (float)f.GetValue(c);
+                return true;
+            }
+            catch (Exception e) { Off("reading", e); return false; }
+        }
+
+        /// <summary>Writes the casino's luck of a player on this peer. False when the casino or the field is missing.</summary>
+        public static bool TrySetLuck(PlayerControllerB? player, float luck)
+        {
+            try
+            {
+                if (!LuckField(player, out var f, out var c)) return false;
+                f.SetValue(c, luck);
+                return true;
+            }
+            catch (Exception e) { Off("writing", e); return false; }
         }
 
         /// <summary>The casino's chip bag prefab, or null. It must hold a GrabbableObject and a NetworkObject.</summary>

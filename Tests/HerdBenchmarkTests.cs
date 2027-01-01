@@ -29,6 +29,7 @@ namespace GoodForBusiness.Tests
             public readonly RouteFollow Route = new RouteFollow();
             public (float x, float y, float z) Pos;
             public float HopEnds = -1f;
+            public bool Riding;
             public readonly List<(float x, float y, float z)> View = new List<(float, float, float)>();
             public readonly List<(float x, float y, float z)> Corners = new List<(float, float, float)>();
         }
@@ -43,7 +44,7 @@ namespace GoodForBusiness.Tests
             public long TotalDrive, TotalExpanded;
         }
 
-        private Result Run(int count, int seconds)
+        private Result Run(int count, int seconds, int riding = 0)
         {
             var g = HopPlanBenchTests.SyntheticMap(out var nodes);
             var rng = new Random(5);
@@ -56,8 +57,10 @@ namespace GoodForBusiness.Tests
                 var n = nodes[rng.Next(400)];
                 var s = new Slime { Id = (ulong)(100 + i), Pos = (n.X, n.Y, n.Z) };
                 s.Plan.Rest((float)rng.NextDouble() * 5f);
+                s.Riding = i < riding;
                 slimes.Add(s);
             }
+            var stackFacts = new StackFacts { Grown = true, ShipLanded = true, Resting = true, Size = 1f };
             int frames = seconds * 60;
             const float dt = 1f / 60f;
             var ms = new double[frames];
@@ -71,10 +74,12 @@ namespace GoodForBusiness.Tests
                 long t0 = Stopwatch.GetTimestamp();
                 int idleAboard = 0;
                 long drive0 = drive, expanded0 = expanded; int plans0 = plans;
-                foreach (var s in slimes) if (s.Plan.Mode == TravelMode.Resting) idleAboard++;
+                foreach (var s in slimes) if (!s.Riding && s.Plan.Mode == TravelMode.Resting) idleAboard++;
                 if (snapshot.Due(now)) { /* one scene scan per 2 s: modelled as a walk over a 400 item array */ double sum = 0; for (int k = 0; k < 400; k++) sum += k; if (sum < 0) throw new Exception(); }
                 foreach (var s in slimes)
                 {
+                    // A rider runs no drive, no plan and no job search: only the wake check, on its timer.
+                    if (s.Riding) { if (f % 30 == (int)(s.Id % 30) && StackRules.BreakReason(stackFacts, stackFacts, false, false) != StackLeave.None) throw new Exception(); continue; }
                     if (now < s.HopEnds) continue; // mid-hop: motion code, not the drive
                     if (s.HopEnds > 0f) { s.HopEnds = -1f; s.Plan.HopLanded((s.Pos.x, s.Pos.z), RestFor(rng, idleAboard)); }
                     if (s.Plan.Asleep(dt, s.Id, f)) continue;
@@ -179,6 +184,19 @@ namespace GoodForBusiness.Tests
             Assert.Equal(a.Deferred, b.Deferred);
             Assert.Equal(a.WorstDrive, b.WorstDrive);
             Assert.Equal(a.WorstExpanded, b.WorstExpanded);
+        }
+
+        [Fact]
+        public void HalfStackedHerdDoesNoMoreWorkThanAFreeHerd()
+        {
+            var free = Run(48, 300);
+            var stacked = Run(48, 300, 24);
+            _out.WriteLine("free:    " + Line(48, free));
+            _out.WriteLine("stacked: " + Line(48, stacked) + " (24 riding)");
+            // Counted work only. A rider skips the drive and the plan: it adds one wake check per 0.5 s.
+            Assert.True(stacked.DrivePerFrame <= free.DrivePerFrame, "drive calls per frame " + stacked.DrivePerFrame + " vs " + free.DrivePerFrame);
+            Assert.True(stacked.ExpandedPerFrame <= free.ExpandedPerFrame, "A* expansions per frame " + stacked.ExpandedPerFrame + " vs " + free.ExpandedPerFrame);
+            Assert.True(stacked.Plans <= free.Plans, "plans " + stacked.Plans + " vs " + free.Plans);
         }
     }
 }

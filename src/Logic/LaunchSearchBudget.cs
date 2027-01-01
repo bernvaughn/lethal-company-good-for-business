@@ -168,6 +168,10 @@ namespace GoodForBusiness.Logic
         private readonly Dictionary<string, double> _frameOwn = new Dictionary<string, double>();
 
         public bool LandingActive => _landing;
+        private int _nappersNow;
+        private long _landNappers;
+        /// <summary>The number of napping slimes this frame. The landing summary shows the mean.</summary>
+        public void SetNappers(int n) => _nappersNow = n;
         /// <summary>The mod total of the last frame that ended, in ms.</summary>
         public double LastFrameMs { get; private set; }
 
@@ -217,6 +221,7 @@ namespace GoodForBusiness.Logic
             if (_landing)
             {
                 _landFrames++;
+                _landNappers += _nappersNow;
                 _landSum += _total;
                 if (_total > _landMax) _landMax = _total;
                 if (_total > MaxBudget) _landOverMax++;
@@ -246,6 +251,7 @@ namespace GoodForBusiness.Logic
             _phase = phase;
             _landing = true;
             _landFrames = _landOverMax = _landOverAvg = 0;
+            _landNappers = 0;
             _landSum = _landMax = 0;
             _landOwn.Clear();
         }
@@ -269,6 +275,7 @@ namespace GoodForBusiness.Logic
                 parts.Add(top[i].Key + " " + (top[i].Value / _landFrames).ToString("0.00", c) + " ms");
             double avgBudget = orbit ? OrbitAvgMs : AvgBudget;
             return _phase + " frames summary (" + Role + "): slimes " + slimes.ToString(c) + ", frames " + _landFrames.ToString(c)
+                + ", napping avg " + (_landNappers / (double)_landFrames).ToString("0.0", c)
                 + ", mod avg " + (_landSum / _landFrames).ToString("0.00", c) + " ms (budget " + avgBudget.ToString("0", c)
                 + "), max " + _landMax.ToString("0.0", c) + " ms (budget " + MaxBudget.ToString("0", c)
                 + "), frames over " + MaxBudget.ToString("0", c) + " ms " + _landOverMax.ToString(c)
