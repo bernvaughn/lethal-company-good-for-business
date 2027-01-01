@@ -159,7 +159,7 @@ namespace GoodForBusiness.Slimes
             }
             if (!StackRules.MayBeBase(hf, riders, place))
             {
-                CountInvite(riders >= StackRules.MaxGrownRiders ? StackRules.InviteRefusal.Full : StackRules.InviteRefusal.HostNotBase);
+                CountInvite(riders >= StackRules.RiderCap(hf.TooBig) ? StackRules.InviteRefusal.Full : StackRules.InviteRefusal.HostNotBase);
                 return;
             }
             float reach = place == StackPlace.Ship ? StackRules.ShipJoinReach : StackRules.JoinReach;
@@ -188,11 +188,19 @@ namespace GoodForBusiness.Slimes
                     if (why == StackRules.InviteRefusal.HostNotBase || why == StackRules.InviteRefusal.Full) return;
                     continue;
                 }
-                float headroom = StackRules.OpenRoom;
-                if (place == StackPlace.Ship && !ShipFits(host, g, round, out headroom, out _, out bool blocked))
+                float headroom;
+                if (place == StackPlace.Ship)
                 {
-                    CountInvite(blocked ? StackRules.InviteRefusal.HostBlocked : StackRules.InviteRefusal.TooLow);
-                    continue;
+                    if (!ShipFits(host, g, round, out headroom, out _, out bool blocked))
+                    {
+                        CountInvite(blocked ? StackRules.InviteRefusal.HostBlocked : StackRules.InviteRefusal.TooLow);
+                        continue;
+                    }
+                }
+                else
+                {
+                    headroom = SurfaceHeadroomFor(host, round);
+                    if (!StackRules.FitsUnder(headroom, TopWith(host, g))) { CountInvite(StackRules.InviteRefusal.TooLow); continue; }
                 }
                 if (Join(g, host, place == StackPlace.Ship ? round : null, headroom)) { InvitesAccepted++; return; }
                 CountInvite(StackRules.InviteRefusal.HoldRefused);
