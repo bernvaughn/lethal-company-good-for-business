@@ -153,6 +153,7 @@ A DLL-metadata test (`Tests/LateJoinSnapshotTests.cs`) fails if a NetworkVariabl
 | Size stage, health, size | NV | `BusinessGooAI.SizeStage`, `BusinessGooAI.Health`, `BusinessGooAI.MaxHealth`, `SlimeNetworkSync.SizeFactor` | `LateJoinSnapshotTests.HealthFillFromSyncedValues` |
 | Fed total, growth cost | NV | `SlimeNetworkSync.Fed`, `SlimeNetworkSync.Cost` | `BabySlimeSaveTests` |
 | Napping | NV | `SlimeNetworkSync.Napping` | a late joiner gets it with the spawn; every peer shows the closed eyes and the breath sound. Not saved: a loaded slime starts awake. |
+| Idle parade place | NV (ulong leader id, 0 for none; int place, 1 for the leader, 2 and up for a follower); the positions travel in the hop RPC, so every peer sees the same line | `SlimeNetworkSync.ParadeLeaderId`, `SlimeNetworkSync.ParadeIndex` | a late joiner gets both with the spawn. Not saved: a loaded slime walks alone. |
 | Emotion, emote dance | NV | `SlimeNetworkSync.Emotion`, `SlimeNetworkSync.EmoteDancing` | none (cosmetic) |
 | Position: ship and deck | Vanilla spawn transform; grown slimes re-parent to the ship on every peer in `OnNetworkSpawn` | none | hand check |
 | Position: chain and floating in orbit | NV | `BusinessGooAI.OrbitAngle0`, `BusinessGooAI.OrbitDistance`, `BusinessGooAI.OrbitPhase`, `BusinessGooAI.OrbitStart`, `BusinessGooAI.OrbitFromX`, `BusinessGooAI.OrbitFromY`, `BusinessGooAI.OrbitFromZ`, `BusinessGooAI.OrbitHeight`, `BusinessGooAI.OrbitBobSpeed`, `BusinessGooAI.OrbitOutYaw`, `BusinessGooAI.OrbitTilt`, `BusinessGooAI.OrbitTiltYaw`, `BusinessGooAI.OrbitSpeed`, `BusinessGooAI.OrbitOutPitch`, `BusinessGooAI.ChainState`, `BusinessGooAI.ChainDepth`, `BusinessGooAI.ChainStrand`, `BusinessGooAI.ChainHingeX`, `BusinessGooAI.ChainHingeZ`, `BusinessGooAI.ChainFoldStart`, `BusinessGooAI.ChainFoldDir`, `BusinessGooAI.ChainStart`, `BusinessGooAI.ChainDuration`, `BusinessGooAI.ChainFromX`, `BusinessGooAI.ChainFromY`, `BusinessGooAI.ChainFromZ` | `ChainStrandsTests`; hand check in `MULTIPLAYER_TESTING.md` |
@@ -207,3 +208,16 @@ Idle grown slimes on the surface stack, largest at the bottom, four at most (`St
 - A rider runs no path plan, no hop drive and no job search (it is `Captured`). The one cost is `StackHost.Tick`, a wake check once per 0.5 s for the whole herd. It breaks a stack for a job, danger, hurt, fright, recall, take-off, a base that moved or left, and a rider that has ridden its lease (45 to 90 s, so a job can start).
 - Direct hooks break a stack at once: a hit, feeding, the base hop, super jump, launch, chain, float, mouth grab, teleport and hold.
 - Another mod's `HoldHostile` or `HoldFriendly` takes a rider: the rider hops off first (`HoldRules.CheckHold` `ownId`).
+
+## Idle parade
+A small group of awake idle slimes walks one route in a line. Pure rules: `src/Logic/ParadeRules.cs`, `ParadeTrail.cs`. Host side: `src/Slimes/ParadeHost.cs`, `BusinessGooAI.Parade.cs`.
+
+- A slime rolls every 25 to 50 s (35 % to form) in its idle AI step. The largest of 3 to 6 slimes within 8 m leads. The leader picks one goal (12 to 30 m, inside every member's wander circle), plans one nav mesh route, and the route is sampled every 2 m with `ParadeRules.RoomOk`.
+- The leader walks the stored corners with its normal hop drive. Its landing points are the trail. A follower has no hop drive: `ParadeHost.Tick` steps it onto the trail point one spacing behind the slime ahead, after that slime landed (`SlimeHopper.StepTo`: two floor probes, one disc test, no search).
+- A member leaves in the same AI tick for a job (`ParadeAfterInterval`), and at once through the hooks for a hit, fright, feeding, a hold, despawn, launch, super jump, chain and float. A 0.5 s check covers recall, take-off, danger and the rest. The next largest leads. The parade ends below 2 members, when the leader arrives, or after 150 s.
+- The place in the line is network state (`ParadeLeaderId`, `ParadeIndex`); positions travel in the normal hop RPC.
+
+## Far detail
+- Host: a slime over 60 m from every living player (`FarHost`, back under 55 m) runs one idle AI interval in three (`FarRules`). A job signal change (`NapSignals.VersionFor`) or a monster in the band runs it at once. Hits, holds, the danger scan, flee and jobs do not change. A spectator's camera follows a living player, so the test on living players covers a spectated slime.
+- Every peer: `SlimeDetail` reads `StartOfRound.activeCamera` once per frame; `SlimeHopper.DetailWeight` (0 to 1 in 0.1 s, `DetailRules`) scales only the arc height, squash, shake and face work. The hop start, end and duration do not change, so x and z never jump. A nap, hold, launch, float or door hop is always full detail. Not networked.
+

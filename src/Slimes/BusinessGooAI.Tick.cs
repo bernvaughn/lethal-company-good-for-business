@@ -21,17 +21,18 @@ namespace GoodForBusiness.Slimes
                 using (FrameWatch.Time("host chores")) if (HostChoresTick(out round)) return;
                 TickValues tick;
                 using (FrameWatch.Time("read tick values")) tick = ReadTickValues(round);
+                _paradeGate = true; // the interval reached the job steps: a parade member that does not reach the idle step has a job
                 if (BraveJobTick(ref tick)) return;
                 if (ShipGateTick(ref tick)) return;
                 using (FrameWatch.Time("kind job", this)) if (RunKindJob(in tick)) return;
-                if (StackBaseStays() || StackIdleTick(in tick)) return;
+                if (StackBaseStays() || ParadeIdleTick(round, tick.Monster, tick.InShip, tick.TripGoal) || StackIdleTick(in tick)) return;
                 using (FrameWatch.Time("wander")) WanderTick(in tick);
             }
             catch (System.Exception faultEx)
             {
                 FaultRecover("slime AI", faultEx);
             }
-            finally { NapAfterInterval(); }
+            finally { _farLastIdle = _napIdleMark; ParadeAfterInterval(); NapAfterInterval(); }
         }
 
         private float _nextTurretEscape;

@@ -73,7 +73,7 @@ namespace GoodForBusiness.Slimes
                 else if (goo.OnTrip) trip++;
                 else idle++;
             }
-            string states = $"idle {idle}, trip {trip}, floating {floating}, captured {captured}, dead {dead}";
+            string states = $"idle {idle}, trip {trip}, floating {floating}, captured {captured}, dead {dead}, parading {ParadeHost.MemberCount}, far {FarHost.FarCount}";
             SlimeLoopCost.TakeWindow(out double avg, out double max, out double crumbs);
             string moon = round != null && round.currentLevel != null ? round.currentLevel.PlanetName : "-";
             ModLog.Info(Heartbeat.Format(string.IsNullOrEmpty(_phase) ? "-" : _phase, moon, players, GooSpawner.Live.Count, states, avg, max, crumbs, ModFault.Summary()));

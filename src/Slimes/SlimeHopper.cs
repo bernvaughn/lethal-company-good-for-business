@@ -257,7 +257,7 @@ namespace GoodForBusiness.Slimes
         }
 
         private void OnEnable() => All.Add(this);
-        private void OnDisable() => All.Remove(this);
+        private void OnDisable() { All.Remove(this); if (_detailLow) { _detailLow = false; DetailLowNow--; } }
 
         private void DefaultApply(Vector3 local)
         {
@@ -505,6 +505,81 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
+        /// <summary>Counted work of parade follower steps: floor probes and slime or player disc tests. Read by the frame line and the tests.</summary>
+        internal static int StepProbes, StepDiscTests;
+
+        /// <summary>
+        /// Host only. A parade follower hops to a point on the leader's trail. It runs no target search and no route plan:
+        /// two floor probes (under the slime and under the target) and one disc test against other slimes and players.
+        /// The leader's own hop test cleared this ground for a body at least as large. False when it does not fit now; the caller waits.
+        /// </summary>
+        internal bool StepTo(Vector3 worldTo)
+        {
+            var round = StartOfRound.Instance;
+            if (!IsServer || !IsSpawned || _arcRunning || round == null || !CanHop(round)) return false;
+            var elevator = round.elevatorTransform;
+            if (elevator == null) return false;
+            var from = transform.position;
+            float scale = Scale, radius = Radius;
+            StepProbes++;
+            if (!FloorY(from + Vector3.up * HopFloor.StartLift, from.y, HopFloor.StartSpan, out float startFloor, out _)) return false;
+            float lift = from.y - startFloor;
+            float step = HopLanding.OutsideStepLimit(scale);
+            var top = new Vector3(worldTo.x, HopLanding.ProbeTop(startFloor, startFloor, step), worldTo.z);
+            StepProbes++;
+            if (!FloorY(top, startFloor, HopLanding.ProbeSpan(startFloor, startFloor, step), out float toFloor, out bool onShip)) return false;
+            if (onShip || Mathf.Abs(toFloor - startFloor) > step) return false;
+            StepDiscTests++;
+            var c = (worldTo.x, worldTo.z);
+            if (!HopTargets.IsClear(c, radius, CollectDiscs(transform))) return false;
+            if (round.allPlayerScripts != null)
+                foreach (var pl in round.allPlayerScripts)
+                {
+                    if (pl == null || !pl.isPlayerControlled || pl.isPlayerDead) continue;
+                    float px = pl.transform.position.x - c.Item1, pz = pl.transform.position.z - c.Item2, pr = radius + PlayerRadius;
+                    if (px * px + pz * pz < pr * pr) return false;
+                }
+            float flat = Mathf.Sqrt((worldTo.x - from.x) * (worldTo.x - from.x) + (worldTo.z - from.z) * (worldTo.z - from.z));
+            float k = HopLength.Factor(flat, scale, GoodForBusinessPlugin.ModConfig.HopLengthMultiplier.Value);
+            _foundSqueeze = false;
+            var toLocal = elevator.InverseTransformPoint(new Vector3(worldTo.x, toFloor + lift, worldTo.z));
+            StartHop(round, transform.localPosition, toLocal, k);
+            return true;
+        }
+
+        /// <summary>The longest hop of this slime in metres. The host clamps a follower step to it.</summary>
+        internal float MaxHopMeters => HopLength.Range(Scale, GoodForBusinessPlugin.ModConfig.HopLengthMultiplier.Value).max;
+
+        // ---- Detail level (every peer) ----
+
+        /// <summary>0 draws the hop flat (no arc, squash or face work), 1 is full detail. Blends in 0.1 s. Local to this peer, never networked.</summary>
+        internal float DetailWeight { get; private set; } = 1f;
+        private bool _detailLow;
+        private float _detailPrevAt = -1f;
+
+        /// <summary>Counted work of the client detail: checks run and low-detail slimes. Read by the frame line.</summary>
+        internal static int DetailChecks, DetailLowNow;
+
+        private void DetailTick(float now, float dt)
+        {
+            SlimeDetail.Refresh();
+            float prev = _detailPrevAt < 0f ? now - dt : _detailPrevAt;
+            _detailPrevAt = now;
+            bool keepFull = IsHeld || IsCaptured || (_sync != null && _sync.Napping.Value) || SlimeEjection.IsEjecting(_sync) || SlimeLaunch.IsLaunching(_sync)
+                || BusinessGooAI.SyncIsFloating(_sync) || _doorMode != DoorMode.None;
+            if (SlimeDetail.Jumped || DetailRules.Due(_sync != null ? _sync.NetworkObjectId : (ulong)GetInstanceID(), prev, now))
+            {
+                DetailChecks++;
+                var round = StartOfRound.Instance;
+                bool aboard = round != null && round.elevatorTransform != null && transform.parent == round.elevatorTransform;
+                bool was = _detailLow;
+                _detailLow = SlimeDetail.Known && DetailRules.WantLow(_detailLow, SlimeDetail.DistanceTo(transform.position), aboard, SlimeDetail.ViewAboard);
+                if (was != _detailLow) DetailLowNow += _detailLow ? 1 : -1;
+            }
+            float target = _detailLow && !keepFull ? 0f : 1f;
+            if (DetailWeight != target) DetailWeight = DetailRules.Weight(DetailWeight, target == 0f, dt);
+        }
+
         private bool _foundSqueeze;
         private float _foundOpening;
         private Vector3 _foundBlockPoint;
@@ -583,6 +658,7 @@ namespace GoodForBusiness.Slimes
             long costStart = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
+                DetailTick(Time.time, Time.deltaTime);
                 if (!_arcRunning && _doorMode == DoorMode.None) return;
                 if (IsHeld || IsCaptured || transform.parent == null || SlimeEjection.IsEjecting(_sync) || SlimeLaunch.IsLaunching(_sync) || BusinessGooAI.SyncIsFloating(_sync))
                 {
@@ -602,7 +678,8 @@ namespace GoodForBusiness.Slimes
                 }
                 _arcT += Time.deltaTime / _arcDuration;
                 float t = Mathf.Clamp01(_arcT);
-                var p = Vector3.Lerp(_from, _to, t) + Vector3.up * HopArc.Height(t, _arcPeak);
+                // A far slime draws a flat slide: the same start, end and duration, so the landing never moves, only the height is scaled.
+                var p = Vector3.Lerp(_from, _to, t) + (DetailWeight > 0f ? Vector3.up * (HopArc.Height(t, _arcPeak) * DetailWeight) : Vector3.zero);
                 ApplyLocal?.Invoke(p);
                 if (t < 1f) return;
                 _arcRunning = false;

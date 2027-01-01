@@ -816,7 +816,8 @@ namespace GoodForBusiness.Slimes
                 using (FrameWatch.Time("baby feed state")) UpdateFeedState();
                 using (FrameWatch.Time("baby flea prompt")) FleaPrompt.Tick();
                 using (FrameWatch.Time("baby eat")) TickEat();
-                using (FrameWatch.Time("baby face")) UpdateEmotion();
+                bool plain = PlainNow();
+                if (!plain) using (FrameWatch.Time("baby face")) UpdateEmotion();
                 if (Time.time - _napWake < NapPose.StretchSeconds + NapPose.BlinkSeconds + 0.05f) NapShowFace();
                 DebugLog(round);
 
@@ -853,18 +854,22 @@ namespace GoodForBusiness.Slimes
                     lungeAtMonster, Time.time < _casinoFaceUntil);
                 if (lungeAtMonster) hopping = false;
                 var pos = transform.position;
-                var flat = facing switch
+                // Far from the view camera the body only turns to its hop, and snaps to it: no player search, no slerp.
+                if (!plain || facing == FaceTarget.Hop)
                 {
-                    FaceTarget.Monster => _monster!.position - pos,
-                    FaceTarget.Hop => _hopper!.HopDirection,
-                    FaceTarget.Casino => _casinoPoint - pos,
-                    _ => (PlayerEmotes.NearestPlayer(round, pos)?.transform.position ?? pos) - pos,
-                };
-                flat.y = 0f;
-                if (flat.sqrMagnitude > 0.01f)
-                {
-                    var want = Quaternion.LookRotation(flat, Vector3.up);
-                    _pivot.rotation = Quaternion.Slerp(_pivot.rotation, want, 4f * Time.deltaTime);
+                    var flat = facing switch
+                    {
+                        FaceTarget.Monster => _monster!.position - pos,
+                        FaceTarget.Hop => _hopper!.HopDirection,
+                        FaceTarget.Casino => _casinoPoint - pos,
+                        _ => (PlayerEmotes.NearestPlayer(round, pos)?.transform.position ?? pos) - pos,
+                    };
+                    flat.y = 0f;
+                    if (flat.sqrMagnitude > 0.01f)
+                    {
+                        var want = Quaternion.LookRotation(flat, Vector3.up);
+                        _pivot.rotation = plain ? want : Quaternion.Slerp(_pivot.rotation, want, 4f * Time.deltaTime);
+                    }
                 }
 
                 if (_pose.Lunge > 0f)
@@ -873,6 +878,14 @@ namespace GoodForBusiness.Slimes
                     _pivot.position += _pivot.forward * (CasinoAnticipation.LeanMeters * _scale);
 
                 bool resting = (_item == null || _item.hasHitGround) && !hopping;
+                if (plain)
+                {
+                    // Plain pose once; no squash, no shake.
+                    if (!_plainPosed && _body != null) { ApplyPose(BodyPoseResult.Neutral); _plainPosed = true; }
+                    ApplyDoorPlay();
+                    return;
+                }
+                _plainPosed = false;
                 if (_body != null) ApplySquash(hopping, resting);
                 ApplyDoorPlay();
                 ApplyShake();
@@ -1322,7 +1335,26 @@ namespace GoodForBusiness.Slimes
                 s = SlimeSquash.Hop(_hopper.Phase, _hopper.PhaseProgress, _hopper.SecondsSinceLanding);
             else if (resting)
                 s = SlimeSquash.Bob(Time.time, _phase);
+            // Between plain and full detail the squash fades with the detail weight.
+            if (_hopper != null && _hopper.DetailWeight < 1f) s = 1f + (s - 1f) * _hopper.DetailWeight;
             ApplyPose(BodyPose.Resolve(hopping ? BodyEffect.Hop : BodyEffect.Bob, true, s, NoDoor));
+        }
+
+        private bool _plainPosed;
+
+        /// <summary>
+        /// True while this slime draws plain: far from the view camera, and in no special pose (dance, eat, wiggle, shake, nap wake, bounce,
+        /// casino watch, door play). The host's hop is unchanged; only squash, shake, face and the turn are skipped.
+        /// </summary>
+        private bool PlainNow()
+        {
+            var h = _hopper;
+            if (h == null || _sync == null || h.DetailWeight > 0f || _pose.Active || _wiggled || _shaking) return false;
+            if (h.DoorSqueezing || h.DoorShotting || h.DoorFading || h.OpeningHoldWidth.Value > 0f) return false;
+            float t = Time.time;
+            if (t < _wiggleUntil || t < _danceUntil || t < _casinoLeanUntil || _sync.EmoteDancing.Value || _sync.DistractDancing.Value) return false;
+            if (t - _bounceStart < SlimeSquash.BounceSeconds || t - _napWake < NapPose.StretchSeconds + NapPose.BlinkSeconds + 0.05f) return false;
+            return true;
         }
 
         private void UpdateEmotion()

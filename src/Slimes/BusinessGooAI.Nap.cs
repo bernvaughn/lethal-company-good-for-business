@@ -72,6 +72,7 @@ namespace GoodForBusiness.Slimes
                 Alive = !isEnemyDead && IsSpawned,
                 Captured = Captured,
                 Held = _holdHost,
+                InParade = ParadeHost.IsMember(this),
                 SeatRider = (_sync != null && _sync.HoldKind == HoldKind.Friendly) || HasStackRiders,
                 EatShow = false,
                 FedRecently = Time.time - _napFedAt < 5f,

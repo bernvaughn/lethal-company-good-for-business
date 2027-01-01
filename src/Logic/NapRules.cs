@@ -11,7 +11,7 @@ namespace GoodForBusiness.Logic
     /// <summary>What the nap rule needs to know about one slime. Filled by the host. No game types.</summary>
     public struct NapInput
     {
-        public bool GrownOrTooBig, Alive, Captured, Held, SeatRider, EatShow, FedRecently;
+        public bool InParade, GrownOrTooBig, Alive, Captured, Held, SeatRider, EatShow, FedRecently;
         public bool PlanResting, HopInFlight;
         public bool HasJobOrTrip, Fleeing, Launching, InShaft, Recall, ShipInTransit, Dancing, CasinoOrCookingBusy;
         public bool MonsterInside, PlayerInside;
@@ -33,7 +33,7 @@ namespace GoodForBusiness.Logic
         public static bool MayNap(in NapInput i)
         {
             if (!i.GrownOrTooBig || !i.Alive) return false;
-            if (i.Captured || i.Held || i.SeatRider) return false;
+            if (i.Captured || i.Held || i.SeatRider || i.InParade) return false;
             if (i.EatShow || i.FedRecently) return false;
             if (!i.PlanResting || i.HopInFlight) return false;
             if (i.HasJobOrTrip || i.Fleeing || i.Launching || i.InShaft || i.Recall) return false;

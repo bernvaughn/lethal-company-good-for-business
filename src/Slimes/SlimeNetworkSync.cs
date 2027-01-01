@@ -57,6 +57,22 @@ namespace GoodForBusiness.Slimes
         public readonly NetworkVariable<bool> Napping = new NetworkVariable<bool>(
             false, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
+        /// <summary>The leader of the idle parade this slime walks in: its network object id, 0 for none. Only the host writes it, on change. Not saved.</summary>
+        public readonly NetworkVariable<ulong> ParadeLeaderId = new NetworkVariable<ulong>(
+            0UL, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        /// <summary>Place in the idle parade line: 0 for none, 1 for the leader, 2 and up for a follower. Only the host writes it, on change. Not saved.</summary>
+        public readonly NetworkVariable<int> ParadeIndex = new NetworkVariable<int>(
+            0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
+
+        /// <summary>Host only. Sets the parade values. Each one is written only when it changes.</summary>
+        internal void SetParade(ulong leaderId, int index)
+        {
+            if (!IsServer || !IsSpawned) return;
+            if (ParadeLeaderId.Value != leaderId) ParadeLeaderId.Value = leaderId;
+            if (ParadeIndex.Value != index) ParadeIndex.Value = index;
+        }
+
         /// <summary>True while a Distraction Slime dances to draw a monster. Only the host writes it. Visual only.</summary>
         /// <summary>Server writes it. True while a Distraction Slime has a monster drawn. The beacon dome flashes while it is set. Visual only.</summary>
         public readonly NetworkVariable<bool> Distracting = new NetworkVariable<bool>(
@@ -627,7 +643,7 @@ namespace GoodForBusiness.Slimes
         public bool SetEmotion(SlimeEmotion emotion, float? seconds = null)
         {
             if (!IsServer || !IsSpawned) return false;
-            if (emotion == SlimeEmotion.Scared) { var rider = GetComponent<BusinessGooAI>(); if (rider != null) StackHost.OnScared(rider); }
+            if (emotion == SlimeEmotion.Scared) { var rider = GetComponent<BusinessGooAI>(); if (rider != null) { StackHost.OnScared(rider); ParadeHost.OnScared(rider); } }
             _emotions.Set(emotion, Time.time, seconds);
             PublishEmotion();
             return true;
@@ -945,7 +961,7 @@ namespace GoodForBusiness.Slimes
                 }
                 if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) { LogRefused(act, "sender missing or dead", -1f, 0f); return; }
                 if (!HoldRules.FeedAllowed(HoldKind, IsCaptured)) { LogRefused(act, "slime is captured", -1f, 0f); return; }
-                { var rider = GetComponent<BusinessGooAI>(); if (rider != null) StackHost.OnFed(rider); }
+                { var rider = GetComponent<BusinessGooAI>(); if (rider != null) StackHost.OnFed(rider); ParadeHost.OnFed(rider); }
                 if (sender.currentlyHeldObjectServer != item) { LogRefused(act, "item not in hand", -1f, 0f); return; }
                 if (!InReach(sender, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
                 Goo?.NoteFed();
@@ -1129,7 +1145,7 @@ namespace GoodForBusiness.Slimes
                 if (round == null) return;
                 if (SessionGateHost.Closed) { LogRefused(act, SessionGate.RefusalReason, -1f, 0f); return; }
                 if (!HoldRules.FeedAllowed(HoldKind, IsCaptured)) { LogRefused(act, "slime is captured", -1f, 0f); return; }
-                { var rider = GetComponent<BusinessGooAI>(); if (rider != null) StackHost.OnFed(rider); }
+                { var rider = GetComponent<BusinessGooAI>(); if (rider != null) StackHost.OnFed(rider); ParadeHost.OnFed(rider); }
                 if (Time.time < _nextBite) { LogRefused(act, "bite cooldown", -1f, 0f); return; }
                 PlayerControllerB? sender = null;
                 foreach (var p in round.allPlayerScripts)

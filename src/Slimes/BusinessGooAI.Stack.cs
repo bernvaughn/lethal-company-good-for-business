@@ -41,7 +41,7 @@ namespace GoodForBusiness.Slimes
                 Grown = true,
                 TooBig = IsTooBig,
                 Dead = isEnemyDead,
-                HasJob = !asRider && (OnTrip || _gh.Active || _jf.Active || FleaTarget != null || MedicTarget != null || _dTarget != null || DistractActive),
+                HasJob = !asRider && (ParadeHost.IsMember(this) || OnTrip || _gh.Active || _jf.Active || FleaTarget != null || MedicTarget != null || _dTarget != null || DistractActive),
                 MonsterNear = monster < StackMonsterRange,
                 InFacility = InFacility || IsAway,
                 Aboard = IsAboard(round),
@@ -84,6 +84,8 @@ namespace GoodForBusiness.Slimes
         internal void DropRiders(string why)
         {
             if (IsServer && StackHost.HasRiders(this)) StackHost.DropAll(this, why);
+            // Every reason but the plain hop (a leader hops all the time) also takes the slime out of a parade.
+            if (IsServer && why != "base hops") ParadeHost.Leave(this, ParadeLeave.Job);
         }
 
         internal void StackLease() => _stackLeaseEnd = Time.time + StackRules.Lease(Random.value);
