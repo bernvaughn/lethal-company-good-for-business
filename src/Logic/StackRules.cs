@@ -287,8 +287,8 @@ namespace GoodForBusiness.Logic
         /// A rider whose lease is over probes for a job when its kind's signals changed (at most once per <see cref="NapRules.ProbeSeconds"/>)
         /// or when <see cref="LeaseCeiling"/> seconds passed since the last probe. The probe itself never makes the rider leave.
         /// </summary>
-        public static bool ProbeDue(bool leaseOver, bool signalChanged, float secondsSinceProbe) =>
-            leaseOver && ((signalChanged && secondsSinceProbe >= NapRules.ProbeSeconds) || secondsSinceProbe >= LeaseCeiling);
+        public static bool ProbeDue(bool leaseOver, bool signalChanged, float secondsSinceProbe, bool shipNoJobs = false) =>
+            !shipNoJobs && leaseOver && ((signalChanged && secondsSinceProbe >= NapRules.ProbeSeconds) || secondsSinceProbe >= LeaseCeiling);
 
         /// <summary>A rider leaves only when a job really started for it. A changed signal alone, or a long ride, is no reason.</summary>
         public static bool LeaseLeave(bool leaseOver, bool jobTaken) => leaseOver && jobTaken;

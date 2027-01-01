@@ -441,7 +441,7 @@ namespace GoodForBusiness.Slimes
                 if (why == StackLeave.None && r.StackLeaseOver)
                 {
                     if (!_haveSignals) { _checkSignals = NapHost.FreshSignals(); _haveSignals = true; }
-                    if (!noJobs && r.StackProbeDue(_checkSignals)) // no jobs run aboard in orbit or in flight: no probe
+                    if (r.StackProbeDue(_checkSignals, noJobs)) // no jobs run aboard in orbit or in flight: no probe
                     {
                         Probes++;
                         if (StackRules.LeaseLeave(true, r.StackJobProbe(_checkSignals))) why = StackLeave.Job;

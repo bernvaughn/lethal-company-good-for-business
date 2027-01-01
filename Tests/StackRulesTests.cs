@@ -293,8 +293,8 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void No_job_check_lease_in_orbit()
         {
-            Assert.False(StackRules.LeaseLeave(true, true, 999f, true));
-            Assert.True(StackRules.LeaseLeave(true, true, 999f, false));
+            Assert.False(StackRules.ProbeDue(true, true, 999f, true));
+            Assert.True(StackRules.ProbeDue(true, true, 999f, false));
         }
 
         [Fact] public void Stay_aboard_kinds_keep_the_ship_stack_at_landing() { Assert.False(StackRules.LeavesAtLanding(true)); Assert.True(StackRules.LeavesAtLanding(false)); }

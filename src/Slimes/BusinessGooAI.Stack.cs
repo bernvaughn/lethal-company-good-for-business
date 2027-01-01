@@ -92,8 +92,8 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Host only. A seated rider probes for a job when its kind's signals changed, or after the ceiling.</summary>
-        internal bool StackProbeDue(in NapSignals now) =>
-            StackRules.ProbeDue(StackLeaseOver, NapSignals.VersionFor(Kind, IsTooBig, now) != _stackVersion, Time.time - _stackSeatedAt);
+        internal bool StackProbeDue(in NapSignals now, bool shipNoJobs = false) =>
+            StackRules.ProbeDue(StackLeaseOver, NapSignals.VersionFor(Kind, IsTooBig, now) != _stackVersion, Time.time - _stackSeatedAt, shipNoJobs);
 
         /// <summary>
         /// Host only. Runs one AI interval for the seated rider (as a napper's backstop does). True when that interval found a job
