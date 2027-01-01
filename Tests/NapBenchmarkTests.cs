@@ -27,7 +27,7 @@ namespace GoodForBusiness.Tests
             public bool Napping;
             public float RestEnd, NextBackstop, HopEnds = -1f, NextAi, OtherUntil = -1f;
             public int Version;
-            public float NextFloorSearch;
+            public float NextFloorSearch, ProbeAt;
         }
 
         private sealed class Counts
@@ -172,6 +172,117 @@ namespace GoodForBusiness.Tests
             }
             _out.WriteLine($"job start delay: worst {worst} frames = {worst * dt:0.000} s over 200 injected changes (limit {NapRules.CheckSeconds} s plus one frame)");
             Assert.True(worst * dt <= NapRules.CheckSeconds + dt + 1e-4f);
+        }
+
+        // ---- Landed on the surface: 48 slimes, 39 idle with wander hops, 9 on trips (play test 2026-12-31) ----
+
+        private sealed class Surface
+        {
+            public double ShareAt60, SteadyShare, DrivePerFrame, AiPerSecond, ChecksPerFrame;
+            public long Probes;
+        }
+
+        /// <summary>
+        /// gate: the old Mode.Out gate (an idle surface slime never marks idle). hopKeeps: a wander hop keeps the nap clock.
+        /// Stacks: 6 bases with 3 riders each (24 slimes), 15 lone idle slimes. A base stays put and naps with its riders.
+        /// </summary>
+        private Surface RunSurface(bool gate, bool hopKeeps, int seconds = 360)
+        {
+            var rng = new Random(5);
+            const float dt = 1f / 60f;
+            const int idleCount = 39, trips = 9;
+            var sims = new List<Sim>();
+            var baseOf = new int[idleCount];
+            for (int i = 0; i < idleCount; i++)
+            {
+                var s = new Sim { Id = (ulong)(100 + i), Clock = new NapClock((ulong)(101 + i)), NextAi = (float)rng.NextDouble() * 0.2f };
+                s.Plan.Rest(6f + (float)rng.NextDouble() * 9f);
+                sims.Add(s);
+                baseOf[i] = i < 24 ? (i / 4) * 4 : i; // slimes 0,4,8.. are bases; the three after each are its riders
+            }
+            var signals = new NapSignals();
+            var res = new Surface();
+            long drive = 0, ai = 0, checks = 0, shareSamples = 0;
+            double shareSum = 0;
+            int frames = seconds * 60;
+            bool Stacked(int i) => i < 24;
+            for (int f = 0; f < frames; f++)
+            {
+                float now = f * dt, prev = now - dt;
+                if (f % 120 == 0) signals.ItemGeneration++; // a signal change every 2 s
+                int asleepIdle = 0;
+                for (int i = 0; i < idleCount; i++)
+                {
+                    var s = sims[i];
+                    bool rider = Stacked(i) && baseOf[i] != i;
+                    if (rider) { if (sims[baseOf[i]].Napping) asleepIdle++; continue; } // a rider does no work of its own
+                    if (s.Napping)
+                    {
+                        asleepIdle++;
+                        if (!NapWheel.Due(s.Id, prev, now, NapRules.CheckSeconds)) continue;
+                        checks++;
+                        bool probe = NapSignals.VersionFor(SlimeType.Porter, false, signals) != s.Version && now >= s.NextBackstop - 1000f;
+                        if (probe && now >= s.ProbeAt) { s.ProbeAt = now + NapRules.ProbeSeconds; s.Version = NapSignals.VersionFor(SlimeType.Porter, false, signals); ai++; res.Probes++; }
+                        if (now >= s.NextBackstop) { ai++; s.NextBackstop = now + NapRules.BackstopSeconds; }
+                        bool near = rng.NextDouble() < NapRules.CheckSeconds / 180.0; // the owner walks within 4 m about once in 3 minutes
+                        if (near || now >= s.RestEnd) { s.Napping = false; s.Plan.Rest(NapRules.WakeShowSeconds); s.Clock.NoteBusy(); }
+                        continue;
+                    }
+                    bool baseOfStack = Stacked(i);
+                    if (now >= s.NextAi)
+                    {
+                        s.NextAi = now + 0.2f; ai++;
+                        bool hopping = s.HopEnds >= 0f;
+                        if (!gate && (baseOfStack || (s.Plan.Mode == TravelMode.Resting && !hopping))) s.Clock.NoteIdle(now);
+                        else if (!gate && hopping && hopKeeps && s.Clock.Counting) s.Clock.NoteHop();
+                        else s.Clock.NoteBusy();
+                        if (!gate && s.Clock.Due(now) && (baseOfStack || (s.Plan.Mode == TravelMode.Resting && !hopping)))
+                        {
+                            s.Napping = true; s.Version = NapSignals.VersionFor(SlimeType.Porter, false, signals);
+                            s.RestEnd = now + NapRules.RestSeconds((float)rng.NextDouble());
+                            s.NextBackstop = now + NapRules.BackstopSeconds * (1f + NapWheel.Phase(s.Id));
+                            continue;
+                        }
+                    }
+                    if (baseOfStack) continue; // a base with riders stays put: no drive, no hop
+                    if (now < s.HopEnds) continue;
+                    if (s.HopEnds > 0f) { s.HopEnds = -1f; s.Plan.HopLanded(s.Plan.Goal, 6f + (float)rng.NextDouble() * 9f); }
+                    if (s.Plan.Asleep(dt, s.Id, f)) continue;
+                    drive++;
+                    var ev = s.Plan.Tick(dt);
+                    if (ev == TravelEvent.None) continue;
+                    if (ev == TravelEvent.NeedDestination) { s.Plan.SetGoal(((float)rng.NextDouble() * 10f, (float)rng.NextDouble() * 10f), false); continue; }
+                    s.Plan.HopStarted();
+                    s.HopEnds = now + 0.45f;
+                }
+                drive += trips; ai += trips / 12; // a trip slime drives every frame and runs an interval every 0.2 s (modelled: 5 per second each)
+                if (f == 60 * 60) res.ShareAt60 = asleepIdle / (double)idleCount;
+                if (f >= frames - 120 * 60) { shareSum += asleepIdle / (double)idleCount; shareSamples++; }
+            }
+            res.SteadyShare = shareSum / Math.Max(1, shareSamples);
+            res.DrivePerFrame = drive / (double)frames;
+            res.AiPerSecond = ai / (double)seconds;
+            res.ChecksPerFrame = checks / (double)frames;
+            return res;
+        }
+
+        [Fact]
+        public void SurfaceIdleSlimesNapInTheSteadyState()
+        {
+            var before = RunSurface(true, false);
+            var hopReset = RunSurface(false, false);
+            var after = RunSurface(false, true);
+            string Line(string n, Surface r) => $"{n}: asleep at 60 s {r.ShareAt60:P0}, steady {r.SteadyShare:P0}, drive calls/frame {r.DrivePerFrame:0.00}, AI intervals/s {r.AiPerSecond:0.0}, nap checks/frame {r.ChecksPerFrame:0.00}, probes {r.Probes}";
+            _out.WriteLine(Line("before (Out gate, hop resets)", before));
+            _out.WriteLine(Line("gate fixed, hop still resets", hopReset));
+            _out.WriteLine(Line("after  (gate fixed, hop keeps) ", after));
+            double perAwake = 8.0 / 48; // ms per awake slime in the play test: 8 ms for 48 slimes
+            double awakeAfter = 48 - after.SteadyShare * 39;
+            _out.WriteLine($"estimate (not a measurement): awake slimes before 48, after {awakeAfter:0.0}; landed cost about {awakeAfter * perAwake:0.0} ms per frame plus {after.ChecksPerFrame * 0.01:0.00} ms of nap checks");
+            Assert.Equal(0.0, before.SteadyShare);
+            Assert.True(after.SteadyShare >= 0.70, $"steady share {after.SteadyShare:P0}");
+            Assert.True(after.DrivePerFrame < before.DrivePerFrame);
+            Assert.True(after.AiPerSecond < before.AiPerSecond);
         }
     }
 }

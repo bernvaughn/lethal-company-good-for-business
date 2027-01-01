@@ -169,6 +169,16 @@ namespace GoodForBusiness.Logic
             return false;
         }
 
+        /// <summary>Seconds after which a rider leaves for a job check even if nothing changed.</summary>
+        public const float LeaseCeiling = 240f;
+
+        /// <summary>
+        /// A rider whose lease is over leaves for a job check only when its kind's signal version changed since it sat,
+        /// or after <see cref="LeaseCeiling"/> seconds. Otherwise it keeps the seat (a stack that naps as a whole).
+        /// </summary>
+        public static bool LeaseLeave(bool leaseOver, bool signalChanged, float seatedSeconds) =>
+            leaseOver && (signalChanged || seatedSeconds >= LeaseCeiling);
+
         public static StackLeave RebaseReason => StackLeave.BiggerBase;
 
         /// <summary>Seconds until the top rider hops. <paramref name="roll"/> is 0 to 1.</summary>

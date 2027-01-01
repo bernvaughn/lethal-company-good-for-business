@@ -1,3 +1,4 @@
+using GoodForBusiness.Core;
 using GoodForBusiness.Logic;
 using Xunit;
 
@@ -556,6 +557,66 @@ namespace GoodForBusiness.Tests
             int ink = 0;
             foreach (var b in g) if (b) ink++;
             Assert.InRange(ink, 100, 32 * 32 - 100);
+        }
+    }
+
+    public class NapRefusalTests
+    {
+        private static NapInput Calm() => new NapInput { GrownOrTooBig = true, Alive = true, PlanResting = true };
+
+        [Fact]
+        public void RefusalNamesEachReason()
+        {
+            var cases = new (System.Func<NapInput, NapInput> set, NapRefusal want)[]
+            {
+                (i => { i.GrownOrTooBig = false; return i; }, NapRefusal.NotGrown), (i => { i.Captured = true; return i; }, NapRefusal.Held),
+                (i => { i.SeatRider = true; return i; }, NapRefusal.Rider), (i => { i.FedRecently = true; return i; }, NapRefusal.Fed),
+                (i => { i.HopInFlight = true; return i; }, NapRefusal.Moving), (i => { i.HasJobOrTrip = true; return i; }, NapRefusal.Job),
+                (i => { i.Fleeing = true; return i; }, NapRefusal.Fleeing), (i => { i.Launching = true; return i; }, NapRefusal.Launching),
+                (i => { i.InShaft = true; return i; }, NapRefusal.Shaft), (i => { i.Recall = true; return i; }, NapRefusal.Recall),
+                (i => { i.ShipInTransit = true; return i; }, NapRefusal.ShipTransit), (i => { i.Dancing = true; return i; }, NapRefusal.Dancing),
+                (i => { i.CasinoOrCookingBusy = true; return i; }, NapRefusal.Busy), (i => { i.MonsterInside = true; return i; }, NapRefusal.Monster),
+                (i => { i.PlayerInside = true; return i; }, NapRefusal.Player), (i => { i.BadPlace = true; return i; }, NapRefusal.BadPlace),
+            };
+            foreach (var c in cases) Assert.Equal(c.want, NapRules.Refusal(c.set(Calm())));
+            Assert.Equal(NapRefusal.None, NapRules.Refusal(Calm()));
+        }
+
+        [Fact]
+        public void AHopKeepsARunningClockAndDoesNotStartOne()
+        {
+            var running = new NapClock(7);
+            running.NoteIdle(0f);
+            running.NoteHop();
+            Assert.True(running.Due(NapRules.IdleMax));
+            var stopped = new NapClock(7);
+            stopped.NoteHop();
+            Assert.False(stopped.Counting);
+        }
+
+        [Fact]
+        public void HeadHomeAndWanderSwitchWakeEveryKind()
+        {
+            var a = new NapSignals();
+            var b = a; b.HeadHome = 1;
+            var c = a; c.WanderSwitch = 1;
+            foreach (SlimeType k in System.Enum.GetValues(typeof(SlimeType)))
+            {
+                Assert.NotEqual(NapSignals.VersionFor(k, false, a), NapSignals.VersionFor(k, false, b));
+                Assert.NotEqual(NapSignals.VersionFor(k, false, a), NapSignals.VersionFor(k, false, c));
+            }
+            Assert.NotEqual(NapSignals.VersionFor(SlimeType.Porter, true, a), NapSignals.VersionFor(SlimeType.Porter, true, b));
+        }
+
+        [Fact]
+        public void FirstChangeNamesTheCounter()
+        {
+            var a = new NapSignals();
+            var b = a; b.ItemGeneration = 3;
+            Assert.Equal("items", NapSignals.FirstChange(SlimeType.Porter, false, a, b));
+            Assert.Equal("none", NapSignals.FirstChange(SlimeType.Medic, false, a, b));
+            var m = a; m.MonsterBand = 2;
+            Assert.Equal("monsters", NapSignals.FirstChange(SlimeType.Medic, false, a, m));
         }
     }
 }

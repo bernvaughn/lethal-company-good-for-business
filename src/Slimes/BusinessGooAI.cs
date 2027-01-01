@@ -92,6 +92,8 @@ namespace GoodForBusiness.Slimes
         private Vector3 _movePos;
         private float _moveAt;
         private string _hopInfo = "";
+        /// <summary>Short text for the stack log: what kind of hop a base started.</summary>
+        internal string HopCause => $"{_mode}, {(IsTooBig ? "giant" : "grown")}, {_plan.Mode}";
 
         /// <summary>Host only. The slime used its daily ability. Saved with the slime, cleared when a day starts.</summary>
         public bool AbilityUsedToday { get; set; }
@@ -693,6 +695,7 @@ namespace GoodForBusiness.Slimes
         private void DriveTick(float dt)
         {
             if (IsAway || _hopper == null || _hopper.IsHopping || !GoodForBusinessPlugin.ModConfig.SlimesHop.Value) return;
+            if (StackBaseHold()) return; // riders on top: the base neither wanders nor hops
             var round = StartOfRound.Instance;
             if (round == null || !CanHopNow()) return;
             // A baby-sized loop does not apply here: a grown slime always travels.
@@ -2436,7 +2439,7 @@ namespace GoodForBusiness.Slimes
             float best = float.PositiveInfinity;
             var list = RoundManager.Instance != null ? RoundManager.Instance.SpawnedEnemies : null;
             if (list == null) return best;
-            var sets = new ThreatSets(GoodForBusinessPlugin.ModConfig);
+            var sets = SharedSets();
             foreach (var e in list)
             {
                 if (!IsThreat(e, sets)) continue;
