@@ -103,6 +103,14 @@ namespace GoodForBusiness.Slimes
         private WakeShow _wakeShow = WakeShow.None;
         private float _wakeDelay;
         internal bool Napping => _napSeen;
+        /// <summary>The pivot of the base this slime rides, or null when it does not ride a stack.</summary>
+        private Transform? SeatPivot()
+        {
+            if (_sync == null || _sync.HoldKind != HoldKind.Friendly || _sync.SeatIndex.Value <= 0) return null;
+            var host = _sync.SeatObject;
+            return host != null ? host.GetComponent<BabySlime>()?._pivot : null;
+        }
+
         internal SlimeType NapKind => _sync != null ? _sync.SlimeKind : SlimeType.None;
         /// <summary>Top centre of the body, where the Zzz starts.</summary>
         internal Vector3 NapHeadTop { get { if (_bodyRenderer == null) return transform.position + Vector3.up * 0.5f; var b = _bodyRenderer.bounds; return new Vector3(b.center.x, b.max.y, b.center.z); } }
@@ -909,11 +917,16 @@ namespace GoodForBusiness.Slimes
                 bool lungeAtMonster = _pose.Active && _eat.Kind == EatKind.Monster && _monster != null;
                 var facing = SlimeFacing.Choose(hopping, _hopper != null && _hopper.OnTrip.Value,
                     _hopper != null ? _hopper.SecondsSinceLanding : SlimeFacing.SettleSeconds,
-                    lungeAtMonster, Time.time < _casinoFaceUntil);
+                    lungeAtMonster, Time.time < _casinoFaceUntil, SeatPivot() != null);
                 if (lungeAtMonster) hopping = false;
                 var pos = transform.position;
                 // Far from the view camera the body only turns to its hop, and snaps to it: no player search, no slerp.
-                if (!plain || facing == FaceTarget.Hop)
+                if (facing == FaceTarget.Seat)
+                {
+                    var basePivot = SeatPivot();
+                    if (basePivot != null) _pivot.rotation = basePivot.rotation;
+                }
+                else if (!plain || facing == FaceTarget.Hop)
                 {
                     var flat = facing switch
                     {
