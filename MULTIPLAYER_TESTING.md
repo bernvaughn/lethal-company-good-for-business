@@ -183,4 +183,4 @@ Not yet play tested.
 
 Wake kinds: wake a napper by walking up (yawn, stretch, blink, soft sound), by a monster near (small stretch, then scared face, no yawn) and by the ship take-off (small stretch). Host and client must see the same kind.
 
-Leave a grown slime idle until it naps. On the host and on a client, check: closed-eye arcs and a small dot mouth, a slow visible breath, a small "Zzz" every 2 to 3 s within 40 m, and a soft breath sound within about 10 m (nearest four only). The `Nap voice on` Debug line names the distance and volume.
+Leave a grown slime idle until it naps. On the host and on a client, check: closed-eye arcs and a small dot mouth, a slow visible breath, a small "Zzz" every 2 to 3 s within 40 m, and a soft sleepy bubble sound (`NapSoundVolume`) within about 10 m (nearest four only). The `Nap voice on` Debug line names the distance and volume.

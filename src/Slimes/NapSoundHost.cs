@@ -6,18 +6,20 @@ using UnityEngine;
 namespace GoodForBusiness.Slimes
 {
     /// <summary>
-    /// Every client. A soft, slow breath from the nearest four napping slimes, 3D, about 10 m with a gentle linear rolloff. Four pooled audio sources are moved
+    /// Every client. Soft sleepy bubbles from the nearest four napping slimes, 3D, about 10 m with a gentle linear rolloff. Four pooled audio sources are moved
     /// to the picked slimes, so a herd never drones. The clips are made in code, as the bounce sound is.
     /// </summary>
     internal sealed class NapSoundHost : MonoBehaviour
     {
-        private const float Volume = NapVoices.Volume, FadeSeconds = 0.5f, PickSeconds = 0.5f;
+        private const float FadeSeconds = 0.5f, PickSeconds = 0.5f;
         internal static readonly List<BabySlime> Sleepers = new List<BabySlime>();
         private static readonly AudioClip?[] Clips = new AudioClip?[NapSnore.Variants];
         private readonly AudioSource?[] _sources = new AudioSource?[NapVoices.Max];
         private readonly BabySlime?[] _assigned = new BabySlime?[NapVoices.Max];
         private readonly int[] _playing = new int[NapVoices.Max];
         private float _nextPick;
+        private float _volume = NapVoices.VolumeDefault;
+        private bool _clipBuilt;
         // Yawn requests of this frame, and four one-shot sources for them.
         private static readonly List<(BabySlime slime, float delay)> YawnAsks = new List<(BabySlime, float)>();
         private static readonly AudioClip?[] YawnClips = new AudioClip?[NapYawn.Variants];
@@ -46,6 +48,8 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             var listener = round != null && round.audioListener != null ? round.audioListener.transform : null;
             int n = YawnAsks.Count;
+            _volume = NapVoices.SourceVolume(GoodForBusinessPlugin.ModConfig.NapSoundVolume.Value);
+            if (_volume <= 0f) n = 0;
             if (listener != null && n > 0)
             {
                 var d = new float[n];
@@ -66,7 +70,6 @@ namespace GoodForBusiness.Slimes
                             src.rolloffMode = AudioRolloffMode.Linear;
                             src.minDistance = NapVoices.MinMeters;
                             src.maxDistance = NapVoices.AudibleMeters;
-                            src.volume = Volume;
                             src.outputAudioMixerGroup = BusinessGooAI.EnemySfxGroup();
                             _yawnSources[k] = src;
                         }
@@ -75,6 +78,7 @@ namespace GoodForBusiness.Slimes
                         src.transform.position = ask.slime.transform.position;
                         src.clip = YawnClip((int)(id % (ulong)NapYawn.Variants));
                         src.pitch = NapSnore.Pitch(id);
+                        src.volume = _volume;
                         src.PlayDelayed(ask.delay);
                         break;
                     }
@@ -83,12 +87,15 @@ namespace GoodForBusiness.Slimes
             YawnAsks.Clear();
         }
 
-        private static AudioClip Clip(int variant)
+        /// <summary>The loop clip, or null when another clip was built in this pass already (one build per pass).</summary>
+        private AudioClip? Clip(int variant)
         {
             var c = Clips[variant];
             if (c != null) return c;
+            if (_clipBuilt) return null;
+            _clipBuilt = true;
             var data = NapSnore.Samples(variant);
-            c = AudioClip.Create("GfbNapBreath" + variant, data.Length, 1, NapSnore.SampleRate, false);
+            c = AudioClip.Create("GfbNapBubble" + variant, data.Length, 1, NapSnore.SampleRate, false);
             c.SetData(data, 0);
             Clips[variant] = c;
             return c;
@@ -120,7 +127,7 @@ namespace GoodForBusiness.Slimes
                 if (YawnAsks.Count > 0) PlayYawns();
                 if (Sleepers.Count == 0 && AllIdle()) return;
                 if (Time.time >= _nextPick) { _nextPick = Time.time + PickSeconds; Pick(); }
-                float step = Time.deltaTime / FadeSeconds * Volume;
+                float step = Time.deltaTime / FadeSeconds * Mathf.Max(_volume, 0.05f);
                 for (int i = 0; i < _sources.Length; i++)
                 {
                     var src = _sources[i];
@@ -129,7 +136,7 @@ namespace GoodForBusiness.Slimes
                     if (s != null && s.Napping && s.isActiveAndEnabled)
                     {
                         src.transform.position = s.transform.position;
-                        src.volume = Mathf.MoveTowards(src.volume, Volume, step);
+                        src.volume = Mathf.MoveTowards(src.volume, _volume, step);
                     }
                     else
                     {
@@ -154,12 +161,14 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             var listener = round != null && round.audioListener != null ? round.audioListener.transform : null;
             if (listener == null) return;
+            _volume = NapVoices.SourceVolume(GoodForBusinessPlugin.ModConfig.NapSoundVolume.Value);
+            _clipBuilt = false;
             int n = Sleepers.Count;
             if (_distances.Length < n) _distances = new float[n + 8];
             var d = new float[n];
             for (int i = 0; i < n; i++) d[i] = Sleepers[i] != null ? Vector3.Distance(Sleepers[i].transform.position, listener.position) : float.MaxValue;
             for (int k = 0; k < _playing.Length; k++) _playing[k] = _assigned[k] != null ? Sleepers.IndexOf(_assigned[k]!) : -1;
-            var picked = NapVoices.Pick(d, NapVoices.Max, NapVoices.Range, _playing);
+            var picked = _volume <= 0f ? new int[0] : NapVoices.Pick(d, NapVoices.Max, NapVoices.Range, _playing);
             // Slimes that already have a source keep it. The others take a free source.
             var keep = new HashSet<BabySlime>();
             foreach (int i in picked) keep.Add(Sleepers[i]);
@@ -172,15 +181,17 @@ namespace GoodForBusiness.Slimes
                 for (int k = 0; k < _assigned.Length; k++)
                 {
                     if (_assigned[k] != null) continue;
-                    var src = Source(k);
                     ulong id = s.SlimeId;
+                    var clip = Clip(NapSnore.VariantFor(id));
+                    if (clip == null) break; // built next pass
+                    var src = Source(k);
                     _assigned[k] = s;
-                    src.clip = Clip(NapSnore.VariantFor(id));
+                    src.clip = clip;
                     src.pitch = NapSnore.Pitch(id);
                     src.transform.position = s.transform.position;
                     src.volume = 0f;
                     src.Play();
-                    if (ModLog.DebugOn) ModLog.DebugRepeat("nap|voice", NapVoices.LogText(id, d[i], Volume * NapVoices.Gain(d[i])), 5);
+                    if (ModLog.DebugOn) ModLog.DebugRepeat("nap|voice", NapVoices.LogText(id, d[i], _volume * NapVoices.Gain(d[i])), 5);
                     src.time = NapSnore.StartFraction(id) * src.clip.length * 0.99f;
                     break;
                 }

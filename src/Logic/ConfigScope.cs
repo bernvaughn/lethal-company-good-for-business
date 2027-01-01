@@ -39,6 +39,7 @@ namespace GoodForBusiness.Logic
             ["Bee Lover Slime/ShowTripTips"] = (SettingScope.EachPlayer, false),
             ["Distraction Slime/ShowBeam"] = (SettingScope.EachPlayer, false),
             ["Distraction Slime/SirenVolume"] = (SettingScope.EachPlayer, false),
+            ["Napping/NapSoundVolume"] = (SettingScope.EachPlayer, false),
             ["Super Jump/SuperJumpSoundVolume"] = (SettingScope.EachPlayer, false),
             ["Visuals/SizeVariation"] = (SettingScope.Host, false),
             ["Visuals/TooBigEjection"] = (SettingScope.Host, false),
