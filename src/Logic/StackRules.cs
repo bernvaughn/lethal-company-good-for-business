@@ -7,7 +7,7 @@ namespace GoodForBusiness.Logic
     public enum StackLeave
     {
         None, Job, Scared, Hurt, Monster, Recall, Fed, BaseLeft, BaseDied, BaseJob, BaseMoved, GiantBusy, Held, BiggerBase,
-        ShipTakeoff, BadPlace, JobCheck,
+        ShipTakeoff, BadPlace,
         NoHeadroom, Grew, Landing, KeepClear,
     }
 
@@ -280,19 +280,18 @@ namespace GoodForBusiness.Logic
             return false;
         }
 
-        /// <summary>Seconds after which a rider leaves for a job check even if nothing changed.</summary>
+        /// <summary>Seconds after which a seated rider probes for a job even if no signal changed.</summary>
         public const float LeaseCeiling = 240f;
 
         /// <summary>
-        /// A rider whose lease is over leaves for a job check only when its kind's signal version changed since it sat,
-        /// or after <see cref="LeaseCeiling"/> seconds. Otherwise it keeps the seat (a stack that naps as a whole).
+        /// A rider whose lease is over probes for a job when its kind's signals changed (at most once per <see cref="NapRules.ProbeSeconds"/>)
+        /// or when <see cref="LeaseCeiling"/> seconds passed since the last probe. The probe itself never makes the rider leave.
         /// </summary>
-        public static bool LeaseLeave(bool leaseOver, bool signalChanged, float seatedSeconds) =>
-            leaseOver && (signalChanged || seatedSeconds >= LeaseCeiling);
+        public static bool ProbeDue(bool leaseOver, bool signalChanged, float secondsSinceProbe) =>
+            leaseOver && ((signalChanged && secondsSinceProbe >= NapRules.ProbeSeconds) || secondsSinceProbe >= LeaseCeiling);
 
-        /// <summary>Aboard in orbit, on the way out or down, no jobs run, so no job check: a ship stack keeps its seats.</summary>
-        public static bool LeaseLeave(bool leaseOver, bool signalChanged, float seatedSeconds, bool shipNoJobs) =>
-            !shipNoJobs && LeaseLeave(leaseOver, signalChanged, seatedSeconds);
+        /// <summary>A rider leaves only when a job really started for it. A changed signal alone, or a long ride, is no reason.</summary>
+        public static bool LeaseLeave(bool leaseOver, bool jobTaken) => leaseOver && jobTaken;
 
         public static StackLeave RebaseReason => StackLeave.BiggerBase;
 

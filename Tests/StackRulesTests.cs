@@ -186,12 +186,21 @@ namespace GoodForBusiness.Tests
         [Fact] public void Retry_and_lease_bounds() { Assert.Equal(4f, StackRules.NextTry(0f)); Assert.Equal(8f, StackRules.NextTry(1f)); Assert.Equal(45f, StackRules.Lease(0f)); Assert.Equal(90f, StackRules.Lease(1f)); }
 
         [Fact]
-        public void LeaseLeaveNeedsAChangeOrTheCeiling()
+        public void LeaseLeaveNeedsATakenJob()
         {
-            Assert.False(StackRules.LeaseLeave(false, true, 500f));
-            Assert.False(StackRules.LeaseLeave(true, false, 100f));
-            Assert.True(StackRules.LeaseLeave(true, true, 100f));
-            Assert.True(StackRules.LeaseLeave(true, false, StackRules.LeaseCeiling));
+            Assert.False(StackRules.LeaseLeave(false, true));
+            Assert.False(StackRules.LeaseLeave(true, false));
+            Assert.True(StackRules.LeaseLeave(true, true));
+        }
+
+        [Fact]
+        public void ProbeRunsOnAChangeAtMostOncePerProbeSecondsAndAtTheCeiling()
+        {
+            Assert.False(StackRules.ProbeDue(false, true, 500f));
+            Assert.False(StackRules.ProbeDue(true, false, 100f));
+            Assert.False(StackRules.ProbeDue(true, true, NapRules.ProbeSeconds - 0.1f));
+            Assert.True(StackRules.ProbeDue(true, true, NapRules.ProbeSeconds));
+            Assert.True(StackRules.ProbeDue(true, false, StackRules.LeaseCeiling));
         }
     
         // ---- Ship stacks ----

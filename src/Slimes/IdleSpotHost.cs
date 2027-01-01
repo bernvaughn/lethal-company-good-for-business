@@ -58,27 +58,46 @@ namespace GoodForBusiness.Slimes
 
         private static float Flat(Vector3 a, Vector3 b) => Mathf.Sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z));
 
-        /// <summary>A deck spot on the slime's own floor, or on another floor when <paramref name="other"/> and the map has a walk to it.</summary>
-        public static bool TryDeck(BusinessGooAI goo, StartOfRound round, Vector3 pos, float radius, bool other, System.Random rng, out Vector3 world)
+        /// <summary>The deck pool call of one slime. NotReady: run the old search. Full and NoneAccepted: the ship has no free spot for it. Wait: no try budget left.</summary>
+        public enum DeckPick { Taken, NotReady, Full, Wait }
+
+        private static readonly SpotTryBudget Budget = new SpotTryBudget();
+        public static int AcceptCalls => DeckPool.AcceptCalls;
+        public static int Waits { get; private set; }
+
+        /// <summary>A deck spot on the slime's own floor, or on another floor when <paramref name="other"/> and the map has a walk to it. Bounded: a fixed number of costly tests per frame for the whole herd.</summary>
+        public static DeckPick TryDeck(BusinessGooAI goo, StartOfRound round, Vector3 pos, float radius, bool other, System.Random rng, out Vector3 world)
         {
             world = default;
-            if (!GoodForBusinessPlugin.ModConfig.JumpBetweenFloors.Value || round.elevatorTransform == null) return false;
-            if (!DeckPool.IsFor(ShipWalkMap.BuildId, SlimeLaunch.LandingId)) { Fallbacks++; return false; }
+            if (!GoodForBusinessPlugin.ModConfig.JumpBetweenFloors.Value || round.elevatorTransform == null) return DeckPick.NotReady;
+            if (!DeckPool.IsFor(ShipWalkMap.BuildId, SlimeLaunch.LandingId)) { Fallbacks++; return DeckPick.NotReady; }
+            // A slime told "Full" asks again only after a claim was given back: a full ship costs one compare per pick.
+            if (goo.DeckFullVersion == DeckPool.ClaimVersion) return DeckPick.Full;
+            int grant = Budget.Grant(Time.frameCount);
+            if (grant <= 0) { Waits++; return DeckPick.Wait; }
             var ship = round.elevatorTransform;
-            float localY = ship.InverseTransformPoint(pos).y;
-            bool ok = DeckPool.TryTake(goo.NetworkObjectId + 1UL, (ship.InverseTransformPoint(pos).x, ship.InverseTransformPoint(pos).z), Deck, radius, 1.5f, 1000f, rng, out var s,
+            var local = ship.InverseTransformPoint(pos);
+            float localY = local.y;
+            int before = DeckPool.AcceptCalls;
+            var res = DeckPool.Take(goo.NetworkObjectId + 1UL, (local.x, local.z), Deck, radius, 1.5f, 1000f, rng, grant, out var s,
                 sp =>
                 {
                     bool otherFloor = Logic.FloorJump.OtherFloor(localY, sp.Y);
                     if (otherFloor != other) return false;
-                    var w = ship.TransformPoint(new Vector3(sp.X, sp.Y, sp.Z));
-                    if (!otherFloor && (Mathf.Abs(sp.Y - localY) > 0.7f || !ShipWalkMap.InRegion(pos, w, radius))) return false;
-                    return !otherFloor || (ShipWalkMap.Approach(pos, w, out var walk) && walk.Count > 0);
+                    if (!otherFloor) return Mathf.Abs(sp.Y - localY) <= 0.7f && ShipWalkMap.InRegion(pos, ship.TransformPoint(new Vector3(sp.X, sp.Y, sp.Z)), radius);
+                    return ShipWalkMap.Approach(pos, ship.TransformPoint(new Vector3(sp.X, sp.Y, sp.Z)), out var walk) && walk.Count > 0;
                 });
-            if (!ok) { Fallbacks++; return false; }
-            PoolPicks++;
-            world = ship.TransformPoint(new Vector3(s.X, s.Y, s.Z));
-            return true;
+            Budget.Spend(DeckPool.AcceptCalls - before);
+            if (res == TakeResult.Taken)
+            {
+                PoolPicks++;
+                world = ship.TransformPoint(new Vector3(s.X, s.Y, s.Z));
+                return DeckPick.Taken;
+            }
+            Fallbacks++;
+            if (res == TakeResult.OutOfTries) { Waits++; return DeckPick.Wait; }
+            if (res == TakeResult.Full) goo.DeckFullVersion = DeckPool.ClaimVersion;
+            return DeckPick.Full;
         }
 
         // ---- moon ----

@@ -781,6 +781,7 @@ namespace GoodForBusiness.Slimes
                 else PickDistractGoal(round);
                 return;
             }
+            if (_napSettled && (_mode == Mode.Out || _mode == Mode.Idle)) { _plan.Rest(RestSeconds()); return; } // settled to nap: no new idle spot
             if (_mode == Mode.Out)
             {
                 if (IsTooBig ? TryPickRoamSpot(out var spot) : TryPickMoonSpot(out spot)) _plan.SetGoal((spot.x, spot.z), false);
@@ -833,19 +834,25 @@ namespace GoodForBusiness.Slimes
                 // An idle slime keeps its floor. About one goal in six is on another floor, so the stairs still get used.
                 var doorAt = hasThr ? thrAt : (Vector3?)null;
                 bool other = FloorJump.WantsOtherFloor(_rng.NextDouble());
-                if (IdleSpotHost.TryDeck(this, round, pos, BodyRadius, other, _rng, out var poolSpot)
-                    || (other && IdleSpotHost.TryDeck(this, round, pos, BodyRadius, false, _rng, out poolSpot)))
+                var pick = IdleSpotHost.TryDeck(this, round, pos, BodyRadius, other, _rng, out var poolSpot);
+                if (pick != IdleSpotHost.DeckPick.Taken && other && pick != IdleSpotHost.DeckPick.NotReady && pick != IdleSpotHost.DeckPick.Wait)
+                    pick = IdleSpotHost.TryDeck(this, round, pos, BodyRadius, false, _rng, out poolSpot);
+                if (pick == IdleSpotHost.DeckPick.Taken)
                 {
                     SetGoal3(poolSpot, false);
                     _idleGoal = true; // an idle goal walks the map leg only. It never runs a floor jump search.
                     return;
                 }
+                if (pick == IdleSpotHost.DeckPick.Wait) { _plan.Rest(SpotTryBudget.WaitSeconds(_rng.NextDouble())); return; }
                 // The deck is full: joining a stack is preferred over a floor search. It is the space saver.
                 using (FrameWatch.Time("stack join")) if (!IsTooBig && Time.time >= _stackCooldownUntil && StackHost.TryJoin(this, round, float.PositiveInfinity, true)) return;
+                // The pool is ready and has no free spot for this slime: the ship is full. No fallback search: it rests and naps in place.
+                if (pick == IdleSpotHost.DeckPick.Full) { _plan.Rest(RestSeconds()); return; }
                 if (ShipWalkMap.TryPickSpot(pos, 1.5f, doorAt, 2f, _rng, out var deckSpot, false, other ? FloorPick.Other : FloorPick.Own, BodyRadius)
                     || ShipWalkMap.TryPickSpot(pos, 1.5f, doorAt, 2f, _rng, out deckSpot, false, other ? FloorPick.Own : FloorPick.Other, BodyRadius))
                 {
                     SetGoal3(deckSpot, false);
+                    _idleGoal = true;
                     return;
                 }
             }

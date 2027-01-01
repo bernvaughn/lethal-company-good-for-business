@@ -205,6 +205,9 @@ namespace GoodForBusiness.Compat
             _nextLook = Time.time + 2f;
             try
             {
+                // In orbit the moon is not loaded: no casino can exist, so run no scene scan there.
+                var round = StartOfRound.Instance;
+                if (round != null && round.inShipPhase) { _building = null; _bounds = null; _solidBounds = null; _interiors = new List<CasinoInterior>(); return; }
                 if (!LethalCasino.Loaded) { _building = null; _bounds = null; _interiors = new List<CasinoInterior>(); return; }
                 _buildingType ??= Reflect.FindTypeAnywhere(BuildingTypeName);
                 if (_buildingType == null) return;

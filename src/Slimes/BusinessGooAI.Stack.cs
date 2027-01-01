@@ -91,9 +91,26 @@ namespace GoodForBusiness.Slimes
             _stackVersion = NapSignals.VersionFor(Kind, IsTooBig, NapHost.FreshSignals());
         }
 
-        /// <summary>Host only. A rider whose lease is over leaves only when its kind's signals changed since it sat, or after the ceiling.</summary>
-        internal bool StackLeaseLeave(in NapSignals now, bool shipNoJobs = false) =>
-            StackRules.LeaseLeave(StackLeaseOver, NapSignals.VersionFor(Kind, IsTooBig, now) != _stackVersion, Time.time - _stackSeatedAt, shipNoJobs);
+        /// <summary>Host only. A seated rider probes for a job when its kind's signals changed, or after the ceiling.</summary>
+        internal bool StackProbeDue(in NapSignals now) =>
+            StackRules.ProbeDue(StackLeaseOver, NapSignals.VersionFor(Kind, IsTooBig, now) != _stackVersion, Time.time - _stackSeatedAt);
+
+        /// <summary>
+        /// Host only. Runs one AI interval for the seated rider (as a napper's backstop does). True when that interval found a job
+        /// or a way home: the rider then leaves. The interval moves nothing: the chores that move the body are skipped.
+        /// </summary>
+        internal bool StackJobProbe(in NapSignals now)
+        {
+            _stackSeatedAt = Time.time;
+            _stackVersion = NapSignals.VersionFor(Kind, IsTooBig, now);
+            _stackProbe = true;
+            try { DoAIInterval(); }
+            finally { _stackProbe = false; }
+            return !_napIdleMark;
+        }
+
+        /// <summary>True only inside <see cref="StackJobProbe"/>: the interval runs for a seated rider and stops at the idle step.</summary>
+        private bool _stackProbe;
 
         /// <summary>Host only. True when this kind is launched out of the ship at touchdown.</summary>
         internal bool StackPopsAtLanding(StartOfRound round) =>

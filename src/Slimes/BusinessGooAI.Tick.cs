@@ -17,7 +17,7 @@ namespace GoodForBusiness.Slimes
             _napHopKeep = false;
             try
             {
-                if (!IsServer || isEnemyDead || Captured || _holdHost) return;
+                if (!IsServer || isEnemyDead || _holdHost || (Captured && !_stackProbe)) return;
                 StartOfRound? round;
                 using (FrameWatch.Time("host chores")) if (HostChoresTick(out round)) return;
                 TickValues tick;
@@ -25,6 +25,7 @@ namespace GoodForBusiness.Slimes
                 if (BraveJobTick(ref tick)) return;
                 if (ShipGateTick(ref tick)) return;
                 using (FrameWatch.Time("kind job", this)) if (RunKindJob(in tick)) return;
+                if (_stackProbe) { if (!HeadHomeNow()) NapMarkIdle(); return; } // a rider's job probe: no job was found
                 if (StackBaseStays() || StackIdleTick(in tick)) return;
                 using (FrameWatch.Time("wander")) WanderTick(in tick);
             }
@@ -32,7 +33,7 @@ namespace GoodForBusiness.Slimes
             {
                 FaultRecover("slime AI", faultEx);
             }
-            finally { _farLastIdle = _napIdleMark; NapAfterInterval(); }
+            finally { _farLastIdle = _napIdleMark; if (!_stackProbe) NapAfterInterval(); }
         }
 
         private float _nextTurretEscape;
@@ -47,9 +48,12 @@ namespace GoodForBusiness.Slimes
             if (StartOfRound.Instance != null) { using (FrameWatch.Time("chores scout trail")) TickScoutTrail(StartOfRound.Instance); }
             {
                 var r = StartOfRound.Instance;
-                if (r != null && r.elevatorTransform != null) { using (FrameWatch.Time("chores deck move")) if (TryDeckMove(r)) return true; }
-                if (r != null) { using (FrameWatch.Time("chores check room")) if (CheckRoom(r)) return true; }
-                if (r != null) { using (FrameWatch.Time("chores leave")) LeaveTick(r); }
+                if (!_stackProbe) // a rider's job probe moves nothing
+                {
+                    if (r != null && r.elevatorTransform != null) { using (FrameWatch.Time("chores deck move")) if (TryDeckMove(r)) return true; }
+                    if (r != null) { using (FrameWatch.Time("chores check room")) if (CheckRoom(r)) return true; }
+                    if (r != null) { using (FrameWatch.Time("chores leave")) LeaveTick(r); }
+                }
             }
             // The turret escape polls: it runs every 0.1 s per slime, and every frame while an escape is going.
             if (_te.Active || Time.time >= _nextTurretEscape)
@@ -89,6 +93,8 @@ namespace GoodForBusiness.Slimes
             public float TripMonster;
             public float TripTurn;
             public bool TripGoal;
+            /// <summary>The goal is only the Facility wait of a Scout, Lantern or Rescue slime: not a trip, so it may still nap.</summary>
+            public bool FacilityOnly;
             public bool JobsOff;
         }
 
@@ -125,7 +131,9 @@ namespace GoodForBusiness.Slimes
             tick.TripMonster = tick.Monster;
             tick.TripTurn = tick.TurnBack;
             TripValues(round, tick.HomeNow, ref tick.TripMonster, ref tick.TripTurn);
-            tick.TripGoal = CurrentGoal(round, tick.HomeNow) != WanderGoal.Idle;
+            var goal = CurrentGoal(round, tick.HomeNow);
+            tick.TripGoal = goal != WanderGoal.Idle;
+            tick.FacilityOnly = goal == WanderGoal.Facility;
             return tick;
         }
 
@@ -149,6 +157,7 @@ namespace GoodForBusiness.Slimes
                 NoteIgnored(tick.MonsterWho, tick.Monster, tick.TurnBack);
                 if (!keepHold) tick.TripMonster = float.PositiveInfinity;
                 tick.TripGoal = true;
+                tick.FacilityOnly = false;
             }
             else if (_jf.Active) { _jf.Active = false; _sync?.ClearEmotion(SlimeEmotion.Scared); }
             return false;
@@ -245,7 +254,7 @@ namespace GoodForBusiness.Slimes
             var action = SlimeWander.Decide(wanderIn, out var turnReason);
             NapStoreTurnBack(tick.TurnBack);
             ApplyWanderAction(action, turnReason, wanderIn, round, tick.MonsterWho);
-            if ((action == WanderAction.Stay || action == WanderAction.KeepWandering) && NapIdleMode(tick.TripGoal)) NapMarkIdle();
+            if ((action == WanderAction.Stay || action == WanderAction.KeepWandering) && NapIdleMode(tick.TripGoal && !tick.FacilityOnly)) NapMarkIdle();
         }
 
         private void ApplyWanderAction(WanderAction action, ReturnReason turnReason, WanderInput wanderIn,
