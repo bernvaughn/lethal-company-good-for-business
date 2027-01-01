@@ -193,5 +193,108 @@ namespace GoodForBusiness.Tests
             Assert.True(StackRules.LeaseLeave(true, true, 100f));
             Assert.True(StackRules.LeaseLeave(true, false, StackRules.LeaseCeiling));
         }
-    }
+    
+        // ---- Ship stacks ----
+
+        private static StackFacts Room(ulong id = 1, float size = 1f)
+        {
+            var f = Idle(id, size); f.ShipLanded = false; f.InRoom = true; return f;
+        }
+
+        [Fact] public void Ship_grown_rides_in_orbit() => Assert.True(StackRules.MayRide(Room(), StackPlace.Ship));
+        [Fact] public void Ship_rider_needs_the_room() { var f = Room(); f.InRoom = false; Assert.False(StackRules.MayRide(f, StackPlace.Ship)); }
+        [Fact] public void Ship_too_big_never_rides_or_carries()
+        {
+            var f = Room(); f.TooBig = true;
+            Assert.False(StackRules.MayRide(f, StackPlace.Ship));
+            Assert.False(StackRules.MayBeBase(f, 0, StackPlace.Ship));
+        }
+        [Fact] public void Ship_ignores_landing_and_recall_for_idle() { var f = Room(); f.Recall = true; f.ShipLanded = true; Assert.True(StackRules.MayRide(f, StackPlace.Ship)); }
+        [Fact] public void Surface_rules_unchanged_by_place() => Assert.False(StackRules.MayRide(Room(), StackPlace.Surface));
+
+        [Fact]
+        public void Ship_join_reach_is_shorter()
+        {
+            var list = new List<StackCandidate> { Cand(Room(2, 2f), 0, 5f) };
+            Assert.Equal(-1, StackRules.PickBase(Room(1, 1f), list, StackPlace.Ship));
+            list[0] = Cand(Room(2, 2f), 0, 3.9f);
+            Assert.Equal(0, StackRules.PickBase(Room(1, 1f), list, StackPlace.Ship));
+        }
+
+        [Fact]
+        public void Ship_stack_survives_takeoff_recall_and_orbit()
+        {
+            var r = Room(1, 1f); r.Recall = true; r.Aboard = true;
+            var b = Room(2, 2f); b.Aboard = true;
+            Assert.Equal(StackLeave.None, StackRules.BreakReason(r, b, false, false, StackPlace.Ship));
+            Assert.Equal(StackLeave.Recall, StackRules.BreakReason(r, b, false, false, StackPlace.Surface));
+        }
+
+        [Fact]
+        public void Ship_rider_leaves_for_job_monster_or_the_room()
+        {
+            var b = Room(2, 2f);
+            var a = Room(); a.HasJob = true; Assert.Equal(StackLeave.Job, StackRules.BreakReason(a, b, false, false, StackPlace.Ship));
+            var m = Room(); m.MonsterNear = true; Assert.Equal(StackLeave.Monster, StackRules.BreakReason(m, b, false, false, StackPlace.Ship));
+            var o = Room(); o.InRoom = false; Assert.Equal(StackLeave.BadPlace, StackRules.BreakReason(o, b, false, false, StackPlace.Ship));
+            var g = Room(); g.TooBig = true; Assert.Equal(StackLeave.Grew, StackRules.BreakReason(g, b, false, false, StackPlace.Ship));
+            Assert.Equal(StackLeave.BaseMoved, StackRules.BreakReason(Room(), b, false, true, StackPlace.Ship));
+        }
+
+        [Theory]
+        [InlineData(1.9f, 0)]
+        [InlineData(2.1f, 1)]
+        [InlineData(2.8f, 2)]
+        [InlineData(3.5f, 3)]
+        public void Count_follows_the_height_not_a_constant(float headroom, int expected)
+        {
+            // Bodies 0.8 m high: each rider adds about 0.7 m. The count is what fits, at most MaxGrownRiders.
+            var slots = new List<StackSlot>();
+            int fit = 0;
+            for (int n = 1; n <= StackRules.MaxGrownRiders; n++)
+            {
+                slots.Add(new StackSlot(0.8f, (ulong)n));
+                var seats = StackRules.SeatHeights(0.8f, slots);
+                float top = StackRules.StackTop(0.8f, seats, 0.8f);
+                if (StackRules.FitsUnder(headroom, top)) fit = n;
+            }
+            Assert.Equal(expected, fit);
+        }
+
+        [Fact]
+        public void Hop_room_is_zero_with_no_headroom()
+        {
+            Assert.Equal(0f, StackRules.HopRoom(2.0f, 2.0f, 0.6f));
+            Assert.Equal(0f, StackRules.HopRoom(1.5f, 2.0f, 0.6f));
+            Assert.Equal(0.6f, StackRules.HopRoom(9f, 2.0f, 0.6f));
+            Assert.Equal(0f, StackRules.LimitedHop(0.04f, StackRules.HopHeight));
+            Assert.Equal(0.1f, StackRules.LimitedHop(0.1f, StackRules.HopHeight), 3);
+        }
+
+        [Fact]
+        public void Arcs_are_limited_by_room_and_open_by_default()
+        {
+            float mid = StackRules.JoinSeconds / 2f;
+            Assert.Equal(StackRules.JoinHeight, StackRules.JoinArc(mid), 3);
+            Assert.Equal(0.2f, StackRules.JoinArc(mid, 0.2f), 3);
+            Assert.Equal(0f, StackRules.HopOffset(StackRules.HopSeconds / 2f, 0.01f));
+            Assert.Equal(StackRules.HopHeight, StackRules.HopOffset(StackRules.HopSeconds / 2f), 3);
+        }
+
+        [Fact]
+        public void No_job_check_lease_in_orbit()
+        {
+            Assert.False(StackRules.LeaseLeave(true, true, 999f, true));
+            Assert.True(StackRules.LeaseLeave(true, true, 999f, false));
+        }
+
+        [Fact] public void Stay_aboard_kinds_keep_the_ship_stack_at_landing() { Assert.False(StackRules.LeavesAtLanding(true)); Assert.True(StackRules.LeavesAtLanding(false)); }
+
+        [Fact]
+        public void Form_line_names_place_top_and_headroom()
+        {
+            Assert.Equal("Slime stack formed (ship): Lantern slime on a Medic slime (2 up), ship-local (1.5, 0.0, -2.0), top 2.41 m under 3.10 m.",
+                StackRules.FormLine("formed", "Lantern", "Medic", 2, 1.5f, 0f, -2f, 2.41f, 3.1f));
+        }
+}
 }

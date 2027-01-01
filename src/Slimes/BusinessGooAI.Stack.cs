@@ -40,11 +40,12 @@ namespace GoodForBusiness.Slimes
                 HasJob = !asRider && StackHasJob,
                 MonsterNear = monster < StackMonsterRange,
                 InFacility = InFacility || IsAway,
+                InRoom = !IsTooBig && ShipWalkMap.Ready && !InFacility && !IsAway && ShipWalkMap.OnMap(transform.position, out var kind) && kind == FloorKind.Ship && ShipClearance.InShip(transform.position),
                 Aboard = IsAboard(round),
                 InHull = ShipHullBox.Distance(round, transform.position) < 1f,
                 ShipLanded = round.shipHasLanded && !round.shipIsLeaving && !round.inShipPhase,
                 Recall = ShipRecall.Active,
-                Resting = asRider || _plan.Mode == TravelMode.Resting,
+                Resting = asRider || _plan.Mode == TravelMode.Resting || IsNapping,
                 Hopping = _hopper != null && _hopper.IsHopping,
                 Floating = IsFloating,
                 InChain = InChain || ShipChainHost.Holds(this),
@@ -60,7 +61,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Runs in the idle step of the tick, before the wander decision. True when this slime joined a stack.</summary>
         private bool StackIdleTick(in TickValues tick)
         {
-            if (tick.InShip || Time.time < _stackTryAt || Time.time < _stackCooldownUntil) return false;
+            if (Time.time < _stackTryAt || Time.time < _stackCooldownUntil) return false;
             if (_mode != Mode.Out && _mode != Mode.Idle) return false;
             if (_plan.Mode != TravelMode.Resting || tick.TripGoal) return false;
             _stackTryAt = Time.time + StackRules.NextTry(Random.value);
@@ -91,8 +92,14 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Host only. A rider whose lease is over leaves only when its kind's signals changed since it sat, or after the ceiling.</summary>
-        internal bool StackLeaseLeave(in NapSignals now) =>
-            StackRules.LeaseLeave(StackLeaseOver, NapSignals.VersionFor(Kind, IsTooBig, now) != _stackVersion, Time.time - _stackSeatedAt);
+        internal bool StackLeaseLeave(in NapSignals now, bool shipNoJobs = false) =>
+            StackRules.LeaseLeave(StackLeaseOver, NapSignals.VersionFor(Kind, IsTooBig, now) != _stackVersion, Time.time - _stackSeatedAt, shipNoJobs);
+
+        /// <summary>Host only. True when this kind is launched out of the ship at touchdown.</summary>
+        internal bool StackPopsAtLanding(StartOfRound round) =>
+            LaunchEnabled && StackRules.LeavesAtLanding(LaunchRules.DoorSizePlan(Kind, OnCompany(round)) == DoorPlan.StayAboard);
+
+        internal void StackCooldownClear() => _stackCooldownUntil = 0f;
 
         /// <summary>Host only. A base with riders stays put, unless a job of its own starts: then the riders hop off first.</summary>
         private bool StackBaseHold()
