@@ -33,7 +33,7 @@ One component (`ShipExit`) finds the real exit opening of the ship in use, once 
 ## Wander and job log lines
 
 - `Slime nap start (<ship|outside|orbit|facility>)` and `Slime nap end (<reason>)`, rate limited. Reasons: Job, Danger, Hit, Recall, TakeOff, Landing, Player, Look, Feed, Hold, LandedOn, StateChanged, Rested, Backstop, Despawn. `Backstop` means a job input is missing from `NapSignals`: treat it as a bug.
-- `Nap voice on #<id>, distance <d>, volume <v>` (one per breath voice start, rate limited) and `Nap face not ready for <kind>` (a napper waited over 2 s for its Asleep face). No voice line near a napper means no voice started: check the distance against 10 m and the four-voice cap.
+- `Nap voice on #<id>, distance <d>, volume <v>` (one per bubble voice start, rate limited) and `Nap face not ready for <kind>` (a napper waited over 2 s for its Asleep face). No voice line near a napper means no voice started: check the distance against 10 m and the four-voice cap.
 
 With `DebugLogging` on, a slime that goes around or waits for a monster logs these lines:
 
@@ -153,7 +153,7 @@ A DLL-metadata test (`Tests/LateJoinSnapshotTests.cs`) fails if a NetworkVariabl
 | Kind, baby or grown | NV; the baby's look is rebuilt from `Kind` on spawn | `SlimeNetworkSync.Kind`, `SlimeNetworkSync.Grown` | `LateJoinSnapshotTests.BabySnapshotRoundTrips` |
 | Size stage, health, size | NV | `BusinessGooAI.SizeStage`, `BusinessGooAI.Health`, `BusinessGooAI.MaxHealth`, `SlimeNetworkSync.SizeFactor` | `LateJoinSnapshotTests.HealthFillFromSyncedValues` |
 | Fed total, growth cost | NV | `SlimeNetworkSync.Fed`, `SlimeNetworkSync.Cost` | `BabySlimeSaveTests` |
-| Napping | NV | `SlimeNetworkSync.Napping` | a late joiner gets it with the spawn; every peer shows the closed eyes and the breath sound. Not saved: a loaded slime starts awake. |
+| Napping | NV | `SlimeNetworkSync.Napping` | a late joiner gets it with the spawn; every peer shows the closed eyes and the sleepy bubble sound. Not saved: a loaded slime starts awake. |
 | Wake show | NV | `SlimeNetworkSync.WakeShow` | the host writes the `WakeShow` int (0 none, 1 short, 2 full) just before `Napping` goes false; a late joiner sees `Napping` false and no edge, so no show plays. Look only. |
 | Emotion, emote dance | NV | `SlimeNetworkSync.Emotion`, `SlimeNetworkSync.EmoteDancing` | none (cosmetic) |
 | Position: ship and deck | Vanilla spawn transform; grown slimes re-parent to the ship on every peer in `OnNetworkSpawn` | none | hand check |
