@@ -192,6 +192,20 @@ namespace GoodForBusiness.Slimes
             }
         }
 
+        /// <summary>Runs on every peer after a teleporter pad moved this baby. Plays the pad's beam-up sound at the pad.</summary>
+        [ClientRpc]
+        public void PadArrivedClientRpc(NetworkObjectReference pad)
+        {
+            try
+            {
+                if (pad.TryGet(out var obj) && obj.GetComponent<NetworkBehaviour>() is NetworkBehaviour nb) Compat.LethalThingsTeleporter.PlayBeamUp(nb);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("BabySlimeItem.PadArrivedClientRpc", faultEx);
+            }
+        }
+
         /// <summary>Runs on every peer after a test spawn. Places the baby like a capture release, then raises the hatched event.</summary>
         [ClientRpc]
         public void PlaceSpawnedClientRpc(Vector3 position, bool inShip)
