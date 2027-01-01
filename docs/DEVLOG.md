@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Ship stack at take-off (play test 2027-01-01, build 6616a3e)
+
+- `GooRoundEnd.Before` skips ship riders and calls `StackHost.Leave(RoundEnd)` for surface riders. `SlimeNetworkSync.ForceRelease`, the player pickup branch and the take-off leave-behind branch tell StackHost first. `StackHost.RemoveRider` is the only place `ByRider` loses a rider and writes the leave line.
+- Seat column uses `host.transform.up`; `FaceTarget.Seat` copies the base pivot rotation. `UnloadSceneObjectsEarly` timing is from decompiles, unproven. Not play-tested.
+
 ### Look wake on the ship (play test 2027-01-01, build 6616a3e)
 
 - After PR 399 the only wakes left on the ship were `Look`. `NapRules.LookWakesNapper(near, onShip)` is used by `BabySlime.NapUpdate` (no RPC) and `NapWakeServerRpc` (refusal). Both call `BusinessGooAI.NapOnShip`, now internal. `IsAway` is host-only, so the host check is the real guard.
