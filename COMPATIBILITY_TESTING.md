@@ -23,6 +23,7 @@ The version of each optional mod that the code was written against. "Checked by"
 | Sell Bodies | Entity378.sellbodies | 1.14.1 | read from the mod's code when the link was written (SellBodiesFixed) | No |
 | Farm and Cook | MelanieMelicious.FarmAndCook | 1.6.1 | read from the mod's code when the link was written (Craft Core 1.2.8) | No |
 | RandomDelivery | Timofey.RandomDelivery | 1.5.5 | checked by decompile on 2026-12-31 (Thunderstore package) | No |
+| LethalThings Reloaded | HQ_Team.LethalThingsReloaded.Internals | 0.11.9 | checked by decompile on 2027-01-01 (Thunderstore package HQ_Team-LethalThingsReloaded) | No |
 
 Each mod also has a unit test with a fake assembly that lacks each name in turn (`Tests/SoftMods/SoftLinkTests.cs`). A missing mod logs one Info line. A missing name logs one Warning and turns the feature off.
 
