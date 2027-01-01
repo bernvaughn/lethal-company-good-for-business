@@ -24,9 +24,14 @@ namespace GoodForBusiness.Slimes
         private float _napProbeAt;
         private NapSignals _napSigStart;
         private string? _napJobWhy;
+        /// <summary>A due idle slime rested in place to nap. It picks no new idle spot until a job, a wake or a place refusal clears this.</summary>
+        private bool _napSettled;
 
         /// <summary>The goal came from the idle spot pool. It walks the map leg only and never runs a floor jump search.</summary>
         private bool _idleGoal;
+
+        /// <summary>The deck pool claim version at which this slime last found no free spot. It asks again only after the version changes.</summary>
+        internal int DeckFullVersion = -1;
 
         private void ReleaseIdleSpotClaim(bool keep)
         {
@@ -58,7 +63,7 @@ namespace GoodForBusiness.Slimes
             if (!_napIdleMark)
             {
                 // A wander hop of an idle slime keeps the clock. Any other interval resets it.
-                if (_napHopKeep && NapClockNow.Counting) NapClockNow.NoteHop(); else NapClockNow.NoteBusy();
+                if (_napHopKeep && NapClockNow.Counting) NapClockNow.NoteHop(); else { NapClockNow.NoteBusy(); _napSettled = false; }
                 return;
             }
             var clock = NapClockNow;
@@ -66,10 +71,21 @@ namespace GoodForBusiness.Slimes
             if (!clock.Due(now)) return;
             var round = StartOfRound.Instance;
             if (round == null) return;
-            var refusal = NapRules.Refusal(NapFacts(round, true));
+            var facts = NapFacts(round, true);
+            // A due idle slime that still walks to an idle spot stops where it stands. Idle wandering must not keep it from napping.
+            if (NapRules.Settles(in facts, true))
+            {
+                _napSettled = true;
+                _idleGoal = false;
+                _plan.Rest(RestSeconds());
+                facts.PlanResting = true;
+            }
+            var refusal = NapRules.Refusal(facts);
             if (refusal == NapRefusal.None) { BeginNap(); return; }
+            if (NapRules.PlaceRefusal(refusal)) _napSettled = false; // a move can cure it: one new spot
             NapHost.CountRefusal(refusal);
-            if (ModLog.DebugOn) ModLog.DebugRepeat("nap|refused|" + refusal, $"Nap refused ({refusal}): {NapHost.RefusalCount(refusal)} so far, {NapHost.RefusalText()}.", 30f);
+            string term = refusal == NapRefusal.Job ? ": " + NapJobTerm(round) : "";
+            if (ModLog.DebugOn) ModLog.DebugRepeat("nap|refused|" + refusal, $"Nap refused ({refusal}{term}): {NapHost.RefusalCount(refusal)} so far, {NapHost.RefusalText()}.", 30f);
             if (ModLog.DebugOn && (refusal == NapRefusal.Overlap || refusal == NapRefusal.KeepClear))
                 ModLog.DebugRepeat("nap|held", "Slime nap held (overlaps a slime | keep-clear spot).", 5);
         }
@@ -82,6 +98,22 @@ namespace GoodForBusiness.Slimes
             _napFloatCheckAt = Time.time + NapRules.CheckSeconds;
             _napIdleMark = true;
             NapAfterInterval();
+        }
+
+        /// <summary>
+        /// The first term that holds a slime as busy. A facility-bound kind (Scout, Lantern, Rescue) that waits outside for a player to
+        /// go in has no job: its Facility goal is not a trip. Only a trip or the way home is.
+        /// </summary>
+        private string NapJobTerm(StartOfRound round)
+        {
+            bool tripGoal = false;
+            if (_mode == Mode.Out && !IsTooBig)
+            {
+                var goal = CurrentGoal(round, SkipJobsForHome());
+                tripGoal = goal == WanderGoal.Trip || goal == WanderGoal.Home;
+            }
+            return NapRules.JobTerm(OnTrip, IsTravelPace(), FleaTarget != null, MedicTarget != null, _jf.Active, _gh.Active, _hold.Active,
+                _dTarget != null, !StackHost.HasRiders(this) && !NapIdleMode(tripGoal));
         }
 
         private NapInput NapFacts(StartOfRound round, bool nearChecks)
@@ -97,8 +129,7 @@ namespace GoodForBusiness.Slimes
                 FedRecently = Time.time - _napFedAt < 5f,
                 PlanResting = _plan.Mode == TravelMode.Resting,
                 HopInFlight = _hopper != null && _hopper.IsHopping,
-                HasJobOrTrip = OnTrip || IsTravelPace() || FleaTarget != null || MedicTarget != null || _jf.Active || _gh.Active || _hold.Active
-                    || _dTarget != null || !NapIdleMode(_mode == Mode.Out && !IsTooBig && CurrentGoal(round, SkipJobsForHome()) != WanderGoal.Idle),
+                HasJobOrTrip = NapJobTerm(round) != "none",
                 Fleeing = _fleeUntil > 0f || _te.Active,
                 Launching = SlimeLaunch.IsLaunching(_sync) || SlimeEjection.IsEjecting(_sync),
                 InShaft = _shaft.Phase != ShaftPhase.None,
@@ -187,6 +218,7 @@ namespace GoodForBusiness.Slimes
             if (reason == WakeReason.Danger) ShowScared();
             _aiTimer = Mathf.Max(0.1f, AIIntervalTime); // the next frame runs an interval
             NapClockNow.NoteBusy();
+            _napSettled = false;
             if (reason == WakeReason.Overlap || reason == WakeReason.LandedOn || reason == WakeReason.KeepClear)
             {
                 // Run the clearing steps on the next frame, not after their timers.

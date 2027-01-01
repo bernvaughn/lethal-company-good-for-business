@@ -71,7 +71,7 @@ namespace GoodForBusiness.Slimes
                     Kind = eater.Kind,
                     Grown = eater.Sync != null && eater.Sync.Grown.Value,
                     Dead = eater.isEnemyDead,
-                    Captured = eater.Sync != null && eater.Sync.IsCaptured,
+                    Captured = eater.Sync != null && eater.Sync.IsCaptured && !StackHost.IsOwnHold(eater.Sync),
                     OnJob = !eater.HurtIdle(),
                     Fleeing = false,
                     Recall = false,

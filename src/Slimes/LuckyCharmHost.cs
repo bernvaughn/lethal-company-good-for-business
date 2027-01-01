@@ -15,12 +15,15 @@ namespace GoodForBusiness.Slimes
     {
         private const float TickSeconds = 0.5f;
         private static float _next;
+        /// <summary>Set while a slime still has a charm target or level, so the tick runs once more to clear it.</summary>
+        public static bool AnyCharm { get; private set; }
         private static readonly Dictionary<ulong, ulong> Logged = new Dictionary<ulong, ulong>();
 
         public static void Tick()
         {
             if (Time.time < _next) return;
             _next = Time.time + TickSeconds;
+            if (!LuckyCharm.TickNeeded(CasinoWatch.Present, AnyCharm)) return;
             var cfg = GoodForBusinessPlugin.ModConfig;
             bool on = cfg.CasinoLuckyCharm.Value && LethalCasino.LuckReady;
             var byPlayer = new Dictionary<ulong, List<float>>();
@@ -43,6 +46,7 @@ namespace GoodForBusiness.Slimes
                 }
             }
             float strength = cfg.CasinoLuckyCharmStrength.Value;
+            bool any = false;
             foreach (var s in SlimeNetworkSync.All)
             {
                 if (s == null || !s.IsSpawned || !s.IsServer || s.SlimeKind != SlimeType.Casino) continue;
@@ -57,7 +61,9 @@ namespace GoodForBusiness.Slimes
                 if (s.CharmTarget.Value != target) s.CharmTarget.Value = target;
                 if (!Mathf.Approximately(s.CharmLevel.Value, level)) s.CharmLevel.Value = level;
                 Note(s, target, level);
+                if (target != 0UL) any = true;
             }
+            AnyCharm = any;
         }
 
         private static void Note(SlimeNetworkSync s, ulong target, float level)
@@ -87,6 +93,8 @@ namespace GoodForBusiness.Slimes
 
         private void Update()
         {
+            // With no casino on this moon and no charm or sparkle running, there is nothing to do: no timer, no loop.
+            if (!LuckyCharm.TickNeeded(CasinoWatch.Present, LuckyCharmHost.AnyCharm || _sparkles.Count > 0 || _levels.Count > 0)) return;
             using var frameTimer = FrameWatch.Time("lucky charm");
             try
             {

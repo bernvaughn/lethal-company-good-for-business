@@ -163,7 +163,7 @@ namespace GoodForBusiness.Slimes
                     FailedHops = _failedHops,
                     Block = _block,
                     Recall = GoodForBusiness.Patches.ShipRecall.Active || round.shipIsLeaving || !landed,
-                    Held = _goo.Captured || _goo.isEnemyDead,
+                    Held = _goo.HeldByOther || _goo.isEnemyDead,
                 };
                 if (_phase == CasinoVisitPhase.Idle)
                 {

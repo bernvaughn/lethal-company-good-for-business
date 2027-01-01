@@ -39,6 +39,8 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>Counted work: monster scans done for joins.</summary>
         public static int MonsterScans { get; private set; }
+        /// <summary>Rider job probes run (each is one AI interval). Counted for the benchmark.</summary>
+        public static int Probes { get; private set; }
         public static int NappingRiders { get; private set; }
 
         /// <summary>Counted work: joins made on the ship, and stacks that formed there.</summary>
@@ -439,7 +441,11 @@ namespace GoodForBusiness.Slimes
                 if (why == StackLeave.None && r.StackLeaseOver)
                 {
                     if (!_haveSignals) { _checkSignals = NapHost.FreshSignals(); _haveSignals = true; }
-                    if (r.StackLeaseLeave(_checkSignals, noJobs)) why = StackLeave.JobCheck;
+                    if (r.StackProbeDue(_checkSignals, noJobs)) // no jobs run aboard in orbit or in flight: no probe
+                    {
+                        Probes++;
+                        if (StackRules.LeaseLeave(true, r.StackJobProbe(_checkSignals))) why = StackLeave.Job;
+                    }
                 }
                 if (why != StackLeave.None) Leave(r, why);
             }

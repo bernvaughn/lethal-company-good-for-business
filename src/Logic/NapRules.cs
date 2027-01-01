@@ -68,6 +68,26 @@ namespace GoodForBusiness.Logic
             return NapRefusal.None;
         }
 
+        /// <summary>
+        /// True when a due idle slime that is still walking to an idle spot should stop and rest where it stands: it has no job, no hop
+        /// is in flight, and the nap gate would pass if its plan were at rest. Idle wandering must not keep a due slime from napping.
+        /// </summary>
+        public static bool Settles(in NapInput i, bool clockDue)
+        {
+            if (!clockDue || i.PlanResting || i.HopInFlight || i.HasJobOrTrip) return false;
+            var rest = i;
+            rest.PlanResting = true;
+            return Refusal(rest) == NapRefusal.None;
+        }
+
+        /// <summary>True for a refusal that a move can cure: the slime must pick a new spot again.</summary>
+        public static bool PlaceRefusal(NapRefusal r) => r == NapRefusal.BadPlace || r == NapRefusal.Overlap || r == NapRefusal.KeepClear;
+
+        /// <summary>The first term that makes a slime count as having a job or a trip, for the log line. "none" when there is no such term.</summary>
+        public static string JobTerm(bool onTrip, bool travelPace, bool flea, bool medic, bool jobFlee, bool goHome, bool hold, bool distract, bool notIdleMode)
+            => onTrip ? "on trip" : travelPace ? "travel pace" : flea ? "flea target" : medic ? "medic target" : jobFlee ? "job flee"
+            : goHome ? "going home" : hold ? "trip hold" : distract ? "distract target" : notIdleMode ? "mode not idle" : "none";
+
         /// <summary>Flat distance test. <paramref name="radius"/> is the body radius, so the test runs from the body surface.</summary>
         public static bool PlayerWakes(float dx, float dz, float radius)
         {

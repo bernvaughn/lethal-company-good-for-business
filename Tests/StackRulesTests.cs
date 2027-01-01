@@ -186,12 +186,21 @@ namespace GoodForBusiness.Tests
         [Fact] public void Retry_and_lease_bounds() { Assert.Equal(4f, StackRules.NextTry(0f)); Assert.Equal(8f, StackRules.NextTry(1f)); Assert.Equal(45f, StackRules.Lease(0f)); Assert.Equal(90f, StackRules.Lease(1f)); }
 
         [Fact]
-        public void LeaseLeaveNeedsAChangeOrTheCeiling()
+        public void LeaseLeaveNeedsATakenJob()
         {
-            Assert.False(StackRules.LeaseLeave(false, true, 500f));
-            Assert.False(StackRules.LeaseLeave(true, false, 100f));
-            Assert.True(StackRules.LeaseLeave(true, true, 100f));
-            Assert.True(StackRules.LeaseLeave(true, false, StackRules.LeaseCeiling));
+            Assert.False(StackRules.LeaseLeave(false, true));
+            Assert.False(StackRules.LeaseLeave(true, false));
+            Assert.True(StackRules.LeaseLeave(true, true));
+        }
+
+        [Fact]
+        public void ProbeRunsOnAChangeAtMostOncePerProbeSecondsAndAtTheCeiling()
+        {
+            Assert.False(StackRules.ProbeDue(false, true, 500f));
+            Assert.False(StackRules.ProbeDue(true, false, 100f));
+            Assert.False(StackRules.ProbeDue(true, true, NapRules.ProbeSeconds - 0.1f));
+            Assert.True(StackRules.ProbeDue(true, true, NapRules.ProbeSeconds));
+            Assert.True(StackRules.ProbeDue(true, false, StackRules.LeaseCeiling));
         }
     
         // ---- Ship stacks ----
@@ -284,8 +293,8 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void No_job_check_lease_in_orbit()
         {
-            Assert.False(StackRules.LeaseLeave(true, true, 999f, true));
-            Assert.True(StackRules.LeaseLeave(true, true, 999f, false));
+            Assert.False(StackRules.ProbeDue(true, true, 999f, true));
+            Assert.True(StackRules.ProbeDue(true, true, 999f, false));
         }
 
         [Fact] public void Stay_aboard_kinds_keep_the_ship_stack_at_landing() { Assert.False(StackRules.LeavesAtLanding(true)); Assert.True(StackRules.LeavesAtLanding(false)); }
@@ -297,4 +306,29 @@ namespace GoodForBusiness.Tests
                 StackRules.FormLine("formed", "Lantern", "Medic", 2, 1.5f, 0f, -2f, 2.41f, 3.1f));
         }
 }
+}
+
+namespace GoodForBusiness.Tests
+{
+    public class StackProbeJobTests
+    {
+        [Fact]
+        public void AnOwnStackHoldIsNoReasonToRefuseAJob()
+        {
+            Assert.False(StackRules.JobHeld(true, true));
+            Assert.True(StackRules.JobHeld(true, false));
+            Assert.False(StackRules.JobHeld(false, false));
+        }
+
+        [Fact]
+        public void ARiderWithAScavengerJobAvailableGetsAStartAndLeaves()
+        {
+            var i = new ScavengerInput { Phase = ScavPhase.Idle, ShipLanded = true, HasCandidate = true, RouteOk = true, Fleeing = StackRules.JobHeld(true, true) };
+            var action = ScavengerTrip.Decide(i);
+            Assert.Equal(ScavAction.GoToTarget, action);
+            Assert.True(StackRules.LeaseLeave(true, action != ScavAction.Stay));
+            i.Fleeing = StackRules.JobHeld(true, false);
+            Assert.Equal(ScavAction.Stay, ScavengerTrip.Decide(i));
+        }
+    }
 }

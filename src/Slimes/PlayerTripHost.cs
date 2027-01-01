@@ -97,7 +97,7 @@ namespace GoodForBusiness.Slimes
         {
             var sync = g.Sync;
             if (sync == null || !sync.Grown.Value || !ClingerFeed.SlimeFree(sync)) return false;
-            if (g.IsAway || g.Captured || g.IsFloating || g.InChain || ShipChainHost.Holds(g)) return false;
+            if (g.IsAway || g.HeldByOther || g.IsFloating || g.InChain || ShipChainHost.Holds(g)) return false;
             if (SlimeEjection.IsEjecting(sync) || SlimeLaunch.IsLaunching(sync)) return false;
             return !g.Fleeing;
         }

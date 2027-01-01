@@ -68,7 +68,10 @@ namespace GoodForBusiness.Tests
         public void RecordDoesNotAllocateAndCostsLittle()
         {
             var r = new CrumbRing();
-            for (int i = 0; i < 1000; i++) r.Record(i, i, CrumbKind.State, 5, "warm", i);
+            // Warm with the same call until the JIT has finished tiering: a tier-up inside the measured loop allocates a few KB and made this flaky.
+            for (int i = 0; i < 300_000; i++) r.Record(i, i, CrumbKind.State, 5, "state", i, 0, 1f, 2f, 3f);
+            System.Threading.Thread.Sleep(200);
+            for (int i = 0; i < 1000; i++) r.Record(i, i, CrumbKind.State, 5, "state", i, 0, 1f, 2f, 3f);
             var sw = new Stopwatch();
             long before = GC.GetAllocatedBytesForCurrentThread();
             sw.Start();

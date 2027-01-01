@@ -42,6 +42,12 @@ namespace GoodForBusiness.Logic
         public const float StageShare = 0.04f;
         public const float MaxShare = 0.24f;
 
+        /// <summary>
+        /// False when the charm code has nothing to do this frame: no casino building on the moon and no charm or sparkle still running.
+        /// Orbit and a moon without a casino then cost nothing: no loop, no dictionary.
+        /// </summary>
+        public static bool TickNeeded(bool casinoPresent, bool anyCharmActive) => casinoPresent || anyCharmActive;
+
         /// <summary>True when this slime charms the player it watches.</summary>
         public static bool Charms(in CharmInput i)
             => i.SettingOn && i.Grown && !i.TooBig && i.Alive && !i.Held && i.InsideCasino && i.AtWatchSpot

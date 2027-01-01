@@ -118,5 +118,13 @@ namespace GoodForBusiness.Tests
             Assert.True(LuckyCharm.RatePerSecond > casinoFadePerSecond);
             Assert.True(LuckyCharm.RatePerSecond < 0.02f); // slower than the pipe
         }
+
+        [Fact]
+        public void TickIsNotNeededWithNoCasinoAndNoCharm()
+        {
+            Assert.False(LuckyCharm.TickNeeded(false, false));
+            Assert.True(LuckyCharm.TickNeeded(true, false));
+            Assert.True(LuckyCharm.TickNeeded(false, true));
+        }
     }
 }
