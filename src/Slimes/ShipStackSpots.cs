@@ -18,6 +18,7 @@ namespace GoodForBusiness.Slimes
         private static readonly Dictionary<(int, int, int, int), float> Cache = new Dictionary<(int, int, int, int), float>();
         private static readonly Dictionary<(int, int, int, int, int), bool> BlockedCache = new Dictionary<(int, int, int, int, int), bool>();
         private static readonly Dictionary<(int, int, int, int), string> Source = new Dictionary<(int, int, int, int), string>();
+        private static readonly List<string> Labels = new List<string>();
         private static int _build = -1, _hash;
         private static float _nextScan;
 
@@ -28,7 +29,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>Bumps when the keep-clear list changed. A stack that formed under an older version is checked again.</summary>
         public static int Version { get; private set; }
 
-        public static void Reset() { Keep.Clear(); Boxes.Clear(); Cache.Clear(); BlockedCache.Clear(); Source.Clear(); _build = -1; _hash = 0; _nextScan = 0f; }
+        public static void Reset() { Keep.Clear(); Labels.Clear(); Boxes.Clear(); Cache.Clear(); BlockedCache.Clear(); Source.Clear(); _build = -1; _hash = 0; _nextScan = 0f; }
 
         private static void Ensure(StartOfRound round)
         {
@@ -49,25 +50,30 @@ namespace GoodForBusiness.Slimes
         private static void Rebuild(StartOfRound round, Transform ship)
         {
             var list = new List<(float, float)>();
+            var names = new List<string>();
             foreach (var t in ship.GetComponentsInChildren<InteractTrigger>(true))
             {
                 if (t == null || IsSlimeOrItem(t)) continue;
                 var l = ship.InverseTransformPoint(t.transform.position);
                 list.Add((l.x, l.z));
+                names.Add("Trigger:" + t.name);
             }
-            AddOne(list, ship, Object.FindObjectOfType<Terminal>());
-            AddOne(list, ship, Object.FindObjectOfType<StartMatchLever>());
-            foreach (var c in Object.FindObjectsOfType<ItemCharger>()) AddOne(list, ship, c);
-            foreach (var s in Object.FindObjectsOfType<UnlockableSuit>()) AddOne(list, ship, s);
+            AddOne(list, names, "Terminal", ship, Object.FindObjectOfType<Terminal>());
+            AddOne(list, names, "Lever", ship, Object.FindObjectOfType<StartMatchLever>());
+            foreach (var c in Object.FindObjectsOfType<ItemCharger>()) AddOne(list, names, "Charger", ship, c);
+            foreach (var s in Object.FindObjectsOfType<UnlockableSuit>()) AddOne(list, names, "Suit", ship, s);
             if (round.rightmostSuitPosition != null)
             {
                 var rack = ship.InverseTransformPoint(round.rightmostSuitPosition.position);
                 list.Add((rack.x, rack.z));
+                names.Add("SuitRack");
             }
             int hash = list.Count;
             foreach (var (x, z) in list) hash = hash * 31 + Mathf.RoundToInt(x * 10f) * 7 + Mathf.RoundToInt(z * 10f);
             Keep.Clear();
+            Labels.Clear();
             foreach (var (x, z) in list) Keep.AddStation(x, z);
+            Labels.AddRange(names);
             if (ShipExit.TryThresholdWorld(round, out var thr) && round.shipInnerRoomBounds != null)
             {
                 var a = ship.InverseTransformPoint(thr);
@@ -78,11 +84,27 @@ namespace GoodForBusiness.Slimes
             if (hash != _hash) { _hash = hash; Version++; }
         }
 
-        private static void AddOne(List<(float, float)> list, Transform ship, Component? c)
+        private static void AddOne(List<(float, float)> list, List<string> names, string label, Transform ship, Component? c)
         {
             if (c == null) return;
             var l = ship.InverseTransformPoint(c.transform.position);
             list.Add((l.x, l.z));
+            names.Add(label);
+        }
+
+        /// <summary>Which keep-clear place holds this spot, for the log: "Station:Terminal", "Station:Trigger:<name>", "DoorLane" or "Opening". Empty when none.</summary>
+        public static string BlockedWhy(StartOfRound round, Vector3 world, float radius)
+        {
+            Ensure(round);
+            var ship = round.elevatorTransform;
+            if (ship == null) return "";
+            var l = ship.InverseTransformPoint(world);
+            switch (Keep.BlockedBy(l.x, l.z, radius, out int at))
+            {
+                case KeepClearKind.Station: return "Station:" + (at >= 0 && at < Labels.Count ? Labels[at] : "?");
+                case KeepClearKind.Lane: return "DoorLane";
+            }
+            return ShipWalkMap.Ready && ShipWalkMap.OverlapsOpening(world, radius + ShipStackSpot.PlayerWidth / 2f) ? "Opening" : "";
         }
 
         private static void CollectBoxes(Transform ship)

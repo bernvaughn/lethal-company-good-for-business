@@ -104,5 +104,89 @@ namespace GoodForBusiness.Tests
             Assert.Equal(0, bad);
             Assert.Equal(0, high);
         }
+
+        /// <summary>
+        /// 24 grown slimes all nap at step 0 and never try on their own (a napper runs no idle tick). Only invites build stacks:
+        /// each napping host joins a queue, two invites a frame for the herd, a retry in 15 to 30 s. Frames are 0.1 modelled seconds.
+        /// </summary>
+        private static (int stacked, int bad, int high, int invites, int accepted, int peak, Dictionary<string, int> blocked) RunInvites(bool landed)
+        {
+            const int count = 24; const float headroom = 3.4f; const float radius = 0.4f;
+            var rng = new Random(5);
+            var keep = new ShipStackSpot();
+            foreach (var (x, z) in new[] { (-2.5f, -5f), (2.5f, -5f), (2.5f, 5f), (-2.5f, 3f) }) keep.AddStation(x, z);
+            keep.SetLane(0f, 6f, 0f, 0f);
+            var goos = new List<Goo>();
+            for (int i = 0; i < count; i++)
+            {
+                // Spots are random on the whole deck, so some naps are in keep-clear places (a slime may nap where it stands).
+                goos.Add(new Goo { X = (float)(rng.NextDouble() * 5 - 2.5), Z = (float)(rng.NextDouble() * 12 - 6), Size = 1.0f - i * 0.01f, Napping = true });
+            }
+            var q = new StackInviteQueue();
+            for (int i = 0; i < count; i++) q.Enroll((ulong)(i + 1), 0f);
+            var due = new List<ulong>();
+            var blocked = new Dictionary<string, int>();
+            int invites = 0, accepted = 0, peak = 0;
+            for (int frame = 0; frame < 1200; frame++) // 120 modelled seconds
+            {
+                float now = frame / 10f;
+                q.TakeDue(now, StackRules.InvitesPerFrame, due);
+                peak = Math.Max(peak, due.Count);
+                foreach (var id in due)
+                {
+                    int h = (int)id - 1;
+                    var host = goos[h];
+                    q.Requeue(id, now, (float)rng.NextDouble());
+                    if (host.Base >= 0) continue; // a napper that rides is not a host
+                    invites++;
+                    var hf = Facts(h, host, landed);
+                    var why = keep.BlockedBy(host.X, host.Z, radius, out int st);
+                    if (why != KeepClearKind.None && host.Riders == 0) { string k = why == KeepClearKind.Lane ? "DoorLane" : "Station " + st; blocked[k] = blocked.TryGetValue(k, out int n) ? n + 1 : 1; continue; }
+                    var guests = new List<(int i, float d)>();
+                    for (int b = 0; b < count; b++)
+                    {
+                        if (b == h || goos[b].Base >= 0 || goos[b].Riders > 0) continue;
+                        float d = (float)Math.Sqrt((goos[b].X - host.X) * (goos[b].X - host.X) + (goos[b].Z - host.Z) * (goos[b].Z - host.Z));
+                        if (d <= StackRules.ShipJoinReach) guests.Add((b, d));
+                    }
+                    guests.Sort((a, c) => a.d.CompareTo(c.d));
+                    for (int k = 0; k < guests.Count && k < StackRules.InviteTries; k++)
+                    {
+                        var g = goos[guests[k].i];
+                        var gf = Facts(guests[k].i, g, landed); gf.CooldownOver = true; hf.CooldownOver = true;
+                        if (StackRules.InviteCheck(hf, host.Riders, gf, guests[k].d, false, StackPlace.Ship) != StackRules.InviteRefusal.None) continue;
+                        if (!Fits(goos, h, g.Size, headroom)) continue;
+                        g.Base = h; host.Riders++; accepted++; // a napping guest keeps napping on the seat
+                        break;
+                    }
+                }
+            }
+            int stacked = 0, bad = 0, high = 0;
+            for (int i = 0; i < count; i++)
+            {
+                var g = goos[i];
+                if (g.Base >= 0 || g.Riders > 0) stacked++;
+                if (g.Riders > 0 && keep.Blocked(g.X, g.Z, radius)) bad++;
+                if (g.Riders > 0 && !Fits(goos, i, 0f, headroom, true)) high++;
+            }
+            return (stacked, bad, high, invites, accepted, peak, blocked);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Twenty_four_sleepers_on_the_deck_end_at_least_half_in_stacks_through_invites_alone(bool landed)
+        {
+            var (stacked, bad, high, invites, accepted, peak, blocked) = RunInvites(landed);
+            var places = new List<string>();
+            foreach (var kv in blocked) places.Add(kv.Key + " " + kv.Value);
+            places.Sort();
+            _out.WriteLine($"landed {landed}: {stacked} of 24 in stacks, invites {invites}, accepted {accepted}, peak per frame {peak}, keep-clear violations {bad}, too high {high}; host blocked by: {string.Join(", ", places)}");
+            Assert.True(stacked >= 12, "stacked " + stacked);
+            Assert.Equal(0, bad);
+            Assert.Equal(0, high);
+            Assert.True(peak <= StackRules.InvitesPerFrame, "peak " + peak);
+            Assert.True(accepted >= stacked / 2, "every stacked slime but the bases is a seated rider: accepted " + accepted);
+        }
     }
 }

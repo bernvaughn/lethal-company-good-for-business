@@ -19,6 +19,7 @@ namespace GoodForBusiness.Tests
             Assert.Equal(Growth.BecomeVerdict.DropFirst, Growth.CheckBecome(true, false, false, true, false));
             Assert.Equal(Growth.BecomeVerdict.DropFirst, Growth.CheckBecome(true, false, false, false, true));
         }
+        [Fact] public void Become_JustGrabbedWaits() => Assert.Equal(Growth.BecomeVerdict.Wait, Growth.CheckBecome(true, false, false, true, false, true));
         [Fact] public void Become_CapturedOrEjectingWaits()
         {
             Assert.Equal(Growth.BecomeVerdict.Wait, Growth.CheckBecome(true, true, false, false, false));

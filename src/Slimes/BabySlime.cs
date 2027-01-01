@@ -224,6 +224,7 @@ namespace GoodForBusiness.Slimes
                 return;
             }
             var held = local.currentlyHeldObjectServer;
+            if (HoldingItem(held) && HandStates.LocalBusy(local, held) != HandBusy.None) return;
             if (HoldingItem(held))
             {
                 if (_sync.CookAccepts(held) || _sync.CheckFeed(held, out _) == FeedVerdict.Ok) _sync.FeedServerRpc(held.NetworkObject);
@@ -628,6 +629,8 @@ namespace GoodForBusiness.Slimes
             bool grown = _sync.Grown.Value;
             var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
             var heldNow = local != null ? local.currentlyHeldObjectServer : null;
+            // No feed prompt while the hand is busy (grab animation, throw, chat, terminal): the item may be half picked up.
+            if (heldNow != null && HandStates.LocalBusy(local, heldNow) != HandBusy.None) heldNow = null;
             var verdict = _sync.CheckFeed(heldNow, out bool lucky);
             // A grown Cooking Slime takes an ingredient even at its top size, and refuses it while it cooks.
             bool cookOffer = _sync.CookAccepts(heldNow, true);
