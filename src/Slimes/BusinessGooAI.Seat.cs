@@ -87,7 +87,7 @@ namespace GoodForBusiness.Slimes
                 if (above == null || level + 1 < index && !ValidRider(above, hostId, level + 1)) return fallback;
                 y += below.StackSeatTopLive() - StackRules.Sink * above.StackHeight();
             }
-            return host.transform.position + Vector3.up * y;
+            return host.transform.position + host.transform.up * y; // the base's own up: a moving or tilting ship cannot shear the rider off it
         }
 
         private static bool ValidRider(BusinessGooAI g, ulong hostId, int index) =>

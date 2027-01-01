@@ -103,6 +103,14 @@ namespace GoodForBusiness.Slimes
         private WakeShow _wakeShow = WakeShow.None;
         private float _wakeDelay;
         internal bool Napping => _napSeen;
+        /// <summary>The pivot of the base this slime rides, or null when it does not ride a stack.</summary>
+        private Transform? SeatPivot()
+        {
+            if (_sync == null || _sync.HoldKind != HoldKind.Friendly || _sync.SeatIndex.Value <= 0) return null;
+            var host = _sync.SeatObject;
+            return host != null ? host.GetComponent<BabySlime>()?._pivot : null;
+        }
+
         internal SlimeType NapKind => _sync != null ? _sync.SlimeKind : SlimeType.None;
         /// <summary>Top centre of the body, where the Zzz starts.</summary>
         internal Vector3 NapHeadTop { get { if (_bodyRenderer == null) return transform.position + Vector3.up * 0.5f; var b = _bodyRenderer.bounds; return new Vector3(b.center.x, b.max.y, b.center.z); } }
@@ -909,11 +917,16 @@ namespace GoodForBusiness.Slimes
                 bool lungeAtMonster = _pose.Active && _eat.Kind == EatKind.Monster && _monster != null;
                 var facing = SlimeFacing.Choose(hopping, _hopper != null && _hopper.OnTrip.Value,
                     _hopper != null ? _hopper.SecondsSinceLanding : SlimeFacing.SettleSeconds,
-                    lungeAtMonster, Time.time < _casinoFaceUntil);
+                    lungeAtMonster, Time.time < _casinoFaceUntil, SeatPivot() != null);
                 if (lungeAtMonster) hopping = false;
                 var pos = transform.position;
                 // Far from the view camera the body only turns to its hop, and snaps to it: no player search, no slerp.
-                if (!plain || facing == FaceTarget.Hop)
+                if (facing == FaceTarget.Seat)
+                {
+                    var basePivot = SeatPivot();
+                    if (basePivot != null) _pivot.rotation = basePivot.rotation;
+                }
+                else if (!plain || facing == FaceTarget.Hop)
                 {
                     var flat = facing switch
                     {
@@ -1026,6 +1039,12 @@ namespace GoodForBusiness.Slimes
         }
 
         private void SetBodyRot(Quaternion q)
+        {
+            _tilt.Snap(); // any other pose shows no tumble, so the beam shows none
+            SetBodyRotRaw(q);
+        }
+
+        private void SetBodyRotRaw(Quaternion q)
         {
             _bodyRotPose = q;
             if (_body != null) _body.localRotation = _tumbleApplied ? TumbleLocal() * q : q;
@@ -1210,15 +1229,16 @@ namespace GoodForBusiness.Slimes
 
         private float _flightS = 1f, _flightTumble, _flightPoseAt = -100f, _landStart = -100f;
         private Vector3 _flightDir;
-        private bool _flightTumbling;
-        private float _beamDegrees, _beamFrom, _beamEndAt = -100f;
+        private SuperJumpTilt _tilt;
 
-        /// <summary>The tumble the body shows ended: the sky beam eases back from where it is.</summary>
-        private void BeamSettle()
+        /// <summary>Poses the body with the tumble angle. The sky beam reads the same angle.</summary>
+        private void SetBodyTumble(float degrees) => SetBodyRotRaw(_bodyRotBase * Quaternion.Euler(degrees, 0f, 0f));
+
+        private void SnapTilt()
         {
-            if (_beamDegrees == 0f) return;
-            _beamFrom = _beamDegrees;
-            _beamEndAt = Time.time;
+            if (_tilt.Degrees == 0f) { _tilt.Snap(); return; }
+            _tilt.Snap();
+            if (_body != null) SetBodyRotRaw(_bodyRotBase);
         }
 
         /// <summary>The world rotation the super jump tumble adds to the body. Identity when the body shows no tumble.</summary>
@@ -1226,9 +1246,9 @@ namespace GoodForBusiness.Slimes
         {
             get
             {
-                if (_beamDegrees == 0f || _pivot == null || _body == null) return Quaternion.identity;
+                if (_tilt.Degrees == 0f || _pivot == null || _body == null) return Quaternion.identity;
                 var w = _pivot.rotation * _bodyRotBase;
-                return w * Quaternion.Euler(_beamDegrees, 0f, 0f) * Quaternion.Inverse(w);
+                return w * Quaternion.Euler(_tilt.Degrees, 0f, 0f) * Quaternion.Inverse(w);
             }
         }
 
@@ -1244,25 +1264,20 @@ namespace GoodForBusiness.Slimes
         internal void EndFlightPose(bool land = true)
         {
             _flightPoseAt = -100f;
-            if (land) _landStart = Time.time;
-            else _landStart = -100f;
-            if (_flightTumbling) { _flightTumbling = false; BeamSettle(); if (_body != null) SetBodyRot(_bodyRotBase); }
+            if (land) { _landStart = Time.time; _tilt.Land(Time.time); }
+            else { _landStart = -100f; SnapTilt(); }
         }
 
         private bool ApplyFlightPose()
         {
-            if (!_flightTumbling && _beamDegrees != 0f)
-            {
-                _beamDegrees = SuperJumpPose.SettleDegrees(_beamFrom, Time.time - _beamEndAt);
-            }
             bool flying = Time.time - _flightPoseAt < 0.3f;
             bool landing = !flying && Time.time - _landStart < SuperJumpPose.WobbleSeconds;
             if (!flying && !landing)
             {
-                if (_flightTumbling) { _flightTumbling = false; BeamSettle(); if (_body != null) SetBodyRot(_bodyRotBase); }
+                SnapTilt();
                 return false;
             }
-            if (!GoodForBusinessPlugin.ModConfig.SlimeSquish.Value) return false;
+            if (!GoodForBusinessPlugin.ModConfig.SlimeSquish.Value) { SnapTilt(); return false; }
             float s = flying ? _flightS : SuperJumpPose.Land(Time.time - _landStart);
             if (flying)
             {
@@ -1272,11 +1287,11 @@ namespace GoodForBusiness.Slimes
             ApplyPose(BodyPose.Resolve(BodyEffect.Hop, true, s, NoDoor));
             if (_body != null && flying && Mathf.Abs(_flightTumble) > 0.01f)
             {
-                _flightTumbling = true;
-                _beamDegrees = _flightTumble;
-                SetBodyRot(_bodyRotBase * Quaternion.Euler(_flightTumble, 0f, 0f));
+                _tilt.Fly(_flightTumble);
+                SetBodyTumble(_flightTumble);
             }
-            else if (_flightTumbling) { _flightTumbling = false; BeamSettle(); SetBodyRot(_bodyRotBase); }
+            else if (!flying && _body != null && _tilt.Degrees != 0f) SetBodyTumble(_tilt.Tick(Time.time));
+            else if (_tilt.Degrees != 0f) SnapTilt();
             return true;
         }
 

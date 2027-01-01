@@ -8,6 +8,10 @@
 - `Compat/LethalThingsTeleporter.cs`: prefix on the trigger (leaves out slimes `PadRules.CanGo` refuses), postfix on `TeleportEnemy` (host: `BusinessGooAI.PadMoved`), postfixes on spawn/despawn keep the live pads. `PadMoved` ignores the trap's second call (`IsRepeat`), ends riders and the hop, reuses `Teleport(..., inside: true)` with mode and hold put back, and resets the stuck counters (`PadResetCounters`). `PadLandedClientRpc` ends the hop and plays the squash on every peer.
 - `TeleporterPadBabies` (host): a loose baby inside a pad's box calls the trap's `PlayPrimeServerRpc`, waits the charge-up, picks the spot like the trap and places it with `PlaceAtClientRpc` plus a beam-up sound. A held item follows its holder (`GrabbableObject.LateUpdate`), so a held baby needs nothing.
 - Not proven in game: that the layer 21 pad trigger reports the slime's hit box. Debug line `Teleporter pad sees a slime` shows it. Not play-tested.
+### Ship stack at take-off (play test 2027-01-01, build 6616a3e)
+
+- `GooRoundEnd.Before` skips ship riders and calls `StackHost.Leave(RoundEnd)` for surface riders. `SlimeNetworkSync.ForceRelease`, the player pickup branch and the take-off leave-behind branch tell StackHost first. `StackHost.RemoveRider` is the only place `ByRider` loses a rider and writes the leave line.
+- Seat column uses `host.transform.up`; `FaceTarget.Seat` copies the base pivot rotation. `UnloadSceneObjectsEarly` timing is from decompiles, unproven. Not play-tested.
 
 ### Look wake on the ship (play test 2027-01-01, build 6616a3e)
 

@@ -254,14 +254,16 @@ namespace GoodForBusiness.Logic
             return (0f, (float)Math.Cos(r), (float)Math.Sin(r));
         }
 
-        /// <summary>The beam angle after the tumble ends: eases from <paramref name="fromDegrees"/> to 0 over <see cref="WobbleSeconds"/>, the short way round.</summary>
-        public static float SettleDegrees(float fromDegrees, float secondsSinceEnd)
+        public const float RightingSeconds = 0.2f;
+
+        /// <summary>The tumble angle after touchdown: eases from <paramref name="fromDegrees"/> to 0 over <see cref="RightingSeconds"/>, the short way round.</summary>
+        public static float RightingDegrees(float fromDegrees, float secondsSinceLand)
         {
             float a = fromDegrees % 360f;
             if (a > 180f) a -= 360f;
             else if (a < -180f) a += 360f;
-            if (secondsSinceEnd >= WobbleSeconds) return 0f;
-            float u = Math.Max(0f, secondsSinceEnd) / WobbleSeconds;
+            if (secondsSinceLand >= RightingSeconds) return 0f;
+            float u = Math.Max(0f, secondsSinceLand) / RightingSeconds;
             return a * (1f - u * u * (3f - 2f * u));
         }
 
@@ -273,6 +275,34 @@ namespace GoodForBusiness.Logic
             float u = seconds / WobbleSeconds;
             float amp = (1f - LandScale) * (float)Math.Pow(1f - u, 2.0);
             return 1f - amp * (float)Math.Cos(u * 2.5 * 2.0 * Math.PI);
+        }
+    }
+
+    /// <summary>The one tumble angle that poses both the body and the sky beam. In flight it is the tumble; after touchdown it eases to 0.</summary>
+    public struct SuperJumpTilt
+    {
+        public float Degrees;
+        private bool _landing;
+        private float _from, _at;
+
+        public void Fly(float degrees) { Degrees = degrees; _landing = false; }
+
+        public void Snap() { Degrees = 0f; _landing = false; }
+
+        /// <summary>Touchdown at <paramref name="now"/>: the angle eases from where it is. Does nothing at 0.</summary>
+        public void Land(float now)
+        {
+            if (Degrees == 0f) return;
+            _landing = true; _from = Degrees; _at = now;
+        }
+
+        /// <summary>The angle at <paramref name="now"/>. Exactly 0 once righted.</summary>
+        public float Tick(float now)
+        {
+            if (!_landing) return Degrees;
+            Degrees = SuperJumpPose.RightingDegrees(_from, now - _at);
+            if (Degrees == 0f) _landing = false;
+            return Degrees;
         }
     }
 
