@@ -75,6 +75,19 @@ namespace GoodForBusiness.Logic
         /// <summary>No headroom known: the open sky of the surface.</summary>
         public const float OpenRoom = 99f;
 
+        /// <summary>
+        /// True when a slime stands in the ship room. With a ready walk map the slime must be on a ship floor node inside the ship.
+        /// With no map (take-off, descent, build in progress) the room bounds decide, so a stack that stands stays.
+        /// </summary>
+        public static bool InShipRoom(bool tooBig, bool inFacilityOrAway, bool mapReady, bool onShipFloorNode, bool inShip, bool inRoomBounds)
+        {
+            if (tooBig || inFacilityOrAway) return false;
+            return mapReady ? onShipFloorNode && inShip : inRoomBounds;
+        }
+
+        /// <summary>A slime that is due to nap first tries one join: grown, in the room, no riders, no cooldown.</summary>
+        public static bool JoinBeforeNap(bool inRoom, bool tooBig, bool hasRiders, bool cooldownOver) => inRoom && !tooBig && !hasRiders && cooldownOver;
+
         private static bool Idle(in StackFacts f) =>
             !f.Dead && !f.HasJob && !f.MonsterNear && !f.InFacility && !f.Aboard && !f.InHull && f.ShipLanded && !f.Recall
             && f.Resting && !f.Hopping && !f.Floating && !f.InChain && !f.Launching && !f.Held && !f.Scared && !f.HurtRecent && !f.Fed;
@@ -87,7 +100,7 @@ namespace GoodForBusiness.Logic
         /// A too-big slime is never inside the ship, so it never stacks there.
         /// </summary>
         private static bool IdleShip(in StackFacts f) =>
-            !f.Dead && !f.HasJob && !f.MonsterNear && !f.InFacility && f.InRoom && !f.InHull && !f.TooBig
+            !f.Dead && !f.HasJob && !f.MonsterNear && !f.InFacility && f.InRoom && !f.TooBig
             && f.Resting && !f.Hopping && !f.Floating && !f.InChain && !f.Launching && !f.Held && !f.Scared && !f.HurtRecent && !f.Fed;
 
         public static bool MayRide(in StackFacts f, StackPlace place) => place == StackPlace.Ship ? f.Grown && IdleShip(f) : MayRide(f);
@@ -218,14 +231,14 @@ namespace GoodForBusiness.Logic
             if (rider.HurtRecent) return StackLeave.Hurt;
             if (rider.MonsterNear) return StackLeave.Monster;
             if (rider.HasJob) return StackLeave.Job;
-            if (rider.InFacility || rider.InHull || !rider.InRoom) return StackLeave.BadPlace;
+            if (rider.InFacility || !rider.InRoom) return StackLeave.BadPlace;
             if (rider.TooBig) return StackLeave.Grew;
             if (baseFacts.Dead) return StackLeave.BaseDied;
             if (baseGone) return StackLeave.BaseLeft;
             if (baseFacts.HasJob) return StackLeave.BaseJob;
             if (baseFacts.TooBig) return StackLeave.Grew;
             if (baseMoved || baseFacts.Hopping || baseFacts.Launching || baseFacts.Floating || baseFacts.InChain || baseFacts.Held) return StackLeave.BaseMoved;
-            if (baseFacts.InFacility || baseFacts.InHull || !baseFacts.InRoom) return StackLeave.BaseMoved;
+            if (baseFacts.InFacility || !baseFacts.InRoom) return StackLeave.BaseMoved;
             return StackLeave.None;
         }
 
@@ -264,6 +277,45 @@ namespace GoodForBusiness.Logic
             return "Slime stack " + verb + " (ship): " + rider + " slime on a " + baseKind + " slime (" + up.ToString(ci) + " up), ship-local ("
                 + lx.ToString("0.0", ci) + ", " + ly.ToString("0.0", ci) + ", " + lz.ToString("0.0", ci) + "), top " + top.ToString("0.00", ci)
                 + " m under " + headroom.ToString("0.00", ci) + " m.";
+        }
+
+        /// <summary>Why a join on the ship did not happen. The counts go in the debug log.</summary>
+        public enum ShipJoinRefusal { None, NotInRoom, MapNotReady, NotIdle, NoBase, Blocked, TooLow, Monster, HoldRefused }
+
+        /// <summary>The first fact of the joiner that refuses a ship join, as text, or null when the joiner itself is fine.</summary>
+        public static string? NotIdleTerm(in StackFacts f)
+        {
+            if (f.Dead) return "Dead";
+            if (f.HasJob) return "Job";
+            if (f.MonsterNear) return "Monster";
+            if (f.InFacility) return "Facility";
+            if (f.TooBig) return "TooBig";
+            if (!f.Resting) return "Moving";
+            if (f.Hopping) return "Hopping";
+            if (f.Floating) return "Floating";
+            if (f.InChain) return "Chain";
+            if (f.Launching) return "Launching";
+            if (f.Held) return "Held";
+            if (f.Scared) return "Scared";
+            if (f.HurtRecent) return "Hurt";
+            if (f.Fed) return "Fed";
+            return null;
+        }
+
+        /// <summary>The refusal of the joiner's own facts, or None. <paramref name="mapReady"/> is the walk map state.</summary>
+        public static ShipJoinRefusal ShipRefusal(in StackFacts f, bool mapReady)
+        {
+            if (!f.InRoom) return ShipJoinRefusal.NotInRoom;
+            if (!mapReady) return ShipJoinRefusal.MapNotReady;
+            if (!MayRide(f, StackPlace.Ship)) return ShipJoinRefusal.NotIdle;
+            return ShipJoinRefusal.None;
+        }
+
+        /// <summary>The debug line for a ship join refusal. <paramref name="counts"/> is the text of all counts, most frequent first.</summary>
+        public static string RefusalLine(ShipJoinRefusal why, int total, string counts, string detail)
+        {
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            return "Ship stack refused (" + why + (detail.Length > 0 ? ": " + detail : "") + "): " + total.ToString(ci) + " so far, " + counts + ".";
         }
 
         /// <summary>A base with room that sees a lone larger idle slime in reach breaks up: its slimes then join the larger base by size.</summary>
