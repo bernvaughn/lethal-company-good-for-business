@@ -22,8 +22,8 @@ namespace GoodForBusiness.Logic
         /// </summary>
         public static int VersionFor(SlimeType kind, bool tooBig, in NapSignals s)
         {
-            int common = Fold(s.DoorState, s.Landed, s.MonsterBand);
-            if (tooBig) return Fold(common, s.HeadHome, s.WanderSwitch);
+            int common = Fold(Fold(s.DoorState, s.Landed, s.MonsterBand), s.HeadHome, s.WanderSwitch);
+            if (tooBig) return common;
             switch (kind)
             {
                 case SlimeType.Porter:
@@ -43,8 +43,48 @@ namespace GoodForBusiness.Logic
                 case SlimeType.Medic:
                     return Fold(common, s.AnyHurtPlayer);
                 default:
-                    return Fold(common, s.HeadHome, s.WanderSwitch);
+                    return common;
             }
+        }
+
+        /// <summary>Name of the first counter a kind reads that differs between two snapshots, for the log. "none" when equal.</summary>
+        public static string FirstChange(SlimeType kind, bool tooBig, in NapSignals a, in NapSignals b)
+        {
+            if (a.DoorState != b.DoorState) return "door";
+            if (a.Landed != b.Landed) return "landed";
+            if (a.HeadHome != b.HeadHome) return "head home";
+            if (a.WanderSwitch != b.WanderSwitch) return "wander";
+            if (a.MonsterBand != b.MonsterBand) return "monsters";
+            if (tooBig) return "none";
+            switch (kind)
+            {
+                case SlimeType.Porter:
+                case SlimeType.Forager:
+                    if (a.ItemGeneration != b.ItemGeneration) return "items";
+                    if (a.DropshipIncoming != b.DropshipIncoming) return "dropship";
+                    break;
+                case SlimeType.Scavenger:
+                    if (a.ItemGeneration != b.ItemGeneration) return "items";
+                    if (a.ScavengerDeaths != b.ScavengerDeaths) return "deaths";
+                    if (a.TurretEaten != b.TurretEaten) return "turret";
+                    break;
+                case SlimeType.Casino:
+                    if (a.CasinoPresent != b.CasinoPresent) return "casino";
+                    if (a.LandingId != b.LandingId) return "landing";
+                    if (a.CasinoInside != b.CasinoInside) return "casino players";
+                    break;
+                case SlimeType.Scout:
+                case SlimeType.Lantern:
+                    if (a.AnyInFacility != b.AnyInFacility) return "facility";
+                    break;
+                case SlimeType.Rescue:
+                    if (a.AnyWrapped != b.AnyWrapped) return "wrapped";
+                    break;
+                case SlimeType.Medic:
+                    if (a.AnyHurtPlayer != b.AnyHurtPlayer) return "hurt";
+                    break;
+            }
+            return "none";
         }
 
         private static int Fold(int a, int b = 0, int c = 0, int d = 0)

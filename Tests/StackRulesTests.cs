@@ -192,5 +192,14 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact] public void Retry_and_lease_bounds() { Assert.Equal(4f, StackRules.NextTry(0f)); Assert.Equal(8f, StackRules.NextTry(1f)); Assert.Equal(45f, StackRules.Lease(0f)); Assert.Equal(90f, StackRules.Lease(1f)); }
+
+        [Fact]
+        public void LeaseLeaveNeedsAChangeOrTheCeiling()
+        {
+            Assert.False(StackRules.LeaseLeave(false, true, 500f));
+            Assert.False(StackRules.LeaseLeave(true, false, 100f));
+            Assert.True(StackRules.LeaseLeave(true, true, 100f));
+            Assert.True(StackRules.LeaseLeave(true, false, StackRules.LeaseCeiling));
+        }
     }
 }

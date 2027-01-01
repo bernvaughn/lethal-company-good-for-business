@@ -8,6 +8,12 @@ namespace GoodForBusiness.Logic
         Job, Danger, Hit, Recall, TakeOff, Landing, Player, Look, Feed, Hold, LandedOn, StateChanged, Rested, Backstop, Despawn
     }
 
+    /// <summary>Why a due slime was refused a nap. The text goes in the debug log: "Nap refused (Job)".</summary>
+    public enum NapRefusal
+    {
+        None, NotGrown, Held, Rider, Fed, Moving, Job, Fleeing, Launching, Shaft, Recall, ShipTransit, Dancing, Busy, Monster, Player, BadPlace
+    }
+
     /// <summary>What the nap rule needs to know about one slime. Filled by the host. No game types.</summary>
     public struct NapInput
     {
@@ -15,6 +21,8 @@ namespace GoodForBusiness.Logic
         public bool PlanResting, HopInFlight;
         public bool HasJobOrTrip, Fleeing, Launching, InShaft, Recall, ShipInTransit, Dancing, CasinoOrCookingBusy;
         public bool MonsterInside, PlayerInside;
+        /// <summary>Outside, but under the ship hull or in the door lane (within 1 m of the hull box).</summary>
+        public bool BadPlace;
     }
 
     /// <summary>Pure nap rules. Every number is a code constant: there is no setting.</summary>
@@ -26,20 +34,34 @@ namespace GoodForBusiness.Logic
         public const float PlayerNapMeters = 6f;
         public const float RestMin = 90f, RestMax = 240f;
         public const float BackstopSeconds = 10f;
+        /// <summary>A napper probes a signal change at most once per this many seconds.</summary>
+        public const float ProbeSeconds = 2f;
         public const float WakeShowSeconds = 0.5f;
         public const float LookWakeMeters = 8f;
 
-        /// <summary>True when a slime may start to doze. A seat rider is in a friendly hold, so it never naps (and so is the bottom of a stack: its caller sets SeatRider).</summary>
-        public static bool MayNap(in NapInput i)
+        /// <summary>True when a slime may start to doze. A seat rider is in a friendly hold, so it never naps on its own (a stack naps through its base).</summary>
+        public static bool MayNap(in NapInput i) => Refusal(i) == NapRefusal.None;
+
+        /// <summary>The first reason a slime may not doze, or None.</summary>
+        public static NapRefusal Refusal(in NapInput i)
         {
-            if (!i.GrownOrTooBig || !i.Alive) return false;
-            if (i.Captured || i.Held || i.SeatRider) return false;
-            if (i.EatShow || i.FedRecently) return false;
-            if (!i.PlanResting || i.HopInFlight) return false;
-            if (i.HasJobOrTrip || i.Fleeing || i.Launching || i.InShaft || i.Recall) return false;
-            if (i.ShipInTransit || i.Dancing || i.CasinoOrCookingBusy) return false;
-            if (i.MonsterInside || i.PlayerInside) return false;
-            return true;
+            if (!i.GrownOrTooBig || !i.Alive) return NapRefusal.NotGrown;
+            if (i.Captured || i.Held) return NapRefusal.Held;
+            if (i.SeatRider) return NapRefusal.Rider;
+            if (i.EatShow || i.FedRecently) return NapRefusal.Fed;
+            if (!i.PlanResting || i.HopInFlight) return NapRefusal.Moving;
+            if (i.HasJobOrTrip) return NapRefusal.Job;
+            if (i.Fleeing) return NapRefusal.Fleeing;
+            if (i.Launching) return NapRefusal.Launching;
+            if (i.InShaft) return NapRefusal.Shaft;
+            if (i.Recall) return NapRefusal.Recall;
+            if (i.ShipInTransit) return NapRefusal.ShipTransit;
+            if (i.Dancing) return NapRefusal.Dancing;
+            if (i.CasinoOrCookingBusy) return NapRefusal.Busy;
+            if (i.MonsterInside) return NapRefusal.Monster;
+            if (i.PlayerInside) return NapRefusal.Player;
+            if (i.BadPlace) return NapRefusal.BadPlace;
+            return NapRefusal.None;
         }
 
         /// <summary>Flat distance test. <paramref name="radius"/> is the body radius, so the test runs from the body surface.</summary>
@@ -91,6 +113,8 @@ namespace GoodForBusiness.Logic
         public bool Counting => _idleSince >= 0f;
         public void NoteIdle(float now) { if (_idleSince < 0f) _idleSince = now; }
         public void NoteBusy() { _idleSince = -1f; }
+        /// <summary>A wander hop of an idle slime. The clock keeps running: the interval before it was idle, and a hop for a job was not.</summary>
+        public void NoteHop() { }
         public bool Due(float now) => _idleSince >= 0f && now - _idleSince >= _threshold;
     }
 }

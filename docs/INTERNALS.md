@@ -4,7 +4,7 @@ Notes for developers. Players do not need them.
 
 ## Frame budget
 
-A napping slime runs nothing of its own. `NapHost` checks it twice a second (`nap check` in the `Frame window` line, target under 0.01 ms per napper per frame) and runs the herd ticks (`BusinessGooAI.HerdTick`). The landing summary shows `napping avg`. `Tests/NapBenchmarkTests.cs` counts the work.
+A napping slime runs nothing of its own. `NapHost` checks it twice a second (`nap check` in the `Frame window` line, target under 0.01 ms per napper per frame) and runs the herd ticks (`BusinessGooAI.HerdTick`). The landing summary shows `napping avg`. `Tests/NapBenchmarkTests.cs` counts the work. Idle for the clock means `NapIdleMode`: `Mode.Idle`, or `Mode.Out` with no trip goal (a launched grown slime), or a giant resting near the ship. A wander hop keeps a running clock (`NapClock.NoteHop`). A due slime that the rule refuses is counted per `NapRefusal` reason: Debug line `Nap refused (<reason>)` once per reason per 30 s, totals in the Frame window line. A changed signal version or watch distance runs one AI interval asleep (a probe, `NapRules.ProbeSeconds`); the slime wakes as `Job: <counter>` only when that interval did something other than idle. A stack base with riders may nap; its riders show `Napping` (same network bool, not in `NapHost`) and wake with it. The heartbeat shows `stacked R, napping N`.
 
 The target, landed, with 30 grown slimes (set in `FrameCost`, no setting):
 
@@ -205,5 +205,6 @@ Idle grown slimes on the surface stack, largest at the bottom, four at most (`St
 
 - A rider is a friendly hold with holder id `PluginInfo.GUID` and a seat on the base slime. `SeatIndex` is its place in the stack (1 and up). Every peer draws the seat in `SeatDrive`: the join hop, a small sway and the happy hop of the top rider (`StackHopClientRpc`).
 - A rider runs no path plan, no hop drive and no job search (it is `Captured`). The one cost is `StackHost.Tick`, a wake check once per 0.5 s for the whole herd. It breaks a stack for a job, danger, hurt, fright, recall, take-off, a base that moved or left, and a rider that has ridden its lease (45 to 90 s, so a job can start).
+- A base with riders stays put: `StackBaseHold` at the top of `DriveTick` and `StackBaseStays` in the AI interval (giants too), and `SeparateTick` skips it. A job of its own drops the riders first (`BaseJob`). Safety hops still drop them; the log says `left (base hops: <mode>, <size>, <plan>)`. The base naps with its riders (`StackHost.OnBaseNap`). A rider's lease ends in `JobCheck` only when its kind's signal version changed since it sat or after 240 s (`StackRules.LeaseLeave`). Body shape is cached per size (`StackShape`); a join scans monsters once (`StackHost.MonsterScans`).
 - Direct hooks break a stack at once: a hit, feeding, the base hop, super jump, launch, chain, float, mouth grab, teleport and hold.
 - Another mod's `HoldHostile` or `HoldFriendly` takes a rider: the rider hops off first (`HoldRules.CheckHold` `ownId`).

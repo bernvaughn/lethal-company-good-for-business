@@ -25,13 +25,30 @@ namespace GoodForBusiness.Slimes
         public static NapSignals Signals => _signals;
         public static int Count => Nappers.Count;
         public static int Checks { get; private set; }
+        public static int Probes { get; private set; }
+        private static readonly int[] Refusals = new int[System.Enum.GetValues(typeof(NapRefusal)).Length];
+        public static int RefusalCount(NapRefusal r) => Refusals[(int)r];
+        public static void CountRefusal(NapRefusal r) => Refusals[(int)r]++;
+        public static void CountProbe() => Probes++;
+
+        /// <summary>The refusal counts, most frequent first: "Moving 40, Job 12".</summary>
+        public static string RefusalText()
+        {
+            var parts = new List<KeyValuePair<NapRefusal, int>>();
+            for (int i = 1; i < Refusals.Length; i++) if (Refusals[i] > 0) parts.Add(new KeyValuePair<NapRefusal, int>((NapRefusal)i, Refusals[i]));
+            if (parts.Count == 0) return "none";
+            parts.Sort((a, b) => b.Value.CompareTo(a.Value));
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < parts.Count && i < 4; i++) { if (i > 0) sb.Append(", "); sb.Append(parts[i].Key).Append(' ').Append(parts[i].Value); }
+            return sb.ToString();
+        }
         public static int WakeCount(WakeReason r) => Wakes[(int)r];
 
         public static void Register(BusinessGooAI goo) { if (!Nappers.Contains(goo)) Nappers.Add(goo); }
         public static void Unregister(BusinessGooAI goo) => Nappers.Remove(goo);
         public static void CountWake(WakeReason r) => Wakes[(int)r]++;
 
-        public static void Reset() { Nappers.Clear(); _prev = -1f; }
+        public static void Reset() { Nappers.Clear(); _prev = -1f; System.Array.Clear(Refusals, 0, Refusals.Length); Probes = 0; }
 
         public static void Wake(BusinessGooAI? goo, WakeReason reason) { if (goo != null) goo.WakeNap(reason); }
 
@@ -172,7 +189,10 @@ namespace GoodForBusiness.Slimes
             }
         }
 
-        public static string SummaryText() => $"napping {Nappers.Count}";
+        /// <summary>Slimes that show the nap: nappers plus riders of a napping base.</summary>
+        public static int NappingTotal => Nappers.Count + StackHost.NappingRiders;
+
+        public static string SummaryText() => $"napping {NappingTotal} (riders {StackHost.NappingRiders}), probes {Probes}, refused {RefusalText()}";
     }
 
     /// <summary>Runs the nap ticker. Added next to the CrumbsDriver.</summary>

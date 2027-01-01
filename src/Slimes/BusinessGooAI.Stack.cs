@@ -8,7 +8,9 @@ namespace GoodForBusiness.Slimes
     /// <summary>The idle stack: what one slime tells the stack about itself, and its hooks into the tick.</summary>
     public partial class BusinessGooAI
     {
-        private float _stackTryAt, _stackCooldownUntil, _stackLeaseEnd;
+        private float _stackTryAt, _stackCooldownUntil, _stackLeaseEnd, _stackSeatedAt;
+        private int _stackVersion;
+        private float _stackShapeScale = -1f, _stackHeight = 1f, _stackTop, _stackExtentX;
 
         /// <summary>Metres from a threat that keeps a slime off a stack and knocks it off one.</summary>
         internal const float StackMonsterRange = 12f;
@@ -18,19 +20,36 @@ namespace GoodForBusiness.Slimes
         internal bool IsStackRider => StackHost.IsRider(this);
         internal bool HasStackRiders => StackHost.HasRiders(this);
 
-        /// <summary>Host only. Body height in metres, from the renderers. A slime with none counts as one metre.</summary>
-        internal float StackHeight()
+        /// <summary>Host only. Body height in metres, from the renderers. A slime with none counts as one metre. Cached per size.</summary>
+        internal float StackHeight() => StackShape().height;
+
+        /// <summary>
+        /// Host only. Height of the body, the top of it above the slime's feet, and the half width, in metres. Measured from the
+        /// renderers once per size: the slime rests when it joins or carries a stack, so the value does not move with the hop squash.
+        /// </summary>
+        internal (float height, float top, float extentX) StackShape()
         {
-            var rs = GetComponentsInChildren<Renderer>();
-            bool any = false;
-            var b = new Bounds();
-            foreach (var r in rs)
+            float scale = transform.lossyScale.y;
+            if (Mathf.Abs(scale - _stackShapeScale) > 0.001f)
             {
-                if (r == null || !r.enabled) continue;
-                if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
+                StackHost.CountMeasure();
+                _stackShapeScale = scale;
+                bool any = false;
+                var b = new Bounds();
+                foreach (var r in GetComponentsInChildren<Renderer>())
+                {
+                    if (r == null || !r.enabled) continue;
+                    if (!any) { b = r.bounds; any = true; } else b.Encapsulate(r.bounds);
+                }
+                _stackHeight = any ? Mathf.Max(0.2f, b.size.y) : 1f;
+                _stackTop = any ? b.max.y - transform.position.y : 1f;
+                _stackExtentX = any ? b.extents.x : 0.5f;
             }
-            return any ? Mathf.Max(0.2f, b.size.y) : 1f;
+            return (_stackHeight, _stackTop, _stackExtentX);
         }
+
+        /// <summary>Host only. True while this slime runs a job of its own.</summary>
+        private bool StackHasJob => OnTrip || _gh.Active || _jf.Active || FleaTarget != null || MedicTarget != null || _dTarget != null || DistractActive;
 
         /// <summary>Host only. The facts the stack rules need. <paramref name="monster"/> is the nearest threat in metres.</summary>
         internal StackFacts StackFactsNow(StartOfRound round, float monster, bool asRider)
@@ -41,7 +60,7 @@ namespace GoodForBusiness.Slimes
                 Grown = true,
                 TooBig = IsTooBig,
                 Dead = isEnemyDead,
-                HasJob = !asRider && (OnTrip || _gh.Active || _jf.Active || FleaTarget != null || MedicTarget != null || _dTarget != null || DistractActive),
+                HasJob = !asRider && StackHasJob,
                 MonsterNear = monster < StackMonsterRange,
                 InFacility = InFacility || IsAway,
                 Aboard = IsAboard(round),
@@ -77,6 +96,7 @@ namespace GoodForBusiness.Slimes
         {
             if (!StackHost.HasRiders(this)) return false;
             _plan.Rest(1f);
+            NapMarkIdle(); // a base with riders is idle: the whole stack may doze
             return true;
         }
 
@@ -86,7 +106,25 @@ namespace GoodForBusiness.Slimes
             if (IsServer && StackHost.HasRiders(this)) StackHost.DropAll(this, why);
         }
 
-        internal void StackLease() => _stackLeaseEnd = Time.time + StackRules.Lease(Random.value);
+        internal void StackLease()
+        {
+            _stackLeaseEnd = Time.time + StackRules.Lease(Random.value);
+            _stackSeatedAt = Time.time;
+            _stackVersion = NapSignals.VersionFor(Kind, IsTooBig, NapHost.FreshSignals());
+        }
+
+        /// <summary>Host only. A rider whose lease is over leaves only when its kind's signals changed since it sat, or after the ceiling.</summary>
+        internal bool StackLeaseLeave(in NapSignals now) =>
+            StackRules.LeaseLeave(StackLeaseOver, NapSignals.VersionFor(Kind, IsTooBig, now) != _stackVersion, Time.time - _stackSeatedAt);
+
+        /// <summary>Host only. A base with riders stays put, unless a job of its own starts: then the riders hop off first.</summary>
+        private bool StackBaseHold()
+        {
+            if (!StackHost.HasRiders(this)) return false;
+            if (StackHasJob) { DropRiders(StackLeave.BaseJob.ToString()); return false; }
+            if (_plan.Mode != TravelMode.Resting) _plan.Rest(1f);
+            return true;
+        }
         internal bool StackLeaseOver => Time.time >= _stackLeaseEnd;
         internal void StackCooldown() => _stackCooldownUntil = Time.time + StackRules.LeaveCooldown;
     }
