@@ -143,7 +143,40 @@ namespace GoodForBusiness.Slimes
             // One monster scan, for the picked base only: the candidates took the joiner's own distance.
             MonsterScans++;
             if (CandidateGoos[pick].NearestMonsterDistance() < BusinessGooAI.StackMonsterRange) return false;
-            return Join(self, CandidateGoos[pick]);
+            var pickedBase = CandidateGoos[pick];
+            float headroom = SurfaceHeadroomFor(pickedBase, round);
+            if (!StackRules.FitsUnder(headroom, TopWith(pickedBase, self))) return false;
+            return Join(self, pickedBase, null, headroom);
+        }
+
+        /// <summary>Casts up from a surface base, for the counters and the benchmark.</summary>
+        public static int SurfaceHeadroomCasts { get; private set; }
+        private static readonly Dictionary<(ulong, int, int, int), float> SurfaceCache = new Dictionary<(ulong, int, int, int), float>();
+        private const int SurfaceCacheMax = 256;
+
+        /// <summary>Clear metres above a surface base. A live stack keeps the value it formed with; else one cast up, cached per base and spot (0.1 m).</summary>
+        private static float SurfaceHeadroomFor(BusinessGooAI baseGoo, StartOfRound round)
+        {
+            if (ByBase.TryGetValue(baseGoo, out var st)) return st.Headroom;
+            var foot = baseGoo.transform.position;
+            var key = (baseGoo.NetworkObjectId, Mathf.RoundToInt(foot.x * 10f), Mathf.RoundToInt(foot.y * 10f), Mathf.RoundToInt(foot.z * 10f));
+            if (SurfaceCache.TryGetValue(key, out float cached)) return cached;
+            SurfaceHeadroomCasts++;
+            float r = Mathf.Max(0.1f, baseGoo.BodyRadiusPublic * 0.9f);
+            var origin = foot + Vector3.up * (0.3f + r);
+            bool hit = Physics.SphereCast(origin, r, Vector3.up, out var h, StackRules.SurfaceCastMeters, round.collidersAndRoomMaskAndDefault, QueryTriggerInteraction.Ignore);
+            float head = StackRules.SurfaceHeadroom(hit, hit ? h.point.y : 0f, foot.y);
+            if (SurfaceCache.Count >= SurfaceCacheMax) SurfaceCache.Clear();
+            SurfaceCache[key] = head;
+            return head;
+        }
+
+        /// <summary>Top of the stack of this base with the newcomer seated, by size.</summary>
+        private static float TopWith(BusinessGooAI baseGoo, BusinessGooAI newcomer)
+        {
+            var slots = new List<StackSlot>();
+            if (ByBase.TryGetValue(baseGoo, out var st)) foreach (var r in st.Riders) slots.Add(new StackSlot(st.Heights[r], r.NetworkObjectId));
+            return ShipTop(baseGoo.StackHeight(), StackRules.Insert(slots, new StackSlot(newcomer.StackHeight(), newcomer.NetworkObjectId)));
         }
 
         /// <summary>
@@ -268,19 +301,16 @@ namespace GoodForBusiness.Slimes
             return StackRules.StackTop(baseSeatTop, seats, slots.Count == 0 ? baseSeatTop : slots[slots.Count - 1].Size);
         }
 
-        private static bool Join(BusinessGooAI rider, BusinessGooAI baseGoo) => Join(rider, baseGoo, null, StackRules.OpenRoom);
-
         private static bool Join(BusinessGooAI rider, BusinessGooAI baseGoo, StartOfRound? shipRound, float headroom)
         {
             bool formed = !ByBase.TryGetValue(baseGoo, out var stack);
             if (formed)
             {
-                stack = new Stack { Base = baseGoo, Spot = baseGoo.transform.position, HopAt = Time.time + StackRules.NextHop(Random.value) };
+                stack = new Stack { Base = baseGoo, Spot = baseGoo.transform.position, HopAt = Time.time + StackRules.NextHop(Random.value), Headroom = headroom };
                 if (shipRound != null)
                 {
                     stack.Place = StackPlace.Ship;
                     stack.LocalSpot = shipRound.elevatorTransform.InverseTransformPoint(baseGoo.transform.position);
-                    stack.Headroom = headroom;
                     stack.KeepVersion = ShipStackSpots.Version;
                 }
             }
@@ -306,7 +336,10 @@ namespace GoodForBusiness.Slimes
                     ModLog.Debug(StackRules.FormLine(formed ? "formed" : "joined", rider.Kind.ToString(), baseGoo.Kind.ToString(), stack.Riders.Count,
                         stack.LocalSpot.x, stack.LocalSpot.y, stack.LocalSpot.z, stack.Top, stack.Headroom));
             }
-            else if (ModLog.DebugOn) ModLog.Debug($"Slime stack {(formed ? "formed" : "joined")}: {rider.Kind} slime on a {baseGoo.Kind} slime ({stack.Riders.Count} up).");
+            else if (ModLog.DebugOn)
+                ModLog.Debug($"Slime stack {(formed ? "formed" : "joined")}: {rider.Kind} slime on a {baseGoo.Kind} slime ({stack.Riders.Count} up), top "
+                    + stack.Top.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
+                    + (stack.Headroom >= StackRules.OpenRoom ? " m, open sky." : " m under " + stack.Headroom.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " m."));
             return true;
         }
 
@@ -334,12 +367,8 @@ namespace GoodForBusiness.Slimes
             var slots = new List<StackSlot>();
             foreach (var r in stack.Riders) slots.Add(new StackSlot(stack.Heights[r], r.NetworkObjectId));
             var seats = SeatsFor(stack.Base, slots);
-            float room = StackRules.OpenRoom;
-            if (stack.Ship)
-            {
-                stack.Top = ShipTop(stack.Base.StackHeight(), slots);
-                room = StackRules.HopRoom(stack.Headroom, stack.Top, StackRules.OpenRoom);
-            }
+            stack.Top = ShipTop(stack.Base.StackHeight(), slots);
+            float room = StackRules.HopRoom(stack.Headroom, stack.Top, StackRules.OpenRoom);
             for (int i = 0; i < stack.Riders.Count; i++) stack.Riders[i].Sync?.SetSeat(seats[i], i + 1, room);
             if (ModLog.DebugOn && stack.Riders.Count > 0)
             {
@@ -388,7 +417,8 @@ namespace GoodForBusiness.Slimes
         public static void DropAll(BusinessGooAI baseGoo, string why)
         {
             if (!ByBase.TryGetValue(baseGoo, out var stack)) return;
-            foreach (var r in stack.Riders.ToArray()) Leave(r, why);
+            var riders = stack.Riders.ToArray();
+            foreach (int i in StackRules.LeaveOrder(riders.Length)) Leave(riders[i], why); // top down
             ByBase.Remove(baseGoo);
         }
 
@@ -410,10 +440,21 @@ namespace GoodForBusiness.Slimes
                 var p = center + Quaternion.Euler(0f, a * Mathf.Rad2Deg, 0f) * Vector3.forward * radius;
                 if (!UnityEngine.AI.NavMesh.SamplePosition(p, out var hit, 1.5f, UnityEngine.AI.NavMesh.AllAreas)) continue;
                 if (ShipHullBox.Distance(round, hit.position) < 1.5f) continue;
-                if (NearSlime(hit.position, rider)) continue;
+                if (NearSlime(hit.position, rider) || !StackRules.LandingClearOfPlayers(NearestPlayerMeters(round, hit.position))) continue;
                 return hit.position;
             }
             return GooSpawner.SnapToWalkable(center);
+        }
+
+        private static float NearestPlayerMeters(StartOfRound round, Vector3 p)
+        {
+            float best = float.PositiveInfinity;
+            foreach (var pl in round.allPlayerScripts)
+            {
+                if (pl == null || !pl.isPlayerControlled || pl.isPlayerDead) continue;
+                best = Mathf.Min(best, Vector3.Distance(pl.transform.position, p));
+            }
+            return best;
         }
 
         private static bool NearSlime(Vector3 p, BusinessGooAI except)
@@ -543,7 +584,7 @@ namespace GoodForBusiness.Slimes
             if (Time.time >= stack.HopAt && !b.IsNapping)
             {
                 stack.HopAt = Time.time + StackRules.NextHop(Random.value);
-                if (!stack.Ship || StackRules.LimitedHop(StackRules.HopRoom(stack.Headroom, stack.Top, StackRules.OpenRoom), StackRules.HopHeight) > 0f)
+                if (StackRules.LimitedHop(StackRules.HopRoom(stack.Headroom, stack.Top, StackRules.OpenRoom), StackRules.HopHeight) > 0f)
                     stack.Riders[stack.Riders.Count - 1].Sync?.StackHopClientRpc();
             }
             if (!stack.Ship) RebaseCheck(stack, round, baseFacts);

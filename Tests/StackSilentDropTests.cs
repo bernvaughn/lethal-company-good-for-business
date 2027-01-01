@@ -28,6 +28,15 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void DropAllLeavesFromTheTopDown()
+        {
+            var src = Read("src/Slimes/StackHost.cs");
+            var m = Regex.Match(src, @"public static void DropAll\(.*?\n        \}", RegexOptions.Singleline);
+            Assert.True(m.Success);
+            Assert.Contains("StackRules.LeaveOrder(", m.Value);
+        }
+
+        [Fact]
         public void ForceReleaseTellsStackHostFirst()
         {
             var src = Read("src/Slimes/SlimeNetworkSync.cs");

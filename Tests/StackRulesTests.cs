@@ -40,8 +40,8 @@ namespace GoodForBusiness.Tests
             var c = Idle(); c.Fed = true; Assert.False(StackRules.MayRide(c));
         }
 
-        [Fact] public void Grown_base_takes_three_riders() { Assert.True(StackRules.MayBeBase(Idle(), 2)); Assert.False(StackRules.MayBeBase(Idle(), 3)); }
-        [Fact] public void Giant_base_takes_three_riders() { Assert.True(StackRules.MayBeBase(Idle(giant: true), 2)); Assert.False(StackRules.MayBeBase(Idle(giant: true), 3)); }
+        [Fact] public void Grown_base_takes_up_to_its_cap() { Assert.True(StackRules.MayBeBase(Idle(), 4)); Assert.False(StackRules.MayBeBase(Idle(), StackRules.MaxGrownRiders)); Assert.Equal(5, StackRules.MaxGrownRiders); }
+        [Fact] public void Giant_base_takes_up_to_its_cap() { Assert.True(StackRules.MayBeBase(Idle(giant: true), 7)); Assert.False(StackRules.MayBeBase(Idle(giant: true), StackRules.MaxGiantRiders)); Assert.Equal(8, StackRules.MaxGiantRiders); Assert.Equal(9, StackRules.MaxStack); }
         [Fact] public void Giant_at_the_deck_or_in_the_hull_is_no_base()
         {
             var a = Idle(giant: true); a.Aboard = true; Assert.False(StackRules.MayBeBase(a, 0));
@@ -59,7 +59,7 @@ namespace GoodForBusiness.Tests
 
         [Fact] public void No_base_when_all_smaller() => Assert.Equal(-1, StackRules.PickBase(Idle(1, 2f), new List<StackCandidate> { Cand(Idle(2, 1f)) }));
         [Fact] public void No_base_out_of_reach() => Assert.Equal(-1, StackRules.PickBase(Idle(1, 1f), new List<StackCandidate> { Cand(Idle(2, 2f), 0, 9f) }));
-        [Fact] public void No_base_when_full() => Assert.Equal(-1, StackRules.PickBase(Idle(1, 1f), new List<StackCandidate> { Cand(Idle(2, 2f), 3) }));
+        [Fact] public void No_base_when_full() => Assert.Equal(-1, StackRules.PickBase(Idle(1, 1f), new List<StackCandidate> { Cand(Idle(2, 2f), StackRules.MaxGrownRiders) }));
         [Fact] public void Equal_size_lower_id_is_base()
         {
             Assert.Equal(0, StackRules.PickBase(Idle(5, 1f), new List<StackCandidate> { Cand(Idle(2, 1f)) }));
@@ -153,7 +153,7 @@ namespace GoodForBusiness.Tests
             Assert.False(StackRules.Rebase(b, 0, new List<StackCandidate> { Cand(Idle(3, 2f)) }));
             Assert.False(StackRules.Rebase(b, 1, new List<StackCandidate> { Cand(Idle(3, 0.5f)) }));
             Assert.False(StackRules.Rebase(b, 1, new List<StackCandidate> { Cand(Idle(3, 2f), 1) }));
-            Assert.False(StackRules.Rebase(b, 3, new List<StackCandidate> { Cand(Idle(3, 2f)) }));
+            Assert.False(StackRules.Rebase(b, StackRules.MaxGrownRiders, new List<StackCandidate> { Cand(Idle(3, 2f)) }));
             Assert.False(StackRules.Rebase(Idle(2, 8f, true), 1, new List<StackCandidate> { Cand(Idle(3, 9f)) }));
         }
 
@@ -252,6 +252,8 @@ namespace GoodForBusiness.Tests
 
         [Theory]
         [InlineData(1.9f, 0)]
+        [InlineData(6f, 5)]
+        [InlineData(4.3f, 4)]
         [InlineData(2.1f, 1)]
         [InlineData(2.8f, 2)]
         [InlineData(3.5f, 3)]
@@ -268,6 +270,62 @@ namespace GoodForBusiness.Tests
                 if (StackRules.FitsUnder(headroom, top)) fit = n;
             }
             Assert.Equal(expected, fit);
+        }
+
+        [Theory]
+        [InlineData(true, 8)]
+        [InlineData(false, 5)]
+        public void Open_sky_grows_to_exactly_the_safety_cap(bool giant, int cap)
+        {
+            var slots = new List<StackSlot>();
+            int fit = 0;
+            for (int n = 1; n <= 20; n++)
+            {
+                if (!StackRules.MayBeBase(Idle(1, 2f, giant), n - 1)) break;
+                slots.Add(new StackSlot(0.8f, (ulong)n));
+                var seats = StackRules.SeatHeights(2f, slots);
+                if (StackRules.FitsUnder(StackRules.SurfaceHeadroom(false, 0f, 0f), StackRules.StackTop(2f, seats, 0.8f))) fit = n;
+            }
+            Assert.Equal(cap, fit);
+            Assert.Equal(cap, StackRules.RiderCap(giant));
+        }
+
+        [Fact]
+        public void A_low_surface_roof_stops_a_stack_like_a_ship_ceiling()
+        {
+            float head = StackRules.SurfaceHeadroom(true, 2.5f, 0f);
+            Assert.Equal(2.5f, head, 3);
+            var slots = new List<StackSlot> { new StackSlot(0.8f, 1), new StackSlot(0.8f, 2), new StackSlot(0.8f, 3) };
+            var seats = StackRules.SeatHeights(0.8f, slots);
+            Assert.False(StackRules.FitsUnder(head, StackRules.StackTop(0.8f, seats, 0.8f)));
+            Assert.Equal(StackRules.OpenRoom, StackRules.SurfaceHeadroom(false, 0f, 0f));
+            Assert.Equal(0f, StackRules.SurfaceHeadroom(true, -1f, 0f));
+        }
+
+        [Fact]
+        public void Leave_order_is_top_first_and_landing_keeps_clear_of_players()
+        {
+            Assert.Equal(new[] { 4, 3, 2, 1, 0 }, StackRules.LeaveOrder(5));
+            Assert.Empty(StackRules.LeaveOrder(0));
+            Assert.False(StackRules.LandingClearOfPlayers(0.4f));
+            Assert.True(StackRules.LandingClearOfPlayers(float.PositiveInfinity));
+        }
+
+        [Fact]
+        public void Every_leave_reason_applies_to_a_capped_stack_rider()
+        {
+            // The reason is per rider, so it does not depend on the height of the stack.
+            var rider = new StackFacts { Grown = true, ShipLanded = true, Resting = true, Size = 1f };
+            var b = rider; b.TooBig = true; b.Id = 9;
+            var job = rider; job.HasJob = true;
+            var mon = rider; mon.MonsterNear = true;
+            var rec = rider; rec.Recall = true;
+            Assert.Equal(StackLeave.Job, StackRules.BreakReason(job, b, false, false));
+            Assert.Equal(StackLeave.Monster, StackRules.BreakReason(mon, b, false, false));
+            Assert.Equal(StackLeave.Recall, StackRules.BreakReason(rec, b, false, false));
+            Assert.Equal(StackLeave.BaseMoved, StackRules.BreakReason(rider, b, false, true));
+            var launch = b; launch.Launching = true;
+            Assert.Equal(StackLeave.GiantBusy, StackRules.BreakReason(rider, launch, false, false));
         }
 
         [Fact]
