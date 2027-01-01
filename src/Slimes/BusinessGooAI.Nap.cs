@@ -243,7 +243,7 @@ namespace GoodForBusiness.Slimes
                 ModLog.DebugRepeat("nap|end|" + why, $"Slime nap end ({why}).", 5);
         }
 
-        private bool NapOnShip(StartOfRound round) => NapRules.OnShip(IsFloating, IsTooBig, InFacility || IsAway, !IsFloating && IsAboard(round));
+        internal bool NapOnShip(StartOfRound round) => NapRules.OnShip(IsFloating, IsTooBig, InFacility || IsAway, !IsFloating && IsAboard(round));
 
         /// <summary>
         /// Host, from the shared ticker. True with the reason when this napper must wake now. Cheap: flags, players, monsters, one signal version.
