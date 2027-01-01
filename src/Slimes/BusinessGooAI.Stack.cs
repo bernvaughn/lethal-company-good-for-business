@@ -49,7 +49,7 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>Host only. True while this slime runs a job of its own.</summary>
-        private bool StackHasJob => ParadeHost.IsMember(this) || OnTrip || _gh.Active || _jf.Active || FleaTarget != null || MedicTarget != null || _dTarget != null || DistractActive;
+        private bool StackHasJob => OnTrip || _gh.Active || _jf.Active || FleaTarget != null || MedicTarget != null || _dTarget != null || DistractActive;
 
         /// <summary>Host only. The facts the stack rules need. <paramref name="monster"/> is the nearest threat in metres.</summary>
         internal StackFacts StackFactsNow(StartOfRound round, float monster, bool asRider)
@@ -104,8 +104,6 @@ namespace GoodForBusiness.Slimes
         internal void DropRiders(string why)
         {
             if (IsServer && StackHost.HasRiders(this)) StackHost.DropAll(this, why);
-            // Every reason but the plain hop (a leader hops all the time) also takes the slime out of a parade.
-            if (IsServer && ParadeRules.LeavesParade(why)) ParadeHost.Leave(this, ParadeLeave.Job);
         }
 
         internal void StackLease()

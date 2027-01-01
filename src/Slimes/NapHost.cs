@@ -178,8 +178,8 @@ namespace GoodForBusiness.Slimes
                 BusinessGooAI.HerdTick(round);
                 var edge = Watch.Update(round.inShipPhase, round.shipHasLanded, round.hangarDoorsClosed, round.shipIsLeaving);
                 if ((edge & ShipEdge.LandingStart) != 0) WakeAll(WakeReason.Landing);
-                else if ((edge & ShipEdge.TakeOff) != 0) { WakeAll(WakeReason.TakeOff); ParadeHost.EndAll(ParadeLeave.TakeOff); }
-                if (ShipRecall.Active) { WakeAll(WakeReason.Recall); ParadeHost.EndAll(ParadeLeave.Recall); }
+                else if ((edge & ShipEdge.TakeOff) != 0) { WakeAll(WakeReason.TakeOff); }
+                if (ShipRecall.Active) { WakeAll(WakeReason.Recall); }
                 if (Nappers.Count == 0) { _prev = now; return; }
                 float prev = _prev < 0f ? now - Time.deltaTime : _prev;
                 _prev = now;
