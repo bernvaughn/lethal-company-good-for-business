@@ -4,6 +4,10 @@ A Lethal Company mod. Find slime eggs, hatch them, feed them scrap and get a hel
 
 Nothing you feed a slime is wasted. A grown slime that dies leaves a Dead Slime worth 80% of everything it ate, and food counts double. A slime raised on food can pay back more scrap than it cost.
 
+![A Lantern Slime and a Distraction Slime on the ship, with a third slime napping behind them](https://raw.githubusercontent.com/bernvaughn/lethal-company-good-for-business/main/docs/screenshots/slimes-on-the-ship.png)
+
+![A giant Bee Lover Slime asleep and drifting in orbit](https://raw.githubusercontent.com/bernvaughn/lethal-company-good-for-business/main/docs/screenshots/sleeping-giant-in-orbit.png)
+
 > **Status: first public release.** The owner has play-tested it in single player across many moons. Multiplayer with friends is being tested now, so expect rough edges there and with very large herds. Report problems on [GitHub issues](https://github.com/bernvaughn/lethal-company-good-for-business/issues).
 
 ## Install
