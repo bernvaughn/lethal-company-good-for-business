@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### Napping slime invites a rider (play test 2027-01-01, build 6616a3e)
+
+- The sleeper decides. `BeginNap` enrolls the host in `StackHost`'s `StackInviteQueue` (pure, `src/Logic`); `WakeNap`, `NapHandToSeat` and `OnDespawn` remove it. `StackHost.Tick` runs `InviteTick` before the `ByBase.Count == 0` return, or no first stack would ever form. At most `InvitesPerFrame` (2) hosts per frame, oldest due first; each retries in 15 to 30 s (`NextInvite`).
+- `StackRules.MayBeInvited` is `MayRide` plus the new facts `Dancing, Fleeing, SuperJump, Riding, HasRiders, CooldownOver`. `MayRide` and `PickBase` are unchanged. `InviteCheck` gives the pure refusal (`InviteRefusal`). `InviteFactsNow` counts resting or napping as idle and reads the job, dance, flee and super jump terms from the same expressions as `NapFacts`.
+- A napping guest: `Join` calls `NapHandToSeat` before `TryHold`, because `TryHold` itself would wake the napper (`WakeReason.Hold`). The network bool stays true, and `NappingRiders` is counted by hand because `SetRiderNap` skips a bool that is already set.
+- Blocked: `ShipStackSpot.BlockedBy` says station or lane; `ShipStackSpots` keeps a label per station and `BlockedWhy` adds `Opening`. Finding, not changed: the lane half-width is `PlayerWidth` (1.0 m) on each side (a 2 m lane plus the body radius) though the comment says half a player; half a player (0.5 m) would leave a 1 m walkway. The station discs are 1.2 m plus the body radius; the opening margin is 0.5 m plus the body radius. The deck sim (a model) blocks hosts mostly at stations, then the door lane. The real list comes from the new log line in the next play test.
+- Not play-tested.
+### LethalThings teleporter pad moves slimes (2027-01-01, build 6616a3e)
+
+- Reloaded 0.11.9 catches a creature in a host-only `OnTriggerStay` (tag `Enemy` plus `EnemyAICollisionDetect`), picks `insideAINodes[random]` then a 10 m navmesh sphere, and calls static `TeleportEnemy` after 2 s. `BusinessGooAI` skips `EnemyAI.Update` and hops by itself, so the write was undone. Facts: wiki `lethalthings-teleporter-trap-internals`.
+- `Compat/LethalThingsTeleporter.cs`: prefix on the trigger (leaves out slimes `PadRules.CanGo` refuses), postfix on `TeleportEnemy` (host: `BusinessGooAI.PadMoved`), postfixes on spawn/despawn keep the live pads. `PadMoved` ignores the trap's second call for the same spot (`PadRepeat`; the trap has already written the position on its first call, so the last handled spot decides, and a prefix keeps the `from` place), ends riders and the hop, reuses `Teleport(..., inside: true)` with mode and hold put back, and resets the stuck counters (`PadResetCounters`). `PadLandedClientRpc` ends the hop and plays the squash on every peer.
+- `TeleporterPadBabies` (host): a loose baby inside a pad's box calls the trap's `PlayPrimeServerRpc`, waits the charge-up, picks the spot like the trap and places it with `PlaceAtClientRpc` plus a beam-up sound. A held item follows its holder (`GrabbableObject.LateUpdate`), so a held baby needs nothing.
+- Not proven in game: that the layer 21 pad trigger reports the slime's hit box. Debug line `Teleporter pad sees a slime` shows it. Not play-tested.
 ### Ship stack at take-off (play test 2027-01-01, build 6616a3e)
 
 - `GooRoundEnd.Before` skips ship riders and calls `StackHost.Leave(RoundEnd)` for surface riders. `SlimeNetworkSync.ForceRelease`, the player pickup branch and the take-off leave-behind branch tell StackHost first. `StackHost.RemoveRider` is the only place `ByRider` loses a rider and writes the leave line.

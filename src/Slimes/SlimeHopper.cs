@@ -597,6 +597,13 @@ namespace GoodForBusiness.Slimes
         /// <summary>Host only. Stops a hop in flight when the API captures the slime.</summary>
         internal void CancelForCapture() => Cancel();
 
+        /// <summary>Every peer. A teleporter pad moved the slime: the hop in flight ends and the landing squash plays.</summary>
+        internal void CancelForPad()
+        {
+            Cancel();
+            _landedAt = Time.time;
+        }
+
         private void Cancel()
         {
             _arcRunning = false;
