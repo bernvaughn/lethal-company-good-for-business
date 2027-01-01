@@ -24,15 +24,57 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
-        public void BeamSettleReachesZeroTheShortWay()
+        public void BeamRightingReachesZeroTheShortWay()
         {
-            Assert.Equal(40f, SuperJumpPose.SettleDegrees(40f, 0f), 3);
-            Assert.Equal(0f, SuperJumpPose.SettleDegrees(40f, SuperJumpPose.WobbleSeconds), 3);
-            Assert.Equal(0f, SuperJumpPose.SettleDegrees(170f, 5f), 3);
-            float mid = SuperJumpPose.SettleDegrees(170f, 0.1f);
+            Assert.Equal(40f, SuperJumpPose.RightingDegrees(40f, 0f), 3);
+            Assert.Equal(0f, SuperJumpPose.RightingDegrees(40f, SuperJumpPose.RightingSeconds), 3);
+            Assert.Equal(0f, SuperJumpPose.RightingDegrees(170f, 5f), 3);
+            float mid = SuperJumpPose.RightingDegrees(170f, 0.1f);
             Assert.InRange(mid, 0f, 170f);
-            Assert.Equal(-10f, SuperJumpPose.SettleDegrees(350f, 0f), 3);
-            Assert.InRange(SuperJumpPose.SettleDegrees(350f, 0.1f), -10f, 0f);
+            Assert.Equal(-10f, SuperJumpPose.RightingDegrees(350f, 0f), 3);
+            Assert.InRange(SuperJumpPose.RightingDegrees(350f, 0.1f), -10f, 0f);
+        }
+
+        private static float AngleBetweenBodyAndBeam(float degrees)
+        {
+            var body = System.Numerics.Vector3.Transform(new System.Numerics.Vector3(0, 1, 0),
+                System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitX, degrees * (float)System.Math.PI / 180f));
+            var b = SuperJumpPose.BeamDirection(degrees);
+            var beam = new System.Numerics.Vector3(b.X, b.Y, b.Z);
+            float d = System.Math.Max(-1f, System.Math.Min(1f, System.Numerics.Vector3.Dot(body, beam)));
+            return (float)(System.Math.Acos(d) * 180.0 / System.Math.PI);
+        }
+
+        [Fact]
+        public void BeamFollowsBodyThroughTakeOffFlightTouchdownAndSquash()
+        {
+            var tilt = new SuperJumpTilt();
+            float dt = 1f / 60f, now = 0f;
+            for (int i = 0; i < 90; i++, now += dt) { tilt.Fly(SuperJumpPose.TumbleDegrees(now)); Assert.True(AngleBetweenBodyAndBeam(tilt.Degrees) < 1f); }
+            tilt.Land(now);
+            float landAt = now;
+            for (; now - landAt < SuperJumpPose.WobbleSeconds + dt; now += dt)
+            {
+                float deg = tilt.Tick(now);
+                Assert.True(AngleBetweenBodyAndBeam(deg) < 1f);
+                Assert.Equal(deg, tilt.Degrees);
+            }
+            Assert.Equal(0f, tilt.Degrees);
+        }
+
+        [Fact]
+        public void BeamIsUprightOnTheFrameTheBodyIs()
+        {
+            var tilt = new SuperJumpTilt();
+            tilt.Fly(120f); tilt.Land(1f);
+            float t = 1f;
+            while (tilt.Tick(t) != 0f) t += 1f / 60f;
+            Assert.True(t - 1f <= SuperJumpPose.RightingSeconds + 1f / 60f);
+            var d = SuperJumpPose.BeamDirection(tilt.Degrees);
+            Assert.Equal(1f, d.Y, 4); Assert.Equal(0f, d.Z, 4);
+            tilt.Fly(80f); tilt.Snap();
+            Assert.Equal(0f, tilt.Degrees);
+            Assert.Equal(1f, SuperJumpPose.BeamDirection(tilt.Degrees).Y, 4);
         }
 
         [Fact]
