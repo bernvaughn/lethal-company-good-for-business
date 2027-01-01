@@ -65,18 +65,49 @@ namespace GoodForBusiness.Tests
             Assert.Equal(1, cache.MaxBuildsPerFrame);
         }
 
-        [Fact]
-        public void ASearchEndedByTheLimitContinuesAndDoesNotRestart()
+        [Theory]
+        [InlineData(60f)]
+        [InlineData(144f)]
+        [InlineData(240f)]
+        public void ASearchEndedByTheLimitContinuesAtAnyFrameRate(float fps)
         {
             var g = new FloorSearchGate();
             g.NotePair(0f, 5f);
             Assert.Null(g.Check(0f, false));
             g.Begin(0f, false);
-            g.EndedByLimit(0f, 10, (1f, 0f, 1f), (9f, 9f), 6);
-            Assert.Null(g.Check(0.06f, false)); // soon, not 1 s
-            Assert.Equal(6, g.ResumeFrom(12, (1f, 0f, 1f), (9f, 9f)));
+            g.EndedByLimit(0f, (1f, 0f, 1f), (9f, 9f), 6);
+            float dt = 1f / fps;
+            float t = 0f;
+            while (g.Check(t, false) != null) t += dt; // the next turn comes after the short delay
+            Assert.InRange(t, FloorSearchGate.ContinueDelay, FloorSearchGate.ContinueDelay + dt);
+            Assert.Equal(6, g.ResumeFrom(t, (1f, 0f, 1f), (9f, 9f)));
             // the slime moved: start at zero
-            Assert.Equal(0, g.ResumeFrom(13, (3f, 0f, 1f), (9f, 9f)));
+            Assert.Equal(0, g.ResumeFrom(t + dt, (3f, 0f, 1f), (9f, 9f)));
+        }
+
+        [Fact]
+        public void ProgressOlderThanTheWindowIsDropped()
+        {
+            var g = new FloorSearchGate();
+            g.NotePair(0f, 5f);
+            g.Begin(0f, false);
+            g.EndedByLimit(0f, (1f, 0f, 1f), (9f, 9f), 6);
+            Assert.Equal(0, g.ResumeFrom(FloorSearchGate.ContinueSeconds + 0.1f, (1f, 0f, 1f), (9f, 9f)));
+        }
+
+        [Fact]
+        public void ALimitEndAtCandidateZeroBacksOff()
+        {
+            var g = new FloorSearchGate();
+            g.NotePair(0f, 5f);
+            g.Begin(0f, false);
+            g.EndedByLimit(0f, (0f, 0f, 0f), (1f, 1f), 0); // the door gate used the whole turn
+            Assert.Equal(1, g.Refusals);
+            Assert.NotNull(g.Check(0.5f, false));
+            g.Begin(1.1f, false);
+            g.EndedByLimit(1.1f, (0f, 0f, 0f), (1f, 1f), 0);
+            Assert.Equal(2, g.Refusals);
+            Assert.NotNull(g.Check(2.5f, false)); // 2 s wait
         }
 
         [Fact]
@@ -85,10 +116,11 @@ namespace GoodForBusiness.Tests
             var g = new FloorSearchGate();
             g.NotePair(0f, 5f);
             g.Begin(0f, false);
-            g.EndedByLimit(0f, 1, (0f, 0f, 0f), (1f, 1f), 3);
+            g.EndedByLimit(0f, (0f, 0f, 0f), (1f, 1f), 3);
+            Assert.Equal(0, g.Refusals);
             g.Begin(0.06f, false);
-            g.EndedByLimit(0.06f, 2, (0f, 0f, 0f), (1f, 1f), 3); // no step forward
-            Assert.Equal(FloorSkip.Wait, g.Check(0.5f, false));
+            g.EndedByLimit(0.06f, (0f, 0f, 0f), (1f, 1f), 3); // no step forward
+            Assert.Equal(FloorSkip.Backoff, g.Check(0.5f, false));
             Assert.Equal(1, g.Refusals);
         }
 

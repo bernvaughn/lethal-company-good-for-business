@@ -172,7 +172,7 @@ namespace GoodForBusiness.Slimes
                 if (!clear && blocker == null) blocker = hit;
                 return clear;
             }
-            _pickProgress.Next = _search.ResumeFrom(Time.frameCount, (pos.x, pos.y, pos.z), (target.x, target.z));
+            _pickProgress.Next = _search.ResumeFrom(Time.time, (pos.x, pos.y, pos.z), (target.x, target.z));
             int pick;
             using (FrameWatch.Time("floor jump search > candidates"))
                 pick = FloorJump.Pick(spots, (pos.x, pos.y, pos.z), (_floorDest.x, _floorDest.z), r,
@@ -183,7 +183,7 @@ namespace GoodForBusiness.Slimes
             {
                 // The turn limit ended the search. It continues at the next candidate on a later turn. It never starts again from zero.
                 SearchStats.EndedByLimit();
-                _search.EndedByLimit(Time.time, Time.frameCount, (pos.x, pos.y, pos.z), (target.x, target.z), _pickProgress.Next);
+                _search.EndedByLimit(Time.time, (pos.x, pos.y, pos.z), (target.x, target.z), _pickProgress.Next);
                 return false;
             }
             _search.Finished();

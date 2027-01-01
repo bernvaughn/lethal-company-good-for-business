@@ -8,7 +8,7 @@ namespace GoodForBusiness.Logic
     /// </summary>
     public sealed class FloorSearchGate
     {
-        public const float ContinueFrames = 4;
+        public const float ContinueSeconds = 0.5f;
         public const float ContinueMeters = 0.05f;
         public const float ContinueDelay = 0.05f;
 
@@ -17,7 +17,8 @@ namespace GoodForBusiness.Logic
         private int _pair = int.MinValue;
         private bool _stuckTried;
         private (float x, float y, float z, float tx, float tz) _at;
-        private int _resumeNext, _resumeFrame = -1000;
+        private int _resumeNext;
+        private float _resumeTime = float.NegativeInfinity;
 
         public int Refusals => _backoff.Refusals;
 
@@ -67,22 +68,31 @@ namespace GoodForBusiness.Logic
         /// <summary>The search jumped.</summary>
         public void Succeeded() { Reset(); }
 
-        /// <summary>The turn limit ended the search after <paramref name="reached"/> candidates. It continues there, soon, if the slime and target still stand.</summary>
-        public void EndedByLimit(float now, int frame, (float x, float y, float z) pos, (float x, float z) target, int reached)
+        /// <summary>The turn limit ended the search after <paramref name="reached"/> candidates. It continues there, soon, if the slime and target still stand.
+        /// A repeat that takes no step forward counts as a refusal (1, 2, 4, 8 s), the first stop at candidate 0 too.</summary>
+        public void EndedByLimit(float now, (float x, float y, float z) pos, (float x, float z) target, int reached)
         {
-            bool moved = reached > _resumeNext;
+            bool forward = reached > _resumeNext;
             _at = (pos.x, pos.y, pos.z, target.x, target.z);
-            _resumeNext = reached;
-            _resumeFrame = frame;
-            if (moved || reached == 0) _next = now + ContinueDelay; // the spot list is cached, so the next turn is cheap
-            else { _backoff.Refused(now); _resumeNext = 0; }
+            _resumeTime = now;
+            if (forward)
+            {
+                _resumeNext = reached;
+                _next = now + ContinueDelay; // the spot list is cached, so the next turn is cheap
+            }
+            else
+            {
+                _resumeNext = 0;
+                _backoff.Refused(now);
+                _next = now;
+            }
         }
 
-        /// <summary>The candidate index to start at. 0 when the slime or target moved or the progress is old.</summary>
-        public int ResumeFrom(int frame, (float x, float y, float z) pos, (float x, float z) target)
+        /// <summary>The candidate index to start at. 0 when the slime or target moved or the progress is older than <see cref="ContinueSeconds"/> of game time.</summary>
+        public int ResumeFrom(float now, (float x, float y, float z) pos, (float x, float z) target)
         {
             if (_resumeNext <= 0) return 0;
-            bool fresh = frame - _resumeFrame <= ContinueFrames
+            bool fresh = now - _resumeTime <= ContinueSeconds
                 && Math.Abs(pos.x - _at.x) <= ContinueMeters && Math.Abs(pos.y - _at.y) <= ContinueMeters && Math.Abs(pos.z - _at.z) <= ContinueMeters
                 && Math.Abs(target.x - _at.tx) <= ContinueMeters && Math.Abs(target.z - _at.tz) <= ContinueMeters;
             if (!fresh) _resumeNext = 0;

@@ -313,15 +313,21 @@ namespace GoodForBusiness.Tests
                     if (how == FloorAnswer.Skipped) { stats.Skip(FloorSkip.FrameCap, false); g.Skipped(); continue; }
                     stats.Answer(how);
                     // The model of Pick: 8 candidates per turn, 32 in all, none is clear.
-                    int start = g.ResumeFrom(f, (0f, fromY, 0f), (9f, 9f));
+                    int start = g.ResumeFrom(now, (0f, fromY, 0f), (9f, 9f));
                     int end = start + candidatesPerTurn;
                     candidateChecks += Math.Min(end, candidates) - start;
-                    if (end < candidates) { stats.EndedByLimit(); g.EndedByLimit(now, f, (0f, fromY, 0f), (9f, 9f), end); reached[i] = end; }
+                    if (end < candidates) { stats.EndedByLimit(); g.EndedByLimit(now, (0f, fromY, 0f), (9f, 9f), end); reached[i] = end; }
                     else { g.Finished(); g.Refused(now); stats.Picked((ulong)i, -1); }
                 }
                 maxFullInFrame = Math.Max(maxFullInFrame, cache.Builds - fullBefore);
             }
             var c = stats.Landing;
+            // The old rule for the same 4 job slimes: a search cut by the turn limit restarted from zero and asked again on the next frame,
+            // and every ask built the spot list. 32 candidates at 8 per turn never finish, so every job slime asked on every frame.
+            long oldAsked = 0;
+            for (int f = 0; f < frames; f++) for (int i = 0; i < 4; i++) oldAsked++;
+            _out.WriteLine($"old rule: asked {oldAsked}, full {oldAsked}, from cache 0 (idle slimes: {44L * frames} asks if they had a floor target); new rule: checks {c.Asked - c.Idle}, searches run {c.Full + c.Cache}, full {cache.Builds}, from cache {c.Cache}");
+            Assert.True(cache.Builds * 100 < oldAsked);
             _out.WriteLine($"full {cache.Builds}, cache {c.Cache}, skipped {c.Skipped}, asked {c.Asked}, ended by limit {c.EndedByLimit}, candidate checks {candidateChecks}");
             Assert.Equal(0, idleAsks);
             Assert.True(maxFullInFrame <= 1, $"{maxFullInFrame} full searches in one frame");
