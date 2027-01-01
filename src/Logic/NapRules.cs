@@ -97,6 +97,9 @@ namespace GoodForBusiness.Logic
         /// <summary>A player near wakes a napper only off the ship.</summary>
         public static bool PlayerWakesNapper(bool playerNear, bool onShip) => playerNear && !onShip;
 
+        /// <summary>A close look wakes a napper only off the ship. Client and host both use this.</summary>
+        public static bool LookWakesNapper(bool lookNear, bool onShip) => lookNear && !onShip;
+
         public static bool PlayerWakes(float dx, float dz, float radius)
         {
             float r = PlayerWakeMeters + Math.Max(0f, radius);

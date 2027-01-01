@@ -1119,6 +1119,11 @@ namespace GoodForBusiness.Slimes
                     if (p == null || p.actualClientId != rpcParams.Receive.SenderClientId) continue;
                     if (!p.isPlayerControlled || p.isPlayerDead) return;
                     if (Vector3.Distance(p.transform.position, transform.position) > NapRules.LookWakeMeters + goo.BodyRadiusPublic) return;
+                    if (!NapRules.LookWakesNapper(true, goo.NapOnShip(round)))
+                    {
+                        ModLog.DebugRepeat("nap|look|ship", "Nap look ignored (on the ship).", 30);
+                        return;
+                    }
                     goo.WakeNap(WakeReason.Look);
                     return;
                 }

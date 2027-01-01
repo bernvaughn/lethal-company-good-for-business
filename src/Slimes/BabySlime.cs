@@ -185,7 +185,10 @@ namespace GoodForBusiness.Slimes
             if (_trigger != null && local != null && local.hoveringOverTrigger == _trigger && Time.time >= _nextNapWakeRpc)
             {
                 _nextNapWakeRpc = Time.time + 1f;
-                _sync!.NapWakeServerRpc();
+                var round = StartOfRound.Instance;
+                var goo = _sync!.Goo;
+                if (goo != null && round != null && !NapRules.LookWakesNapper(true, goo.NapOnShip(round))) return;
+                _sync.NapWakeServerRpc();
             }
         }
 
