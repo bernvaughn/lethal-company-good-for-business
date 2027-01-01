@@ -191,6 +191,7 @@ namespace GoodForBusiness.Slimes
         private bool RunKindJob(in TickValues tick)
         {
             var round = tick.Round;
+            if (Kind == SlimeType.Scout && IsServer) ScoutKeysHomeCheck(round);
             if (!tick.JobsOff && (Kind == SlimeType.Porter || Kind == SlimeType.Forager) && RunPorter(round, tick.TripMonster, tick.TripTurn)) return true;
             if (tick.HomeNow && Casino != null && Casino.Active) Casino.OnRecall();
             if (!tick.JobsOff && Kind == SlimeType.Casino && RunCasino(round)) return true;

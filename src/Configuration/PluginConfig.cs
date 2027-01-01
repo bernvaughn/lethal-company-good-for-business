@@ -86,6 +86,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<string> ScoutSlimeGrowthCost { get; }
         public ConfigEntry<string> ScoutSlimeStageGrowthCosts { get; }
         public ConfigEntry<bool> ScoutGoesInside { get; }
+        public ConfigEntry<bool> ScoutUnlocksDoors { get; }
+        public ConfigEntry<bool> ScoutCollectsKeys { get; }
         public ConfigEntry<float> ScoutWaitSeconds { get; }
         public ConfigEntry<float> ScoutHopPauseSeconds { get; }
         public ConfigEntry<float> ScoutScanRange { get; }
@@ -625,6 +627,10 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription(PerKindStagesText, null));
             ScoutGoesInside = Bind(config, "Scout Slime", "GoesInside", true,
                 "When true, a grown Scout Slime walks to a fire exit (or the main entrance when the moon has none) after the ship lands and goes into the facility. It never goes in on the Company moon.");
+            ScoutUnlocksDoors = Bind(config, "Scout Slime", "UnlocksDoors", true,
+                "When true, a grown Scout Slime unlocks and opens a locked door on or near its route. It needs no key and uses none up.");
+            ScoutCollectsKeys = Bind(config, "Scout Slime", "CollectsKeys", true,
+                "When true, a grown Scout Slime picks up loose keys it passes near in the facility, carries them and drops them on the ship floor when it comes home.");
             TrailMoteSeconds = Bind(config, "Scout Slime", "TrailMoteSeconds", 20f,
                 new ConfigDescription("Seconds one glowing mote of a too-big Scout Slime's scent trail lives. A size stage above the first too-big stage doubles it.", new AcceptableValueRange<float>(1f, 600f)));
             TrailSpacingMeters = Bind(config, "Scout Slime", "TrailSpacingMeters", 4f,

@@ -1478,6 +1478,24 @@ namespace GoodForBusiness.Slimes
             }
         }
 
+        /// <summary>Runs on one late joiner. A door a Scout unlocked shows unlocked and open. Vanilla does not resend lock state.</summary>
+        [ClientRpc]
+        public void ScoutDoorClientRpc(NetworkBehaviourReference doorRef, ClientRpcParams rpcParams = default)
+        {
+            try
+            {
+                _ = rpcParams; // read by the generated RPC code: targets one client
+                if (IsServer) return;
+                if (!doorRef.TryGet(out var b) || !(b is DoorLock door)) return;
+                if (door.isLocked) door.UnlockDoor();
+                door.SetDoorAsOpen(true);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.ScoutDoorClientRpc", faultEx);
+            }
+        }
+
         /// <summary>Runs on every peer. Makes a casino chip bag vanish at value 0, as one bought at the ATM does. Makes sure a scan shows it.</summary>
         [ClientRpc]
         public void CasinoChipClientRpc(NetworkObjectReference itemRef, int value, ClientRpcParams rpcParams = default)

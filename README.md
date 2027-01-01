@@ -36,7 +36,7 @@ Every player in the lobby needs the mod and the host's config.
 | Equipment | Blue, in a navy courier cap | Gives one random store item each time the ship lands. | |
 | Bee Lover | Yellow with black stripes and little wings | Jumps out to a free hive once a day and comes back with a Slimed Beehive. A too-big one takes every free hive. | |
 | Lantern | Amber, glowing, in an iron cage | A grown one goes into the facility and lights it. A too-big one stays by the ship with a sky beam, a searchlight on the nearest monster and glowing doors. | |
-| Scout | Mint green, in a ranger hat | A grown one walks through the facility to the main entrance. Follow it out. A too-big one leaves a trail of motes that shows the way. | |
+| Scout | Mint green, in a ranger hat | A grown one goes in by a random fire exit and walks to the main entrance. It opens locked doors with no key and carries loose keys home to the ship floor. Follow it out. A too-big one leaves a trail of motes that shows the way. | |
 | Porter | Olive backpack with a bedroll | Carries items that players dropped or ordered to the ship, and opens the dropship. A too-big one carries more, leaps to the dropship and spits the items into the ship. | |
 | Distraction | Hazard orange with a flashing beacon | Draws a chasing monster away from the crew, dancing as it goes. It holds turrets off. | |
 | Scavenger | A grey-green body bag | Hauls dead monster bodies and Dead Slimes to the ship. A too-big one brings back dead crewmates. | Sell Bodies |

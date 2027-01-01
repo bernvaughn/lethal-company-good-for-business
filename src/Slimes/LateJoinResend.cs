@@ -63,13 +63,21 @@ namespace GoodForBusiness.Slimes
                 if (goo == null) continue;
                 carried += goo.ResendCarryTo(sync, target);
             }
+            int doors = 0;
+            BusinessGooAI.ScoutUnlocked.RemoveAll(d => d == null);
+            foreach (var d in BusinessGooAI.ScoutUnlocked)
+            {
+                if (d.NetworkObject == null || !d.NetworkObject.IsSpawned) continue;
+                runner.ScoutDoorClientRpc(new NetworkBehaviourReference(d), target);
+                doors++;
+            }
             ChipBags.RemoveAll(b => b == null || b.NetworkObject == null || !b.NetworkObject.IsSpawned || b.scrapValue <= 0);
             foreach (var bag in ChipBags)
             {
                 runner.CasinoChipClientRpc(bag.NetworkObject, bag.scrapValue, target);
                 bags++;
             }
-            ModLog.Debug($"Late join: sent {carried} carried items and {bags} chips bags to client {clientId}.");
+            ModLog.Debug($"Late join: sent {carried} carried items, {doors} unlocked doors and {bags} chips bags to client {clientId}.");
         }
     }
 }

@@ -21,6 +21,8 @@ namespace GoodForBusiness.Slimes
         private const float ScanSeconds = 3f;
 
         private static readonly ClaimBook<GrabbableObject> Claimed = new ClaimBook<GrabbableObject>();
+        /// <summary>True when a Porter or Forager has claimed the item for a run.</summary>
+        internal static bool IsClaimed(GrabbableObject g) => Claimed.HolderOf(g) != 0;
         /// <summary>Runs that are on a job now, by slime id. A claim of any other owner is free.</summary>
         private static readonly Dictionary<int, PorterRun> Live = new Dictionary<int, PorterRun>();
         private static readonly TrapWatch Watch = new TrapWatch();
