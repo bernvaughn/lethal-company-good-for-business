@@ -12,9 +12,10 @@ namespace GoodForBusiness.Logic
         /// A grown baby becomes a creature wherever it is: ship, ground or water. It waits while captured or ejecting.
         /// A held baby leaves the hand first. There is no ship input by design.
         /// </summary>
-        public static BecomeVerdict CheckBecome(bool grown, bool captured, bool ejecting, bool heldByPlayer, bool heldByEnemy)
+        public static BecomeVerdict CheckBecome(bool grown, bool captured, bool ejecting, bool heldByPlayer, bool heldByEnemy, bool justGrabbed = false)
         {
             if (!grown || captured || ejecting) return BecomeVerdict.Wait;
+            if (heldByPlayer && justGrabbed) return BecomeVerdict.Wait;
             return heldByPlayer || heldByEnemy ? BecomeVerdict.DropFirst : BecomeVerdict.Become;
         }
 

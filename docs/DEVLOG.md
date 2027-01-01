@@ -5,6 +5,13 @@
 ### Taller slime stacks (2027-01-01, build 6616a3e)
 
 - Caps 8 (giant) and 5 (grown) replace 3/3. The surface measures headroom with one sphere cast (`StackHost.SurfaceHeadroomFor`); the fit path (`StackTop` + `FitsUnder`) is shared with the ship. The hidden break: the client seat table had 4 slots, so seat 4 and up lost the nap squash. Now `MaxStack = cap + 1`. Benchmarks: wake checks per napper are flat in stack height; one cast per stack formed. Feed reach ends at rider 4 on the largest giant; scan range (10 m) covers all 8 from beside the base. Not play-tested.
+### Napping slime invites a rider (play test 2027-01-01, build 6616a3e)
+
+- The sleeper decides. `BeginNap` enrolls the host in `StackHost`'s `StackInviteQueue` (pure, `src/Logic`); `WakeNap`, `NapHandToSeat` and `OnDespawn` remove it. `StackHost.Tick` runs `InviteTick` before the `ByBase.Count == 0` return, or no first stack would ever form. At most `InvitesPerFrame` (2) hosts per frame, oldest due first; each retries in 15 to 30 s (`NextInvite`).
+- `StackRules.MayBeInvited` is `MayRide` plus the new facts `Dancing, Fleeing, SuperJump, Riding, HasRiders, CooldownOver`. `MayRide` and `PickBase` are unchanged. `InviteCheck` gives the pure refusal (`InviteRefusal`). `InviteFactsNow` counts resting or napping as idle and reads the job, dance, flee and super jump terms from the same expressions as `NapFacts`.
+- A napping guest: `Join` calls `NapHandToSeat` before `TryHold`, because `TryHold` itself would wake the napper (`WakeReason.Hold`). The network bool stays true, and `NappingRiders` is counted by hand because `SetRiderNap` skips a bool that is already set.
+- Blocked: `ShipStackSpot.BlockedBy` says station or lane; `ShipStackSpots` keeps a label per station and `BlockedWhy` adds `Opening`. Finding, not changed: the lane half-width is `PlayerWidth` (1.0 m) on each side (a 2 m lane plus the body radius) though the comment says half a player; half a player (0.5 m) would leave a 1 m walkway. The station discs are 1.2 m plus the body radius; the opening margin is 0.5 m plus the body radius. The deck sim (a model) blocks hosts mostly at stations, then the door lane. The real list comes from the new log line in the next play test.
+- Not play-tested.
 ### LethalThings teleporter pad moves slimes (2027-01-01, build 6616a3e)
 
 - Reloaded 0.11.9 catches a creature in a host-only `OnTriggerStay` (tag `Enemy` plus `EnemyAICollisionDetect`), picks `insideAINodes[random]` then a 10 m navmesh sphere, and calls static `TeleportEnemy` after 2 s. `BusinessGooAI` skips `EnemyAI.Update` and hops by itself, so the write was undone. Facts: wiki `lethalthings-teleporter-trap-internals`.

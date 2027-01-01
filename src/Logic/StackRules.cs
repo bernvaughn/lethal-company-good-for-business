@@ -21,6 +21,8 @@ namespace GoodForBusiness.Logic
         public bool InRoom;
         public bool Grown, TooBig, Dead, HasJob, MonsterNear, InFacility, Aboard, InHull, ShipLanded, Recall;
         public bool Resting, Hopping, Floating, InChain, Launching, Held, Scared, HurtRecent, Fed;
+        /// <summary>Only an invite reads these (<see cref="StackRules.MayBeInvited"/>): a slime busy in a way the rider's own idle try never meets.</summary>
+        public bool Dancing, Fleeing, SuperJump, Riding, HasRiders, CooldownOver;
         /// <summary>Dome height in metres, no hat. Larger sits lower in the stack.</summary>
         public float Size;
         public ulong Id;
@@ -161,6 +163,42 @@ namespace GoodForBusiness.Logic
                 if (best < 0 || Better(c, candidates[best])) best = i;
             }
             return best;
+        }
+
+        // ---- The invite: a napping host asks a neighbour onto its head ----
+
+        /// <summary>Why a napping host did not seat a guest. The counts go in the debug log.</summary>
+        public enum InviteRefusal { None, HostNotBase, HostBlocked, Busy, Larger, Full, Far, OtherFloor, TooLow, Monster, HoldRefused }
+
+        /// <summary>Invites the host sends per frame for the whole herd.</summary>
+        public const int InvitesPerFrame = 2;
+        /// <summary>Guests one invite tries before it gives up until the next retry.</summary>
+        public const int InviteTries = 3;
+        public const float InviteRetryMin = 15f, InviteRetryMax = 30f;
+
+        /// <summary>Seconds until a napping host invites again. <paramref name="roll"/> is 0 to 1.</summary>
+        public static float NextInvite(float roll) => InviteRetryMin + Clamp01(roll) * (InviteRetryMax - InviteRetryMin);
+
+        /// <summary>
+        /// A slime the invite may lift onto a head. The caller sets Resting for a resting or napping slime. Everything that keeps a slime off
+        /// a stack keeps it from being invited, and so do a dance, a flight, a super jump, a seat already taken and riders of its own.
+        /// </summary>
+        public static bool MayBeInvited(in StackFacts guest, StackPlace place) =>
+            MayRide(guest, place) && !guest.Dancing && !guest.Fleeing && !guest.SuperJump && !guest.Riding && !guest.HasRiders && guest.CooldownOver;
+
+        /// <summary>
+        /// The refusal of one host and guest pair from their facts alone, or None. The host's Resting fact is set by the caller (napping counts).
+        /// Size order: the host must be larger than the guest (a giant on the surface takes any size). Monsters and the ship fit are the caller's.
+        /// </summary>
+        public static InviteRefusal InviteCheck(in StackFacts host, int hostRiders, in StackFacts guest, float distance, bool otherFloor, StackPlace place)
+        {
+            if (!MayBeBase(host, 0, place)) return InviteRefusal.HostNotBase;
+            if (!MayBeInvited(guest, place)) return InviteRefusal.Busy;
+            if (!host.TooBig && !Larger(host, guest)) return InviteRefusal.Larger;
+            if (!MayBeBase(host, hostRiders, place)) return InviteRefusal.Full;
+            if (otherFloor) return InviteRefusal.OtherFloor;
+            if (distance > (place == StackPlace.Ship ? ShipJoinReach : JoinReach)) return InviteRefusal.Far;
+            return InviteRefusal.None;
         }
 
         private static bool Larger(in StackFacts a, in StackFacts b) => a.Size > b.Size || (a.Size == b.Size && a.Id < b.Id);
@@ -347,6 +385,15 @@ namespace GoodForBusiness.Logic
             var ci = System.Globalization.CultureInfo.InvariantCulture;
             return "Ship stack refused (" + why + (detail.Length > 0 ? ": " + detail : "") + "): " + total.ToString(ci) + " so far, " + counts + ".";
         }
+
+        /// <summary>The refusal line with the invite counts after it: "invites sent 9, accepted 3, refused Busy 4, Far 2".</summary>
+        public static string RefusalLine(ShipJoinRefusal why, int total, string counts, string detail, string invites) =>
+            RefusalLine(why, total, counts, detail).TrimEnd('.') + "; " + invites + ".";
+
+        /// <summary>The invite part of the log line. <paramref name="refused"/> is the refusal text, most frequent first, or empty.</summary>
+        public static string InviteText(int sent, int accepted, string refused) =>
+            "invites sent " + sent.ToString(System.Globalization.CultureInfo.InvariantCulture) + ", accepted " + accepted.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + ", refused " + (refused.Length > 0 ? refused : "none");
 
         /// <summary>A base with room that sees a lone larger idle slime in reach breaks up: its slimes then join the larger base by size.</summary>
         public static bool Rebase(in StackFacts baseFacts, int riders, IReadOnlyList<StackCandidate> others)
