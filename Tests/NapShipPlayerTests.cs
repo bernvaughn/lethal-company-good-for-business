@@ -77,9 +77,9 @@ namespace GoodForBusiness.Tests
             while (root != null && !Directory.Exists(Path.Combine(root, "src"))) root = Path.GetDirectoryName(root);
             Assert.NotNull(root);
             var users = Directory.GetFiles(Path.Combine(root!, "src"), "*.cs", SearchOption.AllDirectories)
-                .Where(f => { var t = File.ReadAllText(f); return t.Contains("NapOnShip") || t.Contains("PlayerWakesNapper") || t.Contains("NapRules.OnShip") || t.Contains("input.OnShip"); })
+                .Where(f => { var t = File.ReadAllText(f); return t.Contains("NapOnShip") || t.Contains("PlayerWakesNapper") || t.Contains("LookWakesNapper") || t.Contains("NapRules.OnShip") || t.Contains("input.OnShip"); })
                 .Select(Path.GetFileName).OrderBy(x => x).ToArray();
-            Assert.Equal(new[] { "BusinessGooAI.Nap.cs", "NapRules.cs" }, users);
+            Assert.Equal(new[] { "BabySlime.cs", "BusinessGooAI.Nap.cs", "NapRules.cs", "SlimeNetworkSync.cs" }, users);
             var lines = File.ReadAllLines(Path.Combine(root!, "src", "Slimes", "BusinessGooAI.Nap.cs"));
             foreach (var l in lines.Where(l => l.Contains("WakeReason.Danger") || l.Contains("WakeReason.Rested") || l.Contains("WakeReason.Overlap")))
                 Assert.DoesNotContain("OnShip", l);
