@@ -331,7 +331,7 @@ namespace GoodForBusiness.Slimes
             RingSpots.TwoPassResult two;
             using (FrameWatch.Time("landing search")) two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => { bool ok = check.Valid(c, r, false); if (ok) IdleSpotHost.NoteMoon(SlimeLaunch.LandingId, check.GroundOf(c), r); return ok; },
                 (c, r) => check.Valid(c, r, true), minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap,
-                stop: () => queries.Exhausted || SliceTime.NowMs() - searchStart > searchGrant, aims: AimsOf(round, list));
+                stop: () => queries.Exhausted || SliceTime.NowMs() - searchStart > searchGrant, aims: AimsOf(round, list), seed: LandingScatter.Seed(SlimeLaunch.LandingId));
             var plan = two.Strict;
             _frontier.Advance(plan.BandCompleted);
             double sliceMs = SliceTime.NowMs() - started;
@@ -343,7 +343,7 @@ namespace GoodForBusiness.Slimes
             var next = LandingPlanSlices.Next(two.End, two.Left, _slices, _replans, secondsLeft, LandingProbeWait.Reserve(n));
             if (next.Action != PlanAction.Launch)
             {
-                ModLog.Debug($"Landing plan slice {_slices}: {two.Left} of {n} slimes without a spot, {plan.Rings} rings, {check.Points} points, searched to {plan.BandCompleted:0} m, {sliceMs:0} ms; {(next.Action == PlanAction.Replan ? $"limit reached, plans again in {LandingPlanSlices.ReplanDelay:0} s" : "goes on next frame")}.");
+                ModLog.Debug($"Landing plan slice {_slices}: {two.Left} of {n} slimes without a spot, {plan.Rings} rings, scatter reach {plan.Reach:0} m, {check.Points} points, searched to {plan.BandCompleted:0} m, {sliceMs:0} ms; {(next.Action == PlanAction.Replan ? $"limit reached, plans again in {LandingPlanSlices.ReplanDelay:0} s" : "goes on next frame")}.");
                 if (next.Action == PlanAction.Replan)
                 {
                     _replans++;
@@ -495,7 +495,7 @@ namespace GoodForBusiness.Slimes
             // The same two-pass rule as the first plan (strict, then probe-only), so a retry never places what the first plan could not.
             var two = RingSpots.PlanTwoPass(radii, hmin, hmax, (lane.x, lane.y), claimedLocal, (c, r) => { bool ok = check.Valid(c, r, false); if (ok) IdleSpotHost.NoteMoon(SlimeLaunch.LandingId, check.GroundOf(c), r); return ok; },
                 (c, r) => check.Valid(c, r, true), minD, firstMax, wideMax, WidenStep, Margin, RingSpots.CramGap,
-                stop: () => queries.Exhausted || SliceTime.NowMs() - sliceStart > roofGrant, startBand: frontier.Searched, aims: AimsOf(round, wait));
+                stop: () => queries.Exhausted || SliceTime.NowMs() - sliceStart > roofGrant, startBand: frontier.Searched, aims: AimsOf(round, wait), seed: LandingScatter.Seed(SlimeLaunch.LandingId, 1));
             frontier.Advance(two.Strict.BandCompleted);
             int moved = 0;
             var still = new List<int>();
