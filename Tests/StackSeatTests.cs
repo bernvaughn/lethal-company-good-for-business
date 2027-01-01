@@ -49,6 +49,48 @@ namespace GoodForBusiness.Tests
             Assert.Equal(y[1] + riders[1].SeatTop - 0.12f * 1f, y[2], 4);
         }
 
+        [Theory]
+        [InlineData(true, 8)]
+        [InlineData(false, 5)]
+        public void A_capped_stack_is_one_column_in_size_order(bool giant, int cap)
+        {
+            Assert.Equal(cap, StackRules.RiderCap(giant));
+            float b = StackRules.SeatTop(giant ? 10.8f : 3.6f, 1f);
+            var slots = new List<StackSlot>();
+            for (int i = 0; i < cap; i++) // sizes arrive unordered
+                slots = StackRules.Insert(slots, new StackSlot(0.6f + 0.1f * ((i * 3) % cap), (ulong)(i + 1)));
+            Assert.Equal(cap, slots.Count);
+            for (int i = 1; i < slots.Count; i++) Assert.True(slots[i - 1].Size >= slots[i].Size);
+            var y = StackRules.SeatHeights(b, slots);
+            for (int i = 1; i < y.Length; i++) Assert.Equal(y[i - 1] + slots[i - 1].SeatTop - 0.12f * slots[i].Size, y[i], 4);
+            for (int i = 1; i < y.Length; i++) Assert.True(y[i] > y[i - 1]);
+            float top = StackRules.StackTop(b, y, slots[slots.Count - 1].Size);
+            Assert.Equal(y[y.Length - 1] + slots[slots.Count - 1].Size * (1f + StackRules.HatAllowance), top, 4);
+            Assert.True(StackRules.MaxStack >= cap + 1); // the client seat table row holds base + riders
+            Assert.Equal(0.04f, StackRules.Sway(cap, 1.5707f / 1.3f, 0), 2); // sway stays at the small top value
+        }
+
+        [Fact]
+        public void Every_rider_of_the_tallest_stack_stays_in_scan_range_and_feed_reach_is_printed()
+        {
+            float b = StackRules.SeatTop(10.8f, 1f);
+            var slots = new List<StackSlot>();
+            for (int i = 0; i < StackRules.MaxGiantRiders; i++) slots.Add(new StackSlot(1.2f, 1.2f, (ulong)(i + 1)));
+            var y = StackRules.SeatHeights(b, slots);
+            const float eye = 1.6f, beside = 1f, scanRange = 10f; // a player stands at the foot of the base
+            float reach = InteractReach.Limit(3f);
+            int firstOut = -1;
+            for (int i = 0; i < y.Length; i++)
+            {
+                float top = y[i] + slots[i].SeatTop;
+                float node = y[i] + slots[i].SeatTop / 2f; // the scan node sits at mid body
+                float dist = (float)System.Math.Sqrt(beside * beside + (node - eye) * (node - eye));
+                Assert.True(dist <= scanRange, "rider " + (i + 1) + " is out of scan range: " + dist + ", top " + top);
+                if (firstOut < 0 && dist > reach) firstOut = i + 1;
+            }
+            System.Console.WriteLine("First rider out of feed reach on the largest giant: " + firstOut + " (seat top " + (firstOut > 0 ? y[firstOut - 1] + slots[firstOut - 1].SeatTop : 0f) + " m).");
+        }
+
         [Fact]
         public void Seat_top_ignores_hats()
         {

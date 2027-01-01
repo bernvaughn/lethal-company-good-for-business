@@ -49,14 +49,23 @@ namespace GoodForBusiness.Logic
 
     /// <summary>
     /// Pure rules for the idle slime stack: who may ride, who may be the base, the order, when a rider must hop off,
-    /// and the small happy arcs. No game types. Largest slime at the bottom, at most four in a stack (the base and three riders),
-    /// at most three riders on an idle giant.
+    /// and the small happy arcs. No game types. Largest slime at the bottom. The room above decides how tall a stack gets;
+    /// a safety cap of 8 riders on a giant and 5 on a grown base stops the rest.
     /// </summary>
     public static class StackRules
     {
-        public const int MaxStack = 4;
-        public const int MaxGrownRiders = MaxStack - 1;
-        public const int MaxGiantRiders = 3;
+        /// <summary>Safety cap: most riders on a grown base (looks, netcode, cost). The room above decides first.</summary>
+        public const int MaxGrownRiders = 5;
+        /// <summary>Safety cap: most riders on a giant base.</summary>
+        public const int MaxGiantRiders = 8;
+        /// <summary>Tallest column including the base. It sizes the client seat table.</summary>
+        public const int MaxStack = MaxGiantRiders + 1;
+        /// <summary>Metres one slot of a capped stack may need, for the length of the surface cast.</summary>
+        public const float CastPerSlot = 2f;
+        /// <summary>Length of the surface cast up: the tallest capped stack plus the ceiling gap.</summary>
+        public const float SurfaceCastMeters = MaxStack * CastPerSlot + CeilingGap;
+        /// <summary>A hop-off spot keeps this far from a living player, in metres.</summary>
+        public const float PlayerClearance = 1.0f;
         public const float JoinReach = 6f;
         public const float HopMin = 6f, HopMax = 15f;
         public const float WakeSeconds = 0.5f;
@@ -109,13 +118,30 @@ namespace GoodForBusiness.Logic
         public static bool MayRide(in StackFacts f, StackPlace place) => place == StackPlace.Ship ? f.Grown && IdleShip(f) : MayRide(f);
 
         public static bool MayBeBase(in StackFacts f, int riders, StackPlace place) =>
-            place == StackPlace.Ship ? f.Grown && IdleShip(f) && riders < MaxGrownRiders : MayBeBase(f, riders);
+            place == StackPlace.Ship ? f.Grown && IdleShip(f) && riders < RiderCap(false) : MayBeBase(f, riders);
+
+        /// <summary>The safety cap of riders for a base of this size.</summary>
+        public static int RiderCap(bool tooBig) => tooBig ? MaxGiantRiders : MaxGrownRiders;
+
+        /// <summary>Free metres above the base feet under open air or a roof. No hit: open sky.</summary>
+        public static float SurfaceHeadroom(bool hit, float hitY, float footY) => hit ? Math.Max(0f, hitY - footY) : OpenRoom;
+
+        /// <summary>Rider indexes in leave order: the top rider first, the lowest last.</summary>
+        public static int[] LeaveOrder(int count)
+        {
+            var o = new int[Math.Max(0, count)];
+            for (int i = 0; i < o.Length; i++) o[i] = o.Length - 1 - i;
+            return o;
+        }
+
+        /// <summary>A landing spot is clear of players when the nearest living one is at least <see cref="PlayerClearance"/> away.</summary>
+        public static bool LandingClearOfPlayers(float nearestPlayerMeters) => nearestPlayerMeters >= PlayerClearance;
 
         /// <summary>An idle grown or too-big slime on the surface may carry riders. A giant at the deck or in the hull never does.</summary>
         public static bool MayBeBase(in StackFacts f, int riders)
         {
             if (!f.Grown || !Idle(f)) return false;
-            return riders < (f.TooBig ? MaxGiantRiders : MaxGrownRiders);
+            return riders < RiderCap(f.TooBig);
         }
 
         /// <summary>
@@ -378,7 +404,7 @@ namespace GoodForBusiness.Logic
                 var o = others[i];
                 if (o.Facts.Id == baseFacts.Id || o.Distance > JoinReach || o.Riders != 0) continue;
                 if (!MayBeBase(o.Facts, 0) || o.Facts.TooBig) continue;
-                if (Larger(o.Facts, baseFacts) && riders + 1 <= MaxGrownRiders) return true;
+                if (Larger(o.Facts, baseFacts) && riders + 1 <= RiderCap(false)) return true;
             }
             return false;
         }

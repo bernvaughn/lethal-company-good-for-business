@@ -28,6 +28,27 @@ namespace GoodForBusiness.Tests
         }
 
         [Fact]
+        public void NoSurfaceJoinPassesOpenRoomAndInviteMeasuresTheRoof()
+        {
+            var src = Read("src/Slimes/StackHost.cs");
+            Assert.DoesNotContain("StackRules.OpenRoom)", Regex.Replace(src, @"[^\n]*(HopRoom|Headroom =)[^\n]*", ""));
+            var m = Regex.Match(src, @"private static void InviteFrom\(.*?\n        \}", RegexOptions.Singleline);
+            Assert.True(m.Success);
+            Assert.Contains("SurfaceHeadroomFor(", m.Value);
+            Assert.Contains("TopWith(", m.Value);
+            Assert.DoesNotContain("float headroom = StackRules.OpenRoom", m.Value);
+        }
+
+        [Fact]
+        public void DropAllLeavesFromTheTopDown()
+        {
+            var src = Read("src/Slimes/StackHost.cs");
+            var m = Regex.Match(src, @"public static void DropAll\(.*?\n        \}", RegexOptions.Singleline);
+            Assert.True(m.Success);
+            Assert.Contains("StackRules.LeaveOrder(", m.Value);
+        }
+
+        [Fact]
         public void ForceReleaseTellsStackHostFirst()
         {
             var src = Read("src/Slimes/SlimeNetworkSync.cs");

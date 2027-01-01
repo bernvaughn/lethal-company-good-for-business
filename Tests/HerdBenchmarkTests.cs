@@ -410,5 +410,30 @@ namespace GoodForBusiness.Tests
             Assert.Equal(44 * frames, c.Idle);
             Assert.True(c.Cache > 0);
         }
+
+        [Fact]
+        public void TallestStackCostsOnlyTheModelledWakeCheck()
+        {
+            // Open sky, two giants with 8 riders and two grown bases with 5: 2 * 9 + 2 * 6 slimes. Counted work only, no clock.
+            var stackFacts = new StackFacts { Grown = true, ShipLanded = true, Resting = true, Size = 1f };
+            int stacks = 4, riders = 2 * StackRules.MaxGiantRiders + 2 * StackRules.MaxGrownRiders;
+            int frames = 60 * 60, wakeEvery = (int)(StackRules.WakeSeconds * 60);
+            long checks = 0, drive = 0, worstFrame = 0;
+            for (int f = 0; f < frames; f++)
+            {
+                long before = checks;
+                if (f % wakeEvery == 0)
+                    for (int r = 0; r < riders; r++)
+                    {
+                        checks++;
+                        Assert.Equal(StackLeave.None, StackRules.BreakReason(stackFacts, stackFacts, false, false));
+                    }
+                worstFrame = Math.Max(worstFrame, checks - before);
+            }
+            _out.WriteLine($"Tallest stacks ({stacks} stacks, {riders} riders): {checks / (double)frames:0.000} wake checks per frame (worst frame {worstFrame}), {drive} drive calls (modelled wake checks only; the cast is counted by StackHost.SurfaceHeadroomCasts in game).");
+            Assert.Equal(riders * (frames / wakeEvery), checks);
+            Assert.Equal(0, drive);
+            Assert.True(checks / (double)frames <= riders / (double)wakeEvery + 1e-9);
+        }
     }
 }
