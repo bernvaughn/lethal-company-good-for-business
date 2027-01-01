@@ -1,0 +1,68 @@
+using System.Collections.Generic;
+using GameNetcodeStuff;
+using GoodForBusiness.Logic;
+using GoodForBusiness.Slimes;
+using HarmonyLib;
+using Unity.Netcode;
+using UnityEngine;
+
+namespace GoodForBusiness.Patches
+{
+    /// <summary>Host memory of when each item was picked up, for the feed guard.</summary>
+    [HarmonyPatch(typeof(PlayerControllerB), "GrabObjectClientRpc")]
+    internal static class GrabTimePatch
+    {
+        [HarmonyPostfix]
+        private static void Postfix(object[] __args)
+        {
+            try
+            {
+                foreach (var a in __args)
+                {
+                    if (a is NetworkObjectReference r && r.TryGet(out var no)) { HandStates.NoteGrabbed(no.NetworkObjectId); return; }
+                }
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("GrabTimePatch.Postfix", faultEx);
+            }
+        }
+    }
+
+    /// <summary>
+    /// If the grabbed item is gone while the grab animation flag is still set, the game's GrabObject coroutine threw and
+    /// never cleared its state. The local player would lose the interact key for good. Clear it like the end of GrabObject.
+    /// </summary>
+    [HarmonyPatch(typeof(PlayerControllerB), "Update")]
+    internal static class GrabRecoverPatch
+    {
+        private static readonly StuckGrab Watch = new StuckGrab();
+
+        [HarmonyPostfix]
+        private static void Postfix(PlayerControllerB __instance)
+        {
+            try
+            {
+                if (!__instance.IsOwner || !__instance.isPlayerControlled) return;
+                bool gone = __instance.currentlyGrabbingObject == null;
+                if (!Watch.Step(__instance.isGrabbingObjectAnimation, gone, Time.deltaTime)) return;
+                __instance.isGrabbingObjectAnimation = false;
+                __instance.currentlyGrabbingObject = null;
+                __instance.grabInvalidated = false;
+                var anim = __instance.playerBodyAnimator;
+                if (anim != null)
+                {
+                    anim.SetBool("Grab", false);
+                    anim.SetBool("GrabValidated", false);
+                    anim.SetBool("GrabInvalidated", false);
+                }
+                GhostSlots.Sweep(__instance);
+                ModLog.Warn("A grab never finished (the grabbed item is gone, likely destroyed during the pickup). Cleared isGrabbingObjectAnimation, currentlyGrabbingObject and grabInvalidated so the interact key works again.");
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("GrabRecoverPatch.Postfix", faultEx);
+            }
+        }
+    }
+}

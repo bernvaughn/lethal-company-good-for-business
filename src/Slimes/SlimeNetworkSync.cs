@@ -864,7 +864,7 @@ namespace GoodForBusiness.Slimes
             var round = StartOfRound.Instance;
             if (round == null || round.elevatorTransform == null) return;
             if (SessionGateHost.Closed && !_ignoreGate) return;
-            var verdict = Growth.CheckBecome(Grown.Value, IsCaptured, SlimeEjection.IsEjecting(this), item.isHeld, item.isHeldByEnemy);
+            var verdict = Growth.CheckBecome(Grown.Value, IsCaptured, SlimeEjection.IsEjecting(this), item.isHeld, item.isHeldByEnemy, item.isHeld && HandStates.HeldSeconds(item) < HandGuard.SettleSeconds);
             if (verdict == Growth.BecomeVerdict.Wait) return;
             if (!_growRetry.CanTry(Time.time)) return;
             if (verdict == Growth.BecomeVerdict.DropFirst) DropHeldClientRpc(false);
@@ -967,6 +967,7 @@ namespace GoodForBusiness.Slimes
                 if (!HoldRules.FeedAllowed(HoldKind, IsCaptured)) { LogRefused(act, "slime is captured", -1f, 0f); return; }
                 { var rider = GetComponent<BusinessGooAI>(); if (rider != null) { StackHost.OnFed(rider); } }
                 if (sender.currentlyHeldObjectServer != item) { LogRefused(act, "item not in hand", -1f, 0f); return; }
+                { var busy = HandStates.HostBusy(sender, item); if (busy != HandBusy.None) { LogRefused(act, "hand busy " + busy, -1f, 0f); return; } }
                 if (!InReach(sender, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
                 Goo?.NoteFed();
                 Goo?.WakeNap(WakeReason.Feed);
@@ -1655,6 +1656,7 @@ namespace GoodForBusiness.Slimes
                     if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
                 if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) { Skip("no sender"); return; }
                 if (sender.currentlyHeldObjectServer != item) { Skip("item not held"); return; }
+                if (HandStates.HostBusy(sender, item) != HandBusy.None) { Skip("hand busy"); return; }
                 if (!InReach(sender, out float dist, out float limit)) { LogRefused("Refuse", "out of reach", dist, limit); return; }
                 var verdict = CheckFeed(item, out _);
                 bool cook = CookAccepts(item, true);
