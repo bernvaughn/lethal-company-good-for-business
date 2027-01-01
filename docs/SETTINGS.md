@@ -201,7 +201,7 @@ When a player wins, the slime cheers: a happy face, a bouncing dance and a short
 | `LuckyFeedPaysChips` | true | A lucky feed pays part of its amount as a casino Chips bag near you. Needs the Lethal Casino Chips item. `false` keeps all of it as food. |
 | `VisitCasino` | true | On the Company moon a grown Casino Slime goes to the casino (Lethal Casino) and stands near the game a player uses. |
 | `ReactToGames` | true | A Casino Slime cheers a win, flinches at a loss and watches a game that runs. A baby reacts too. |
-| `LuckyCharm` | true | A grown Casino Slime that watches a player at a game slowly raises that player's casino luck. Needs Lethal Casino. Only the host's value counts. |
+| `LuckyCharm` | true | A grown Casino Slime that watches a player at a game (the same watching as its pose and its reaction: sent to that game, or within `CasinoWatchMeters` with a clear line) slowly raises that player's casino luck. Needs Lethal Casino. Only the host's value counts. |
 | `LuckyCharmStrength` | 1 | Multiplies the luck the charm gives. 0 gives nothing, 2 doubles it. Never above what the Lucky Pipe can give. Range 0 to 2. |
 | `WatchDistance` | 2.5 | How far from the player a watching Casino Slime stands, in metres (the middle of a 1 m ring). It stays out of the player's view of the game; in a tight room it stands up to 5 m away. Range 2 to 5. |
 | `WatchMeters` | 10 | How far from a game a Casino Slime reacts to it. It reacts to the nearest game that is played. Range 2 to 40. |
