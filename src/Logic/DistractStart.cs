@@ -25,6 +25,13 @@ namespace GoodForBusiness.Logic
         public static bool Triggers(bool chasing, float distToNearestPlayer, float speed, float reach)
             => chasing || distToNearestPlayer <= StartMeters(speed, reach);
 
+        /// <summary>A chase-only monster farther than this many seconds of its own walk from every player is not worth a super jump.</summary>
+        public const float FarChaseSeconds = 12f;
+
+        /// <summary>True when the monster is far from every player: beyond the notice distance and beyond FarChaseSeconds of its walk. No player means far.</summary>
+        public static bool FarFromCrew(float distToNearestPlayer, float speed, float noticeMeters)
+            => distToNearestPlayer > Math.Max(noticeMeters, Math.Max(0f, speed) * FarChaseSeconds);
+
         /// <summary>True when the monster is outside the reach of every slime, so no slime can help.</summary>
         public static bool OutOfReach(float distToNearestSlime, float reach) => distToNearestSlime > reach;
 

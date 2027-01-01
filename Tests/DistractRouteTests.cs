@@ -120,10 +120,10 @@ namespace GoodForBusiness.Tests
             var players = new[] { (0f, 0f) };
             var ship = ((float, float)?)(2f, 0f);
             var cands = new List<(float x, float z)> { (14, 0), (16, 3), (20, 0), (13, 6) };
-            Assert.True(DistractRoute.PickAwayHop((15, 0), (30, 0), players, ship, cands, 12f, out var spot));
+            Assert.True(DistractRoute.PickAwayHop((15, 0), (18, 0), players, ship, cands, 12f, out var spot));
             Assert.Equal((20f, 0f), spot);
             foreach (var c in new[] { (14f, 0f), (13f, 6f) })
-                Assert.False(DistractRoute.IsSafeHop((15, 0), (30, 0), players, ship, c, 12f));
+                Assert.False(DistractRoute.IsSafeHop((15, 0), (18, 0), players, ship, c, 12f));
         }
 
         [Fact]
