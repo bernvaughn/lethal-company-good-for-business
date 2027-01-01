@@ -20,7 +20,7 @@ namespace GoodForBusiness.Slimes
         private bool FarSkipInterval(StartOfRound round)
         {
             FarCheck(round);
-            if (!_far) { _farSkipped = 0; return false; }
+            if (!_far || Time.time - _lastHurtAt < 5f || _fleeUntil > 0f || _jf.Active || _te.Active) { _farSkipped = 0; return false; } // hit, fleeing or in danger: every interval
             var signals = NapHost.SharedSignals();
             int version = NapSignals.VersionFor(Kind, IsTooBig, signals);
             bool skip = FarRules.SkipInterval(true, _farLastIdle, version != _farVersion, _farMonster, _napTurnBack, _farSkipped);
