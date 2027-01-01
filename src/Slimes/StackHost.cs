@@ -55,7 +55,148 @@ namespace GoodForBusiness.Slimes
         {
             Refusals[(int)why]++;
             if (!ModLog.DebugOn) return;
-            ModLog.DebugRepeat("stack|refused|" + why, StackRules.RefusalLine(why, Refusals[(int)why], RefusalText(), detail), 30f);
+            ModLog.DebugRepeat("stack|refused|" + why, StackRules.RefusalLine(why, Refusals[(int)why], RefusalText(), detail, InviteText()), 30f);
+        }
+
+        // ---- The invite: a napping host asks a neighbour onto its head ----
+
+        private static readonly StackInviteQueue Invites = new StackInviteQueue();
+        private static readonly Dictionary<ulong, BusinessGooAI> InviteHosts = new Dictionary<ulong, BusinessGooAI>();
+        private static readonly List<ulong> DueIds = new List<ulong>();
+        private static readonly List<(BusinessGooAI goo, float d)> Guests = new List<(BusinessGooAI, float)>();
+        private static readonly int[] InviteRefused = new int[System.Enum.GetValues(typeof(StackRules.InviteRefusal)).Length];
+        private static readonly Dictionary<string, int> BlockedPlaces = new Dictionary<string, int>();
+
+        /// <summary>Counted work: invite tries (one per due host), joins they made, and invites run in the latest frame (the benchmark reads the peak).</summary>
+        public static int InvitesSent { get; private set; }
+        public static int InvitesAccepted { get; private set; }
+        public static int InvitesThisFrame { get; private set; }
+        public static int InvitesPeakPerFrame { get; private set; }
+        private static int _inviteFrame = -1;
+
+        /// <summary>A host that starts a nap asks for a rider at once, then again on a slow timer.</summary>
+        public static void EnrollInvite(BusinessGooAI host)
+        {
+            if (!host.IsServer || host.isEnemyDead) return;
+            Invites.Enroll(host.NetworkObjectId, Time.time);
+            InviteHosts[host.NetworkObjectId] = host;
+        }
+
+        public static void RemoveInvite(BusinessGooAI host)
+        {
+            Invites.Remove(host.NetworkObjectId);
+            InviteHosts.Remove(host.NetworkObjectId);
+        }
+
+        private static void CountInvite(StackRules.InviteRefusal why, string place = "")
+        {
+            InviteRefused[(int)why]++;
+            if (place.Length > 0) { BlockedPlaces.TryGetValue(place, out int n); BlockedPlaces[place] = n + 1; }
+            if (ModLog.DebugOn)
+                ModLog.DebugRepeat("stack|invite|" + why, "Slime stack invite (" + why + (place.Length > 0 ? ": " + place : "") + "): " + InviteText() + ".", 30f);
+        }
+
+        /// <summary>"invites sent 9, accepted 3, refused Busy 4, HostBlocked 2 [Station:Terminal 2]".</summary>
+        public static string InviteText()
+        {
+            var list = new List<(int, int)>();
+            for (int i = 1; i < InviteRefused.Length; i++) if (InviteRefused[i] > 0) list.Add((InviteRefused[i], i));
+            list.Sort((a, b) => b.Item1 != a.Item1 ? b.Item1.CompareTo(a.Item1) : a.Item2.CompareTo(b.Item2));
+            var sb = new System.Text.StringBuilder();
+            foreach (var (n, i) in list) sb.Append(sb.Length > 0 ? ", " : "").Append((StackRules.InviteRefusal)i).Append(' ').Append(n);
+            if (BlockedPlaces.Count > 0)
+            {
+                var places = new List<KeyValuePair<string, int>>(BlockedPlaces);
+                places.Sort((a, b) => b.Value != a.Value ? b.Value.CompareTo(a.Value) : string.CompareOrdinal(a.Key, b.Key));
+                sb.Append(" [");
+                for (int i = 0; i < places.Count && i < 5; i++) sb.Append(i > 0 ? ", " : "").Append(places[i].Key).Append(' ').Append(places[i].Value);
+                sb.Append(']');
+            }
+            return StackRules.InviteText(InvitesSent, InvitesAccepted, sb.ToString());
+        }
+
+        /// <summary>
+        /// Up to <see cref="StackRules.InvitesPerFrame"/> due napping hosts each look for the nearest slime that may ride them and send it onto their head.
+        /// Each host retries in 15 to 30 s. A host that woke, despawned or became a rider leaves the queue.
+        /// </summary>
+        private static void InviteTick(StartOfRound round)
+        {
+            if (Invites.Count == 0) return;
+            if (_inviteFrame != Time.frameCount) { _inviteFrame = Time.frameCount; InvitesThisFrame = 0; }
+            Invites.TakeDue(Time.time, StackRules.InvitesPerFrame, DueIds);
+            foreach (var id in DueIds)
+            {
+                if (!InviteHosts.TryGetValue(id, out var host) || host == null || !host.IsSpawned || host.isEnemyDead || !host.IsNapping)
+                {
+                    Invites.Remove(id); InviteHosts.Remove(id);
+                    continue;
+                }
+                InvitesThisFrame++;
+                if (InvitesThisFrame > InvitesPeakPerFrame) InvitesPeakPerFrame = InvitesThisFrame;
+                using (FrameWatch.Time("stack invite")) InviteFrom(host, round);
+                Invites.Requeue(id, Time.time, Random.value);
+            }
+            DueIds.Clear();
+        }
+
+        private static void InviteFrom(BusinessGooAI host, StartOfRound round)
+        {
+            if (IsRider(host)) return;
+            InvitesSent++;
+            var hf = host.StackFactsNow(round, float.PositiveInfinity, false);
+            hf.Resting = true; // it naps
+            var place = hf.InRoom ? StackPlace.Ship : StackPlace.Surface;
+            var hostPos = host.transform.position;
+            int riders = ByBase.TryGetValue(host, out var hs) ? hs.Riders.Count : 0;
+            if (place == StackPlace.Ship)
+            {
+                if (round.elevatorTransform == null || !ShipWalkMap.Ready) { CountInvite(StackRules.InviteRefusal.HostNotBase); return; }
+                if (riders == 0 && ShipStackSpots.Blocked(round, hostPos, host.BodyRadiusPublic))
+                {
+                    CountInvite(StackRules.InviteRefusal.HostBlocked, ShipStackSpots.BlockedWhy(round, hostPos, host.BodyRadiusPublic));
+                    return;
+                }
+            }
+            if (!StackRules.MayBeBase(hf, riders, place))
+            {
+                CountInvite(riders >= StackRules.MaxGrownRiders ? StackRules.InviteRefusal.Full : StackRules.InviteRefusal.HostNotBase);
+                return;
+            }
+            float reach = place == StackPlace.Ship ? StackRules.ShipJoinReach : StackRules.JoinReach;
+            Guests.Clear();
+            foreach (var g in GooSpawner.Live)
+            {
+                if (g == null || g == host || g.isEnemyDead || !g.IsSpawned || g.IsStackRider || g.HasStackRiders) continue;
+                var gp = g.transform.position;
+                if (FloorJump.OtherFloor(hostPos.y, gp.y)) continue;
+                float d = Vector3.Distance(gp, hostPos);
+                if (d <= reach) Guests.Add((g, d));
+            }
+            if (Guests.Count == 0) return;
+            Guests.Sort((a, b) => a.d.CompareTo(b.d));
+            MonsterScans++;
+            float monster = host.NearestMonsterDistance();
+            if (monster < BusinessGooAI.StackMonsterRange) { CountInvite(StackRules.InviteRefusal.Monster); return; }
+            for (int i = 0; i < Guests.Count && i < StackRules.InviteTries; i++)
+            {
+                var (g, d) = Guests[i];
+                var gf = g.InviteFactsNow(round, monster);
+                var why = StackRules.InviteCheck(hf, riders, gf, d, false, place);
+                if (why != StackRules.InviteRefusal.None)
+                {
+                    CountInvite(why);
+                    if (why == StackRules.InviteRefusal.HostNotBase || why == StackRules.InviteRefusal.Full) return;
+                    continue;
+                }
+                float headroom = StackRules.OpenRoom;
+                if (place == StackPlace.Ship && !ShipFits(host, g, round, out headroom, out _, out bool blocked))
+                {
+                    CountInvite(blocked ? StackRules.InviteRefusal.HostBlocked : StackRules.InviteRefusal.TooLow);
+                    continue;
+                }
+                if (Join(g, host, place == StackPlace.Ship ? round : null, headroom)) { InvitesAccepted++; return; }
+                CountInvite(StackRules.InviteRefusal.HoldRefused);
+            }
         }
 
         /// <summary>Refusal counts, most frequent first: "TooLow 12, Blocked 7".</summary>
@@ -72,7 +213,7 @@ namespace GoodForBusiness.Slimes
         public static int RefusalTotal { get { int n = 0; for (int i = 1; i < Refusals.Length; i++) n += Refusals[i]; return n; } }
 
         /// <summary>The Frame window field.</summary>
-        public static string SummaryText() => $"ship stacks {ShipStackCount}, joins {ShipJoins}, refused {RefusalText()}";
+        public static string SummaryText() => $"ship stacks {ShipStackCount}, joins {ShipJoins}, refused {RefusalText()}, invites {InvitesSent}/{InvitesAccepted}";
 
         public static int ShipStackCount { get { int n = 0; foreach (var s in ByBase.Values) if (s.Ship) n++; return n; } }
 
@@ -89,6 +230,11 @@ namespace GoodForBusiness.Slimes
             _wasLanded = false;
             ShipStackSpots.Reset();
             System.Array.Clear(Refusals, 0, Refusals.Length);
+            System.Array.Clear(InviteRefused, 0, InviteRefused.Length);
+            BlockedPlaces.Clear();
+            Invites.Clear();
+            InviteHosts.Clear();
+            InvitesSent = 0; InvitesAccepted = 0; InvitesThisFrame = 0; InvitesPeakPerFrame = 0; _inviteFrame = -1;
             NapJoinTries = 0;
         }
 
@@ -288,7 +434,14 @@ namespace GoodForBusiness.Slimes
             foreach (var r in stack!.Riders) slots.Add(new StackSlot(stack.Heights[r], r.NetworkObjectId));
             int at = StackRules.SeatFor(height, rider.NetworkObjectId, slots);
             var seat = SeatLocal(baseGoo, at, slots, height);
-            if (!rider.Sync!.TryHold(HoldKind.Friendly, PluginInfo.GUID, baseGoo.gameObject, seat)) return false;
+            // A napping guest keeps napping on the seat: its own nap ends first with no wake (the hold would wake it with a show).
+            bool wasNapping = rider.IsNapping;
+            if (wasNapping) rider.NapHandToSeat();
+            if (!rider.Sync!.TryHold(HoldKind.Friendly, PluginInfo.GUID, baseGoo.gameObject, seat))
+            {
+                if (wasNapping && rider.Sync.IsServer && rider.Sync.IsSpawned) rider.Sync.Napping.Value = false; // the nap is lost: it stands awake
+                return false;
+            }
             stack.Riders.Insert(at, rider);
             stack.Heights[rider] = height;
             ByBase[baseGoo] = stack;
@@ -296,7 +449,12 @@ namespace GoodForBusiness.Slimes
             rider.StackLease();
             if (stack.Ship) IdleSpotHost.Release(rider.NetworkObjectId); // the rider gives its floor claim back
             Reseat(stack);
-            if (baseGoo.IsNapping) SetRiderNap(rider, true);
+            if (wasNapping)
+            {
+                NappingRiders++; // the bool was already true: SetRiderNap would skip it
+                if (!baseGoo.IsNapping) SetRiderNap(rider, false);
+            }
+            else if (baseGoo.IsNapping) SetRiderNap(rider, true);
             if (stack.Ship)
             {
                 ShipJoins++;
@@ -436,6 +594,7 @@ namespace GoodForBusiness.Slimes
         /// <summary>The slime is gone or about to be: its riders hop off, or it leaves its stack without a ground spot.</summary>
         public static void OnDespawn(BusinessGooAI goo)
         {
+            RemoveInvite(goo);
             if (HasRiders(goo)) DropAll(goo, StackLeave.BaseDied.ToString());
             if (ByRider.TryGetValue(goo, out var stack))
             {
@@ -455,6 +614,7 @@ namespace GoodForBusiness.Slimes
             bool landed = round.shipHasLanded && !round.shipIsLeaving && !round.inShipPhase;
             bool landingEdge = landed && !_wasLanded;
             _wasLanded = landed;
+            InviteTick(round);
             if (ByBase.Count == 0) return;
             if (landingEdge) LandingEdge(round);
             if (Time.time < _nextWake) return;

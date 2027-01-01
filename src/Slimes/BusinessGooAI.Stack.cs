@@ -58,6 +58,25 @@ namespace GoodForBusiness.Slimes
             };
         }
 
+        /// <summary>
+        /// Host only. The facts an invite reads about a guest: the stack facts with "resting or napping" as idle, the job and trip terms of the nap rules,
+        /// and the busy facts a nap also refuses (dance, flight, super jump, a fed slime). A napping guest is a valid guest.
+        /// </summary>
+        internal StackFacts InviteFactsNow(StartOfRound round, float monster)
+        {
+            var f = StackFactsNow(round, monster, false);
+            f.Resting = _plan.Mode == TravelMode.Resting || IsNapping;
+            f.HasJob = NapJobTerm(round) != "none" || (Casino != null && Casino.Active) || (CookingPot.For(_sync) is { } pot && pot.Cooking);
+            f.Dancing = (_sync != null && (_sync.EmoteDancing.Value || _sync.DistractDancing.Value)) || Time.time < _showUntil;
+            f.Fleeing = _fleeUntil > 0f || _te.Active;
+            f.SuperJump = _shaft.Phase != ShaftPhase.None || _travelJump;
+            f.Fed = Time.time - _napFedAt < 5f;
+            f.Riding = StackHost.IsRider(this);
+            f.HasRiders = StackHost.HasRiders(this);
+            f.CooldownOver = Time.time >= _stackCooldownUntil;
+            return f;
+        }
+
         /// <summary>Host only. The slime stands in the ship room: the walk map when it is ready, else the room bounds.</summary>
         private bool ShipRoomNow(StartOfRound round)
         {

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Napping slime invites a rider (play test 2027-01-01, build 6616a3e)
+
+- The sleeper decides. `BeginNap` enrolls the host in `StackHost`'s `StackInviteQueue` (pure, `src/Logic`); `WakeNap`, `NapHandToSeat` and `OnDespawn` remove it. `StackHost.Tick` runs `InviteTick` before the `ByBase.Count == 0` return, or no first stack would ever form. At most `InvitesPerFrame` (2) hosts per frame, oldest due first; each retries in 15 to 30 s (`NextInvite`).
+- `StackRules.MayBeInvited` is `MayRide` plus the new facts `Dancing, Fleeing, SuperJump, Riding, HasRiders, CooldownOver`. `MayRide` and `PickBase` are unchanged. `InviteCheck` gives the pure refusal (`InviteRefusal`). `InviteFactsNow` counts resting or napping as idle and reads the job, dance, flee and super jump terms from the same expressions as `NapFacts`.
+- A napping guest: `Join` calls `NapHandToSeat` before `TryHold`, because `TryHold` itself would wake the napper (`WakeReason.Hold`). The network bool stays true, and `NappingRiders` is counted by hand because `SetRiderNap` skips a bool that is already set.
+- Blocked: `ShipStackSpot.BlockedBy` says station or lane; `ShipStackSpots` keeps a label per station and `BlockedWhy` adds `Opening`. Finding, not changed: the lane half-width is `PlayerWidth` (1.0 m) on each side (a 2 m lane plus the body radius) though the comment says half a player; half a player (0.5 m) would leave a 1 m walkway. The station discs are 1.2 m plus the body radius; the opening margin is 0.5 m plus the body radius. The deck sim (a model) blocks hosts mostly at stations, then the door lane. The real list comes from the new log line in the next play test.
+- Not play-tested.
+
 ### Look wake on the ship (play test 2027-01-01, build 6616a3e)
 
 - After PR 399 the only wakes left on the ship were `Look`. `NapRules.LookWakesNapper(near, onShip)` is used by `BabySlime.NapUpdate` (no RPC) and `NapWakeServerRpc` (refusal). Both call `BusinessGooAI.NapOnShip`, now internal. `IsAway` is host-only, so the host check is the real guard.
