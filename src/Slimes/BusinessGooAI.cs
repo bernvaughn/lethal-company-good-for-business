@@ -2354,17 +2354,21 @@ namespace GoodForBusiness.Slimes
         /// Host only. When the ship door is closed or the ship is leaving, a slime in or near the door frame moves well inside.
         /// With force, it runs whatever the door state (the recall start).
         /// </summary>
+        /// <summary>The position test of ClearDoorway (no force): the slime stands in the door frame while the door is shut or the ship leaves. The nap gate uses it too.</summary>
+        private bool DoorwayMustClear(StartOfRound round) =>
+            ShipClearance.KeepOutActive(round) && (round.hangarDoorsClosed || round.shipIsLeaving) && Movable(round)
+            && ShipClearance.DoorZone(transform.position, BodyRadius);
+
         internal void ClearDoorway(StartOfRound round, bool force, SpotClaims? claims = null)
         {
             if (!force)
             {
-                if (!ShipClearance.KeepOutActive(round)) return; // in orbit the doorway is free floor
-                if (!round.hangarDoorsClosed && !round.shipIsLeaving) return;
                 if (Time.time < _nextDoorwayCheck) return;
                 _nextDoorwayCheck = Time.time + 0.5f;
+                if (!DoorwayMustClear(round)) return; // in orbit the doorway is free floor; an open door needs no clearing
             }
-            if (!Movable(round) || _hopper!.IsHopping) return;
-            if (!ShipClearance.DoorZone(transform.position, BodyRadius)) return;
+            else if (!Movable(round) || !ShipClearance.DoorZone(transform.position, BodyRadius)) return;
+            if (_hopper!.IsHopping) return;
             if (force)
             {
                 RescueNear(transform.position, "cleared the doorway", true, claims, forceDoor: true);

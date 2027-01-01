@@ -5,7 +5,7 @@ namespace GoodForBusiness.Logic
     /// <summary>Why a napping slime woke. The text goes in the debug log: "Slime nap end (Job)".</summary>
     public enum WakeReason
     {
-        Job, Danger, Hit, Recall, TakeOff, Landing, Player, Look, Feed, Hold, LandedOn, StateChanged, Rested, Backstop, Despawn
+        Job, Danger, Hit, Recall, TakeOff, Landing, Player, Look, Feed, Hold, LandedOn, StateChanged, Rested, Backstop, Despawn, Overlap, KeepClear
     }
 
     /// <summary>What the nap rule needs to know about one slime. Filled by the host. No game types.</summary>
@@ -15,6 +15,8 @@ namespace GoodForBusiness.Logic
         public bool PlanResting, HopInFlight;
         public bool HasJobOrTrip, Fleeing, Launching, InShaft, Recall, ShipInTransit, Dancing, CasinoOrCookingBusy;
         public bool MonsterInside, PlayerInside;
+        /// <summary>Overlaps another slime, or stands where a clearing step (doorway, opening, deck spot) would move it.</summary>
+        public bool OverlapsSlime, InKeepClear;
     }
 
     /// <summary>Pure nap rules. Every number is a code constant: there is no setting.</summary>
@@ -39,6 +41,7 @@ namespace GoodForBusiness.Logic
             if (i.HasJobOrTrip || i.Fleeing || i.Launching || i.InShaft || i.Recall) return false;
             if (i.ShipInTransit || i.Dancing || i.CasinoOrCookingBusy) return false;
             if (i.MonsterInside || i.PlayerInside) return false;
+            if (i.OverlapsSlime || i.InKeepClear) return false;
             return true;
         }
 
@@ -57,6 +60,13 @@ namespace GoodForBusiness.Logic
         }
 
         public static bool MonsterWakes(float distance, float turnBackDistance) => distance <= turnBackDistance;
+
+        /// <summary>The separation test: flat distance under the summed radii less the tolerance. The same strict test the separation steps use, so two slimes that touch after a separation may nap.</summary>
+        public static bool Overlaps(float dx, float dz, float radiusA, float radiusB)
+        {
+            float r = Math.Max(0f, radiusA) + Math.Max(0f, radiusB) - Separation.Tolerance;
+            return dx * dx + dz * dz < r * r && r > 0f;
+        }
 
         /// <summary>A slime landed on this one: the landing point is inside the napper's disc (flat, radii added).</summary>
         public static bool LandedOn(float dx, float dz, float radiusA, float radiusB)

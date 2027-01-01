@@ -23,8 +23,30 @@ namespace GoodForBusiness.Tests
                 i => { i.InShaft = true; return i; }, i => { i.Recall = true; return i; }, i => { i.ShipInTransit = true; return i; },
                 i => { i.Dancing = true; return i; }, i => { i.CasinoOrCookingBusy = true; return i; },
                 i => { i.MonsterInside = true; return i; }, i => { i.PlayerInside = true; return i; },
+                i => { i.OverlapsSlime = true; return i; }, i => { i.InKeepClear = true; return i; },
             };
             foreach (var c in cases) Assert.False(NapRules.MayNap(c(Calm())));
+        }
+
+        [Fact]
+        public void OverlapsUsesTheSeparationTest()
+        {
+            Assert.True(NapRules.Overlaps(0f, 0f, 1f, 1f));
+            Assert.True(NapRules.Overlaps(0.5f, 0f, 1f, 1f));
+            Assert.False(NapRules.Overlaps(2f, 0f, 1f, 1f));
+            Assert.False(NapRules.Overlaps(1.98f, 0f, 1f, 1f)); // inside the tolerance
+            Assert.False(NapRules.Overlaps(0f, 0f, 0f, 0f));
+            Assert.False(NapRules.Overlaps(0f, 0f, -1f, -1f));
+        }
+
+        [Fact]
+        public void AnyPointInsideTheBodyBlocksAndWakes()
+        {
+            for (float d = 0f; d <= 2f; d += 0.25f)
+            {
+                Assert.True(NapRules.PlayerBlocksNap(d, 0f, 2f));
+                Assert.True(NapRules.PlayerWakes(0f, d, 2f));
+            }
         }
 
         [Fact]
