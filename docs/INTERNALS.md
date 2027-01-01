@@ -4,7 +4,7 @@ Notes for developers. Players do not need them.
 
 ## Frame budget
 
-A napping slime runs nothing of its own. `NapHost` checks it twice a second (`nap check` in the `Frame window` line, target under 0.01 ms per napper per frame) and runs the herd ticks (`BusinessGooAI.HerdTick`). The landing summary shows `napping avg`. `Tests/NapBenchmarkTests.cs` counts the work.
+A napping slime runs nothing of its own. `NapHost` checks it twice a second (`nap check` and `nap zzz` in the `Frame window` line, target under 0.01 ms per napper per frame) and runs the herd ticks (`BusinessGooAI.HerdTick`). The landing summary shows `napping avg`. `Tests/NapBenchmarkTests.cs` counts the work.
 
 The target, landed, with 30 grown slimes (set in `FrameCost`, no setting):
 
@@ -33,6 +33,7 @@ One component (`ShipExit`) finds the real exit opening of the ship in use, once 
 ## Wander and job log lines
 
 - `Slime nap start (<ship|outside|orbit|facility>)` and `Slime nap end (<reason>)`, rate limited. Reasons: Job, Danger, Hit, Recall, TakeOff, Landing, Player, Look, Feed, Hold, LandedOn, StateChanged, Rested, Backstop, Despawn. `Backstop` means a job input is missing from `NapSignals`: treat it as a bug.
+- `Nap voice on #<id>, distance <d>, volume <v>` (one per breath voice start, rate limited) and `Nap face not ready for <kind>` (a napper waited over 2 s for its Asleep face). No voice line near a napper means no voice started: check the distance against 10 m and the four-voice cap.
 
 With `DebugLogging` on, a slime that goes around or waits for a monster logs these lines:
 

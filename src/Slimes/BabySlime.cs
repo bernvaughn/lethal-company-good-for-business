@@ -100,6 +100,10 @@ namespace GoodForBusiness.Slimes
         private bool _napSeen;
         private float _napStart = -100f, _napWake = -100f, _nextNapWakeRpc;
         internal bool Napping => _napSeen;
+        internal SlimeType NapKind => _sync != null ? _sync.SlimeKind : SlimeType.None;
+        /// <summary>Top centre of the body, where the Zzz starts.</summary>
+        internal Vector3 NapHeadTop { get { if (_bodyRenderer == null) return transform.position + Vector3.up * 0.5f; var b = _bodyRenderer.bounds; return new Vector3(b.center.x, b.max.y, b.center.z); } }
+        internal float NapBodyScale => _bodyRenderer != null ? Mathf.Max(0.5f, _bodyRenderer.bounds.size.y) : 1f;
         internal ulong SlimeId => _sync != null ? _sync.NetworkObjectId + 1UL : 0UL;
 
         /// <summary>Polls the network bool and keeps a local edge. Registers the slime with the sound host while it naps.</summary>
@@ -117,7 +121,14 @@ namespace GoodForBusiness.Slimes
         {
             if (_sync == null || _bodyRenderer == null) return;
             bool asleep = NapPose.ShowAsleep(_napSeen, Time.time - _napWake);
-            int want = asleep && SlimeVisualFactory.FaceReady(_sync.SlimeKind, SlimeEmotion.Asleep) ? (int)SlimeEmotion.Asleep : _sync.Emotion.Value;
+            bool ready = asleep && SlimeVisualFactory.FaceReady(_sync.SlimeKind, SlimeEmotion.Asleep);
+            if (asleep && !ready)
+            {
+                // The face key can change after Build (eye style, brightness, look). Queue the Asleep face again: it only queues.
+                SlimeVisualFactory.PrewarmAsleep(_sync.SlimeKind, BabySlimeRegistration.DonorMaterial);
+                if (ModLog.DebugOn && Time.time - _napStart > 2f) ModLog.DebugRepeat("nap|face", "Nap face not ready for " + _sync.SlimeKind, 10);
+            }
+            int want = ready ? (int)SlimeEmotion.Asleep : _sync.Emotion.Value;
             if (want == _shownEmotion && !_shownOpen) return;
             _shownEmotion = want;
             _shownOpen = false;

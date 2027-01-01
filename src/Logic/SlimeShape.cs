@@ -57,6 +57,9 @@ namespace GoodForBusiness.Logic
             }
         }
 
+        /// <summary>The sleeper's mouth dot: about two thirds across, just under the closed eyes.</summary>
+        public const float AsleepMouthU = 0.62f, AsleepMouthV = 0.50f, AsleepMouthR = 0.04f;
+
         private static float AsleepEyeV(float x, float centre)
         {
             float t = (x - centre) / 0.12f;
@@ -82,7 +85,7 @@ namespace GoodForBusiness.Logic
                 case SlimeEmotion.Dead:
                     return InStroke(u, v, 0.45f, 0.55f, x => 0.55f, 0.015f);
                 case SlimeEmotion.Asleep:
-                    return InStroke(u, v, 0.43f, 0.57f, x => 0.57f - 0.03f * (1f - 50f * (x - 0.5f) * (x - 0.5f)), 0.022f); // a small smile
+                    return DistSq(u, v, AsleepMouthU, AsleepMouthV) <= AsleepMouthR * AsleepMouthR; // a small round dot, low and to one side, like a sleeper's breath
                 case SlimeEmotion.Hurt:
                     return InStroke(u, v, 0.44f, 0.56f, HurtMouthV, 0.03f);
                 default:
