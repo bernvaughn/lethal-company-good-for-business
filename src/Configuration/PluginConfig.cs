@@ -999,7 +999,7 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("A launched slime lands at least this far from the ship's hull (outer deck and ramp included), in metres.",
                     new AcceptableValueRange<float>(ConfigRules.LaunchMinMetersMin, ConfigRules.LaunchMinMetersMax)));
             LaunchMaxMeters = Bind(config, "Wander", "LaunchMaxMeters", ConfigRules.LaunchMaxMetersDefault,
-                new ConfigDescription("A launched door-size slime lands at most this far from the ship's hull, in metres. It is always at least 1 m more than LaunchMinMeters.",
+                new ConfigDescription("A launched door-size slime lands at most this far from the ship's hull, in metres. Each slime lands at its own distance; a big herd spreads out to this limit. It is always at least 1 m more than LaunchMinMeters.",
                     new AcceptableValueRange<float>(ConfigRules.LaunchMaxMetersMin, ConfigRules.LaunchMaxMetersMax)));
             TooBigNearShipMinMeters = Bind(config, "Wander", "TooBigNearShipMinMeters", ConfigRules.NearShipMinMetersDefault,
                 new ConfigDescription("A too-big slime that stays near the ship rests at least this far from the hull (outer deck included) to its edge, in metres. A bigger slime stands further back.",

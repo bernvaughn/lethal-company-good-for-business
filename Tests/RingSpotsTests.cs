@@ -90,8 +90,10 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void CrammingShrinksTheSpacingAndNeverGoesBelowTheGap()
         {
-            // Only one small patch is valid: two slimes fit there only when the spacing shrinks.
-            Func<(float x, float z), float, bool> patch = (p, r) => D(p, (20f, 0f)) <= 1.9f;
+            // Only two points are valid, 3.2 to 3.6 m apart: two slimes fit only when the spacing shrinks, whichever point goes first.
+            var grid = LandingRing.Candidates(Min, Max, 6f, 30f, 0.5f).ToList();
+            var pair = grid.SelectMany(a => grid.Select(b => (a, b))).First(t => D(t.a, t.b) >= 3.25f && D(t.a, t.b) < 3.6f);
+            Func<(float x, float z), float, bool> patch = (p, r) => p == pair.a || p == pair.b;
             var res = Run(new[] { 1.5f, 1.5f }, patch, max: 30f, margin: 1f, cram: 0.2f, step: 0.5f);
             Assert.All(res.Spots, s => Assert.NotNull(s));
             Assert.True(res.SpacingUsed < 1f);

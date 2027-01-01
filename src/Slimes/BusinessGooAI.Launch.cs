@@ -265,10 +265,24 @@ namespace GoodForBusiness.Slimes
             return door == null ? ((float, float)?)null : (door.Outside.x, door.Outside.z);
         }
 
+        private static int _herdLanding = int.MinValue, _herdCount;
+
+        /// <summary>The herd size for the scatter reach, fixed for one landing so every slime of it uses the same reach.</summary>
+        private static int HerdForScatter()
+        {
+            int id = SlimeLaunch.LandingId;
+            if (_herdLanding != id) { _herdLanding = id; _herdCount = 0; }
+            _herdCount = System.Math.Max(_herdCount, GooSpawner.Live.Count);
+            return _herdCount;
+        }
+
+        private int _launchTries;
+
         private Vector3 FindLaunchSpot(StartOfRound round, float minD, float maxD, bool keepOffShip, bool pendingGrid, out bool found, out bool refused)
         {
             found = false;
             refused = false;
+            _launchTries++;
             ForeignStructures.Ensure(round);
             float radius = BodyRadius;
             var foot = RampFoot(round);
@@ -279,7 +293,10 @@ namespace GoodForBusiness.Slimes
             float groundY = round.shipHasLanded ? foot.y : LandingCenter(round).y;
             if (ShipHullBox.TryGet(round, out var hmin, out var hmax))
             {
-                foreach (var c in ShipHull.RingPoints(hmin, hmax, minD, maxD, 16, keepOffShip ? 8 : 4))
+                // Each slime samples its own scattered distances (seeded, host only), out to a reach that grows with the herd.
+                var scatter = new System.Random(LandingScatter.Seed(SlimeLaunch.LandingId, (int)NetworkObjectId, _launchTries));
+                float reach = LandingScatter.Reach(HerdForScatter(), minD, maxD);
+                foreach (var c in LandingScatter.Samples(scatter, hmin, hmax, minD, reach, maxD, keepOffShip ? 128 : 64))
                 {
                     if (DriveDeadline.Expired) break;
                     if (SearchBudget.Remaining < FinishReserve || SearchBudget.Exhausted) break;

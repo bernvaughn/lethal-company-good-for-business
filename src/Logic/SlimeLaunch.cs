@@ -393,6 +393,21 @@ namespace GoodForBusiness.Logic
             return (float)Math.Sqrt(dx * dx + dz * dz);
         }
 
+        /// <summary>The point on the ray from the box centre at this angle whose hull distance is d (found by bisection).</summary>
+        public static (float x, float z) PointAt((float x, float z) min, (float x, float z) max, double angle, float d)
+        {
+            float cx = (min.x + max.x) * 0.5f, cz = (min.z + max.z) * 0.5f;
+            float reach = Math.Max(max.x - min.x, max.z - min.z) + d + 2f;
+            float dx = (float)Math.Cos(angle), dz = (float)Math.Sin(angle);
+            float lo = 0f, hi = reach;
+            for (int i = 0; i < 40; i++)
+            {
+                float mid = (lo + hi) * 0.5f;
+                if (Distance((cx + dx * mid, cz + dz * mid), min, max) < d) lo = mid; else hi = mid;
+            }
+            return (cx + dx * hi, cz + dz * hi);
+        }
+
         /// <summary>
         /// Points around the box at hull distance between minD and maxD. Each ring has one distance; each angle is a ray from
         /// the box centre, and the point on it is found by bisection so its hull distance is that of the ring.
@@ -401,23 +416,11 @@ namespace GoodForBusiness.Logic
         {
             var list = new List<(float x, float z)>();
             if (angles < 1 || rings < 1 || maxD < minD) return list;
-            float cx = (min.x + max.x) * 0.5f, cz = (min.z + max.z) * 0.5f;
-            float reach = Math.Max(max.x - min.x, max.z - min.z) + maxD + 2f;
             for (int ri = 0; ri < rings; ri++)
             {
                 float d = rings == 1 ? (minD + maxD) * 0.5f : minD + (maxD - minD) * ri / (rings - 1);
                 for (int ai = 0; ai < angles; ai++)
-                {
-                    double a = Math.PI * 2.0 * (ai + 0.5 * (ri % 2)) / angles;
-                    float dx = (float)Math.Cos(a), dz = (float)Math.Sin(a);
-                    float lo = 0f, hi = reach;
-                    for (int i = 0; i < 40; i++)
-                    {
-                        float mid = (lo + hi) * 0.5f;
-                        if (Distance((cx + dx * mid, cz + dz * mid), min, max) < d) lo = mid; else hi = mid;
-                    }
-                    list.Add((cx + dx * hi, cz + dz * hi));
-                }
+                    list.Add(PointAt(min, max, Math.PI * 2.0 * (ai + 0.5 * (ri % 2)) / angles, d));
             }
             return list;
         }
