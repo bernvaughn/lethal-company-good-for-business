@@ -77,7 +77,9 @@ namespace GoodForBusiness.Slimes
             var others = _goo.CasinoNeighbors();
             var center = exiting ? door.Outside : door.Center;
             var points = CasinoEntryLanding.Candidates((center.x, center.z), (door.NormalX, door.NormalZ), door.Width, exiting);
-            var bag = _bag ?? door.Inside;
+            var bags = new List<(float x, float z)>();
+            foreach (var b in CasinoRunner.Bags) bags.Add((b.x, b.z));
+            if (bags.Count == 0) bags.Add((door.Inside.x, door.Inside.z));
             var cells = exiting ? null : ReadFloorCells(door.Inside);
             var refusals = new SpotRefusals();
             float? Floor(float x, float z)
@@ -105,7 +107,7 @@ namespace GoodForBusiness.Slimes
                 return !exiting || (!CasinoWatch.Inside(p) && CasinoBodyFits(p, out _));
             }
             string reason = exiting ? "out of the casino, walk stalled" : "into the casino";
-            if (!CasinoEntryLanding.Choose(points, exiting ? null : door.Inside.y, radius, exiting ? null : (bag.x, bag.z),
+            if (!CasinoEntryLanding.ChooseWithBags(points, exiting ? null : door.Inside.y, radius, exiting ? null : bags,
                 others, Floor, Fits, out var pick, out string line))
             {
                 Log($"super jump {reason} refused ({line}{BlockerSuffix(refusals)}).");

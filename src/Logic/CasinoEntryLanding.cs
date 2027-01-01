@@ -21,12 +21,18 @@ namespace GoodForBusiness.Logic
             (float x, float z)? bag, IReadOnlyList<(float x, float z, float r)> others,
             Func<float, float, float?> floor, Func<float, float, float, bool> fits,
             out (float x, float y, float z) pick, out string line)
+            => ChooseWithBags(points, level, radius, bag.HasValue ? new[] { bag.Value } : null, others, floor, fits, out pick, out line);
+
+        public static bool ChooseWithBags(IEnumerable<(float x, float z)> points, float? level, float radius,
+            IReadOnlyList<(float x, float z)>? bags, IReadOnlyList<(float x, float z, float r)> others,
+            Func<float, float, float?> floor, Func<float, float, float, bool> fits,
+            out (float x, float y, float z) pick, out string line)
         {
             int missing = 0, nearBag = 0, occupied = 0, blocked = 0;
             pick = default;
             foreach (var p in points)
             {
-                if (bag.HasValue && !CasinoEntrance.ClearOfBag(p, radius, bag.Value)) { nearBag++; continue; }
+                if (!ClearOfBags(p, radius, bags)) { nearBag++; continue; }
                 if (!CasinoChipSpot.ClearOfSlimes(p, others, radius + LaunchSpots.ApartExtra)) { occupied++; continue; }
                 var y = floor(p.x, p.z);
                 if (!y.HasValue || (level.HasValue && Math.Abs(y.Value - level.Value) > CasinoFloor.Tolerance)) { missing++; continue; }
@@ -37,6 +43,12 @@ namespace GoodForBusiness.Logic
             }
             line = Tally();
             return false;
+
+            static bool ClearOfBags((float x, float z) p, float r, IReadOnlyList<(float x, float z)>? bags)
+            {
+                if (bags != null) foreach (var b in bags) if (!CasinoEntrance.ClearOfBag(p, r, b)) return false;
+                return true;
+            }
 
             string Tally() => $"{missing} no floor, {nearBag} near bag, {occupied} slime or claim, {blocked} no room";
         }
