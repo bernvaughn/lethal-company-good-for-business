@@ -686,6 +686,9 @@ namespace GoodForBusiness.Slimes
             _goo.ScavGoal(_goal, false);
         }
 
+        /// <summary>Host only. A teleporter pad moved the slime: the best distance so far no longer counts as progress.</summary>
+        internal void OnPadMoved() => ResetLeg();
+
         private void ResetLeg()
         {
             _legBest = float.MaxValue;

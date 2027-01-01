@@ -21,6 +21,7 @@ namespace GoodForBusiness
     [BepInDependency(Compat.FarmAndCook.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.RandomDelivery.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     [BepInDependency(Compat.SellBodies.Guid, BepInDependency.DependencyFlags.SoftDependency)]
+    [BepInDependency(Compat.LethalThingsTeleporter.Guid, BepInDependency.DependencyFlags.SoftDependency)]
     public class GoodForBusinessPlugin : BaseUnityPlugin
     {
         public static GoodForBusinessPlugin Instance { get; private set; } = null!;
@@ -53,11 +54,13 @@ namespace GoodForBusiness
             gameObject.AddComponent<Slimes.NapTicker>();
             gameObject.AddComponent<Slimes.NapSoundHost>();
             gameObject.AddComponent<Slimes.NapZzzHost>();
+            gameObject.AddComponent<Slimes.TeleporterPadBabies>(); // idle unless the LethalThings pad hooks are linked
 
             var harmony = new Harmony(PluginInfo.GUID);
             harmony.PatchAll();
             Compat.SoftMods.InitAll();
             Compat.FairAiQuicksand.TryPatch(harmony);
+            Compat.LethalThingsTeleporter.TryPatch(harmony);
             Compat.LethalCasinoGames.TryPatch(harmony);
             Compat.LethalGorilla.Init();
             Compat.JpogRaptor.Init(harmony);
