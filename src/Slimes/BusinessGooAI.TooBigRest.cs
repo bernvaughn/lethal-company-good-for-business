@@ -80,6 +80,15 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
+        /// <summary>The position test of ClearDoorTooBig: a too-big slime in the exit door, its lane or the deck spot. The nap gate uses it too.</summary>
+        private bool TooBigDoorMustClear(StartOfRound round)
+        {
+            if (!IsTooBig || !RestOnGround(round) || round.elevatorTransform == null) return false;
+            float r = BodyRadius;
+            return ShipClearance.DoorZone(transform.position, r) || InDoorLane(round, transform.position, r)
+                || !DoorClearLocal(round, transform.position, r) || AtDeck(round);
+        }
+
         /// <summary>Host only. A too-big slime in the exit door, on the stairs or in the lane for more than 1 s goes to its rest spot.</summary>
         internal void ClearDoorTooBig(StartOfRound round)
         {
@@ -91,8 +100,7 @@ namespace GoodForBusiness.Slimes
             if (_hopper.IsHopping || ShipChainHost.Holds(this) || Time.time < _squeezeUntil || Time.time < _showUntil || CarryingHome || _wasFloating)
             { _doorWatch.Reset(); return; }
             float r = BodyRadius;
-            bool inDoor = ShipClearance.DoorZone(transform.position, r) || InDoorLane(round, transform.position, r)
-                || !DoorClearLocal(round, transform.position, r) || AtDeck(round);
+            bool inDoor = TooBigDoorMustClear(round);
             bool rescuing = Kind == Core.SlimeType.Rescue && (_rTarget >= 0 || Time.time < _rHoldUntil);
             if (!_doorWatch.Update(inDoor, Time.time, rescuing)) return;
             if (!TooBigRestSpot(round, out var rest)) return;

@@ -20,6 +20,14 @@ namespace GoodForBusiness.Slimes
             _hopper.OpeningHoldWidth.Value = width;
         }
 
+        /// <summary>The position test of ClearOpening. The nap gate uses it too.</summary>
+        private bool OpeningMustClear(StartOfRound round, out float width)
+        {
+            width = 0f;
+            return Movable(round) && ShipWalkMap.Ready && !ShipClearance.DoorZone(transform.position, BodyRadius)
+                && ShipWalkMap.OverlapsOpening(transform.position, BodyRadius, out width);
+        }
+
         /// <summary>Host only. A slime resting where its body overlaps an opening moves to the nearest free spot where the whole body fits.</summary>
         internal void ClearOpening(StartOfRound round)
         {
