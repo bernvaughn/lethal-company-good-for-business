@@ -38,12 +38,11 @@ namespace GoodForBusiness.Slimes
             if (_mat != null) return _mat;
             var shader = Shader.Find("Sprites/Default");
             if (shader == null) return null;
-            var g = NapZzz.Glyph(TexSize);
+            var ink = NapZzz.GlyphTexels(TexSize);
             var tex = new Texture2D(TexSize, TexSize, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "GfbNapZ" };
             var px = new Color32[TexSize * TexSize];
-            for (int y = 0; y < TexSize; y++)
-                for (int x = 0; x < TexSize; x++)
-                    px[(TexSize - 1 - y) * TexSize + x] = g[y, x] ? new Color32(255, 255, 255, 255) : new Color32(255, 255, 255, 0);
+            for (int i = 0; i < px.Length; i++)
+                px[i] = ink[i] ? new Color32(255, 255, 255, 255) : new Color32(255, 255, 255, 0);
             tex.SetPixels32(px);
             tex.Apply(false, true);
             _mat = new Material(shader) { name = "GfbNapZ", mainTexture = tex };
@@ -119,6 +118,8 @@ namespace GoodForBusiness.Slimes
                     var off = NapZzz.Offset(age, m.Scale, m.Index);
                     float size = NapZzz.Size(age, m.Scale);
                     m.T.position = head + cam.right * off.X + Vector3.up * (off.Y + 0.1f * size);
+                    // A Unity quad shows its face to a viewer looking along its +Z, so the camera rotation is the right billboard.
+                    // Do not parent the marks to a slime (flip, squash, slope and stack would reach them).
                     m.T.rotation = cam.rotation;
                     m.T.localScale = new Vector3(size, size, 1f);
                     var col = NapZzz.Color(m.Kind);

@@ -511,6 +511,60 @@ namespace GoodForBusiness.Tests
 
     public class NapZzzTests
     {
+        private static double MeanInkColumn(bool[,] g, int y0, int y1)
+        {
+            double sum = 0; int n = 0;
+            for (int y = y0; y < y1; y++)
+                for (int x = 0; x < g.GetLength(1); x++)
+                    if (g[y, x]) { sum += x; n++; }
+            return n == 0 ? double.NaN : sum / n;
+        }
+
+        [Theory]
+        [InlineData(16)]
+        [InlineData(32)]
+        public void GlyphDiagonalRunsTopRightToBottomLeft(int size)
+        {
+            var g = NapZzz.Glyph(size);
+            int bar = System.Math.Max(2, size / 5), m = System.Math.Max(1, size / 8);
+            int lo = m + bar, hi = size - m - bar, mid = (lo + hi) / 2;
+            double upper = MeanInkColumn(g, lo, mid), lower = MeanInkColumn(g, mid, hi);
+            Assert.True(upper > (size - 1) / 2.0);
+            Assert.True(lower < (size - 1) / 2.0);
+            Assert.True(upper > lower);
+        }
+
+        [Fact]
+        public void GlyphIsNotItsOwnMirror()
+        {
+            foreach (int size in new[] { 16, 32 })
+            {
+                var g = NapZzz.Glyph(size);
+                bool differs = false;
+                for (int y = 0; y < size; y++)
+                    for (int x = 0; x < size; x++)
+                        if (g[y, x] != g[y, size - 1 - x]) differs = true;
+                Assert.True(differs);
+                int m = System.Math.Max(1, size / 8);
+                for (int x = 0; x < size; x++)
+                    Assert.Equal(g[m, x], g[size - 1 - m, x]);
+            }
+        }
+
+        [Fact]
+        public void GlyphTexelsKeepLeftRightAndPutRowZeroOnTop()
+        {
+            foreach (int n in new[] { 16, 32 })
+            {
+                var g = NapZzz.Glyph(n);
+                var t = NapZzz.GlyphTexels(n);
+                Assert.Equal(n * n, t.Length);
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
+                        Assert.Equal(g[y, x], t[(n - 1 - y) * n + x]);
+            }
+        }
+
         [Fact]
         public void IntervalIsTwoToThreeSeconds()
         {

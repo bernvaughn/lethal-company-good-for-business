@@ -55,7 +55,7 @@ namespace GoodForBusiness.Logic
             return (1f, 1f, 1f);
         }
 
-        /// <summary>A bold "z" on a size by size grid: top bar, diagonal, bottom bar. True is ink.</summary>
+        /// <summary>A bold "z" on a size by size grid: top bar, diagonal from the top right to the bottom left, bottom bar. Row 0 is the top, column 0 is the left. True is ink.</summary>
         public static bool[,] Glyph(int size)
         {
             var g = new bool[size, size];
@@ -66,10 +66,21 @@ namespace GoodForBusiness.Logic
                 bool top = y < m + bar, bottom = y >= size - m - bar;
                 float fx = (x - m) / (float)(size - 2 * m - 1);
                 float fy = 1f - (y - m) / (float)(size - 2 * m - 1); // 1 at the top
-                bool diag = Math.Abs(fx - (1f - fy)) * size < bar * 0.8f && y >= m && y < size - m;
+                bool diag = Math.Abs(fx - fy) * size < bar * 0.8f && y >= m && y < size - m;
                 g[y, x] = (top && y >= m) || (bottom && y < size - m) || diag;
             }
             return g;
+        }
+
+        /// <summary>The glyph in texture order: row 0 is the bottom row, index (size - 1 - y) * size + x. Columns are not flipped.</summary>
+        public static bool[] GlyphTexels(int size)
+        {
+            var g = Glyph(size);
+            var t = new bool[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                    t[(size - 1 - y) * size + x] = g[y, x];
+            return t;
         }
     }
 }
