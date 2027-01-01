@@ -9,6 +9,10 @@
 - A napping guest: `Join` calls `NapHandToSeat` before `TryHold`, because `TryHold` itself would wake the napper (`WakeReason.Hold`). The network bool stays true, and `NappingRiders` is counted by hand because `SetRiderNap` skips a bool that is already set.
 - Blocked: `ShipStackSpot.BlockedBy` says station or lane; `ShipStackSpots` keeps a label per station and `BlockedWhy` adds `Opening`. Finding, not changed: the lane half-width is `PlayerWidth` (1.0 m) on each side (a 2 m lane plus the body radius) though the comment says half a player; half a player (0.5 m) would leave a 1 m walkway. The station discs are 1.2 m plus the body radius; the opening margin is 0.5 m plus the body radius. The deck sim (a model) blocks hosts mostly at stations, then the door lane. The real list comes from the new log line in the next play test.
 - Not play-tested.
+### Ship stack at take-off (play test 2027-01-01, build 6616a3e)
+
+- `GooRoundEnd.Before` skips ship riders and calls `StackHost.Leave(RoundEnd)` for surface riders. `SlimeNetworkSync.ForceRelease`, the player pickup branch and the take-off leave-behind branch tell StackHost first. `StackHost.RemoveRider` is the only place `ByRider` loses a rider and writes the leave line.
+- Seat column uses `host.transform.up`; `FaceTarget.Seat` copies the base pivot rotation. `UnloadSceneObjectsEarly` timing is from decompiles, unproven. Not play-tested.
 
 ### Look wake on the ship (play test 2027-01-01, build 6616a3e)
 

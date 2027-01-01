@@ -9,6 +9,7 @@ namespace GoodForBusiness.Logic
         None, Job, Scared, Hurt, Monster, Recall, Fed, BaseLeft, BaseDied, BaseJob, BaseMoved, GiantBusy, Held, BiggerBase,
         ShipTakeoff, BadPlace,
         NoHeadroom, Grew, Landing, KeepClear,
+        RoundEnd, Despawned, HoldLost,
     }
 
     /// <summary>Where a stack stands. A ship stack is inside the ship and keeps a ship-local spot.</summary>
@@ -237,6 +238,9 @@ namespace GoodForBusiness.Logic
         public static StackLeave BreakReason(in StackFacts rider, in StackFacts baseFacts, bool baseGone, bool baseMoved) =>
             BreakReason(rider, baseFacts, baseGone, baseMoved, StackPlace.Surface);
 
+        /// <summary>At round end a ship stack keeps its seat (it rides the ship home); a surface stack leaves with a line.</summary>
+        public static bool RoundEndKeeps(StackPlace place) => place == StackPlace.Ship;
+
         /// <summary>On the ship, take-off, recall and the landing state never break a stack. The rider must be in the room and at rest.</summary>
         public static StackLeave BreakReason(in StackFacts rider, in StackFacts baseFacts, bool baseGone, bool baseMoved, StackPlace place)
         {
@@ -430,6 +434,16 @@ namespace GoodForBusiness.Logic
             float u = t / JoinSeconds;
             return Math.Min(JoinHeight, Math.Max(0f, room)) * 4f * u * (1f - u);
         }
+
+        /// <summary>
+        /// World position of a stack seat: base position plus the column height along the base's own up axis, plus the sway along its right axis.
+        /// Using the base axes (not world up) keeps the rider fixed relative to the base while the ship moves or tilts.
+        /// </summary>
+        public static (float X, float Y, float Z) SeatWorld((float X, float Y, float Z) basePos, (float X, float Y, float Z) baseUp,
+            (float X, float Y, float Z) baseRight, float column, float sway) =>
+            (basePos.X + baseUp.X * column + baseRight.X * sway,
+             basePos.Y + baseUp.Y * column + baseRight.Y * sway,
+             basePos.Z + baseUp.Z * column + baseRight.Z * sway);
 
         /// <summary>Sideways sway of a seat in metres: a few centimetres, higher seats sway more, each slime on its own phase.</summary>
         public static float Sway(int index, float time, ulong id)
