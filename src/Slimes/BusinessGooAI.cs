@@ -868,12 +868,29 @@ namespace GoodForBusiness.Slimes
         }
 
         private static int _hostTickFrame = -1;
-        private readonly HopBackoff _backoff = new HopBackoff();
+        private readonly HopRetry _backoff = new HopRetry();
+        private ulong _backoffBlockerId;
+
+        /// <summary>True while a refused hop waits. The wait ends at once when the slime, the goal or the slime blocker moved.</summary>
+        private bool HopRetryWaiting(Vector3 pos)
+        {
+            if (_backoff.Refusals == 0) return false;
+            if (_backoffBlockerId != 0UL)
+                foreach (var h in SlimeHopper.All)
+                {
+                    var ai = h != null ? h.GetComponent<BusinessGooAI>() : null;
+                    if (ai == null || ai.NetworkObjectId != _backoffBlockerId) continue;
+                    var bp = ai.transform.position;
+                    if (_backoff.BlockerMoved((bp.x, bp.z))) _backoff.Reset();
+                    break;
+                }
+            return _backoff.Waiting(Time.time, (pos.x, pos.z), (_plan.Goal.x, _plan.Goal.z));
+        }
 
         private void TryNextHop(StartOfRound round)
         {
-            if (_backoff.Waiting(Time.time)) { _plan.Delay(_backoff.Left(Time.time)); return; } // a refused hop waits longer each time
             var pos = transform.position;
+            if (HopRetryWaiting(pos)) { _plan.Delay(_backoff.Left(Time.time)); return; } // a refused hop waits longer each time
             bool aboard = IsAboard(round);
             bool onGround = ShipWalkMap.OnMap(pos, out var floorKind) && floorKind == FloorKind.Ground;
             var place = HopLocation.Of(InFacility, aboard, onGround, CasinoIndoors(pos));
@@ -962,7 +979,10 @@ namespace GoodForBusiness.Slimes
             using (FrameWatch.Time("drive hop test")) hopped = _hopper != null && _hopper.TryHopToward(hopGoal, rules);
             if (!hopped && DriveDeadline.Expired) return;
             if (!hopped && rules.Carrier && _hopper != null && _hopper.LastRefusal == HopRefusal.OtherSlime) MakeWayForCarrier();
-            if (!hopped && !DriveDeadline.Expired && _hopper != null && (_hopper.LastRefusal == HopRefusal.BodyBlocked || _hopper.LastRefusal == HopRefusal.PathBlocked))
+            float neededOpening = Squeeze.NeededOpening(_hopper != null ? _hopper.Radius : 0f, GoodForBusinessPlugin.ModConfig.SqueezeMinOpening.Value);
+            bool gapNeverFits = !hopped && _hopper != null && IsTooBig && GapRoute.Impassable(_hopper.LastNarrowOpening, neededOpening);
+            if (gapNeverFits) _lastNarrow = Mathf.Max(_lastNarrow, _hopper!.LastNarrowOpening);
+            if (!hopped && !gapNeverFits && !DriveDeadline.Expired && _hopper != null && (_hopper.LastRefusal == HopRefusal.BodyBlocked || _hopper.LastRefusal == HopRefusal.PathBlocked))
             {
                 // The next point can sit inside a doorway, where the whole body never fits. Aim past it, onto the far side.
                 var dir = hopGoal - pos;
@@ -979,7 +999,7 @@ namespace GoodForBusiness.Slimes
             }
             if (hopped)
             {
-                _backoff.Hopped();
+                _backoff.Reset();
                 _standoff.Hop();
                 _narrowCount = 0;
                 _indoorFailures = 0;
@@ -993,7 +1013,25 @@ namespace GoodForBusiness.Slimes
             }
             if (DriveDeadline.Expired) return;
             var why = _hopper != null ? _hopper.LastRefusal : HopRefusal.None;
-            if (why == HopRefusal.OtherSlime || why == HopRefusal.NoFloor) _backoff.Refused(Time.time);
+            if (HopRetry.Backs(why) && _hopper != null)
+            {
+                _backoffBlockerId = why == HopRefusal.OtherSlime ? _hopper.LastSlimeBlocker : 0UL;
+                var blockAt = why == HopRefusal.OtherSlime ? _hopper.LastSlimeBlockAt : _hopper.LastBlockAt;
+                _backoff.Refused(Time.time, (pos.x, pos.z), (_plan.Goal.x, _plan.Goal.z), blockAt);
+            }
+            if (gapNeverFits && why == HopRefusal.PathBlocked)
+            {
+                // A too-big slime at a gap it can never fit takes another route: the super jump toward its goal. Else it waits (the back-off above).
+                var jumpTo = GoalIs3() ? _goal3!.Value : new Vector3(_plan.Goal.x, pos.y, _plan.Goal.z);
+                if (IsAboardPoint(round, jumpTo) && ShipWalkMap.Ready) jumpTo = ShipWalkMap.GroundEnd;
+                bool jumpReady = SuperJumpOn && Time.time >= _superJumpReadyAt;
+                if (GapRoute.Decide(_hopper!.LastNarrowOpening, neededOpening, IsTooBig, jumpReady, false) == GapChoice.SuperJump
+                    && TrySuperJump(round, jumpTo, TravelReason(), true))
+                {
+                    _backoff.Reset();
+                    return;
+                }
+            }
             if (rules.Facility && !IsTooBig)
             {
                 // Indoors: slimes that refuse each other sort it out in seconds, and a narrow opening is slipped through.

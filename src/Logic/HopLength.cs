@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace GoodForBusiness.Logic
 {
@@ -60,7 +61,16 @@ namespace GoodForBusiness.Logic
         /// </summary>
         public static bool Pick(
             (float x, float z) from, float heading, (float min, float max) range, float multiplier, Random rng,
-            Func<(float x, float z), bool> ok, out (float x, float z) spot, out float k)
+            Func<(float x, float z), bool> ok, out (float x, float z) spot, out float k) =>
+            Pick(from, heading, range, multiplier, rng, ok, out spot, out k, null);
+
+        /// <summary>
+        /// As above, with a draw that remembers the candidates. The first pass stores them and the tests that want a second look (Again).
+        /// A replay pass tests only those, in the same order, so a second pass does not repeat what it cannot change.
+        /// </summary>
+        public static bool Pick(
+            (float x, float z) from, float heading, (float min, float max) range, float multiplier, Random rng,
+            Func<(float x, float z), bool> ok, out (float x, float z) spot, out float k, HopDraw? draw)
         {
             spot = default;
             k = 0f;
@@ -68,20 +78,71 @@ namespace GoodForBusiness.Logic
             for (int t = 0; t < Tiers.Length; t++)
             {
                 float share = Tiers[t];
-                float lo = range.min * share, hi = range.max * share;
-                var cands = HopTargets.Candidates(from, heading, lo, hi, rng);
-                int n = t == 0 ? cands.Count : Math.Min(ShortCandidateCount, cands.Count);
-                for (int i = 0; i < n; i++)
+                List<(float x, float z)> list;
+                if (draw != null && draw.Replay)
+                {
+                    if (draw.Spots[t] == null) break;
+                    list = draw.Spots[t]!;
+                }
+                else
+                {
+                    float lo = range.min * share, hi = range.max * share;
+                    var cands = HopTargets.Candidates(from, heading, lo, hi, rng);
+                    int take = t == 0 ? cands.Count : Math.Min(ShortCandidateCount, cands.Count);
+                    list = new List<(float x, float z)>(take);
+                    for (int i = 0; i < take; i++) list.Add(cands[i]);
+                    if (draw != null) draw.Store(t, list);
+                }
+                for (int i = 0; i < list.Count; i++)
                 {
                     if (DriveDeadline.Expired) return false;
-                    if (!ok(cands[i])) continue;
-                    spot = cands[i];
+                    if (draw != null)
+                    {
+                        if (draw.Replay && !draw.WantsAgain(t, i)) continue;
+                        draw.At(t, i);
+                    }
+                    if (!ok(list[i])) continue;
+                    spot = list[i];
                     k = m * share;
                     return true;
                 }
             }
             return false;
         }
+    }
+
+    /// <summary>The candidates of one search, and which of them a second (squeeze) pass must test again.</summary>
+    public sealed class HopDraw
+    {
+        internal readonly List<(float x, float z)>?[] Spots = new List<(float x, float z)>?[HopLength.Tiers.Length];
+        private readonly List<bool>?[] _again = new List<bool>?[HopLength.Tiers.Length];
+        private int _tier, _index;
+
+        /// <summary>True in the second pass: only the marked candidates are tested.</summary>
+        public bool Replay { get; private set; }
+        public int AgainCount { get; private set; }
+
+        internal void Store(int tier, List<(float x, float z)> list)
+        {
+            Spots[tier] = list;
+            var flags = new List<bool>(list.Count);
+            for (int i = 0; i < list.Count; i++) flags.Add(false);
+            _again[tier] = flags;
+        }
+
+        internal void At(int tier, int index) { _tier = tier; _index = index; }
+        internal bool WantsAgain(int tier, int index) => _again[tier] != null && _again[tier]![index];
+
+        /// <summary>Marks the candidate under test: the second pass tests it again.</summary>
+        public void Again()
+        {
+            var flags = _again[_tier];
+            if (flags == null || flags[_index]) return;
+            flags[_index] = true;
+            AgainCount++;
+        }
+
+        public void StartReplay() { Replay = true; }
     }
 
     /// <summary>Which trips run in a steady, quick hop pace.</summary>
