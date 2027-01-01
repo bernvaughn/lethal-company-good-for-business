@@ -64,7 +64,16 @@ namespace GoodForBusiness.Slimes
         private Vector3? _crossingFoot;
         private bool _noCrossingLogged;
         private static int _floorLanding = -1;
-        private static Vector3? _bag;
+        private static readonly List<Vector3> _bags = new List<Vector3>();
+        /// <summary>The chips bag spots picked this round (host).</summary>
+        internal static IReadOnlyList<Vector3> Bags => _bags;
+        private static List<(float x, float z)> BagSpots(CasinoDoor door)
+        {
+            var l = new List<(float x, float z)>();
+            foreach (var b in _bags) l.Add((b.x, b.z));
+            if (l.Count == 0) l.Add((door.Inside.x, door.Inside.z));
+            return l;
+        }
         private readonly CasinoStallMemory _stalls = new();
 
         internal static void ResetFloor()
@@ -73,7 +82,7 @@ namespace GoodForBusiness.Slimes
             _floorLogged = -1;
             _crossings = null;
             _floorCells = null;
-            _bag = null;
+            _bags.Clear();
         }
         private float _chipSince, _chipRetryAt, _chipTallyAt;
         private const float ChipDoorPointSeconds = 60f;
@@ -311,7 +320,7 @@ namespace GoodForBusiness.Slimes
         {
             float r = EquipmentDrop.BodyRadius(_goo);
             return CasinoEntrance.ClearOfLane((p.x, p.z), r, (door.Center.x, door.Center.z), (door.NormalX, door.NormalZ), LaneHalf(door))
-                && CasinoEntrance.ClearOfBag((p.x, p.z), r, (door.Inside.x, door.Inside.z));
+                && BagSpots(door).TrueForAll(b => CasinoEntrance.ClearOfBag((p.x, p.z), r, b));
         }
 
         private Vector3 ShiftOffLane(CasinoDoor door, Vector3 p)
@@ -381,14 +390,14 @@ namespace GoodForBusiness.Slimes
                 _chipRetryAt = Time.time + 2f;
                 if (!PickChipSpot(door, pos, Time.time - _chipSince >= ChipDoorPointSeconds, out var spot, out rule)) return;
                 landing = spot;
-                fallback = new Vector3(door.Inside.x, spot.y, door.Inside.z);
+                fallback = spot;
                 var mouth = pos + Vector3.up * (0.8f * EquipmentDrop.BodyHeight(_goo));
                 var rd = StartOfRound.Instance;
                 int mask = rd != null ? rd.collidersAndRoomMask : Physics.DefaultRaycastLayers;
                 if (Physics.Linecast(mouth, spot + Vector3.up * 0.3f, mask, QueryTriggerInteraction.Ignore))
                     startOverride = new Vector3(door.Center.x + door.NormalX * 1.2f, spot.y + 1.5f, door.Center.z + door.NormalZ * 1.2f); // fly in through the door
             }
-            if (landing.HasValue) _bag = landing;
+            if (landing.HasValue) _bags.Add(landing.Value);
             if (landing.HasValue) Log($"making the chips bag at the entrance ({CasinoChipSpot.RuleName(rule)}): lands at ({landing.Value.x:0.0}, {landing.Value.y:0.0}, {landing.Value.z:0.0}).");
             else Log(plan == ChipPlan.SpitBeside ? $"no visit started in {CasinoEntrance.ChipFallbackSeconds:0} s: making the chips bag beside the slime." : "no casino door known: making the chips bag beside the slime.");
             _chipSince = 0f;
@@ -404,6 +413,15 @@ namespace GoodForBusiness.Slimes
             var slimes = new List<(float x, float z, float r)>();
             foreach (var g in GooSpawner.Live)
                 if (g != null && g.IsSpawned && !g.isEnemyDead) slimes.Add((g.transform.position.x, g.transform.position.z, EquipmentDrop.BodyRadius(g)));
+            var taken = new List<(float x, float z, float r)>();
+            foreach (var it in ItemSnapshot.Items)
+            {
+                if (it == null || !it.IsSpawned || it.isHeld || it.isHeldByEnemy) continue;
+                var ip = it.transform.position;
+                float idx = ip.x - door.Center.x, idz = ip.z - door.Center.z;
+                if (idx * idx + idz * idz <= 64f) taken.Add((ip.x, ip.z, CasinoChipSpot.BagRadius));
+            }
+            foreach (var b in _bags) taken.Add((b.x, b.z, CasinoChipSpot.BagRadius));
             float doorFloorY = door.Inside.y;
             if (CasinoChips.Surface(door.Center.x, door.Center.z, door.Inside.y + 2.5f, out var dy) && Mathf.Abs(dy - door.Inside.y) <= 1f) doorFloorY = dy;
             float startY = doorFloorY + 2.5f;
@@ -424,20 +442,24 @@ namespace GoodForBusiness.Slimes
                 if (Physics.CheckSphere(p + Vector3.up * 0.35f, 0.3f, mask, QueryTriggerInteraction.Ignore)) return false;
                 return !Physics.Linecast(from, p + Vector3.up * 0.3f, mask, QueryTriggerInteraction.Ignore);
             }
-            if (CasinoChipSpot.Choose(cands, Ground, doorFloorY, slimes, out var pick, out float py, out var tally, Accept))
+            if (CasinoChipSpot.Choose(cands, Ground, doorFloorY, slimes, out var pick, out float py, out var tally, Accept, taken))
             {
                 spot = new Vector3(pick.X, py, pick.Z); rule = pick.Rule;
             }
-            else if (giveUp && CasinoChips.Surface(door.Inside.x, door.Inside.z, startY, out float iy) && iy >= doorFloorY - CasinoChipSpot.HeightTolerance)
+            else if (giveUp)
             {
-                spot = new Vector3(door.Inside.x, iy, door.Inside.z); rule = ChipSpotRule.DoorPoint;
+                var slots = CasinoChipSpot.FallbackSlots((door.Inside.x, door.Inside.z), (door.NormalX, door.NormalZ), _bags.Count + taken.Count + 12);
+                float? SlotGround((float x, float z) s) => CasinoChips.Surface(s.x, s.z, startY, out float sy) ? sy : (float?)null;
+                int at = CasinoChipSpot.ChooseFallback(slots, SlotGround, doorFloorY, taken, _bags.Count, out float fy);
+                spot = new Vector3(slots[at].x, SlotGround(slots[at]) ?? fy, slots[at].z); rule = ChipSpotRule.DoorPoint;
+                Log($"chips bag fallback slot {at} after {tally}.");
             }
             else
             {
                 if (Time.time >= _chipTallyAt) { _chipTallyAt = Time.time + 30f; Log($"no chips bag spot passes yet ({tally}); trying again."); }
                 return false;
             }
-            Log(CasinoChipSpot.LogLine(rule, (spot.x, spot.y, spot.z), CasinoChipSpot.NearestSlime((spot.x, spot.z), slimes)) + ".");
+            Log(CasinoChipSpot.LogLine(rule, (spot.x, spot.y, spot.z), CasinoChipSpot.NearestSlime((spot.x, spot.z), slimes), CasinoChipSpot.NearestItem((spot.x, spot.z), taken)) + ".");
             return true;
         }
 
@@ -1062,7 +1084,7 @@ namespace GoodForBusiness.Slimes
             var door = CasinoWatch.Door();
             if (door == null) return true;
             return CasinoRest.Qualifies((pos.x, pos.z), EquipmentDrop.BodyRadius(_goo), (door.Center.x, door.Center.z), (door.NormalX, door.NormalZ), LaneHalf(door),
-                (door.Inside.x, door.Inside.z), null!);
+                BagSpots(door), null!);
         }
 
         /// <summary>No game to watch: walk to a rest spot and wait there. Never rests in the doorway.</summary>
@@ -1093,7 +1115,7 @@ namespace GoodForBusiness.Slimes
             var cells = ReadFloorCells(pos);
             var others = OtherSlimes();
             foreach (var r in _refused) others.Add((r.x, r.z, myR));
-            var order = CasinoRest.Order(cells, (door.Center.x, door.Center.z), (door.NormalX, door.NormalZ), LaneHalf(door), (door.Inside.x, door.Inside.z), myR, others, (pos.x, pos.z));
+            var order = CasinoRest.Order(cells, (door.Center.x, door.Center.z), (door.NormalX, door.NormalZ), LaneHalf(door), BagSpots(door), myR, others, (pos.x, pos.z));
             var watch = System.Diagnostics.Stopwatch.StartNew();
             int checkedCells = 0;
             foreach (int pass in new[] { 0, 1 })
