@@ -1445,11 +1445,13 @@ namespace GoodForBusiness.Slimes
         internal bool ScavAboard(StartOfRound round) => IsAboard(round);
         /// <summary>Where a Scavenger takes its load. A too-big slime stands in front of the ship doorway to spit it in.</summary>
         internal Vector3 ScavHome(StartOfRound round) =>
-            IsTooBig && CargoDoor.TryGet(this, round, out var door) ? door.Stand : HomePoint(round);
+            IsTooBig && CargoDoor.TryGet(this, round, out var door) ? door.Stand : IsTooBig ? HomePoint(round) : CarrierHome(round);
         internal bool ScavAtHome(StartOfRound round)
         {
             if (IsTooBig)
                 return CargoDoor.TryGet(this, round, out var door) ? Flat(transform.position, door.Stand) <= CargoStandReach : AtDeck(round);
+            if (CargoDoor.TryGet(this, round, out var doorway))
+                return SlimeThrow.InDoorwayZone(Flat(transform.position, doorway.Threshold), EquipmentDrop.BodyRadius(this), OnDeckOrRamp(round));
             return IsAboard(round) && Flat(transform.position, HomePoint(round)) <= 2.5f;
         }
 
@@ -1756,6 +1758,16 @@ namespace GoodForBusiness.Slimes
             if (IsTooBig && CargoDoor.TryGet(this, round, out var cargoDoor)) return cargoDoor.Stand;
             if (IsTooBig) return TooBigHome(round);
             return InsideDoorPoint(round);
+        }
+
+        /// <summary>
+        /// Where a carrier aims when it brings cargo to the ship. A door-size slime aims at the doorway (the door threshold on the deck)
+        /// and throws from there. A too-big slime aims at the stand point outside the door.
+        /// </summary>
+        internal Vector3 CarrierHome(StartOfRound round)
+        {
+            if (IsTooBig) return PorterHome(round);
+            return ShipExit.TryThresholdWorld(round, out var threshold) ? threshold : InsideDoorPoint(round);
         }
 
         internal void PorterGoTo(Vector3 world, bool returning)

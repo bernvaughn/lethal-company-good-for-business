@@ -37,7 +37,7 @@ namespace GoodForBusiness.Slimes
                     return false;
                 }
                 if (_usedLanding != SlimeLaunch.LandingId) { Used.Clear(); _usedLanding = SlimeLaunch.LandingId; }
-                if (!CargoSpitter.FindFloor(door, round, Used, null, out var spot)
+                if (!SlimeThrower.FindFloor(door, round, Used, null, out var spot)
                     && !ShipWalkMap.NearestShipFloor(door.Threshold - door.Outward * 1.5f, out spot)) spot = ShipWalkMap.InsideDoor(round);
                 var mouth = goo.transform.position + Vector3.up * (0.8f * EquipmentDrop.BodyHeight(goo));
                 float peak = 0f;
