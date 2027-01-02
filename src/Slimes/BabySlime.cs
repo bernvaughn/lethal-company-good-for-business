@@ -784,7 +784,7 @@ namespace GoodForBusiness.Slimes
             bool changed = CreatureStage != _physicsStage || grown != _wasGrown;
             if (!_dying && _item == null && !SizeStep.ShouldApply(_physicsScale, target, _lastStepAt, Time.time, changed)) return;
             float k = _dying || _item != null ? drawn : target * fix;
-            if (k == _boxScale && !changed) return;
+            if (!changed && (_dying ? k == _boxScale : SizeStep.SameBox(_boxScale, k))) return;
             using var timer = FrameWatch.Time("scale apply");
             _boxScale = k;
             _physicsScale = _dying || _item != null ? _scale : target;

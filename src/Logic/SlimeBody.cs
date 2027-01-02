@@ -8,6 +8,12 @@ namespace GoodForBusiness.Logic
         public static bool ShouldApply(float applied, float target, float lastAt, float now, bool formChanged = false) =>
             formChanged || applied <= 0f ||
             (now - lastAt >= 3f && Math.Abs(target - applied) >= applied * 0.05f);
+
+        /// <summary>A baby item's box scale moves in its low bits as lossyScale is rebuilt while the item moves. Within 0.1 % it is the same size.</summary>
+        public const float BoxTolerance = 0.001f;
+
+        public static bool SameBox(float applied, float next) =>
+            applied > 0f && Math.Abs(next - applied) <= applied * BoxTolerance;
     }
 
     /// <summary>The size of a slime's body for room checks. One rule for hops, spawns, growth and recall. No Unity types.</summary>
