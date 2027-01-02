@@ -85,7 +85,7 @@ All mod data lives in the current save slot, as ES3 keys and as the one int the 
 | `GoodForBusiness_GrownSlimes_Unreadable` | A copy of grown slime data this build could not read. The mod never reads it. It is deleted when the crew is fired. |
 | `GoodForBusiness_LoreScans` | The kinds the crew scanned, as names separated by commas. |
 | `GoodForBusiness_FirstTips` | Which first-time HUD tips the host saw. A joining client keeps its own record in the separate file `GoodForBusiness_ClientTips`. |
-| Egg item int | The kind id (the `SlimeType` number). |
+| Egg item int | Bits 0-7: the kind id (the `SlimeType` number). Bits 8-15: hatch days + 1 (0 means a save from before the timer: the egg rolls once on load). `EggSave` packs and unpacks it. |
 | Baby item int | Bits 0-3 kind, bit 4 grown, bits 5-23 fed total, bits 24-30 size code. Forager (15) fills the kind bits. A 16th kind needs a new format, and a test fails until it has one. |
 | Dead Slime item int | The kind id. |
 
@@ -177,7 +177,7 @@ A DLL-metadata test (`Tests/LateJoinSnapshotTests.cs`) fails if a NetworkVariabl
 | Distraction beacon and beams | NV | `SlimeNetworkSync.Distracting`, `SlimeNetworkSync.DistractDancing`, `SlimeNetworkSync.BeamMonster`, `SlimeNetworkSync.BeamTurret0`, `SlimeNetworkSync.BeamTurret1`, `SlimeNetworkSync.BeamTurret2`, `SlimeNetworkSync.BeamTurret3` | `DistractBeamRulesTests` |
 | Medic size | NV (`SizeFactor`, `Health`) | see size | `LateJoinSnapshotTests.HealthFillFromSyncedValues` |
 | Casino visit state | Moon: the visit ends at take-off | none | `CasinoVisitTests` |
-| Eggs and their kinds | NV; the egg item spawns with vanilla item sync | `SlimeEggItem._kind` | `LateJoinSnapshotTests.EggKindFromSave` |
+| Eggs and their kinds | NV; the egg item spawns with vanilla item sync | `SlimeEggItem._kind`, `SlimeEggItem._hatchDays` (int, -1 until the host rolls; the host counts it down in `EggHatcher.OnTakeOff`) | `LateJoinSnapshotTests.EggKindFromSave` |
 | Dead Slime kind | NV | `DeadSlimeItem.Kind` | none |
 | Dead Slime and chip scrap values | Vanilla `SyncShipUnlockablesClientRpc` carries scrap values. Unproven until a play test. | none | hand check |
 | Bestiary unlocks | Vanilla: on first terminal use the game calls `SyncTerminalValuesServerRpc` and the host replies with `scannedEnemyIDs`, which includes the saved slime scans added by `TerminalLoreStartPatch`. Bug 01a2ccac-8e75-7541-8c96-f08f043cbcac closed this as a comment only. Unproven until a play test. | none | `LateJoinSnapshotTests.ScanListRoundTrips` covers the save format |

@@ -1,4 +1,3 @@
-using GoodForBusiness.Egg;
 using GoodForBusiness.Logic;
 using Unity.Netcode;
 
@@ -8,7 +7,6 @@ namespace GoodForBusiness.Slimes
     internal static class SessionGateHost
     {
         private static readonly SessionGateState State = new SessionGateState();
-        private static bool _pendingHatch;
 
         private static bool IsHost => NetworkManager.Singleton != null && NetworkManager.Singleton.IsServer;
 
@@ -18,7 +16,6 @@ namespace GoodForBusiness.Slimes
         public static void StartSession()
         {
             State.StartSession();
-            _pendingHatch = false;
         }
 
         public static void OnShipLanded()
@@ -27,15 +24,6 @@ namespace GoodForBusiness.Slimes
             bool first = !State.Landed;
             State.NoteLanded();
             if (first) ModLog.Info(SessionGate.OpenedLine());
-        }
-
-        public static void NoteHatchWaits() => _pendingHatch = true;
-
-        public static void OnShipHasLeft()
-        {
-            if (!IsHost || !SessionGate.PendingHatchDue(_pendingHatch, Closed)) return;
-            _pendingHatch = false;
-            EggHatcher.HatchAllOnShip();
         }
     }
 }

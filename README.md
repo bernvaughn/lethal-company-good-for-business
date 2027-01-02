@@ -22,7 +22,7 @@ Every player in the lobby needs the mod and the host's config.
 ## How to play
 
 1. **Find an egg.** It is rare scrap in facilities, and the Company store sells it. You can carry, scan and sell it.
-2. **Bring it to the ship.** When the next quota starts, every egg in the ship hatches into a baby slime of a random kind.
+2. **Bring it to the ship.** Each egg has a hatch timer of 1 to 3 days (look at the egg to see it). It goes down by one at each take-off at the end of a day, while the egg is in the ship room. At 0 the egg hatches into a baby slime of a random kind.
 3. **Carry the baby.** It is a one-hand item.
 4. **Feed it.** Hold an item, look at the slime and press E. It eats the scrap value, and food counts double. An item worth 0 needs a held E and adds nothing. It refuses store tools, eggs, bodies and keys.
 5. **It grows.** A slime that has eaten enough becomes a grown slime. It can no longer be picked up. It hops, wanders near the ship, does its job and can be killed. For a far trip it makes a charged super jump. When the ship leaves, every slime flies back to it.
