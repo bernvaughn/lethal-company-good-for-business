@@ -12,6 +12,7 @@ namespace GoodForBusiness.Tests
         [InlineData(FeedVerdict.StoreTool)]
         [InlineData(FeedVerdict.SlimedBeehive)]
         [InlineData(FeedVerdict.AlreadyGrown)]
+        [InlineData(FeedVerdict.TooSmall)]
         public void RefusedItemShakesWhenTheTriggerIsNotInteractable(FeedVerdict v)
             => Assert.Equal(RefuseIgnore.None, RefusePress.Decide(true, false, v, false, false, false));
 

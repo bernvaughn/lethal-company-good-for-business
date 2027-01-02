@@ -45,6 +45,8 @@ When a player joins, the client sends its mod version and the values of the sett
 | `[Feeding] AllowSlimedBeehive` | host value used this session | Decides a refused feed on the client. |
 | `[Feeding] NeverEatNames` | host value used this session | Decides the feed tip on the client. |
 | `[Feeding] SnareFleaReachMeters` | host value used this session | Reach check for the client. |
+| `[Feeding] EatsBabyManeater` | host value used this session | Decides the baby Maneater feed tip on the client. |
+| `[Feeding] BabyManeaterFood` | host value used this session | Decides the too-big warning on the client. |
 | `[Casino Slime] EatsKeys` | host value used this session | Part of the never eat check. |
 | `[Grown Slime] DoorLimitStage` | host value used this session | Decides too-big on the client. |
 | `[Grown Slime] StageGrowthCosts` | host value used this session | Stage count and costs shown on the client. |

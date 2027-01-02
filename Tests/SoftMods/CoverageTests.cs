@@ -75,7 +75,7 @@ public class CoverageTests
     [Fact]
     public void Every_optional_mod_Compat_file_reads_through_a_soft_link()
     {
-        var exempt = new[] { "Reflect.cs", "SoftMods.cs", "InteractiveTerminalBridge.cs", "CasinoWatch.cs", "LethalCasinoGames.cs" };
+        var exempt = new[] { "Reflect.cs", "SoftMods.cs", "InteractiveTerminalBridge.cs", "CasinoWatch.cs", "LethalCasinoGames.cs", "VanillaManeater.cs" };
         foreach (var f in Directory.GetFiles(Path.Combine(Root(), "src/Compat"), "*.cs"))
         {
             var name = Path.GetFileName(f);
