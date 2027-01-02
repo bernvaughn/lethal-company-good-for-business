@@ -7,7 +7,7 @@ namespace GoodForBusiness.Logic
     public enum Clinger { TulipSnake, SnareFlea }
 
     /// <summary>
-    /// A slime eats a clinging Tulip Snake or Snare Flea. The food is valued like the body the creature would sell as
+    /// A grown slime eats a clinging Tulip Snake or Snare Flea. The food is valued like the body the creature would sell as
     /// (SellBodiesFixed min and max, with its multipliers). Pure logic. The game code reads the settings.
     /// </summary>
     public static class ClingerMeal
@@ -89,7 +89,7 @@ namespace GoodForBusiness.Logic
             return best;
         }
 
-        /// <summary>The feed collider is on while the local player has a clinger and this slime is free to eat.</summary>
+        /// <summary>What a slime shows a player with a clinger: nothing, the feed, or the too-small refusal.</summary>
         public enum ClingerPrompt { None, Feed, TooSmall }
 
         /// <summary>Only a grown slime (grown or too-big) eats a clinger. A baby is too small.</summary>
