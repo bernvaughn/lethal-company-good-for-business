@@ -197,5 +197,41 @@ namespace GoodForBusiness.Tests
             b.Spend(1, "plan", 1.5);
             Assert.Equal(g - 1.5, b.Grant(1, "plan", 4.0), 6);
         }
+
+        private static IEnumerator Waiter(Clock clock)
+        {
+            clock.Now += 1.0; yield return SliceRunner.Wait("waiting on probe");
+            clock.Now += 1.0; yield return "second";
+        }
+
+        [Fact]
+        public void Wait_EndsThePump_AndNamesTheStep()
+        {
+            var clock = new Clock();
+            var run = new SliceRunner(Waiter(clock));
+            run.Pump(() => clock.Now, 100.0);
+            Assert.False(run.Done);
+            Assert.Equal("waiting on probe", run.LastPumpStep);
+            run.Pump(() => clock.Now, 100.0); // the next pump runs on: "second", then the end
+            Assert.True(run.Done);
+        }
+
+        [Fact]
+        public void ChunkedScan_VisitsEachItemOnce_InChunksNoLargerThanTheSize()
+        {
+            var seen = new System.Collections.Generic.List<int>();
+            int biggest = 0, steps = 0;
+            foreach (var (start, end) in ChunkedScan.Chunks(200, 64))
+            {
+                biggest = Math.Max(biggest, end - start);
+                steps++;
+                for (int i = start; i < end; i++) seen.Add(i);
+            }
+            Assert.Equal(200, seen.Count);
+            for (int i = 0; i < seen.Count; i++) Assert.Equal(i, seen[i]);
+            Assert.Equal(64, biggest);
+            Assert.Equal(4, steps);
+            Assert.Empty(ChunkedScan.Chunks(0, 64));
+        }
     }
 }
