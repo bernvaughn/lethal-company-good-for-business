@@ -229,7 +229,7 @@ namespace GoodForBusiness.Slimes
             var limits = new WalkMapLimits(cfg.WalkMapMaxNodes.Value);
             var nodes = new List<FloorNode>();
             var columns = WalkMapBounds.RingOrder(x0, x1, z0, z1);
-            yield return null;
+            yield return "floor setup";
             for (int c = 0; c < columns.Count; c++)
             {
                 int ix = columns[c].ix, iz = columns[c].iz;

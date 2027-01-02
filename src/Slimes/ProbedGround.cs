@@ -106,7 +106,7 @@ namespace GoodForBusiness.Slimes
             if (_job != null)
             {
                 if (_jobId != id) _job = null; // a new landing: the old job is of no use
-                else { Pump(); return; }
+                else return; // the job pumps under its own grant, never inside this call
             }
             if (_builtId == id && _builtOk && (_builtLanded || !landed)) return;
             // Touchdown gets its own attempts because the ground may load after the descent.
@@ -118,12 +118,12 @@ namespace GoodForBusiness.Slimes
             _jobs++;
             _jobId = id; _jobLanded = landed;
             _job = new SliceRunner(Build(round, id, landed));
-            Pump();
         }
 
         /// <summary>Runs the grid job for this frame, once per frame, within the shared time budget.</summary>
         public static void Pump()
         {
+            ForeignStructures.Pump();
             if (_job == null || _pumpedFrame == Time.frameCount) return;
             _pumpedFrame = Time.frameCount;
             var job = _job;
@@ -234,10 +234,13 @@ namespace GoodForBusiness.Slimes
             float hull = 20f;
             if (ShipHullBox.TryGet(round, out var hmin, out var hmax)) hull = Mathf.Max(hmax.x - hmin.x, hmax.z - hmin.z) * 0.5f;
             int half = Mathf.Min(MaxHalf, Mathf.CeilToInt(hull + reach + 2f));
-            ForeignStructures.Ensure(round);
+            ForeignStructures.Request(round);
+            while (ForeignStructures.Pending) yield return SliceRunner.Wait("structures wait");
+            yield return "setup";
             var seed = ShipPoint(round);
             var desk = Object.FindObjectOfType<DepositItemsDesk>();
             var deskPoints = DeskPoints(desk);
+            yield return "sell desk";
             int mask = FloorMask.Of(round);
             int oldMask = round.collidersAndRoomMaskAndDefault;
             var offLayers = new Dictionary<int, int>();
@@ -361,15 +364,16 @@ namespace GoodForBusiness.Slimes
                 }
                 notes.Clear();
             }
+            yield return "seed floor";
             var cells = new ProbeCell[(half * 2 + 1) * (half * 2 + 1)];
             int sampled = 0;
             for (int iz = -half; iz <= half; iz++)
                 for (int ix = -half; ix <= half; ix++)
                 {
                     cells[ProbeGrid.CellIndex(half, ix, iz)] = SampleCell(ix, iz);
-                    if (++sampled % 128 == 0) yield return null;
+                    if (++sampled % 32 == 0) yield return "grid columns";
                 }
-            yield return null;
+            yield return "grid finish";
             var grid = ProbeGrid.FromCells(half, 1f, centre.x, centre.z, seed.x, seed.z, cells, refFloor);
 
             _grid = grid; _gridId = id;
