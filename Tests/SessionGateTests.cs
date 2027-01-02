@@ -75,14 +75,6 @@ public class SessionGateTests
     }
 
     [Fact]
-    public void HeldHatchIsDueOnlyAfterLanding()
-    {
-        Assert.False(SessionGate.PendingHatchDue(true, true));
-        Assert.True(SessionGate.PendingHatchDue(true, false));
-        Assert.False(SessionGate.PendingHatchDue(false, false));
-    }
-
-    [Fact]
     public void TextsAreFixed()
     {
         Assert.Equal("Slimes eat after the first landing.", SessionGate.Tip);

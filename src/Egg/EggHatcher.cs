@@ -16,14 +16,13 @@ namespace GoodForBusiness.Egg
         public static int HatchAllOnShip() => HatchAllOnShip(out _);
 
         /// <summary><paramref name="tipShown"/> is true when the host sent a new-kind tip for this batch.</summary>
-        public static int HatchAllOnShip(out bool tipShown, bool ignoreGate = false)
+        public static int HatchAllOnShip(out bool tipShown, bool ignoreGate = false, bool dueOnly = false)
         {
             tipShown = false;
             var manager = NetworkManager.Singleton;
             if (manager == null || !manager.IsServer) return 0;
             if (SessionGate.HatchNow(SessionGateHost.Closed, ignoreGate) == HatchStep.Wait)
             {
-                SessionGateHost.NoteHatchWaits();
                 ModLog.Debug(SessionGate.HatchWaitsLine(Object.FindObjectsOfType<SlimeEggItem>().Length));
                 return 0;
             }
@@ -48,6 +47,7 @@ namespace GoodForBusiness.Egg
             foreach (var egg in eggs)
             {
                 if (egg == null || !egg.IsSpawned || egg.IsHatching) continue;
+                if (dueOnly && !EggTimer.IsDue(egg.HatchDays)) continue;
                 var holder = egg.playerHeldBy;
                 bool held = egg.isHeld && holder != null;
                 if (held && HandStates.HeldSeconds(egg) < HandGuard.SettleSeconds) continue;
@@ -76,6 +76,30 @@ namespace GoodForBusiness.Egg
             }
             tipShown = Announce(aliveBefore, hatchedKinds, hatchedSyncs);
             return hatched;
+        }
+
+        /// <summary>
+        /// Host only. Runs at the end-of-day take-off. Every egg in the ship room counts down by one.
+        /// Then every egg at 0 hatches in one batch, so the new-kind notice covers the whole batch.
+        /// An egg held back by the first-landing gate stays at 0 and hatches at the next take-off.
+        /// </summary>
+        public static void OnTakeOff()
+        {
+            var manager = NetworkManager.Singleton;
+            if (manager == null || !manager.IsServer) return;
+            if (!GoodForBusinessPlugin.ModConfig.EnableMod.Value) return;
+            var round = StartOfRound.Instance;
+            // Vanilla clears the ship's scrap when everyone died. Those eggs are gone.
+            if (round == null || round.allPlayersDead) return;
+            foreach (var egg in Object.FindObjectsOfType<SlimeEggItem>())
+            {
+                if (egg == null || !egg.IsSpawned || egg.IsHatching) continue;
+                var holder = egg.playerHeldBy;
+                bool held = egg.isHeld && holder != null;
+                bool inShip = SlimeShape.ShouldHatch(held, held && holder!.isInHangarShipRoom, egg.isInShipRoom, egg.EggType);
+                egg.TickTakeOff(inShip);
+            }
+            HatchAllOnShip(out _, false, true);
         }
 
         private static bool Announce(Dictionary<SlimeType, int> aliveBefore, List<SlimeType> kinds, List<SlimeNetworkSync?> syncs)

@@ -29,7 +29,7 @@ namespace GoodForBusiness.Logic
             => Math.Max(ConfigRules.StorePriceMin, Math.Min(ConfigRules.StorePriceMax, configured));
 
         public static string InfoText(int value)
-            => "A slime egg. It hatches into a baby slime on the ship when the crew meets the quota. "
+            => "A slime egg. It hatches into a baby slime on the ship after a few take-offs. Look at it to see how many. "
              + "The kind is random. Hold an item, look at the slime, and press E to feed it scrap so it grows.\n\n"
              + "It sells for about $" + value.ToString(CultureInfo.InvariantCulture) + " as scrap.\n\n";
 

@@ -50,7 +50,7 @@ Estimated input range: W 500 to 1500, N 10 to 20 (estimate, see section 1). A bi
 | 1500 | 10.5 | 7.2 | 5.5 |
 
 - The egg is scrap with value 5. A crew must find it, and it can stay on the moon.
-- **Store route.** 60 credits buys one egg. It hatches when the next quota starts (`src/Egg/EggHatcher.cs`, `docs/GUIDE.md`). So the store egg costs one quota cycle of waiting.
+- **Store route.** 60 credits buys one egg. It hatches after its own timer of 1 to 3 take-offs (`src/Egg/EggHatcher.cs`, `docs/GUIDE.md`). So the store egg costs a few days of waiting.
 - **Finding.** On a rich moon the egg appears in about 2 to 4 landings. On a poor one it takes 7 to 10. The range is wide because W varies by moon.
 
 ## 3. Growth
@@ -110,7 +110,7 @@ Equipment values are the expected store price of one item. Formula for factor f:
 ## 6. Egg price against the quota
 
 - Store price 60 is 46 % of the first quota of 130 (60 ÷ 130).
-- A stored egg hatches at the next quota start, so the first slime from the store arrives one quota later.
+- A stored egg hatches after 1 to 3 take-offs, so the first slime from the store arrives in a few days.
 - For comparison, vanilla store items near 60 are the Boombox, Extension ladder and Radar booster (estimate). Lower items such as the Flashlight are 15.
 - At 60, buying an egg costs the same as one Boombox. A grown Equipment slime returns about 32 credits per landing, so the egg pays back in about 2 landings after it is grown, and growth costs 100 more.
 - **Finding.** 60 looks fair early (the egg is a long-term buy). It is a strong buy late. It is not a trap on a first day.
