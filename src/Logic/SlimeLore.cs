@@ -164,7 +164,7 @@ namespace GoodForBusiness.Logic
         /// <summary>The page for the <c>slimes</c> command. Only kinds with data get a line.</summary>
         public static string ListText(IEnumerable<SlimeLoreEntry> rows, Func<SlimeLoreEntry, bool> isScanned)
         {
-            var sb = new StringBuilder("SLIME FIELD NOTES\n\nSlimes are company-sanctioned assistants to help you on your travels. A slime eats scrap, keys and food, and a grown one eats a baby Maneater.\n\nType one of the commands below for more info.\n\n");
+            var sb = new StringBuilder("SLIME FIELD NOTES\n\nSlimes are company-sanctioned assistants to help you on your travels.\n\nType one of the commands below for more info.\n\n");
             sb.Append("> SLIMES LIST  see your crew's slimes\n");
             bool any = false;
             foreach (var e in rows)

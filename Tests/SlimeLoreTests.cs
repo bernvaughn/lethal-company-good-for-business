@@ -146,7 +146,6 @@ namespace GoodForBusiness.Tests
                 var first = body.Split('\n').First(l => l.Trim().Length > 0);
                 if (!e.Title.Contains(first)) Assert.DoesNotContain(first, locked);
             }
-            Assert.Contains("baby Maneater", text);
         }
     }
 }
