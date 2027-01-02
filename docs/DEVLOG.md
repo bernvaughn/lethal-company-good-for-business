@@ -6,6 +6,10 @@
 
 - A baby could eat a clinger by four paths: the prompt, `FeedClingerServerRpc`, `ClingerRescueHost` and `FleaPrompt.Nearest`. `ClingerMeal.SizeOk` gates all four (host authority in `ClingerFeed.TryEat`). `PromptFor` decides Feed / TooSmall / None; a baby holding an item gets None so its normal feed prompt wins. `PickComer` skips `!Grown` (candidates were already creatures).
 
+### Field notes omit unknown kinds (2027-01-01, build fb29d9f)
+
+- `SlimeLore.ListText` skips unscanned kinds and adds `NoEntriesLine` when none is known. `LockedText` unchanged. Tests model a 50 column wrap against a full `SlimeRoster.ListText` page. Not play-tested.
+
 ### Taller slime stacks (2027-01-01, build 6616a3e)
 
 - Caps 8 (giant) and 5 (grown) replace 3/3. The surface measures headroom with one sphere cast (`StackHost.SurfaceHeadroomFor`); the fit path (`StackTop` + `FitsUnder`) is shared with the ship. The hidden break: the client seat table had 4 slots, so seat 4 and up lost the nap squash. Now `MaxStack = cap + 1`. Benchmarks: wake checks per napper are flat in stack height; one cast per stack formed. Feed reach ends at rider 4 on the largest giant; scan range (10 m) covers all 8 from beside the base. Not play-tested.

@@ -114,10 +114,10 @@ With `[Slime Egg] SoldInStore` on (the default), the Company store sells the **S
 
 ## Terminal
 
-Each slime kind has a bestiary entry at the ship terminal with three parts: Baby, Grown and Too big. An entry unlocks the first time any player scans that kind, baby or grown, with the usual new-creature popup. Before that it shows "No data". Unlocks are saved with the save file and shared with every player.
+Each slime kind has a bestiary entry at the ship terminal with three parts: Baby, Grown and Too big. An entry unlocks the first time any player scans that kind, baby or grown, with the usual new-creature popup. Before that `slime <kind>` shows "No data on this slime yet." and the field notes page leaves the kind out. Unlocks are saved with the save file and shared with every player.
 
 - `slime <kind>` opens one entry: `slime equipment`, `slime beelover`, `slime lantern`, `slime scout`, `slime medic`, `slime rescue`, `slime porter`, `slime scavenger`, `slime casino`, `slime distraction`, `slime forager`, `slime cooking`. `info slime <kind>` works too. This is the only form. The plain words (`medic`, `scout`) belong to the game and other mods, so buying the Medic Bag or an emote works as before.
-- `slime` alone, or with an unknown kind, opens the Slime Field Notes page. `slimes` opens the same page, and `slimes list` shows your crew's slimes.
+- `slime` alone, or with an unknown kind, opens the Slime Field Notes page. It lists `SLIMES LIST` and only the kinds the crew has scanned; with none it says "No entries yet. Scan a slime to add one." `slimes` opens the same page, and `slimes list` shows your crew's slimes.
 - The mod answers `slime <kind>` before the game's store matching and before other mods' matching. At startup it runs each command through the game's parser (nothing is bought). A command that would open something else is logged as a warning with what it opens.
 - `bestiary` lists the entries with the vanilla ones.
 

@@ -39,7 +39,7 @@ namespace GoodForBusiness.Tests
         [Fact] public void SpacedKindAndSubmittedPageLine()
         {
             Assert.Equal(SlimeType.BeeLover, SlimeCommand.Parse("slime bee lover")?.Kind);
-            Assert.Equal(SlimeType.Medic, SlimeCommand.Parse("> SLIME MEDIC  [no data]")?.Kind);
+            Assert.Equal(SlimeType.Medic, SlimeCommand.Parse("> SLIME MEDIC")?.Kind);
         }
 
         [Theory]
