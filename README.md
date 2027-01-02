@@ -28,6 +28,7 @@ Every player in the lobby needs the mod and the host's config.
 5. **It grows.** A slime that has eaten enough becomes a grown slime. It can no longer be picked up. It hops, wanders near the ship, does its job and can be killed. For a far trip it makes a charged super jump. When the ship leaves, every slime flies back to it.
 6. **A dead slime pays you back.** A grown slime that dies leaves a Dead Slime worth 80% of everything it ate. Sell it at the Company desk or feed it to another slime. A baby that dies leaves nothing.
 7. **Slimes are bouncy.** Fall onto a grown slime and you bounce off with no fall damage.
+8. **A crew wipe costs scrap, not slimes.** Eggs and Dead Slimes are lost; babies in the ship and grown slimes stay (see the guide).
 
 ## The slime kinds
 
