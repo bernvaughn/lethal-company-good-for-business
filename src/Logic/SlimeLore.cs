@@ -159,13 +159,21 @@ namespace GoodForBusiness.Logic
         public static string LockedText(SlimeLoreEntry entry)
             => entry.Title + "\n\nNo data on this slime yet. Scan one, baby or grown.\n\n";
 
-        /// <summary>The page for the <c>slimes</c> command.</summary>
+        public const string NoEntriesLine = "No entries yet. Scan a slime to add one.";
+
+        /// <summary>The page for the <c>slimes</c> command. Only kinds with data get a line.</summary>
         public static string ListText(IEnumerable<SlimeLoreEntry> rows, Func<SlimeLoreEntry, bool> isScanned)
         {
-            var sb = new StringBuilder("SLIME FIELD NOTES\n\nScan a slime, baby or grown, to open its entry. Type slime <kind>, for example slime medic. Fall onto a grown slime and you bounce off it. No fall damage. For far trips a grown slime squeezes down, goes boing and flies there in one big jump.\n\n");
+            var sb = new StringBuilder("SLIME FIELD NOTES\n\nSlimes are company-sanctioned assistants to help you on your travels.\n\nType one of the commands below for more info.\n\n");
             sb.Append("> SLIMES LIST  see your crew's slimes\n");
+            bool any = false;
             foreach (var e in rows)
-                sb.Append("> ").Append(SlimeCommand.For(e).ToUpperInvariant()).Append(isScanned(e) ? "" : "  [no data]").Append('\n');
+            {
+                if (!isScanned(e)) continue;
+                any = true;
+                sb.Append("> ").Append(SlimeCommand.For(e).ToUpperInvariant()).Append('\n');
+            }
+            if (!any) sb.Append(NoEntriesLine).Append('\n');
             return sb.Append('\n').ToString();
         }
 
