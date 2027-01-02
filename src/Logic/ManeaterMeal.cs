@@ -13,7 +13,6 @@ namespace GoodForBusiness.Logic
     {
         public const int FoodDefault = 40;
         public const string FeedTip = "Feed the Maneater: [E]";
-        public const string TooSmallTip = "Too small to eat that";
         public const string FullTip = "Fully grown";
         public const string PropType = "CaveDwellerPhysicsProp";
         public const string EnemyType = "CaveDwellerAI";
@@ -55,7 +54,7 @@ namespace GoodForBusiness.Logic
             switch (v)
             {
                 case ManeaterVerdict.Ok: return tooBigNext ? FeedTip + FeedRules.TooBigWarning : FeedTip;
-                case ManeaterVerdict.TooSmall: return TooSmallTip;
+                case ManeaterVerdict.TooSmall: return FeedRules.TooSmallText;
                 case ManeaterVerdict.Full: return FullTip;
                 default: return "";
             }

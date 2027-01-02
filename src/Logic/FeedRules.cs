@@ -54,7 +54,7 @@ namespace GoodForBusiness.Logic
                     string tip = FoodRules.BonusApplies(isFood, multiplier) ? $"{verb} (food x{multiplier}): [E]" : $"{verb}: [E]";
                     return tooBigNext ? tip + TooBigWarning : tip;
                 case FeedVerdict.AlreadyGrown: return "Fully grown";
-                case FeedVerdict.TooSmall: return ManeaterMeal.TooSmallTip;
+                case FeedVerdict.TooSmall: return TooSmallText;
                 case FeedVerdict.NothingHeld: return EmptyHandsText;
                 default: return "Slime won't eat this";
             }
