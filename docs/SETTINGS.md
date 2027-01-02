@@ -332,6 +332,8 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 | `SnareFleaFoodMin` / `SnareFleaFoodMax` | 45 / 70 | Food a grown slime gets from a Snare Flea on the head. Used only without Sell Bodies. |
 | `SnareFleaAutoRescueSeconds` | 2 | A grown slime in reach takes a Snare Flea off after this long. 0 turns it off. |
 | `SnareFleaReachMeters` | 4 | How far a slime reaches for a Snare Flea, from its prompt box to the player's eye. |
+| `EatsBabyManeater` | true | A grown or bigger slime eats the baby Maneater a player holds. The baby slime refuses it. The adult is never food. |
+| `BabyManeaterFood` | 40 | Growth from a baby Maneater. The food bonus does not apply. |
 | `SnareFleaComeMeters` | 60 | A free slime within this distance walks to a player with a Snare Flea. 0 turns it off. |
 
 ### Food

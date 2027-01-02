@@ -66,6 +66,8 @@ namespace GoodForBusiness.Logic
             Mem("Feeding", "AllowSlimedBeehive");
             Mem("Feeding", "NeverEatNames");
             Mem("Feeding", "SnareFleaReachMeters");
+            Mem("Feeding", "EatsBabyManeater");
+            Mem("Feeding", "BabyManeaterFood");
             Mem("Casino Slime", "EatsKeys");
             Mem("Grown Slime", "DoorLimitStage");
             Mem("Grown Slime", "StageGrowthCosts");
