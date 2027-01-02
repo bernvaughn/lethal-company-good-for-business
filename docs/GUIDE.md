@@ -5,7 +5,7 @@ The full guide to GoodForBusiness. The short store page is the [README](https://
 ## How to play
 
 1. **Find an egg.** It is rare scrap in facilities. You can carry, scan and sell it.
-2. **Bring it to the ship.** When the next quota starts, every egg in the ship hatches into a baby slime.
+2. **Bring it to the ship.** Each egg has its own hatch timer of 1 to 3 days. Look at the egg to see it. It goes down by one at each take-off at the end of a day, while the egg is in the ship room. At 0 the egg hatches into a baby slime.
 3. **Carry the baby.** It is a one-hand item. It does not fit in a pocket and the Company desk does not take it.
 4. **Feed it.** Slimes eat only after the first landing of a session (host setting `WaitForFirstLanding`); before that the prompt says so. Hold an item, look at the slime and press E. It eats the scrap value. An item worth 0 needs a held E and adds nothing to growth (only the Casino Slime does something with it, see its row). A store tool (not scrap, not a key) is refused with "Slime won't eat this". Food counts double. The slime opens its mouth, the item flies in and it chews with a crunch (`Visuals.EatingAnimation` false skips the show and plays a plain eat sound). A refused item gets a head shake with one soft note and stays in your hand. It never eats eggs, bodies, or items in `Feeding.NeverEatNames` (Apparatus, Shopping Cart, Belt bag, Utility Belt, Key).
 5. **It grows** when it has eaten its growth cost. A baby that reaches its cost becomes a grown creature where it is: off the ship, in water, in the facility, or in a hand (it drops first). A grown slime is never grabbable. It hops, can wander near the ship, and can be killed. For a far trip it makes a charged super jump (see Super jump). When the ship starts to leave, every slime outside flies back to the ship.
@@ -110,7 +110,7 @@ A grown or too-big slime travels far by a charged super jump. It squeezes down s
 
 ## Store
 
-With `[Slime Egg] SoldInStore` on (the default), the Company store sells the **Slime Egg** for 60 credits (`StorePrice`). Type `buy slime egg` (the dropship brings it) or `info slime egg`. It is the same egg as a found one: it hatches into a random kind and sells for the egg's scrap `Value`, not its price. The store's quota sales can discount it like any item. An Equipment Slime never spits out an egg.
+With `[Slime Egg] SoldInStore` on (the default), the Company store sells the **Slime Egg** for 60 credits (`StorePrice`). Type `buy slime egg` (the dropship brings it) or `info slime egg`. It is the same egg as a found one: it has its own hatch timer like a found egg, hatches into a random kind and sells for the egg's scrap `Value`, not its price. The store's quota sales can discount it like any item. An Equipment Slime never spits out an egg.
 
 ## Terminal
 
