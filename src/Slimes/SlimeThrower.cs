@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using GoodForBusiness.Logic;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace GoodForBusiness.Slimes
 {
@@ -21,37 +22,36 @@ namespace GoodForBusiness.Slimes
     }
 
     /// <summary>
-    /// Host only. A slime too big for the ship door stands in front of the doorway and spits its cargo through it, one thing at a time.
-    /// With no clear line, the cargo goes on the deck beside the doorway. Every thing is finished for this landing either way.
-    /// The rules are in <see cref="CargoSpit"/>. Each runner owns one spitter.
+    /// Host only. The one thrower every delivering slime uses. It throws its cargo onto the ship deck, one thing at a time:
+    /// from the doorway when the slime got there, else from outside through the open door, else in an arc over the hull.
+    /// Every thing ends on the ship floor. The rules are in <see cref="SlimeThrow"/>. Each runner owns one thrower.
     /// </summary>
-    internal sealed class CargoSpitter
+    internal sealed class SlimeThrower
     {
         private readonly BusinessGooAI _goo;
         private readonly Queue<Cargo> _queue = new Queue<Cargo>();
         private readonly List<Vector3> _used = new List<Vector3>();
+        private readonly List<(float x, float z)> _items = new List<(float x, float z)>();
+        private readonly List<(float x, float z)> _players = new List<(float x, float z)>();
+        private readonly List<(float x, float z)> _usedLocal = new List<(float x, float z)>();
         private string _kind = "";
-        private int _total, _sent;
         private float _last = -99f;
 
-        public CargoSpitter(BusinessGooAI goo) { _goo = goo; }
+        public SlimeThrower(BusinessGooAI goo) { _goo = goo; }
 
         public bool Busy => _queue.Count > 0;
 
         private static void Log(string text) { if (ModLog.DebugOn) ModLog.Debug(text); }
 
-        private bool _forced;
-
-        public void Begin(string kind, IEnumerable<Cargo> cargo, bool forced = false)
+        public void Begin(string kind, IEnumerable<Cargo> cargo)
         {
             _kind = kind;
-            _forced = forced;
             _queue.Clear();
             _used.Clear();
+            _usedLocal.Clear();
             foreach (var c in cargo) if (c.Valid) _queue.Enqueue(c);
-            _total = _queue.Count;
-            _sent = 0;
             _last = -99f;
+            SnapshotDeck();
         }
 
         /// <summary>What has not left yet, so a hit or a flee can put it down in the old way.</summary>
@@ -62,7 +62,7 @@ namespace GoodForBusiness.Slimes
             return list;
         }
 
-        /// <summary>Call on each AI tick. Sends at most one thing each gap. True when the queue is empty.</summary>
+        /// <summary>Call on each AI tick. Throws at most one thing each gap. True when the queue is empty.</summary>
         public bool Tick()
         {
             if (_queue.Count == 0) return true;
@@ -73,53 +73,55 @@ namespace GoodForBusiness.Slimes
             return _queue.Count == 0;
         }
 
+        /// <summary>Once per delivery: where the loose items and the players are, in ship-local metres. The spot search reads this.</summary>
+        private void SnapshotDeck()
+        {
+            _items.Clear();
+            _players.Clear();
+            var round = StartOfRound.Instance;
+            var ship = round != null ? round.elevatorTransform : null;
+            if (round == null || ship == null) return;
+            var mine = new HashSet<GrabbableObject>();
+            foreach (var c in _queue) if (c.Item != null) mine.Add(c.Item);
+            foreach (var g in Object.FindObjectsOfType<GrabbableObject>())
+            {
+                if (g == null || mine.Contains(g) || g.isHeld || g.isHeldByEnemy || g.isPocketed || !g.isInShipRoom) continue;
+                var l = ship.InverseTransformPoint(g.transform.position);
+                _items.Add((l.x, l.z));
+            }
+            if (round.allPlayerScripts == null) return;
+            foreach (var pl in round.allPlayerScripts)
+            {
+                if (pl == null || !pl.isPlayerControlled || pl.isPlayerDead) continue;
+                var l = ship.InverseTransformPoint(pl.transform.position);
+                _players.Add((l.x, l.z));
+            }
+        }
+
         private void SendOne(Cargo c)
         {
             var round = StartOfRound.Instance;
             var sync = _goo.Sync;
-            if (round == null || sync == null) return;
+            if (round == null || sync == null || round.elevatorTransform == null) return;
             bool hasDoor = CargoDoor.TryGet(_goo, round, out var door);
-            bool doorOpen = round.shipHasLanded && !round.hangarDoorsClosed;
-            bool spotFound = false, lineClear = false;
-            Vector3 spot = default, mouth = default;
-            if (hasDoor && doorOpen)
+            bool doorOpen = hasDoor && round.shipHasLanded && !round.hangarDoorsClosed;
+            bool inZone = hasDoor && !_goo.IsTooBig
+                && SlimeThrow.InDoorwayZone(Flat(_goo.transform.position, door.Threshold), EquipmentDrop.BodyRadius(_goo), _goo.OnDeckOrRamp(round));
+            bool lineClear = false;
+            Vector3 mouth = Mouth(hasDoor ? door.Threshold : _goo.transform.position);
+            if (doorOpen) lineClear = !Blocked(mouth, door.Threshold + Vector3.up, round) && !PlayerInDoorway(door);
+            Vector3 spot = default;
+            bool found = hasDoor && FindInside(door, round, false, out spot);
+            var from = SlimeThrow.Decide(inZone, doorOpen, lineClear, found);
+            if (from == ThrowFrom.ThroughDoor)
             {
-                mouth = Mouth(door);
-                lineClear = !Blocked(mouth, door.Threshold + Vector3.up, round) && !PlayerInDoorway(door);
-                spotFound = FindInside(door, round, true, out spot);
+                if (FindInside(door, round, true, out var clearSpot)) spot = clearSpot;
+                else from = ThrowFrom.OverHull;
             }
-            if (_forced && hasDoor)
-            {
-                SendForced(c, round, door, doorOpen, lineClear, spotFound, mouth, spot);
-                Finish(c);
-                return;
-            }
-            var step = CargoSpit.Decide(doorOpen && hasDoor, lineClear, spotFound, out string reason);
-            if (step == CargoSpitStep.Spit)
-            {
-                _sent++;
-                Send(c, round, mouth, spot, 0f);
-                _used.Add(spot);
-                Log(CargoSpit.SpatLine(_kind, c.Name, _sent, _total));
-            }
-            else
-            {
-                if (!hasDoor) reason = "no doorway found";
-                LeaveOnDeck(c, round);
-                Log(CargoSpit.DeckLine(_kind, c.Name, reason));
-            }
-            Finish(c);
-        }
-
-        /// <summary>Forced spit: through the doorway when the line is clear, else over the hull onto the ship floor. Never left outside.</summary>
-        private void SendForced(Cargo c, StartOfRound round, CargoDoorInfo door, bool doorOpen, bool lineClear, bool spotFound, Vector3 mouth, Vector3 spot)
-        {
-            CargoSpit.DecideForced(doorOpen, lineClear, spotFound, out string how);
             float peak = 0f;
-            if (how != "through the doorway")
+            if (from == ThrowFrom.OverHull)
             {
-                if (!FindInside(door, round, false, out spot)
-                    && !ShipWalkMap.NearestShipFloor(door.Threshold - door.Outward * 1.5f, out spot)) spot = ShipWalkMap.InsideDoor(round);
+                if (!found && !(hasDoor && ShipWalkMap.NearestShipFloor(door.Threshold - door.Outward * 1.5f, out spot))) spot = ShipWalkMap.InsideDoor(round);
                 mouth = _goo.transform.position + Vector3.up * (0.8f * EquipmentDrop.BodyHeight(_goo));
                 var ship = round.elevatorTransform;
                 if (ShipHullBox.TryGetTop(round, out float top))
@@ -129,11 +131,19 @@ namespace GoodForBusiness.Slimes
                     peak = LaunchPath.PeakClearing(Vector3.Distance(a, b), a.y, b.y, top);
                 }
             }
-            _sent++;
-            Send(c, round, mouth, spot, peak);
+            Send(c, round, mouth, spot, peak, true);
             _used.Add(spot);
             var local = round.elevatorTransform.InverseTransformPoint(spot);
-            Log(CargoSpit.LandLine(_kind, c.Name, local.x, local.y, local.z, how));
+            _usedLocal.Add((local.x, local.z));
+            SlimeThrow.Tally.Count(from);
+            Log(SlimeThrow.Line(_kind, c.Name, from, local.x, local.y, local.z));
+            Finish(c);
+        }
+
+        private static float Flat(Vector3 a, Vector3 b)
+        {
+            float dx = a.x - b.x, dz = a.z - b.z;
+            return Mathf.Sqrt(dx * dx + dz * dz);
         }
 
         private static void Finish(Cargo c)
@@ -143,10 +153,10 @@ namespace GoodForBusiness.Slimes
         }
 
         /// <summary>
-        /// Take-off or recall: puts everything on clear ship floor inside the doorway now, with no gap and no door check.
-        /// It never uses the outside door point.
+        /// Take-off or recall: the ship is leaving, so everything is pulled onto clear ship floor inside the doorway now,
+        /// with no gap, no arc and no door check. This is not a throw. It never uses the outside door point.
         /// </summary>
-        public void PlaceInsideNow(string kind, IEnumerable<Cargo> cargo, string why)
+        public void PullAboardNow(string kind, IEnumerable<Cargo> cargo, string why)
         {
             var round = StartOfRound.Instance;
             var sync = _goo.Sync;
@@ -162,7 +172,7 @@ namespace GoodForBusiness.Slimes
                 if (!found && hasDoor && ShipWalkMap.NearestShipFloor(door.Threshold - door.Outward * 1.5f, out var near)) { spot = near; found = true; }
                 if (!found) spot = ShipWalkMap.InsideDoor(round);
                 var from = c.Item != null ? c.Item.transform.position : _goo.transform.position + Vector3.up;
-                Send(c, round, from, spot, 0f);
+                Send(c, round, from, spot, 0f, false);
                 _used.Add(spot);
                 var local = round.elevatorTransform.InverseTransformPoint(spot);
                 Log(CargoSpit.PutLine(_kind, c.Name, local.x, local.y, local.z, why));
@@ -175,7 +185,7 @@ namespace GoodForBusiness.Slimes
         {
             var round = StartOfRound.Instance;
             if (round == null) return false;
-            var from = Mouth(door);
+            var from = Mouth(door.Threshold);
             var to = door.Threshold + Vector3.up;
             float dist = Vector3.Distance(from, to);
             float peak = SpitArc.Peak(dist, 1f);
@@ -191,10 +201,10 @@ namespace GoodForBusiness.Slimes
             return !PlayerInDoorway(door);
         }
 
-        private Vector3 Mouth(CargoDoorInfo door)
+        private Vector3 Mouth(Vector3 target)
         {
             var p = _goo.transform.position;
-            var toward = door.Threshold - p;
+            var toward = target - p;
             toward.y = 0f;
             float radius = EquipmentDrop.BodyRadius(_goo);
             return p + Vector3.up * (0.8f * EquipmentDrop.BodyHeight(_goo)) + (toward.sqrMagnitude > 1e-4f ? toward.normalized : Vector3.zero) * (0.3f * radius);
@@ -219,9 +229,28 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
-        /// <summary>Looks for walkable ship floor inside the doorway. With strict, the line from the door threshold must be clear.</summary>
+        /// <summary>
+        /// Looks for walkable ship floor inside the doorway for one thrown thing. It is clear of the door lane and the stations,
+        /// of every loose item, spot in use and player (<see cref="SlimeThrow.SpotFree"/>). With strict, the line from the threshold must be clear.
+        /// The first pass keeps the full gap between things. A crowded deck takes a second pass with a small gap.
+        /// </summary>
         private bool FindInside(CargoDoorInfo door, StartOfRound round, bool strict, out Vector3 spot)
-            => FindFloor(door, round, _used, strict ? (Func<Vector3, bool>)(s => Blocked(door.Threshold + Vector3.up, s + Vector3.up * 0.5f, round)) : null, out spot);
+        {
+            var ship = round.elevatorTransform;
+            foreach (float gap in new[] { SlimeThrow.EdgeGap, SlimeThrow.CrowdedEdgeGap })
+            {
+                bool Rejected(Vector3 s)
+                {
+                    if (strict && Blocked(door.Threshold + Vector3.up, s + Vector3.up * 0.5f, round)) return true;
+                    var l = ship.InverseTransformPoint(s);
+                    return !SlimeThrow.SpotFree(l.x, l.z, (_, _) => ShipStackSpots.BlockedWhy(round, s, SlimeThrow.ItemRadius).Length > 0,
+                        _items, _usedLocal, _players, gap);
+                }
+                if (FindFloor(door, round, _used, Rejected, out spot)) return true;
+            }
+            spot = default;
+            return false;
+        }
 
         /// <summary>
         /// Looks for walkable ship floor inside the doorway that is 0.6 m or more from every spot in <paramref name="used"/>.
@@ -250,31 +279,21 @@ namespace GoodForBusiness.Slimes
             return false;
         }
 
-        /// <summary>Sends the ClientRpc that moves one thing to a ship spot. Every peer credits it and flags it as in the ship.</summary>
-        private void Send(Cargo c, StartOfRound round, Vector3 fromWorld, Vector3 spotWorld, float peak)
+        /// <summary>
+        /// Sends the ClientRpc that moves one thing to a ship spot. Every peer credits it and flags it as in the ship.
+        /// A throw winds up first. A pull aboard does not.
+        /// </summary>
+        private void Send(Cargo c, StartOfRound round, Vector3 fromWorld, Vector3 spotWorld, float peak, bool wind)
         {
             var sync = _goo.Sync!;
             var ship = round.elevatorTransform;
             var landing = ship.InverseTransformPoint(spotWorld);
-            if (c.Item != null) sync.SpitCargoClientRpc(c.Item.NetworkObject, ship.InverseTransformPoint(fromWorld), landing, peak);
-            else sync.SpitBodyClientRpc(c.Player, landing);
-        }
-
-        private void LeaveOnDeck(Cargo c, StartOfRound round)
-        {
-            var sync = _goo.Sync!;
-            var origin = _goo.transform.position;
-            var spot = EquipmentDrop.FindSpot(origin, origin + Vector3.up * 0.4f, EquipmentDrop.BodyRadius(_goo), false, round, out _);
             if (c.Item != null)
             {
-                if (c.PorterHeld)
-                {
-                    var parent = RoundManager.Instance != null ? RoundManager.Instance.spawnedScrapContainer : null;
-                    _goo.PorterFallClientRpc(c.Item.NetworkObject, parent != null ? parent.InverseTransformPoint(spot) : spot, false);
-                }
-                else sync.CarryItemClientRpc(c.Item.NetworkObject, false, spot, false);
+                if (wind) sync.ThrowCargoClientRpc(c.Item.NetworkObject, ship.InverseTransformPoint(fromWorld), landing, peak, SlimeThrow.WindUpSeconds);
+                else sync.SpitCargoClientRpc(c.Item.NetworkObject, ship.InverseTransformPoint(fromWorld), landing, peak);
             }
-            else sync.CarryBodyClientRpc(c.Player, false, spot, false);
+            else sync.SpitBodyClientRpc(c.Player, landing);
         }
     }
 }

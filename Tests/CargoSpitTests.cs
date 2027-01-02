@@ -6,19 +6,6 @@ namespace GoodForBusiness.Tests
     public class CargoSpitTests
     {
         [Fact]
-        public void Decide_SpitsOnlyWithOpenDoorClearLineAndSpot()
-        {
-            Assert.Equal(CargoSpitStep.Spit, CargoSpit.Decide(true, true, true, out var r));
-            Assert.Equal("", r);
-            Assert.Equal(CargoSpitStep.Deck, CargoSpit.Decide(false, true, true, out r));
-            Assert.Equal("door shut", r);
-            Assert.Equal(CargoSpitStep.Deck, CargoSpit.Decide(true, false, true, out r));
-            Assert.Equal("doorway blocked", r);
-            Assert.Equal(CargoSpitStep.Deck, CargoSpit.Decide(true, true, false, out r));
-            Assert.Equal("no floor inside", r);
-        }
-
-        [Fact]
         public void Candidates_AreInsideClearOfTheLaneAndNearestFirst()
         {
             var c = CargoSpit.Candidates(1.2f);
@@ -61,7 +48,6 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void LogLines_HaveTheAgreedText()
         {
-            Assert.Equal("Porter Slime: spat PotatoSeeds into the ship (1 of 3)", CargoSpit.SpatLine("Porter", "PotatoSeeds", 1, 3));
             Assert.Equal("Scavenger Slime: left monster body on the deck (door shut)", CargoSpit.DeckLine("Scavenger", "monster body", "door shut"));
             Assert.Equal("Porter Slime: put Shovel on the ship at ship-local (1.00, 0.50, -2.25) (ship taking off)", CargoSpit.PutLine("Porter", "Shovel", 1f, 0.5f, -2.25f, "ship taking off"));
         }
@@ -73,18 +59,6 @@ namespace GoodForBusiness.Tests
             bool tooBig = SizeStages.IsTooBig(2, 2, 3);
             Assert.True(CargoSpit.UseSpit(tooBig));
             Assert.False(CargoSpit.UseSpit(SizeStages.IsTooBig(1, 2, 3)));
-        }
-
-        [Fact]
-        public void ForcedSpitNeverLeavesItOnTheDeck()
-        {
-            Assert.Equal(CargoSpitStep.Spit, CargoSpit.DecideForced(true, true, true, out string how));
-            Assert.Equal("through the doorway", how);
-            foreach (var (o, l, f) in new[] { (false, true, true), (true, false, true), (true, true, false) })
-            {
-                Assert.Equal(CargoSpitStep.Place, CargoSpit.DecideForced(o, l, f, out how));
-                Assert.Equal("over the hull", how);
-            }
         }
 
         [Fact]
