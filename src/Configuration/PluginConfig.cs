@@ -838,7 +838,7 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("The top of the Snare Flea food roll. Used only when Sell Bodies is not installed.",
                     new AcceptableValueRange<int>(0, ClingerMeal.PriceMax)));
             SnareFleaAutoRescueSeconds = Bind(config, "Feeding", "SnareFleaAutoRescueSeconds", ClingerMeal.AutoRescueDefault,
-                new ConfigDescription("A slime within reach of a player with a Snare Flea on the head takes the flea off and eats it after this many seconds, with no key press. 0 turns it off.",
+                new ConfigDescription("A grown slime within reach of a player with a Snare Flea on the head takes the flea off and eats it after this many seconds, with no key press. 0 turns it off.",
                     new AcceptableValueRange<float>(0f, ClingerMeal.AutoRescueMax)));
             SnareFleaReachMeters = Bind(config, "Feeding", "SnareFleaReachMeters", ClingerMeal.FleaReachDefault,
                 new ConfigDescription("How far a slime reaches for a Snare Flea, in metres from the slime's prompt box to the player's eye. The box grows with the slime.",

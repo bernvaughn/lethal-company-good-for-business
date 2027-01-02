@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Baby too small for clingers (2027-01-02)
+
+- A baby could eat a clinger by four paths: the prompt, `FeedClingerServerRpc`, `ClingerRescueHost` and `FleaPrompt.Nearest`. `ClingerMeal.SizeOk` gates all four (host authority in `ClingerFeed.TryEat`). `PromptFor` decides Feed / TooSmall / None; a baby holding an item gets None so its normal feed prompt wins. `PickComer` skips `!Grown` (candidates were already creatures).
+
 ### Slimes throw their haul aboard (play test 2027-01-01, build fb29d9f)
 
 - One formal throw replaces the too-big spit and the door-size last resort (`SlimeThrow`, `SlimeThrower`, `ThrowCargoClientRpc`). `CargoSpitter` is now `SlimeThrower`; `PlaceInsideNow` is `PullAboardNow` (take-off only).
@@ -114,7 +118,6 @@ Play test 2026-12-31, 47 slimes. Cause of `baby` 340 to 413 ms: the face materia
 
 - Change: the Bee Lover Slime no longer shows HUD tips when it leaves and comes back (owner request, 2026-12-30, build 4b4d316). New `[Bee Lover Slime] ShowTripTips` (default false) turns both back on. The sounds, the Slimed Beehive and the dance are unchanged. Not play-tested.
 - Change: `[Baby Slime] HoardingBugNestChance` defaults to 35 (was 10). Owner request after the nest baby play test (2026-12-30). A config file that already holds a value keeps it.
-
 
 - Change: a too-big Distraction Slime holds near turrets together and does not drop a firing turret for a harmless monster. Owner play test (2026-12-30, build `4b4d316`, Aquatis, outside): one slime held one turret, left it for a Raptor, and the second turret fired at slimes. Now turrets within `2 x range` less 3 m of each other are held from one spot (inside every range, out of their fire where it can be), and the log names them. A monster that chases a player or is near a working slime still pulls it away; one that threatens nobody does not pull it off a turret that fired in the last 30 s of not being held. After the lure it goes straight back. Two slimes split the turrets and monsters; a turret that hits a slime calls the nearest free one when no player is within 30 m. The `Slime moves off` line and its steering use the turret whose fire the slime is in (`Turret #id`, real distance), not the first turret in the list. With `DebugLogging`: `leaves Turret #..: <reason>`, `goes back to Turret #..`. No setting. Not play-tested.
 - Fix: a Distraction Slime no longer keeps dancing after its monster is gone. Owner play test (2026-12-30, build 4b4d316): a Rescue Slime ate the Trapdoor Spider the slime was luring. The eat destroys the spider, Unity's fake null hid it from the lure code, and the dance, call and beam stayed on with no `dance: end` line. The eight "super jumps to a monster to distract" were ordinary roam jumps of the too-big slime, mislabelled; they had no monster position. Now the lure ends at once, with a logged reason, when the monster is destroyed, despawned, dead, disabled or eaten (the eat turns the AI off), hidden, or no longer a target. A lure ends by itself after 30 s with no progress (the monster within 12 m, closing the gap by 3 m, or a hold or knock-back). A calm Hoarding bug is no target; it is drawn only while it chases or is angry at a player. The travel label says "to a monster to distract" only with a live lure. No setting changed. Not play-tested.

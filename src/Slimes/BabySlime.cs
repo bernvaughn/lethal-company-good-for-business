@@ -218,7 +218,7 @@ namespace GoodForBusiness.Slimes
             if (_sync == null || !_sync.IsSpawned) return;
             var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
             if (player != local || local == null) return;
-            if (ClingerLocal.Find(local, out bool flea) && ClingerFeed.SlimeFreeLocal(_sync))
+            if (ClingerLocal.Find(local, out bool flea) && ClingerFeed.SlimeFreeLocal(_sync) && ClingerMeal.SizeOk(_sync.Grown.Value))
             {
                 _sync.FeedClingerServerRpc(flea);
                 return;
@@ -645,13 +645,15 @@ namespace GoodForBusiness.Slimes
             bool biting = medicCreature && !holdingItem;
             var bite = biting ? BiteVerdictFor(local) : BiteVerdict.NotMedic;
             bool creature = _item == null;
-            bool clinger = ClingerMeal.PromptOn(ClingerLocal.Find(local, out bool clingFlea), !isHeld && ClingerFeed.SlimeFreeLocal(_sync) && !(_bee != null && _bee.Away));
+            var clingerPrompt = ClingerMeal.PromptFor(ClingerLocal.Find(local, out bool clingFlea), !isHeld && ClingerFeed.SlimeFreeLocal(_sync) && !(_bee != null && _bee.Away), grown, holdingItem);
+            bool clinger = clingerPrompt == ClingerMeal.ClingerPrompt.Feed;
+            bool tooSmall = clingerPrompt == ClingerMeal.ClingerPrompt.TooSmall;
             // Before the first landing the host refuses every feed. Show why, with no head shake. A baby in hand keeps the empty tip.
             bool waits = _sync.WaitsForLanding.Value && !(heldNow is BabySlimeItem);
-            _lastOtherPrompt = biting || clinger;
+            _lastOtherPrompt = biting || clinger || tooSmall;
             _lastBabyInHand = false;
             _lastVerdict = FeedVerdict.NothingHeld;
-            if (_feedCol != null) _feedCol.enabled = FeedRules.TriggerOn(creature, holdingItem, isHeld, !HoldRules.FeedAllowed(_sync.HoldKind, _sync.IsCaptured), _bee != null && _bee.Away, clinger);
+            if (_feedCol != null) _feedCol.enabled = FeedRules.TriggerOn(creature, holdingItem, isHeld, !HoldRules.FeedAllowed(_sync.HoldKind, _sync.IsCaptured), _bee != null && _bee.Away, clinger || tooSmall);
             if (_trigger != null)
             {
                 if (waits)
@@ -667,6 +669,12 @@ namespace GoodForBusiness.Slimes
                     _trigger.holdInteraction = false;
                     _trigger.interactable = true;
                     _trigger.hoverTip = _trigger.disabledHoverTip = ClingerMeal.Tip(kind);
+                }
+                else if (tooSmall)
+                {
+                    _trigger.holdInteraction = false;
+                    _trigger.interactable = false;
+                    _trigger.hoverTip = _trigger.disabledHoverTip = FeedRules.TooSmallText;
                 }
                 else if (biting)
                 {

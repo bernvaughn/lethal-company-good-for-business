@@ -88,9 +88,9 @@ As in the base game, a full crew wipe removes all scrap on the ship. Eggs and De
 
 ### Feeding a clinging creature
 
-A Tulip Snake latched onto you, or a Snare Flea on your head, can be fed to a slime. Stand within reach of any slime, baby or grown, of any kind. The slime's prompt reads "Feed the Tulip Snake to the slime" or "Feed the Snare Flea to the slime". A flea blinds you, so a large prompt also fills the screen while a slime is in reach. The slime pulls the creature off you and eats it. The creature is removed and leaves no body, so it cannot also be sold. Each press eats one Tulip Snake. The reach grows with the slime's size.
+A Tulip Snake latched onto you, or a Snare Flea on your head, can be fed to a slime. Stand within reach of a grown slime (or a too-big one) of any kind. A baby slime is too small: its prompt reads "Too small to eat that", and a held item still feeds a baby as usual. The slime's prompt reads "Feed the Tulip Snake to the slime" or "Feed the Snare Flea to the slime". A flea blinds you, so a large prompt also fills the screen while a slime is in reach. The slime pulls the creature off you and eats it. The creature is removed and leaves no body, so it cannot also be sold. Each press eats one Tulip Snake. The Snare Flea rescue comes from a grown slime only. The reach grows with the slime's size.
 
-A slime within reach of a Snare Flea takes it off by itself after `SnareFleaAutoRescueSeconds` (2 s). Set it to 0 to turn this off.
+A grown slime within reach of a Snare Flea takes it off by itself after `SnareFleaAutoRescueSeconds` (2 s). Set it to 0 to turn this off.
 
 When a Snare Flea is on a player, the nearest free slime within `SnareFleaComeMeters` (60 m, up to 150 m, 0 = off) sets off for the player at once and calls as it goes and as it arrives. The range is a straight line, and the slime must also have a walking route. It must be on the same side of the door. A slime gives up after 15 to 60 s with no move (longer for a longer route). A Rescue Slime goes first. A baby slime that is not held does not come. A too-big slime does not come inside. `SnareFleaAutoRescueSeconds` counts from when the slime is in reach. If no slime inside can come, a Rescue Slime from outside goes in for a Snare Flea (see Rescue Slime, `ComesInsideForSnareFlea`). Tulip Snakes are unchanged: walk up and press.
 

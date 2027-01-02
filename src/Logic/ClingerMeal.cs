@@ -7,7 +7,7 @@ namespace GoodForBusiness.Logic
     public enum Clinger { TulipSnake, SnareFlea }
 
     /// <summary>
-    /// A slime eats a clinging Tulip Snake or Snare Flea. The food is valued like the body the creature would sell as
+    /// A grown slime eats a clinging Tulip Snake or Snare Flea. The food is valued like the body the creature would sell as
     /// (SellBodiesFixed min and max, with its multipliers). Pure logic. The game code reads the settings.
     /// </summary>
     public static class ClingerMeal
@@ -89,8 +89,22 @@ namespace GoodForBusiness.Logic
             return best;
         }
 
-        /// <summary>The feed collider is on while the local player has a clinger and this slime is free to eat.</summary>
-        public static bool PromptOn(bool hasClinger, bool slimeFree) => hasClinger && slimeFree;
+        /// <summary>What a slime shows a player with a clinger: nothing, the feed, or the too-small refusal.</summary>
+        public enum ClingerPrompt { None, Feed, TooSmall }
+
+        /// <summary>Only a grown slime (grown or too-big) eats a clinger. A baby is too small.</summary>
+        public static bool SizeOk(bool grown) => grown;
+
+        /// <summary>
+        /// The prompt a slime shows to a player with a clinger. A grown slime offers the feed. A baby holding an item
+        /// shows nothing here, so the normal feed prompt for the item wins. A baby with empty hands says it is too small.
+        /// </summary>
+        public static ClingerPrompt PromptFor(bool hasClinger, bool slimeFree, bool grown, bool holdingItem)
+        {
+            if (!hasClinger || !slimeFree) return ClingerPrompt.None;
+            if (SizeOk(grown)) return ClingerPrompt.Feed;
+            return holdingItem ? ClingerPrompt.None : ClingerPrompt.TooSmall;
+        }
 
         /// <summary>A null game list is an empty one (CentipedeAI.allCentipedes is null until the first Snare Flea).</summary>
         public static IEnumerable<T> OrEmpty<T>(IEnumerable<T>? list) => list ?? System.Linq.Enumerable.Empty<T>();
@@ -98,7 +112,7 @@ namespace GoodForBusiness.Logic
         public struct ComeCandidate
         {
             public float Distance;
-            public bool IsRescue, CanWalk, SameSide, RouteOk, TooBig, PlayerInside;
+            public bool Grown, IsRescue, CanWalk, SameSide, RouteOk, TooBig, PlayerInside;
         }
 
         /// <summary>The slime that comes for a Snare Flea: a Rescue Slime first, then the nearest. -1 for none or when range is 0.</summary>
@@ -109,7 +123,7 @@ namespace GoodForBusiness.Logic
             for (int i = 0; i < c.Count; i++)
             {
                 var a = c[i];
-                if (!(a.CanWalk && a.SameSide && a.RouteOk && a.Distance <= rangeMeters && !(a.TooBig && a.PlayerInside))) continue;
+                if (!(a.Grown && a.CanWalk && a.SameSide && a.RouteOk && a.Distance <= rangeMeters && !(a.TooBig && a.PlayerInside))) continue;
                 if (best < 0) { best = i; continue; }
                 var b = c[best];
                 if (a.IsRescue != b.IsRescue) { if (a.IsRescue) best = i; continue; }
