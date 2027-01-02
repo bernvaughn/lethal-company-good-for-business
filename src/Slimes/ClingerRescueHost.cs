@@ -6,7 +6,7 @@ using UnityEngine;
 namespace GoodForBusiness.Slimes
 {
     /// <summary>
-    /// Host only. A slime within reach of a player with a Snare Flea on the head takes the flea off after
+    /// Host only. A grown slime (never a baby) within reach of a player with a Snare Flea on the head takes the flea off after
     /// <c>SnareFleaAutoRescueSeconds</c>, with no key press. 0 turns it off.
     /// </summary>
     internal static class ClingerRescueHost
@@ -46,7 +46,7 @@ namespace GoodForBusiness.Slimes
                 float bestD = float.MaxValue;
                 foreach (var slime in SlimeNetworkSync.All)
                 {
-                    if (slime == null || !ClingerFeed.SlimeFree(slime)) continue;
+                    if (slime == null || !ClingerFeed.SlimeFree(slime) || !ClingerMeal.SizeOk(slime.Grown.Value)) continue;
                     if (!slime.ClingerReach(player, true, out float d, out _)) continue;
                     if (d < bestD) { bestD = d; best = slime; }
                 }

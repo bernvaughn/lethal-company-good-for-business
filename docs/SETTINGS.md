@@ -326,9 +326,9 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 |---|---|---|
 | `AllowSlimedBeehive` | false | Lets slimes eat the Slimed Beehive. |
 | `NeverEatNames` | `Apparatus, Shopping Cart, Belt bag, Utility Belt, Key` | Items whose name contains an entry are refused. |
-| `TulipSnakeFoodMin` / `TulipSnakeFoodMax` | 25 / 40 | Food from a clinging Tulip Snake. Used only without Sell Bodies. |
-| `SnareFleaFoodMin` / `SnareFleaFoodMax` | 45 / 70 | Food from a Snare Flea on the head. Used only without Sell Bodies. |
-| `SnareFleaAutoRescueSeconds` | 2 | A slime in reach takes a Snare Flea off after this long. 0 turns it off. |
+| `TulipSnakeFoodMin` / `TulipSnakeFoodMax` | 25 / 40 | Food a grown slime gets from a clinging Tulip Snake. Used only without Sell Bodies. |
+| `SnareFleaFoodMin` / `SnareFleaFoodMax` | 45 / 70 | Food a grown slime gets from a Snare Flea on the head. Used only without Sell Bodies. |
+| `SnareFleaAutoRescueSeconds` | 2 | A grown slime in reach takes a Snare Flea off after this long. 0 turns it off. |
 | `SnareFleaReachMeters` | 4 | How far a slime reaches for a Snare Flea, from its prompt box to the player's eye. |
 | `SnareFleaComeMeters` | 60 | A free slime within this distance walks to a player with a Snare Flea. 0 turns it off. |
 

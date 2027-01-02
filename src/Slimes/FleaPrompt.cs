@@ -39,7 +39,7 @@ namespace GoodForBusiness.Slimes
             float bestD = float.MaxValue;
             foreach (var s in SlimeNetworkSync.All)
             {
-                if (s == null || !ClingerFeed.SlimeFreeLocal(s)) continue;
+                if (s == null || !ClingerFeed.SlimeFreeLocal(s) || !ClingerMeal.SizeOk(s.Grown.Value)) continue;
                 if (!s.ClingerReach(local, true, out float d, out _)) continue;
                 if (d < bestD) { bestD = d; best = s; }
             }

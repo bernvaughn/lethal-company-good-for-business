@@ -63,7 +63,7 @@ namespace GoodForBusiness.Slimes
             var nm = NetworkManager.Singleton;
             if (nm == null || !nm.IsServer || player == null || player.isPlayerDead) return false;
             if (SessionGateHost.Closed) return false;
-            if (!SlimeFree(slime)) return false;
+            if (!SlimeFree(slime) || !ClingerMeal.SizeOk(slime.Grown.Value)) return false;
             var list = Clingers(player, kind);
             if (list.Count == 0) return false;
             EnemyAI victim = list[0];
