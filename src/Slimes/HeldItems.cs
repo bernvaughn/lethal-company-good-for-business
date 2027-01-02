@@ -35,6 +35,60 @@ namespace GoodForBusiness.Slimes
             return true;
         }
 
+        /// <summary>
+        /// Frees the holder's hand of an item that the host removes another way (the baby Maneater: the enemy despawns with it).
+        /// It copies the hand part of the game's DestroyItemInSlot. It never calls DiscardItemOnClient, which would start the
+        /// prop's drop-baby RPC, and never despawns anything.
+        /// </summary>
+        public static bool ReleaseWithoutDespawn(PlayerControllerB? holder, GrabbableObject item)
+        {
+            if (holder == null || item == null) return false;
+            int slot = HeldSlots.Find(holder.ItemSlots, holder.ItemOnlySlot, item);
+            if (slot < 0) return false;
+            bool owner = holder.IsOwner;
+            var hud = HUDManager.Instance;
+            float weight = item.itemProperties != null ? item.itemProperties.weight : 1f;
+            holder.carryWeight = HeldSlots.WeightAfter(holder.carryWeight, weight);
+            bool inHand = holder.isHoldingObject && holder.currentItemSlot == slot;
+            if (inHand)
+            {
+                holder.isHoldingObject = false;
+                holder.twoHanded = false;
+            }
+            try { GhostSlots.SetGrabAnimation(holder, item); }
+            catch (System.Exception e) { ModLog.WarnEvery($"Release grab animation reset failed: {e.Message}"); }
+            if (owner)
+            {
+                try
+                {
+                    if (inHand)
+                    {
+                        holder.playerBodyAnimator.SetBool("cancelHolding", true);
+                        holder.playerBodyAnimator.SetTrigger("Throw");
+                    }
+                    holder.playerBodyAnimator.SetInteger("RockBaby", 0);
+                    if (hud != null)
+                    {
+                        if (slot == HeldSlots.UtilitySlot) SetIcon(hud.itemOnlySlotIcon);
+                        else if (slot < hud.itemSlotIcons.Length) SetIcon(hud.itemSlotIcons[slot]);
+                        if (inHand) { hud.holdingTwoHandedItem.enabled = false; hud.ClearControlTips(); }
+                    }
+                }
+                catch (System.Exception e) { ModLog.WarnEvery($"Release hand reset failed: {e.Message}"); }
+                if (inHand) holder.activatingItem = false;
+            }
+            if (slot == HeldSlots.UtilitySlot) holder.ItemOnlySlot = null; else holder.ItemSlots[slot] = null;
+            if (holder.currentlyHeldObjectServer == item) holder.currentlyHeldObjectServer = null;
+            if (holder.currentlyHeldObject == item) holder.currentlyHeldObject = null;
+            item.playerHeldBy = null;
+            item.isHeld = false;
+            item.isPocketed = false;
+            item.heldByPlayerOnServer = false;
+            try { item.EnableItemMeshes(false); }
+            catch (System.Exception e) { ModLog.WarnEvery($"Release item meshes failed: {e.Message}"); }
+            return true;
+        }
+
         internal static void SetIcon(UnityEngine.UI.Image? icon)
         {
             if (icon != null && icon.enabled) icon.enabled = false;

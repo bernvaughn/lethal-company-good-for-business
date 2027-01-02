@@ -386,3 +386,4 @@ First test release for friends. Eggs, three slime kinds, feeding, wandering and 
 - 2027-01-01: a player near does not wake or stop a nap on the ship (`NapRules.OnShip`); see CHANGELOG.
 - 2027-01-01: napping wake show (yawn, stretch, blink) by wake kind; see CHANGELOG.
 - 2027-01-01: floor jump search round four: `FloorSearchGate`, `FloorSpotCache`, `FloorSearchStats` in `src/Logic`; see CHANGELOG. Lesson: work cut by a time limit must resume or back off, never restart on the next frame.
+- 2027-01-02: feed the baby Maneater to a grown slime: `ManeaterMeal`, `VanillaManeater`, `HeldItems.ReleaseWithoutDespawn`; see CHANGELOG and wiki `lethal-company/maneater-baby-internals`.

@@ -1,6 +1,6 @@
 namespace GoodForBusiness.Logic
 {
-    public enum FeedVerdict { Ok, NothingHeld, Egg, Body, SlimedBeehive, NeverEat, AlreadyGrown, StoreTool }
+    public enum FeedVerdict { Ok, NothingHeld, Egg, Body, SlimedBeehive, NeverEat, AlreadyGrown, StoreTool, TooSmall }
 
     /// <summary>Which held items a slime may eat. Pure logic. The game code fills in the flags.</summary>
     public static class FeedRules
@@ -52,6 +52,7 @@ namespace GoodForBusiness.Logic
                     string tip = FoodRules.BonusApplies(isFood, multiplier) ? $"{verb} (food x{multiplier}): [E]" : $"{verb}: [E]";
                     return tooBigNext ? tip + TooBigWarning : tip;
                 case FeedVerdict.AlreadyGrown: return "Fully grown";
+                case FeedVerdict.TooSmall: return ManeaterMeal.TooSmallTip;
                 case FeedVerdict.NothingHeld: return EmptyHandsText;
                 default: return "Slime won't eat this";
             }

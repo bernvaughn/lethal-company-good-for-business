@@ -101,6 +101,7 @@ namespace GoodForBusiness.Tests
             }
             Assert.Contains("[no data]", text);
             Assert.Contains("slime <kind>", text);
+            Assert.Contains("baby Maneater", text);
         }
     }
 }

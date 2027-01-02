@@ -9,6 +9,7 @@ A slime never starts a fight and never draws a monster. It does take damage:
 - **Eyeless Dog.** The dog is blind. It hears a slime noise (hop landing 8 m, spit 10 m, dance 12 m, hurt 14 m) through its own hearing, hunts with its own AI, lunges the normal way, and bites only the first slime it reaches in one lunge, for `MonsterHitDamage`. A hurt slime calls the dog. The host deals the bite and every client sees it.
 - A hit slime shows the hurt face. A small slime runs away with the scared face. A large slime (`FightBackMinStage`) of a kind in `FightBackKinds` hits back at a monster. It never hurts a player.
 - The host decides all damage.
+- **Maneater.** A grown or bigger slime eats the baby Maneater a player holds (`EatsBabyManeater`, `BabyManeaterFood`). The slime never fights the adult, and the adult is never food.
 - Hoarding bugs take a baby slime as loot, like scrap (`HoardingBugsStealBabies`). The slime squeaks an alarm when taken. Take it back from the nest, as with other loot, and the bug gets angry. A baby on the ship is safe. A grown slime is never taken.
 
 Config section `Danger`: `CreaturesNotHostileToPlayers` (default `Manticoil, Docile Locust Bees, Tulip Snake, Jumping Spider, Crystal Ray, Stingray`), `HoardingBugsStealBabies` (default true), `MonsterHitDamage` (default 3), `ExplosionDamage` (default 6, 0 means never), `FightBackMinStage` (default 2), `FightBackDamage` (default 1, 0 means never), `FightBackKinds` (default `Equipment,BeeLover,Lantern,Scout`), `DeadSlimeValueShare` (default 0.8, 0 leaves no item).

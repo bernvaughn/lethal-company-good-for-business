@@ -944,6 +944,106 @@ namespace GoodForBusiness.Slimes
             return HeldItems.CheckFeed(item, IsFull, SlimeKind, lucky: lucky);
         }
 
+        /// <summary>The baby Maneater verdict for the prompt, the press and the host. NotManeater for any other item.</summary>
+        internal ManeaterVerdict CheckManeater(PlayerControllerB? holder, GrabbableObject? item)
+        {
+            if (item == null || holder == null) return ManeaterVerdict.NotManeater;
+            var cfg = GoodForBusinessPlugin.ModConfig;
+            bool vanilla = Compat.VanillaManeater.IsProp(item);
+            int state = 0; bool transforming = false, dead = false;
+            if (vanilla && Compat.VanillaManeater.TryRead(item, out var enemy, out transforming))
+            {
+                state = enemy.currentBehaviourStateIndex;
+                dead = enemy.isEnemyDead;
+            }
+            else if (vanilla) { state = -1; }
+            return ManeaterMeal.Check(Configuration.SessionSettings.Get(cfg.EatsBabyManeater), Compat.VanillaManeater.Available, vanilla,
+                holder.currentlyHeldObjectServer == item, state, transforming, dead, Grown.Value, IsFull);
+        }
+
+        /// <summary>A player asks the slime to eat the baby Maneater in their hand. The host removes the enemy and its carry prop.</summary>
+        [ServerRpc(RequireOwnership = false)]
+        public void FeedManeaterServerRpc(NetworkObjectReference enemyRef, ServerRpcParams rpcParams = default)
+        {
+            ulong eatingId = 0; bool added = false;
+            try
+            {
+                var round = StartOfRound.Instance;
+                const string act = "Feed Maneater";
+                if (round == null) return;
+                if (SessionGateHost.Closed) { LogRefused(act, SessionGate.RefusalReason, -1f, 0f); return; }
+                if (!enemyRef.TryGet(out var enemyObj)) { LogRefused(act, "enemy not found", -1f, 0f); return; }
+                var item = enemyObj.GetComponentInChildren<GrabbableObject>();
+                if (item == null || !Compat.VanillaManeater.IsProp(item)) { LogRefused(act, "not the baby Maneater", -1f, 0f); return; }
+                PlayerControllerB? sender = null;
+                foreach (var p in round.allPlayerScripts)
+                {
+                    if (p != null && p.actualClientId == rpcParams.Receive.SenderClientId) { sender = p; break; }
+                }
+                if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) { LogRefused(act, "sender missing or dead", -1f, 0f); return; }
+                if (!HoldRules.FeedAllowed(HoldKind, IsCaptured)) { LogRefused(act, "slime is captured", -1f, 0f); return; }
+                { var rider = GetComponent<BusinessGooAI>(); if (rider != null) { StackHost.OnFed(rider); } }
+                if (sender.currentlyHeldObjectServer != item) { LogRefused(act, "item not in hand", -1f, 0f); return; }
+                { var busy = HandStates.HostBusy(sender, item); if (busy != HandBusy.None) { LogRefused(act, "hand busy " + busy, -1f, 0f); return; } }
+                if (!InReach(sender, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
+                Goo?.NoteFed();
+                Goo?.WakeNap(WakeReason.Feed);
+                eatingId = enemyObj.NetworkObjectId;
+                if (!_eating.Add(eatingId)) { LogRefused(act, "already eating this item", dist, limit); return; }
+                added = true;
+                var verdict = CheckManeater(sender, item);
+                if (verdict != ManeaterVerdict.Ok) { LogRefused(act, "verdict " + verdict, dist, limit); return; }
+                if (!Compat.VanillaManeater.TryRead(item, out var enemy, out _)) { LogRefused(act, "enemy unreadable", dist, limit); return; }
+
+                int food = ManeaterMeal.Food(Configuration.SessionSettings.Get(GoodForBusinessPlugin.ModConfig.BabyManeaterFood));
+                bool grownBefore = Grown.Value;
+                bool grewNow = ApplyFed(food, " (Maneater)", true, " by a baby Maneater");
+                ModLog.Debug(ManeaterMeal.LogLine(sender.playerUsername, SlimeKind.ToString(), food));
+                AteManeaterClientRpc((int)sender.playerClientId, enemyRef, grewNow, food, FeedTipRules.Pick(grownBefore, false, false));
+                // The enemy goes through the game's own removal: it leaves SpawnedEnemies and the power counts, and the prop goes with it.
+                RoundManager.Instance.DespawnEnemyOnServer(enemy.NetworkObject);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.FeedManeaterServerRpc", faultEx);
+            }
+            finally
+            {
+                if (added) _eating.Remove(eatingId);
+            }
+        }
+
+        /// <summary>Runs on every peer. The normal eat show on the baby Maneater, then the feeder's hand is freed with no drop.</summary>
+        [ClientRpc]
+        public void AteManeaterClientRpc(int playerIndex, NetworkObjectReference enemyRef, bool grewNow, int amount, int tip)
+        {
+            try
+            {
+                var round = StartOfRound.Instance;
+                GrabbableObject? prop = null;
+                if (round != null && enemyRef.TryGet(out var enemyObj))
+                {
+                    var found = enemyObj.GetComponentInChildren<GrabbableObject>();
+                    if (Compat.VanillaManeater.IsProp(found)) prop = found;
+                }
+                try { GetComponent<BabySlime>()?.ShowEat(prop, grewNow); }
+                catch (System.Exception e) { ModLog.WarnEvery($"Eat show failed: {e.Message}"); }
+                bool valid = round != null && playerIndex >= 0 && playerIndex < round.allPlayerScripts.Length;
+                if (prop != null && valid) HeldItems.ReleaseWithoutDespawn(round!.allPlayerScripts[playerIndex], prop);
+                var local = GameNetworkManager.Instance != null ? GameNetworkManager.Instance.localPlayerController : null;
+                bool feederIsLocal = valid && local != null && round!.allPlayerScripts[playerIndex] == local;
+                var tipToShow = FeedTipRules.ToShow(tip, feederIsLocal);
+                if (tipToShow.HasValue) FirstTips.Show(tipToShow.Value);
+                FedEvent?.Invoke(grewNow);
+                GoodForBusinessAPI.RaiseFed(gameObject, "Baby Maneater", amount);
+                if (grewNow) GoodForBusinessAPI.RaiseGrew(gameObject, Goo != null ? 1 + Goo.SizeStage.Value : 1);
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.AteManeaterClientRpc", faultEx);
+            }
+        }
+
         /// <summary>A player asks to feed the item in their hand.</summary>
         [ServerRpc(RequireOwnership = false)]
         public void FeedServerRpc(NetworkObjectReference itemRef, ServerRpcParams rpcParams = default)

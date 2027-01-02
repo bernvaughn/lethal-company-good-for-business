@@ -227,6 +227,7 @@ namespace GoodForBusiness.Slimes
             if (HoldingItem(held) && HandStates.LocalBusy(local, held) != HandBusy.None) return;
             if (HoldingItem(held))
             {
+                if (_sync.CheckManeater(local, held) == ManeaterVerdict.Ok) { _sync.FeedManeaterServerRpc(held!.NetworkObject); return; }
                 if (_sync.CookAccepts(held) || _sync.CheckFeed(held, out _) == FeedVerdict.Ok) _sync.FeedServerRpc(held.NetworkObject);
                 return;
             }
@@ -648,6 +649,7 @@ namespace GoodForBusiness.Slimes
             bool clinger = ClingerMeal.PromptOn(ClingerLocal.Find(local, out bool clingFlea), !isHeld && ClingerFeed.SlimeFreeLocal(_sync) && !(_bee != null && _bee.Away));
             // Before the first landing the host refuses every feed. Show why, with no head shake. A baby in hand keeps the empty tip.
             bool waits = _sync.WaitsForLanding.Value && !(heldNow is BabySlimeItem);
+            var maneater = waits ? ManeaterVerdict.NotManeater : _sync.CheckManeater(local, heldNow);
             _lastOtherPrompt = biting || clinger;
             _lastBabyInHand = false;
             _lastVerdict = FeedVerdict.NothingHeld;
@@ -667,6 +669,27 @@ namespace GoodForBusiness.Slimes
                     _trigger.holdInteraction = false;
                     _trigger.interactable = true;
                     _trigger.hoverTip = _trigger.disabledHoverTip = ClingerMeal.Tip(kind);
+                }
+                else if (maneater != ManeaterVerdict.NotManeater && maneater != ManeaterVerdict.Off)
+                {
+                    bool ok = maneater == ManeaterVerdict.Ok;
+                    bool tooBigNext = false;
+                    if (ok)
+                    {
+                        var goo = _sync.Goo;
+                        bool heals = goo != null && goo.IsHurt;
+                        int food = ManeaterMeal.Food(Configuration.SessionSettings.Get(GoodForBusinessPlugin.ModConfig.BabyManeaterFood));
+                        int growValue = heals ? SlimeHealth.FeedSplit((int)Mathf.Floor(goo!.Health.Value + 0.001f), goo.MaxHealth.Value, food).rest : food;
+                        tooBigNext = SizeStages.BecomesTooBig(CreatureStage, grown, _sync.Fed.Value,
+                            growValue, _sync.Cost.Value, SizeConfig.CostsFor(_sync.SlimeKind), SizeConfig.DoorLimit);
+                    }
+                    _trigger.interactable = ok;
+                    _trigger.hoverTip = FeedRules.WithHold(ManeaterMeal.TipFor(maneater, tooBigNext), ok);
+                    _trigger.disabledHoverTip = ManeaterMeal.TipFor(maneater);
+                    _trigger.holdInteraction = ok;
+                    if (ok) _trigger.timeToHold = 0.8f;
+                    _lastVerdict = maneater == ManeaterVerdict.TooSmall ? FeedVerdict.TooSmall
+                        : maneater == ManeaterVerdict.Full ? FeedVerdict.AlreadyGrown : FeedVerdict.NothingHeld;
                 }
                 else if (biting)
                 {
