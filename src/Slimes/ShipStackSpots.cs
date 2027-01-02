@@ -11,7 +11,6 @@ namespace GoodForBusiness.Slimes
     /// </summary>
     internal static class ShipStackSpots
     {
-        private const float ScanSeconds = 10f;
         private const float MaxCast = 12f;
         private static readonly ShipStackSpot Keep = new ShipStackSpot();
         private static readonly List<float[]> Boxes = new List<float[]>();
@@ -19,8 +18,8 @@ namespace GoodForBusiness.Slimes
         private static readonly Dictionary<(int, int, int, int, int), bool> BlockedCache = new Dictionary<(int, int, int, int, int), bool>();
         private static readonly Dictionary<(int, int, int, int), string> Source = new Dictionary<(int, int, int, int), string>();
         private static readonly List<string> Labels = new List<string>();
-        private static int _build = -1, _hash;
-        private static float _nextScan;
+        private static int _hash;
+        private static int _build => ShipWalkMap.BuildId;
 
         /// <summary>Counted work for the benchmark and the log.</summary>
         public static int HeadroomCasts { get; private set; }
@@ -29,39 +28,89 @@ namespace GoodForBusiness.Slimes
         /// <summary>Bumps when the keep-clear list changed. A stack that formed under an older version is checked again.</summary>
         public static int Version { get; private set; }
 
-        public static void Reset() { Keep.Clear(); Labels.Clear(); Boxes.Clear(); Cache.Clear(); BlockedCache.Clear(); Source.Clear(); _build = -1; _hash = 0; _nextScan = 0f; }
+        public static void Reset() { Keep.Clear(); Labels.Clear(); Boxes.Clear(); Cache.Clear(); BlockedCache.Clear(); Source.Clear(); _hash = 0; Schedule.Reset(); _job = null; }
 
-        private static void Ensure(StartOfRound round)
+        private static readonly KeepClearSchedule Schedule = new KeepClearSchedule();
+        private static SliceRunner? _job;
+        private const int ChunkSize = 32;
+
+        /// <summary>Scans started, and the most items one step looked at. Queries never start a scan.</summary>
+        public static int ScansStarted => Schedule.Started;
+        public static int LongestChunk { get; private set; }
+
+        /// <summary>True when the keep-clear list for the current walk map build is committed. Queries before that would read an old list.</summary>
+        public static bool Ready => ShipWalkMap.Ready && Schedule.IsReady(ShipWalkMap.BuildId);
+
+        /// <summary>Host, once per frame. Starts the sliced scan when it is due and runs a slice of it.</summary>
+        public static void Pump(StartOfRound round)
         {
             var ship = round.elevatorTransform;
-            if (ship == null) return;
-            int build = ShipWalkMap.BuildId;
-            if (build == _build && Time.time < _nextScan) return;
-            _nextScan = Time.time + ScanSeconds;
-            bool newBuild = build != _build;
-            _build = build;
-            if (newBuild) { Cache.Clear(); Source.Clear(); BlockedCache.Clear(); CollectBoxes(ship); }
-            Rebuild(round, ship);
+            if (ship == null || !ShipWalkMap.Ready) return;
+            if (_job == null && Schedule.TryStart(ShipWalkMap.BuildId, Time.time))
+            {
+                bool newBuild = !Schedule.IsReady(ShipWalkMap.BuildId);
+                _job = new SliceRunner(Steps(round, ship, ShipWalkMap.BuildId, newBuild));
+            }
+            var job = _job;
+            if (job == null) return;
+            using (FrameWatch.Time("stack keep")) SliceTime.Run(job, SliceTime.StackKeep);
+            if (!job.Done) return;
+            _job = null;
+            if (job.Error != null)
+            {
+                Schedule.Abort(Time.time);
+                ModLog.WarnEvery($"Ship keep-clear scan failed ({job.Error.GetType().Name}: {job.Error.Message}).");
+            }
         }
 
         private static bool IsSlimeOrItem(Component c) =>
             c.GetComponentInParent<BusinessGooAI>() != null || c.GetComponentInParent<BabySlime>() != null || c.GetComponentInParent<GrabbableObject>() != null;
 
-        private static void Rebuild(StartOfRound round, Transform ship)
+        private static System.Collections.IEnumerator Steps(StartOfRound round, Transform ship, int build, bool newBuild)
         {
+            List<float[]>? boxes = null;
+            if (newBuild)
+            {
+                boxes = new List<float[]>();
+                var rends = ship.GetComponentsInChildren<Renderer>(false);
+                yield return "renderers find";
+                foreach (var (start, end) in ChunkedScan.Chunks(rends.Length, ChunkSize))
+                {
+                    LongestChunk = Mathf.Max(LongestChunk, end - start);
+                    for (int i = start; i < end; i++) AddBox(boxes, ship, rends[i]);
+                    yield return "renderers";
+                }
+            }
             var list = new List<(float, float)>();
             var names = new List<string>();
-            foreach (var t in ship.GetComponentsInChildren<InteractTrigger>(true))
+            var triggers = ship.GetComponentsInChildren<InteractTrigger>(true);
+            yield return "triggers find";
+            foreach (var (start, end) in ChunkedScan.Chunks(triggers.Length, ChunkSize))
             {
-                if (t == null || IsSlimeOrItem(t)) continue;
-                var l = ship.InverseTransformPoint(t.transform.position);
-                list.Add((l.x, l.z));
-                names.Add("Trigger:" + t.name);
+                LongestChunk = Mathf.Max(LongestChunk, end - start);
+                for (int i = start; i < end; i++)
+                {
+                    var t = triggers[i];
+                    if (t == null || IsSlimeOrItem(t)) continue;
+                    var l = ship.InverseTransformPoint(t.transform.position);
+                    list.Add((l.x, l.z));
+                    names.Add("Trigger:" + t.name);
+                }
+                yield return "triggers";
             }
             AddOne(list, names, "Terminal", ship, Object.FindObjectOfType<Terminal>());
+            yield return "terminal";
             AddOne(list, names, "Lever", ship, Object.FindObjectOfType<StartMatchLever>());
+            yield return "lever";
             foreach (var c in Object.FindObjectsOfType<ItemCharger>()) AddOne(list, names, "Charger", ship, c);
+            yield return "chargers";
             foreach (var s in Object.FindObjectsOfType<UnlockableSuit>()) AddOne(list, names, "Suit", ship, s);
+            yield return "suits";
+            Commit(round, ship, build, newBuild, boxes, list, names);
+        }
+
+        private static void Commit(StartOfRound round, Transform ship, int build, bool newBuild, List<float[]>? boxes, List<(float, float)> list, List<string> names)
+        {
             if (round.rightmostSuitPosition != null)
             {
                 var rack = ship.InverseTransformPoint(round.rightmostSuitPosition.position);
@@ -70,6 +119,12 @@ namespace GoodForBusiness.Slimes
             }
             int hash = list.Count;
             foreach (var (x, z) in list) hash = hash * 31 + Mathf.RoundToInt(x * 10f) * 7 + Mathf.RoundToInt(z * 10f);
+            if (newBuild && boxes != null)
+            {
+                Cache.Clear(); Source.Clear(); BlockedCache.Clear();
+                Boxes.Clear();
+                Boxes.AddRange(boxes);
+            }
             Keep.Clear();
             Labels.Clear();
             foreach (var (x, z) in list) Keep.AddStation(x, z);
@@ -82,6 +137,7 @@ namespace GoodForBusiness.Slimes
             }
             KeepClearBuilds++;
             if (hash != _hash) { _hash = hash; Version++; }
+            Schedule.Commit(build, Time.time);
         }
 
         private static void AddOne(List<(float, float)> list, List<string> names, string label, Transform ship, Component? c)
@@ -95,7 +151,6 @@ namespace GoodForBusiness.Slimes
         /// <summary>Which keep-clear place holds this spot, for the log: "Station:Terminal", "Station:Trigger:<name>", "DoorLane" or "Opening". Empty when none.</summary>
         public static string BlockedWhy(StartOfRound round, Vector3 world, float radius)
         {
-            Ensure(round);
             var ship = round.elevatorTransform;
             if (ship == null) return "";
             var l = ship.InverseTransformPoint(world);
@@ -107,31 +162,26 @@ namespace GoodForBusiness.Slimes
             return ShipWalkMap.Ready && ShipWalkMap.OverlapsOpening(world, radius + ShipStackSpot.PlayerWidth / 2f) ? "Opening" : "";
         }
 
-        private static void CollectBoxes(Transform ship)
+        private static void AddBox(List<float[]> boxes, Transform ship, Renderer? r)
         {
-            Boxes.Clear();
-            foreach (var r in ship.GetComponentsInChildren<Renderer>(false))
+            if (r == null || !r.enabled || r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer || IsSlimeOrItem(r)) return;
+            var b = r.bounds;
+            if (b.size.x < 0.2f && b.size.z < 0.2f) return;
+            float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
+            for (int i = 0; i < 8; i++)
             {
-                if (r == null || !r.enabled || r is ParticleSystemRenderer || r is TrailRenderer || r is LineRenderer || IsSlimeOrItem(r)) continue;
-                var b = r.bounds;
-                if (b.size.x < 0.2f && b.size.z < 0.2f) continue;
-                float minX = float.MaxValue, maxX = float.MinValue, minY = float.MaxValue, maxY = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
-                for (int i = 0; i < 8; i++)
-                {
-                    var corner = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
-                    var l = ship.InverseTransformPoint(corner);
-                    minX = Mathf.Min(minX, l.x); maxX = Mathf.Max(maxX, l.x);
-                    minY = Mathf.Min(minY, l.y); maxY = Mathf.Max(maxY, l.y);
-                    minZ = Mathf.Min(minZ, l.z); maxZ = Mathf.Max(maxZ, l.z);
-                }
-                Boxes.Add(new[] { minX, maxX, minY, maxY, minZ, maxZ });
+                var corner = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                var l = ship.InverseTransformPoint(corner);
+                minX = Mathf.Min(minX, l.x); maxX = Mathf.Max(maxX, l.x);
+                minY = Mathf.Min(minY, l.y); maxY = Mathf.Max(maxY, l.y);
+                minZ = Mathf.Min(minZ, l.z); maxZ = Mathf.Max(maxZ, l.z);
             }
+            boxes.Add(new[] { minX, maxX, minY, maxY, minZ, maxZ });
         }
 
         /// <summary>True when a base of this radius at this world spot would stand in a keep-clear place, or narrow a walkway below a player.</summary>
         public static bool Blocked(StartOfRound round, Vector3 world, float radius)
         {
-            Ensure(round);
             var ship = round.elevatorTransform;
             if (ship == null) return true;
             var l = ship.InverseTransformPoint(world);
@@ -172,7 +222,6 @@ namespace GoodForBusiness.Slimes
         /// <summary>Free metres above the feet at this spot, cached per build and spot (0.1 m).</summary>
         public static float Headroom(StartOfRound round, Vector3 foot, float radius)
         {
-            Ensure(round);
             var ship = round.elevatorTransform;
             if (ship == null) return 0f;
             var l = ship.InverseTransformPoint(foot);

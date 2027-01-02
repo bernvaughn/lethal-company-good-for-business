@@ -213,7 +213,13 @@ namespace GoodForBusiness.Slimes
             deferred = !SearchBudget.Begin(Time.frameCount);
             if (deferred) return false;
             using var _ = FrameWatch.Time("launch spot search");
-            SearchBudget.Charge(3); // probe activation and the structure scan
+            SearchBudget.Charge(3); // probe activation
+            ForeignStructures.Request(round);
+            if (ForeignStructures.Pending)
+            {
+                deferred = true; // the sliced structure scan is not done: wait for it, as for the probe grid
+                return false;
+            }
             ProbedGround.Ensure(round);
             bool pendingGrid = ProbeGridWait.Pending(ProbedGround.Active(round), ProbedGround.GridReady, ProbedGround.GaveUp);
             if (keepOffShip && pendingGrid)

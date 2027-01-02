@@ -150,7 +150,7 @@ namespace GoodForBusiness.Slimes
             int riders = ByBase.TryGetValue(host, out var hs) ? hs.Riders.Count : 0;
             if (place == StackPlace.Ship)
             {
-                if (round.elevatorTransform == null || !ShipWalkMap.Ready) { CountInvite(StackRules.InviteRefusal.HostNotBase); return; }
+                if (round.elevatorTransform == null || !ShipWalkMap.Ready || !ShipStackSpots.Ready) { CountInvite(StackRules.InviteRefusal.HostNotBase); return; }
                 if (riders == 0 && ShipStackSpots.Blocked(round, hostPos, host.BodyRadiusPublic))
                 {
                     CountInvite(StackRules.InviteRefusal.HostBlocked, ShipStackSpots.BlockedWhy(round, hostPos, host.BodyRadiusPublic));
@@ -340,7 +340,7 @@ namespace GoodForBusiness.Slimes
         /// </summary>
         private static bool TryJoinShip(BusinessGooAI self, in StackFacts me, StartOfRound round, float monster)
         {
-            var own = StackRules.ShipRefusal(me, ShipWalkMap.Ready);
+            var own = StackRules.ShipRefusal(me, ShipWalkMap.Ready && ShipStackSpots.Ready);
             if (own != StackRules.ShipJoinRefusal.None) { Refuse(own, own == StackRules.ShipJoinRefusal.NotIdle ? StackRules.NotIdleTerm(me) ?? "" : ""); return false; }
             if (round.elevatorTransform == null) { Refuse(StackRules.ShipJoinRefusal.NotInRoom); return false; }
             Candidates.Clear();
@@ -675,6 +675,7 @@ namespace GoodForBusiness.Slimes
             bool landed = round.shipHasLanded && !round.shipIsLeaving && !round.inShipPhase;
             bool landingEdge = landed && !_wasLanded;
             _wasLanded = landed;
+            ShipStackSpots.Pump(round);
             InviteTick(round);
             if (ByBase.Count == 0) return;
             if (landingEdge) LandingEdge(round);

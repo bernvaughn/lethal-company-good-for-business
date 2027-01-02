@@ -85,6 +85,9 @@ An egg picks its kind by `Weight` (the same for every kind by default). The host
 ### Feeding the baby Maneater
 
 Hold the baby Maneater (the small one you can carry) and look at a grown or bigger slime of any kind. The prompt reads "Feed the Maneater: Hold [E]". Hold E and the slime eats it with the normal eat show. The baby Maneater is gone for good, so it can never grow up. The slime grows by `BabyManeaterFood` (40), and the prompt warns when that would make it too big for the ship. A baby slime says "Too small to eat that". The adult Maneater, a baby that starts to transform, and a baby nobody holds are never food. A Casino Slime treats it as a normal feed, not a lucky feed. Turn it off with `EatsBabyManeater`. Only the vanilla Maneater counts: a creature from another mod is not food.
+### When the whole crew dies
+
+As in the base game, a full crew wipe removes all scrap on the ship. Eggs and Dead Slimes are scrap and are lost. Baby slimes in the ship room and grown slimes stay. A baby left outside the ship is lost. Being fired resets everything.
 
 ### Feeding a clinging creature
 
