@@ -435,5 +435,29 @@ namespace GoodForBusiness.Tests
             Assert.Equal(0, drive);
             Assert.True(checks / (double)frames <= riders / (double)wakeEvery + 1e-9);
         }
+
+        [Fact]
+        public void TwoSlimes_OneNappingByAStation_ScanWorkIsBoundedPerStep()
+        {
+            // Counted work only, no clock. Two slimes, five minutes at 60 fps. Every scan is sliced or cached.
+            var keep = new KeepClearSchedule();
+            var casino = new CasinoBuildingScan();
+            const int structureColliders = 3000, chunk = 64, casinoTransforms = 4000;
+            int keepScansFromQueries = 0, longestStructureStep = 0, structureScans = 0;
+            for (int f = 0; f < 5 * 60 * 60; f++)
+            {
+                float now = f / 60f;
+                if (keep.TryStart(1, now)) keep.Commit(1, now);
+                // Invite retries of the napping slime: the query reads the committed list and starts nothing.
+                if (f % 900 == 0) { int before = keep.Started; Assert.True(keep.IsReady(1)); keepScansFromQueries += keep.Started - before; }
+                if (f % 120 == 0) casino.NeedsScan(9, casinoTransforms); // one look every 2 s
+            }
+            foreach (var (s, e) in ChunkedScan.Chunks(structureColliders, chunk)) { longestStructureStep = System.Math.Max(longestStructureStep, e - s); structureScans++; }
+            _out.WriteLine($"Two slimes: keep-clear scans {keep.Started}, structure scan {structureScans} steps of at most {longestStructureStep} colliders, casino full scans {casino.FullScans}.");
+            Assert.True(keep.Started <= 30);
+            Assert.Equal(0, keepScansFromQueries);
+            Assert.True(longestStructureStep <= 64);
+            Assert.True(casino.FullScans <= 2);
+        }
     }
 }
