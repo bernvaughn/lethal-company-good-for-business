@@ -14,6 +14,9 @@ namespace GoodForBusiness.Logic
         // A walking carrier still needs exclusive access to its target.
         public static bool KeepClaim(bool jumped, bool canWalk) => jumped || canWalk;
 
+        /// <summary>True for the reason text of a carry-home jump (see <see cref="Reason"/>).</summary>
+        public static bool IsCarryHome(string reason) => reason.StartsWith("carry home", System.StringComparison.Ordinal);
+
         public static string Reason(CarrierLeg leg, string target)
         {
             string action = leg switch

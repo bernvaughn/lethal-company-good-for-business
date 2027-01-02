@@ -66,12 +66,12 @@ namespace GoodForBusiness.Slimes
 
         /// <summary>
         /// Stuck rule for a load on the way to the ship. True when it used this tick.
-        /// <paramref name="spitHere"/> and <paramref name="lastResort"/> end the trip as delivered. <paramref name="setGoal"/> sends the slime on.
+        /// <paramref name="spitHere"/> and <paramref name="throwOutside"/> start the throw from where the slime stands. The trip ends as delivered. <paramref name="setGoal"/> sends the slime on.
         /// </summary>
         /// <summary>Ticks the progress clock toward a goal. Returns the seconds without progress.</summary>
         public float Watch(Vector3 here, Vector3 goal, bool paused) => Quiet = _progress.Tick(Time.time, Flat(here, goal), paused || _goo.Hopping);
 
-        public bool Step(StartOfRound round, Vector3 here, Vector3 home, bool paused, Action<Vector3> setGoal, Action spitHere, Action lastResort)
+        public bool Step(StartOfRound round, Vector3 here, Vector3 home, bool paused, Action<Vector3> setGoal, Action spitHere, Action throwOutside)
         {
             var goal = OtherGoal ?? home;
             float quiet = Watch(here, goal, paused);
@@ -113,7 +113,7 @@ namespace GoodForBusiness.Slimes
                     _log($"stuck {quiet:0} s with cargo, {doorM:0} m from the door ({why}); moves closer ({(hopped ? "hop" : "no hop possible")}, move {_movesUsed} of {PorterStuck.MoveCap}).");
                     return hopped;
                 default:
-                    lastResort();
+                    throwOutside();
                     return true;
             }
         }
@@ -129,6 +129,8 @@ namespace GoodForBusiness.Slimes
                 if (UnityEngine.AI.NavMesh.SamplePosition(p, out var hit, 3f, UnityEngine.AI.NavMesh.AllAreas)) return hit.position;
                 return null;
             }
+            // A door-size slime tries the foot of the way in on the ground. The point outside the door is on the ramp, which is aboard.
+            if (ShipWalkMap.Ready) return ShipWalkMap.GroundEnd;
             return ShipExit.TryOutsideWorld(round, out var outside) ? outside : (Vector3?)null;
         }
 
