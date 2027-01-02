@@ -47,6 +47,8 @@ The host decides. A kind that is off never comes out of an egg, and the test hot
 | `Value` | 5 | Scrap value of the egg. A bought egg sells for the same value. |
 | `StorePrice` | 60 | Price in the Company store, 0 to 9999. Needs a restart. |
 | `SoldInStore` | true | Sell the egg in the Company store. False keeps it scrap only. Needs a restart. |
+| `HatchMinDays` | 1 | Fewest days before an egg hatches, 0 to 99. Each egg rolls its own number from `HatchMinDays` to `HatchMaxDays` when it appears. It goes down by one at each end-of-day take-off while the egg is in the ship room. At 0 the egg hatches. The host decides. A minimum above the maximum uses the maximum for both and logs one warning. |
+| `HatchMaxDays` | 3 | Most days before an egg hatches, 0 to 99. `0` and `0` hatch at the next take-off. The host decides. |
 | `AnnounceNewKind` | true | Show a short tip to every player when an egg hatches a slime whose kind has no other living slime (any size, anywhere, in orbit too). Dead slimes and eggs do not count. The host's setting decides for everyone. |
 
 ### Equipment Slime
@@ -326,9 +328,9 @@ With `[General] DebugLogging` on, the log shows recipes matched, dishes made and
 |---|---|---|
 | `AllowSlimedBeehive` | false | Lets slimes eat the Slimed Beehive. |
 | `NeverEatNames` | `Apparatus, Shopping Cart, Belt bag, Utility Belt, Key` | Items whose name contains an entry are refused. |
-| `TulipSnakeFoodMin` / `TulipSnakeFoodMax` | 25 / 40 | Food from a clinging Tulip Snake. Used only without Sell Bodies. |
-| `SnareFleaFoodMin` / `SnareFleaFoodMax` | 45 / 70 | Food from a Snare Flea on the head. Used only without Sell Bodies. |
-| `SnareFleaAutoRescueSeconds` | 2 | A slime in reach takes a Snare Flea off after this long. 0 turns it off. |
+| `TulipSnakeFoodMin` / `TulipSnakeFoodMax` | 25 / 40 | Food a grown slime gets from a clinging Tulip Snake. Used only without Sell Bodies. |
+| `SnareFleaFoodMin` / `SnareFleaFoodMax` | 45 / 70 | Food a grown slime gets from a Snare Flea on the head. Used only without Sell Bodies. |
+| `SnareFleaAutoRescueSeconds` | 2 | A grown slime in reach takes a Snare Flea off after this long. 0 turns it off. |
 | `SnareFleaReachMeters` | 4 | How far a slime reaches for a Snare Flea, from its prompt box to the player's eye. |
 | `EatsBabyManeater` | true | A grown or bigger slime eats the baby Maneater a player holds. The baby slime refuses it. The adult is never food. |
 | `BabyManeaterFood` | 40 | Growth from a baby Maneater. The food bonus does not apply. |

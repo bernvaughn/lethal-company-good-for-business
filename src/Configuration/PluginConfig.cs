@@ -22,6 +22,8 @@ namespace GoodForBusiness.Configuration
         public ConfigEntry<int> EggStorePrice { get; }
         public ConfigEntry<bool> EggSoldInStore { get; }
         public ConfigEntry<bool> AnnounceNewKind { get; }
+        public ConfigEntry<int> HatchMinDays { get; }
+        public ConfigEntry<int> HatchMaxDays { get; }
 
         // Equipment slime
         public ConfigEntry<int> EquipmentSlimeWeight { get; }
@@ -412,6 +414,14 @@ namespace GoodForBusiness.Configuration
             return SlimeKindTable.StatusLine(rows);
         }
 
+        /// <summary>The hatch day range the host rolls from. A bad value logs one warning that names the setting.</summary>
+        public (int Min, int Max) EggHatchRange()
+        {
+            var range = EggTimer.Range(HatchMinDays.Value, HatchMaxDays.Value, out var warning);
+            if (warning != null) ModLog.WarnOnce("EggHatchRange:" + warning, warning);
+            return range;
+        }
+
         /// <summary>The kinds an egg can hatch into. The one place to add a new kind.</summary>
         public IReadOnlyList<(SlimeType Kind, bool Enabled, int Weight)> EggKindTable() => new[]
         {
@@ -475,6 +485,12 @@ namespace GoodForBusiness.Configuration
                     new AcceptableValueRange<int>(ConfigRules.StorePriceMin, ConfigRules.StorePriceMax)));
             EggSoldInStore = Bind(config, "Slime Egg", "SoldInStore", true,
                 "Sell the egg in the Company store. False keeps the egg as scrap only. Must match on all players.");
+            HatchMinDays = Bind(config, "Slime Egg", "HatchMinDays", EggTimer.DefaultMin,
+                new ConfigDescription("Fewest days before an egg hatches. Each egg rolls its own number from HatchMinDays to HatchMaxDays when it appears. The number goes down by one at each take-off at the end of a day, when the egg is in the ship room. At 0 the egg hatches. 0 and 0 hatch at the next take-off. The host's setting decides for everyone. A minimum above the maximum uses the maximum for both.",
+                    new AcceptableValueRange<int>(0, EggTimer.DaysMax)));
+            HatchMaxDays = Bind(config, "Slime Egg", "HatchMaxDays", EggTimer.DefaultMax,
+                new ConfigDescription("Most days before an egg hatches. See HatchMinDays. The host's setting decides for everyone.",
+                    new AcceptableValueRange<int>(0, EggTimer.DaysMax)));
             AnnounceNewKind = Bind(config, "Slime Egg", "AnnounceNewKind", true,
                 "Show a short tip to every player when an egg hatches a slime whose kind has no other living slime (any size, anywhere, in orbit too). Dead slimes and eggs do not count. The host's setting decides for everyone. A client's own setting has no effect.");
 
@@ -824,7 +840,7 @@ namespace GoodForBusiness.Configuration
                 new ConfigDescription("The top of the Snare Flea food roll. Used only when Sell Bodies is not installed.",
                     new AcceptableValueRange<int>(0, ClingerMeal.PriceMax)));
             SnareFleaAutoRescueSeconds = Bind(config, "Feeding", "SnareFleaAutoRescueSeconds", ClingerMeal.AutoRescueDefault,
-                new ConfigDescription("A slime within reach of a player with a Snare Flea on the head takes the flea off and eats it after this many seconds, with no key press. 0 turns it off.",
+                new ConfigDescription("A grown slime within reach of a player with a Snare Flea on the head takes the flea off and eats it after this many seconds, with no key press. 0 turns it off.",
                     new AcceptableValueRange<float>(0f, ClingerMeal.AutoRescueMax)));
             SnareFleaReachMeters = Bind(config, "Feeding", "SnareFleaReachMeters", ClingerMeal.FleaReachDefault,
                 new ConfigDescription("How far a slime reaches for a Snare Flea, in metres from the slime's prompt box to the player's eye. The box grows with the slime.",
@@ -1074,7 +1090,7 @@ namespace GoodForBusiness.Configuration
             EnableTestHotkeys = Bind(config, "Testing", "EnableTestHotkeys", false,
                 "For testing only. When true, the host can hatch every egg on the ship, grow every slime and spawn a baby slime, or one grown and one too-big slime of every kind, with a key. Leave it off for a normal game.");
             HatchEggsKey = Bind(config, "Testing", "HatchEggsKey", UnityEngine.InputSystem.Key.F9,
-                "For testing only. Key that hatches every egg in the ship room, as a met quota does. Host only.");
+                "For testing only. Key that hatches every egg in the ship room at once, whatever its timer. Host only.");
             GrowSlimesKey = Bind(config, "Testing", "GrowSlimesKey", UnityEngine.InputSystem.Key.F10,
                 "For testing only. Key that grows every slime one stage, as feeding it to the cost does. Host only.");
             SpawnBabyKey = Bind(config, "Testing", "SpawnBabyKey", UnityEngine.InputSystem.Key.F8,

@@ -26,9 +26,6 @@ namespace GoodForBusiness.Logic
 
         public static HatchStep HatchNow(bool closed, bool testHotkey) => Blocks(closed, testHotkey) ? HatchStep.Wait : HatchStep.Hatch;
 
-        /// <summary>A hatch that waited runs at the next take-off once the gate is open.</summary>
-        public static bool PendingHatchDue(bool pending, bool closed) => pending && !closed;
-
         public static string OpenedLine() => "First landing of this session: slimes can now eat, grow and hatch.";
 
         public static string HotkeyLine(string action) => $"Test hotkey: {action} ignores the first-landing wait.";

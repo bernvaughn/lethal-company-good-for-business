@@ -1167,6 +1167,7 @@ namespace GoodForBusiness.Slimes
                 }
                 if (sender == null || !sender.isPlayerControlled || sender.isPlayerDead) { LogRefused(act, "sender missing or dead", -1f, 0f); return; }
                 if (!ClingerReach(sender, flea, out float dist, out float limit)) { LogRefused(act, "out of reach", dist, limit); return; }
+                if (!ClingerMeal.SizeOk(Grown.Value)) { LogRefused(act, "too small (baby)", dist, limit); return; }
                 if (!ClingerFeed.TryEat(this, sender, flea ? Clinger.SnareFlea : Clinger.TulipSnake, "prompt")) LogRefused(act, "nothing to eat or slime busy", dist, limit);
             }
             catch (System.Exception faultEx)

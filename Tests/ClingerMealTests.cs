@@ -105,15 +105,36 @@ namespace GoodForBusiness.Tests
             Assert.True(ClingerMeal.AutoRescueDefault > 0f && ClingerMeal.AutoRescueDefault <= ClingerMeal.AutoRescueMax);
         }
 
-        [Fact] public void PromptOn_NeedsClingerAndFreeSlime()
+        [Fact] public void SizeOk_OnlyGrown()
         {
-            Assert.True(ClingerMeal.PromptOn(true, true));
-            Assert.False(ClingerMeal.PromptOn(false, true));
-            Assert.False(ClingerMeal.PromptOn(true, false));
+            Assert.False(ClingerMeal.SizeOk(false));
+            Assert.True(ClingerMeal.SizeOk(true));
+        }
+
+        [Fact] public void TooSmallText_IsTheSharedRefusal()
+            => Assert.Equal("Too small to eat that", FeedRules.TooSmallText);
+
+        [Theory]
+        [InlineData(true, true, true, false, ClingerMeal.ClingerPrompt.Feed)]
+        [InlineData(true, true, true, true, ClingerMeal.ClingerPrompt.Feed)]
+        [InlineData(true, true, false, false, ClingerMeal.ClingerPrompt.TooSmall)]
+        [InlineData(true, true, false, true, ClingerMeal.ClingerPrompt.None)]
+        [InlineData(false, true, true, false, ClingerMeal.ClingerPrompt.None)]
+        [InlineData(false, true, false, false, ClingerMeal.ClingerPrompt.None)]
+        [InlineData(true, false, true, false, ClingerMeal.ClingerPrompt.None)]
+        [InlineData(true, false, false, false, ClingerMeal.ClingerPrompt.None)]
+        public void PromptFor_Table(bool clinger, bool free, bool grown, bool holding, ClingerMeal.ClingerPrompt expect)
+            => Assert.Equal(expect, ClingerMeal.PromptFor(clinger, free, grown, holding));
+
+        [Fact] public void PickComer_NeverPicksBaby()
+        {
+            var baby = Cand(1f, true); baby.Grown = false;
+            Assert.Equal(-1, ClingerMeal.PickComer(new List<ClingerMeal.ComeCandidate> { baby }, 20f));
+            Assert.Equal(1, ClingerMeal.PickComer(new List<ClingerMeal.ComeCandidate> { baby, Cand(15f) }, 20f));
         }
 
         private static ClingerMeal.ComeCandidate Cand(float d, bool rescue = false) => new ClingerMeal.ComeCandidate
-        { Distance = d, IsRescue = rescue, CanWalk = true, SameSide = true, RouteOk = true };
+        { Grown = true, Distance = d, IsRescue = rescue, CanWalk = true, SameSide = true, RouteOk = true };
 
         [Fact] public void OrEmpty_NullIsEmpty()
         {

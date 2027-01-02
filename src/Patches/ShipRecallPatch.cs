@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using GoodForBusiness.Egg;
 using GoodForBusiness.Logic;
 using GoodForBusiness.Slimes;
 using HarmonyLib;
@@ -183,7 +184,7 @@ namespace GoodForBusiness.Patches
             try
             {
                 NestBabyHost.Book.Clear();
-                SessionGateHost.OnShipHasLeft();
+                EggHatcher.OnTakeOff();
             }
             catch (System.Exception faultEx)
             {
