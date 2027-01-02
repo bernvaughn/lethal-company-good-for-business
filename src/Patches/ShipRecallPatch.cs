@@ -109,6 +109,8 @@ namespace GoodForBusiness.Patches
                     if (goo != null && goo.IsSpawned && StartOfRound.Instance != null) goo.EndLeftoverJobs(StartOfRound.Instance, "ship left");
                 ModLog.Debug(JobCourage.Tally.Line());
                 JobCourage.Tally.Reset();
+                ModLog.Debug(SlimeThrow.Tally.Line());
+                SlimeThrow.Tally.Reset();
                 if (DropshipOpenPatch.Tally.Seen > 0) ModLog.Debug(DropshipOpenPatch.Tally.Line());
                 DropshipOpenPatch.Tally.Reset();
             }

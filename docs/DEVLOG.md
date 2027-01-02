@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Slimes throw their haul aboard (play test 2027-01-01, build fb29d9f)
+
+- One formal throw replaces the too-big spit and the door-size last resort (`SlimeThrow`, `SlimeThrower`, `ThrowCargoClientRpc`). `CargoSpitter` is now `SlimeThrower`; `PlaceInsideNow` is `PullAboardNow` (take-off only).
+- Cause: `CarrierJumpHome` returned `RampFoot` (`ShipExit.Outside`). `ShipWalkMap` classes the ramp as `FloorKind.Ship`, so `IsAboardPoint` was true and `TrySuperJumpCore` refused ("the destination is aboard"; two refusals block 120 s). The stall beside the hull at ship-local (6.45, -2.95, 7.60) is not proven from code; the walk goal was the deep inside point. The goal is now the threshold.
+- `PorterStuck.Decide`: a door-size carrier goes OtherApproach (now `GroundEnd`), then `ThrowOutside` after 10 s. The 30 s `LastResort` step is gone for it; too-big keeps its 30 s give-up, which also throws.
+- Tests: `SlimeThrowTests`, a ramp-as-ship case in `WalkGraphTests`, `PorterStuckTests`. Not play-tested.
 ### Field notes omit unknown kinds (2027-01-01, build fb29d9f)
 
 - `SlimeLore.ListText` skips unscanned kinds and adds `NoEntriesLine` when none is known. `LockedText` unchanged. Tests model a 50 column wrap against a full `SlimeRoster.ListText` page. Not play-tested.

@@ -91,9 +91,9 @@ namespace GoodForBusiness.Slimes
         internal Turret? HuntTurret => _waiting ? null : TrapTurret;
         internal Turret? TrapTurret => _phase == Phase.ToTrap && _hunt != null && _hunt.IsSpawned ? _huntTurret : null;
 
-        private readonly CargoSpitter _spitter;
+        private readonly SlimeThrower _spitter;
 
-        public PorterRun(BusinessGooAI goo, bool forager = false) { _goo = goo; _spitter = new CargoSpitter(goo); Forager = forager; }
+        public PorterRun(BusinessGooAI goo, bool forager = false) { _goo = goo; _spitter = new SlimeThrower(goo); Forager = forager; }
 
         /// <summary>True for a Forager Slime: the same run, with a pile of loose outdoor items (see <see cref="ForageRules"/>).</summary>
         public bool Forager { get; }
@@ -358,8 +358,8 @@ namespace GoodForBusiness.Slimes
                 && Flat(here, nearDoor.Threshold) <= PorterStuck.SpitReachMeters)
             {
                 // Out of time with cargo near the ship: the cargo still goes in. It never goes back on the pile.
-                if (_goo.IsTooBig) { Log(PorterStuck.SpitHereLine(Flat(here, nearDoor.Threshold))); BeginSpit(true); }
-                else LastResort();
+                if (_goo.IsTooBig) Log(PorterStuck.SpitHereLine(Flat(here, nearDoor.Threshold)));
+                BeginSpit();
                 return;
             }
             var goal = GoalPoint ?? here;
@@ -1635,17 +1635,17 @@ namespace GoodForBusiness.Slimes
 
         private void Leave()
         {
-            if (_carried.Count > 0) { _phase = Phase.ToShip; Stuck.Reset(); Stuck.HeadingHome(_carried.Count, _goo.transform.position, _goo.PorterHome(StartOfRound.Instance), "item", "items"); return; }
+            if (_carried.Count > 0) { _phase = Phase.ToShip; Stuck.Reset(); Stuck.HeadingHome(_carried.Count, _goo.transform.position, _goo.CarrierHome(StartOfRound.Instance), "item", "items"); return; }
             End("nothing to carry");
         }
 
         private void TickShip(StartOfRound round)
         {
             if (GrownRetreatTick()) return;
-            var home = _goo.PorterHome(round);
+            var home = _goo.CarrierHome(round);
             var here = _goo.transform.position;
             if (_carried.Count > 0) Stuck.LogRefusal(here);
-            if (_carried.Count > 0 && !_goo.JobFleeActive && Stuck.Step(round, here, home, false, g => SetGoal(g, true), () => BeginSpit(true), LastResort)) return;
+            if (_carried.Count > 0 && !_goo.JobFleeActive && Stuck.Step(round, here, home, false, g => SetGoal(g, true), () => BeginSpit(), () => BeginSpit())) return;
             if (_goo.IsTooBig && CargoSpit.UseSpit(_goo.IsTooBig) && CargoDoor.TryGet(_goo, round, out var door))
             {
                 float toDoor = Flat(here, door.Threshold);
@@ -1655,46 +1655,21 @@ namespace GoodForBusiness.Slimes
                     if (!CargoSpit.InRange(toDoor, radius) || !_spitter.ArcClear(door)) { SetGoal(Stuck.OtherGoal ?? home, true); return; }
                     Log(CargoSpit.RangeLine(toDoor, CargoSpit.Range(radius)));
                 }
-                BeginSpit(true);
+                BeginSpit();
                 return;
             }
-            float reach = _goo.IsTooBig ? 3.5f : 1.6f;
-            if (Flat(here, home) > reach + EquipmentDrop.BodyRadius(_goo) * 0.5f || (!_goo.IsTooBig && !_goo.AboardNow(round)))
+            if (CargoDoor.TryGet(_goo, round, out var doorway)
+                ? SlimeThrow.InDoorwayZone(Flat(here, doorway.Threshold), EquipmentDrop.BodyRadius(_goo), _goo.OnDeckOrRamp(round))
+                : _goo.AboardNow(round) && Flat(here, home) <= 2.5f)
             {
-                SetGoal(home, true);
+                BeginSpit();
                 return;
             }
-            int count = _carried.Count;
-            foreach (var g in _carried) Dropped.Remove(g);
-            if (Forager) foreach (var g in _carried) if (g != null) Log(ForageRules.BroughtLine(g.itemProperties.itemName));
-            DropAll("delivered");
-            if (!Forager) Log(PorterRules.DeliveredLine(count));
-            End("delivered");
+            SetGoal(home, true);
         }
 
         private CarrierStuck? _stuck;
         private CarrierStuck Stuck => _stuck ??= new CarrierStuck(_goo, Log);
-
-        /// <summary>Last resort: the cargo goes on the ship floor, never on the ground outside. The run counts as finished.</summary>
-        private void LastResort()
-        {
-            var round = StartOfRound.Instance;
-            var cargo = new List<Cargo>();
-            foreach (var g in _carried)
-            {
-                if (g == null) continue;
-                cargo.Add(new Cargo(g, true));
-                Claimed.Release(Me, g);
-                Dropped.Remove(g);
-                Log(PorterStuck.LastResortLine(g.itemProperties != null ? g.itemProperties.itemName : g.name));
-            }
-            _carried.Clear();
-            if (round != null && cargo.Count > 0) _spitter.PlaceInsideNow(Label, cargo, "stuck by the ship door, last resort");
-            _spitCount = cargo.Count;
-            if (Forager) foreach (var c in cargo) { if (c.Item != null) Log(ForageRules.BroughtLine(c.Item.itemProperties.itemName)); }
-            else Log(PorterRules.DeliveredLine(_spitCount));
-            End("delivered");
-        }
 
         private static readonly Dictionary<GrabbableObject, int> Retries = new Dictionary<GrabbableObject, int>();
         private static int _retryLanding = -1;
@@ -1729,8 +1704,8 @@ namespace GoodForBusiness.Slimes
         private int _spitCount;
         private readonly List<string> _spitNames = new List<string>();
 
-        /// <summary>In front of the doorway: the items go through it one at a time.</summary>
-        private void BeginSpit(bool forced = false)
+        /// <summary>At the doorway, or outside it: the items are thrown onto the deck one at a time.</summary>
+        private void BeginSpit()
         {
             _goo.HaltForSpit();
             _spitCount = _carried.Count;
@@ -1739,7 +1714,7 @@ namespace GoodForBusiness.Slimes
             _spitNames.Clear();
             foreach (var g in _carried) if (g != null) _spitNames.Add(g.itemProperties.itemName);
             _carried.Clear();
-            _spitter.Begin(Label, cargo, forced);
+            _spitter.Begin(Label, cargo);
             _phase = Phase.Spitting;
         }
 
@@ -1893,7 +1868,7 @@ namespace GoodForBusiness.Slimes
                 {
                     var cargo = new List<Cargo>();
                     foreach (var g in items) if (g != null) cargo.Add(new Cargo(g, true));
-                    _spitter.PlaceInsideNow(Label, cargo, "ship taking off");
+                    _spitter.PullAboardNow(Label, cargo, "ship taking off");
                     foreach (var g in items) { Claimed.Release(Me, g); Dropped.Remove(g); }
                     if (Forager) foreach (var n in cargo) if (n.Item != null) Log(ForageRules.BroughtLine(n.Item.itemProperties.itemName));
                     _carried.Clear();

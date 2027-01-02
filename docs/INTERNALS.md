@@ -46,6 +46,15 @@ With `DebugLogging` on, a slime that goes around or waits for a monster logs the
 - `Slime keeps clear (<monster>, <kind>): <d> m, detour +<x> m`
 - `Slime flees (<monster>, <kind>): hit`
 
+## The throw
+
+Every slime that carries cargo to the ship (Porter, Forager, Scavenger) delivers it with one action, the throw. The pure rule is `SlimeThrow` (`src/Logic`): `InDoorwayZone`, `Decide` (doorway, through the door, over the hull), `SpotFree` and `PickSpot` (door lane, stations, 0.5 m edge gap to items and used spots, players), `Line` and the take-off `Tally`. The game side is `SlimeThrower` (host): one queue, one thing per 0.4 s, spots from `FindFloor`, and `ThrowCargoClientRpc` (wind-up squash through `BabySlime.StartBounce`, then the spit sound, ship credit and arc on every peer).
+
+- Order: a door-size carrier aims at the door threshold (`BusinessGooAI.CarrierHome`). It walks, hops or squeezes there, or super jumps. A carry-home jump with a goal aboard lands on `ShipWalkMap.GroundEnd` instead of being refused (`SlimeThrow.RetargetsAboardGoal`). In the doorway zone it throws from the doorway. After `SlimeThrow.ReachSeconds` (10 s) with no progress it throws from where it stands. A too-big slime always throws from outside.
+- Cause of the old fault: the walk map classes the ramp as ship floor, so `IsAboardPoint` was true at `ShipExit.Outside` and the jump was refused.
+- Take-off and recall: `SlimeThrower.PullAboardNow` places cargo on the floor at once. It is not a throw and is not counted.
+- Out of scope: Scout keys, Bee Lover hives, made items (`MadeItemSpit`) and Casino chips are not carried deliveries.
+
 ## Optional mods: plugin GUIDs
 
 | Optional mod | Plugin GUID | What it adds | Without it |

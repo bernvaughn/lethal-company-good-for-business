@@ -48,6 +48,24 @@ namespace GoodForBusiness.Tests
             Assert.Contains(path, i => g[i].Ix == 10 && g[i].Iz >= 4 && g[i].Iz <= 6);
         }
 
+        /// <summary>The real classifier calls the ramp ship floor, not a link. A door-size slime at the foot of it still reaches the doorway.</summary>
+        [Fact] public void RampClassedAsShip_FromTheFootReachesTheDoorway()
+        {
+            var n = new List<FloorNode>();
+            Floor(n, 0, 9, 0, 9, 0f, FloorKind.Ship);
+            for (int x = 10; x <= 13; x++)
+                for (int z = 4; z <= 6; z++) n.Add(Node(x, z, -0.1f * (x - 9), x == 13 ? FloorKind.Ground : FloorKind.Ship));
+            var g = Build(n, DoorWall);
+            int foot = g.NearestNode(13 * Cell, -0.4f, 5 * Cell);
+            int doorway = g.NearestNode(9 * Cell, 0f, 5 * Cell);
+            Assert.True(foot >= 0 && doorway >= 0);
+            var path = g.FindPath(foot, doorway);
+            Assert.NotNull(path);
+            Assert.Equal(doorway, path![path.Count - 1]);
+            // The doorway is where the throw starts, so the slime never has to walk deeper in.
+            Assert.True(SlimeThrow.InDoorwayZone(0.4f, 0.6f, true));
+        }
+
         [Fact] public void WiderShip_DoorOffset_StillFindsTheWay()
         {
             var n = new List<FloorNode>();
