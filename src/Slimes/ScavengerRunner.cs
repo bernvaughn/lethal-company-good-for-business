@@ -44,7 +44,7 @@ namespace GoodForBusiness.Slimes
         private readonly List<GrabbableObject> _items = new List<GrabbableObject>();
         private int _carriedPlayer = -1;
         private readonly Dictionary<ulong, float> _ignore = new Dictionary<ulong, float>();
-        private readonly CargoSpitter _spitter;
+        private readonly SlimeThrower _spitter;
         private bool _spitting;
         private string _bodyName = "";
         private (int id, Vector3 inside, Vector3 outside) _entrance;
@@ -57,7 +57,7 @@ namespace GoodForBusiness.Slimes
         private readonly CarrierStuck _carrier;
         private bool _pulled;
 
-        public ScavengerRunner(BusinessGooAI goo) { _goo = goo; _spitter = new CargoSpitter(goo); _carrier = new CarrierStuck(goo, Log); }
+        public ScavengerRunner(BusinessGooAI goo) { _goo = goo; _spitter = new SlimeThrower(goo); _carrier = new CarrierStuck(goo, Log); }
 
         /// <summary>The slime is on a trip, and the normal wander must not move it.</summary>
         public bool Active => _phase != ScavPhase.Idle;
@@ -290,20 +290,16 @@ namespace GoodForBusiness.Slimes
                     return true;
                 case ScavAction.Unstick:
                     if (!_carrier.Step(round, _goo.transform.position, _goo.ScavHome(round), false,
-                        g => _goo.ScavGoal(g, true), () => StuckSpit(), () => PlaceInside("stuck, last resort")))
+                        g => _goo.ScavGoal(g, true), () => StuckSpit(), () => StuckSpit()))
                         _goo.ScavGoal(_carrier.OtherGoal ?? _goo.ScavHome(round), true);
                     return true;
                 case ScavAction.PulledAboard:
-                    PullAboard(round);
+                    PullAboard();
                     return true;
                 case ScavAction.Deliver:
                     if (_body != null) Log($"brought {_bodyName} to the ship.");
-                    if (_goo.IsTooBig && CargoSpit.UseSpit(_goo.IsTooBig))
-                    {
-                        if (TakingOff(round)) PlaceInside("ship taking off");
-                        else BeginSpit();
-                    }
-                    else Put(round, _goo.ScavHome(round), "delivered");
+                    if (TakingOff(round)) PlaceInside("ship taking off");
+                    else BeginSpit();
                     return true;
                 case ScavAction.Drop:
                     Put(round, _goo.transform.position, "dropped");
@@ -855,20 +851,19 @@ namespace GoodForBusiness.Slimes
             return quiet;
         }
 
-        /// <summary>A too-big slime that cannot reach the stand point spits its load in from where it is.</summary>
+        /// <summary>A slime that cannot reach the doorway in time throws its load in from where it is.</summary>
         private void StuckSpit()
         {
             _goo.HaltForSpit();
-            _spitter.Begin("Scavenger", CargoList(), true);
+            _spitter.Begin("Scavenger", CargoList());
             _spitting = true;
         }
 
         /// <summary>The ship takes off. The load goes on the ship floor now. The trip is counted as pulled aboard, not delivered.</summary>
-        private void PullAboard(StartOfRound round)
+        private void PullAboard()
         {
             _pulled = true;
-            if (_goo.IsTooBig) PlaceInside("pulled aboard at take-off");
-            else Put(round, _goo.ScavHome(round), "pulled aboard at take-off");
+            PlaceInside("pulled aboard at take-off");
         }
 
         /// <summary>Puts the whole load down at a point. Delivered at home means the deck.</summary>
@@ -924,7 +919,7 @@ namespace GoodForBusiness.Slimes
             return list;
         }
 
-        /// <summary>A too-big slime is in front of the doorway: it spits the whole load in, one thing at a time.</summary>
+        /// <summary>At the doorway, or in front of it: the slime throws the whole load onto the deck, one thing at a time.</summary>
         private void BeginSpit()
         {
             _goo.HaltForSpit();
@@ -936,7 +931,7 @@ namespace GoodForBusiness.Slimes
         {
             if (!_spitter.Tick()) return true;
             _spitting = false;
-            Log($"delivered {Load()} by spitting through the doorway. {OnShipFloor()}.");
+            Log($"delivered {Load()} by throwing it onto the deck. {OnShipFloor()}.");
             _carriedPlayer = -1;
             Finish(false, "delivered");
             return true;
@@ -959,7 +954,7 @@ namespace GoodForBusiness.Slimes
         private void PlaceInside(string why)
         {
             ReclaimSpit();
-            _spitter.PlaceInsideNow("Scavenger", CargoList(), why);
+            _spitter.PullAboardNow("Scavenger", CargoList(), why);
             Log($"{(_pulled ? "" : "delivered ")}({why}) {Load()} on the ship. {OnShipFloor()}.");
             _carriedPlayer = -1;
             Finish(false, why);
@@ -1036,7 +1031,7 @@ namespace GoodForBusiness.Slimes
         {
             if (_phase == ScavPhase.Idle) return;
             if (_phase == ScavPhase.CarryOut) Put(round, _goo.transform.position, reason);
-            else if (_phase == ScavPhase.Carry) PullAboard(round);
+            else if (_phase == ScavPhase.Carry) PullAboard();
             else Finish(true, reason);
         }
 

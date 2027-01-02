@@ -287,7 +287,19 @@ namespace GoodForBusiness.Slimes
 
             float r = TargetRadius;
             var dest = destination;
-            if (!aboardJump && (IsTooBig ? round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(dest) : IsAboardPoint(round, dest)))
+            bool destIsAboard = !aboardJump && (IsTooBig ? round.shipInnerRoomBounds != null && round.shipInnerRoomBounds.bounds.Contains(dest) : IsAboardPoint(round, dest));
+            if (destIsAboard && ShipWalkMap.Ready && SlimeThrow.RetargetsAboardGoal(CarrierJump.IsCarryHome(reason), IsTooBig, startAboard, true))
+            {
+                // A carrier's goal is on the ship. It lands on the ground at the foot of the way in, then walks or hops up to the doorway.
+                var foot = ShipWalkMap.GroundEnd;
+                if (!IsAboardPoint(round, foot))
+                {
+                    dest = foot;
+                    destIsAboard = false;
+                    LogAboard("Slime super jump (" + Kind + "): the goal is aboard; it lands at the foot of the way in instead.", "retarget");
+                }
+            }
+            if (destIsAboard)
             {
                 _superJumpWhy = "the destination is aboard";
                 RefuseSuperJump(_superJumpWhy);
@@ -437,7 +449,10 @@ namespace GoodForBusiness.Slimes
         }
 
         internal Vector3 CarrierJumpHome(StartOfRound round) =>
-            IsTooBig ? PorterHome(round) : RampFoot(round);
+            IsTooBig ? PorterHome(round) : ShipWalkMap.Ready ? ShipWalkMap.GroundEnd : RampFoot(round);
+
+        /// <summary>The slime stands on the ship floor or the ramp (the walk map calls the ramp ship floor). Never true for a too-big slime.</summary>
+        internal bool OnDeckOrRamp(StartOfRound round) => !IsTooBig && (IsAboard(round) || IsAboardPoint(round, transform.position));
 
         /// <summary>Host only. Called before each walking hop: a far goal, a blocked route or a stuck slime takes the super jump instead.</summary>
         private bool TrySuperJumpTravel(StartOfRound round, Vector3 pos)
