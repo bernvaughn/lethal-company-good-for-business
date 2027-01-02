@@ -15,6 +15,16 @@ namespace GoodForBusiness.Logic
         /// <summary>A job yields this when it waits for something else: the pump ends for this frame at once.</summary>
         public static readonly object Pause = new object();
 
+        /// <summary>The marker <see cref="Wait"/> returns.</summary>
+        public sealed class Waiting
+        {
+            public readonly string Label;
+            public Waiting(string label) { Label = label; }
+        }
+
+        /// <summary>A named <see cref="Pause"/>: the pump ends for this frame, and the log names the step.</summary>
+        public static object Wait(string label) => new Waiting(label);
+
         public SliceRunner(IEnumerator job) { _job = job; }
 
         public bool Done { get; private set; }
@@ -48,11 +58,11 @@ namespace GoodForBusiness.Logic
                     bool more = _job.MoveNext();
                     double stepMs = nowMs() - t0;
                     _steps++;
-                    string label = more ? (_job.Current as string ?? ("step " + _steps)) : "final step (after the last yield)";
+                    string label = more ? (_job.Current as string ?? (_job.Current as Waiting)?.Label ?? ("step " + _steps)) : "final step (after the last yield)";
                     if (stepMs > LongestStepMs) { LongestStepMs = stepMs; LongestStep = label; }
                     if (stepMs > LastPumpStepMs) { LastPumpStepMs = stepMs; LastPumpStep = label; }
                     if (!more) { Done = true; break; }
-                    if (ReferenceEquals(_job.Current, Pause) || nowMs() - start >= budgetMs) break;
+                    if (ReferenceEquals(_job.Current, Pause) || _job.Current is Waiting || nowMs() - start >= budgetMs) break;
                 }
             }
             catch (Exception e) { Error = e; Done = true; }

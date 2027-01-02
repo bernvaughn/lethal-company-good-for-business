@@ -94,7 +94,9 @@ namespace GoodForBusiness.Slimes
                         using (FrameWatch.Time("chain handoff")) ShipChainHost.SettleForLanding(round);
                     }
                     using (FrameWatch.Time("landing plan")) LandingLaunchHost.Plan(round);
-                    if (LandingLaunchHost.PlanDone && ProbedGround.Building)
+                    if (round.shipHasLanded) ForeignStructures.Request(round); // the touchdown rescan runs sliced, before any launch search needs it
+                    if (ForeignStructures.Pending) using (FrameWatch.Time("structures")) ForeignStructures.Pump();
+                    if (ProbedGround.Building) // Ensure only starts the job now: it is pumped here, with its own grant
                     {
                         using (FrameWatch.Time("probe grid")) ProbedGround.Pump();
                     }

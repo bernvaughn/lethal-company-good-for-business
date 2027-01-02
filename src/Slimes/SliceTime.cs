@@ -9,7 +9,7 @@ namespace GoodForBusiness.Slimes
     /// </summary>
     internal static class SliceTime
     {
-        public const string WalkMap = "walk map", Probe = "probe", LandingPlan = "landing plan", RoofRetry = "roof retry", FaceUpload = "face upload";
+        public const string WalkMap = "walk map", Probe = "probe", LandingPlan = "landing plan", RoofRetry = "roof retry", FaceUpload = "face upload", Structures = "structures", StackKeep = "stack keep";
 
         private static readonly FrameBudget Budget = new FrameBudget();
 
