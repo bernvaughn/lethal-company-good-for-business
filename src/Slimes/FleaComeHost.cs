@@ -154,6 +154,7 @@ namespace GoodForBusiness.Slimes
                 var c = new ClingerMeal.ComeCandidate
                 {
                     Distance = Vector3.Distance(g.transform.position, player.transform.position),
+                    Grown = g.Sync != null && g.Sync.Grown.Value,
                     IsRescue = g.Kind == SlimeType.Rescue,
                     CanWalk = true,
                     SameSide = g.InFacility == player.isInsideFactory,

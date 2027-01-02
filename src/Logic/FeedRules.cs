@@ -7,6 +7,8 @@ namespace GoodForBusiness.Logic
     {
         public const string SlimedBeehiveName = "Slimed Beehive";
         public const string TooBigWarning = " - it will be too big for the ship";
+        /// <summary>The refusal a baby slime shows for a creature it is too small to eat (clinging snake or flea, baby Maneater).</summary>
+        public const string TooSmallText = "Too small to eat that";
         public const string EmptyHandsText = "Hold an item to feed";
 
         /// <summary>Any held item is food unless a hard rule refuses it (egg, body, never-eat, store tool). Worthless scrap feeds 0.</summary>
