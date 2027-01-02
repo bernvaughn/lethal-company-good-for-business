@@ -38,7 +38,10 @@ namespace GoodForBusiness.Slimes
             var item = Object.Instantiate(donorItem);
             item.name = "Baby Slime";
             item.itemName = "Baby Slime";
-            item.isScrap = false;           // it has no value and the Company desk does not take it
+            // Not scrap: it has no value and the Company desk does not take it. Also, the vanilla full
+            // crew wipe removes only scrap, so a baby in the ship room survives it (owner ruling
+            // 2027-01-01). Do not flip this flag. Tests/WipeKeepsBabiesTests.cs guards it.
+            item.isScrap = false;
             item.minValue = 0;
             item.maxValue = 0;
             item.creditsWorth = 0;

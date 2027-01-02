@@ -45,6 +45,7 @@ namespace GoodForBusiness.Egg
             var item = UnityEngine.Object.Instantiate(donorItem);
             item.name = "Slime Egg";
             item.itemName = "Slime Egg";
+            // Scrap, so a full crew wipe removes an egg like any other scrap (owner ruling 2027-01-01).
             item.isScrap = true;
             item.twoHanded = false;
             item.weight = 1.05f; // about 5 lb
