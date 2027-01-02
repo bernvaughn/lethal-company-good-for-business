@@ -41,15 +41,18 @@ namespace GoodForBusiness.Tests
         {
             Assert.Equal(PorterStuckStep.MoveCloser, PorterStuck.Decide(In(10f, tried: true, door: 40f)));
             Assert.Equal(PorterStuckStep.None, PorterStuck.Decide(In(10f, tried: true, door: 40f, moves: 2)));
-            Assert.Equal(PorterStuckStep.LastResort, PorterStuck.Decide(In(30f, tried: true, door: 40f, moves: 2)));
+            Assert.Equal(PorterStuckStep.ThrowOutside, PorterStuck.Decide(In(30f, tried: true, door: 40f, moves: 2)));
         }
 
         [Fact]
-        public void GrownPorterTriesOtherSideThenLastResort()
+        public void GrownPorterTriesOtherSideThenThrowsFromOutside()
         {
+            Assert.Equal(PorterStuckStep.None, PorterStuck.Decide(In(9f, big: false)));
             Assert.Equal(PorterStuckStep.OtherApproach, PorterStuck.Decide(In(10f, big: false)));
-            Assert.Equal(PorterStuckStep.None, PorterStuck.Decide(In(12f, big: false, tried: true)));
-            Assert.Equal(PorterStuckStep.LastResort, PorterStuck.Decide(In(30f, big: false, tried: true)));
+            // After the other side was tried, the next quiet stretch ends in a throw: no placement, no 30 s wait.
+            Assert.Equal(PorterStuckStep.ThrowOutside, PorterStuck.Decide(In(10f, big: false, tried: true)));
+            // No other route: it throws at once.
+            Assert.Equal(PorterStuckStep.ThrowOutside, PorterStuck.Decide(In(10f, big: false, other: false)));
         }
 
         [Fact]

@@ -1388,6 +1388,56 @@ namespace GoodForBusiness.Slimes
             }
         }
 
+        /// <summary>
+        /// Runs on every peer. The throw: the slime squashes for <paramref name="windUp"/> seconds, then the thing leaves it on a short arc
+        /// and lands on a spot on the ship floor. The same spit sound, ship credit and item flags as any delivery.
+        /// </summary>
+        [ClientRpc]
+        public void ThrowCargoClientRpc(NetworkObjectReference itemRef, Vector3 startLocal, Vector3 landingLocal, float peak, float windUp)
+        {
+            try
+            {
+                try
+                {
+                    if (!itemRef.TryGet(out var obj)) return;
+                    var item = obj.GetComponent<GrabbableObject>();
+                    if (item == null) return;
+                    var squash = GetComponent<BabySlime>();
+                    if (squash != null) squash.StartBounce(1f);
+                    StartCoroutine(ThrowAfterWindUp(item, startLocal, landingLocal, peak, windUp));
+                }
+                catch (System.Exception e)
+                {
+                    ModLog.WarnEvery($"Throw cargo failed: {e.Message}");
+                }
+            }
+            catch (System.Exception faultEx)
+            {
+                ModFault.Report("SlimeNetworkSync.ThrowCargoClientRpc", faultEx);
+            }
+        }
+
+        private System.Collections.IEnumerator ThrowAfterWindUp(GrabbableObject item, Vector3 startLocal, Vector3 landingLocal, float peak, float windUp)
+        {
+            if (windUp > 0f) yield return new WaitForSeconds(windUp);
+            if (item == null) yield break;
+            try
+            {
+                if (Goo != null) Goo.Unpack(item);
+                item.parentObject = null;
+                try { item.DiscardItemFromEnemy(); } catch (System.Exception) { /* a Scavenger hold never called GrabItemFromEnemy */ }
+                item.isHeldByEnemy = false;
+                item.EnablePhysics(true);
+                PlaySpitSound();
+                PorterShipCredit.Credit(item);
+                StartCoroutine(TossItem(item, startLocal, landingLocal, true, item.scrapValue, null, peak));
+            }
+            catch (System.Exception e)
+            {
+                ModLog.WarnEvery($"Throw cargo failed: {e.Message}");
+            }
+        }
+
         /// <summary>Runs on every peer. A too-big slime spits a crewmate body into the ship. The body gets no arc.</summary>
         [ClientRpc]
         public void SpitBodyClientRpc(int playerId, Vector3 landingLocal)

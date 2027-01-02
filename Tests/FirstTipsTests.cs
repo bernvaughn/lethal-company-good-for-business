@@ -76,7 +76,7 @@ namespace GoodForBusiness.Tests
         [Fact]
         public void EggAndHatchTextAsWritten()
         {
-            Assert.Equal("A slime egg. Keep it on the ship: it hatches when the next quota starts.", FirstTipText.Body(FirstTip.Egg, SlimeType.None));
+            Assert.Equal("A slime egg. Keep it on the ship: it hatches after a few take-offs. Look at it to see when.", FirstTipText.Body(FirstTip.Egg, SlimeType.None));
             Assert.Equal("Feed a baby slime scrap: hold an item and press E.", FirstTipText.Body(FirstTip.Hatch, SlimeType.None));
         }
 

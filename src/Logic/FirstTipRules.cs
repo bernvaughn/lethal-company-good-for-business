@@ -54,7 +54,7 @@ namespace GoodForBusiness.Logic
         {
             switch (tip)
             {
-                case FirstTip.Egg: return "A slime egg. Keep it on the ship: it hatches when the next quota starts.";
+                case FirstTip.Egg: return "A slime egg. Keep it on the ship: it hatches after a few take-offs. Look at it to see when.";
                 case FirstTip.Hatch: return "Feed a baby slime scrap: hold an item and press E.";
                 case FirstTip.Feed: return "Keep feeding it: a baby grows up once it has eaten enough.";
                 case FirstTip.Lucky: return "A worthless item or a key gets a random value. Part can come out as chips; the rest feeds the slime.";

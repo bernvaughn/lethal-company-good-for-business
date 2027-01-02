@@ -22,7 +22,7 @@ Every player in the lobby needs the mod and the host's config.
 ## How to play
 
 1. **Find an egg.** It is rare scrap in facilities, and the Company store sells it. You can carry, scan and sell it.
-2. **Bring it to the ship.** When the next quota starts, every egg in the ship hatches into a baby slime of a random kind.
+2. **Bring it to the ship.** Each egg has a hatch timer of 1 to 3 days (look at the egg to see it). It goes down by one at each take-off at the end of a day, while the egg is in the ship room. At 0 the egg hatches into a baby slime of a random kind.
 3. **Carry the baby.** It is a one-hand item.
 4. **Feed it.** Hold an item, look at the slime and press E. It eats the scrap value, and food counts double. An item worth 0 needs a held E and adds nothing. It refuses store tools, eggs, bodies and keys.
 5. **It grows.** A slime that has eaten enough becomes a grown slime. It can no longer be picked up. It hops, wanders near the ship, does its job and can be killed. For a far trip it makes a charged super jump. When the ship leaves, every slime flies back to it.
@@ -38,7 +38,7 @@ Every player in the lobby needs the mod and the host's config.
 | Bee Lover | Yellow with black stripes and little wings | Jumps out to a free hive once a day and comes back with a Slimed Beehive. A too-big one takes every free hive. | |
 | Lantern | Amber, glowing, in an iron cage | A grown one goes into the facility and lights it. A too-big one stays by the ship with a sky beam, a searchlight on the nearest monster and glowing doors. | |
 | Scout | Mint green, in a ranger hat | A grown one goes in by a random fire exit and walks to the main entrance. It opens locked doors with no key and carries loose keys home to the ship floor. Follow it out. A too-big one leaves a trail of motes that shows the way. | |
-| Porter | Olive backpack with a bedroll | Carries items that players dropped or ordered to the ship, and opens the dropship. A too-big one carries more, leaps to the dropship and spits the items into the ship. | |
+| Porter | Olive backpack with a bedroll | Carries items that players dropped or ordered to the ship, and opens the dropship. Every delivery ends with a throw: the slime goes to the ship doorway, winds up and throws each item onto the deck. A too-big one carries more, leaps to the dropship and throws from outside the door. | |
 | Distraction | Hazard orange with a flashing beacon | Draws a chasing monster away from the crew, dancing as it goes. It holds turrets off. | |
 | Scavenger | A grey-green body bag | Hauls dead monster bodies and Dead Slimes to the ship. A too-big one brings back dead crewmates. | Sell Bodies |
 | Casino | Deep red, in a tux and top hat | At the Company it jumps into the casino, watches the games and cheers or slumps, and a grown one watching you slowly raises your casino luck. Feed it a worthless item or a key for a lucky feed that can pay chips. A too-big one spits out chips. | Lethal Casino |
