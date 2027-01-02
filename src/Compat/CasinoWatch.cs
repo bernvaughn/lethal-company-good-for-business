@@ -206,6 +206,10 @@ namespace GoodForBusiness.Compat
 
         // ---- The building ----
 
+        private static readonly CasinoBuildingScan BuildingScan = new CasinoBuildingScan();
+        private static Collider[] _solidCols = new Collider[0];
+        private static bool _hall;
+
         private static void Look()
         {
             if (_off || Time.time < _nextLook) return;
@@ -214,14 +218,25 @@ namespace GoodForBusiness.Compat
             {
                 // In orbit the moon is not loaded: no casino can exist, so run no scene scan there.
                 var round = StartOfRound.Instance;
-                if (round != null && round.inShipPhase) { _building = null; _bounds = null; _solidBounds = null; _interiors = new List<CasinoInterior>(); return; }
+                if (round != null && round.inShipPhase) { BuildingScan.Reset(); _solidCols = new Collider[0]; _building = null; _bounds = null; _solidBounds = null; _interiors = new List<CasinoInterior>(); return; }
                 if (!LethalCasino.Loaded) { _building = null; _bounds = null; _interiors = new List<CasinoInterior>(); return; }
                 _buildingType ??= Reflect.FindTypeAnywhere(BuildingTypeName);
                 if (_buildingType == null) return;
                 if (_building == null) _building = UnityEngine.Object.FindObjectOfType(_buildingType) as Component;
-                if (_building == null) { _bounds = null; _solidBounds = null; _interiors = new List<CasinoInterior>(); return; }
+                if (_building == null) { _bounds = null; _solidBounds = null; BuildingScan.Reset(); _solidCols = new Collider[0]; _interiors = new List<CasinoInterior>(); return; }
                 Bounds? solid = null;
-                foreach (var c in _building.GetComponentsInChildren<Collider>(true))
+                // The walk of every collider and transform is the costly part. Redo it only when the hierarchy changed.
+                if (BuildingScan.NeedsScan(_building.GetInstanceID(), _building.transform.hierarchyCount))
+                {
+                    using (FrameWatch.Time("casino building scan"))
+                    {
+                        _solidCols = _building.GetComponentsInChildren<Collider>(true);
+                        _hall = false;
+                        foreach (var t in _building.GetComponentsInChildren<Transform>(true))
+                            if (t != null && t.name == HallName) { _hall = true; break; }
+                    }
+                }
+                foreach (var c in _solidCols)
                 {
                     if (c == null || c.isTrigger || !c.enabled) continue;
                     if (solid.HasValue) { var x = solid.Value; x.Encapsulate(c.bounds); solid = x; } else solid = c.bounds;
@@ -252,10 +267,7 @@ namespace GoodForBusiness.Compat
                 }
                 _bounds = b;
                 _interiors = boxes;
-                bool hall = false;
-                foreach (var t in _building.GetComponentsInChildren<Transform>(true))
-                    if (t != null && t.name == HallName) { hall = true; break; }
-                var text = Describe(boxes) + $" (from the CasinoBuilding trigger, Plus hall included: {(hall ? "yes" : "no")})";
+                var text = Describe(boxes) + $" (from the CasinoBuilding trigger, Plus hall included: {(_hall ? "yes" : "no")})";
                 if (text != _interiorText)
                 {
                     _interiorText = text;
@@ -686,6 +698,7 @@ namespace GoodForBusiness.Compat
             LastPlays.Clear();
             _building = null;
             _bounds = null;
+            BuildingScan.Reset(); _solidCols = new Collider[0]; _hall = false;
             _door = null; _doorKey = ""; _doorLogged = ""; _interiorText = "";
             _interiors = new List<CasinoInterior>();
             _nextLook = 0f;
